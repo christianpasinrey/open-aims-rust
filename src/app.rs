@@ -1,4 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::validation::PasswordRule;
 use laravel::{Application, inertia, model};
 
 use crate::config::proxies::Proxies;
@@ -28,6 +29,8 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_services(|app| {
             app.instance(mcp_registry());
+            let rule = password_defaults(app.config().app.env.is_production());
+            app.instance(rule);
         })
         .with_middleware(|middleware, config| {
             let proxies = config.section::<Proxies>().list();
@@ -48,6 +51,16 @@ pub fn configure() -> ApplicationBuilder {
 
 pub fn create() -> Application {
     configure().create()
+}
+
+/// PHP's `Password::defaults`: strict in production only, Laravel's minimum of 8 elsewhere. PHP's
+/// production rule also has `uncompromised()` (haveibeenpwned), which the framework does not offer.
+pub fn password_defaults(production: bool) -> PasswordRule {
+    if production {
+        PasswordRule::min(12).mixed_case().letters().numbers().symbols()
+    } else {
+        PasswordRule::min(8)
+    }
 }
 
 /// Each module adds its `tools()`, `resources()` and `prompts()` here as it is ported, in the order
