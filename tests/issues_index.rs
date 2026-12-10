@@ -170,6 +170,47 @@ async fn shared_props_have_the_php_shape(app: Application) -> laravel::Result<()
     Ok(())
 }
 
+/// PHP binds `now()` as `Y-m-d H:i:s`: a cycle ending at 12:00:00 is still current at 12:00:00.5.
+#[laravel::test]
+async fn cycle_bounds_compare_in_whole_seconds_like_php(app: Application) -> laravel::Result<()> {
+    let (a, _b) = php_dump_dataset(&app).await?;
+    let noon: Timestamp = "2026-01-20T12:00:00Z".parse().unwrap();
+    let ops = create!(Team::factory() { workspace: &a.workspace, name: "Ops", key: "OPZ" }).await?;
+    create!(Cycle::factory() {
+        team: &ops,
+        number: 4_u32,
+        starts_at: noon - 24.hours(),
+        ends_at: noon,
+    })
+    .await?;
+    create!(Cycle::factory() {
+        team: &ops,
+        number: 5_u32,
+        starts_at: noon,
+        ends_at: noon + 24.hours(),
+    })
+    .await?;
+
+    app.travel_to(noon - 500.milliseconds());
+    app.get("/issues")
+        .acting_as(&a.user)
+        .await
+        .assert_inertia()
+        .equals("workspace.teams.1.key", "OPZ")
+        .equals("workspace.teams.1.current_cycle_number", 4)
+        .equals("workspace.teams.1.upcoming_cycle_number", 5);
+    // At 12:00:00.5 PHP compares with 12:00:00: cycle 4 still ends "now", and it starts first...
+    app.travel_to(noon + 500.milliseconds());
+    app.get("/issues")
+        .acting_as(&a.user)
+        .await
+        .assert_inertia()
+        .equals("workspace.teams.1.current_cycle_number", 4)
+        .equals("workspace.teams.1.upcoming_cycle_number", Value::Null);
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn issues_index_honours_each_filter(app: Application) -> laravel::Result<()> {
     let (a, _b) = php_dump_dataset(&app).await?;
@@ -296,6 +337,43 @@ async fn issues_index_honours_each_filter(app: Application) -> laravel::Result<(
             vec![ci, ship, guide, login],
             json!({ "sort": "priority" }),
         ),
+        // PHP's `TrimStrings` trims every query value before the controller reads it...
+        ("team=%20zet%09".into(), vec!["Zeta issue"], json!({ "team": "ZET" })),
+        (
+            "team=%20".into(),
+            vec![ci, ship, guide, login],
+            json!({ "team": "ENG" }),
+        ),
+        ("assignee=%20me%0A".into(), vec![ci], json!({ "assignee": "me" })),
+        ("state=%0Dstarted%20".into(), vec![ci], json!({ "state": "started" })),
+        (
+            "group=%20priority".into(),
+            vec![ci, ship, guide, login],
+            json!({ "group": "priority" }),
+        ),
+        (
+            "sort=updated%20".into(),
+            vec![ship, login, guide, ci],
+            json!({ "sort": "updated" }),
+        ),
+        // ...and the controller's own `trim()` of each label piece strips only " \t\n\r\0\x0B", not NBSP.
+        (
+            format!("labels={}%2C%20%0B{backend}%09", frontend.id),
+            vec![ci],
+            json!({ "labels": [frontend.id, backend] }),
+        ),
+        (
+            format!("labels={}%2C%C2%A0{backend}", frontend.id),
+            vec![ci, guide],
+            json!({ "labels": [frontend.id] }),
+        ),
+        // A repeated key: PHP keeps the last value...
+        (
+            "team=zet&team=eng".into(),
+            vec![ci, ship, guide, login],
+            json!({ "team": "ENG" }),
+        ),
+        ("priority=3&priority=0".into(), vec![login], json!({ "priority": 0 })),
     ];
     for (query, titles, filters) in &cases {
         check(&app, &a.user, query, titles, filters).await;
@@ -346,7 +424,10 @@ async fn issues_index_requires_membership(app: Application) -> laravel::Result<(
         .acting_as(&a.user)
         .with_session(json!({ "current_workspace_id": b.workspace.id }))
         .await
-        .assert_status(403);
+        .assert_status(403)
+        .assert_dont_see("Beta Works")
+        .assert_dont_see("beta-works")
+        .assert_dont_see("Operations");
     let loner = User::factory().create().await?;
     app.get("/issues").acting_as(&loner).await.assert_status(403);
 

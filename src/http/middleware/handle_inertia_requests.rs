@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use laravel::http::{Next, middleware};
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
 use crate::core::workspace::{CurrentWorkspace, memberships_of};
@@ -64,7 +65,8 @@ pub async fn share_workspace(
 
 /// PHP's `HandleInertiaRequests::workspacePayload`.
 async fn workspace_payload(ws: &CurrentWorkspace) -> laravel::Result<Value> {
-    let now = laravel::now().timestamp();
+    // PHP binds `now()` as `Y-m-d H:i:s`, whatever the connection's time precision...
+    let now = Timestamp::from_second(laravel::now().timestamp().as_second())?;
     let teams = ws.query::<Team>().order_by(Team::name).get().await?;
     let open_cycles = || ws.query::<Cycle>().filter(Cycle::completed_at.is_null());
     let current = first_number_per_team(

@@ -18,6 +18,8 @@ const PRIORITIES: [&str; 5] = ["No priority", "Urgent", "High", "Medium", "Low"]
 const GROUPS: [&str; 4] = ["status", "priority", "assignee", "project"];
 const SORTS: [&str; 3] = ["priority", "updated", "created"];
 const LIMIT: u64 = 500;
+/// The characters PHP's `trim()` strips by default.
+const PHP_TRIM: [char; 6] = [' ', '\t', '\n', '\r', '\0', '\u{b}'];
 
 /// The raw query string. PHP reads each parameter as an untyped string, so every field does too.
 #[laravel::query]
@@ -143,11 +145,13 @@ async fn issues(ws: &CurrentWorkspace, team: &Team, filters: &Filters) -> larave
             .order_by(Issue::updated_at.desc()),
     };
 
-    query.with(ws.related(Issue::workflow_state)).limit(LIMIT).get().await
+    query.limit(LIMIT).get().await
 }
 
-/// Each issue as the page shows it. PHP eager-loads `assignee`, `project` and `labels`; here they are
-/// read with one query each (`labels` through the `issue_labels` rows) and matched in memory.
+/// Each issue as the page shows it. PHP eager-loads `workflowState`, `assignee`, `project` and
+/// `labels`; here they are read with one query each (`labels` through the `issue_labels` rows) and
+/// matched in memory. A copied row whose state, project or label is outside the workspace gets
+/// `null`/nothing there (the page tolerates a `null` state); assignees are users, shown as in PHP.
 async fn issue_rows(
     ws: &CurrentWorkspace,
     team: &Team,
@@ -166,13 +170,24 @@ async fn issue_rows(
             .map(|user| (user.id, user))
             .collect()
     };
+    let state_ids = issues
+        .iter()
+        .map(|issue| issue.workflow_state_id)
+        .collect::<HashSet<_>>();
+    let states: HashMap<u64, WorkflowState> = ws
+        .query::<WorkflowState>()
+        .filter(WorkflowState::id.is_in(state_ids.into_iter().collect::<Vec<_>>()))
+        .get()
+        .await?
+        .into_iter()
+        .map(|state| (state.id, state))
+        .collect();
     let labels_by_issue = labels_by_issue(ws, &issues).await?;
     let projects: HashMap<u64, &Project> = projects.iter().map(|project| (project.id, project)).collect();
 
     Ok(issues
         .iter()
         .map(|issue| {
-            let state = &issue.workflow_state;
             json!({
                 "id": issue.id,
                 "identifier": format!("{}-{}", team.key, issue.number),
@@ -180,7 +195,9 @@ async fn issue_rows(
                 "title": issue.title,
                 "priority": issue.priority,
                 "state_id": issue.workflow_state_id,
-                "state": { "name": state.name, "type": state.kind, "color": state.color },
+                "state": states.get(&issue.workflow_state_id).map(|state| json!({
+                    "name": state.name, "type": state.kind, "color": state.color,
+                })),
                 "assignee": issue.assignee_user_id.and_then(|id| assignees.get(&id)).map(|user| json!({
                     "id": user.id, "name": user.name, "email": user.email,
                 })),
@@ -258,7 +275,7 @@ impl Filters {
 
         let mut labels = Vec::new();
         for piece in present(query.labels).iter().flat_map(|labels| labels.split(',')) {
-            if let Some(id) = php_int(piece.trim())
+            if let Some(id) = php_int(piece.trim_matches(PHP_TRIM))
                 && !labels.contains(&id)
             {
                 labels.push(id);

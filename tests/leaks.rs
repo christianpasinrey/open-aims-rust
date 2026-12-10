@@ -293,6 +293,78 @@ async fn leak_issues_index_filters_cannot_reach_another_workspace(app: Applicati
     Ok(())
 }
 
+/// Rows copied from PHP may point at B. Every relation the page outputs is read through the door, so
+/// the page renders A's issues with those references emptied instead of showing B's rows (the one
+/// sanctioned change from PHP, which would show them), and never fails the whole list.
+#[laravel::test]
+async fn leak_issues_index_corrupted_references(app: Application) -> laravel::Result<()> {
+    let (a, b) = support::php_dump::php_dump_dataset(&app).await?;
+    let (moved, linked, restated) = (a.issues[0].id, a.issues[1].id, a.issues[2].id);
+    let b_state = b.state("Backlog").id;
+    let b_parent = b.issues[0].id;
+    db::query!("UPDATE issues SET team_id = {b.team.id}, number = 1000 WHERE id = {moved}")
+        .update()
+        .await?;
+    db::query!(
+        "UPDATE issues SET project_id = {b.project.id}, cycle_id = {b.cycle.id},
+         parent_issue_id = {b_parent}, assignee_user_id = {b.user.id} WHERE id = {linked}"
+    )
+    .update()
+    .await?;
+    db::query!("INSERT INTO issue_labels (issue_id, label_id) VALUES ({linked}, {b.label.id})")
+        .update()
+        .await?;
+    db::query!("UPDATE issues SET workflow_state_id = {b_state} WHERE id = {restated}")
+        .update()
+        .await?;
+
+    let response = app.get("/issues").acting_as(&a.user).await;
+    response.assert_ok();
+    let page = response.assert_inertia();
+    let props = serde_json::Value::Object(page.page().props.clone());
+    let issues = props["issues"].as_array().unwrap();
+
+    assert_eq!(
+        issues
+            .iter()
+            .map(|issue| issue["id"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        vec![linked, restated],
+        "an issue moved to B's team is not one of A's team's issues"
+    );
+    let linked_row = &issues[0];
+    assert_eq!(linked_row["project"], serde_json::Value::Null, "B's project");
+    assert_eq!(linked_row["labels"], json!([]), "B's label");
+    assert!(linked_row.get("cycle").is_none() && linked_row.get("parent").is_none());
+    // Users are not workspace-owned: PHP shows any assignee, and so does the port...
+    assert_eq!(
+        linked_row["assignee"],
+        json!({ "id": b.user.id, "name": "Ben Example", "email": "ben@example.test" })
+    );
+    let restated_row = &issues[1];
+    assert_eq!(restated_row["state"], serde_json::Value::Null, "B's workflow state");
+    assert_eq!(
+        restated_row["state_id"], b_state,
+        "the row's own column, as PHP outputs it"
+    );
+
+    let text = props.to_string();
+    for secret in [
+        "Beta Works",
+        "Operations",
+        "Rollout",
+        "rollout",
+        "\"infra\"",
+        "Provision staging cluster",
+        "Document runbooks",
+        "Rotate API credentials",
+    ] {
+        assert!(!text.contains(secret), "{secret} leaked into GET /issues");
+    }
+
+    Ok(())
+}
+
 async fn props_without_filters(app: &Application, user: &User, query: &str) -> serde_json::Value {
     let response = app.get(format!("/issues?{query}")).acting_as(user).await;
     response.assert_ok();
