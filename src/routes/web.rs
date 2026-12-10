@@ -1,10 +1,21 @@
+use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, welcome};
+use crate::http::handlers::{auth, dashboard, welcome};
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
-    route.get("/login", auth::login);
+
+    route.middleware(RedirectIfAuthenticated).group(|route| {
+        route.get("/login", auth::create);
+        route.post("/login", auth::store);
+    });
+
+    // PHP also applies `verified` here; email verification is not ported in Phase 0.
+    route.middleware(Authenticate).group(|route| {
+        route.post("/logout", auth::destroy);
+        route.get("/dashboard", dashboard::show);
+    });
 
     route.fallback(async || laravel::abort(404));
 }
