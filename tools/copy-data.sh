@@ -13,6 +13,10 @@
 # - Foreign key checks are off only inside the import session.
 # - Afterwards users.two_factor_secret, two_factor_recovery_codes and two_factor_confirmed_at
 #   are set to NULL in the target.
+# - Time zone: the PHP app (app timezone UTC, no DB session zone) writes UTC wall-clock text that
+#   MySQL reads in the server's default zone, so its `timestamp` instants are shifted by that offset.
+#   Dumping with --skip-tz-utc under the server default renders the text PHP wrote; loading it under
+#   time_zone '+00:00' stores the true UTC instants the Rust app reads. `datetime` is copied as is.
 #
 # Connection: DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD (defaults 127.0.0.1, 3306, root, empty).
 # Client binaries: $MYSQL_BIN/mysql and $MYSQL_BIN/mysqldump when MYSQL_BIN is set, else PATH.
@@ -104,7 +108,7 @@ trap 'rm -f "$dump"' EXIT
 echo "Dumping ${#source_tables[@]} tables from $source_db..." >&2
 # --complete-insert names the columns, so rows from a source that lacks newer nullable columns still load.
 if ! "$mysqldump_cmd" "${connection[@]}" --no-create-info --single-transaction --skip-lock-tables \
-    --complete-insert --hex-blob --no-tablespaces --skip-triggers --set-gtid-purged=OFF \
+    --complete-insert --hex-blob --no-tablespaces --skip-triggers --set-gtid-purged=OFF --skip-tz-utc \
     -- "$source_db" "${source_tables[@]}" > "$dump"; then
     echo "mysqldump failed; '$target_db' was not changed." >&2
     exit 1
@@ -113,6 +117,7 @@ fi
 echo "Loading into $target_db..." >&2
 if ! {
     echo "SET FOREIGN_KEY_CHECKS=0;"
+    echo "SET time_zone = '+00:00';"
     for table in "${target_tables[@]}"; do
         echo "TRUNCATE TABLE \`$table\`;"
     done

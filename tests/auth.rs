@@ -201,32 +201,18 @@ async fn timestamps_round_trip_in_utc(_app: Application) -> laravel::Result<()> 
     let read = User::find_or_fail(user.id).await?;
     assert_eq!(read.created_at, Some(at));
 
-    // PHP (Laravel, app timezone UTC) sends the UTC wall-clock text and never sets the session time
-    // zone, so MySQL reads that text in the server's default zone. Both sides of each comparison are
-    // independent of this connection's session time zone...
     let row = db::query!(
-        "SELECT UNIX_TIMESTAMP(created_at) AS epoch, TIMESTAMPDIFF(SECOND, '1970-01-01 00:00:00', \
-         CONVERT_TZ('2026-01-15 09:01:00', @@global.time_zone, '+00:00')) AS php_epoch \
-         FROM users WHERE id = {user.id}"
+        "SELECT UNIX_TIMESTAMP(created_at) AS epoch, @@session.time_zone AS zone FROM users WHERE id = {user.id}"
     )
     .select_one()
     .await?
     .unwrap();
-    assert_eq!(row.try_get::<i64>("epoch")?, row.try_get::<i64>("php_epoch")?);
-
-    let php_email = "written-by-php@example.test";
-    db::query!(
-        "INSERT INTO users (name, email, password, created_at) \
-         VALUES ('PHP', {php_email}, 'x', CONVERT_TZ('2026-01-15 09:01:00', @@global.time_zone, @@session.time_zone))"
-    )
-    .insert()
-    .await?;
-    let copied = User::first_where(User::email.eq(php_email)).await?.unwrap();
     assert_eq!(
-        copied.created_at,
-        Some(at),
-        "a row written by PHP reads back as the same instant"
+        row.try_get::<String>("zone")?,
+        "+00:00",
+        "the connection stores true UTC instants"
     );
+    assert_eq!(row.try_get::<i64>("epoch")?, at.as_second());
 
     Ok(())
 }
