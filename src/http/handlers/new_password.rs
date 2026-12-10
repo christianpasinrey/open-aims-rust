@@ -81,7 +81,7 @@ pub async fn store(form: ValidRequest<ResetPassword>) -> laravel::Result<Redirec
         if !password_broker::claim_token(&checked).await? {
             return Ok(false);
         }
-        let mut user = checked.user.clone();
+        let mut user: crate::models::User = checked.user.clone();
         update!(user {
             password: hash.clone(),
             remember_token: remember_token.clone()

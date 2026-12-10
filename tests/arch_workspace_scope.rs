@@ -1524,6 +1524,64 @@ fn pattern_bindings_are_unknown_unless_resolved_precisely() {
 }
 
 #[test]
+fn an_update_target_is_followed_through_evident_types_and_fails_closed_otherwise() {
+    let extra = "pub struct ResetCheck { pub user: crate::models::User, hash: String }
+pub struct IssueCarrier { pub issue: crate::modules::issues::models::Issue }
+pub async fn find_user(id: u64) -> laravel::Result<Option<crate::models::User>> { todo!() }
+pub async fn find_issue(id: u64) -> laravel::Result<Option<crate::modules::issues::models::Issue>> { todo!() }
+";
+    let updates = |body: &str| {
+        rules_hit_with(extra, body)
+            .into_iter()
+            .filter(|(rule, _)| *rule == "owned-update")
+            .count()
+    };
+    let forms = [
+        "let mut {x}: {M} = checked.{x}.clone();\nupdate!({x} { name: n }).await?;",
+        "let check: {C} = load();\nlet mut {x} = check.{x}.clone();\nupdate!({x} { name: n }).await?;",
+        "let mut {x} = crate::models::extra::{f}(id).await?.unwrap();\nupdate!({x} { name: n }).await?;",
+        "let mut {x} = request.user::<{M}>().await?.unwrap();\nupdate!({x} { name: n }).await?;",
+        "async fn h(mut {x}: {M}) {\n    update!({x} { name: n }).await;\n}",
+        "async fn h(auth: Auth<{M}>) {\n    let Some(mut {x}) = auth.user().await.unwrap() else { return };\n    update!({x} { name: n }).await;\n}",
+    ];
+    for form in forms {
+        let unowned = form
+            .replace("{x}", "user")
+            .replace("{M}", "User")
+            .replace("{C}", "ResetCheck")
+            .replace("{f}", "find_user");
+        let owned = form
+            .replace("{x}", "issue")
+            .replace("{M}", "Issue")
+            .replace("{C}", "IssueCarrier")
+            .replace("{f}", "find_issue");
+        assert_eq!(updates(&unowned), 0, "in:\n{unowned}");
+        assert_eq!(updates(&owned), 1, "in:\n{owned}");
+    }
+
+    // Not evident: an unknown origin, or the carrier itself, is never trusted.
+    assert_eq!(
+        updates("let mut user = checked.user.clone();\nupdate!(user { name: n }).await?;"),
+        1
+    );
+    assert_eq!(
+        updates("let check: ResetCheck = load();\nupdate!(check { hash: h }).await?;"),
+        1
+    );
+}
+
+#[test]
+fn a_raw_statement_write_is_judged_by_its_tables() {
+    assert_quiet("let n = db::query!(\"DELETE FROM password_reset_tokens WHERE email = {email}\").delete().await?;");
+    let hits = rules_hit("let n = db::query!(\"DELETE FROM issues WHERE id = {id}\").delete().await?;");
+    assert_eq!(
+        hits.iter().map(|(rule, _)| *rule).collect::<Vec<_>>(),
+        ["raw-sql"],
+        "{hits:?}"
+    );
+}
+
+#[test]
 fn the_tenant_root_is_reached_only_through_the_door() {
     for (source, line) in [
         ("let w = Workspace::find(id).await?;", "Workspace::find"),
@@ -1728,6 +1786,12 @@ struct World {
     relations: BTreeMap<(String, String), String>,
     /// Tables with `workspace_id`, and every table with a foreign key into one, transitively.
     workspace_tables: BTreeSet<String>,
+    /// `(struct, field)` -> the model the field holds (`CheckedToken.user` -> `User`).
+    fields: BTreeMap<(String, String), String>,
+    /// The structs in `fields`, which a binding may hold on the way to a model.
+    carriers: BTreeSet<String>,
+    /// A free function of the crate -> the model or carrier its return type names.
+    returns: BTreeMap<String, String>,
 }
 
 impl World {
@@ -1739,7 +1803,17 @@ impl World {
             .filter(|model| owned.contains_key(&model.name) || classification().2.contains_key(&model.name))
             .map(|model| (model.name, model.columns))
             .collect();
+        let model_names = owned
+            .keys()
+            .cloned()
+            .chain(classification().1.into_keys())
+            .chain(classification().2.into_keys())
+            .collect::<BTreeSet<_>>();
+        let (fields, returns) = type_facts(sources, &model_names);
         Self {
+            carriers: fields.keys().map(|(owner, _)| owner.clone()).collect(),
+            fields,
+            returns,
             unowned: classification().1.into_keys().collect(),
             tenant_roots: classification().2.into_keys().collect(),
             // Merged by name: two models with one name share their refusals (the stricter side)...
@@ -1767,6 +1841,121 @@ impl World {
 
     fn is_column(&self, model: &str, name: &str) -> bool {
         self.columns.get(model).is_some_and(|columns| columns.contains(name))
+    }
+}
+
+/// What the declarations say about where models travel: each struct field whose type names a model,
+/// and each free function's return type when it names a model or one of those structs. A name
+/// declared twice with different answers resolves to nothing.
+#[allow(clippy::type_complexity)]
+fn type_facts(
+    sources: &BTreeMap<String, String>,
+    models: &BTreeSet<String>,
+) -> (BTreeMap<(String, String), String>, BTreeMap<String, String>) {
+    fn merge<K: Ord>(map: &mut BTreeMap<K, Option<String>>, key: K, value: Option<String>) {
+        let entry = map.entry(key).or_insert_with(|| value.clone());
+        if *entry != value {
+            *entry = None;
+        }
+    }
+    struct Structs<'a> {
+        models: &'a BTreeSet<String>,
+        fields: BTreeMap<(String, String), Option<String>>,
+    }
+    impl Visit<'_> for Structs<'_> {
+        fn visit_item_struct(&mut self, item: &syn::ItemStruct) {
+            for field in &item.fields {
+                if let Some(name) = &field.ident {
+                    let model = named_type(&field.ty, &|name| self.models.contains(name));
+                    merge(&mut self.fields, (item.ident.to_string(), name.to_string()), model);
+                }
+            }
+            visit::visit_item_struct(self, item);
+        }
+    }
+    struct Returns<'a> {
+        known: &'a dyn Fn(&str) -> bool,
+        returns: BTreeMap<String, Option<String>>,
+    }
+    impl Visit<'_> for Returns<'_> {
+        fn visit_item_fn(&mut self, item: &syn::ItemFn) {
+            let model = match &item.sig.output {
+                syn::ReturnType::Type(_, ty) => named_type(ty, self.known),
+                syn::ReturnType::Default => None,
+            };
+            merge(&mut self.returns, item.sig.ident.to_string(), model);
+            visit::visit_item_fn(self, item);
+        }
+    }
+
+    let files = sources
+        .iter()
+        .map(|(path, source)| parse(path, source))
+        .collect::<Vec<_>>();
+    let mut structs = Structs {
+        models,
+        fields: BTreeMap::new(),
+    };
+    for file in &files {
+        structs.visit_file(file);
+    }
+    let fields = structs
+        .fields
+        .into_iter()
+        .filter_map(|(key, model)| Some((key, model?)))
+        .collect::<BTreeMap<_, _>>();
+    let carriers = fields.keys().map(|(owner, _)| owner.as_str()).collect::<BTreeSet<_>>();
+    let known = |name: &str| models.contains(name) || carriers.contains(name);
+    let mut returns = Returns {
+        known: &known,
+        returns: BTreeMap::new(),
+    };
+    for file in &files {
+        returns.visit_file(file);
+    }
+    let returns = returns
+        .returns
+        .into_iter()
+        .filter_map(|(name, model)| Some((name, model?)))
+        .collect();
+    (fields, returns)
+}
+
+/// The first name `known` accepts in a type: the type itself or, failing that, one of its generic
+/// arguments at any depth (`Authenticated<User>`, `Result<Option<User>, E>`).
+fn named_type(ty: &syn::Type, known: &dyn Fn(&str) -> bool) -> Option<String> {
+    match ty {
+        syn::Type::Path(path) => {
+            let last = path.path.segments.last()?;
+            let name = last.ident.to_string();
+            if known(&name) {
+                return Some(name);
+            }
+            match &last.arguments {
+                syn::PathArguments::AngleBracketed(args) => args.args.iter().find_map(|arg| match arg {
+                    syn::GenericArgument::Type(inner) => named_type(inner, known),
+                    _ => None,
+                }),
+                _ => None,
+            }
+        }
+        syn::Type::Reference(reference) => named_type(&reference.elem, known),
+        syn::Type::Paren(inner) => named_type(&inner.elem, known),
+        syn::Type::Group(inner) => named_type(&inner.elem, known),
+        _ => None,
+    }
+}
+
+/// Whether a method chain starts at a `query!`/`raw!` statement, whose tables the SQL rule checks.
+fn rooted_at_sql_macro(expr: &syn::Expr) -> bool {
+    match expr {
+        syn::Expr::MethodCall(call) => rooted_at_sql_macro(&call.receiver),
+        syn::Expr::Await(inner) => rooted_at_sql_macro(&inner.base),
+        syn::Expr::Try(inner) => rooted_at_sql_macro(&inner.expr),
+        syn::Expr::Paren(inner) => rooted_at_sql_macro(&inner.expr),
+        syn::Expr::Group(inner) => rooted_at_sql_macro(&inner.expr),
+        syn::Expr::Macro(mac) => matches!(last_ident(&mac.mac.path).as_deref(), Some("query" | "raw")),
+        _ => false,
     }
 }
 
@@ -2549,17 +2738,44 @@ impl Scanner<'_> {
             .is_some_and(|model| self.world.unowned.contains(&model))
     }
 
-    /// The model an expression holds or queries, when the code says so syntactically.
+    /// The model an expression holds or queries, when the code says so syntactically: through
+    /// bindings, method chains (the receiver's model, else a turbofish's: `request.user::<User>()`),
+    /// fields of a struct that holds a model, and a crate function's return type. It may also be a
+    /// carrier struct on the way to a model, which is never trusted as an unowned model itself.
     fn model_of_expr(&self, expr: &syn::Expr) -> Option<String> {
         match expr {
-            syn::Expr::MethodCall(call) => self.model_of_expr(&call.receiver),
+            syn::Expr::MethodCall(call) => self.model_of_expr(&call.receiver).or_else(|| {
+                call.turbofish
+                    .as_ref()?
+                    .args
+                    .iter()
+                    .find_map(|argument| match argument {
+                        syn::GenericArgument::Type(ty) => self.model_of_type(ty),
+                        _ => None,
+                    })
+            }),
+            syn::Expr::Field(field) => {
+                let owner = self.model_of_expr(&field.base)?;
+                let syn::Member::Named(name) = &field.member else {
+                    return None;
+                };
+                self.world.fields.get(&(owner, name.to_string())).cloned()
+            }
             syn::Expr::Await(inner) => self.model_of_expr(&inner.base),
             syn::Expr::Try(inner) => self.model_of_expr(&inner.expr),
             syn::Expr::Paren(inner) => self.model_of_expr(&inner.expr),
             syn::Expr::Group(inner) => self.model_of_expr(&inner.expr),
             syn::Expr::Reference(inner) => self.model_of_expr(&inner.expr),
             syn::Expr::Call(call) => match &*call.func {
-                syn::Expr::Path(function) => self.model_in_path(&idents(&function.path)),
+                syn::Expr::Path(function) => {
+                    let segments = idents(&function.path);
+                    self.model_in_path(&segments).or_else(|| {
+                        let crate_function = function.qself.is_none() && self.is_crate_function(&segments);
+                        crate_function
+                            .then(|| self.world.returns.get(segments.last()?).cloned())
+                            .flatten()
+                    })
+                }
                 _ => None,
             },
             syn::Expr::Path(path) if path.path.segments.len() == 1 => {
@@ -2584,25 +2800,10 @@ impl Scanner<'_> {
         self.is_owned(name) || self.world.unowned.contains(name)
     }
 
-    /// The model a type names: itself, or inside a generic (`Authenticated<User>`, `Option<User>`).
+    /// The model (or carrier struct) a type names: itself, or inside a generic
+    /// (`Authenticated<User>`, `Option<User>`).
     fn model_of_type(&self, ty: &syn::Type) -> Option<String> {
-        match ty {
-            syn::Type::Path(path) => {
-                let last = path.path.segments.last()?;
-                if self.is_model(&last.ident.to_string()) {
-                    return Some(last.ident.to_string());
-                }
-                match &last.arguments {
-                    syn::PathArguments::AngleBracketed(args) => args.args.iter().find_map(|arg| match arg {
-                        syn::GenericArgument::Type(inner) => self.model_of_type(inner),
-                        _ => None,
-                    }),
-                    _ => None,
-                }
-            }
-            syn::Type::Reference(reference) => self.model_of_type(&reference.elem),
-            _ => None,
-        }
+        named_type(ty, &|name| self.is_model(name) || self.world.carriers.contains(name))
     }
 
     fn bind(&mut self, pat: &syn::Pat, model: Option<String>) {
@@ -3018,9 +3219,10 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         let line = call.method.span().start().line;
         let first = Argument::of_expr(call.args.first());
         self.check_method(line, &call.method.to_string(), call.args.len(), &first);
-        let receiver_unowned = self
-            .model_of_expr(&call.receiver)
-            .is_some_and(|model| self.world.unowned.contains(&model));
+        let receiver_unowned = rooted_at_sql_macro(&call.receiver)
+            || self
+                .model_of_expr(&call.receiver)
+                .is_some_and(|model| self.world.unowned.contains(&model));
         self.check_row_write(
             line,
             &call.method.to_string(),
