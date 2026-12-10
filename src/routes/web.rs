@@ -3,6 +3,7 @@ use laravel::http::middleware::{Throttle, ValidateSignature};
 use laravel::prelude::*;
 
 use crate::http::handlers::{auth, dashboard, email_verification, new_password, password_reset_link, welcome};
+use crate::modules::issues::routes as issues;
 use crate::oauth::handlers as oauth;
 
 pub fn routes(route: &mut Router) {
@@ -21,6 +22,7 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::destroy);
         route.get("/dashboard", dashboard::show);
+        issues::routes(route);
         route.get("/oauth/authorize", oauth::show);
         route.post("/oauth/authorize", oauth::store);
 
