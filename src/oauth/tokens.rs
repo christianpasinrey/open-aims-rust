@@ -274,14 +274,29 @@ async fn revoke_family(auth_code_id: u64) -> laravel::Result<()> {
 pub async fn revoke_all_for_user(user_id: u64) -> laravel::Result<()> {
     let now: Timestamp = laravel::now().timestamp();
 
-    update!(RefreshToken::query().filter(RefreshToken::user_id.eq(user_id) & RefreshToken::revoked_at.is_null()) {
-        revoked_at: now,
+    // Codes first: `exchange_code` claims its code row before it inserts tokens, so taking the
+    // code rows first keeps one lock order (code, refresh, access) across all three paths. An unused
+    // code is marked used, which is how `exchange_code` already refuses a spent one.
+    update!(AuthCode::query().filter(AuthCode::user_id.eq(user_id) & AuthCode::used_at.is_null()) {
+        used_at: now,
     })
     .await?;
-    update!(AccessToken::query().filter(AccessToken::user_id.eq(user_id) & AccessToken::revoked_at.is_null()) {
-        revoked_at: now,
-    })
-    .await?;
+
+    // Twice: every write here is a conditional `UPDATE`, so an exchange or a refresh that claimed its
+    // row first makes the statement wait for it, and the tokens it then inserted may sit where the
+    // waiting statement had already scanned. The second pass starts after that transaction has
+    // committed and sees them. One that claims its row after our statement finds it revoked or used,
+    // and is refused, so no token is issued after this transaction commits.
+    for _ in 0..2 {
+        update!(RefreshToken::query().filter(RefreshToken::user_id.eq(user_id) & RefreshToken::revoked_at.is_null()) {
+            revoked_at: now,
+        })
+        .await?;
+        update!(AccessToken::query().filter(AccessToken::user_id.eq(user_id) & AccessToken::revoked_at.is_null()) {
+            revoked_at: now,
+        })
+        .await?;
+    }
 
     Ok(())
 }

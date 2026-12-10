@@ -1598,3 +1598,90 @@ async fn a_forced_two_factor_re_enable_revokes_the_users_grants(app: Application
 
     Ok(())
 }
+
+async fn reset_password_of(app: &Application, user: &User) -> laravel::Result<()> {
+    let mut token = String::new();
+    app::actions::password_broker::send_reset_link(&user.email, async |_, plain| {
+        token = plain.to_owned();
+        Ok(())
+    })
+    .await?;
+    app.post("/reset-password")
+        .from("/reset-password")
+        .form([
+            ("token", token.as_str()),
+            ("email", user.email.as_str()),
+            ("password", "a-new-password"),
+            ("password_confirmation", "a-new-password"),
+        ])
+        .await
+        .assert_redirect();
+
+    Ok(())
+}
+
+async fn confirm_two_factor_of(app: &Application, user: &User) -> laravel::Result<()> {
+    app.post("/user/two-factor-authentication")
+        .acting_as(user)
+        .with_session(confirmed_session())
+        .await
+        .assert_redirect();
+    let user = User::find_or_fail(user.id).await?;
+    let secret = app::actions::two_factor::secret(&user)?.unwrap();
+    let code = app::actions::two_factor::code_at(&secret, laravel::now().timestamp().as_second()).unwrap();
+    app.post("/user/confirmed-two-factor-authentication")
+        .acting_as(&user)
+        .with_session(confirmed_session())
+        .form([("code", code.as_str())])
+        .await
+        .assert_redirect();
+
+    Ok(())
+}
+
+async fn access_token_rows_of(user: &User) -> laravel::Result<i64> {
+    Ok(
+        db::query!("SELECT COUNT(*) FROM oauth_access_tokens WHERE user_id = {user.id}")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0),
+    )
+}
+
+/// An authorization code approved before the credential changed is dead after it: exchanging it
+/// is refused and issues nothing.
+#[laravel::test]
+async fn an_unused_code_does_not_survive_a_password_reset(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let code = authorization_code(&app, &user, &client_id, REDIRECT).await;
+
+    reset_password_of(&app, &user).await?;
+
+    assert_oauth_error(
+        &exchange(&app, &client_id, &code, REDIRECT, VERIFIER).await,
+        400,
+        "invalid_grant",
+    );
+    assert_eq!(access_token_rows_of(&user).await?, 0, "nothing was issued");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_unused_code_does_not_survive_confirming_two_factor(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let code = authorization_code(&app, &user, &client_id, REDIRECT).await;
+
+    confirm_two_factor_of(&app, &user).await?;
+
+    assert_oauth_error(
+        &exchange(&app, &client_id, &code, REDIRECT, VERIFIER).await,
+        400,
+        "invalid_grant",
+    );
+    assert_eq!(access_token_rows_of(&user).await?, 0, "nothing was issued");
+
+    Ok(())
+}
