@@ -4,9 +4,11 @@
 use std::collections::HashMap;
 
 use laravel::auth::Authenticated;
+use laravel::http::{HeaderValue, header};
 use laravel::inertia::{self, props};
 use laravel::model::create;
 use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit};
 use laravel::validation::ValidRequest;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -19,12 +21,36 @@ use super::{ADVERTISED_SCOPE, ErrorKind, OAuthError, issuer, no_store, normalise
 use crate::models::User;
 
 const PENDING: &str = "oauth_authorization";
+const PENDING_LIFETIME_SECONDS: i64 = 600;
+const MAX_REDIRECT_URIS: usize = 10;
 const GRANT_TYPES: [&str; 2] = ["authorization_code", "refresh_token"];
 
-/// RFC 9728, with the fields laravel/mcp's `protectedResourceMetadata` sends.
+/// RFC 9728, with the fields laravel/mcp's `protectedResourceMetadata('')` sends.
 pub async fn protected_resource() -> Json<Value> {
+    protected_resource_metadata("")
+}
+
+/// The path-inserted form (`/.well-known/oauth-protected-resource/mcp`) that clients derive from
+/// the resource URL: the same document, naming `<app>/<path>` as the resource, as PHP does.
+pub async fn nested_protected_resource(Params(path): Params<String>) -> Json<Value> {
+    protected_resource_metadata(&path)
+}
+
+/// PHP answers every path-inserted form with the root document.
+pub async fn nested_authorization_server(Params(_path): Params<String>) -> Json<Value> {
+    authorization_server().await
+}
+
+fn protected_resource_metadata(path: &str) -> Json<Value> {
+    let path = path.trim_matches('/');
+    let resource = if path.is_empty() {
+        issuer()
+    } else {
+        format!("{}/{path}", issuer())
+    };
+
     Json(json!({
-        "resource": issuer(),
+        "resource": resource,
         "authorization_servers": [issuer()],
         "scopes_supported": [ADVERTISED_SCOPE],
     }))
@@ -123,10 +149,11 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
         redirect_uri: redirect_uri.clone(),
         code_challenge: code_challenge.to_owned(),
         state: state.map(str::to_owned),
+        created_at: laravel::now().timestamp().as_second(),
     };
     request.session()?.put(PENDING, &pending);
 
-    Ok(Response::new(inertia::render(
+    let mut response = Response::new(inertia::render(
         "oauth/Authorize",
         props! {
             client => json!({ "id": client.id, "name": client.name }),
@@ -134,7 +161,16 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
             scope => super::SCOPE,
             auth_token => pending.auth_token,
         },
-    )))
+    ));
+    // Stricter than the global SAMEORIGIN: nothing may frame the page that grants access...
+    let headers = response.headers_mut();
+    headers.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("frame-ancestors 'none'"),
+    );
+
+    Ok(response)
 }
 
 #[laravel::input]
@@ -154,7 +190,9 @@ pub async fn store(
 ) -> laravel::Result<Response> {
     let pending: Option<Pending> = input.request().session()?.pull(PENDING);
     let Some(pending) = pending.filter(|pending| {
-        pending.user_id == user.id && bool::from(pending.auth_token.as_bytes().ct_eq(input.auth_token.as_bytes()))
+        pending.user_id == user.id
+            && laravel::now().timestamp().as_second() - pending.created_at <= PENDING_LIFETIME_SECONDS
+            && bool::from(pending.auth_token.as_bytes().ct_eq(input.auth_token.as_bytes()))
     }) else {
         return Err(laravel::abort_with(
             400,
@@ -192,6 +230,9 @@ pub async fn token(request: Request) -> laravel::Result<Response> {
         return Ok(Response::new(error));
     }
     let client_id = &params["client_id"];
+    // Per client and address, so one noisy sender can't exhaust another client's exchanges...
+    let key = format!("oauth-token:{client_id}|{}", request.ip());
+    rate_limit::attempt(&key, Limit::per_minute(60)).await??;
     let param = |name: &str| params.get(name).map(String::as_str);
     let requester = Requester {
         user_agent: request
@@ -264,6 +305,8 @@ struct Pending {
     redirect_uri: String,
     code_challenge: String,
     state: Option<String>,
+    /// Unix seconds; the consent is honoured for `PENDING_LIFETIME_SECONDS`.
+    created_at: i64,
 }
 
 /// The checks whose failure may be reported to the (already validated) redirect URI.
@@ -315,15 +358,20 @@ fn token_response(issued: Issued) -> Response {
     no_store(Response::new(Json(json!({
         "token_type": "Bearer",
         "expires_in": tokens::ACCESS_TOKEN_LIFETIME_SECONDS,
+        "scope": super::SCOPE,
         "access_token": issued.access_token,
         "refresh_token": issued.refresh_token,
     }))))
 }
 
-/// PHP's rules: a non-empty list of strings, each a permitted redirect URI.
+/// PHP's rules (a non-empty list of strings, each a permitted redirect URI), capped at ten because
+/// registration is unauthenticated.
 fn registrable_redirect_uris(uris: &Value) -> Result<Vec<String>, OAuthError> {
-    let invalid = ErrorKind::InvalidRedirectUri.with("The redirect_uris field must list valid redirect URIs.");
-    let Some(uris) = uris.as_array().filter(|uris| !uris.is_empty()) else {
+    let invalid = ErrorKind::InvalidRedirectUri.with("The redirect_uris field must list 1 to 10 valid redirect URIs.");
+    let Some(uris) = uris
+        .as_array()
+        .filter(|uris| (1..=MAX_REDIRECT_URIS).contains(&uris.len()))
+    else {
         return Err(invalid);
     };
 
@@ -355,9 +403,10 @@ fn client_name(metadata: &Value) -> Option<String> {
 /// A form-encoded body (RFC 6749 section 3.2) in which no parameter appears twice.
 fn form_params(request: &Request) -> Result<HashMap<String, String>, OAuthError> {
     let invalid = ErrorKind::InvalidRequest.with("The request must be an application/x-www-form-urlencoded body.");
-    let is_form = request
-        .header("content-type")
-        .is_some_and(|content_type| content_type.starts_with("application/x-www-form-urlencoded"));
+    let is_form = request.header("content-type").is_some_and(|content_type| {
+        let media_type = content_type.split(';').next().unwrap_or_default().trim();
+        media_type.eq_ignore_ascii_case("application/x-www-form-urlencoded")
+    });
     if !is_form {
         return Err(invalid);
     }

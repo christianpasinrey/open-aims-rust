@@ -17,6 +17,10 @@ pub const CODE_LIFETIME_MINUTES: i64 = 10;
 pub const ACCESS_TOKEN_LIFETIME_SECONDS: i64 = 3600;
 pub const REFRESH_TOKEN_LIFETIME_DAYS: i64 = 30;
 
+/// Lock order is refresh token, then access token, everywhere; a deadlock with another session
+/// (an InnoDB gap lock, say) is still retried rather than surfaced as a 500.
+const DEADLOCK_ATTEMPTS: u32 = 3;
+
 /// 32 bytes from the operating system's CSPRNG, base64url without padding.
 pub fn generate() -> String {
     let mut bytes = [0_u8; 32];
@@ -83,8 +87,10 @@ pub async fn exchange_code(
     requester: Requester,
 ) -> laravel::Result<Result<Issued, OAuthError>> {
     let invalid = ErrorKind::InvalidGrant.with("The authorization code is invalid.");
+    let (exchange, requester) = (&exchange, &requester);
 
-    db::transaction(async |_| {
+    db::transaction_with_attempts(DEADLOCK_ATTEMPTS, async |_| {
+        let invalid = invalid.clone();
         let Some(code) = AuthCode::first_where(AuthCode::code_hash.eq(hash(exchange.code))).await? else {
             return Ok(Err(invalid));
         };
@@ -111,7 +117,7 @@ pub async fn exchange_code(
             return Ok(Err(invalid));
         }
 
-        Ok(Ok(issue(&code, &requester).await?))
+        Ok(Ok(issue(&code, requester).await?))
     })
     .await
 }
@@ -124,8 +130,10 @@ pub async fn refresh(
     requester: Requester,
 ) -> laravel::Result<Result<Issued, OAuthError>> {
     let invalid = ErrorKind::InvalidGrant.with("The refresh token is invalid.");
+    let requester = &requester;
 
-    db::transaction(async |_| {
+    db::transaction_with_attempts(DEADLOCK_ATTEMPTS, async |_| {
+        let invalid = invalid.clone();
         let Some(token) = RefreshToken::first_where(RefreshToken::token_hash.eq(hash(refresh_token))).await? else {
             return Ok(Err(invalid));
         };
@@ -156,7 +164,7 @@ pub async fn refresh(
         .await?;
 
         let code = AuthCode::find_or_fail(token.auth_code_id).await?;
-        Ok(Ok(issue(&code, &requester).await?))
+        Ok(Ok(issue(&code, requester).await?))
     })
     .await
 }
@@ -196,6 +204,9 @@ pub async fn user_for(bearer: &str) -> laravel::Result<Option<User>> {
     let Some(token) = token else {
         return Ok(None);
     };
+    if !is_active_client(&token.client_id).await? {
+        return Ok(None);
+    }
 
     User::find(token.user_id).await
 }
@@ -234,14 +245,16 @@ async fn issue(code: &AuthCode, requester: &Requester) -> laravel::Result<Issued
     })
 }
 
+/// Refresh tokens first, then access tokens: the order `refresh` takes its locks in, so the two
+/// paths can't wait on each other.
 async fn revoke_family(auth_code_id: u64) -> laravel::Result<()> {
     let now: Timestamp = laravel::now().timestamp();
 
-    update!(AccessToken::query().filter(AccessToken::auth_code_id.eq(auth_code_id) & AccessToken::revoked_at.is_null()) {
+    update!(RefreshToken::query().filter(RefreshToken::auth_code_id.eq(auth_code_id) & RefreshToken::revoked_at.is_null()) {
         revoked_at: now,
     })
     .await?;
-    update!(RefreshToken::query().filter(RefreshToken::auth_code_id.eq(auth_code_id) & RefreshToken::revoked_at.is_null()) {
+    update!(AccessToken::query().filter(AccessToken::auth_code_id.eq(auth_code_id) & AccessToken::revoked_at.is_null()) {
         revoked_at: now,
     })
     .await?;

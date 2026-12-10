@@ -45,9 +45,11 @@ pub fn matches(registered: &[String], presented: &str) -> bool {
         .any(|uri| uri == presented)
 }
 
+/// Only for a URI already in canonical form: parsing must not change it, so dot segments,
+/// backslashes, hex or octal IPv4 and upper-case schemes never reach the comparison.
 fn loopback_without_port(uri: &str) -> Option<String> {
     let mut url = Url::parse(uri).ok()?;
-    if url.scheme() != "http" || !is_loopback_ip(&url) || url.fragment().is_some() {
+    if url.as_str() != uri || url.scheme() != "http" || !is_loopback_ip(&url) || url.fragment().is_some() {
         return None;
     }
     url.set_port(None).ok()?;

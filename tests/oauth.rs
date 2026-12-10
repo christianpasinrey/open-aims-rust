@@ -178,11 +178,13 @@ async fn mcp_ping_without_token(app: &Application) -> TestResponse {
         .await
 }
 
+fn base_url() -> String {
+    laravel::config().app.url.trim_end_matches('/').to_owned()
+}
+
+/// The document whose `resource` is the URL the client called, `/mcp`.
 fn resource_metadata_url() -> String {
-    format!(
-        "{}/.well-known/oauth-protected-resource",
-        laravel::config().app.url.trim_end_matches('/')
-    )
+    format!("{}/.well-known/oauth-protected-resource/mcp", base_url())
 }
 
 fn assert_oauth_error(response: &TestResponse, status: u16, error: &str) {
@@ -412,24 +414,55 @@ async fn authorize_without_session_redirects_to_login_and_back(app: Application)
 async fn authorize_ignores_absolute_intended_url(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
 
-    for hostile in [
-        "https://evil.example.test/steal",
-        "//evil.example.test/steal",
-        "/\\evil.example.test/steal",
-        "javascript:alert(1)",
-    ] {
+    let origin = base_url();
+    // Each login from its own address, so the login throttle (5 a minute) stays out of the way.
+    let log_in_with = async |n: u8, intended: &str| {
         app.post("/login")
-            .with_session(json!({ "url": { "intended": hostile } }))
+            .with_ip([10, 0, 0, n])
+            .with_session(json!({ "url": { "intended": intended } }))
             .form([("email", user.email.as_str()), ("password", "password")])
             .await
-            .assert_redirect_to("/dashboard");
+    };
+
+    for (n, hostile) in [
+        "https://evil.example.test/steal".to_owned(),
+        "//evil.example.test/steal".to_owned(),
+        "/\\evil.example.test/steal".to_owned(),
+        "javascript:alert(1)".to_owned(),
+        format!("{origin}.evil.test/steal"),
+        format!("{origin}@evil.test/steal"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        log_in_with(n as u8, hostile).await.assert_redirect_to("/dashboard");
     }
 
-    app.post("/login")
-        .with_session(json!({ "url": { "intended": "/oauth/authorize?client_id=x&state=y" } }))
-        .form([("email", user.email.as_str()), ("password", "password")])
+    log_in_with(100, "/oauth/authorize?client_id=x&state=y")
         .await
         .assert_redirect_to("/oauth/authorize?client_id=x&state=y");
+    log_in_with(101, &format!("{origin}/oauth/authorize?state=z"))
+        .await
+        .assert_redirect_to("/oauth/authorize?state=z");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn two_factor_account_is_refused_before_the_intended_redirect(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    db::query!("UPDATE users SET two_factor_confirmed_at = UTC_TIMESTAMP() WHERE id = {user.id}")
+        .update()
+        .await?;
+
+    let response = app
+        .post("/login")
+        .from("/login")
+        .with_session(json!({ "url": { "intended": "/oauth/authorize?state=z" } }))
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await;
+
+    response.assert_redirect_to("/login").assert_guest();
 
     Ok(())
 }
@@ -501,7 +534,8 @@ async fn denying_consent_redirects_with_access_denied(app: Application) -> larav
     let page = consent_page(&app, &session, &authorize_query(&client_id, REDIRECT)).await;
 
     page.assert_ok()
-        .assert_header("x-frame-options", "SAMEORIGIN")
+        .assert_header("x-frame-options", "DENY")
+        .assert_header_contains("content-security-policy", "frame-ancestors 'none'")
         .assert_inertia()
         .component("oauth/Authorize")
         .equals("client.name", "Test Client")
@@ -557,7 +591,8 @@ async fn full_code_flow_issues_tokens(app: Application) -> laravel::Result<()> {
         .assert_header_contains("cache-control", "no-store")
         .assert_header("pragma", "no-cache")
         .assert_json_path("token_type", "Bearer")
-        .assert_json_path("expires_in", 3600);
+        .assert_json_path("expires_in", 3600)
+        .assert_json_path("scope", "mcp");
     let issued = tokens(&response);
     assert_ne!(issued.access, issued.refresh);
     assert_eq!(
@@ -668,11 +703,25 @@ async fn refresh_rotates_and_old_refresh_is_dead(app: Application) -> laravel::R
         400,
         "invalid_grant",
     );
+    // A scope beyond the grant is refused, and does not spend the refresh token.
+    assert_oauth_error(
+        &app.post("/oauth/token")
+            .form([
+                ("grant_type", "refresh_token"),
+                ("refresh_token", first.refresh.as_str()),
+                ("client_id", client_id.as_str()),
+                ("scope", "admin"),
+            ])
+            .await,
+        400,
+        "invalid_scope",
+    );
 
     let response = refresh(&app, &client_id, &first.refresh).await;
     response
         .assert_header_contains("cache-control", "no-store")
-        .assert_json_path("expires_in", 3600);
+        .assert_json_path("expires_in", 3600)
+        .assert_json_path("scope", "mcp");
     let second = tokens(&response);
     assert_ne!(second.access, first.access);
     assert_ne!(second.refresh, first.refresh);
@@ -777,6 +826,8 @@ async fn revoked_token_gets_401(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+/// RFC 7009 section 2.2: once a valid client is identified, any token value it presents gets a
+/// `200`, whether the token is unknown, malformed, already revoked or another client's.
 #[laravel::test]
 async fn revoke_always_answers_200(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
@@ -799,14 +850,31 @@ async fn revoke_always_answers_200(app: Application) -> laravel::Result<()> {
     mcp_ping(&app, &issued.access).await.assert_ok();
     tokens(&refresh(&app, &client_id, &issued.refresh).await);
 
-    // The client must still identify itself.
+    Ok(())
+}
+
+#[laravel::test]
+async fn revoke_requires_a_valid_client(app: Application) {
     assert_oauth_error(
         &app.post("/oauth/revoke").form([("token", "x")]).await,
         400,
         "invalid_request",
     );
-
-    Ok(())
+    assert_oauth_error(
+        &app.post("/oauth/revoke")
+            .form([("token", "x"), ("client_id", "00000000-0000-4000-8000-000000000000")])
+            .await,
+        401,
+        "invalid_client",
+    );
+    assert_oauth_error(
+        &app.post("/oauth/revoke")
+            .header("content-type", "application/json")
+            .body(r#"{"token":"x","client_id":"y"}"#)
+            .await,
+        400,
+        "invalid_request",
+    );
 }
 
 #[laravel::test]
@@ -1006,6 +1074,354 @@ async fn tokens_are_stored_hashed(app: Application) -> laravel::Result<()> {
         let hash = hex::encode(Sha256::digest(secret.as_bytes()));
         app.assert_database_has(table, json!({ column: hash })).await;
     }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn nested_protected_resource_metadata_names_the_mcp_resource(app: Application) {
+    let root = app.get("/.well-known/oauth-protected-resource").await.json();
+
+    for (path, resource) in [("mcp", "/mcp"), ("deep/er/path", "/deep/er/path")] {
+        let response = app.get(format!("/.well-known/oauth-protected-resource/{path}")).await;
+        response.assert_ok();
+        let nested = response.json();
+
+        assert_eq!(keys(&nested), keys(&root));
+        assert_eq!(nested["resource"], format!("{}{resource}", base_url()));
+        assert_eq!(nested["authorization_servers"], root["authorization_servers"]);
+        assert_eq!(nested["scopes_supported"], root["scopes_supported"]);
+    }
+}
+
+#[laravel::test]
+async fn nested_authorization_server_metadata_matches_root(app: Application) {
+    let root = app.get("/.well-known/oauth-authorization-server").await.json();
+
+    for path in ["mcp", "deep/er/path"] {
+        let response = app.get(format!("/.well-known/oauth-authorization-server/{path}")).await;
+        response.assert_ok();
+        assert_eq!(response.json(), root);
+    }
+}
+
+#[laravel::test]
+async fn register_caps_redirect_uris(app: Application) {
+    let uris: Vec<String> = (0..11).map(|n| format!("https://client.example.test/cb{n}")).collect();
+
+    app.post("/oauth/register")
+        .json(json!({ "client_name": "Ten", "redirect_uris": &uris[..10] }))
+        .await
+        .assert_ok();
+    app.post("/oauth/register")
+        .json(json!({ "client_name": "Eleven", "redirect_uris": uris }))
+        .await
+        .assert_status(400)
+        .assert_json_path("error", "invalid_redirect_uri");
+}
+
+#[laravel::test]
+async fn loopback_redirect_must_be_canonical(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let client_id = register(&app, &["http://127.0.0.1:33418/callback"]).await;
+    let session = log_in(&app, &user).await;
+    let query = authorize_query(&client_id, "http://127.0.0.1:33418/callback");
+
+    for presented in [
+        "http://127.0.0.1:9/x/../callback",
+        "http://0x7f.0.0.1:9/callback",
+        "http://127.0.0.1:9\\callback",
+        "HTTP://127.0.0.1:9/callback",
+    ] {
+        assert_no_redirect(&consent_page(&app, &session, &with(&query, "redirect_uri", presented)).await);
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn error_redirect_keeps_the_registered_query(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let registered = "https://client.example.test/callback?tenant=7";
+    let client_id = register(&app, &[registered]).await;
+    let session = log_in(&app, &user).await;
+    let query = with(
+        &authorize_query(&client_id, registered),
+        "code_challenge_method",
+        "plain",
+    );
+
+    let (target, params) = redirect_params(&consent_page(&app, &session, &query).await);
+
+    assert_eq!(target, REDIRECT);
+    assert_eq!(params.get("tenant").map(String::as_str), Some("7"));
+    assert_eq!(params.get("error").map(String::as_str), Some("invalid_request"));
+    assert_eq!(params.get("state").map(String::as_str), Some(STATE));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn code_redeemed_at_nine_minutes_still_works(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let code = authorization_code(&app, &user, &client_id, REDIRECT).await;
+
+    app.travel(9.minutes());
+
+    exchange(&app, &client_id, &code, REDIRECT, VERIFIER).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn consent_expires_after_ten_minutes(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let session = log_in(&app, &user).await;
+
+    let page = consent_page(&app, &session, &authorize_query(&client_id, REDIRECT)).await;
+    app.travel(9.minutes());
+    redirect_params(&decide(&app, &page, "approve").await);
+
+    let page = consent_page(&app, &session, &authorize_query(&client_id, REDIRECT)).await;
+    app.travel(11.minutes());
+    assert_no_redirect(&decide(&app, &page, "approve").await);
+
+    Ok(())
+}
+
+fn auth_token_of(page: &TestResponse) -> String {
+    page.assert_inertia()
+        .prop("auth_token")
+        .and_then(Value::as_str)
+        .expect("the consent page carries an auth_token")
+        .to_owned()
+}
+
+#[laravel::test]
+async fn consent_of_one_user_cannot_be_approved_by_another(app: Application) -> laravel::Result<()> {
+    let ada = User::factory().create().await?;
+    let ben = User::factory().create().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+
+    // Ben acting in the browser session that holds Ada's pending request.
+    let page = consent_page(&app, &log_in(&app, &ada).await, &authorize_query(&client_id, REDIRECT)).await;
+    let as_ben = app
+        .post("/oauth/authorize")
+        .with_cookies_from(&page)
+        .acting_as(&ben)
+        .form([("decision", "approve"), ("auth_token", auth_token_of(&page).as_str())])
+        .await;
+    assert_no_redirect(&as_ben);
+
+    // Ada logs out and Ben logs in on the same browser.
+    let page = consent_page(&app, &log_in(&app, &ada).await, &authorize_query(&client_id, REDIRECT)).await;
+    let auth_token = auth_token_of(&page);
+    let logged_out = app.post("/logout").with_cookies_from(&page).await;
+    let ben_session = app
+        .post("/login")
+        .with_cookies_from(&logged_out)
+        .form([("email", ben.email.as_str()), ("password", "password")])
+        .await;
+    ben_session.assert_authenticated_as(&ben);
+    let after_switch = app
+        .post("/oauth/authorize")
+        .with_cookies_from(&ben_session)
+        .form([("decision", "approve"), ("auth_token", auth_token.as_str())])
+        .await;
+    assert_no_redirect(&after_switch);
+    app.assert_database_count("oauth_auth_codes", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn tokens_of_a_revoked_client_get_401(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let issued = issue(&app, &user, &client_id).await;
+    mcp_ping(&app, &issued.access).await.assert_ok();
+
+    db::query!("UPDATE oauth_clients SET revoked_at = UTC_TIMESTAMP() WHERE id = {client_id}")
+        .update()
+        .await?;
+
+    mcp_ping(&app, &issued.access).await.assert_status(401);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn form_media_type_is_case_insensitive(app: Application) {
+    let client_id = register(&app, &[REDIRECT]).await;
+
+    let response = app
+        .post("/oauth/token")
+        .header("content-type", "Application/X-WWW-Form-Urlencoded; charset=UTF-8")
+        .body(format!(
+            "grant_type=refresh_token&refresh_token=unknown&client_id={client_id}"
+        ))
+        .await;
+
+    assert_oauth_error(&response, 400, "invalid_grant");
+}
+
+#[laravel::test]
+async fn token_limit_is_per_client_and_ip(app: Application) {
+    let client_id = register(&app, &[REDIRECT]).await;
+    let other_client = register(&app, &[REDIRECT]).await;
+
+    for _ in 0..60 {
+        assert_oauth_error(&refresh(&app, &client_id, "unknown").await, 400, "invalid_grant");
+    }
+
+    refresh(&app, &client_id, "unknown").await.assert_too_many_requests();
+    assert_oauth_error(&refresh(&app, &other_client, "unknown").await, 400, "invalid_grant");
+    app.post("/oauth/token")
+        .with_ip([203, 0, 113, 77])
+        .form([
+            ("grant_type", "refresh_token"),
+            ("refresh_token", "unknown"),
+            ("client_id", client_id.as_str()),
+        ])
+        .await
+        .assert_status(400);
+}
+
+fn behind_a_trusted_proxy() -> Application {
+    app::testing::configure()
+        .with_env("TRUSTED_PROXIES", "127.0.0.1")
+        .create()
+}
+
+async fn register_from(app: &Application, forwarded_for: &str) -> TestResponse {
+    app.post("/oauth/register")
+        .header("x-forwarded-for", forwarded_for)
+        .json(json!({ "client_name": "Proxied", "redirect_uris": [REDIRECT] }))
+        .await
+}
+
+async fn stored_ip_after_exchange(app: &Application) -> laravel::Result<String> {
+    let user = User::factory().create().await?;
+    let client_id = register(app, &[REDIRECT]).await;
+    let code = authorization_code(app, &user, &client_id, REDIRECT).await;
+    app.post("/oauth/token")
+        .header("x-forwarded-for", "203.0.113.50")
+        .form([
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("redirect_uri", REDIRECT),
+            ("client_id", client_id.as_str()),
+            ("code_verifier", VERIFIER),
+        ])
+        .await
+        .assert_ok();
+
+    let ip: Option<String> = db::query!("SELECT ip FROM oauth_access_tokens").scalar().await?;
+    Ok(ip.unwrap_or_default())
+}
+
+#[laravel::test(app = behind_a_trusted_proxy)]
+async fn forwarded_ip_is_used_behind_a_trusted_proxy(app: Application) -> laravel::Result<()> {
+    assert_eq!(stored_ip_after_exchange(&app).await?, "203.0.113.50");
+
+    for _ in 0..10 {
+        register_from(&app, "198.51.100.1").await.assert_ok();
+    }
+    register_from(&app, "198.51.100.1").await.assert_too_many_requests();
+    register_from(&app, "198.51.100.2").await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn forwarded_ip_is_ignored_without_a_trusted_proxy(app: Application) -> laravel::Result<()> {
+    assert_eq!(stored_ip_after_exchange(&app).await?, "127.0.0.1");
+
+    // stored_ip_after_exchange registered once already from this address.
+    for n in 0..9 {
+        register_from(&app, &format!("198.51.100.{n}")).await.assert_ok();
+    }
+    register_from(&app, "198.51.100.99").await.assert_too_many_requests();
+
+    Ok(())
+}
+
+async fn live_tokens(auth_code_id: u64) -> laravel::Result<i64> {
+    let access: i64 = db::query!(
+        "SELECT COUNT(*) FROM oauth_access_tokens WHERE auth_code_id = {auth_code_id} AND revoked_at IS NULL"
+    )
+    .scalar()
+    .await?
+    .unwrap_or(0);
+    let refresh: i64 = db::query!(
+        "SELECT COUNT(*) FROM oauth_refresh_tokens WHERE auth_code_id = {auth_code_id} AND revoked_at IS NULL"
+    )
+    .scalar()
+    .await?
+    .unwrap_or(0);
+
+    Ok(access + refresh)
+}
+
+async fn only_auth_code_id() -> laravel::Result<u64> {
+    let id: Option<u64> = db::query!("SELECT id FROM oauth_auth_codes").scalar().await?;
+    Ok(id.expect("one authorization code"))
+}
+
+/// Invariant: a code presented twice, in any interleaving, yields at most one `200`, and once
+/// both requests have finished no unrevoked token descends from it. The loser either sees
+/// `used_at` already set or loses the conditional `UPDATE … WHERE used_at IS NULL`; both paths
+/// revoke the family the winner was issued.
+///
+/// Limitation: the harness pins every query of a test to one connection inside the test's
+/// transaction, so the two requests can interleave on that connection but never hold row locks
+/// against each other as two MySQL sessions would. That half of the argument (the loser's
+/// `UPDATE` waits for the winner's commit, then reads the committed row) rests on InnoDB, not on
+/// this test.
+#[laravel::test]
+async fn concurrent_code_exchange_issues_at_most_one_live_pair(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let code = authorization_code(&app, &user, &client_id, REDIRECT).await;
+
+    let (first, second) = tokio::join!(
+        exchange(&app, &client_id, &code, REDIRECT, VERIFIER),
+        exchange(&app, &client_id, &code, REDIRECT, VERIFIER),
+    );
+
+    let successes = [&first, &second]
+        .iter()
+        .filter(|response| response.status() == 200)
+        .count();
+    assert!(successes <= 1, "{successes} exchanges of one code succeeded");
+    assert_eq!(live_tokens(only_auth_code_id().await?).await?, 0);
+
+    Ok(())
+}
+
+/// Invariant: one refresh token presented twice, in any interleaving, yields at most one `200`,
+/// and afterwards the family holds at most one live pair. With strict rotation it holds none: the
+/// second presentation is reuse and revokes the family. Same harness limitation as
+/// `concurrent_code_exchange_issues_at_most_one_live_pair`.
+#[laravel::test]
+async fn concurrent_refresh_leaves_at_most_one_live_pair(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let issued = issue(&app, &user, &client_id).await;
+
+    let (first, second) = tokio::join!(
+        refresh(&app, &client_id, &issued.refresh),
+        refresh(&app, &client_id, &issued.refresh),
+    );
+
+    let successes = [&first, &second]
+        .iter()
+        .filter(|response| response.status() == 200)
+        .count();
+    assert!(successes <= 1, "{successes} refreshes of one token succeeded");
+    assert_eq!(live_tokens(only_auth_code_id().await?).await?, 0);
 
     Ok(())
 }

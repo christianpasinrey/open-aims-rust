@@ -37,10 +37,15 @@ pub async fn mcp_challenge(mut request: Request, next: Next) -> Response {
             .headers_mut()
             .insert(header::ACCEPT, HeaderValue::from_static("application/json"));
     }
+    // RFC 9728 section 3.1: the document whose `resource` is the URL the client called...
+    let metadata = format!(
+        "{}/.well-known/oauth-protected-resource{}",
+        oauth::issuer(),
+        request.path()
+    );
     let mut response = next.run(request).await;
 
     if response.status() == StatusCode::UNAUTHORIZED {
-        let metadata = format!("{}/.well-known/oauth-protected-resource", oauth::issuer());
         let challenge = if presented_token {
             format!(r#"Bearer resource_metadata="{metadata}", error="invalid_token""#)
         } else {
