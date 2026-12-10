@@ -10,7 +10,7 @@ Everything here was run on this machine on 2026-12-10 against the scaffold in th
 | MSVC | VS 2022 Build Tools, toolset 14.44.35207, Windows SDK 10.0.26100.0 (the MSVC host needs them to link; the GNU host failed with `dlltool.exe: program not found`) |
 | Laravel CLI | `Laravel CLI 0.5.2` at `~/.laravel/bin/laravel` (installed with `LARAVEL_CLI_NO_MODIFY_PATH=1`, so Composer's `laravel` stays first on PATH; always call the full path, abbreviated `lr` below) |
 | Framework crate | `laravel-rust 0.3.0` (`Cargo.toml`: `version = "0.3"`), `inertia-laravel-rust 0.1.2`, `laravel-vite-rust 0.1.1` |
-| Frontend | Inertia + React + TS + Tailwind + Vite Plus (`vp dev`), unchanged scaffold |
+| Frontend | Scaffold shipped Inertia + React; since Task 4 it is Inertia 3 + Vue 3 + TS + Tailwind 4 + Vite Plus (`vp`) |
 | MySQL | Laragon MySQL 8.4.3, `root` with no password, port 3306 |
 
 Rust's own `cargo` must be on PATH for `lr` (it compiles the app). `~/.cargo/bin` is on the user PATH; in Git Bash run `export PATH="$HOME/.cargo/bin:$PATH"` if a shell predates the install.
@@ -275,3 +275,77 @@ Related findings while building the core:
 - **`Authenticate` needs a session or a request guard.** On a route registered with `routing.routes(...)` (no `web` group), plain `Authenticate` makes every guest request a `500` ("this route has no request guard and no session"). `Authenticate::via::<G>()` with a `RequestGuard` gives the `401 {"message":"Unauthenticated."}` with `Content-Type: application/json`, and `acting_as` bypasses the guard in tests (verified).
 - **The framework's own `405` is JSON** (`{"message":"Method Not Allowed"}`, with a correct `Allow` header). PHP answers an empty `text/html; charset=utf-8` body, so `/mcp` registers its own `405` handler for `GET`, `PUT`, `PATCH` and `DELETE`.
 - **JSON key order:** `serde_json`'s `preserve_order` was already on transitively (via `minijinja`); `Cargo.toml` now asks for it explicitly, since `json!` key order is part of the MCP contract.
+
+## Typed routes for the frontend (pregunta 2)
+
+**What the framework offers on the JS side: nothing.** Verified by searching `docs/` and the sources of `laravel-rust-*` 0.3.0, `inertia-laravel-rust` 0.1.2 and `laravel-vite-rust` 0.1.1 for `wayfinder`, `ziggy`, `typescript`, `ts-rs`, `specta` and `.d.ts`: nothing about route generation. The Vite integration is the `laravel-vite-plugin` npm package (manifest and hot file) plus `{{ vite(...) }}` on the Rust side; `@inertiajs/vite` only resolves pages. Server-side URL helpers (`route!`, `{{ route("posts::show", post) }}`, `url::route`) exist, but only for Rust and templates; no route table is exposed to Inertia props.
+
+What does exist, and a generator can build on: `laravel route:list --json` prints `[{methods, uri, domain, handler, middleware}]` (verified; there is no route-name field, a route is identified by its handler path such as `auth::login`), with `{param}` placeholders in URIs.
+
+How the copied frontend uses routes: the PHP app's Laravel Wayfinder output (`resources/js/routes/`, `resources/js/actions/`, `resources/js/wayfinder/index.ts`) is committed here as static files, and the 19 files that import from `@/routes...` / `@/actions...` are unchanged. Nothing at build time needs Wayfinder (the Vite plugin was dropped and `npm run build` passes). The cost is that these files describe the PHP routes (including `@see \App\Modules\...` comments), not the Rust ones.
+
+**Proposal for Phase 1: a small generator, not hand-maintained files.**
+
+- A Node script (for example `tools/frontend/gen-routes.mjs`, no extra dependency) runs `laravel route:list --json` and writes `resources/js/routes/**` in the same shape as the committed files (same exports, `.url()`, `.definition`, `.form()`), so no Vue file changes. A CI step re-runs it and fails on a dirty `git diff`, which keeps the files honest.
+- Input gap: `route:list` has no route names and no controller grouping, while the PHP output groups by controller and names by action (`issues.index`). The generator would derive the group and name from the handler path (`issues::index` becomes `routes/issues/index`), so Rust handler modules must follow the PHP action names for the 19 call sites. That is a naming rule to keep during the port.
+- Parity check: a test compares the `(method, uri)` pairs the generator emits with those in the committed PHP Wayfinder files for every ported route, so a missing or renamed Rust route fails fast.
+
+| | Generator from `route:list --json` | Hand-maintained files |
+| --- | --- | --- |
+| Drift | Detected in CI (regenerate and diff) | Silent until a request 404s |
+| Cost | About 150 lines of Node plus one naming convention | Nothing up front; grows with every route (473 files in `resources/js` today) |
+| Fidelity | Methods, URIs and parameters exact; parameter types and form variants need conventions | Exact where someone remembered to edit |
+| Dependency | Needs a compiled app (`route:list` builds first, about 6 s incremental) | None |
+
+Recommendation: keep the committed static files untouched while routes are ported, and build the generator when the first Rust route needs a Wayfinder call that does not exist yet. If the naming rule proves too costly, fall back to hand-maintaining only the routes the Vue code actually calls (the 19 importing files), not the whole generated tree.
+
+## Inherited frontend debt
+
+Measured on 2026-12-10, in this repo and in the PHP project (`C:\laragon\www\dermolinear`, read-only commands only, nothing written there). The Vue code here is a verbatim copy; none of this was introduced by the move.
+
+| Command | This repo | PHP project |
+| --- | --- | --- |
+| `npm run types:check` (`vue-tsc --noEmit`), count of `error TS` | 16 | 15 |
+| `npm run lint:check` (`eslint .`) | 430 errors, 0 warnings | 430 errors, 0 warnings |
+| `npm run format:check` (`prettier --check resources/`) | 46 files | 41 files |
+
+`npm run check` (= `lint:check` + `format:check`) and `npm run types:check` are therefore red by inheritance. Gates that must stay green: `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets`, `cargo test`. Do not fix this debt as a side effect of other work.
+
+### The extra `types:check` error and the Profile.vue difference (cause established)
+
+Both files fail identically in the 15 shared errors. The two differences:
+
+- This repo only: `resources/js/components/AppShell.vue(21,30): error TS2322: Type 'unknown' is not assignable to type 'boolean | undefined'.` (line 14 is `const isOpen = usePage().props.sidebarOpen;`).
+- `resources/js/pages/settings/Profile.vue`: here `(33,29): error TS18046: 'page.props.auth' is of type 'unknown'.`; in the PHP project `(91,22): error TS2322: Type '{}' is not assignable to type 'string | number | undefined'.`
+
+Cause: two copies of `@inertiajs/core`. `resources/js/types/index.d.ts` augments `InertiaConfig.sharedPageProps` with `declare module '@inertiajs/core'`, which only applies to the top-level `@inertiajs/core`. Here `@inertiajs/vue3` resolves to 3.11.0 and pins its own nested `@inertiajs/core@3.11.0`, while `@inertiajs/vite@3.8.0` pins `@inertiajs/core@3.8.0` at the top level (`npm ls @inertiajs/core`). `usePage()` therefore uses a core without the augmentation and shared props come back `unknown`. Demonstrated: `npm install --no-save @inertiajs/vue3@3.8.0` (single `core@3.8.0`) gives exactly 15 errors, no AppShell.vue error, and the PHP project's Profile.vue message; restoring with `npm install` returned to 16 and the committed lockfile was unchanged. This is a version misalignment (the PHP project resolves all three at 3.0.3), not a copy defect. Aligning the versions is deferred.
+
+### The 5 extra `format:check` files (cause established)
+
+Flagged here and not in the PHP project: `resources/js/components/repo/StatusIcon.vue`, `resources/js/components/repo/issues/IssueActivityRow.vue`, `resources/js/components/repo/projects/ProjectMilestonesTab.vue`, `resources/js/composables/useFavourites.ts`, `resources/js/pages/projects/milestones/Show.vue`. In every one, `prettier` here wants a union type collapsed onto one line (for example `'triage' | 'backlog' | ...` instead of the leading-`|` multi-line form), while the PHP project's prettier accepts the same bytes (`npx prettier --check` on StatusIcon.vue and useFavourites.ts there: all use Prettier code style). Installed versions: prettier 3.10.2 here, 3.8.3 there; `prettier-plugin-tailwindcss` is 0.6.14 in both, so this is the prettier upgrade changing union layout, not class sorting.
+
+### Installed versions that differ (`node_modules/<pkg>/package.json`)
+
+| Package | This repo | PHP project |
+| --- | --- | --- |
+| vue-tsc | 3.3.14 | 2.2.12 |
+| @inertiajs/vue3 | 3.11.0 | 3.0.3 |
+| @inertiajs/core | 3.8.0 top level, 3.11.0 nested under vue3 | 3.0.3 |
+| @inertiajs/vite | 3.8.0 | 3.0.3 |
+| vue | 3.5.47 | 3.5.33 |
+| prettier | 3.10.2 | 3.8.3 |
+| tailwindcss | 4.3.3 | 4.2.4 |
+
+Same in both: typescript 5.9.3, prettier-plugin-tailwindcss 0.6.14.
+
+### Why vue-tsc is ^3.3 here
+
+The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the scaffold's override). Its `peerDependencies` (from `node_modules/vite/package.json`) include `"vue-tsc": "~3.2.0 || ~3.3.0"` and `"@vue/language-core": "~3.2.0 || ~3.3.0"` (peer-optional). With the PHP project's `vue-tsc ^2.2.4`, `npm install` failed with `ERESOLVE ... peerOptional vue-tsc@"~3.2.0 || ~3.3.0" from vite@8.3.8001`.
+
+## Deliberate deviations from the PHP app
+
+- Appearance bootstrap: the root template reads `localStorage` client-side to set the `dark` class, because the server-side `appearance` cookie handling (PHP's `HandleAppearance` middleware) is not ported; Phase 1 must revisit. `resources/views/app.html`
+- `nonce`: `<script nonce="{{ csp_nonce() }}">` renders `nonce=""` while no CSP is configured. `resources/views/app.html`
+- `lang`: hard-coded `<html lang="en">` instead of PHP's `str_replace('_', '-', app()->getLocale())`. `resources/views/app.html`
+- Fonts: plain `<link>` tags in the root template instead of `laravel-vite-plugin`'s `fonts` option (the Rust `vite()` helper emits entry tags only). `resources/views/app.html`
+- Shared props `auth`, `workspace`, `user_workspaces`, `sidebarOpen` are static guest values until sessions and workspaces are ported. `src/http/middleware/handle_inertia_requests.rs`
