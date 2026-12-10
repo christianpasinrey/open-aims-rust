@@ -5,7 +5,7 @@ use crate::config::proxies::Proxies;
 use crate::http::middleware::{HandleInertiaRequests, example_middleware, resolve_workspace};
 use crate::mcp::Registry;
 use crate::models::User;
-use crate::routes;
+use crate::{modules, routes};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -45,7 +45,13 @@ pub fn create() -> Application {
     configure().create()
 }
 
-/// Each module adds its `tools()`, `resources()` and `prompts()` here as it is ported.
+/// Each module adds its `tools()`, `resources()` and `prompts()` here as it is ported, in the order
+/// PHP lists them (`tests/mcp_contract.rs` checks it).
 fn mcp_registry() -> Registry {
-    Registry::new(Vec::new(), Vec::new(), Vec::new())
+    let tools = [modules::issues::tools(), modules::workspaces::tools()]
+        .into_iter()
+        .flatten()
+        .collect();
+
+    Registry::new(tools, Vec::new(), Vec::new())
 }

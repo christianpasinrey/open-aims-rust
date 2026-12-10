@@ -381,6 +381,29 @@ Related findings while building the core:
 - **The framework's own `405` is JSON** (`{"message":"Method Not Allowed"}`, with a correct `Allow` header). PHP answers an empty `text/html; charset=utf-8` body, so `/mcp` registers its own `405` handler for `GET`, `PUT`, `PATCH` and `DELETE`.
 - **JSON key order:** `serde_json`'s `preserve_order` was already on transitively (via `minijinja`); `Cargo.toml` now asks for it explicitly, since `json!` key order is part of the MCP contract.
 
+## MCP tools (Task 10)
+
+A tool is one file under `src/modules/<module>/mcp/`, a unit struct implementing `Tool`, listed in its module's `tools()` (re-exported as `modules::<module>::tools`), which `mcp_registry` in `src/app.rs` chains in PHP's listing order. The recipe:
+
+1. Copy the description from the PHP class into a `DESCRIPTION` constant. Write `input_schema` by hand as `json!`, in PHP's key order (`description`, `items`, `type` per property; `properties`, `type`, `required` at the top). `tests/mcp_contract.rs` compares both with `mcp-tools-list.json`. No derived schema: `laravel/mcp` emits a shape (key order, `description` first) that no derive reproduces, and the contract test already pins the hand-written one.
+2. `call` is `ToolError::output(tool_fn(ctx, &arguments).await)`. The function returns `Result<Value, ToolError>`: `ToolError::message(..)` is PHP's `Response::error(..)`, and `?` on a `laravel::Error` is an unexpected failure.
+3. Resolve first, as PHP does: `resolve_workspace(ctx, workspace_slug(arguments)?)` from `modules::workspaces::mcp::resolve`. It builds the door only from the caller's own memberships.
+4. Validate with PHP's literal rule strings: `validate(arguments, RULES)` from `crate::mcp::validation`. Only the rules the ported tools use exist, and an unknown rule panics: port it with its Laravel message before using it. Then read the arguments the way the PHP code does (`php_empty`, `php_int`, `php_string`, ...): PHP's `empty()` and casts decide which filters apply.
+5. Read only through `ws.query::<M>()`, with one door query per related model for a list (no joins, no `with`). Write through `ws.create(<Fill struct>)` inside one `db::transaction`.
+6. Present with `json!` in PHP's key order. Dates use `php_date::iso8601`, and a plan uses `plans::mcp::plan_summary`.
+7. Tests:
+   - Add the tool's `mcp-calls.json` case names to `fixture_cases!` in `tests/mcp_tools.rs` (`every_case_of_the_ported_tools_has_a_test` fails until you do).
+   - Add a `leak_mcp_<tool>` to `tests/leaks.rs` on `php_dataset`: B's values must answer like values that name nothing.
+
+### PHP quirks carried over
+
+- `issues-list` answers every workspace-resolution failure (foreign slug, no membership) with `No active workspace.`: its `handle()` returns that literal instead of `$this->workspaceError()`, as `current` and `issues-create` do. Each tool keeps its own text, as the fixtures show.
+- `issues-create`:
+  - An unknown `project_slug` or `cycle_number` is silently ignored (the issue is created without a project or cycle). Only an unknown `team_key`, state, assignee, parent or milestone is an error.
+  - Unknown labels are reported in `labels_unknown`.
+- Filters and fields use PHP's `empty()`: `team: "0"`, `milestone: "0"` and `cycle_number: 0` count as absent.
+- `priority` uses `isset`, so `priority: ""` filters on priority 0 (`(int) ""`).
+
 ## Typed routes for the frontend (pregunta 2)
 
 **What the framework offers on the JS side: nothing.** Verified by searching `docs/` and the sources of `laravel-rust-*` 0.3.0, `inertia-laravel-rust` 0.1.2 and `laravel-vite-rust` 0.1.1 for `wayfinder`, `ziggy`, `typescript`, `ts-rs`, `specta` and `.d.ts`: nothing about route generation. The Vite integration is the `laravel-vite-plugin` npm package (manifest and hot file) plus `{{ vite(...) }}` on the Rust side; `@inertiajs/vite` only resolves pages. Server-side URL helpers (`route!`, `{{ route("posts::show", post) }}`, `url::route`) exist, but only for Rust and templates; no route table is exposed to Inertia props.
@@ -482,6 +505,16 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
   - Additions with no PHP counterpart: `POST /oauth/revoke` (RFC 7009), the keys `revocation_endpoint` and `authorization_response_iss_parameter_supported` in the authorization server metadata, `iss` on every authorization response (RFC 9207), and `WWW-Authenticate: Bearer resource_metadata="<app>/.well-known/oauth-protected-resource/mcp"` (the path-inserted document, whose `resource` is `<app>/mcp`, the URL the client called; plus `error="invalid_token"` when a token was sent) on the `/mcp` `401`, which the MCP authorization spec requires and PHP never sent. A `POST /mcp` without a JSON `Accept` header also gets that `401`: PHP's `auth:api`, like the framework's guard, would redirect such a guest to `/login` (`mcp_challenge` sets `Accept: application/json` before the guard runs).
   - User-Agent and IP are columns of `oauth_access_tokens`, one pair per token, instead of PHP's `oauth_client_metadata` row per user and client; the platform/browser labels that table also held belong to the Settings → Developer screens (Phase 6).
   - After login, the intended URL is honoured only when it is a path on this origin (`Redirect::intended` would follow any stored URL). `src/http/handlers/auth.rs`
+- MCP tools (Task 10):
+  - **Side effects not ported (Phase 5):**
+    - `App\Modules\Issues\Observers\IssueObserver::created` sends `IssueAssignedNotification` to an assignee other than the actor; `issues-create` sends nothing.
+    - `App\Modules\Issues\Observers\IssueActivityTelegramObserver::created` queues the activity on `App\Support\Telegram\TelegramBatcher` for the workspace's Telegram chat; nothing is queued.
+  - **One transaction:** `issues-create` writes the counter, issue, labels, `created` activity and plan in one transaction. PHP commits the counter and the issue together, then writes labels, activity and plan separately. A failure therefore leaves nothing here, where PHP could leave an issue without its plan. `issues_create_is_atomic`
+  - **Numbering:** PHP refreshes the team without a lock, so two concurrent creates could read the same counter and the second hit the unique index (a `500`). `ws.increment` locks the team row until commit. `concurrent_issue_creates_get_distinct_numbers`
+  - **Unexpected failures:** an exception escaping a PHP tool (a database error, a non-string `workspace_slug` under strict types) becomes the JSON-RPC error `-32603` "Something went wrong while processing the request.". `ToolOutput` can only carry a tool error, so the same text comes back as `isError: true` in a normal result. `src/mcp/tool_error.rs`
+  - **Slug matching and ordering:** the workspace slug is matched among the caller's memberships, case-insensitively and ignoring trailing spaces. MySQL's `utf8mb4_unicode_ci` also ignores accents. `available_workspaces` sorts by lower-cased name in Rust instead of MySQL's collation order. `src/modules/workspaces/mcp/resolve.rs`
+  - **Label order:** `issues-list` lists an issue's labels by label id. PHP's eager load has no `ORDER BY`, so it follows MySQL's plan, which on these indexes is also label id.
+  - **Validation:** `src/mcp/validation.rs` ports only the rules the tools use, with Laravel's English messages and `laravel/mcp`'s joining. Floats in `in`/size messages use a simplified PHP float-to-string.
 - Error pages: PHP renders HTTP errors (404, 429, …) with Laravel's Blade/HTML error views; the framework renders them for web routes as the Inertia component named by `HandleInertiaRequests::error_page` (`Error`), with an `error` prop `{status, message}` plus the shared props. `resources/js/pages/Error.vue` is new, framework-required glue (the PHP frontend never needed it): status, message and a link home, with no app shell (a two-argument render-function `layout`, because Inertia 3 falls back to the default `AppLayout` for `layout: null`). Same statuses as PHP, different bodies. `resources/js/pages/Error.vue`
 
 ## PHP password hashes (pregunta 1): yes, `$2y$` verifies
