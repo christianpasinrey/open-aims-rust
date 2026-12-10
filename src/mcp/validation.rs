@@ -23,7 +23,10 @@ pub fn validate(arguments: &Value, rules: Rules<'_>) -> Result<(), String> {
     for &(pattern, field_rules) in rules {
         let rules: Vec<(&str, Vec<&str>)> = field_rules.split('|').map(parse_rule).collect();
         for attribute in attributes(arguments, pattern) {
-            check_field(arguments, &attribute, pattern.contains('*'), &rules, &mut messages);
+            match attribute {
+                Attribute::Field { label, value } => check_field(arguments, label, value, &rules, &mut messages),
+                Attribute::DottedKey { label } => messages.push(format!("The selected {label} is invalid.")),
+            }
         }
     }
 
@@ -32,6 +35,20 @@ pub fn validate(arguments: &Value, rules: Rules<'_>) -> Result<(), String> {
     } else {
         Err(messages.join(" "))
     }
+}
+
+/// One value a rule pattern names, taken straight from the arguments (a path is never rebuilt
+/// from a joined string, so the value checked is the value the tool reads).
+enum Attribute<'a> {
+    Field {
+        label: String,
+        value: Option<&'a Value>,
+    },
+    /// An element under a key that contains a dot. Laravel reads dots in keys as nesting, so such
+    /// an element escapes its rules there; here it is refused instead.
+    DottedKey {
+        label: String,
+    },
 }
 
 /// `regex:` keeps its whole argument (it may hold commas); other rules split theirs on commas.
@@ -43,45 +60,64 @@ fn parse_rule(rule: &str) -> (&str, Vec<&str>) {
     }
 }
 
-/// The attributes a pattern names: itself, or one per element of the list or object before `.*`.
-fn attributes(arguments: &Value, pattern: &str) -> Vec<String> {
+/// The values a pattern names: a top-level field (`"title"`), or each element of the list or
+/// object under one (`"labels.*"`). Laravel shows an element's attribute as it is (`labels.1`), and
+/// a field's with spaces (`team key`).
+fn attributes<'a>(arguments: &'a Value, pattern: &str) -> Vec<Attribute<'a>> {
     let Some(parent) = pattern.strip_suffix(".*") else {
-        return vec![pattern.to_owned()];
+        assert!(
+            !pattern.contains('.'),
+            "only `field` and `field.*` patterns are ported: `{pattern}`"
+        );
+        return vec![Attribute::Field {
+            label: pattern.replace('_', " "),
+            value: arguments.get(pattern),
+        }];
     };
-    match lookup(arguments, parent) {
-        Some(Value::Array(items)) => (0..items.len()).map(|index| format!("{parent}.{index}")).collect(),
-        Some(Value::Object(fields)) => fields.keys().map(|key| format!("{parent}.{key}")).collect(),
+    assert!(
+        !parent.contains('.'),
+        "only `field` and `field.*` patterns are ported: `{pattern}`"
+    );
+
+    match arguments.get(parent) {
+        Some(Value::Array(items)) => (0..)
+            .zip(items)
+            .map(|(index, item)| Attribute::Field {
+                label: format!("{parent}.{index}"),
+                value: Some(item),
+            })
+            .collect(),
+        Some(Value::Object(fields)) => fields
+            .iter()
+            .map(|(key, item)| {
+                let label = format!("{parent}.{key}");
+                if key.contains('.') {
+                    Attribute::DottedKey { label }
+                } else {
+                    Attribute::Field {
+                        label,
+                        value: Some(item),
+                    }
+                }
+            })
+            .collect(),
         _ => Vec::new(),
     }
 }
 
-fn lookup<'a>(arguments: &'a Value, attribute: &str) -> Option<&'a Value> {
-    attribute.split('.').try_fold(arguments, |value, segment| match value {
-        Value::Object(fields) => fields.get(segment),
-        Value::Array(items) => segment.parse::<usize>().ok().and_then(|index| items.get(index)),
-        _ => None,
-    })
-}
-
 fn check_field(
     arguments: &Value,
-    attribute: &str,
-    from_wildcard: bool,
+    label: String,
+    value: Option<&Value>,
     rules: &[(&str, Vec<&str>)],
     messages: &mut Vec<String>,
 ) {
-    let value = lookup(arguments, attribute);
     let has = |names: &[&str]| rules.iter().any(|(name, _)| names.contains(name));
     let field = Field {
         value,
         numeric: has(&["integer", "numeric"]),
         array: has(&["array"]),
-        // Laravel shows an attribute expanded from a wildcard as it is, and others with spaces.
-        label: if from_wildcard {
-            attribute.to_owned()
-        } else {
-            attribute.replace('_', " ")
-        },
+        label,
     };
 
     for (name, parameters) in rules {
@@ -134,7 +170,7 @@ impl Field<'_> {
             "in" => !(value.is_array() || value.is_object()) && parameters.contains(&php_string(value).as_str()),
             "regex" => (value.is_string() || php_is_numeric(value)) && pcre(parameters[0]).is_match(&php_string(value)),
             "prohibited_unless" => {
-                let other = lookup(arguments, parameters[0]).unwrap_or(&Value::Null);
+                let other = arguments.get(parameters[0]).unwrap_or(&Value::Null);
                 dependent_value_in(other, &parameters[1..]) || !is_filled(value)
             }
             _ => panic!("validation rule `{rule}` is not ported"),
@@ -347,18 +383,40 @@ fn is_php_int(value: &Value) -> bool {
 }
 
 /// The number at the start of `text`, as PHP's `(int)` reads a string (`"12abc"` is 12).
+///
+/// One pass over the grammar (sign, digits, fraction, an exponent only when digits follow), so
+/// the cost is linear in the argument's length.
 fn numeric_prefix(text: &str) -> f64 {
     let text = text.trim_start_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
-    (1..=text.len())
-        .rev()
-        .filter(|end| text.is_char_boundary(*end))
-        .find_map(|end| {
-            let candidate = &text[..end];
-            (php_numeric_str(candidate) && !candidate.ends_with(char::is_whitespace))
-                .then(|| candidate.parse::<f64>().ok())
-                .flatten()
-        })
-        .unwrap_or(0.0)
+    let bytes = text.as_bytes();
+    let digits_from = |from: usize| {
+        bytes[from.min(bytes.len())..]
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count()
+    };
+
+    let mut end = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let whole = digits_from(end);
+    end += whole;
+    if bytes.get(end) == Some(&b'.') {
+        let fraction = digits_from(end + 1);
+        if whole + fraction > 0 {
+            end += 1 + fraction;
+        }
+    }
+    if !bytes[..end].iter().any(u8::is_ascii_digit) {
+        return 0.0;
+    }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let sign = usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+        let exponent = digits_from(end + 1 + sign);
+        if exponent > 0 {
+            end += 1 + sign + exponent;
+        }
+    }
+
+    text[..end].parse().unwrap_or(0.0)
 }
 
 #[cfg(test)]
@@ -438,6 +496,52 @@ mod tests {
             validate(&json!({ "parent": "LAM-12x" }), rules).unwrap_err(),
             "The parent field format is invalid."
         );
+    }
+
+    #[test]
+    fn dotted_keys_cannot_bypass_wildcard_rules() {
+        let rules: Rules<'_> = &[("labels", "nullable|array"), ("labels.*", "string|max:5")];
+
+        // Read back by re-splitting "labels.a.b", this element was never found and skipped its rules.
+        let error = validate(&json!({ "labels": { "a.b": ["not", "a", "string"] } }), rules).unwrap_err();
+        assert_eq!(error, "The selected labels.a.b is invalid.");
+
+        // Nor may it borrow the value of the element its dotted name points at.
+        let error = validate(
+            &json!({ "labels": { "a": { "b": "short" }, "a.b": "far too long" } }),
+            rules,
+        )
+        .unwrap_err();
+        assert_eq!(
+            error,
+            "The labels.a field must be a string. The selected labels.a.b is invalid."
+        );
+        assert!(validate(&json!({ "labels": { "a": "ok", "b": "fine" } }), rules).is_ok());
+    }
+
+    #[test]
+    fn numeric_prefix_is_linear() {
+        // A short number before a long tail that never parses: trying every prefix from the end
+        // was quadratic here.
+        let tail = format!("7{}", "x".repeat(1 << 20));
+        let digits = format!("{}abc", "7".repeat(1 << 20));
+
+        let started = std::time::Instant::now();
+        assert_eq!(numeric_prefix(&tail), 7.0);
+        assert!(numeric_prefix(&digits).is_infinite());
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "took {:?}",
+            started.elapsed()
+        );
+
+        assert_eq!(numeric_prefix(" 12.5e3x"), 12500.0);
+        assert_eq!(numeric_prefix("1e+x"), 1.0);
+        assert_eq!(numeric_prefix("-.5."), -0.5);
+        assert_eq!(numeric_prefix("3.e2"), 300.0);
+        assert_eq!(numeric_prefix("."), 0.0);
+        assert_eq!(numeric_prefix("+"), 0.0);
+        assert_eq!(numeric_prefix("abc"), 0.0);
     }
 
     #[test]
