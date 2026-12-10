@@ -63,10 +63,12 @@ pub fn recovery_codes(user: &User) -> Result<Option<Vec<String>>, Unreadable> {
         .transpose()
 }
 
-/// Fortify's `EnableTwoFactorAuthentication`: a new secret and recovery codes, unconfirmed, unless
-/// the user already has a secret and `force` is off.
+/// Fortify's `EnableTwoFactorAuthentication`: a new secret and recovery codes, unless the user
+/// already has a secret and `force` is off. As in Fortify, a forced re-enable keeps
+/// `two_factor_confirmed_at`, so the new secret is enforced at once.
 pub async fn enable(user: &mut User, force: bool) -> laravel::Result<()> {
-    if user.two_factor_secret.is_some() && !force {
+    let replacing = user.two_factor_secret.is_some();
+    if replacing && !force {
         return Ok(());
     }
 
@@ -77,6 +79,9 @@ pub async fn enable(user: &mut User, force: bool) -> laravel::Result<()> {
         two_factor_recovery_codes: Some(codes),
     })
     .await?;
+    if replacing {
+        retire_remember_cookies(user).await?;
+    }
 
     Ok(())
 }
@@ -98,8 +103,20 @@ pub async fn confirm(user: &mut User, code: Option<&str>) -> laravel::Result<boo
         two_factor_confirmed_at: laravel::now()
     })
     .await?;
+    retire_remember_cookies(user).await?;
 
     Ok(true)
+}
+
+/// A new remember token: "remember me" cookies issued before the second factor was required (or
+/// before its secret changed) no longer sign the user in, so the next sign-in meets the challenge.
+async fn retire_remember_cookies(user: &mut User) -> laravel::Result<()> {
+    update!(user {
+        remember_token: laravel::str::random(60)
+    })
+    .await?;
+
+    Ok(())
 }
 
 /// Fortify's `DisableTwoFactorAuthentication` with the `confirm` option: clears all three columns.

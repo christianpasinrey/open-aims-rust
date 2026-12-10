@@ -93,7 +93,11 @@ pub(crate) async fn sign_in(
     user: &User,
     remember: bool,
 ) -> laravel::Result<SignIn> {
+    let session = request.session()?;
     if !two_factor::requires_challenge(user) {
+        // A pending login left by an earlier password step must not outlive this sign-in...
+        session.forget(two_factor_challenge::PENDING_USER);
+        session.forget(two_factor_challenge::PENDING_REMEMBER);
         auth.login(user).remember(remember).await?;
         return Ok(SignIn::Authenticated);
     }
@@ -101,7 +105,8 @@ pub(crate) async fn sign_in(
         invalid!(email => two_factor::UNUSABLE);
     }
 
-    let session = request.session()?;
+    // A fresh id, so a session id planted before this step never holds the pending login...
+    session.regenerate()?;
     session.put(two_factor_challenge::PENDING_USER, user.id);
     session.put(two_factor_challenge::PENDING_REMEMBER, remember);
 

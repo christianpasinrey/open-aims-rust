@@ -30,8 +30,8 @@ pub async fn store(
     let request = form.request();
 
     // PHP has no limiter here; an authenticated session must not be an oracle for unlimited
-    // password guesses, so this counts every attempt as the login does...
-    let key = format!("confirm-password:{}|{}", user.id, request.ip());
+    // password guesses, so this counts every attempt, per user whatever the address...
+    let key = format!("confirm-password:{}", user.id);
     rate_limit::attempt(&key, Limit::per_minute(5)).await??;
 
     // `hash::check`, not the guard's `validate`, which would rehash the password as the login avoids...

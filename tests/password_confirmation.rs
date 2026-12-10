@@ -222,7 +222,16 @@ async fn password_confirmation_is_rate_limited(app: Application) -> laravel::Res
         .await
         .assert_too_many_requests();
 
-    // Keyed by user and address: another user on the same address is not affected.
+    // Keyed by the user alone: another address does not reset the count (stricter than a
+    // user + IP key, which a signed-in attacker could rotate through proxies)...
+    app.post("/user/confirm-password")
+        .with_ip([203, 0, 113, 40])
+        .acting_as(&user)
+        .form([("password", "password")])
+        .await
+        .assert_too_many_requests();
+
+    // ...and another user is not affected.
     let other = User::factory().create().await?;
     app.post("/user/confirm-password")
         .acting_as(&other)

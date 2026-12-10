@@ -711,6 +711,158 @@ async fn intended_url_survives_the_challenge(app: Application) -> laravel::Resul
 }
 
 // ---------------------------------------------------------------------------------------------
+// Hardening, stricter than Fortify (Task 1.2 fix round)
+
+/// H1: a session id planted before the password step must not end up holding the pending login.
+#[laravel::test]
+async fn password_step_regenerates_the_session(app: Application) -> laravel::Result<()> {
+    let user = two_factor_user(true).await?;
+
+    let planted = app.get("/login").await;
+    let pending = app
+        .post("/login")
+        .from("/login")
+        .with_cookies_from(&planted)
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await;
+    pending.assert_redirect_to("/two-factor-challenge");
+
+    app.get("/two-factor-challenge")
+        .with_cookies_from(&planted)
+        .await
+        .assert_redirect_to("/login");
+    app.get("/two-factor-challenge")
+        .with_cookies_from(&pending)
+        .await
+        .assert_ok();
+
+    Ok(())
+}
+
+/// H2: a remember cookie issued before two-factor was confirmed (or before a forced re-enable)
+/// cannot sign the user back in without the challenge.
+#[laravel::test]
+async fn confirming_two_factor_retires_old_remember_cookies(app: Application) -> laravel::Result<()> {
+    app.travel_to(step_start());
+    let user = User::factory().create().await?;
+
+    let remembered = log_in(&app, &user, true).await;
+    let cookie = remembered.cookie("remember_web").expect("a remember cookie");
+    app.get("/dashboard")
+        .cookie("remember_web", &cookie)
+        .await
+        .assert_redirect_to("/issues");
+
+    app.post("/user/two-factor-authentication")
+        .acting_as(&user)
+        .with_session(confirmed_session())
+        .await
+        .assert_redirect();
+    let mut enabled: User = User::find_or_fail(user.id).await?;
+    let secret = two_factor::secret(&enabled)?.unwrap();
+    let now = two_factor::code_at(&secret, step_start().as_second()).unwrap();
+    assert!(two_factor::confirm(&mut enabled, Some(&now)).await?);
+
+    app.get("/dashboard")
+        .cookie("remember_web", &cookie)
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+
+    // A forced re-enable retires the cookies issued since, too.
+    let pending = log_in(&app, &user, true).await;
+    let next = two_factor::code_at(&secret, step_start().as_second() + 30).unwrap();
+    let signed_in = challenge(&app, &pending, "code", &next).await;
+    let cookie = signed_in.cookie("remember_web").expect("a remember cookie");
+    app.get("/dashboard")
+        .cookie("remember_web", &cookie)
+        .await
+        .assert_redirect_to("/issues");
+    let enabled: User = User::find_or_fail(user.id).await?;
+    app.post("/user/two-factor-authentication")
+        .acting_as(&enabled)
+        .with_session(confirmed_session())
+        .form([("force", "1")])
+        .await
+        .assert_redirect();
+    app.get("/dashboard")
+        .cookie("remember_web", &cookie)
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+
+    Ok(())
+}
+
+/// H4: two-factor turned off between the two steps ends the pending login without an error.
+#[laravel::test]
+async fn disabling_two_factor_between_the_steps_drops_the_pending_login(app: Application) -> laravel::Result<()> {
+    app.travel_to(step_start());
+    let user = two_factor_user(true).await?;
+    let pending = log_in(&app, &user, false).await;
+
+    let mut disabled: User = User::find_or_fail(user.id).await?;
+    two_factor::disable(&mut disabled).await?;
+
+    let response = challenge(&app, &pending, "code", &code(0)).await;
+    response
+        .assert_redirect_to("/login")
+        .assert_session_missing("login.id")
+        .assert_valid(&[])
+        .assert_guest();
+
+    Ok(())
+}
+
+/// H5: recovery codes that cannot be decrypted fail closed with the clear message, not a 500.
+#[laravel::test]
+async fn undecryptable_recovery_codes_fail_closed(app: Application) -> laravel::Result<()> {
+    let mut user: User = two_factor_user(true).await?;
+    update!(user {
+        two_factor_recovery_codes: Some("not-our-ciphertext".to_owned())
+    })
+    .await?;
+
+    let pending = log_in(&app, &user, false).await;
+    app.post("/two-factor-challenge")
+        .with_cookies_from(&pending)
+        .header("accept", "application/json")
+        .json(json!({ "recovery_code": recovery_codes()[0] }))
+        .await
+        .assert_status(422)
+        .assert_invalid_messages(&[("recovery_code", UNUSABLE)]);
+
+    let again = log_in(&app, &user, false).await;
+    challenge(&app, &again, "recovery_code", &recovery_codes()[0])
+        .await
+        .assert_invalid_messages(&[("recovery_code", UNUSABLE)])
+        .assert_session_missing("login.id")
+        .assert_guest();
+
+    Ok(())
+}
+
+/// H6: a pending login left in the session does not outlive an ordinary sign-in.
+#[laravel::test]
+async fn ordinary_sign_in_forgets_a_pending_login(app: Application) -> laravel::Result<()> {
+    let challenged = two_factor_user(true).await?;
+    let other = User::factory().create().await?;
+
+    let pending = log_in(&app, &challenged, true).await;
+    pending.assert_session_has("login.id", challenged.id);
+
+    app.post("/login")
+        .with_cookies_from(&pending)
+        .form([("email", other.email.as_str()), ("password", "password")])
+        .await
+        .assert_authenticated_as(&other)
+        .assert_session_missing("login.id")
+        .assert_session_missing("login.remember");
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
 // Managing two-factor (the endpoints the Security page calls)
 
 const MANAGEMENT: [(&str, &str); 7] = [

@@ -50,10 +50,18 @@ pub async fn store(auth: Auth<User>, challenge: ValidRequest<Challenge>) -> lara
     let Some(user) = pending_user(request).await? else {
         return failed();
     };
-    let Ok(Some(secret)) = two_factor::secret(&user) else {
-        request.session()?.forget(PENDING_USER);
-        return Err(InvalidInput::new().with("code", two_factor::UNUSABLE).into());
+    let secret = match two_factor::secret(&user) {
+        Ok(Some(secret)) => secret,
+        // Two-factor was turned off after the password step: nothing to challenge, start over...
+        Ok(None) => {
+            forget_pending(request)?;
+            return Ok(Redirect::route(auth::create, ()).into_response());
+        }
+        Err(_) => return unusable(request, "code"),
     };
+    if recovery_code.is_some() && two_factor::recovery_codes(&user).is_err() {
+        return unusable(request, "recovery_code");
+    }
 
     let passed = match (recovery_code, code) {
         (Some(recovery_code), _) if two_factor::use_recovery_code(&user, recovery_code).await? => true,
@@ -82,6 +90,22 @@ async fn pending_user(request: &Request) -> laravel::Result<Option<User>> {
     };
 
     User::find(id).await
+}
+
+/// Credentials this app cannot decrypt: the pending login ends with the clear message, never with
+/// a server error, and never with the first factor alone.
+fn unusable(request: &Request, field: &str) -> laravel::Result<Response> {
+    forget_pending(request)?;
+
+    Err(InvalidInput::new().with(field, two_factor::UNUSABLE).into())
+}
+
+fn forget_pending(request: &Request) -> laravel::Result<()> {
+    let session = request.session()?;
+    session.forget(PENDING_USER);
+    session.forget(PENDING_REMEMBER);
+
+    Ok(())
 }
 
 /// Fortify's `FailedTwoFactorLoginResponse`: the pending login stays, the message goes on the
