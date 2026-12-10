@@ -947,6 +947,22 @@ async fn loopback_redirect_port_may_differ(app: Application) -> laravel::Result<
         "invalid_grant",
     );
 
+    // Authority-only URIs (no path), registered with or without a port, as PHP accepts them.
+    let bare = register(&app, &["http://127.0.0.1", "http://[::1]:33418"]).await;
+    let session = log_in(&app, &user).await;
+    for (presented, issued_to) in [
+        ("http://127.0.0.1:51234", "http://127.0.0.1:51234/"),
+        ("http://127.0.0.1:51234/", "http://127.0.0.1:51234/"),
+        ("http://[::1]:40000", "http://[::1]:40000/"),
+    ] {
+        let page = consent_page(&app, &session, &authorize_query(&bare, presented)).await;
+        page.assert_ok();
+        let (target, params) = redirect_params(&decide(&app, &page, "approve").await);
+        assert_eq!(target, issued_to, "the redirect goes to the presented URI");
+        let code = params.get("code").expect("a code");
+        tokens(&exchange(&app, &bare, code, presented, VERIFIER).await);
+    }
+
     Ok(())
 }
 

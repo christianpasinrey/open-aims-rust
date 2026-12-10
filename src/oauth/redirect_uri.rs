@@ -49,12 +49,21 @@ pub fn matches(registered: &[String], presented: &str) -> bool {
 /// backslashes, hex or octal IPv4 and upper-case schemes never reach the comparison.
 fn loopback_without_port(uri: &str) -> Option<String> {
     let mut url = Url::parse(uri).ok()?;
-    if url.as_str() != uri || url.scheme() != "http" || !is_loopback_ip(&url) || url.fragment().is_some() {
+    if !is_canonical(&url, uri) || url.scheme() != "http" || !is_loopback_ip(&url) || url.fragment().is_some() {
         return None;
     }
     url.set_port(None).ok()?;
 
     Some(url.into())
+}
+
+/// Unchanged by parsing, or authority-only (`http://127.0.0.1:5000`), which the parser only
+/// completes with the root path.
+fn is_canonical(url: &Url, uri: &str) -> bool {
+    let serialised = url.as_str();
+    let authority_only = url.path() == "/" && url.query().is_none() && serialised.strip_suffix('/') == Some(uri);
+
+    serialised == uri || authority_only
 }
 
 fn is_loopback_ip(url: &Url) -> bool {
@@ -83,5 +92,13 @@ mod tests {
         assert!(!matches(&registered, "http://127.0.0.1:9/cb?x=1"));
         assert!(!matches(&registered, "http://localhost:3001/cb"));
         assert!(!matches(&registered, "https://127.0.0.1:33418/cb"));
+
+        let bare = vec!["http://127.0.0.1".to_owned(), "http://[::1]:33418".to_owned()];
+        assert!(matches(&bare, "http://127.0.0.1:51234"));
+        assert!(matches(&bare, "http://127.0.0.1:51234/"));
+        assert!(matches(&bare, "http://[::1]:40000"));
+        assert!(!matches(&bare, "http://127.0.0.1:51234/cb"));
+        assert!(!matches(&bare, "http://127.0.0.1:51234?x=1"));
+        assert!(!matches(&bare, "http://0x7f.0.0.1:51234"));
     }
 }
