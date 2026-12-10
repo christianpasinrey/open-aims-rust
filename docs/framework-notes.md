@@ -76,9 +76,33 @@ Measured on this machine, debug profile, MSVC host:
 
 ### Workspace isolation: rules for new code
 
-Reads of a `WorkspaceOwned` model go through `CurrentWorkspace::query` (or `query_with_trashed`), inserts through `CurrentWorkspace::create`, and any update that changes a foreign key must call `CurrentWorkspace::verify_references` on the updated row inside the same `db::transaction`. A new `WorkspaceOwned` model declares every foreign key to a workspace-owned table in `REFERENCES` (the architecture test checks it against `schema.json`) and its user columns that must be members.
+Rules (`tests/arch_workspace_scope.rs` enforces those marked *):
 
-Known holes the architecture test cannot see: updates that re-point a foreign key without calling `verify_references`; `update!` writes on a model loaded through the door; models reached through relations whose parent came from an unscoped source (only relation calls are flagged, not the parent's origin); code that hides the type (generics over `Model`, macros, `build.rs` output, a wrapper extractor around a model); raw SQL whose table name is built at runtime; `issues.cycle_id` (no `Cycle` model yet; it becomes mandatory when one implements `WorkspaceOwned`); user foreign keys are not cross-checked against the schema.
+1. Read a `WorkspaceOwned` model only through `ws.query::<M>()` / `ws.query_with_trashed::<M>()`.*
+2. Insert only through `ws.create(input)` with a Fill struct (`#[laravel::input(fills = M)]`). Never `.create()` / `.create_many(..)` on a query builder (it ignores the door's filter), `create!`, or `M::create()`.*
+3. Load relationships only through `ws.related(M::relation)` in `.with(..)` or `.load(..)`. Never `.with(M::relation)` or `model.relation()`.*
+4. An update that changes a foreign key calls `ws.verify_references(&row)` inside the same `db::transaction`, after the write.
+5. Pass `for_member` only the authenticated user's id (session user or MCP token user), never an id from input.
+6. Jobs and listeners carry the workspace id and the acting user id, and re-enter through `for_member` and the door. Never reload an owned model by key alone, and never put an owned model in a job payload (the framework reloads it by key, unscoped).
+7. Listeners on owned models stay after-commit, the default. Never use `#[listener(at_dispatch)]`: `Created` is dispatched before `create` checks references, and only an after-commit listener is skipped when that check rolls back.
+8. A new model whose table has `workspace_id`, or a foreign key to an owned table, implements `WorkspaceOwned`,* declares every such foreign key in `REFERENCES`,* adds itself to `discovered_owned_models_match_the_compiler`,* and lists the user columns that must be members.
+9. Keep `src/core/workspace.rs` minimal: nothing in it is scanned.
+10. Allow-list entries are one construct each: `path :: rule :: substring :: reason`.
+
+Holes the tests cannot catch:
+
+- A foreign key updated without rule 4.
+- Jobs and listeners that break rules 6 or 7.
+- A `for_member` call with a user id taken from input (rule 5).
+- Anything in `src/core/workspace.rs`.
+- `database/seeders/` and every directory outside `src/`.
+- SQL or a table name built at runtime.
+- A type hidden from the scanner: generic code over `Model` that uses framework internals not on the plumbing list, macros or `build.rs` output, or a custom extractor wrapping a model.
+- `issues.cycle_id`: there is no `Cycle` model yet. The parent check becomes mandatory as soon as one implements `WorkspaceOwned`.
+- User foreign keys are not checked against the schema; only parents are.
+- An `impl WorkspaceOwned` that is generated or textually hidden from the scan. The compiler cross-check only covers the types it lists.
+- A required `BelongsTo` loaded through `related` from a row whose parent is in another workspace makes the query fail with a `500` (the framework refuses a missing parent) instead of leaking. Copied PHP data with such rows would break pages until it is cleaned.
+- Read-without-lock on parent checks: `create` checks a parent with a plain read, so a concurrent write could change the parent between the check and the commit. Today no code path moves a row to another workspace (`workspace_id` writes are banned outside model files, and the door never updates one). The worst case is a reference to a parent soft-deleted in the same instant, never a cross-workspace one.
 
 - **Soft deletes follow PHP's `SoftDeletes`, not the column:** `deleted_at` exists on `comments, github_branches, issues, project_milestones, projects, teams, workspaces`, but PHP filters only `Issue`, `Project`, `ProjectMilestone` and `GithubBranch`. `WorkspaceOwned::DELETED_AT` is set for those only.
 
@@ -377,6 +401,7 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 - Login throttle algorithm: PHP's `throttle:login` is a fixed 60 s window (5 hits, then 429 until the window started by the first hit expires); the framework's limiter is a token bucket (5 at once, then one more every 12 s). The 6th request inside a minute is a 429 in both. `src/http/handlers/auth.rs`
 - Login throttle counting: PHP's route middleware runs before `LoginRequest` validation, so a request with an empty field also counts; here the handler counts after validation, so such requests are not counted. The key also skips `Str::transliterate` (lower-casing only), which differs only for non-ASCII emails.
 - No workspace: PHP's `RequireWorkspace` redirects an authenticated user with no membership to `/onboarding`; until Phase 1 ports onboarding, the `CurrentWorkspace` extractor answers `403`. `src/core/workspace.rs`
+- Left workspace in the session: a session whose `current_workspace_id` names a workspace the user has left gets `403` on every web route, logout included, until the session changes. This is identical to PHP's `ResolveWorkspace`; Phase 1 should revisit it. `src/core/workspace.rs`
 - Explicit `workspace_id` on create: PHP's `BelongsToWorkspace` keeps a `workspace_id` the caller sets; `CurrentWorkspace::create` overwrites it with its own (the leak exception in the global constraints). `src/core/workspace.rs`
 - Cross-workspace references on create: PHP's web controllers accept any existing user as `assignee_user_id`/`lead_user_id` (`exists:users,id`) and any parent id a controller happens to resolve; `CurrentWorkspace::create` refuses (`403`, `WorkspaceViolation`) parents outside the workspace or soft-deleted, and users who are not members (assignee, lead and creators), as PHP's MCP tools already do for assignee and lead. `src/core/workspace.rs`
 - Error pages: PHP renders HTTP errors (404, 429, …) with Laravel's Blade/HTML error views; the framework renders them for web routes as the Inertia component named by `HandleInertiaRequests::error_page` (`Error`), with an `error` prop `{status, message}` plus the shared props. `resources/js/pages/Error.vue` is new, framework-required glue (the PHP frontend never needed it): status, message and a link home, with no app shell (a two-argument render-function `layout`, because Inertia 3 falls back to the default `AppLayout` for `layout: null`). Same statuses as PHP, different bodies. `resources/js/pages/Error.vue`
