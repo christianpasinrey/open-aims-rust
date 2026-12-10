@@ -40,10 +40,28 @@ const RELATION_KINDS: &[&str] = &[
     "has_one_through",
     "morph_many",
     "morph_one",
+    "morph_to",
     "morph_to_many",
     "morphed_by_many",
 ];
 
+/// Relation kinds that write join rows (`attach`, `sync`, ..) into a join table.
+const PIVOT_KINDS: &[&str] = &["belongs_to_many", "morph_to_many", "morphed_by_many"];
+
+/// Polymorphic relation kinds, whose rows are found by a key and a type column.
+const MORPH_KINDS: &[&str] = &["morph_to", "morph_one", "morph_many"];
+
+/// The framework's many-to-many writes (`laravel-rust-database` 0.3.0 `model/many_to_many.rs`:
+/// `attach`, `detach`, `sync`, `toggle`, `update_join_row`), plus Laravel's
+/// `sync_without_detaching` in case a later version adds it.
+const PIVOT_WRITES: &[&str] = &[
+    "attach",
+    "detach",
+    "sync",
+    "toggle",
+    "update_join_row",
+    "sync_without_detaching",
+];
 /// The rules of `scan`.
 const SCAN_RULES: &[&str] = &[
     "query-entry",
@@ -57,10 +75,14 @@ const SCAN_RULES: &[&str] = &[
     "plumbing",
     "workspace-id-write",
     "hidden-source",
+    "pivot-write",
 ];
 
 /// The rules of `unowned_models`.
-const MODEL_RULES: &[&str] = &["unowned-model", "unknown-table", "unowned-relation"];
+const MODEL_RULES: &[&str] = &["unowned-model", "unknown-table", "unowned-relation", "unowned-pivot"];
+
+/// Rules no allow-list entry may waive.
+const UNWAIVABLE_RULES: &[&str] = &["unowned-pivot"];
 
 /// Tables outside `schema.json` (the schema tooling excludes them) that `#[model]` structs may use:
 /// user-scoped data with no workspace. A model on any other excluded table is an unknown table.
@@ -875,6 +897,214 @@ fn cfg_attr_path_is_a_hidden_source() {
     );
 }
 
+// --- Fix round 4. ---
+
+/// `RELATION_KINDS` is the framework's own list, read from the installed `laravel-rust-model-macros`
+/// (the version in `Cargo.lock`): an upgrade that adds a relation kind fails here.
+#[test]
+fn relation_kinds_match_the_framework() {
+    let source = fs::read_to_string(model_macros_dir().join("src/relation.rs")).unwrap();
+    let file = parse("laravel-rust-model-macros/src/relation.rs", &source);
+    #[derive(Default)]
+    struct Kinds {
+        inside: bool,
+        found: BTreeSet<String>,
+    }
+    impl Visit<'_> for Kinds {
+        fn visit_impl_item_fn(&mut self, item: &syn::ImplItemFn) {
+            self.inside = item.sig.ident == "attribute";
+            visit::visit_impl_item_fn(self, item);
+            self.inside = false;
+        }
+        fn visit_lit_str(&mut self, literal: &syn::LitStr) {
+            if self.inside {
+                self.found.insert(literal.value());
+            }
+        }
+    }
+    let mut kinds = Kinds::default();
+    kinds.visit_file(&file);
+
+    assert_eq!(kinds.found.len(), 11, "{:?}", kinds.found);
+    assert_eq!(
+        kinds.found,
+        RELATION_KINDS.iter().map(ToString::to_string).collect::<BTreeSet<_>>()
+    );
+}
+
+#[test]
+fn an_unowned_many_to_many_over_a_workspace_join_table_cannot_be_waived() {
+    for user in [
+        "#[model(table = \"users\")]\npub struct User {\n    pub id: u64,\n    #[belongs_to_many(table = \"workspace_members\")]\n    pub workspaces: BelongsToMany<Workspace>,\n}\n",
+        "#[model(table = \"users\")]\npub struct User {\n    pub id: u64,\n    #[belongs_to_many]\n    pub workspaces: BelongsToMany<Workspace, WorkspaceMember>,\n}\n",
+        "#[model(table = \"users\")]\npub struct User {\n    pub id: u64,\n    #[belongs_to_many]\n    pub labels: BelongsToMany<Workspace, IssueLabel>,\n}\n\n#[join_row(table = \"issue_labels\")]\npub struct IssueLabel {\n    pub issue_id: u64,\n}\n",
+    ] {
+        let rules = model_rules_with(user);
+        assert!(rules.contains(&("unowned-pivot", "User")), "{rules:?}\n{user}");
+    }
+
+    let refused = std::panic::catch_unwind(|| allow_entry("src/models/user.rs :: unowned-pivot :: User :: please"));
+    assert!(refused.is_err(), "the allow-list refuses to waive an owned join table");
+}
+
+#[test]
+fn an_unowned_many_to_many_or_morph_needs_an_allow_list_entry() {
+    let user = "#[model(table = \"users\")]\npub struct User {\n    pub id: u64,\n    #[belongs_to_many]\n    pub friends: BelongsToMany<Workspace>,\n    #[morph_to]\n    pub subject: MorphTo<Subject>,\n}\n";
+    let violations = model_violations_with(user)
+        .into_iter()
+        .filter(|v| v.path == "src/models/extra.rs")
+        .collect::<Vec<_>>();
+    let found = violations
+        .iter()
+        .map(|v| (v.rule, v.subject.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        found,
+        vec![
+            ("unowned-relation", "User::friends"),
+            ("unowned-relation", "User::subject")
+        ]
+    );
+
+    let entries = [
+        allow_entry("src/models/extra.rs :: unowned-relation :: friends :: a friendship table with no workspace"),
+        allow_entry("src/models/extra.rs :: unowned-relation :: subject :: audited, loads only unowned variants"),
+    ];
+    let (unexplained, wrong) = judge(&violations, &entries, MODEL_RULES);
+    assert!(unexplained.is_empty() && wrong.is_empty(), "{unexplained:?} {wrong:?}");
+}
+
+#[test]
+fn pivot_writes_are_flagged_on_any_receiver() {
+    for (source, line) in [
+        ("issue.labels().attach(&ids).await?;", "attach"),
+        ("user.workspaces().detach(&ids).await?;", "detach"),
+        ("relation.sync(&ids).await?;", "sync"),
+        ("relation.toggle(&ids).await?;", "toggle"),
+        ("relation.update_join_row(&id, values).await?;", "update_join_row"),
+        (
+            "relation.sync_without_detaching(&ids).await?;",
+            "sync_without_detaching",
+        ),
+    ] {
+        assert_flags(source, &[("pivot-write", line)]);
+    }
+}
+
+#[test]
+fn an_unowned_create_must_not_write_a_join_row() {
+    let user = "#[model(table = \"users\")]\npub struct User {\n    pub id: u64,\n    #[belongs_to_many]\n    pub workspaces: BelongsToMany<Workspace>,\n}\n";
+    let hits = rules_hit_with(
+        user,
+        "let user = create!(User { name: \"a\", workspaces: [Workspace { name: \"x\" }] }).await?;",
+    );
+    assert!(hits.iter().any(|(rule, _)| *rule == "create-literal"), "{hits:?}");
+}
+
+#[test]
+fn excluded_table_models_with_many_to_many_or_morph_are_refused() {
+    let client = "#[model(table = \"oauth_clients\")]\npub struct Odd {\n    pub id: u64,\n    #[morph_to]\n    pub subject: MorphTo<Subject>,\n}\n";
+    assert!(model_rules_with(client).contains(&("unowned-model", "Odd")));
+}
+
+#[test]
+fn an_uncalled_imported_sql_entry_point_is_flagged() {
+    assert_flags(
+        "use laravel::db::table;\nlet t = table;\nlet rows = t(\"issues\");",
+        &[("raw-sql", "let t = table;")],
+    );
+    assert_quiet("let table = \"users\";\nlet shown = table;");
+}
+
+#[test]
+fn a_call_whose_callee_is_a_call_is_handled() {
+    assert_flags("let rows = make()(db::table);", &[("raw-sql", "make()(db::table)")]);
+    assert_quiet("let value = make()(x);");
+}
+
+#[test]
+fn renaming_the_builder_is_flagged() {
+    assert_flags(
+        "use laravel::db::Builder as B;\nlet q = B::new(on, source);",
+        &[("alias", "Builder as B")],
+    );
+}
+
+#[test]
+fn joins_are_told_from_string_and_path_joins_by_arity() {
+    assert_quiet(
+        "let line = parts.join(separator);\nlet file = path.join(name);\nlet words = words.join(\" \");\nlet q = ws.query::<Issue>().join(\"users\", on);",
+    );
+    assert_flags(
+        "let q = db::table(\"users\").join(source, on);",
+        &[("raw-sql", "join(source, on)")],
+    );
+    assert_flags(
+        "let q = db::table(\"users\").cross_join(source);",
+        &[("raw-sql", "cross_join(source)")],
+    );
+}
+
+/// The rule of each model-level violation for the real sources plus `extra` in `src/models/extra.rs`,
+/// as `(rule, model)`.
+fn model_rules_with(extra: &str) -> Vec<(&'static str, &'static str)> {
+    model_violations_with(extra)
+        .into_iter()
+        .filter(|v| v.path == "src/models/extra.rs")
+        .map(|v| (v.rule, &*v.subject.split("::").next().unwrap().to_owned().leak()))
+        .collect()
+}
+
+fn model_violations_with(extra: &str) -> Vec<Violation> {
+    let root = root();
+    let mut sources = sources(root);
+    sources.insert("src/models/extra.rs".into(), extra.into());
+    unowned_models(&sources, &schema(root))
+}
+
+/// `rules_hit` with `extra` added to the crate as `src/models/extra.rs`.
+fn rules_hit_with(extra: &str, body: &str) -> Vec<(&'static str, String)> {
+    let root = root();
+    let mut sources = sources(root);
+    sources.insert("src/models/extra.rs".into(), extra.into());
+    let world = World::new(&sources, &schema(root));
+    let source = format!("fn synthetic() {{\n{body}\n}}\n");
+    scan("src/http/handlers/synthetic.rs", &source, &world)
+        .into_iter()
+        .map(|v| (v.rule, v.text))
+        .collect()
+}
+
+/// The installed `laravel-rust-model-macros`, at the version `Cargo.lock` resolves.
+fn model_macros_dir() -> PathBuf {
+    let lock = fs::read_to_string(root().join("Cargo.lock")).unwrap();
+    let version = lock
+        .split("[[package]]")
+        .find(|package| package.contains("name = \"laravel-rust-model-macros\""))
+        .and_then(|package| package.lines().find_map(|line| line.strip_prefix("version = \"")))
+        .map(|version| version.trim_end_matches('"').to_owned())
+        .expect("Cargo.lock names laravel-rust-model-macros");
+    let cargo_home = std::env::var_os("CARGO_HOME").map(PathBuf::from).unwrap_or_else(|| {
+        PathBuf::from(
+            std::env::var_os("HOME")
+                .or_else(|| std::env::var_os("USERPROFILE"))
+                .unwrap(),
+        )
+        .join(".cargo")
+    });
+    let registry = cargo_home.join("registry/src");
+    fs::read_dir(&registry)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", registry.display()))
+        .map(|entry| {
+            entry
+                .unwrap()
+                .path()
+                .join(format!("laravel-rust-model-macros-{version}"))
+        })
+        .find(|dir| dir.is_dir())
+        .unwrap_or_else(|| panic!("laravel-rust-model-macros {version} is not in {}", registry.display()))
+}
+
 /// The rules a synthetic file at `path` trips, as `(rule, flagged line)`, sorted.
 fn rules_hit_in(path: &str, source: &str) -> Vec<(&'static str, String)> {
     let root = root();
@@ -978,6 +1208,8 @@ struct World {
     owned: BTreeMap<String, String>,
     /// The models `classification` lists as not owned by a workspace: the only `create!` targets.
     unowned: BTreeSet<String>,
+    /// Model -> its many-to-many and morph fields, which a `create!` body may not set.
+    pivot_fields: BTreeMap<String, BTreeSet<String>>,
     /// Owned model name -> its column fields, whose constants (`Issue::title`) may appear anywhere.
     columns: BTreeMap<String, BTreeSet<String>>,
     /// `(Owner, relation)` for relationship fields whose target is owned, and each target.
@@ -997,6 +1229,18 @@ impl World {
             .collect();
         Self {
             unowned: classification().1.into_keys().collect(),
+            // Merged by name: two models with one name share their refusals (the stricter side)...
+            pivot_fields: models(sources).into_iter().fold(BTreeMap::new(), |mut fields, model| {
+                let entry: &mut BTreeSet<String> = fields.entry(model.name).or_default();
+                entry.extend(
+                    model
+                        .relations
+                        .iter()
+                        .filter(|relation| relation.writes_join_rows() || relation.is_morph())
+                        .map(|relation| relation.field.clone()),
+                );
+                fields
+            }),
             owned,
             columns,
             relations,
@@ -1021,7 +1265,86 @@ struct ModelStruct {
     /// The fields that are columns (not relationships).
     columns: BTreeSet<String>,
     /// `(field, target model)` for each relationship field.
-    relations: Vec<(String, String)>,
+    relations: Vec<RelationField>,
+}
+
+/// A relationship field of a `#[model]`.
+struct RelationField {
+    field: String,
+    kind: String,
+    /// The related model (`Team` in `BelongsTo<Team>`), or the morph enum.
+    target: String,
+    /// The join-row type, the second generic argument of a many-to-many field.
+    join_row: Option<String>,
+    /// The attribute's `table = ".."` option.
+    table: Option<String>,
+}
+
+impl RelationField {
+    fn of(field: &syn::Field) -> Option<Self> {
+        let (kind, attr) = field.attrs.iter().find_map(|attr| {
+            let kind = last_ident(attr.path())?;
+            RELATION_KINDS.contains(&kind.as_str()).then_some((kind, attr))
+        })?;
+        let table = match &attr.meta {
+            syn::Meta::List(list) => declared_table(list.tokens.clone()),
+            _ => None,
+        };
+        Some(Self {
+            field: field.ident.as_ref()?.to_string(),
+            kind,
+            target: innermost_type(&field.ty)?,
+            join_row: generic_argument(&field.ty, 1),
+            table,
+        })
+    }
+
+    fn writes_join_rows(&self) -> bool {
+        PIVOT_KINDS.contains(&self.kind.as_str())
+    }
+
+    fn is_morph(&self) -> bool {
+        MORPH_KINDS.contains(&self.kind.as_str())
+    }
+}
+
+/// The last segment of the `index`th generic argument of a type's last segment.
+fn generic_argument(ty: &syn::Type, index: usize) -> Option<String> {
+    let syn::Type::Path(path) = ty else { return None };
+    let syn::PathArguments::AngleBracketed(args) = &path.path.segments.last()?.arguments else {
+        return None;
+    };
+    match args.args.iter().nth(index)? {
+        syn::GenericArgument::Type(syn::Type::Path(inner)) => last_ident(&inner.path),
+        _ => None,
+    }
+}
+
+/// `#[join_row]` struct name -> its table (`#[join_row(table = "..")]`, or the snake-case name).
+fn join_rows(sources: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    #[derive(Default)]
+    struct JoinRows(BTreeMap<String, String>);
+    impl Visit<'_> for JoinRows {
+        fn visit_item_struct(&mut self, item: &syn::ItemStruct) {
+            for attr in &item.attrs {
+                if last_ident(attr.path()).as_deref() == Some("join_row") {
+                    let declared = match &attr.meta {
+                        syn::Meta::List(list) => declared_table(list.tokens.clone()),
+                        _ => None,
+                    };
+                    let name = item.ident.to_string();
+                    self.0
+                        .insert(name.clone(), declared.unwrap_or_else(|| snake_case(&name)));
+                }
+            }
+            visit::visit_item_struct(self, item);
+        }
+    }
+    let mut rows = JoinRows::default();
+    for (path, source) in sources {
+        rows.visit_file(&parse(path, source));
+    }
+    rows.0
 }
 
 fn parse(path: &str, source: &str) -> syn::File {
@@ -1089,12 +1412,7 @@ fn models(sources: &BTreeMap<String, String>) -> Vec<ModelStruct> {
                     .filter(|field| !is_relation(field))
                     .filter_map(|field| field.ident.as_ref().map(ToString::to_string))
                     .collect();
-                let relations = item
-                    .fields
-                    .iter()
-                    .filter(|field| is_relation(field))
-                    .filter_map(|field| Some((field.ident.as_ref()?.to_string(), innermost_type(&field.ty)?)))
-                    .collect();
+                let relations = item.fields.iter().filter_map(RelationField::of).collect();
                 self.found.push(ModelStruct {
                     table: declared.unwrap_or_else(|| framework_table(&name)),
                     name,
@@ -1178,10 +1496,11 @@ fn relations_to(
     impl Visit<'_> for Relations<'_> {
         fn visit_item_struct(&mut self, item: &syn::ItemStruct) {
             for field in &item.fields {
-                if let (true, Some(ident), Some(target)) = (is_relation(field), &field.ident, innermost_type(&field.ty))
-                    && self.owned.contains_key(&target)
+                if let Some(relation) = RelationField::of(field)
+                    && (self.owned.contains_key(&relation.target) || relation.is_morph() || relation.writes_join_rows())
                 {
-                    self.found.insert((item.ident.to_string(), ident.to_string()), target);
+                    self.found
+                        .insert((item.ident.to_string(), relation.field), relation.target);
                 }
             }
         }
@@ -1605,8 +1924,18 @@ impl Scanner<'_> {
         if method == "workspace_id" {
             self.flag_workspace_id(line);
         }
-        if (method == "query" || method == "table" || SOURCE_METHODS.contains(&method)) && arguments > 0 {
+        // The framework's `join`/`left_join`/`right_join` take a table AND a condition, and its
+        // `cross_join` is the only one-argument join; `Vec::join`/`Path::join` take one argument...
+        let is_source = match method {
+            "query" | "table" | "cross_join" => arguments > 0,
+            _ if SOURCE_METHODS.contains(&method) => arguments >= 2,
+            _ => false,
+        };
+        if is_source {
             self.check_sql_argument(line, first);
+        }
+        if PIVOT_WRITES.contains(&method) {
+            self.flag(line, "pivot-write", "*");
         }
         if method.ends_with("_raw") {
             self.flag(line, "raw-sql", "*");
@@ -1670,20 +1999,28 @@ impl Scanner<'_> {
             }
         }
         !expect_ident
-            && last.is_some_and(|name| self.world.unowned.contains(&name))
-            && self.body_creates_only_unowned(body.stream())
+            && last.is_some_and(|name| {
+                self.world.unowned.contains(&name) && self.body_creates_only_unowned(&name, body.stream())
+            })
     }
 
     /// A `create!` body creates related rows for each field whose value is `Path { .. }` or
     /// `[Path { .. }, ..]`: each of those must itself be an unowned literal. To stay on the safe
     /// side, a body that names an owned model anywhere is refused too.
-    fn body_creates_only_unowned(&self, body: TokenStream) -> bool {
+    /// A many-to-many or morph field is refused whatever its value: it writes a join row.
+    fn body_creates_only_unowned(&self, model: &str, body: TokenStream) -> bool {
         if self.names_owned_model(body.clone()) {
             return false;
         }
+        let pivots = self.world.pivot_fields.get(model);
         let tokens = body.into_iter().collect::<Vec<_>>();
         tokens.split(|token| is_punct(token, ',')).all(|field| {
             let Some(colon) = field_colon(field) else { return true };
+            if let Some(TokenTree::Ident(name)) = field.first()
+                && pivots.is_some_and(|pivots| pivots.contains(&name.to_string()))
+            {
+                return false;
+            }
             let value = &field[colon + 1..];
             match value {
                 [TokenTree::Group(list)] if list.delimiter() == Delimiter::Bracket => {
@@ -1729,7 +2066,7 @@ impl Scanner<'_> {
                         continue;
                     }
                     if after_dot && let Some(call) = call {
-                        let arguments = usize::from(!call.stream().is_empty());
+                        let arguments = argument_count(call.stream());
                         self.check_method(line, &name, arguments, &Argument::of_tokens(call));
                     } else if after_path_sep {
                         let (segments, qself) = path_before(&tokens, index);
@@ -1977,12 +2314,14 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         for attribute in &call.attrs {
             self.check_attribute(attribute);
         }
-        self.in_callee += 1;
+        let saved = self.in_callee;
+        self.in_callee = 1;
         self.visit_expr(&call.func);
-        self.in_callee -= 1;
+        self.in_callee = 0;
         for argument in &call.args {
             self.visit_expr(argument);
         }
+        self.in_callee = saved;
     }
 
     fn visit_expr_path(&mut self, expression: &'ast syn::ExprPath) {
@@ -1993,16 +2332,22 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         });
         let line = expression.span().start().line;
         self.check_path(line, &segments, qself.as_deref());
-        let is_callee = std::mem::take(&mut self.in_callee) > 0;
-        if !is_callee
-            && segments.len() >= 2
-            && matches!(segments.last().map(String::as_str), Some("table" | "query" | "raw"))
-            && !self.is_crate_function(&segments)
+        let saved = self.in_callee;
+        let names_entry_point = matches!(segments.last().map(String::as_str), Some("table" | "query" | "raw"));
+        let imported_from_outside = segments.len() == 1
+            && self
+                .imports
+                .get(&segments[0])
+                .is_some_and(|full| !is_crate_rooted(full));
+        if saved == 0
+            && names_entry_point
+            && ((segments.len() >= 2 && !self.is_crate_function(&segments)) || imported_from_outside)
         {
             self.flag(line, "raw-sql", "*");
         }
+        self.in_callee = 0;
         visit::visit_expr_path(self, expression);
-        self.in_callee = usize::from(is_callee);
+        self.in_callee = saved;
     }
 
     fn visit_path(&mut self, path: &'ast syn::Path) {
@@ -2043,7 +2388,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         if self.is_owned(&original)
             || matches!(
                 original.as_str(),
-                "create" | "row" | "model" | "factory" | "table" | "query" | "raw"
+                "create" | "row" | "model" | "factory" | "table" | "query" | "raw" | "Builder"
             )
         {
             self.flag(line, "alias", &original);
@@ -2102,6 +2447,15 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         }
         visit::visit_expr_closure(self, closure);
     }
+}
+
+/// The number of comma-separated arguments in a call's token group.
+fn argument_count(stream: TokenStream) -> usize {
+    let tokens = stream.into_iter().collect::<Vec<_>>();
+    tokens
+        .split(|token| is_punct(token, ','))
+        .filter(|argument| !argument.is_empty())
+        .count()
 }
 
 /// The index of the `:` that separates a field's name from its value (not part of a `::`).
@@ -2203,6 +2557,8 @@ fn unowned_models(sources: &BTreeMap<String, String>, schema: &serde_json::Value
     let owned = owned_models(sources);
     let owned_tables = owned.values().cloned().collect::<BTreeSet<_>>();
     let unowned = classification().1;
+    let join_rows = join_rows(sources);
+    let workspace_tables = workspace_tables(schema);
     let owned_keys = owned
         .keys()
         .map(|name| format!("{}_id", snake_case(name)))
@@ -2213,23 +2569,38 @@ fn unowned_models(sources: &BTreeMap<String, String>, schema: &serde_json::Value
             continue;
         }
         if unowned.contains_key(&model.name) {
-            for (field, target) in &model.relations {
-                if owned.contains_key(target) {
-                    violations.push(Violation {
-                        path: model.path.clone(),
-                        line: model.line,
-                        rule: "unowned-relation",
-                        subject: format!("{}::{field}", model.name),
-                        text: format!("struct {} ({field} -> {target})", model.name),
-                    });
-                }
+            for relation in &model.relations {
+                let rule = if relation.writes_join_rows() {
+                    match join_table(&model.name, relation, &join_rows) {
+                        Some(table)
+                            if !workspace_tables.contains(&table)
+                                && !owned.contains_key(relation.join_row.as_deref().unwrap_or("")) =>
+                        {
+                            "unowned-relation"
+                        }
+                        _ => "unowned-pivot",
+                    }
+                } else if relation.is_morph() || owned.contains_key(&relation.target) {
+                    "unowned-relation"
+                } else {
+                    continue;
+                };
+                violations.push(Violation {
+                    path: model.path.clone(),
+                    line: model.line,
+                    rule,
+                    subject: format!("{}::{}", model.name, relation.field),
+                    text: format!("struct {} ({} -> {})", model.name, relation.field, relation.target),
+                });
             }
         }
         let points_at_owned = model
             .columns
             .iter()
             .any(|column| column == "workspace_id" || owned_keys.contains(column))
-            || model.relations.iter().any(|(_, target)| owned.contains_key(target));
+            || model.relations.iter().any(|relation| {
+                owned.contains_key(&relation.target) || relation.writes_join_rows() || relation.is_morph()
+            });
         let rule = match schema.get(&model.table) {
             None if excluded_by_schema_tooling(&model.table) => {
                 if !KNOWN_NON_WORKSPACE_TABLES.contains(&model.table.as_str()) {
@@ -2254,6 +2625,25 @@ fn unowned_models(sources: &BTreeMap<String, String>, schema: &serde_json::Value
     }
     violations.sort();
     violations
+}
+
+/// The join table of a many-to-many field, as `#[belongs_to_many]` names it: the join row's table,
+/// or the `table` option, or the two models' snake-case names in alphabetical order. `None` for a
+/// morph many-to-many without a join row (its table comes from the morph declaration), which the
+/// caller treats as unknown and therefore unsafe.
+fn join_table(model: &str, relation: &RelationField, join_rows: &BTreeMap<String, String>) -> Option<String> {
+    if let Some(join_row) = &relation.join_row {
+        return Some(join_rows.get(join_row).cloned().unwrap_or_else(|| snake_case(join_row)));
+    }
+    if let Some(table) = &relation.table {
+        return Some(table.clone());
+    }
+    if relation.kind != "belongs_to_many" {
+        return None;
+    }
+    let mut names = [snake_case(model), snake_case(&relation.target)];
+    names.sort_unstable();
+    Some(names.join("_"))
 }
 
 /// `"Model: table.column -> parent_table"` for each foreign key of an owned model's table that
@@ -2394,24 +2784,32 @@ fn allowlist(path: &Path) -> Vec<AllowEntry> {
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(|line| {
-            let parts = line.split(" :: ").map(str::trim).collect::<Vec<_>>();
-            assert!(
-                parts.len() == 4 && parts.iter().all(|part| !part.is_empty()),
-                "allow-list lines are `path :: rule :: substring :: reason`, got {line:?}"
-            );
-            assert!(
-                SCAN_RULES.contains(&parts[1]) || MODEL_RULES.contains(&parts[1]),
-                "unknown rule {:?} in {line:?}",
-                parts[1]
-            );
-            AllowEntry {
-                path: parts[0].to_owned(),
-                rule: parts[1].to_owned(),
-                substring: parts[2].to_owned(),
-            }
-        })
+        .map(allow_entry)
         .collect()
+}
+
+/// One allow-list line, `path :: rule :: substring :: reason`.
+fn allow_entry(line: &str) -> AllowEntry {
+    let parts = line.split(" :: ").map(str::trim).collect::<Vec<_>>();
+    assert!(
+        parts.len() == 4 && parts.iter().all(|part| !part.is_empty()),
+        "allow-list lines are `path :: rule :: substring :: reason`, got {line:?}"
+    );
+    assert!(
+        SCAN_RULES.contains(&parts[1]) || MODEL_RULES.contains(&parts[1]),
+        "unknown rule {:?} in {line:?}",
+        parts[1]
+    );
+    assert!(
+        !UNWAIVABLE_RULES.contains(&parts[1]),
+        "`{}` cannot be waived: a join table in a workspace is written only through the door ({line:?})",
+        parts[1]
+    );
+    AllowEntry {
+        path: parts[0].to_owned(),
+        rule: parts[1].to_owned(),
+        substring: parts[2].to_owned(),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
