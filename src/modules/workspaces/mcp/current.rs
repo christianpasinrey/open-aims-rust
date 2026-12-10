@@ -36,6 +36,10 @@ impl Tool for Current {
         })
     }
 
+    fn unvalidated_properties(&self) -> &'static [&'static str] {
+        &["workspace_slug"]
+    }
+
     async fn call(&self, ctx: &McpContext, arguments: Value) -> ToolOutput {
         ToolError::output(current(ctx, &arguments).await)
     }

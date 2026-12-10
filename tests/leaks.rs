@@ -516,6 +516,46 @@ async fn leak_mcp_issues_create(app: Application) -> laravel::Result<()> {
         Some(a.cycle.id),
         "cycle numbers are looked up in A's team"
     );
+
+    // A cycle number that exists only in B names nothing in A: the issue gets no cycle, as for a
+    // number that exists nowhere.
+    let b_only = create!(app::modules::cycles::models::Cycle::factory() {
+        team: &b.team,
+        name: "Cycle 7",
+        number: 7_u32,
+    })
+    .await?;
+    for number in [7, 99] {
+        let created = payload(
+            &call_tool(
+                &app,
+                &a.user,
+                "issues-create",
+                create(json!({ "cycle_number": number })),
+            )
+            .await,
+        );
+        let issue_number: u64 = created["identifier"]
+            .as_str()
+            .unwrap()
+            .trim_start_matches("ENG-")
+            .parse()
+            .unwrap();
+        let issue = ws_a
+            .query::<Issue>()
+            .filter(Issue::team_id.eq(a.team.id) & Issue::number.eq(issue_number))
+            .first()
+            .await?
+            .expect("created in A");
+        assert_eq!(issue.cycle_id, None, "cycle_number {number}");
+    }
+    assert!(
+        ws_b.query::<app::modules::cycles::models::Cycle>()
+            .filter(app::modules::cycles::models::Cycle::id.eq(b_only.id))
+            .exists()
+            .await?,
+        "B's cycle 7 exists"
+    );
     assert_eq!(written_rows(&ws_b).await?, b_before, "nothing written in B");
     Ok(())
 }

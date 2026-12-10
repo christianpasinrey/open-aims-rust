@@ -52,7 +52,7 @@ pub fn create() -> Application {
 
 /// Each module adds its `tools()`, `resources()` and `prompts()` here as it is ported, in the order
 /// PHP lists them (`tests/mcp_contract.rs` checks it).
-fn mcp_registry() -> Registry {
+pub fn mcp_registry() -> Registry {
     let tools = [modules::issues::tools(), modules::workspaces::tools()]
         .into_iter()
         .flatten()

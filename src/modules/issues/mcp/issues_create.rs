@@ -13,9 +13,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
-use crate::mcp::validation::{
-    Rules, php_bool, php_empty, php_float, php_int, php_is_numeric, php_string, php_trim, validate,
-};
+use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_is_numeric, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::models::User;
 use crate::modules::cycles::models::Cycle;
@@ -55,7 +53,7 @@ static GHERKIN: LazyLock<Regex> = LazyLock::new(|| {
 /// An issue identifier, `TEAMKEY-N` (no `u` flag in PHP, so ASCII digits).
 static IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Za-z]+)-([0-9]+)$").expect("a valid pattern"));
 
-const RULES: Rules<'static> = &[
+const RULES: Rules = &[
     ("team_key", "required|string|max:16"),
     ("title", "required|string|max:500"),
     ("description", "nullable|string"),
@@ -178,6 +176,14 @@ impl Tool for IssuesCreate {
         })
     }
 
+    fn rules(&self) -> Rules {
+        RULES
+    }
+
+    fn unvalidated_properties(&self) -> &'static [&'static str] {
+        &["workspace_slug"]
+    }
+
     async fn call(&self, ctx: &McpContext, arguments: Value) -> ToolOutput {
         ToolError::output(issues_create(ctx, &arguments).await)
     }
@@ -235,16 +241,14 @@ struct NewPlan {
 
 async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
-    validate(arguments, RULES).map_err(ToolError::Message)?;
-    let argument = |key: &str| arguments.get(key).filter(|value| !value.is_null());
-    let filled = |key: &str| arguments.get(key).filter(|value| !php_empty(Some(value)));
+    let args = validate(arguments, RULES)?;
 
-    let skip_plan = argument("skip_plan").is_some_and(php_bool);
-    let plan_content = argument("plan_content").and_then(Value::as_str);
-    let plan_format = argument("plan_format").map_or_else(|| "md".to_owned(), php_string);
-    let plan_libs = argument("plan_libs").map(|libs| {
+    let skip_plan = args.get("skip_plan").is_some_and(php_bool);
+    let plan_content = args.get("plan_content").and_then(Value::as_str);
+    let plan_format = args.get("plan_format").map_or_else(|| "md".to_owned(), php_string);
+    let plan_libs = args.get("plan_libs").map(|_| {
         let mut unique: Vec<String> = Vec::new();
-        for lib in items(libs).into_iter().map(php_string) {
+        for lib in args.items("plan_libs").into_iter().map(php_string) {
             if !unique.contains(&lib) {
                 unique.push(lib);
             }
@@ -257,10 +261,9 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         ));
     }
 
-    let skip_scrum = argument("skip_scrum").is_some_and(php_bool);
-    let criteria: Vec<String> = argument("acceptance_criteria")
-        .map(items)
-        .unwrap_or_default()
+    let skip_scrum = args.get("skip_scrum").is_some_and(php_bool);
+    let criteria: Vec<String> = args
+        .items("acceptance_criteria")
         .into_iter()
         .map(|line| php_trim(&php_string(line)).to_owned())
         .filter(|line| !line.is_empty())
@@ -280,7 +283,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         )));
     }
 
-    let team_key = argument("team_key").map(php_string).unwrap_or_default();
+    let team_key = args.get("team_key").map(php_string).unwrap_or_default();
     let Some(team) = ws
         .query::<Team>()
         .filter(Team::key.eq(team_key.to_ascii_uppercase()))
@@ -290,7 +293,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         return Err(ToolError::message(format!("Team '{team_key}' not found.")));
     };
 
-    let state = filled("state").map(php_string);
+    let state = args.filled("state").map(php_string);
     let states = ws.query::<WorkflowState>().filter(WorkflowState::team_id.eq(team.id));
     let state_id = match &state {
         Some(name) => states.filter(WorkflowState::name.eq(name)).order_by(WorkflowState::id),
@@ -300,9 +303,9 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     .await?;
     let Some(state_id) = state_id else {
         // PHP reads `$data['state']` here, a warning (so a failure) when the field is absent.
-        let state = arguments.get("state").ok_or_else(|| {
-            ToolError::Failed(laravel::Error::msg(format!("team {} has no workflow state", team.key)))
-        })?;
+        let state = args
+            .present("state")
+            .ok_or_else(|| ToolError::failed(format!("team {} has no workflow state", team.key)))?;
         return Err(ToolError::message(format!(
             "State '{}' not found in team {}.",
             php_string(state),
@@ -310,7 +313,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         )));
     };
 
-    let assignee = argument("assignee").map(php_string);
+    let assignee = args.get("assignee").map(php_string);
     let assignee_id = match workspace_member(&ws, assignee.as_deref(), ctx.user.id).await? {
         Ok(assignee_id) => assignee_id,
         Err(()) => {
@@ -322,7 +325,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         }
     };
 
-    let parent = filled("parent").map(php_string);
+    let parent = args.filled("parent").map(php_string);
     let parent_id = match &parent {
         Some(identifier) => Some(
             find_issue_by_identifier(&ws, identifier)
@@ -333,7 +336,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         None => None,
     };
 
-    let project_id = match filled("project_slug") {
+    let project_id = match args.filled("project_slug") {
         Some(slug) => {
             ws.query::<Project>()
                 .filter(Project::slug.eq(php_string(slug)))
@@ -343,7 +346,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         None => None,
     };
 
-    let milestone_id = match filled("milestone") {
+    let milestone_id = match args.filled("milestone") {
         Some(milestone) => Some(
             project_milestone(&ws, project_id, &php_string(milestone))
                 .await?
@@ -352,7 +355,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         None => None,
     };
 
-    let cycle_id = match filled("cycle_number") {
+    let cycle_id = match args.filled("cycle_number") {
         Some(number) => {
             ws.query::<Cycle>()
                 .filter(
@@ -364,25 +367,37 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         None => None,
     };
 
-    let labels = match filled("labels") {
-        Some(names) => team_labels(&ws, team.id, &items(names)).await?,
+    let labels = match args.filled("labels") {
+        Some(_) => team_labels(&ws, team.id, &args.items("labels")).await?,
         None => TeamLabels::default(),
     };
+
+    // PHP casts the priority to its enum (`IssuePriority::from`) and writes the estimate to a
+    // `double` column: a blank string passes validation (blank values skip the rules) and then
+    // throws in both.
+    let blank = |field: &str| matches!(args.get(field), Some(Value::String(text)) if php_trim(text).is_empty());
+    for field in ["priority", "estimate"] {
+        if blank(field) {
+            return Err(ToolError::failed(format!("blank {field}")));
+        }
+    }
 
     let mut draft = NewIssue {
         team_id: team.id,
         number: 0,
-        title: argument("title").map(php_string).unwrap_or_default(),
-        description: compose_description(argument("description").map(php_string), &criteria),
+        title: args.get("title").map(php_string).unwrap_or_default(),
+        description: compose_description(args.get("description").map(php_string), &criteria),
         workflow_state_id: state_id,
-        priority: argument("priority").map_or(0, |priority| u8::try_from(php_int(priority)).unwrap_or(0)),
+        priority: args
+            .get("priority")
+            .map_or(0, |priority| u8::try_from(php_int(priority)).unwrap_or(0)),
         assignee_user_id: assignee_id,
         creator_user_id: ctx.user.id,
         project_id,
         project_milestone_id: milestone_id,
         cycle_id,
         parent_issue_id: parent_id,
-        estimate: argument("estimate").map(php_float),
+        estimate: args.get("estimate").map(php_float),
     };
     let plan = plan_content
         .filter(|content| !content.is_empty())
@@ -463,15 +478,6 @@ async fn write_issue(
     };
 
     Ok((issue, plan))
-}
-
-/// The items of a validated list (or the values of an object, which PHP iterates the same way).
-fn items(list: &Value) -> Vec<&Value> {
-    match list {
-        Value::Array(items) => items.iter().collect(),
-        Value::Object(fields) => fields.values().collect(),
-        _ => Vec::new(),
-    }
 }
 
 /// Acceptance criteria have no column of their own: they go into the description under a heading.

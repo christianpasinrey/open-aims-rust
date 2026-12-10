@@ -12,7 +12,7 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::join;
-use support::mcp::{call_cases, call_tool, error_text, keys, normalize, payload, text};
+use support::mcp::{call, call_cases, call_tool, error_text, keys, normalize, payload, text};
 use support::php_dataset::{PhpDataset, php_dataset};
 
 /// Runs fixture case `name`, after replaying the `issues-create` cases that precede it in the file
@@ -29,26 +29,35 @@ async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
     }
 
     let case = &cases[position];
-    let actual = run(app, &data, case).await;
+    let reply = run(app, &data, case).await;
     let expected = &case["response"];
 
+    // PHP answered with a JSON-RPC error instead of a tool result.
+    if let Some(error) = expected.get("error") {
+        assert_eq!(reply.get("error"), Some(error), "{name}: {reply}");
+        assert_eq!(reply["id"], 1, "{name}: the error carries the request id");
+        return Ok(());
+    }
+    let actual = &reply["result"];
+    assert!(reply.get("error").is_none(), "{name}: {reply}");
     assert_eq!(actual["isError"], expected["isError"], "{name}: isError of {actual}");
     let expected_text = text(expected);
     match serde_json::from_str::<Value>(expected_text) {
         Ok(expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
             let root = if case["tool"] == "current" { "workspace" } else { "root" };
-            let actual_payload = normalize(&payload(&actual), root);
+            let actual_payload = normalize(&payload(actual), root);
             assert_eq!(actual_payload, expected_payload, "{name}");
             assert_eq!(keys(&actual_payload), keys(&expected_payload), "{name}: key order");
         }
-        _ => assert_eq!(text(&actual), expected_text, "{name}"),
+        _ => assert_eq!(text(actual), expected_text, "{name}"),
     }
     Ok(())
 }
 
+/// The whole JSON-RPC reply to the case's call.
 async fn run(app: &Application, data: &PhpDataset, case: &Value) -> Value {
     let user = data.user(case["as"].as_str().unwrap());
-    call_tool(app, user, case["tool"].as_str().unwrap(), case["arguments"].clone()).await
+    call(app, user, case["tool"].as_str().unwrap(), case["arguments"].clone()).await
 }
 
 macro_rules! fixture_cases {
@@ -92,6 +101,11 @@ fixture_cases![
     issues_create_foreign_workspace_slug,
     issues_create_unknown_team,
     issues_list_after_create,
+    issues_create_validation_errors,
+    issues_create_validation_errors_wildcards,
+    issues_create_validation_errors_dotted_key,
+    issues_create_non_string_workspace_slug,
+    issues_create_blank_priority,
 ];
 
 /// Every fixture case of a tool in the production registry has its test above.
@@ -308,33 +322,6 @@ async fn issues_create_reports_unknown_labels(app: Application) -> laravel::Resu
 }
 
 #[laravel::test]
-async fn issues_create_validates_like_laravel(app: Application) -> laravel::Result<()> {
-    let data = php_dataset(&app).await?;
-
-    let result = call_tool(
-        &app,
-        &data.a.user,
-        "issues-create",
-        json!({
-            "title": "Bad",
-            "priority": 9,
-            "parent": "not an id",
-            "labels": ["ok", 7],
-            "plan_libs": ["mermaid"],
-        }),
-    )
-    .await;
-
-    assert_eq!(
-        error_text(&result),
-        "The team key field is required. The priority field must not be greater than 4. \
-         The parent field format is invalid. The labels.1 field must be a string. \
-         The plan libs field is prohibited unless plan format is in html."
-    );
-    Ok(())
-}
-
-#[laravel::test]
 async fn explicit_foreign_slug_is_an_error_not_a_fallback(app: Application) -> laravel::Result<()> {
     let data = php_dataset(&app).await?;
     let before = issue_count(&data).await?;
@@ -427,7 +414,7 @@ async fn issues_create_is_atomic(app: Application) -> laravel::Result<()> {
     let ws = data.a.door().await?;
     let before = written_rows(&ws).await?;
 
-    let result = call_tool(
+    let reply = call(
         &app,
         &data.a.user,
         "issues-create",
@@ -442,8 +429,9 @@ async fn issues_create_is_atomic(app: Application) -> laravel::Result<()> {
     .await;
 
     assert_eq!(
-        error_text(&result),
-        "Something went wrong while processing the request."
+        reply["error"],
+        json!({ "code": -32603, "message": "Something went wrong while processing the request." }),
+        "PHP's answer to an exception, with nothing of the cause: {reply}"
     );
     assert_eq!(
         written_rows(&ws).await?,
@@ -499,6 +487,27 @@ async fn concurrent_issue_creates_get_distinct_numbers(app: Application) -> lara
         .await?
         .unwrap();
     assert_eq!(team.issue_counter, 5);
+    Ok(())
+}
+
+/// A blank estimate passes validation (blank values skip the rules) and then fails where PHP's
+/// `double` column refuses it, like the blank priority of the fixture case `issues_create_blank_priority`.
+#[laravel::test]
+async fn issues_create_blank_estimate_is_a_failure(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let ws = data.a.door().await?;
+    let before = written_rows(&ws).await?;
+
+    let reply = call(
+        &app,
+        &data.a.user,
+        "issues-create",
+        json!({ "team_key": "ENG", "title": "Blank", "estimate": "  ", "skip_plan": true, "skip_scrum": true }),
+    )
+    .await;
+
+    assert_eq!(reply["error"]["code"], -32603, "{reply}");
+    assert_eq!(written_rows(&ws).await?, before);
     Ok(())
 }
 

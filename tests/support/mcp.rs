@@ -20,8 +20,19 @@ pub fn call_cases() -> Vec<Value> {
     fixture("mcp-calls.json").as_array().expect("a list of cases").clone()
 }
 
-/// The `result` of `tools/call` for `tool` with `arguments`, as `user`.
+/// The `result` of `tools/call` for `tool` with `arguments`, as `user`; fails on a JSON-RPC error.
 pub async fn call_tool(app: &Application, user: &User, tool: &str, arguments: Value) -> Value {
+    let reply = call(app, user, tool, arguments).await;
+    assert!(
+        reply.get("error").is_none(),
+        "{tool} answered a JSON-RPC error: {reply}"
+    );
+
+    reply["result"].clone()
+}
+
+/// The whole JSON-RPC reply to `tools/call`, which may be an `error` envelope.
+pub async fn call(app: &Application, user: &User, tool: &str, arguments: Value) -> Value {
     let body = json!({
         "jsonrpc": "2.0",
         "id": 1,
@@ -36,13 +47,7 @@ pub async fn call_tool(app: &Application, user: &User, tool: &str, arguments: Va
         .body(body.to_string())
         .await;
     response.assert_status(200);
-    let reply = response.json();
-    assert!(
-        reply.get("error").is_none(),
-        "{tool} answered a JSON-RPC error: {reply}"
-    );
-
-    reply["result"].clone()
+    response.json()
 }
 
 /// The tool's text (`content[0].text`).

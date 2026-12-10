@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
-use crate::mcp::validation::{Rules, php_empty, php_int, php_is_numeric, php_string, php_trim, validate};
+use crate::mcp::validation::{Rules, php_int, php_is_numeric, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::models::{User, php_date};
 use crate::modules::cycles::models::Cycle;
@@ -23,7 +23,7 @@ const DESCRIPTION: &str = "List issues in the active workspace with rich filteri
      issue includes its `milestone` name (or null) and a `plan` summary (or null) so callers can tell at a \
      glance which issues have a plan attached.";
 
-const RULES: Rules<'static> = &[
+const RULES: Rules = &[
     ("team", "nullable|string|max:16"),
     (
         "state",
@@ -86,6 +86,14 @@ impl Tool for IssuesList {
         })
     }
 
+    fn rules(&self) -> Rules {
+        RULES
+    }
+
+    fn unvalidated_properties(&self) -> &'static [&'static str] {
+        &["workspace_slug"]
+    }
+
     async fn call(&self, ctx: &McpContext, arguments: Value) -> ToolOutput {
         ToolError::output(issues_list(ctx, &arguments).await)
     }
@@ -98,12 +106,11 @@ async fn issues_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
         Err(ToolError::Message(_)) => return Err(ToolError::message("No active workspace.")),
         resolved => resolved?,
     };
-    validate(arguments, RULES).map_err(ToolError::Message)?;
-    let filled = |key: &str| arguments.get(key).filter(|value| !php_empty(Some(value)));
+    let args = validate(arguments, RULES)?;
 
     let mut issues = ws.query::<Issue>().filter(Issue::archived_at.is_null());
 
-    if let Some(team) = filled("team") {
+    if let Some(team) = args.filled("team") {
         let team = php_string(team);
         let Some(team_id) = ws
             .query::<Team>()
@@ -116,7 +123,7 @@ async fn issues_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
         issues = issues.filter(Issue::team_id.eq(team_id));
     }
 
-    if let Some(state) = filled("state") {
+    if let Some(state) = args.filled("state") {
         let states = ws
             .query::<WorkflowState>()
             .filter(WorkflowState::kind.eq(php_string(state)))
@@ -124,7 +131,7 @@ async fn issues_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
         issues = issues.filter(Issue::workflow_state_id.is_in(states));
     }
 
-    if let Some(assignee) = filled("assignee") {
+    if let Some(assignee) = args.filled("assignee") {
         issues = match php_string(assignee).as_str() {
             "me" => issues.filter(Issue::assignee_user_id.eq(ctx.user.id)),
             "unassigned" => issues.filter(Issue::assignee_user_id.is_null()),
@@ -138,12 +145,14 @@ async fn issues_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
         };
     }
 
-    if let Some(priority) = arguments.get("priority").filter(|priority| !priority.is_null()) {
+    if let Some(priority) = args.get("priority") {
         issues = issues.filter(Issue::priority.eq(u8::try_from(php_int(priority)).unwrap_or(u8::MAX)));
     }
 
-    if let Some(labels) = filled("labels") {
-        for name in values(labels) {
+    // One subquery per requested label, as PHP adds one `whereHas` per label. PHP sets no limit on
+    // the list; the request body limit (2 MB) is what bounds it.
+    if args.filled("labels").is_some() {
+        for name in args.items("labels") {
             let label_ids = ws
                 .query::<Label>()
                 .filter(Label::name.eq(php_string(name)))
@@ -156,7 +165,7 @@ async fn issues_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
         }
     }
 
-    if let Some(project) = filled("project") {
+    if let Some(project) = args.filled("project") {
         let projects = ws
             .query::<Project>()
             .filter(Project::slug.eq(php_string(project)))
@@ -164,7 +173,7 @@ async fn issues_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
         issues = issues.filter(Issue::project_id.is_in(projects));
     }
 
-    if let Some(milestone) = filled("milestone") {
+    if let Some(milestone) = args.filled("milestone") {
         let milestone = php_string(milestone);
         let milestone = php_trim(&milestone);
         let matching = if !milestone.is_empty() && milestone.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -179,7 +188,7 @@ async fn issues_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
         issues = issues.filter(Issue::project_milestone_id.is_in(milestones));
     }
 
-    if let Some(cycle_number) = filled("cycle_number") {
+    if let Some(cycle_number) = args.filled("cycle_number") {
         let cycles = ws
             .query::<Cycle>()
             .filter(Cycle::number.eq(u32::try_from(php_int(cycle_number)).unwrap_or(u32::MAX)))
@@ -187,10 +196,7 @@ async fn issues_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
         issues = issues.filter(Issue::cycle_id.is_in(cycles));
     }
 
-    let limit = arguments
-        .get("limit")
-        .filter(|limit| !limit.is_null())
-        .map_or(50, php_int);
+    let limit = args.get("limit").map_or(50, php_int);
     let issues = issues
         .in_order_of(Issue::priority, PRIORITY_ORDER)
         .order_by(Issue::updated_at.desc())
@@ -200,15 +206,6 @@ async fn issues_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
 
     let rows = present(&ws, &issues).await?;
     Ok(json!({ "count": issues.len(), "issues": rows }))
-}
-
-/// The items of a validated list (or the values of an object, which PHP iterates the same way).
-fn values(list: &Value) -> Vec<&Value> {
-    match list {
-        Value::Array(items) => items.iter().collect(),
-        Value::Object(fields) => fields.values().collect(),
-        _ => Vec::new(),
-    }
 }
 
 /// PHP eager-loads each issue's team, state, assignee, project, milestone, labels and current plan;
