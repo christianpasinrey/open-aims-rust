@@ -62,7 +62,104 @@ Measured on this machine, debug profile, MSVC host:
 
 - `models.md` only documents **local** scopes: associated functions returning `db::Condition` passed to `filter`, or `fn(Builder<Self>) -> Builder<Self>` passed to `.scope(...)`. There are no global scopes, no `with_trashed`, no `restore`.
 - The crate source (`laravel-rust-database-0.3.0/src/db/schema/blueprint.rs`) has only the migration helper: "Add a nullable `deleted_at` timestamp column, for models that mark a row as deleted by setting the column instead of deleting the row." (`table.soft_deletes()`). Nothing filters `deleted_at` automatically. A grep of every `laravel-rust-*-0.3.0/src` for `global.?scope|with_trashed|SoftDelet` found nothing.
-- Consequence: every query must filter `deleted_at` by hand (or go through our own wrapper, as `CurrentWorkspace` will in Task 6).
+- Consequence: every query must filter `deleted_at` by hand (or go through our own wrapper, as `CurrentWorkspace` does since Task 6).
+
+## CurrentWorkspace (Task 6, verified)
+
+- **Generic queries need the macro's plumbing.** `Post::query()` is an inherent function the `#[model]` macro generates as `::laravel::model::__query()`; the `Model` trait has no `query`. `CurrentWorkspace::query::<M>()` therefore calls `laravel::model::__query::<M>()` (public, `#[doc(hidden)]`, the exact expansion of `query()`), and `create` uses `IntoCreate::__into_create` and `CreateBuilder::set`. All three are confined to `src/core/workspace.rs`, and the architecture test rejects them anywhere else. An upgrade must re-check them.
+- **Filters only narrow.** `Builder::filter` adds each condition with `and` (`laravel-rust-database-0.3.0/src/db/builder.rs`), and no public method clears the filter; `truncate` refuses a filtered query.
+- **`CreateBuilder::set` after the draft overwrites the draft's value** (also a `#[belongs_to]` setter for the same column), so `workspace_id` always comes from the door.
+- **Middleware to extractor:** `request.extensions_mut().insert(..)` in a `#[middleware]`, read with `parts.extensions.get::<T>()` in a `FromRequestParts` impl. `request.route("workspace")` works in a `web`-group middleware, and `request.session()?.put(..)` writes the session there.
+- **Test-only routes:** `with_routing` registrations accumulate, so `app::testing::configure().with_routing(|r, _| { r.web(probe); })` adds routes for one test binary without touching `src/routes`.
+- **Errors with a status:** `laravel::Error` has a blanket `From<E: Error>`, so a hand-written `From` conflicts; `#[derive(laravel::errors::Status)]` with `#[status(403)]` gives `WorkspaceViolation` its status, and callers recover it with `error.downcast_ref::<WorkspaceViolation>()`.
+- **Reading a column generically:** `M::META.columns` holds each column's name and a `fn(&M) -> db::Value`; a `bigint unsigned` field reads as `Value::UnsignedInteger(Option<u64>)`. `Column::name` is a `const fn`, so `Reference::parent::<Team, _>(Issue::team_id)` is a constant.
+
+### Workspace isolation: rules for new code
+
+Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn` and enforces the rules marked *.
+
+1. **Read** a `WorkspaceOwned` model only through `ws.query::<M>()` / `ws.query_with_trashed::<M>()`.*
+   - Rejected: any `Owned::<item>` path whose item is not one of the model's column constants (`Issue::query`, `Issue::find`, `Issue::search`, `Issue::META`, …).
+   - Rejected: `Self::<item>` with such an item in the model's own impls.
+   - Rejected: route model binding, meaning a handler or route-closure argument whose type mentions an owned model at any generic depth (`Issue`, `Option<Issue>`, `Result<Issue, _>`).
+   - Rejected: renaming an owned model (`use .. as ..`, `type X = ..`), and any `__`-prefixed name or `CreateBuilder` (the framework's hidden plumbing).
+   - Column constants may appear anywhere. The test does not check that they are used in a condition or an ordering.
+2. **Insert** only through `ws.create(input)`.*
+   - Rejected: `create!` and `row!` (matched by the last path segment), unless the target is a plain type path (bare or path-qualified, no generics, no expression) naming an unowned model from `classification` (`User`, `Workspace`, the OAuth models). A list form passes only if every element is such a target.
+   - Even for an unowned target, the body is checked. A field whose value is `Path { .. }` or `[Path { .. }, ..]` (the macro creates a related row from it) must itself name an unowned model, and a body that names an owned model anywhere is refused.
+   - Exempt: factory `definition` bodies in files that declare a `#[model]`.
+   - Rejected: any `.create()` with no argument and any `.create_many(..)`, on any receiver.
+   - Rejected: any path to `create`/`create_many` unless it is rooted at `crate`/`self`/`super` (directly, through a `use`, or as a function the file defines) and no segment before it starts with an uppercase letter (that would be a type). So `Builder::create`, `<Builder<_>>::create`, `crate::x::Builder::create` and `crate::models::User::create` are all rejected.
+   - Not enforced: that the argument of `ws.create` is a Fill struct.
+3. **Load relationships** only through `ws.related(M::relation)`.* What is enforced: a relation path to an owned model (`Owner::relation`) is accepted only as an argument of a `.related(..)` method call, on any receiver.
+   - Rejected: `.with(M::relation)`, `model.relation()`, and a free function named `related`.
+   - An unowned model (`User`, `Workspace`, the OAuth models) must not declare any relationship whose target is owned (`unowned-relation`). `memberships_of` in the door is the sanctioned way from a user to their workspaces.
+4. **Raw SQL.*** A database entry point is a violation when:
+   - its string literal names a workspace table (any table with `workspace_id`, or with a foreign key into one, transitively, per `schema.json`), or
+   - it gets an argument that is not a literal.
+
+   The entry points are:
+   - `db::query!` and `db::raw!` (and any `query!` or `raw!`);
+   - `table(..)` and `query(..)` as functions or methods with an argument: `db::table`, `Connection::table`, `Connection::query`, `Transaction::query`;
+   - the builder's source methods `join`, `left_join`, `right_join` and `cross_join` (every `impl Into<Source>` parameter in `laravel-rust-database` 0.3.0 besides `table`);
+   - `Builder::new`;
+   - any method ending in `_raw`;
+   - any `AssertSqlSafe`, and anything under `sqlx`.
+
+   A path to `table`/`query`/`raw` that is not called (`let f = db::table;`), or a rename of one, is also rejected.
+
+   Joins on the door's own builder are rejected too (`ws.query::<Issue>().join("teams", ..)`), because a join pulls rows of another table without that table's workspace condition. Use `related` or a second door query instead. A join to a non-workspace table (`users`) is allowed.
+
+   Closures passed to a `query(..)` method (constrained eager loads) are not SQL. Prose literals elsewhere are not checked. Column-name strings such as `col("issues.title")` or `select(["issues.x"])` are not checked on their own either: they can only reach that table through a `table` or join, which is checked.
+5. **`workspace_id`** may be named only in `#[model]` struct fields, `impl WorkspaceOwned` blocks and factory impls.*
+   - Rejected everywhere else: struct-literal fields, `.workspace_id(..)`, `Owned::workspace_id`, a field declaration, a string literal, an attribute literal such as `#[fill(column = "workspace_id")]`, and `workspace_id:` inside macro bodies.
+6. **No hidden sources.*** Rejected: `include!`, `include_str!`, `include_bytes!`, `#[path = ..]` and `#[cfg_attr(.., path = ..)]`. The seeders module is allow-listed. Token streams that `syn` keeps as `Verbatim` (expressions, items, impl, trait and foreign items, types, patterns) are walked with the macro-body rules. This has no synthetic test, because `syn` produces `Verbatim` only for syntax it does not model and no small input reliably yields one.
+7. **Foreign-key updates:** an update that changes a foreign key calls `ws.verify_references(&row)` inside the same `db::transaction`, after the write.
+8. **Authenticated id only:** pass `for_member` and `memberships_of` only the authenticated user's id (the session user or the MCP token user), never an id from input.
+9. **Jobs and listeners** carry the workspace id and the acting user id, and re-enter through `for_member` and the door.
+   - Never reload an owned model by key alone.
+   - Never put an owned model in a job payload: the framework reloads it by key, unscoped.
+10. **Listeners on owned models stay after-commit,** which is the default. Never use `#[listener(at_dispatch)]`: `Created` is dispatched before `create` checks references, and only an after-commit listener is skipped when that check rolls back.
+11. **New models.** A new `#[model]` is listed in `classification` (in the test) as owned, or as unowned with a reason.*
+    - If its table has `workspace_id`, or a foreign key to an owned model's table, it implements `WorkspaceOwned`* and declares each foreign key to a workspace table in `REFERENCES`.*
+    - A model whose table is not in `schema.json` is a violation,* unless the table is both excluded by the schema tooling (`is_excluded` in `tests/schema.rs`, read by the test) and listed in the test's `KNOWN_NON_WORKSPACE_TABLES` (the four `oauth_*` tables).
+    - A model on such a table is still a violation if it has a `workspace_id` field, a `<owned model>_id` field, or a relationship to an owned model.*
+    - The user columns that must be members are declared by hand (not enforced).
+12. **Relationship leak tests.** When a model gains a `HasMany` or an optional `BelongsTo<Option<T>>` to an owned model, add a corrupted-row test for it to `tests/leaks.rs`:
+    - through `related`, the `HasMany` must return only same-workspace children;
+    - the optional `BelongsTo` must return `None`.
+
+    The models built so far only have required `BelongsTo`, which fails the query instead.
+13. **Keep `src/core/workspace.rs` minimal:** nothing in it is scanned.
+14. **Allow-list entries** match exactly one construct each: `path :: rule :: substring :: reason`.
+
+Phase 1, first:
+
+- There is no update path through the door yet. Before the first handler that updates an owned row, add `ws.update(..)`: it applies the change and calls `verify_references` in one transaction.
+- Alternatively, add a syntactic rule: any `update!`, `.update()` or `.fill(` outside the door must sit in a function that calls `verify_references`.
+- Decide whether `Workspace::find`/`Workspace::query` should go through a door too. They are unowned today and allowed anywhere.
+- `/oauth/authorize` is in the `web` group and so runs workspace resolution. A session pointing at a workspace the user has left gets `403` there too, as on every web route (PHP parity). Revisit this together with the left-workspace deviation.
+
+Holes the tests cannot catch:
+
+- A foreign key updated without rule 7.
+- Jobs and listeners that break rules 9 or 10.
+- A `for_member` or `memberships_of` call with a user id taken from input (rule 8).
+- Anything in `src/core/workspace.rs`.
+- `database/seeders/` and every directory outside `src/`.
+- SQL reaching the database through a database API the rule does not list (a driver or crate other than the framework's `query`/`raw`/`table`/`AssertSqlSafe` and `sqlx`). The listed entry points get a non-literal argument flagged, so SQL assembled at runtime is caught only where it enters through them.
+- Inside macro bodies, only the token-level rules run: create macros, `.create()`, paths to `create`, owned associated paths, relations, plumbing, SQL entry points and `workspace_id`. Route model binding, aliases and `Self::` paths are checked only outside macros.
+- The arity rule: `ws.create(input)` is told from the builder's `create()` by its single argument. `builder_create_takes_no_argument` stops compiling if the framework's `Builder::create` ever takes one.
+- Code the parser never sees: `build.rs` output and code generated by macros. A generated `impl WorkspaceOwned` fails the classification test (the compiler list names it, the scan does not find it). A generated `#[model]` that is in neither list goes unnoticed.
+- Two `#[model]` structs with the same name in different modules collapse into one entry of the classification.
+- `Workspace::find`/`Workspace::query` (and `User`) are unowned, so they are allowed anywhere. Reading a workspace by id is not a membership check: see "Phase 1, first".
+- `create!` of an unowned model whose struct shares its name with a type in another module. The check is by name, not by resolved path.
+- `issues.cycle_id`: there is no `Cycle` model yet. The parent check becomes mandatory as soon as one implements `WorkspaceOwned`.
+- User foreign keys are not checked against the schema; only parents are.
+- A required `BelongsTo` loaded through `related` from a row whose parent is in another workspace makes the query fail with a `500` instead of leaking. Copied PHP data with such rows would break pages until it is cleaned.
+- Read-without-lock on parent checks: `create` checks a parent with a plain read, so a concurrent write could change the parent between the check and the commit. Today no code path moves a row to another workspace (`workspace_id` writes are confined as in rule 5, and the door never updates one). The worst case is a reference to a parent soft-deleted in the same instant, never a cross-workspace one.
+
+- **Soft deletes follow PHP's `SoftDeletes`, not the column:** `deleted_at` exists on `comments, github_branches, issues, project_milestones, projects, teams, workspaces`, but PHP filters only `Issue`, `Project`, `ProjectMilestone` and `GithubBranch`. `WorkspaceOwned::DELETED_AT` is set for those only.
 
 ## Verified examples
 
@@ -358,6 +455,10 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 - Password rehash on login: PHP (`hashing.rehash_on_login`) silently rehashes a hash whose cost differs from `BCRYPT_ROUNDS`. Phase 0 never rewrites a hash, so the PHP app keeps working on its own copy of the data and the framework's `attempt`/`validate` (which rehash) are not used. `src/http/handlers/auth.rs`
 - Login throttle algorithm: PHP's `throttle:login` is a fixed 60 s window (5 hits, then 429 until the window started by the first hit expires); the framework's limiter is a token bucket (5 at once, then one more every 12 s). The 6th request inside a minute is a 429 in both. `src/http/handlers/auth.rs`
 - Login throttle counting: PHP's route middleware runs before `LoginRequest` validation, so a request with an empty field also counts; here the handler counts after validation, so such requests are not counted. The key also skips `Str::transliterate` (lower-casing only), which differs only for non-ASCII emails.
+- No workspace: PHP's `RequireWorkspace` redirects an authenticated user with no membership to `/onboarding`; until Phase 1 ports onboarding, the `CurrentWorkspace` extractor answers `403`. `src/core/workspace.rs`
+- Left workspace in the session: a session whose `current_workspace_id` names a workspace the user has left gets `403` on every web route, logout included, until the session changes. This is identical to PHP's `ResolveWorkspace`; Phase 1 should revisit it. `src/core/workspace.rs`
+- Explicit `workspace_id` on create: PHP's `BelongsToWorkspace` keeps a `workspace_id` the caller sets; `CurrentWorkspace::create` overwrites it with its own (the leak exception in the global constraints). `src/core/workspace.rs`
+- Cross-workspace references on create: PHP's web controllers accept any existing user as `assignee_user_id`/`lead_user_id` (`exists:users,id`) and any parent id a controller happens to resolve; `CurrentWorkspace::create` refuses (`403`, `WorkspaceViolation`) parents outside the workspace or soft-deleted, and users who are not members (assignee, lead and creators), as PHP's MCP tools already do for assignee and lead. `src/core/workspace.rs`
 - OAuth (Task 9), all in `src/oauth/`, `src/http/guards.rs`, `src/routes/mcp.rs` unless noted:
   - Tokens are opaque 32-byte random values stored as SHA-256; Passport issued RS256 JWT access tokens and encrypted refresh tokens. **No PHP-issued token or client works here: at cutover every MCP client registers and authorizes again.**
   - Lifetimes: access token 1 hour and refresh token 30 days, per the brief; PHP set neither, so Passport's defaults applied (1 year each). The authorization code lives 10 minutes in both. Each rotation issues a refresh token with a fresh 30 days, so a family lives as long as the client keeps using it (no absolute cap).

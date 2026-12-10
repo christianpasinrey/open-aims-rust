@@ -1,0 +1,177 @@
+//! One leak test per route and per MCP tool: a member of A must never see or touch B's rows.
+//! Later tasks add theirs here, built on `two_workspaces`. Each test also asserts that A's own rows
+//! are there, so a door that returned nothing at all would fail it.
+
+mod support;
+
+use app::core::workspace::{CurrentWorkspace, WorkspaceViolation};
+use app::modules::issues::models::Issue;
+use app::modules::projects::models::{Project, ProjectMilestone};
+use app::modules::teams::models::{Team, WorkflowState};
+use laravel::db;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use support::two_workspaces;
+
+#[laravel::test]
+async fn leak_scoped_query(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let a_project = create!(Project::factory() { workspace: &a.workspace }).await?;
+    let a_milestone = create!(ProjectMilestone::factory() { project: &a_project }).await?;
+    let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
+    let b_milestone = create!(ProjectMilestone::factory() { project: &b_project }).await?;
+    let ws_a = a.door().await?;
+
+    let issues = ws_a.query_with_trashed::<Issue>().get().await?;
+    assert_eq!(ids(&issues, |issue| issue.id), a.issue_ids());
+
+    let teams = ws_a.query::<Team>().get().await?;
+    assert_eq!(ids(&teams, |team| team.id), vec![a.team.id]);
+
+    let states = ws_a.query_with_trashed::<WorkflowState>().get().await?;
+    assert_eq!(ids(&states, |state| state.id), a.state_ids());
+
+    let projects = ws_a.query_with_trashed::<Project>().get().await?;
+    assert_eq!(ids(&projects, |project| project.id), vec![a_project.id]);
+
+    let milestones = ws_a.query_with_trashed::<ProjectMilestone>().get().await?;
+    assert_eq!(ids(&milestones, |milestone| milestone.id), vec![a_milestone.id]);
+    assert_ne!(a_milestone.id, b_milestone.id);
+
+    assert!(
+        CurrentWorkspace::for_member(a.workspace.clone(), a.user.id)
+            .await?
+            .is_some()
+    );
+    assert!(
+        CurrentWorkspace::for_member(b.workspace.clone(), a.user.id)
+            .await?
+            .is_none(),
+        "A's member cannot open B's door"
+    );
+
+    Ok(())
+}
+
+/// A row created in A must not point at B's rows or B's people.
+#[laravel::test]
+async fn leak_cross_workspace_reference_on_create(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
+
+    let attempts = [
+        (
+            Issue::create().team(&b.team),
+            WorkspaceViolation::ForeignParent {
+                column: "team_id",
+                model: "Team",
+            },
+        ),
+        (
+            Issue::create().team(&a.team).project_id(b_project.id),
+            WorkspaceViolation::ForeignParent {
+                column: "project_id",
+                model: "Project",
+            },
+        ),
+        (
+            Issue::create().team(&a.team).assignee_user_id(b.user.id),
+            WorkspaceViolation::NotAMember {
+                column: "assignee_user_id",
+            },
+        ),
+    ];
+    for (number, (draft, expected)) in (900_u64..).zip(attempts) {
+        let draft = draft
+            .workflow_state(&a.states[0])
+            .creator(&a.user)
+            .number(number)
+            .title("leak");
+        let error = ws_a.create(draft).await.unwrap_err();
+        assert_eq!(error.downcast_ref::<WorkspaceViolation>(), Some(&expected), "{error}");
+    }
+    let error = ws_a
+        .create(ProjectMilestone::create().project(&b_project).name("leak"))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<WorkspaceViolation>(),
+        Some(&WorkspaceViolation::ForeignParent {
+            column: "project_id",
+            model: "Project"
+        })
+    );
+
+    app.assert_database_missing("issues", json!({ "title": "leak" })).await;
+    app.assert_database_missing("project_milestones", json!({ "name": "leak" }))
+        .await;
+    let own = ws_a
+        .create(
+            Issue::create()
+                .team(&a.team)
+                .workflow_state(&a.states[0])
+                .creator(&a.user)
+                .number(999)
+                .title("own"),
+        )
+        .await?;
+    assert_eq!(own.workspace_id, a.workspace.id, "the door still creates its own rows");
+
+    Ok(())
+}
+
+/// A row copied from PHP may point at another workspace's parent. Loading the relationship the
+/// sanctioned way (`CurrentWorkspace::related`) must never hand B's row to A. For a required
+/// `BelongsTo` the framework refuses a parent it cannot find with an error (a `500`), so a
+/// corrupted row fails the request loudly instead of leaking.
+#[laravel::test]
+async fn leak_relationship_to_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let corrupted = a.issues[0].id;
+    db::query!("UPDATE issues SET team_id = {b.team.id}, number = 1000 WHERE id = {corrupted}")
+        .update()
+        .await?;
+
+    let unscoped = Issue::query().with(Issue::team).find_or_fail(corrupted).await?;
+    assert_eq!(
+        unscoped.team.id, b.team.id,
+        "the corruption is real: a plain load reaches B"
+    );
+
+    let error = ws_a
+        .query::<Issue>()
+        .with(ws_a.related(Issue::team))
+        .get()
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("Issue::team found no `Team`"), "{error}");
+
+    let mut corrupted_row = ws_a.query::<Issue>().filter(Issue::id.eq(corrupted)).get().await?;
+    assert_eq!(corrupted_row.len(), 1);
+    assert!(corrupted_row.load(ws_a.related(Issue::team)).await.is_err());
+    assert!(
+        corrupted_row[0]
+            .team
+            .try_loaded()
+            .is_none_or(|team| team.id != b.team.id)
+    );
+
+    let clean = ws_a
+        .query::<Issue>()
+        .filter(Issue::id.ne(corrupted))
+        .with(ws_a.related(Issue::team))
+        .get()
+        .await?;
+    assert_eq!(clean.len(), 2);
+    assert!(clean.iter().all(|issue| issue.team.id == a.team.id));
+
+    Ok(())
+}
+
+fn ids<T>(rows: &[T], id: impl Fn(&T) -> u64) -> Vec<u64> {
+    let mut ids = rows.iter().map(id).collect::<Vec<_>>();
+    ids.sort_unstable();
+    ids
+}
