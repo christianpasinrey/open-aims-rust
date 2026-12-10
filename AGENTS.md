@@ -24,6 +24,7 @@ This is a full-stack Laravel for Rust application with an Inertia + Vue 3 + Type
 - Format Rust: `cargo fmt`
 - Typecheck frontend: `npm run types:check`
 - Lint/format frontend (ESLint + Prettier): `npm run check` / `npm run check:fix`, or `npm run lint` / `npm run format`
+- **Known red gates:** `npm run check` and `npm run types:check` currently fail because of debt inherited verbatim from the PHP project's frontend (counts and causes in `docs/framework-notes.md`, "Inherited frontend debt"). Do not "fix" Vue code as a side effect of other work. The gates that must stay green are `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets` and `cargo test`.
 - Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
 
 ## Conventions

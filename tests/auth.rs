@@ -40,7 +40,7 @@ async fn login_page_renders_the_vue_login_component(app: Application) {
     let mut actual = BTreeSet::new();
     key_paths(&Value::Object(page.page().props.clone()), "", &mut actual);
     // The framework adds `head` (the page's <head> tags, which PHP renders in Blade instead of props).
-    actual.remove("head");
+    actual.retain(|path| path != "head" && !path.starts_with("head."));
 
     assert_eq!(
         actual, expected,

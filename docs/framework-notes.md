@@ -278,3 +278,54 @@ How the copied frontend uses routes: the PHP app's Laravel Wayfinder output (`re
 | Dependency | Needs a compiled app (`route:list` builds first, about 6 s incremental) | None |
 
 Recommendation: keep the committed static files untouched while routes are ported, and build the generator when the first Rust route needs a Wayfinder call that does not exist yet. If the naming rule proves too costly, fall back to hand-maintaining only the routes the Vue code actually calls (the 19 importing files), not the whole generated tree.
+
+## Inherited frontend debt
+
+Measured on 2026-12-10, in this repo and in the PHP project (`C:\laragon\www\dermolinear`, read-only commands only, nothing written there). The Vue code here is a verbatim copy; none of this was introduced by the move.
+
+| Command | This repo | PHP project |
+| --- | --- | --- |
+| `npm run types:check` (`vue-tsc --noEmit`), count of `error TS` | 16 | 15 |
+| `npm run lint:check` (`eslint .`) | 430 errors, 0 warnings | 430 errors, 0 warnings |
+| `npm run format:check` (`prettier --check resources/`) | 46 files | 41 files |
+
+`npm run check` (= `lint:check` + `format:check`) and `npm run types:check` are therefore red by inheritance. Gates that must stay green: `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets`, `cargo test`. Do not fix this debt as a side effect of other work.
+
+### The extra `types:check` error and the Profile.vue difference (cause established)
+
+Both files fail identically in the 15 shared errors. The two differences:
+
+- This repo only: `resources/js/components/AppShell.vue(21,30): error TS2322: Type 'unknown' is not assignable to type 'boolean | undefined'.` (line 14 is `const isOpen = usePage().props.sidebarOpen;`).
+- `resources/js/pages/settings/Profile.vue`: here `(33,29): error TS18046: 'page.props.auth' is of type 'unknown'.`; in the PHP project `(91,22): error TS2322: Type '{}' is not assignable to type 'string | number | undefined'.`
+
+Cause: two copies of `@inertiajs/core`. `resources/js/types/index.d.ts` augments `InertiaConfig.sharedPageProps` with `declare module '@inertiajs/core'`, which only applies to the top-level `@inertiajs/core`. Here `@inertiajs/vue3` resolves to 3.11.0 and pins its own nested `@inertiajs/core@3.11.0`, while `@inertiajs/vite@3.8.0` pins `@inertiajs/core@3.8.0` at the top level (`npm ls @inertiajs/core`). `usePage()` therefore uses a core without the augmentation and shared props come back `unknown`. Demonstrated: `npm install --no-save @inertiajs/vue3@3.8.0` (single `core@3.8.0`) gives exactly 15 errors, no AppShell.vue error, and the PHP project's Profile.vue message; restoring with `npm install` returned to 16 and the committed lockfile was unchanged. This is a version misalignment (the PHP project resolves all three at 3.0.3), not a copy defect. Aligning the versions is deferred.
+
+### The 5 extra `format:check` files (cause established)
+
+Flagged here and not in the PHP project: `resources/js/components/repo/StatusIcon.vue`, `resources/js/components/repo/issues/IssueActivityRow.vue`, `resources/js/components/repo/projects/ProjectMilestonesTab.vue`, `resources/js/composables/useFavourites.ts`, `resources/js/pages/projects/milestones/Show.vue`. In every one, `prettier` here wants a union type collapsed onto one line (for example `'triage' | 'backlog' | ...` instead of the leading-`|` multi-line form), while the PHP project's prettier accepts the same bytes (`npx prettier --check` on StatusIcon.vue and useFavourites.ts there: all use Prettier code style). Installed versions: prettier 3.10.2 here, 3.8.3 there; `prettier-plugin-tailwindcss` is 0.6.14 in both, so this is the prettier upgrade changing union layout, not class sorting.
+
+### Installed versions that differ (`node_modules/<pkg>/package.json`)
+
+| Package | This repo | PHP project |
+| --- | --- | --- |
+| vue-tsc | 3.3.14 | 2.2.12 |
+| @inertiajs/vue3 | 3.11.0 | 3.0.3 |
+| @inertiajs/core | 3.8.0 top level, 3.11.0 nested under vue3 | 3.0.3 |
+| @inertiajs/vite | 3.8.0 | 3.0.3 |
+| vue | 3.5.47 | 3.5.33 |
+| prettier | 3.10.2 | 3.8.3 |
+| tailwindcss | 4.3.3 | 4.2.4 |
+
+Same in both: typescript 5.9.3, prettier-plugin-tailwindcss 0.6.14.
+
+### Why vue-tsc is ^3.3 here
+
+The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the scaffold's override). Its `peerDependencies` (from `node_modules/vite/package.json`) include `"vue-tsc": "~3.2.0 || ~3.3.0"` and `"@vue/language-core": "~3.2.0 || ~3.3.0"` (peer-optional). With the PHP project's `vue-tsc ^2.2.4`, `npm install` failed with `ERESOLVE ... peerOptional vue-tsc@"~3.2.0 || ~3.3.0" from vite@8.3.8001`.
+
+## Deliberate deviations from the PHP app
+
+- Appearance bootstrap: the root template reads `localStorage` client-side to set the `dark` class, because the server-side `appearance` cookie handling (PHP's `HandleAppearance` middleware) is not ported; Phase 1 must revisit. `resources/views/app.html`
+- `nonce`: `<script nonce="{{ csp_nonce() }}">` renders `nonce=""` while no CSP is configured. `resources/views/app.html`
+- `lang`: hard-coded `<html lang="en">` instead of PHP's `str_replace('_', '-', app()->getLocale())`. `resources/views/app.html`
+- Fonts: plain `<link>` tags in the root template instead of `laravel-vite-plugin`'s `fonts` option (the Rust `vite()` helper emits entry tags only). `resources/views/app.html`
+- Shared props `auth`, `workspace`, `user_workspaces`, `sidebarOpen` are static guest values until sessions and workspaces are ported. `src/http/middleware/handle_inertia_requests.rs`
