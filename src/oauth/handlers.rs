@@ -110,8 +110,9 @@ pub async fn register(request: Request) -> laravel::Result<Response> {
     }))))
 }
 
-/// The consent screen. `client_id` and `redirect_uri` are checked before anything else, and a
-/// failure there is shown here: nothing is ever sent to a redirect URI that isn't registered.
+/// The consent screen. Every failure is shown here, never redirected: before the user has seen
+/// this page name the client, nothing goes to its redirect URI. Clients register themselves, so
+/// an error redirect would make this origin an open redirector (RFC 9700 section 4.11).
 pub async fn show(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
     let Some(params) = single_valued(request.uri().query().unwrap_or_default().as_bytes()) else {
         return Err(laravel::abort_with(
@@ -139,7 +140,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
 
     let code_challenge = match validate_request(&params) {
         Ok(code_challenge) => code_challenge,
-        Err(error) => return back_to_client(redirect_uri, &error_params(&error), state),
+        Err(error) => return Ok(request_error_page(&client, redirect_uri, &error)),
     };
 
     let pending = Pending {
@@ -157,6 +158,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
         "oauth/Authorize",
         props! {
             client => json!({ "id": client.id, "name": client.name }),
+            redirect_origin => redirect_origin(&pending.redirect_uri),
             redirect_uri => pending.redirect_uri,
             scope => super::SCOPE,
             auth_token => pending.auth_token,
@@ -354,6 +356,49 @@ fn error_params(error: &OAuthError) -> [(&'static str, &'static str); 2] {
     [("error", error.kind.code()), ("error_description", error.description)]
 }
 
+/// The framework's `Error` page (status 400, no link onwards) for a malformed authorization
+/// request from a known client. It names the client and where it would have sent the user.
+fn request_error_page(client: &Client, redirect_uri: &str, error: &OAuthError) -> Response {
+    let origin = redirect_origin(redirect_uri);
+    let message = format!(
+        "“{}” sent an invalid authorization request ({}: {}). It would have returned you to {origin}. \
+         Close this tab and start again from the application.",
+        client.name,
+        error.kind.code(),
+        error.description,
+    );
+
+    Response::new(
+        inertia::render(
+            "Error",
+            props! {
+                error => json!({ "status": 400, "message": message }),
+                oauth_error => json!({
+                    "error": error.kind.code(),
+                    "error_description": error.description,
+                    "client": client.name,
+                    "redirect_origin": origin,
+                }),
+            },
+        )
+        .with_status(400),
+    )
+}
+
+/// Scheme and host (and port) of a redirect URI, in full: what the user must recognise. The
+/// host is the parser's ASCII form, so an internationalised look-alike shows as `xn--…`.
+fn redirect_origin(redirect_uri: &str) -> String {
+    let Ok(url) = Url::parse(redirect_uri) else {
+        return redirect_uri.to_owned();
+    };
+
+    match (url.host_str(), url.port()) {
+        (Some(host), Some(port)) => format!("{}://{host}:{port}", url.scheme()),
+        (Some(host), None) => format!("{}://{host}", url.scheme()),
+        (None, _) => format!("{}:", url.scheme()),
+    }
+}
+
 fn token_response(issued: Issued) -> Response {
     no_store(Response::new(Json(json!({
         "token_type": "Bearer",
@@ -437,4 +482,24 @@ async fn known_client(client_id: Option<&String>) -> laravel::Result<Result<(), 
     Ok(known
         .then_some(())
         .ok_or(ErrorKind::InvalidClient.with("The client is not registered.")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::redirect_origin;
+
+    #[test]
+    fn redirect_origin_shows_scheme_and_ascii_host_in_full() {
+        assert_eq!(
+            redirect_origin("https://client.example.test/a/very/long/path?x=1"),
+            "https://client.example.test"
+        );
+        assert_eq!(redirect_origin("http://127.0.0.1:51234/cb"), "http://127.0.0.1:51234");
+        assert_eq!(redirect_origin("http://[::1]:8080"), "http://[::1]:8080");
+        assert_eq!(
+            redirect_origin("cursor://anysphere.cursor-mcp/cb"),
+            "cursor://anysphere.cursor-mcp"
+        );
+        assert_eq!(redirect_origin("https://exаmple.com/cb"), "https://xn--exmple-4nf.com");
+    }
 }
