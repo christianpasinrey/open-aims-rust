@@ -22,6 +22,7 @@ use app::modules::issues::models::Issue;
 use app::modules::projects::models::{Project, ProjectMilestone};
 use app::modules::teams::models::{Team, WorkflowState};
 use app::modules::workspaces::models::{Workspace, WorkspaceMember};
+use app::oauth::models::{AccessToken, AuthCode, Client, RefreshToken};
 use laravel::model::Model;
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use syn::spanned::Spanned;
@@ -29,43 +30,6 @@ use syn::visit::{self, Visit};
 
 const DOOR: &str = "src/core/workspace.rs";
 const ALLOWLIST: &str = "tests/arch/unscoped-allowlist.txt";
-
-/// Every associated function `#[model]` and `#[factory]` generate that reads or writes rows.
-const ENTRY_POINTS: &[&str] = &[
-    "query",
-    "all",
-    "find",
-    "find_or_fail",
-    "find_many",
-    "first_where",
-    "create",
-    "destroy",
-    "insert",
-    "upsert",
-    "first_or_create",
-    "update_or_create",
-    "factory",
-    "__row",
-];
-
-/// The framework's `#[doc(hidden)]` query plumbing, which only the door may use.
-const PLUMBING: &[&str] = &[
-    "__query",
-    "__find",
-    "__destroy",
-    "__delete",
-    "__insert",
-    "__upsert",
-    "__update_values",
-    "__update_or_create",
-    "__first_or_create",
-    "__fresh",
-    "__refresh",
-    "__load",
-    "__into_create",
-    "__create_many",
-    "CreateBuilder",
-];
 
 const RELATION_KINDS: &[&str] = &[
     "belongs_to",
@@ -92,6 +56,7 @@ const SCAN_RULES: &[&str] = &[
     "alias",
     "plumbing",
     "workspace-id-write",
+    "hidden-source",
 ];
 
 /// The rules of `unowned_models`.
@@ -154,27 +119,10 @@ fn workspace_owned_models_declare_their_parents() {
 
 /// Every `#[model]` struct is classified here, owned or not, and the table this test computes for
 /// it is the table the compiler's `#[model]` gave it. A new model fails the test until it is added
-/// to one of the two lists.
+/// to one of the two lists of `classification`.
 #[test]
 fn every_model_is_classified_and_named_like_the_compiler_names_it() {
-    fn owned<M: WorkspaceOwned>() -> (String, String) {
-        (M::META.name.to_owned(), M::META.table.to_owned())
-    }
-    fn unowned<M: Model>(_reason: &str) -> (String, String) {
-        (M::META.name.to_owned(), M::META.table.to_owned())
-    }
-    let owned_list = BTreeMap::from([
-        owned::<WorkspaceMember>(),
-        owned::<Team>(),
-        owned::<WorkflowState>(),
-        owned::<Issue>(),
-        owned::<Project>(),
-        owned::<ProjectMilestone>(),
-    ]);
-    let unowned_list = BTreeMap::from([
-        unowned::<User>("an account, which belongs to workspaces through workspace_members"),
-        unowned::<Workspace>("the workspace itself"),
-    ]);
+    let (owned_list, unowned_list) = classification();
     let sources = sources(root());
 
     assert_eq!(owned_models(&sources), owned_list, "the WorkspaceOwned impls");
@@ -190,6 +138,36 @@ fn every_model_is_classified_and_named_like_the_compiler_names_it() {
         );
     }
     assert_eq!(discovered, classified, "discovered #[model] structs and their tables");
+}
+
+/// `(owned, unowned)`: model name -> the table the compiler gave it. The unowned models are the
+/// only ones `create!`/`row!` may name outside the door.
+fn classification() -> (BTreeMap<String, String>, BTreeMap<String, String>) {
+    fn owned<M: WorkspaceOwned>() -> (String, String) {
+        (M::META.name.to_owned(), M::META.table.to_owned())
+    }
+    fn unowned<M: Model>(_reason: &str) -> (String, String) {
+        (M::META.name.to_owned(), M::META.table.to_owned())
+    }
+    let oauth = "user-scoped OAuth data, no workspace";
+    (
+        BTreeMap::from([
+            owned::<WorkspaceMember>(),
+            owned::<Team>(),
+            owned::<WorkflowState>(),
+            owned::<Issue>(),
+            owned::<Project>(),
+            owned::<ProjectMilestone>(),
+        ]),
+        BTreeMap::from([
+            unowned::<User>("an account, which belongs to workspaces through workspace_members"),
+            unowned::<Workspace>("the workspace itself"),
+            unowned::<Client>(oauth),
+            unowned::<AuthCode>(oauth),
+            unowned::<AccessToken>(oauth),
+            unowned::<RefreshToken>(oauth),
+        ]),
+    )
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -505,13 +483,247 @@ fn raw_sql_is_driven_by_the_schema() {
         "let rows = connection.table(name).count().await?;",
         &[("raw-sql", "connection.table(name)")],
     );
-    assert_flags(
-        "let sql = \"select issues.id from issues\";",
-        &[("raw-sql", "select issues.id")],
-    );
     assert_quiet(
         "let page = inertia::render(\"issues/Index\", props! { url => \"/issues\", list => \"projects-list\" });",
     );
+}
+
+// --- Integration round: unowned inserts, database entry points, hardening. ---
+
+#[test]
+fn creating_unowned_models_is_allowed() {
+    assert_quiet(
+        "let client = create!(Client { name: input.name, redirect_uris: uris }).await?;
+let code = create!(crate::oauth::models::AuthCode {
+    client_id: client.id,
+})
+.await?;
+let users = create!([User { name: \"a\" }, app::models::User { name: \"b\" }]).await?;
+let inserted = User::insert(row!([User { name: \"a\" }])).await?;",
+    );
+}
+
+#[test]
+fn creating_owned_unknown_or_expression_targets_is_denied() {
+    for (source, line) in [
+        ("let issue = create!(Issue { title: \"x\" }).await?;", "create!(Issue"),
+        (
+            "let issue = create!(crate::modules::issues::models::Issue { title: \"x\" }).await?;",
+            "create!(crate::modules",
+        ),
+        ("let widget = create!(Widget { name: \"x\" }).await?;", "create!(Widget"),
+        ("let row = create!(draft { name: \"x\" }).await?;", "create!(draft"),
+        (
+            "let row = create!(Client::factory() { name: \"x\" }).await?;",
+            "create!(Client::factory()",
+        ),
+        (
+            "let row = create!(Client::<Hidden> { name: \"x\" }).await?;",
+            "create!(Client::<Hidden>",
+        ),
+        (
+            "let rows = create!([Client { name: \"a\" }, Issue { title: \"b\" }]).await?;",
+            "create!([Client",
+        ),
+        (
+            "let rows = User::insert(row!([Team { name: \"a\" }])).await?;",
+            "row!([Team",
+        ),
+    ] {
+        assert_flags(source, &[("create-literal", line)]);
+    }
+}
+
+#[test]
+fn raw_sql_counts_only_as_an_argument_of_a_database_entry_point() {
+    for (source, line) in [
+        (
+            "let rows = db::query!(\"SELECT * FROM issues WHERE id = {id}\").get().await?;",
+            "SELECT * FROM issues",
+        ),
+        (
+            "let rows = db::query!(tx, \"DELETE FROM teams WHERE id = {id}\").update().await?;",
+            "DELETE FROM teams",
+        ),
+        ("let rows = db::raw!(sql);", "db::raw!(sql)"),
+        (
+            "let rows = connection.query(\"UPDATE projects SET name = ''\");",
+            "UPDATE projects",
+        ),
+        ("let rows = connection.query(sql);", "connection.query(sql)"),
+        (
+            "let rows = db::table(\"issues\").count().await?;",
+            "db::table(\"issues\")",
+        ),
+        ("let rows = db::table(name).count().await?;", "db::table(name)"),
+        ("let sql = AssertSqlSafe(text);", "AssertSqlSafe(text)"),
+        ("let rows = sqlx::query(text);", "sqlx::query(text)"),
+    ] {
+        assert_flags(source, &[("raw-sql", line)]);
+    }
+    assert_quiet(
+        "let description = \"List issues and projects of a team, with their labels and cycles.\";
+let rows = db::query!(\"SELECT id FROM users WHERE email = {email}\").get().await?;
+let users = db::table(\"users\").count().await?;
+let eager = ws.query::<Issue>().with(ws.related(Issue::team)).get().await?;",
+    );
+}
+
+#[test]
+fn a_crate_rooted_type_path_to_create_is_flagged() {
+    assert_flags(
+        "let s = crate::support::Builder::create(&q).await?;",
+        &[("builder-create", "crate::support::Builder::create")],
+    );
+    assert_flags(
+        "let u = crate::models::User::create().name(\"x\").await?;",
+        &[("builder-create", "crate::models::User::create")],
+    );
+    assert_quiet("route.get(\"/issues/create\", crate::http::handlers::issues::create);");
+}
+
+#[test]
+fn renaming_the_create_macros_or_model_attributes_is_flagged() {
+    for (source, line) in [
+        ("use laravel::model::create as make;", "create as make"),
+        ("use laravel::model::{row as r, model as m, factory as f};", "row as r"),
+    ] {
+        assert_flags(source, &[("alias", line)]);
+    }
+    assert_quiet("use crate::http::handlers::issues as issue_handlers;");
+}
+
+#[test]
+fn any_double_underscore_name_is_plumbing() {
+    for (source, line) in [
+        ("let q = laravel::model::__query::<Team>();", "__query::<Team>"),
+        ("let q = laravel::model::__whatever::<Team>();", "__whatever"),
+        ("let q = builder.__secret();", "builder.__secret()"),
+        ("let q = format!(\"{:?}\", __hidden_helper());", "__hidden_helper"),
+    ] {
+        assert_flags(source, &[("plumbing", line)]);
+    }
+    assert_quiet("let q = query_builder(); let underscored = snake_case_name;");
+}
+
+#[test]
+fn owned_associated_paths_other_than_columns_are_denied() {
+    for (source, line) in [
+        ("let found = Issue::search(\"x\").get().await?;", "Issue::search"),
+        ("let table = Issue::META.table;", "Issue::META"),
+        ("let f = Issue::anything_new;", "Issue::anything_new"),
+    ] {
+        assert_flags(source, &[("query-entry", line)]);
+    }
+    assert_quiet(
+        "let issues = ws.query::<Issue>().filter(Issue::title.eq(\"x\")).order_by(Issue::id.desc()).get().await?;",
+    );
+}
+
+#[test]
+fn include_macros_and_path_attributes_are_flagged() {
+    for (source, line) in [
+        ("let code = include!(\"generated.rs\");", "include!(\"generated.rs\")"),
+        ("let sql = include_str!(\"query.sql\");", "include_str!(\"query.sql\")"),
+        (
+            "#[path = \"elsewhere.rs\"]\nmod elsewhere;",
+            "#[path = \"elsewhere.rs\"]",
+        ),
+    ] {
+        assert_flags(source, &[("hidden-source", line)]);
+    }
+}
+
+#[test]
+fn workspace_id_in_attributes_is_flagged() {
+    assert_flags(
+        "struct EditIssue {\n    #[fill(column = \"workspace_id\")]\n    pub target: u64,\n}",
+        &[("workspace-id-write", "#[fill(column = \"workspace_id\")]")],
+    );
+    assert_flags(
+        "struct EditIssue {\n    #[serde(rename = \"workspace_id\")]\n    pub target: u64,\n}",
+        &[("workspace-id-write", "#[serde(rename = \"workspace_id\")]")],
+    );
+}
+
+#[test]
+fn workspace_id_is_allowed_only_in_model_declarations_factories_and_ownership_impls() {
+    assert_flags(
+        "let mine = ws.query::<Issue>().filter(Issue::workspace_id.eq(other)).get().await?;",
+        &[("workspace-id-write", "Issue::workspace_id")],
+    );
+    let models_file = "#[model]
+pub struct Widget {
+    pub id: u64,
+    pub workspace_id: u64,
+}
+impl WorkspaceOwned for Issue {
+    fn in_workspace(workspace_id: u64) -> Condition {
+        Issue::workspace_id.eq(workspace_id)
+    }
+}
+impl IssueFactory {
+    pub fn placed(self, id: u64) -> Self {
+        self.state(move |issue, _| issue.workspace_id(id))
+    }
+}
+pub fn sneaky(other: u64) -> Condition {
+    Issue::workspace_id.eq(other)
+}";
+    let hits = rules_hit_in("src/modules/widgets/models.rs", models_file);
+    assert_eq!(
+        hits,
+        vec![("workspace-id-write", "Issue::workspace_id.eq(other)".to_owned())],
+        "only the free function in the model file is flagged"
+    );
+}
+
+#[test]
+fn binding_flags_owned_models_inside_any_generic() {
+    for source in [
+        "async fn show(issue: Issue) {}",
+        "async fn show(issue: Option<Issue>) {}",
+        "async fn show(issue: Result<Issue, Rejection>) {}",
+        "let handler = async |issue: crate::modules::issues::models::Issue| issue.title;",
+    ] {
+        assert_flags(source, &[("binding", "issue")]);
+    }
+    assert_quiet("async fn show(ws: CurrentWorkspace, Valid(input): Valid<NewIssue>) {}");
+}
+
+#[test]
+fn alias_flags_renamed_owned_models_only() {
+    assert_flags(
+        "use crate::modules::issues::models::Issue as Ticket;",
+        &[("alias", "Issue as Ticket")],
+    );
+    assert_flags(
+        "type Ticket = crate::modules::issues::models::Issue;",
+        &[("alias", "type Ticket")],
+    );
+    assert_quiet("use crate::modules::issues::models::Issue;\ntype Name = String;");
+}
+
+#[test]
+fn self_entry_flags_owned_impls_only() {
+    assert_flags(
+        "impl Issue {\n    fn every() { let rows = Self::query(); }\n}",
+        &[("self-entry", "Self::query()")],
+    );
+    assert_quiet("impl Workspace {\n    fn every() { let rows = Self::query(); }\n}");
+}
+
+/// The rules a synthetic file at `path` trips, as `(rule, flagged line)`, sorted.
+fn rules_hit_in(path: &str, source: &str) -> Vec<(&'static str, String)> {
+    let root = root();
+    let world = World::new(&sources(root), &schema(root));
+    let mut hits = scan(path, source, &world)
+        .into_iter()
+        .map(|v| (v.rule, v.text))
+        .collect::<Vec<_>>();
+    hits.sort();
+    hits.dedup();
+    hits
 }
 
 #[test]
@@ -602,6 +814,10 @@ fn violation(path: &str, rule: &'static str, text: &str) -> Violation {
 struct World {
     /// Owned model name -> table.
     owned: BTreeMap<String, String>,
+    /// The models `classification` lists as not owned by a workspace: the only `create!` targets.
+    unowned: BTreeSet<String>,
+    /// Owned model name -> its column fields, whose constants (`Issue::title`) may appear anywhere.
+    columns: BTreeMap<String, BTreeSet<String>>,
     /// `(Owner, relation)` for relationship fields whose target is owned, and each target.
     relations: BTreeMap<(String, String), String>,
     /// Tables with `workspace_id`, and every table with a foreign key into one, transitively.
@@ -612,8 +828,15 @@ impl World {
     fn new(sources: &BTreeMap<String, String>, schema: &serde_json::Value) -> Self {
         let owned = owned_models(sources);
         let relations = relations_to(&owned, sources);
+        let columns = models(sources)
+            .into_iter()
+            .filter(|model| owned.contains_key(&model.name))
+            .map(|model| (model.name, model.columns))
+            .collect();
         Self {
+            unowned: classification().1.into_keys().collect(),
             owned,
+            columns,
             relations,
             workspace_tables: workspace_tables(schema),
         }
@@ -622,6 +845,10 @@ impl World {
     fn relation_names(&self) -> BTreeSet<&str> {
         self.relations.keys().map(|(_, relation)| relation.as_str()).collect()
     }
+
+    fn is_column(&self, model: &str, name: &str) -> bool {
+        self.columns.get(model).is_some_and(|columns| columns.contains(name))
+    }
 }
 
 struct ModelStruct {
@@ -629,6 +856,8 @@ struct ModelStruct {
     table: String,
     path: String,
     line: usize,
+    /// The fields that are columns (not relationships).
+    columns: BTreeSet<String>,
 }
 
 fn parse(path: &str, source: &str) -> syn::File {
@@ -690,11 +919,18 @@ fn models(sources: &BTreeMap<String, String>) -> Vec<ModelStruct> {
                     syn::Meta::List(list) => declared_table(list.tokens.clone()),
                     _ => None,
                 };
+                let columns = item
+                    .fields
+                    .iter()
+                    .filter(|field| !is_relation(field))
+                    .filter_map(|field| field.ident.as_ref().map(ToString::to_string))
+                    .collect();
                 self.found.push(ModelStruct {
                     table: declared.unwrap_or_else(|| framework_table(&name)),
                     name,
                     path: self.path.to_owned(),
                     line: item.ident.span().start().line,
+                    columns,
                 });
             }
             visit::visit_item_struct(self, item);
@@ -710,6 +946,13 @@ fn models(sources: &BTreeMap<String, String>) -> Vec<ModelStruct> {
         found.extend(models.found);
     }
     found
+}
+
+fn is_relation(field: &syn::Field) -> bool {
+    field
+        .attrs
+        .iter()
+        .any(|attr| last_ident(attr.path()).is_some_and(|name| RELATION_KINDS.contains(&name.as_str())))
 }
 
 /// `table = ".."` among `#[model(..)]`'s options.
@@ -758,11 +1001,7 @@ fn relations_to(
     impl Visit<'_> for Relations<'_> {
         fn visit_item_struct(&mut self, item: &syn::ItemStruct) {
             for field in &item.fields {
-                let is_relation = field
-                    .attrs
-                    .iter()
-                    .any(|attr| last_ident(attr.path()).is_some_and(|name| RELATION_KINDS.contains(&name.as_str())));
-                if let (true, Some(ident), Some(target)) = (is_relation, &field.ident, innermost_type(&field.ty))
+                if let (true, Some(ident), Some(target)) = (is_relation(field), &field.ident, innermost_type(&field.ty))
                     && self.owned.contains_key(&target)
                 {
                     self.found.insert((item.ident.to_string(), ident.to_string()), target);
@@ -824,24 +1063,107 @@ fn references_any(table: &serde_json::Value, targets: &BTreeSet<String>) -> bool
         .any(|fk| targets.contains(fk["references_table"].as_str().unwrap()))
 }
 
+/// The tables the schema tooling leaves out of `schema.json` (framework plumbing, `oauth_*`), read
+/// from `is_excluded` in `tests/schema.rs` so there is one list.
+fn excluded_by_schema_tooling(table: &str) -> bool {
+    #[derive(Default)]
+    struct Exclusions {
+        inside: bool,
+        exact: Vec<String>,
+        prefixes: Vec<String>,
+    }
+    impl Visit<'_> for Exclusions {
+        fn visit_item_fn(&mut self, item: &syn::ItemFn) {
+            self.inside = item.sig.ident == "is_excluded";
+            visit::visit_item_fn(self, item);
+            self.inside = false;
+        }
+        fn visit_expr_array(&mut self, array: &syn::ExprArray) {
+            if self.inside {
+                self.exact.extend(array.elems.iter().filter_map(string_value));
+            }
+            visit::visit_expr_array(self, array);
+        }
+        fn visit_expr_method_call(&mut self, call: &syn::ExprMethodCall) {
+            if self.inside && call.method == "starts_with" {
+                self.prefixes.extend(call.args.iter().filter_map(string_value));
+            }
+            visit::visit_expr_method_call(self, call);
+        }
+    }
+    let path = root().join("tests/schema.rs");
+    let mut exclusions = Exclusions::default();
+    exclusions.visit_file(&parse("tests/schema.rs", &fs::read_to_string(path).unwrap()));
+    assert!(
+        !exclusions.exact.is_empty() && !exclusions.prefixes.is_empty(),
+        "tests/schema.rs has no readable `is_excluded` list"
+    );
+    exclusions.exact.iter().any(|exact| exact == table)
+        || exclusions
+            .prefixes
+            .iter()
+            .any(|prefix| table.starts_with(prefix.as_str()))
+}
+
+fn string_value(expr: &syn::Expr) -> Option<String> {
+    match expr {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(string),
+            ..
+        }) => Some(string.value()),
+        _ => None,
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // The scan of one file.
+
+/// What the first argument of a call is, for the database entry points.
+enum Argument {
+    None,
+    Text(String),
+    Closure,
+    Other,
+}
+
+impl Argument {
+    fn of_expr(expr: Option<&syn::Expr>) -> Self {
+        match expr {
+            None => Self::None,
+            Some(syn::Expr::Closure(_)) => Self::Closure,
+            Some(expr) => string_value(expr).map_or(Self::Other, Self::Text),
+        }
+    }
+
+    fn of_tokens(group: &proc_macro2::Group) -> Self {
+        match group.stream().into_iter().next() {
+            None => Self::None,
+            Some(TokenTree::Literal(literal)) => string_literal(&literal).map_or(Self::Other, Self::Text),
+            Some(TokenTree::Punct(punct)) if punct.as_char() == '|' => Self::Closure,
+            Some(TokenTree::Ident(ident)) if ident == "move" || ident == "async" => Self::Closure,
+            Some(_) => Self::Other,
+        }
+    }
+}
 
 struct Scanner<'a> {
     path: &'a str,
     lines: Vec<&'a str>,
     world: &'a World,
-    is_models_file: bool,
-    is_binding_layer: bool,
     /// Imported name -> full path, from every `use` in the file.
     imports: BTreeMap<String, Vec<String>>,
     /// Functions this file defines, by name.
     local_fns: BTreeSet<String>,
     /// The self types of the `impl` blocks being walked.
     impls: Vec<String>,
-    /// Inside the `definition` of a factory in a model file, which may use `create!` and
-    /// `Parent::factory()`: it only runs through `Type::factory()`, which is rejected in `src/`.
+    /// Inside `impl WorkspaceOwned for ..`, where ownership is declared.
+    in_owned_impl: usize,
+    /// Inside `impl XFactory`, test-data builders that only run through `Type::factory()`.
+    in_factory_impl: usize,
+    /// Inside a factory's `definition`, which may use `create!` and `Parent::factory()`.
     in_factory_definition: usize,
+    /// Inside a `#[model]` struct, whose fields are the table's columns.
+    in_model_struct: usize,
     /// Inside the arguments of a `<receiver>.related(..)` call.
     in_related: usize,
     violations: Vec<Violation>,
@@ -855,12 +1177,13 @@ fn scan(path: &str, source: &str, world: &World) -> Vec<Violation> {
         path,
         lines: source.lines().collect(),
         world,
-        is_models_file: path.ends_with("/models.rs") || path.starts_with("src/models/"),
-        is_binding_layer: path.starts_with("src/http/") || path.starts_with("src/routes/"),
         imports: collector.imports,
         local_fns: collector.local_fns,
         impls: Vec::new(),
+        in_owned_impl: 0,
+        in_factory_impl: 0,
         in_factory_definition: 0,
+        in_model_struct: 0,
         in_related: 0,
         violations: Vec::new(),
     };
@@ -930,14 +1253,31 @@ impl Scanner<'_> {
     }
 
     fn may_create_here(&self) -> bool {
-        self.is_models_file && self.in_factory_definition > 0
+        self.in_factory_definition > 0
     }
 
-    /// A path ending in `create`/`create_many` is a CRUD handler of this crate (route registration)
-    /// when it is rooted at `crate`/`self`/`super`, directly or through a `use`, or is a function
-    /// this file defines. Anything else, such as `Builder::create`, is the framework's create.
+    /// Where `workspace_id` may be written: ownership declarations and factories.
+    fn may_name_workspace_id(&self) -> bool {
+        self.in_owned_impl > 0 || self.in_factory_impl > 0
+    }
+
+    fn flag_workspace_id(&mut self, line: usize) {
+        if !self.may_name_workspace_id() {
+            self.flag(line, "workspace-id-write", "workspace_id");
+        }
+    }
+
+    /// A path ending in `create`/`create_many` is a CRUD handler of this crate (a route
+    /// registration) when it is rooted at `crate`/`self`/`super`, directly or through a `use` of
+    /// this file, or is a function this file defines, and no segment before `create` is a type.
     fn is_crate_function(&self, segments: &[String]) -> bool {
         let Some(root) = segments.first() else { return false };
+        let names_a_type = segments[..segments.len() - 1]
+            .iter()
+            .any(|segment| segment.starts_with(|c: char| c.is_ascii_uppercase()));
+        if names_a_type {
+            return false;
+        }
         if segments.len() == 1 {
             return self.local_fns.contains(root) || self.imports.get(root).is_some_and(|full| is_crate_rooted(full));
         }
@@ -955,19 +1295,33 @@ impl Scanner<'_> {
             .collect::<Vec<_>>();
         let mut entry_hit = false;
         for pair in typed.windows(2) {
-            if self.is_owned(&pair[0]) && ENTRY_POINTS.contains(&pair[1].as_str()) {
+            let (owner, item) = (&pair[0], &pair[1]);
+            if !self.is_owned(owner) {
+                continue;
+            }
+            if item == "workspace_id" {
+                self.flag_workspace_id(line);
+            } else if self.world.is_column(owner, item)
+                || self.world.relations.contains_key(&(owner.clone(), item.clone()))
+            {
+            } else {
                 entry_hit = true;
-                if !(self.may_create_here() && pair[1] == "factory") {
-                    let subject = pair[0].clone();
+                if !(self.may_create_here() && item == "factory") {
+                    let subject = owner.clone();
                     self.flag(line, "query-entry", &subject);
                 }
             }
         }
         if segments.len() >= 2
             && segments[0] == "Self"
-            && ENTRY_POINTS.contains(&segments[1].as_str())
+            && self.in_owned_impl == 0
             && let Some(current) = self.impls.last().cloned()
             && self.is_owned(&current)
+            && !self.world.is_column(&current, &segments[1])
+            && !self
+                .world
+                .relations
+                .contains_key(&(current.clone(), segments[1].clone()))
         {
             self.flag(line, "self-entry", &current);
         }
@@ -989,26 +1343,55 @@ impl Scanner<'_> {
         }
     }
 
-    fn check_string(&mut self, line: usize, value: &str) {
-        if let Some(table) = self
-            .world
-            .workspace_tables
-            .iter()
-            .find(|table| mentions(value, table))
-            .cloned()
-        {
-            self.flag(line, "raw-sql", &table);
-        }
-        if !self.is_models_file && mentions(value, "workspace_id") {
-            self.flag(line, "workspace-id-write", "workspace_id");
+    /// A database entry point that takes SQL or a table: a literal naming a workspace table, or
+    /// anything that is not a literal (SQL assembled elsewhere), is a violation.
+    fn check_sql_argument(&mut self, line: usize, argument: &Argument) {
+        match argument {
+            Argument::Text(sql) => {
+                if let Some(table) = self
+                    .world
+                    .workspace_tables
+                    .iter()
+                    .find(|table| mentions(sql, table))
+                    .cloned()
+                {
+                    self.flag(line, "raw-sql", &table);
+                }
+            }
+            Argument::Other => self.flag(line, "raw-sql", "*"),
+            Argument::None | Argument::Closure => {}
         }
     }
 
-    fn check_method(&mut self, line: usize, method: &str, arguments: usize, first_is_literal: bool) {
+    /// `query!`/`raw!` take SQL: every literal in them is checked, and none at all means the SQL
+    /// comes from elsewhere.
+    fn check_sql_macro(&mut self, line: usize, tokens: TokenStream) {
+        let literals = tokens
+            .into_iter()
+            .filter_map(|token| match token {
+                TokenTree::Literal(literal) => string_literal(&literal),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        if literals.is_empty() {
+            self.flag(line, "raw-sql", "*");
+        }
+        for sql in literals {
+            self.check_sql_argument(line, &Argument::Text(sql));
+        }
+    }
+
+    fn check_string(&mut self, line: usize, value: &str) {
+        if self.in_model_struct == 0 && mentions(value, "workspace_id") {
+            self.flag_workspace_id(line);
+        }
+    }
+
+    fn check_method(&mut self, line: usize, method: &str, arguments: usize, first: &Argument) {
         if (method == "create" && arguments == 0) || method == "create_many" {
             self.flag(line, "builder-create", "*");
         }
-        if PLUMBING.contains(&method) {
+        if is_plumbing(method) {
             self.flag(line, "plumbing", "*");
         }
         if self.world.relation_names().contains(method) {
@@ -1023,12 +1406,71 @@ impl Scanner<'_> {
                 self.flag(line, "relation", &target);
             }
         }
-        if method == "workspace_id" && !self.is_models_file {
-            self.flag(line, "workspace-id-write", "workspace_id");
+        if method == "workspace_id" {
+            self.flag_workspace_id(line);
         }
-        if method == "table" && arguments > 0 && !first_is_literal {
-            self.flag(line, "raw-sql", "*");
+        if (method == "query" || method == "table") && arguments > 0 {
+            self.check_sql_argument(line, first);
         }
+    }
+
+    /// A macro invocation found by name, in code or inside another macro's tokens.
+    fn check_macro(&mut self, line: usize, name: &str, tokens: TokenStream) {
+        match name {
+            "create" | "row" if !self.may_create_here() && !self.creates_unowned_models(tokens.clone()) => {
+                self.flag(line, "create-literal", "*");
+            }
+            "query" | "raw" => self.check_sql_macro(line, tokens),
+            "include" | "include_str" | "include_bytes" => self.flag(line, "hidden-source", "*"),
+            _ => {}
+        }
+    }
+
+    /// Whether a `create!`/`row!` body is `Model { .. }` or `[Model { .. }, ..]` where every `Model`
+    /// is a plain type path (no generics, no expression) to a model listed as unowned.
+    fn creates_unowned_models(&self, tokens: TokenStream) -> bool {
+        let tokens = tokens.into_iter().collect::<Vec<_>>();
+        let items = match tokens.as_slice() {
+            [TokenTree::Group(list)] if list.delimiter() == Delimiter::Bracket => {
+                let inner = list.stream().into_iter().collect::<Vec<_>>();
+                inner
+                    .split(|token| is_punct(token, ','))
+                    .filter(|item| !item.is_empty())
+                    .map(<[TokenTree]>::to_vec)
+                    .collect::<Vec<_>>()
+            }
+            _ => vec![tokens],
+        };
+        !items.is_empty() && items.iter().all(|item| self.is_unowned_literal(item))
+    }
+
+    fn is_unowned_literal(&self, item: &[TokenTree]) -> bool {
+        let Some((TokenTree::Group(body), path)) = item.split_last() else {
+            return false;
+        };
+        if body.delimiter() != Delimiter::Brace {
+            return false;
+        }
+        let mut last = None;
+        let mut expect_ident = true;
+        let mut index = 0;
+        while index < path.len() {
+            match &path[index] {
+                TokenTree::Ident(ident) if expect_ident => {
+                    last = Some(ident.to_string());
+                    expect_ident = false;
+                    index += 1;
+                }
+                TokenTree::Punct(_)
+                    if !expect_ident && index + 1 < path.len() && is_path_separator(&path[index], &path[index + 1]) =>
+                {
+                    expect_ident = true;
+                    index += 2;
+                }
+                _ => return false,
+            }
+        }
+        !expect_ident && last.is_some_and(|name| self.world.unowned.contains(&name))
     }
 
     /// The token-level rules for a macro body, which `syn` does not parse.
@@ -1042,18 +1484,19 @@ impl Scanner<'_> {
             match token {
                 TokenTree::Ident(ident) => {
                     let name = ident.to_string();
-                    let next_is_bang = next.is_some_and(|next| is_punct(next, '!'));
                     let call = match next {
                         Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis => Some(group),
                         _ => None,
                     };
-                    if (name == "create" || name == "row") && next_is_bang && !self.may_create_here() {
-                        self.flag(line, "create-literal", "*");
+                    if next.is_some_and(|next| is_punct(next, '!')) {
+                        if let Some(TokenTree::Group(body)) = tokens.get(index + 2) {
+                            self.check_macro(line, &name, body.stream());
+                        }
+                        continue;
                     }
                     if after_dot && let Some(call) = call {
                         let arguments = usize::from(!call.stream().is_empty());
-                        let first_is_literal = matches!(call.stream().into_iter().next(), Some(TokenTree::Literal(ref literal)) if string_literal(literal).is_some());
-                        self.check_method(line, &name, arguments, first_is_literal);
+                        self.check_method(line, &name, arguments, &Argument::of_tokens(call));
                     } else if after_path_sep {
                         let (segments, qself) = path_before(&tokens, index);
                         let saved = self.in_related;
@@ -1062,24 +1505,29 @@ impl Scanner<'_> {
                         }
                         self.check_path(line, &segments, qself.as_deref());
                         self.in_related = saved;
-                        if name == "table"
-                            && segments.iter().any(|segment| segment == "db")
+                        if (name == "table" || name == "query")
                             && let Some(call) = call
-                            && !matches!(call.stream().into_iter().next(), Some(TokenTree::Literal(ref literal)) if string_literal(literal).is_some())
                         {
-                            self.flag(line, "raw-sql", "*");
+                            self.check_sql_argument(line, &Argument::of_tokens(call));
                         }
+                    } else if !after_dot
+                        && (name == "table" || name == "query")
+                        && let Some(call) = call
+                    {
+                        self.check_sql_argument(line, &Argument::of_tokens(call));
                     }
-                    if PLUMBING.contains(&name.as_str()) && !(after_dot && call.is_some()) {
+                    if is_plumbing(&name) && !(after_dot && call.is_some()) {
                         self.flag(line, "plumbing", "*");
                     }
+                    if name == "sqlx" || name == "AssertSqlSafe" {
+                        self.flag(line, "raw-sql", "*");
+                    }
                     if name == "workspace_id"
-                        && !self.is_models_file
                         && next.is_some_and(|next| is_punct(next, ':'))
                         && !tokens.get(index + 2).is_some_and(|after| is_punct(after, ':'))
                         && !after_path_sep
                     {
-                        self.flag(line, "workspace-id-write", "workspace_id");
+                        self.flag_workspace_id(line);
                     }
                 }
                 TokenTree::Literal(literal) => {
@@ -1097,19 +1545,108 @@ impl Scanner<'_> {
             }
         }
     }
+
+    /// A handler argument whose type mentions an owned model anywhere (`Issue`, `Option<Issue>`,
+    /// `Result<Issue, _>`) is route model binding: an unscoped lookup by key.
+    fn check_binding(&mut self, ty: &syn::Type) {
+        if !(self.path.starts_with("src/http/") || self.path.starts_with("src/routes/")) {
+            return;
+        }
+        if let Some(name) = owned_in_type(ty, &self.world.owned) {
+            self.flag(ty.span().start().line, "binding", &name);
+        }
+    }
+
+    fn check_attribute(&mut self, attribute: &syn::Attribute) {
+        let name = last_ident(attribute.path()).unwrap_or_default();
+        let line = attribute.span().start().line;
+        if name == "doc" {
+            return;
+        }
+        if name == "path" {
+            self.flag(line, "hidden-source", "*");
+            return;
+        }
+        let names_workspace_id = match &attribute.meta {
+            syn::Meta::List(list) => contains_workspace_id_literal(list.tokens.clone()),
+            syn::Meta::NameValue(value) => {
+                string_value(&value.value).is_some_and(|text| mentions(&text, "workspace_id"))
+            }
+            syn::Meta::Path(_) => false,
+        };
+        if self.in_model_struct == 0 && names_workspace_id {
+            self.flag_workspace_id(line);
+        }
+    }
+}
+
+fn contains_workspace_id_literal(tokens: TokenStream) -> bool {
+    tokens.into_iter().any(|token| match token {
+        TokenTree::Literal(literal) => string_literal(&literal).is_some_and(|value| mentions(&value, "workspace_id")),
+        TokenTree::Group(group) => contains_workspace_id_literal(group.stream()),
+        _ => false,
+    })
+}
+
+/// The first owned model a type mentions, at any depth of generic arguments, references or tuples.
+fn owned_in_type(ty: &syn::Type, owned: &BTreeMap<String, String>) -> Option<String> {
+    match ty {
+        syn::Type::Path(path) => {
+            let last = path.path.segments.last()?;
+            if owned.contains_key(&last.ident.to_string()) {
+                return Some(last.ident.to_string());
+            }
+            path.path.segments.iter().find_map(|segment| match &segment.arguments {
+                syn::PathArguments::AngleBracketed(args) => args.args.iter().find_map(|arg| match arg {
+                    syn::GenericArgument::Type(inner) => owned_in_type(inner, owned),
+                    _ => None,
+                }),
+                _ => None,
+            })
+        }
+        syn::Type::Reference(reference) => owned_in_type(&reference.elem, owned),
+        syn::Type::Tuple(tuple) => tuple.elems.iter().find_map(|elem| owned_in_type(elem, owned)),
+        syn::Type::Paren(paren) => owned_in_type(&paren.elem, owned),
+        syn::Type::Group(group) => owned_in_type(&group.elem, owned),
+        _ => None,
+    }
 }
 
 impl<'ast> Visit<'ast> for Scanner<'_> {
-    /// Attributes (doc comments, `#[serde(..)]`, `#[model(..)]`) are configuration, not code.
-    fn visit_attribute(&mut self, _attribute: &'ast syn::Attribute) {}
+    fn visit_attribute(&mut self, attribute: &'ast syn::Attribute) {
+        self.check_attribute(attribute);
+    }
+
+    fn visit_item_struct(&mut self, item: &'ast syn::ItemStruct) {
+        let is_model = item
+            .attrs
+            .iter()
+            .any(|attr| last_ident(attr.path()).as_deref() == Some("model"));
+        self.in_model_struct += usize::from(is_model);
+        visit::visit_item_struct(self, item);
+        self.in_model_struct -= usize::from(is_model);
+    }
 
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
         let self_type = match &*item.self_ty {
             syn::Type::Path(path) => last_ident(&path.path).unwrap_or_default(),
             _ => String::new(),
         };
+        let is_owned_impl = item
+            .trait_
+            .as_ref()
+            .is_some_and(|(_, path, _)| last_ident(path).as_deref() == Some("WorkspaceOwned"));
         let is_factory = self_type.ends_with("Factory");
+        for attribute in &item.attrs {
+            self.check_attribute(attribute);
+        }
         self.impls.push(self_type);
+        self.in_owned_impl += usize::from(is_owned_impl);
+        self.in_factory_impl += usize::from(is_factory);
+        if let Some((_, trait_path, _)) = &item.trait_ {
+            self.visit_path(trait_path);
+        }
+        self.visit_type(&item.self_ty);
         for impl_item in &item.items {
             let is_definition =
                 is_factory && matches!(impl_item, syn::ImplItem::Fn(function) if function.sig.ident == "definition");
@@ -1117,20 +1654,54 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
             self.visit_impl_item(impl_item);
             self.in_factory_definition -= usize::from(is_definition);
         }
+        self.in_factory_impl -= usize::from(is_factory);
+        self.in_owned_impl -= usize::from(is_owned_impl);
         self.impls.pop();
     }
 
-    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        let first_is_literal = matches!(
-            call.args.first(),
-            Some(syn::Expr::Lit(syn::ExprLit {
-                lit: syn::Lit::Str(_),
-                ..
-            }))
-        );
-        let line = call.method.span().start().line;
-        self.check_method(line, &call.method.to_string(), call.args.len(), first_is_literal);
+    fn visit_expr(&mut self, expr: &'ast syn::Expr) {
+        if let syn::Expr::Verbatim(tokens) = expr {
+            self.walk_tokens(tokens.clone(), self.in_related > 0);
+        }
+        visit::visit_expr(self, expr);
+    }
 
+    fn visit_item(&mut self, item: &'ast syn::Item) {
+        if let syn::Item::Verbatim(tokens) = item {
+            self.walk_tokens(tokens.clone(), false);
+        }
+        visit::visit_item(self, item);
+    }
+
+    fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
+        if let syn::ImplItem::Verbatim(tokens) = item {
+            self.walk_tokens(tokens.clone(), false);
+        }
+        visit::visit_impl_item(self, item);
+    }
+
+    fn visit_type(&mut self, ty: &'ast syn::Type) {
+        if let syn::Type::Verbatim(tokens) = ty {
+            self.walk_tokens(tokens.clone(), false);
+        }
+        visit::visit_type(self, ty);
+    }
+
+    fn visit_pat(&mut self, pat: &'ast syn::Pat) {
+        if let syn::Pat::Verbatim(tokens) = pat {
+            self.walk_tokens(tokens.clone(), false);
+        }
+        visit::visit_pat(self, pat);
+    }
+
+    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        let line = call.method.span().start().line;
+        let first = Argument::of_expr(call.args.first());
+        self.check_method(line, &call.method.to_string(), call.args.len(), &first);
+
+        for attribute in &call.attrs {
+            self.check_attribute(attribute);
+        }
         self.visit_expr(&call.receiver);
         if let Some(turbofish) = &call.turbofish {
             self.visit_angle_bracketed_generic_arguments(turbofish);
@@ -1145,16 +1716,10 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
 
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
         if let syn::Expr::Path(function) = &*call.func
-            && last_ident(&function.path).as_deref() == Some("table")
-            && !matches!(
-                call.args.first(),
-                Some(syn::Expr::Lit(syn::ExprLit {
-                    lit: syn::Lit::Str(_),
-                    ..
-                }))
-            )
+            && matches!(last_ident(&function.path).as_deref(), Some("table" | "query"))
+            && !call.args.is_empty()
         {
-            self.flag(call.span().start().line, "raw-sql", "*");
+            self.check_sql_argument(call.span().start().line, &Argument::of_expr(call.args.first()));
         }
         visit::visit_expr_call(self, call);
     }
@@ -1171,33 +1736,49 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
 
     fn visit_path(&mut self, path: &'ast syn::Path) {
         for segment in &path.segments {
-            if PLUMBING.contains(&segment.ident.to_string().as_str()) {
-                self.flag(segment.ident.span().start().line, "plumbing", "*");
+            let name = segment.ident.to_string();
+            let line = segment.ident.span().start().line;
+            if is_plumbing(&name) {
+                self.flag(line, "plumbing", "*");
+            }
+            if name == "sqlx" || name == "AssertSqlSafe" {
+                self.flag(line, "raw-sql", "*");
             }
         }
         visit::visit_path(self, path);
     }
 
     fn visit_use_name(&mut self, name: &'ast syn::UseName) {
-        if PLUMBING.contains(&name.ident.to_string().as_str()) {
-            self.flag(name.ident.span().start().line, "plumbing", "*");
+        let ident = name.ident.to_string();
+        let line = name.ident.span().start().line;
+        if is_plumbing(&ident) {
+            self.flag(line, "plumbing", "*");
         }
+        if ident == "sqlx" || ident == "AssertSqlSafe" {
+            self.flag(line, "raw-sql", "*");
+        }
+    }
+
+    fn visit_use_path(&mut self, path: &'ast syn::UsePath) {
+        if path.ident == "sqlx" {
+            self.flag(path.ident.span().start().line, "raw-sql", "*");
+        }
+        visit::visit_use_path(self, path);
     }
 
     fn visit_use_rename(&mut self, rename: &'ast syn::UseRename) {
         let original = rename.ident.to_string();
-        if self.is_owned(&original) {
-            self.flag(rename.span().start().line, "alias", &original);
+        let line = rename.span().start().line;
+        if self.is_owned(&original) || matches!(original.as_str(), "create" | "row" | "model" | "factory") {
+            self.flag(line, "alias", &original);
         }
-        if PLUMBING.contains(&original.as_str()) {
-            self.flag(rename.span().start().line, "plumbing", "*");
+        if is_plumbing(&original) {
+            self.flag(line, "plumbing", "*");
         }
     }
 
     fn visit_item_type(&mut self, item: &'ast syn::ItemType) {
-        if let Some(target) = innermost_type(&item.ty)
-            && self.is_owned(&target)
-        {
+        if let Some(target) = owned_in_type(&item.ty, &self.world.owned) {
             self.flag(item.span().start().line, "alias", &target);
         }
         visit::visit_item_type(self, item);
@@ -1205,9 +1786,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
 
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {
         let name = last_ident(&mac.path).unwrap_or_default();
-        if (name == "create" || name == "row") && !self.may_create_here() {
-            self.flag(mac.path.span().start().line, "create-literal", "*");
-        }
+        self.check_macro(mac.path.span().start().line, &name, mac.tokens.clone());
         visit::visit_macro(self, mac);
         self.walk_tokens(mac.tokens.clone(), self.in_related > 0);
     }
@@ -1217,18 +1796,17 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     }
 
     fn visit_field_value(&mut self, field: &'ast syn::FieldValue) {
-        if !self.is_models_file
-            && let syn::Member::Named(name) = &field.member
+        if let syn::Member::Named(name) = &field.member
             && name == "workspace_id"
         {
-            self.flag(name.span().start().line, "workspace-id-write", "workspace_id");
+            self.flag_workspace_id(name.span().start().line);
         }
         visit::visit_field_value(self, field);
     }
 
     fn visit_field(&mut self, field: &'ast syn::Field) {
-        if !self.is_models_file && field.ident.as_ref().is_some_and(|ident| ident == "workspace_id") {
-            self.flag(field.span().start().line, "workspace-id-write", "workspace_id");
+        if self.in_model_struct == 0 && field.ident.as_ref().is_some_and(|ident| ident == "workspace_id") {
+            self.flag_workspace_id(field.span().start().line);
         }
         visit::visit_field(self, field);
     }
@@ -1250,25 +1828,9 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     }
 }
 
-impl Scanner<'_> {
-    /// A handler argument of an owned model type is route model binding: an unscoped lookup by key.
-    fn check_binding(&mut self, ty: &syn::Type) {
-        if !self.is_binding_layer {
-            return;
-        }
-        let syn::Type::Path(path) = ty else { return };
-        let Some(last) = path.path.segments.last() else { return };
-        let name = if last.ident == "Option" {
-            innermost_type(ty)
-        } else {
-            Some(last.ident.to_string())
-        };
-        if let Some(name) = name
-            && self.is_owned(&name)
-        {
-            self.flag(ty.span().start().line, "binding", &name);
-        }
-    }
+/// Anything named `__..` is the framework's hidden plumbing; `CreateBuilder` is its create builder.
+fn is_plumbing(name: &str) -> bool {
+    name.starts_with("__") || name == "CreateBuilder"
 }
 
 fn idents(path: &syn::Path) -> Vec<String> {
@@ -1356,6 +1918,7 @@ fn unowned_models(sources: &BTreeMap<String, String>, schema: &serde_json::Value
             continue;
         }
         let rule = match schema.get(&model.table) {
+            None if excluded_by_schema_tooling(&model.table) => continue,
             None => "unknown-table",
             Some(table) if has_column(table, "workspace_id") || references_any(table, &owned_tables) => "unowned-model",
             Some(_) => continue,

@@ -1,5 +1,4 @@
 # path :: rule :: substring of the flagged line :: reason   (see tests/arch_workspace_scope.rs)
 src/app.rs :: builder-create :: configure().create() :: the application builder, not a model
 src/testing.rs :: builder-create :: configure().create() :: the test application builder, not a model
-src/mcp/handler.rs :: raw-sql :: cycles are :: the MCP server instructions, prose copied from PHP, not SQL
-src/mcp/handler.rs :: raw-sql :: labels, acceptance criteria :: the MCP server instructions, prose copied from PHP, not SQL
+src/lib.rs :: hidden-source :: #[path = "../database/seeders/mod.rs"] :: seeders live in database/seeders by framework convention; that directory is outside the scan, a listed hole
