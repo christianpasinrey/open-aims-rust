@@ -4,7 +4,7 @@ use laravel::hash::Password;
 use laravel::model::create;
 use laravel::validation::{Validate, ValidationError};
 
-use crate::core::workspace::{OperatorRole, add_member_as_operator, list_workspaces_for_operator};
+use crate::core::workspace::{Operator, OperatorRole, add_member_as_operator, list_workspaces_for_operator};
 use crate::models::User;
 
 /// Create a user account interactively (registration is disabled by design).
@@ -39,6 +39,7 @@ pub async fn create_user(console: &mut Console) -> laravel::Result<u8> {
         return Ok(1);
     }
 
+    let operator = Operator::of(console);
     let user = db::transaction(async |_| {
         let user = create!(User {
             name: &name,
@@ -48,7 +49,7 @@ pub async fn create_user(console: &mut Console) -> laravel::Result<u8> {
         })
         .await?;
         if let Membership::In { workspace, role, .. } = &membership {
-            add_member_as_operator(*workspace, user.id, *role).await?;
+            add_member_as_operator(operator, *workspace, user.id, *role).await?;
         }
         Ok(user)
     })
@@ -193,7 +194,7 @@ impl Membership {
 
 /// PHP's `askForMembership`: every workspace by name (or none), then the role.
 async fn ask_for_membership(console: &mut Console) -> laravel::Result<Membership> {
-    let workspaces = list_workspaces_for_operator().await?;
+    let workspaces = list_workspaces_for_operator(Operator::of(console)).await?;
     if workspaces.is_empty() {
         info(
             console,

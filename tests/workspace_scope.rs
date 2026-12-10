@@ -1,8 +1,8 @@
 mod support;
 
 use app::core::workspace::{
-    CurrentWorkspace, OperatorRole, Reference, Synced, WorkspaceOwned, WorkspaceViolation, add_member_as_operator,
-    list_workspaces_for_operator, memberships_of, owned_through,
+    CurrentWorkspace, JoinRow, Operator, OperatorRole, Reference, Synced, WorkspaceOwned, WorkspaceViolation,
+    add_member_as_operator, list_workspaces_for_operator, memberships_of, owned_through,
 };
 use app::models::User;
 use app::modules::issues::models::Issue;
@@ -1440,8 +1440,83 @@ async fn update_workspace_changes_only_its_editable_columns(app: Application) ->
     Ok(())
 }
 
+#[laravel::test]
+async fn create_workspace_takes_the_next_suffix_when_a_slug_is_taken(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    create!(Workspace::factory() { slug: "acme-aaaaaa" }).await?;
+    let mut suffixes = ["aaaaaa", "aaaaaa", "bbbbbb"].into_iter();
+
+    let door = CurrentWorkspace::__create_workspace_with_suffixes(user.id, "Acme", "open", || {
+        suffixes.next().unwrap_or("zzzzzz").to_owned()
+    })
+    .await?;
+
+    assert_eq!(door.workspace().slug, "acme-bbbbbb");
+    app.assert_database_has("workspace_members", json!({ "user_id": user.id, "role": "owner" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn create_workspace_refuses_an_owner_that_is_no_user(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    let error = CurrentWorkspace::create_workspace(user.id + 1000, "Ghost", "open")
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::ForeignParent {
+            column: "owner_user_id",
+            model: "User"
+        }
+    );
+    app.assert_database_missing("workspaces", json!({ "name": "Ghost" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn update_workspace_with_builds_the_changes_from_the_locked_row(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    ws_a.update_workspace(WorkspaceSettings {
+        name: a.workspace.name.clone(),
+        settings: Some(json!({ "telegram": { "enabled": true } })),
+    })
+    .await?;
+
+    // `ws_a.workspace()` still holds the row the door opened with: the closure sees the stored one.
+    let updated = ws_a
+        .update_workspace_with(|locked| {
+            let mut settings = locked.settings.clone().unwrap_or_else(|| json!({}));
+            settings["color"] = json!("#00ff00");
+            WorkspaceSettings {
+                name: locked.name.clone(),
+                settings: Some(settings),
+            }
+        })
+        .await?;
+
+    assert_eq!(
+        updated.settings,
+        Some(json!({ "telegram": { "enabled": true }, "color": "#00ff00" }))
+    );
+
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------------------------
 // Console operators.
+
+/// What a running command is handed; `src/` cannot build one, tests can through the console crate.
+fn operator() -> Operator {
+    use laravel_console::console::{Console, ConsoleInternals};
+    Operator::of(&Console::captured())
+}
 
 #[laravel::test]
 async fn operators_list_every_workspace_by_name(app: Application) -> laravel::Result<()> {
@@ -1450,7 +1525,7 @@ async fn operators_list_every_workspace_by_name(app: Application) -> laravel::Re
     let alpha = create!(Workspace::factory() { name: "Alpha" }).await?;
 
     assert_eq!(
-        list_workspaces_for_operator().await?,
+        list_workspaces_for_operator(operator()).await?,
         [(alpha.id, "Alpha".to_owned()), (zeta.id, "Zeta".to_owned())]
     );
 
@@ -1462,9 +1537,9 @@ async fn operators_add_a_member_once_and_never_touch_an_existing_one(app: Applic
     let (a, _b) = two_workspaces(&app).await?;
     let newcomer = User::factory().create().await?;
 
-    add_member_as_operator(a.workspace.id, newcomer.id, OperatorRole::Guest).await?;
-    add_member_as_operator(a.workspace.id, newcomer.id, OperatorRole::Admin).await?;
-    add_member_as_operator(a.workspace.id, a.user.id, OperatorRole::Member).await?;
+    add_member_as_operator(operator(), a.workspace.id, newcomer.id, OperatorRole::Guest).await?;
+    add_member_as_operator(operator(), a.workspace.id, newcomer.id, OperatorRole::Admin).await?;
+    add_member_as_operator(operator(), a.workspace.id, a.user.id, OperatorRole::Member).await?;
 
     let roles = memberships_of(newcomer.id)
         .await?
@@ -1487,17 +1562,17 @@ async fn operators_cannot_add_to_a_missing_workspace_or_a_missing_user(app: Appl
     let newcomer = User::factory().create().await?;
 
     assert!(
-        add_member_as_operator(a.workspace.id + 1000, newcomer.id, OperatorRole::Member)
+        add_member_as_operator(operator(), a.workspace.id + 1000, newcomer.id, OperatorRole::Member)
             .await
             .is_err()
     );
     assert!(
-        add_member_as_operator(a.workspace.id, newcomer.id + 1000, OperatorRole::Member)
+        add_member_as_operator(operator(), a.workspace.id, newcomer.id + 1000, OperatorRole::Member)
             .await
             .is_err()
     );
     let failed: laravel::Result<()> = laravel::db::transaction(async |_| {
-        add_member_as_operator(a.workspace.id, newcomer.id, OperatorRole::Member).await?;
+        add_member_as_operator(operator(), a.workspace.id, newcomer.id, OperatorRole::Member).await?;
         Err(laravel::Error::msg("the user creation failed after the membership"))
     })
     .await;
@@ -1658,6 +1733,8 @@ impl WorkspaceOwned for TeamMemberRow {
     }
 }
 
+impl JoinRow for TeamMemberRow {}
+
 #[laravel::test]
 async fn pivot_to_users_takes_only_members_of_the_workspace(app: Application) -> laravel::Result<()> {
     let (a, b) = two_workspaces(&app).await?;
@@ -1680,18 +1757,146 @@ async fn pivot_needs_declared_references_at_both_ends(app: Application) -> larav
     let (a, _b) = two_workspaces(&app).await?;
     let ws_a = a.door().await?;
 
+    for pivot in [
+        ws_a.pivot(IssueLabel::issue_id, a.issues[0].id, IssueLabel::id),
+        ws_a.pivot(IssueLabel::id, a.issues[0].id, IssueLabel::label_id),
+    ] {
+        let error = pivot.attach(&[1]).await.unwrap_err();
+        assert!(error.to_string().contains("is not a declared reference"), "{error}");
+    }
     let error = ws_a
-        .pivot(IssueLabel::issue_id, a.issues[0].id, IssueLabel::id)
-        .attach(&[1])
+        .pivot(IssueLabel::issue_id, a.issues[0].id, IssueLabel::issue_id)
+        .sync(&[])
         .await
         .unwrap_err();
-    assert!(error.to_string().contains("is not a declared reference"), "{error}");
+    assert!(error.to_string().contains("cannot be both ends of a join"), "{error}");
+    assert_eq!(ws_a.query::<IssueLabel>().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pivot_detach_reports_each_id_once(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let [bug] = <[Label; 1]>::try_from(labels(&a, &["bug"]).await?).unwrap();
+    let labels_of = ws_a.pivot(IssueLabel::issue_id, a.issues[0].id, IssueLabel::label_id);
+    labels_of.attach(&[bug.id]).await?;
+
+    assert_eq!(labels_of.detach(&[bug.id, bug.id]).await?, [bug.id]);
 
     Ok(())
 }
 
 // ---------------------------------------------------------------------------------------------
 // Restore and hard delete.
+
+#[derive(Fill)]
+#[fills(Issue)]
+struct AttachMilestone {
+    project_milestone_id: Option<u64>,
+}
+
+/// A row copied from PHP may point across workspaces. `ON DELETE SET NULL` would then null B's
+/// column when A deletes its milestone: the delete is refused and nothing changes.
+#[laravel::test]
+async fn force_delete_refuses_when_a_set_null_would_reach_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let b_first = b.issues[0].id;
+    let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+    let milestone = create!(ProjectMilestone::factory() { project: &project }).await?;
+    laravel::db::query!("UPDATE issues SET project_milestone_id = {milestone.id} WHERE id = {b_first}")
+        .statement()
+        .await?;
+
+    let error = ws_a.force_delete(&milestone).await.unwrap_err();
+
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    app.assert_database_has("project_milestones", json!({ "id": milestone.id }))
+        .await;
+    app.assert_database_has(
+        "issues",
+        json!({ "id": b.issues[0].id, "project_milestone_id": milestone.id }),
+    )
+    .await;
+
+    // Without the corrupt row, A's own issue follows the schema's SET NULL, as in PHP.
+    laravel::db::query!("UPDATE issues SET project_milestone_id = NULL WHERE id = {b_first}")
+        .statement()
+        .await?;
+    ws_a.update(
+        &a.issues[0],
+        AttachMilestone {
+            project_milestone_id: Some(milestone.id),
+        },
+    )
+    .await?;
+    ws_a.force_delete(&milestone).await?;
+    app.assert_database_has("issues", json!({ "id": a.issues[0].id, "project_milestone_id": null }))
+        .await;
+
+    Ok(())
+}
+
+/// `ON DELETE CASCADE` from a team reaches B's issue that points at it, directly or through a
+/// cascaded issue of A (B's sub-issue whose parent is A's issue would be nulled).
+#[laravel::test]
+async fn force_delete_refuses_when_a_cascade_would_reach_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let (a_first, b_first, b_second) = (a.issues[0].id, b.issues[0].id, b.issues[1].id);
+
+    // B's issue is moved onto A's team under a number A does not use (`team_id`+`number` is unique).
+    laravel::db::query!("UPDATE issues SET team_id = {a.team.id}, number = 999 WHERE id = {b_first}")
+        .statement()
+        .await?;
+    let error = ws_a.force_delete(&a.team).await.unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    app.assert_database_has("issues", json!({ "id": b.issues[0].id, "team_id": a.team.id }))
+        .await;
+    app.assert_database_has("teams", json!({ "id": a.team.id })).await;
+    laravel::db::query!("UPDATE issues SET team_id = {b.team.id}, number = 1 WHERE id = {b_first}")
+        .statement()
+        .await?;
+
+    laravel::db::query!("UPDATE issues SET parent_issue_id = {a_first} WHERE id = {b_second}")
+        .statement()
+        .await?;
+    let error = ws_a.force_delete(&a.team).await.unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    app.assert_database_has(
+        "issues",
+        json!({ "id": b.issues[1].id, "parent_issue_id": a.issues[0].id }),
+    )
+    .await;
+    app.assert_database_has("issues", json!({ "id": a.issues[0].id })).await;
+
+    Ok(())
+}
+
+/// A row of a table no model owns yet (`issue_subscriptions`) cannot be judged, so it refuses.
+#[laravel::test]
+async fn force_delete_refuses_when_an_unclassified_table_points_at_the_row(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let a_first = a.issues[0].id;
+    laravel::db::query!("INSERT INTO issue_subscriptions (issue_id, user_id) VALUES ({a_first}, {a.user.id})")
+        .statement()
+        .await?;
+
+    let error = ws_a.force_delete(&a.issues[0]).await.unwrap_err();
+
+    assert!(error.to_string().contains("issue_subscriptions.issue_id"), "{error}");
+    app.assert_database_has("issues", json!({ "id": a.issues[0].id })).await;
+
+    // Another issue, with no such row, is deleted, and its own children inside A go with it.
+    ws_a.force_delete(&a.issues[1]).await?;
+    app.assert_database_missing("issues", json!({ "id": a.issues[1].id }))
+        .await;
+
+    Ok(())
+}
 
 #[laravel::test]
 async fn restore_untrashes_only_a_trashed_row_of_the_workspace(app: Application) -> laravel::Result<()> {

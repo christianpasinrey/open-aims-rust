@@ -88,6 +88,7 @@ const SCAN_RULES: &[&str] = &[
     "owned-literal",
     "tenant-root",
     "operator-only",
+    "console-module",
 ];
 
 /// The door's console-only functions: a cross-tenant read and a membership write with no
@@ -1311,6 +1312,69 @@ async fn run() -> laravel::Result<()> {
 }
 
 #[test]
+fn whatever_the_console_module_reexports_or_wraps_stays_in_the_console() {
+    let reexport = "pub(crate) use crate::core::workspace::add_member_as_operator as add_member;
+pub(crate) async fn add(workspace: u64, user: u64) -> laravel::Result<()> {
+    Ok(())
+}
+";
+    assert_eq!(rules_hit_in("src/console/mod.rs", reexport), []);
+    for source in [
+        "use crate::console::add_member;",
+        "use crate::console::{self, add};",
+        "use super::super::console::add;",
+        "crate::console::add(workspace, user).await?;",
+        "let f = super::console::add_member;",
+    ] {
+        assert_flags(source, &[("console-module", "console")]);
+    }
+    assert_eq!(rules_hit_in("src/lib.rs", "mod console;"), []);
+}
+
+/// The operator functions take an `Operator`, whose only constructor takes the `Console` the
+/// framework hands a command. The application cannot build a `Console` unless it depends on the
+/// framework's console crate directly, which would expose the internal constructors.
+#[test]
+fn the_application_cannot_construct_a_console() {
+    let manifest = fs::read_to_string(root().join("Cargo.toml")).unwrap();
+    let dependencies = manifest
+        .split("\n[")
+        .find(|section| section.starts_with("dependencies]"))
+        .expect("a [dependencies] section");
+    let framework_crates = dependencies
+        .lines()
+        .skip(1)
+        .filter(|line| line.contains("laravel-rust-") || line.starts_with("laravel_"))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        framework_crates,
+        Vec::<&str>::new(),
+        "src/ may depend on the framework only through `laravel-rust`, whose `laravel::console` keeps \
+         the `Console` constructors internal"
+    );
+}
+
+#[test]
+fn join_rows_are_pure_join_tables() {
+    let root = root();
+    let schema = schema(root);
+    assert_eq!(join_row_violations(&sources(root), &schema), Vec::<String>::new());
+
+    let mut sources = sources(root);
+    sources.insert(
+        "src/models/extra.rs".into(),
+        "#[model(table = \"team_members\")]\npub struct TeamMemberRow { pub id: u64, pub team_id: u64, pub user_id: u64 }\nimpl JoinRow for TeamMemberRow {}\nimpl JoinRow for Issue {}\nimpl JoinRow for Nowhere {}\n".into(),
+    );
+    assert_eq!(
+        join_row_violations(&sources, &schema),
+        [
+            "Issue (issues): no unique key over exactly two foreign-key columns".to_owned(),
+            "Nowhere: not a `#[model]` with a table in the schema".to_owned(),
+        ]
+    );
+}
+
+#[test]
 fn pivot_writes_are_flagged_on_any_receiver() {
     for (source, line) in [
         ("issue.labels().attach(&ids).await?;", "attach"),
@@ -2159,6 +2223,103 @@ fn owned_models(sources: &BTreeMap<String, String>) -> BTreeMap<String, String> 
 }
 
 /// Every struct carrying `#[model]` (any path ending in `model`, any visibility), with its table.
+/// The `impl JoinRow for X` blocks whose `X` is not a pure join table in the schema: a unique key
+/// over exactly two columns, both foreign keys (one at least to a workspace table), and every
+/// other column the auto-increment key, `created_at`/`updated_at`, nullable or defaulted (so a
+/// row needs only its two ids; `team_members.role` defaults to `member`).
+fn join_row_violations(sources: &BTreeMap<String, String>, schema: &serde_json::Value) -> Vec<String> {
+    #[derive(Default)]
+    struct Impls(Vec<String>);
+    impl Visit<'_> for Impls {
+        fn visit_item_impl(&mut self, item: &syn::ItemImpl) {
+            if let Some((_, trait_path, _)) = &item.trait_
+                && last_ident(trait_path).as_deref() == Some("JoinRow")
+                && let syn::Type::Path(ty) = &*item.self_ty
+                && let Some(name) = last_ident(&ty.path)
+            {
+                self.0.push(name);
+            }
+            visit::visit_item_impl(self, item);
+        }
+    }
+    let mut impls = Impls::default();
+    for (path, source) in sources {
+        impls.visit_file(&parse(path, source));
+    }
+    let tables = models(sources)
+        .into_iter()
+        .map(|model| (model.name, model.table))
+        .collect::<BTreeMap<_, _>>();
+    let workspace = workspace_tables(schema);
+    let mut violations = Vec::new();
+    for name in impls.0 {
+        let Some(table) = tables.get(&name).filter(|table| schema[table.as_str()].is_object()) else {
+            violations.push(format!("{name}: not a `#[model]` with a table in the schema"));
+            continue;
+        };
+        let definition = &schema[table.as_str()];
+        let foreign = definition["foreign_keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|fk| fk["columns"].as_array().unwrap().len() == 1)
+            .map(|fk| {
+                (
+                    fk["columns"][0].as_str().unwrap().to_owned(),
+                    fk["references_table"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
+        let pair = definition["indexes"].as_array().unwrap().iter().find_map(|index| {
+            let columns = index["columns"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|column| column.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>();
+            (index["unique"] == true && columns.len() == 2 && columns.iter().all(|column| foreign.contains_key(column)))
+                .then_some(columns)
+        });
+        let Some(pair) = pair else {
+            violations.push(format!(
+                "{name} ({table}): no unique key over exactly two foreign-key columns"
+            ));
+            continue;
+        };
+        if !pair.iter().any(|column| workspace.contains(&foreign[column])) {
+            violations.push(format!(
+                "{name} ({table}): neither join column points at a workspace table"
+            ));
+        }
+        for column in definition["columns"].as_array().unwrap() {
+            let column_name = column["name"].as_str().unwrap();
+            let free = pair.iter().any(|joined| joined == column_name)
+                || column["extra"] == "auto_increment"
+                || matches!(column_name, "created_at" | "updated_at")
+                || column["nullable"] == true
+                || !column["default"].is_null();
+            if !free {
+                violations.push(format!(
+                    "{name} ({table}): `{column_name}` is payload without a default"
+                ));
+            }
+        }
+    }
+    violations.sort();
+    violations
+}
+
+/// The tables `force_delete` checks (the door's registry) are exactly the owned models' tables.
+#[test]
+fn the_doors_owned_tables_are_the_classified_owned_models() {
+    let (owned, _, _) = classification();
+    let mut registry = app::core::workspace::__owned_tables();
+    registry.sort_unstable();
+    let mut classified = owned.into_values().collect::<Vec<_>>();
+    classified.sort();
+    assert_eq!(registry, classified);
+}
+
 fn models(sources: &BTreeMap<String, String>) -> Vec<ModelStruct> {
     struct Models<'a> {
         path: &'a str,
@@ -2529,6 +2690,23 @@ impl Visit<'_> for Collector {
 }
 
 impl Scanner<'_> {
+    /// A path into the console module (`crate::console::..`, `super::console::..`,
+    /// `self::console::..` from the crate root) outside `src/console/`: whatever a command module
+    /// re-exports or wraps stays reachable from commands only.
+    fn check_console_path(&mut self, line: usize, segments: &[String]) {
+        if self.path.starts_with("src/console/") {
+            return;
+        }
+        let rest = segments
+            .iter()
+            .skip_while(|segment| matches!(segment.as_str(), "crate" | "super" | "self"))
+            .collect::<Vec<_>>();
+        let rooted = segments.len() > rest.len();
+        if rooted && rest.first().is_some_and(|first| first.as_str() == "console") && rest.len() > 1 {
+            self.flag(line, "console-module", "console");
+        }
+    }
+
     /// A name of [`OPERATOR_FUNCTIONS`] outside `src/console/`, in any form: a call, a path, a
     /// `use`, a rename or a macro body.
     fn check_operator_name(&mut self, line: usize, name: &str) {
@@ -3370,6 +3548,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     }
 
     fn visit_path(&mut self, path: &'ast syn::Path) {
+        self.check_console_path(path.span().start().line, &idents(path));
         for segment in &path.segments {
             let name = segment.ident.to_string();
             let line = segment.ident.span().start().line;
@@ -3394,6 +3573,33 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         if ident == "sqlx" || ident == "AssertSqlSafe" {
             self.flag(line, "raw-sql", "*");
         }
+    }
+
+    fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+        fn walk(tree: &syn::UseTree, prefix: &mut Vec<String>, found: &mut Vec<Vec<String>>) {
+            match tree {
+                syn::UseTree::Path(path) => {
+                    prefix.push(path.ident.to_string());
+                    walk(&path.tree, prefix, found);
+                    prefix.pop();
+                }
+                syn::UseTree::Name(name) => found.push([prefix.clone(), vec![name.ident.to_string()]].concat()),
+                syn::UseTree::Rename(rename) => found.push([prefix.clone(), vec![rename.ident.to_string()]].concat()),
+                syn::UseTree::Glob(_) => found.push([prefix.clone(), vec!["*".to_owned()]].concat()),
+                syn::UseTree::Group(group) => {
+                    for tree in &group.items {
+                        walk(tree, prefix, found);
+                    }
+                }
+            }
+        }
+        let mut found = Vec::new();
+        walk(&item.tree, &mut Vec::new(), &mut found);
+        let line = item.span().start().line;
+        for path in found {
+            self.check_console_path(line, &path);
+        }
+        visit::visit_item_use(self, item);
     }
 
     fn visit_use_path(&mut self, path: &'ast syn::UsePath) {

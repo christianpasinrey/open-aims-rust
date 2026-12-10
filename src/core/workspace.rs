@@ -13,7 +13,8 @@ use std::pin::Pin;
 use laravel::auth::Auth;
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
-use laravel::db::{self, Builder, Condition, Value};
+use laravel::console::Console;
+use laravel::db::{self, Builder, Condition, Value, col};
 use laravel::errors::Status;
 use laravel::http::{Next, middleware};
 use laravel::model::{
@@ -23,6 +24,12 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 
 use crate::models::User;
+use crate::modules::cycles::models::Cycle;
+use crate::modules::favourites::models::UserFavourite;
+use crate::modules::issues::models::{Issue, IssueActivity};
+use crate::modules::plans::models::Plan;
+use crate::modules::projects::models::{Project, ProjectMilestone};
+use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use crate::modules::workspaces::models::{Workspace, WorkspaceMember};
 
 /// The session key PHP's `ResolveWorkspace` reads and writes.
@@ -56,6 +63,12 @@ pub trait WorkspaceOwned: Model {
     const IMMUTABLE: &'static [&'static str] = &[];
 }
 
+/// A join model: a pure join table between two declared references, such as `IssueLabel`
+/// (`issue_labels`). Only these are written through [`CurrentWorkspace::pivot`]. The architecture
+/// test checks each implementation's table: a unique key over exactly two columns, both foreign keys
+/// to workspace tables, and every other column the key, a timestamp, nullable or defaulted.
+pub trait JoinRow: WorkspaceOwned + Model<Key = u64> {}
+
 /// A foreign key of `M` that [`CurrentWorkspace::verify_references`] checks.
 pub struct Reference<M> {
     column: &'static str,
@@ -68,6 +81,7 @@ enum Target {
     Parent {
         model: &'static str,
         is_visible: for<'a> fn(&'a CurrentWorkspace, u64) -> Check<'a>,
+        lock: for<'a> fn(&'a CurrentWorkspace, u64) -> Check<'a>,
     },
     Member,
 }
@@ -91,6 +105,7 @@ impl<M> Reference<M> {
             target: Target::Parent {
                 model: P::META.name,
                 is_visible: parent_is_visible::<P>,
+                lock: parent_is_locked::<P>,
             },
             model: PhantomData,
         }
@@ -118,6 +133,21 @@ impl<M> Reference<M> {
         match self.target {
             Target::Parent { is_visible, .. } => is_visible(door, id).await,
             Target::Member => door.has_member(id).await,
+        }
+    }
+
+    /// [`admits`](Self::admits), and locks the row it names (the parent, or the user's membership)
+    /// until the transaction ends, so writers of the same owner's join rows run one at a time.
+    async fn admits_locked(&self, door: &CurrentWorkspace, id: u64) -> laravel::Result<bool> {
+        match self.target {
+            Target::Parent { lock, .. } => lock(door, id).await,
+            Target::Member => Ok(door
+                .query::<WorkspaceMember>()
+                .filter(WorkspaceMember::user_id.eq(id))
+                .lock_for_update()
+                .first()
+                .await?
+                .is_some()),
         }
     }
 
@@ -150,6 +180,19 @@ impl<M: Model> Reference<M> {
             ))),
         }
     }
+}
+
+/// Like [`parent_is_visible`], and locks the parent row until the transaction ends.
+fn parent_is_locked<P: WorkspaceOwned + Model<Key = u64>>(door: &CurrentWorkspace, id: u64) -> Check<'_> {
+    Box::pin(async move {
+        Ok(door
+            .query::<P>()
+            .filter(P::META.key.eq(id))
+            .lock_for_update()
+            .first()
+            .await?
+            .is_some())
+    })
 }
 
 fn parent_is_visible<P: WorkspaceOwned + Model<Key = u64>>(door: &CurrentWorkspace, id: u64) -> Check<'_> {
@@ -393,8 +436,14 @@ impl CurrentWorkspace {
     /// one with them. The row is read through the door, trashed rows included, with `FOR UPDATE`,
     /// so a row of another workspace is `OutsideWorkspace`. The model's `deleting` hook runs and
     /// `Deleted` is dispatched, as PHP fires `deleting`/`deleted`.
-    pub async fn force_delete<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<()> {
-        let key = M::META.key.get(row).clone();
+    ///
+    /// The schema's `ON DELETE` actions do not know about workspaces, so before deleting, every row
+    /// the delete would reach through a foreign key (read from the database, and followed through
+    /// `CASCADE` into the rows it deletes) must be in this workspace: a row of another workspace is
+    /// `OutsideWorkspace`, and a row of a table with no classified model is refused too, since its
+    /// workspace cannot be told. Rows in this workspace then follow the schema's actions, as in PHP.
+    pub async fn force_delete<M: WorkspaceOwned + Model<Key = u64>>(&self, row: &M) -> laravel::Result<()> {
+        let key = *M::META.key.get(row);
         db::transaction(async |_| {
             let current = self
                 .query_with_trashed::<M>()
@@ -403,9 +452,54 @@ impl CurrentWorkspace {
                 .first()
                 .await?
                 .ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            self.refuse_foreign_dependants(M::META.table, vec![key]).await?;
             __delete(current).await
         })
         .await
+    }
+
+    /// Walks the foreign keys into `table` for the rows `keys`: a referencing row outside this
+    /// workspace, or in a table no classified model owns, refuses the delete; the referencing rows
+    /// of this workspace that `ON DELETE CASCADE` would delete are walked in turn.
+    async fn refuse_foreign_dependants(&self, table: &'static str, keys: Vec<u64>) -> laravel::Result<()> {
+        let mut pending = vec![(table, keys)];
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some((table, keys)) = pending.pop() {
+            let keys = keys
+                .into_iter()
+                .filter(|key| seen.insert((table, *key)))
+                .collect::<Vec<_>>();
+            if keys.is_empty() {
+                continue;
+            }
+            for inbound in inbound_foreign_keys(table).await? {
+                let Some(owned) = OWNED_TABLES.iter().find(|owned| owned.table == inbound.table) else {
+                    let referenced = db::query!(
+                        "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = {inbound.table}"
+                    )
+                    .scalar::<i64>()
+                    .await?
+                    .unwrap_or(0)
+                        > 0
+                        && unclassified_rows_reference(&inbound, &keys).await?;
+                    if referenced {
+                        return Err(laravel::Error::msg(format!(
+                            "`{}.{}` references this row and has no classified model, so its workspace cannot be checked",
+                            inbound.table, inbound.column
+                        )));
+                    }
+                    continue;
+                };
+                let found = (owned.rows)(self.workspace.id, inbound.column, keys.clone()).await?;
+                if found.outside {
+                    return Err(WorkspaceViolation::OutsideWorkspace.into());
+                }
+                if inbound.cascades && !found.inside.is_empty() {
+                    pending.push((owned.table, found.inside));
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The join rows of `P` that tie the row `owner_id` (in the `owner` column) to rows named by the
@@ -413,12 +507,7 @@ impl CurrentWorkspace {
     ///
     /// Both columns must be declared in [`WorkspaceOwned::REFERENCES`], so each end is checked like
     /// a reference on `create`: a parent row of this workspace, or a user who is a member.
-    pub fn pivot<P: WorkspaceOwned>(
-        &self,
-        owner: Column<P, u64>,
-        owner_id: u64,
-        related: Column<P, u64>,
-    ) -> Pivot<'_, P> {
+    pub fn pivot<P: JoinRow>(&self, owner: Column<P, u64>, owner_id: u64, related: Column<P, u64>) -> Pivot<'_, P> {
         Pivot {
             door: self,
             owner,
@@ -432,24 +521,41 @@ impl CurrentWorkspace {
     /// provision the rest (the first team) in that transaction.
     ///
     /// The slug is PHP's: `Str::slug(name)` (`workspace` when empty) plus `-` and six random
-    /// lowercase letters or digits, retried five times, then `-YmdHis`. `join_policy` must be one
-    /// of [`JOIN_POLICIES`]; normalising the name and the policy is the caller's, as PHP's
-    /// `WorkspaceProvisioner` does.
+    /// lowercase letters or digits. A slug already taken (by a row, or by a concurrent insert that
+    /// wins the unique index) is retried with a new suffix five times, then `-YmdHis` is tried.
+    /// `join_policy` must be one of [`JOIN_POLICIES`]; normalising the name and the policy is the
+    /// caller's, as PHP's `WorkspaceProvisioner` does. An owner id that names no user is
+    /// `ForeignParent { column: "owner_user_id", model: "User" }`.
     ///
     /// `owner_user_id` must be the authenticated principal, never an id taken from input.
     pub async fn create_workspace(owner_user_id: u64, name: &str, join_policy: &str) -> laravel::Result<Self> {
+        Self::__create_workspace_with_suffixes(owner_user_id, name, join_policy, || {
+            laravel::str::random(6).to_lowercase()
+        })
+        .await
+    }
+
+    /// [`create_workspace`](Self::create_workspace) with the slug suffixes drawn from `suffix`, so a
+    /// test can force a collision. Plumbing: the architecture test rejects it outside this file.
+    #[doc(hidden)]
+    pub async fn __create_workspace_with_suffixes(
+        owner_user_id: u64,
+        name: &str,
+        join_policy: &str,
+        mut suffix: impl FnMut() -> String + Send,
+    ) -> laravel::Result<Self> {
         if !JOIN_POLICIES.contains(&join_policy) {
             return Err(laravel::Error::msg(format!("unknown join policy `{join_policy}`")));
         }
         db::transaction(async |_| {
-            let slug = unique_slug(name).await?;
-            let workspace = create!(Workspace {
-                name,
-                slug,
-                owner_user_id,
-                join_policy,
-            })
-            .await?;
+            if User::find(owner_user_id).await?.is_none() {
+                return Err(WorkspaceViolation::ForeignParent {
+                    column: "owner_user_id",
+                    model: "User",
+                }
+                .into());
+            }
+            let workspace = insert_with_unique_slug(name, owner_user_id, join_policy, &mut suffix).await?;
             create!(WorkspaceMember {
                 workspace_id: workspace.id,
                 user_id: owner_user_id,
@@ -470,7 +576,22 @@ impl CurrentWorkspace {
     /// columns in [`WORKSPACE_EDITABLE`] may change (PHP's settings form edits `name` and the
     /// `settings` JSON); any other changed column is `Immutable` and rolls the update back. Who may
     /// edit (PHP: `owner` or `admin`) is the handler's policy.
+    ///
+    /// `settings` is replaced whole: to change some of its keys, use
+    /// [`update_workspace_with`](Self::update_workspace_with), which hands over the locked row.
+    /// Never fill `settings` from raw input. Afterwards the returned row is authoritative, not
+    /// [`workspace`](Self::workspace), which still holds the row this door was opened with.
     pub async fn update_workspace(&self, changes: impl Fill<Workspace>) -> laravel::Result<Workspace> {
+        self.update_workspace_with(move |_| changes).await
+    }
+
+    /// [`update_workspace`](Self::update_workspace), with the changes built from the workspace row
+    /// as locked inside the transaction, so validated keys can be merged into `settings` without
+    /// losing a concurrent edit: `ws.update_workspace_with(|locked| merge(locked.settings.clone(), input))`.
+    pub async fn update_workspace_with<F: Fill<Workspace>>(
+        &self,
+        changes: impl FnOnce(&Workspace) -> F + Send,
+    ) -> laravel::Result<Workspace> {
         let id = self.workspace.id;
         db::transaction(async |_| {
             let before = Workspace::query()
@@ -480,6 +601,7 @@ impl CurrentWorkspace {
                 .await?
                 .ok_or(WorkspaceViolation::OutsideWorkspace)?;
             let mut current = before.clone();
+            let changes = changes(&before);
             UpdateBuilder::new(&mut current).fill(changes).await?;
             let after = Workspace::find(id).await?.ok_or(WorkspaceViolation::OutsideWorkspace)?;
             for field in Workspace::META.columns {
@@ -629,7 +751,7 @@ pub struct Synced {
     pub detached: Vec<u64>,
 }
 
-impl<P: WorkspaceOwned> Pivot<'_, P> {
+impl<P: JoinRow> Pivot<'_, P> {
     /// Adds a join row for each id not joined yet and returns those ids (PHP's
     /// `syncWithoutDetaching`, and `firstOrCreate` for a join model). An id outside the workspace,
     /// or a user who is not a member, refuses the whole call with the reference's violation.
@@ -646,11 +768,12 @@ impl<P: WorkspaceOwned> Pivot<'_, P> {
     pub async fn detach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
         db::transaction(async |_| {
             let existing = self.joined().await?;
-            let detached = ids
-                .iter()
-                .copied()
-                .filter(|id| existing.contains(id))
-                .collect::<Vec<_>>();
+            let mut detached = Vec::new();
+            for id in ids {
+                if existing.contains(id) && !detached.contains(id) {
+                    detached.push(*id);
+                }
+            }
             self.remove(&detached).await?;
             Ok(detached)
         })
@@ -678,9 +801,16 @@ impl<P: WorkspaceOwned> Pivot<'_, P> {
     /// The ids joined to the owner now, locked until the transaction ends, after checking that both
     /// columns are declared references and that the owner is in the workspace.
     async fn joined(&self) -> laravel::Result<Vec<u64>> {
+        if self.owner.name() == self.related.name() {
+            return Err(laravel::Error::msg(format!(
+                "`{}.{}` cannot be both ends of a join",
+                P::META.name,
+                self.owner.name()
+            )));
+        }
         let owner = self.reference(self.owner)?;
         self.reference(self.related)?;
-        if !owner.admits(self.door, self.owner_id).await? {
+        if !owner.admits_locked(self.door, self.owner_id).await? {
             return Err(owner.violation().into());
         }
         let rows = self
@@ -706,11 +836,29 @@ impl<P: WorkspaceOwned> Pivot<'_, P> {
             if let Some(workspace_id) = P::WORKSPACE_ID {
                 create = create.set(workspace_id, self.door.workspace.id);
             }
-            let row = create.await.map_err(foreign_key_violation::<P>)?;
+            let inserted = db::transaction(async |_| create.await).await;
+            let row = match inserted {
+                Ok(row) => row,
+                Err(error) if db::is_unique_violation(&error) && self.is_joined(id).await? => continue,
+                Err(error) => return Err(foreign_key_violation::<P>(error)),
+            };
             self.door.admit(&row).await?;
             attached.push(id);
         }
         Ok(attached)
+    }
+
+    /// Whether the owner is joined to `id` now (a locking read, so a row another transaction just
+    /// committed is seen).
+    async fn is_joined(&self, id: u64) -> laravel::Result<bool> {
+        Ok(self
+            .door
+            .query::<P>()
+            .filter(self.owner.eq(self.owner_id) & self.related.eq(id))
+            .lock_for_update()
+            .first()
+            .await?
+            .is_some())
     }
 
     async fn remove(&self, ids: &[u64]) -> laravel::Result<()> {
@@ -745,19 +893,41 @@ pub const JOIN_POLICIES: &[&str] = &["open", "request", "private"];
 /// The workspace columns [`CurrentWorkspace::update_workspace`] may change.
 pub const WORKSPACE_EDITABLE: &[&str] = &["name", "settings"];
 
-/// PHP's `WorkspaceProvisioner::uniqueSlug`.
-async fn unique_slug(name: &str) -> laravel::Result<String> {
+/// Inserts the workspace under PHP's `WorkspaceProvisioner::uniqueSlug`: five suffixed slugs, then
+/// a timestamped one. Each insert runs in its own savepoint, so a slug the unique index refuses
+/// (taken meanwhile) moves on to the next.
+async fn insert_with_unique_slug(
+    name: &str,
+    owner_user_id: u64,
+    join_policy: &str,
+    suffix: &mut (impl FnMut() -> String + Send),
+) -> laravel::Result<Workspace> {
     let mut base = slug(name);
     if base.is_empty() {
         base = "workspace".to_owned();
     }
-    for _ in 0..5 {
-        let slug = format!("{base}-{}", laravel::str::random(6).to_lowercase());
-        if !Workspace::query().filter(Workspace::slug.eq(&slug)).exists().await? {
-            return Ok(slug);
+    let candidates = (0..5)
+        .map(|_| format!("{base}-{}", suffix()))
+        .chain([format!("{base}-{}", laravel::now().strftime("%Y%m%d%H%M%S"))])
+        .collect::<Vec<_>>();
+    let last = candidates.len() - 1;
+    for (attempt, slug) in candidates.into_iter().enumerate() {
+        let inserted = db::transaction(async |_| {
+            create!(Workspace {
+                name,
+                slug,
+                owner_user_id,
+                join_policy,
+            })
+            .await
+        })
+        .await;
+        match inserted {
+            Err(error) if attempt < last && db::is_unique_violation(&error) => continue,
+            other => return other,
         }
     }
-    Ok(format!("{base}-{}", laravel::now().strftime("%Y%m%d%H%M%S")))
+    unreachable!("the last candidate returns")
 }
 
 /// Laravel's `Str::slug($title)`: transliterated to ASCII, `@` read as `at`, lowercased, anything
@@ -773,6 +943,22 @@ fn slug(title: &str) -> String {
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join("-")
+}
+
+/// Proof that the caller is a running console command, which the operator functions require.
+///
+/// The only constructor takes the [`Console`] the framework hands a command handler, and the
+/// application cannot construct a `Console` (the framework keeps its constructors internal), so an
+/// HTTP handler or a job can never hold one.
+#[derive(Clone, Copy, Debug)]
+pub struct Operator {
+    _private: (),
+}
+
+impl Operator {
+    pub fn of(_console: &Console) -> Self {
+        Self { _private: () }
+    }
 }
 
 /// The roles `user:create` may give (`owner` comes only with creating a workspace).
@@ -798,7 +984,7 @@ impl OperatorRole {
 /// Every workspace as `(id, name)`, ordered by name: a deliberate cross-tenant read for console
 /// operators (PHP: `Workspace::orderBy('name')->pluck('name', 'id')`). The architecture test lets
 /// only `src/console/**` reference it.
-pub async fn list_workspaces_for_operator() -> laravel::Result<Vec<(u64, String)>> {
+pub async fn list_workspaces_for_operator(_operator: Operator) -> laravel::Result<Vec<(u64, String)>> {
     let workspaces = Workspace::query().order_by(Workspace::name).get().await?;
     Ok(workspaces
         .into_iter()
@@ -809,7 +995,12 @@ pub async fn list_workspaces_for_operator() -> laravel::Result<Vec<(u64, String)
 /// Makes `user_id` a member of `workspace_id` with `role`, for console operators; an existing
 /// membership is left untouched (PHP's `firstOrCreate`). Both must exist. Runs in one transaction
 /// that joins the caller's. The architecture test lets only `src/console/**` reference it.
-pub async fn add_member_as_operator(workspace_id: u64, user_id: u64, role: OperatorRole) -> laravel::Result<()> {
+pub async fn add_member_as_operator(
+    _operator: Operator,
+    workspace_id: u64,
+    user_id: u64,
+    role: OperatorRole,
+) -> laravel::Result<()> {
     db::transaction(async |_| {
         if Workspace::find(workspace_id).await?.is_none() {
             return Err(laravel::Error::msg(format!("workspace #{workspace_id} does not exist")));
@@ -834,6 +1025,115 @@ pub async fn add_member_as_operator(workspace_id: u64, user_id: u64, role: Opera
         Ok(())
     })
     .await
+}
+
+/// A foreign key into a table: the referencing table and column, and whether deleting the
+/// referenced row deletes the referencing ones.
+struct Inbound {
+    table: String,
+    column: String,
+    cascades: bool,
+}
+
+/// Every foreign key into `table`, from the database's own catalogue.
+async fn inbound_foreign_keys(table: &str) -> laravel::Result<Vec<Inbound>> {
+    let rows: Vec<(String, String, String)> = db::query!(
+        "SELECT k.TABLE_NAME, k.COLUMN_NAME, r.DELETE_RULE
+         FROM information_schema.KEY_COLUMN_USAGE k
+         JOIN information_schema.REFERENTIAL_CONSTRAINTS r
+           ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME
+         WHERE k.TABLE_SCHEMA = DATABASE() AND k.REFERENCED_TABLE_NAME = {table}
+         ORDER BY k.TABLE_NAME, k.COLUMN_NAME"
+    )
+    .select_as()
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(table, column, rule)| Inbound {
+            table,
+            column,
+            cascades: rule == "CASCADE",
+        })
+        .collect())
+}
+
+/// Whether any row of a table with no classified model points at `keys`.
+async fn unclassified_rows_reference(inbound: &Inbound, keys: &[u64]) -> laravel::Result<bool> {
+    let table = inbound.table.as_str();
+    let column = col(format!("{table}.{}", inbound.column));
+    db::table(table.to_owned())
+        .filter(column.is_in(keys.to_vec()))
+        .exists()
+        .await
+}
+
+/// The rows of an owned table that point at some keys: whether any lies outside the workspace,
+/// and the keys of those inside it.
+struct Dependants {
+    outside: bool,
+    inside: Vec<u64>,
+}
+
+type FindDependants = fn(u64, String, Vec<u64>) -> Pin<Box<dyn Future<Output = laravel::Result<Dependants>> + Send>>;
+
+/// An owned model's table and how to find its rows by a column, for [`CurrentWorkspace::force_delete`].
+struct OwnedTable {
+    table: &'static str,
+    rows: FindDependants,
+}
+
+const fn owned_table<C: WorkspaceOwned + Model<Key = u64>>() -> OwnedTable {
+    OwnedTable {
+        table: C::META.table,
+        rows: dependants::<C>,
+    }
+}
+
+fn dependants<C: WorkspaceOwned + Model<Key = u64>>(
+    workspace_id: u64,
+    column: String,
+    keys: Vec<u64>,
+) -> Pin<Box<dyn Future<Output = laravel::Result<Dependants>> + Send>> {
+    Box::pin(async move {
+        let column = col(format!("{}.{column}", C::META.table));
+        let outside = __query::<C>()
+            .filter(column.clone().is_in(keys.clone()))
+            .filter(!C::in_workspace(workspace_id))
+            .exists()
+            .await?;
+        let inside = __query::<C>()
+            .filter(column.is_in(keys))
+            .filter(C::in_workspace(workspace_id))
+            .get()
+            .await?
+            .iter()
+            .map(|row| *C::META.key.get(row))
+            .collect();
+        Ok(Dependants { outside, inside })
+    })
+}
+
+/// Every workspace-owned model. The architecture test checks it against its classification, so a
+/// new owned model cannot be missing here.
+const OWNED_TABLES: &[OwnedTable] = &[
+    owned_table::<WorkspaceMember>(),
+    owned_table::<Team>(),
+    owned_table::<WorkflowState>(),
+    owned_table::<Issue>(),
+    owned_table::<Project>(),
+    owned_table::<ProjectMilestone>(),
+    owned_table::<Label>(),
+    owned_table::<IssueLabel>(),
+    owned_table::<Cycle>(),
+    owned_table::<UserFavourite>(),
+    owned_table::<IssueActivity>(),
+    owned_table::<Plan>(),
+];
+
+/// The tables of [`OWNED_TABLES`], for the architecture test.
+#[doc(hidden)]
+pub fn __owned_tables() -> Vec<&'static str> {
+    OWNED_TABLES.iter().map(|owned| owned.table).collect()
 }
 
 /// `query` narrowed to the workspace's rows that are not soft-deleted.

@@ -29,6 +29,9 @@ tracing = "0.1"
 url = "2.5"
 
 [dev-dependencies]
+# Tests build a captured `Console` to hold an `Operator`; `src/` cannot (the arch test keeps this
+# crate out of `[dependencies]`).
+laravel_console = { package = "laravel-rust-console", version = "=0.3.0", default-features = false }
 # The workspace architecture test parses `src/` and names tables exactly as `#[model]` does.
 pluralizer = "0.6"
 proc-macro2 = { version = "1", features = ["span-locations"] }

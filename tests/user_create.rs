@@ -296,3 +296,40 @@ async fn it_creates_nothing_when_the_confirmation_is_declined(app: Application) 
 
     Ok(())
 }
+
+/// Removes every workspace as soon as a user is inserted (inside the command's transaction), so the
+/// membership step finds no workspace and fails.
+fn app_losing_its_workspaces() -> Application {
+    app::testing::configure()
+        .with_events(|events, _| {
+            events.listen_at_dispatch(remove_workspaces);
+        })
+        .create()
+}
+
+async fn remove_workspaces(_: laravel::event::Event<laravel::model::Created<User>>) -> laravel::Result<()> {
+    db::query!("DELETE FROM workspaces").statement().await?;
+    Ok(())
+}
+
+#[laravel::test(app = app_losing_its_workspaces)]
+async fn a_failed_membership_rolls_the_user_back(app: Application) -> laravel::Result<()> {
+    let workspace = Workspace::factory().create().await?;
+
+    app.command("user:create")
+        .expects_question("Nombre", "Gina Paz")
+        .expects_question("Email", "gina@example.com")
+        .expects_password("Contraseña", PASSWORD)
+        .expects_password("Confirma la contraseña", PASSWORD)
+        .expects_choice("Workspace", Some(workspace.id))
+        .expects_choice("Rol", OperatorRole::Member)
+        .expects_confirmation("¿Crear el usuario?", true)
+        .await
+        .assert_failed();
+
+    assert!(!email_exists("gina@example.com").await?);
+    app.assert_database_has("workspaces", json!({ "id": workspace.id }))
+        .await;
+
+    Ok(())
+}

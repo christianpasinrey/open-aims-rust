@@ -3035,6 +3035,7 @@ dependencies = [
  "getrandom 0.4.4",
  "hex",
  "laravel-rust",
+ "laravel-rust-console",
  "mimalloc",
  "pluralizer",
  "proc-macro2",
