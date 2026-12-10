@@ -122,11 +122,12 @@ fn no_unscoped_queries_on_workspace_owned_models() {
     let sources = sources(root);
     let world = World::new(&sources, &schema(root));
 
-    let violations = sources
+    let mut violations = sources
         .iter()
         .filter(|(path, _)| path.as_str() != DOOR)
         .flat_map(|(path, source)| scan(path, source, &world))
         .collect::<Vec<_>>();
+    violations.extend(route_bindings(&sources, &world));
 
     assert_allowed(&violations, SCAN_RULES);
 }
@@ -715,15 +716,120 @@ pub fn sneaky(other: u64) -> Condition {
 
 #[test]
 fn binding_flags_owned_models_inside_any_generic() {
-    for source in [
-        "async fn show(issue: Issue) {}",
-        "async fn show(issue: Option<Issue>) {}",
-        "async fn show(issue: Result<Issue, Rejection>) {}",
-        "let handler = async |issue: crate::modules::issues::models::Issue| issue.title;",
-    ] {
-        assert_flags(source, &[("binding", "issue")]);
+    let handlers = "use crate::core::workspace::CurrentWorkspace;
+pub async fn show(issue: Issue) -> String { issue.title }
+pub async fn maybe(issue: Option<Issue>) {}
+pub async fn result(issue: Result<Issue, Rejection>) {}
+pub async fn door(ws: CurrentWorkspace, Valid(input): Valid<NewIssue>) {}
+";
+    let routes = "use crate::modules::widgets::handlers;
+pub fn routes(route: &mut Router) {
+    route.get(\"/widgets/{issue}\", handlers::show);
+    route.get(\"/maybe/{issue}\", handlers::maybe);
+    route.post(\"/result/{issue}\", handlers::result);
+    route.get(\"/door\", handlers::door);
+    route.get(\"/closure/{issue}\", async |issue: crate::modules::issues::models::Issue| issue.title);
+}
+";
+    let found = bindings_with(&[
+        ("src/modules/widgets/handlers.rs", handlers),
+        ("src/modules/widgets/routes.rs", routes),
+    ]);
+
+    assert_eq!(
+        found,
+        vec![
+            (
+                "src/modules/widgets/handlers.rs".to_owned(),
+                "pub async fn show(issue: Issue) -> String { issue.title }".to_owned()
+            ),
+            (
+                "src/modules/widgets/handlers.rs".to_owned(),
+                "pub async fn maybe(issue: Option<Issue>) {}".to_owned()
+            ),
+            (
+                "src/modules/widgets/handlers.rs".to_owned(),
+                "pub async fn result(issue: Result<Issue, Rejection>) {}".to_owned()
+            ),
+            (
+                "src/modules/widgets/routes.rs".to_owned(),
+                "route.get(\"/closure/{issue}\", async |issue: crate::modules::issues::models::Issue| issue.title);"
+                    .to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_registered_module_handler_is_checked_wherever_it_lives_and_helpers_are_not() {
+    let handlers = "pub async fn show(issue: Issue) -> String { issue.title }
+pub async fn helper(issue: Issue) -> String { issue.title }
+pub fn render(issue: &Issue) -> String { issue.title.clone() }
+";
+    let routes = "use crate::modules::widgets::handlers;
+pub fn routes(route: &mut Router) {
+    route.get(\"/widgets/{issue}\", handlers::show);
+}
+";
+    let found = bindings_with(&[
+        ("src/modules/widgets/handlers.rs", handlers),
+        ("src/modules/widgets/routes.rs", routes),
+    ]);
+
+    assert_eq!(
+        found,
+        vec![(
+            "src/modules/widgets/handlers.rs".to_owned(),
+            "pub async fn show(issue: Issue) -> String { issue.title }".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn an_unresolvable_handler_fails_closed() {
+    let routes = "pub fn routes(route: &mut Router) {
+    route.get(\"/a\", nowhere::show);
+    route.get(\"/b\", make_handler());
+    route.get(\"/c\", local);
+    resource!(photos);
+}
+async fn local(ws: CurrentWorkspace) {}
+";
+    let found = bindings_with(&[("src/modules/widgets/routes.rs", routes)]);
+
+    assert_eq!(
+        found,
+        vec![
+            (
+                "src/modules/widgets/routes.rs".to_owned(),
+                "route.get(\"/a\", nowhere::show);".to_owned()
+            ),
+            (
+                "src/modules/widgets/routes.rs".to_owned(),
+                "route.get(\"/b\", make_handler());".to_owned()
+            ),
+            (
+                "src/modules/widgets/routes.rs".to_owned(),
+                "resource!(photos);".to_owned()
+            ),
+        ]
+    );
+}
+
+/// `(file, line)` of every `binding` violation in the real sources plus `extra`, outside the real ones.
+fn bindings_with(extra: &[(&str, &str)]) -> Vec<(String, String)> {
+    let root = root();
+    let mut sources = sources(root);
+    for (path, source) in extra {
+        sources.insert((*path).to_owned(), (*source).to_owned());
     }
-    assert_quiet("async fn show(ws: CurrentWorkspace, Valid(input): Valid<NewIssue>) {}");
+    let world = World::new(&sources, &schema(root));
+    let extra_paths = extra.iter().map(|(path, _)| *path).collect::<BTreeSet<_>>();
+    route_bindings(&sources, &world)
+        .into_iter()
+        .filter(|v| extra_paths.contains(v.path.as_str()))
+        .map(|v| (v.path, v.text))
+        .collect()
 }
 
 #[test]
@@ -2339,17 +2445,6 @@ impl Scanner<'_> {
         }
     }
 
-    /// A handler argument whose type mentions an owned model anywhere (`Issue`, `Option<Issue>`,
-    /// `Result<Issue, _>`) is route model binding: an unscoped lookup by key.
-    fn check_binding(&mut self, ty: &syn::Type) {
-        if !(self.path.starts_with("src/http/") || self.path.starts_with("src/routes/")) {
-            return;
-        }
-        if let Some(name) = owned_in_type(ty, &self.world.owned) {
-            self.flag(ty.span().start().line, "binding", &name);
-        }
-    }
-
     fn check_attribute(&mut self, attribute: &syn::Attribute) {
         let name = last_ident(attribute.path()).unwrap_or_default();
         let line = attribute.span().start().line;
@@ -2692,7 +2787,6 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
 
     fn visit_fn_arg(&mut self, argument: &'ast syn::FnArg) {
         if let syn::FnArg::Typed(typed) = argument {
-            self.check_binding(&typed.ty);
             let model = self.model_of_type(&typed.ty);
             self.bind(&typed.pat, model);
         }
@@ -2701,9 +2795,6 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
 
     fn visit_expr_closure(&mut self, closure: &'ast syn::ExprClosure) {
         for input in &closure.inputs {
-            if let syn::Pat::Type(typed) = input {
-                self.check_binding(&typed.ty);
-            }
             self.bind(input, None);
         }
         visit::visit_expr_closure(self, closure);
@@ -3106,4 +3197,198 @@ fn rust_files(dir: &Path) -> Vec<PathBuf> {
         }
     }
     files
+}
+
+// ---------------------------------------------------------------------------------------------
+// Route model binding: handlers registered anywhere in `src/`.
+
+/// The router's registration methods and the index of their handler argument, by arity:
+/// `get(uri, handler)` and its siblings, `on(methods, uri, handler)`, `fallback(handler)`.
+const ROUTE_METHODS: &[&str] = &["get", "post", "put", "patch", "delete", "options", "any"];
+
+/// Route model binding happens for the parameters of a function registered as a route handler.
+/// Every registration in `src/` is collected (`route.get("/x/{issue}", handlers::show)`, `on`,
+/// `fallback`, `resource!`), each handler path is resolved to its function through the file's
+/// `use`s and the module tree, wherever that function lives, and a parameter whose type mentions
+/// an owned model (by value, `Option`, `Result`, any wrapper) is flagged. A registration whose
+/// handler cannot be resolved to a function is flagged too.
+fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Violation> {
+    struct Registrations<'a> {
+        path: &'a str,
+        found: Vec<(usize, Handler)>,
+    }
+    enum Handler {
+        Path(Vec<String>),
+        Closure(Vec<(usize, Option<syn::Type>)>),
+        Unresolvable,
+    }
+    impl Visit<'_> for Registrations<'_> {
+        fn visit_expr_method_call(&mut self, call: &syn::ExprMethodCall) {
+            let method = call.method.to_string();
+            let args = call.args.iter().collect::<Vec<_>>();
+            let handler = match (method.as_str(), args.as_slice()) {
+                (m, [uri, handler]) if ROUTE_METHODS.contains(&m) && string_value(uri).is_some() => Some(*handler),
+                ("on", [_, uri, handler]) if string_value(uri).is_some() => Some(*handler),
+                ("fallback", [handler]) => Some(*handler),
+                _ => None,
+            };
+            if let Some(handler) = handler {
+                let line = call.method.span().start().line;
+                let handler = match handler {
+                    syn::Expr::Path(path) if path.qself.is_none() => Handler::Path(idents(&path.path)),
+                    syn::Expr::Closure(closure) => Handler::Closure(
+                        closure
+                            .inputs
+                            .iter()
+                            .map(|input| match input {
+                                syn::Pat::Type(typed) => (typed.span().start().line, Some((*typed.ty).clone())),
+                                other => (other.span().start().line, None),
+                            })
+                            .collect(),
+                    ),
+                    _ => Handler::Unresolvable,
+                };
+                self.found.push((line, handler));
+            }
+            visit::visit_expr_method_call(self, call);
+        }
+
+        fn visit_macro(&mut self, mac: &syn::Macro) {
+            if last_ident(&mac.path).as_deref() == Some("resource") {
+                self.found.push((mac.path.span().start().line, Handler::Unresolvable));
+            }
+            visit::visit_macro(self, mac);
+        }
+    }
+
+    let mut violations = Vec::new();
+    for (path, source) in sources {
+        let file = parse(path, source);
+        let mut collector = Collector::default();
+        collector.visit_file(&file);
+        let mut registrations = Registrations {
+            path,
+            found: Vec::new(),
+        };
+        registrations.visit_file(&file);
+        let line_of = |line: usize| {
+            source
+                .lines()
+                .nth(line.saturating_sub(1))
+                .unwrap_or("")
+                .trim()
+                .to_owned()
+        };
+        let module = module_of(registrations.path);
+        for (line, handler) in registrations.found {
+            match handler {
+                Handler::Closure(inputs) => {
+                    for (input_line, ty) in inputs {
+                        if let Some(model) = ty.as_ref().and_then(|ty| owned_in_type(ty, &world.owned)) {
+                            violations.push(binding(path, input_line, &model, line_of(input_line)));
+                        }
+                    }
+                }
+                Handler::Path(segments) => {
+                    let resolved = resolve_path(&segments, &module, &collector.imports)
+                        .and_then(|absolute| find_function(&absolute, sources));
+                    match resolved {
+                        Some((file, function)) => {
+                            let lines = sources[&file].lines().collect::<Vec<_>>();
+                            for input in &function.sig.inputs {
+                                if let syn::FnArg::Typed(typed) = input
+                                    && let Some(model) = owned_in_type(&typed.ty, &world.owned)
+                                {
+                                    let at = typed.span().start().line;
+                                    let text = lines
+                                        .get(at.saturating_sub(1))
+                                        .map_or("", |text| text.trim())
+                                        .to_owned();
+                                    violations.push(binding(&file, at, &model, text));
+                                }
+                            }
+                        }
+                        None => violations.push(binding(path, line, "cannot resolve handler", line_of(line))),
+                    }
+                }
+                Handler::Unresolvable => violations.push(binding(path, line, "cannot resolve handler", line_of(line))),
+            }
+        }
+    }
+    violations.sort();
+    violations.dedup();
+    violations
+}
+
+fn binding(path: &str, line: usize, subject: &str, text: String) -> Violation {
+    Violation {
+        path: path.to_owned(),
+        line,
+        rule: "binding",
+        subject: subject.to_owned(),
+        text,
+    }
+}
+
+/// `src/a/b.rs` and `src/a/b/mod.rs` as `crate::a::b`; `src/lib.rs` as `crate`.
+fn module_of(path: &str) -> Vec<String> {
+    let inner = path.trim_start_matches("src/").trim_end_matches(".rs");
+    let mut module = vec!["crate".to_owned()];
+    module.extend(
+        inner
+            .split('/')
+            .filter(|segment| !matches!(*segment, "lib" | "main" | "mod"))
+            .map(str::to_owned),
+    );
+    module
+}
+
+/// The absolute path of a handler path written in `module` with these `use` imports.
+fn resolve_path(
+    segments: &[String],
+    module: &[String],
+    imports: &BTreeMap<String, Vec<String>>,
+) -> Option<Vec<String>> {
+    let (first, rest) = segments.split_first()?;
+    let mut absolute = match first.as_str() {
+        "crate" => vec!["crate".to_owned()],
+        "self" => module.to_vec(),
+        "super" => module[..module.len().checked_sub(1)?].to_vec(),
+        _ => match imports.get(first) {
+            Some(full) => resolve_path(full, module, &BTreeMap::new())?,
+            None => {
+                let mut local = module.to_vec();
+                local.push(first.clone());
+                local
+            }
+        },
+    };
+    absolute.extend(rest.iter().cloned());
+    Some(absolute)
+}
+
+/// The function at an absolute path: `fn name` at the top of the module's file, or behind one
+/// `pub use` of that file.
+fn find_function(absolute: &[String], sources: &BTreeMap<String, String>) -> Option<(String, syn::ItemFn)> {
+    let (name, module) = absolute.split_last()?;
+    let inner = module.iter().skip(1).cloned().collect::<Vec<_>>().join("/");
+    let candidates = if inner.is_empty() {
+        vec!["src/lib.rs".to_owned()]
+    } else {
+        vec![format!("src/{inner}.rs"), format!("src/{inner}/mod.rs")]
+    };
+    let file = candidates.into_iter().find(|file| sources.contains_key(file))?;
+    let parsed = parse(&file, &sources[&file]);
+    for item in &parsed.items {
+        if let syn::Item::Fn(function) = item
+            && function.sig.ident == name
+        {
+            return Some((file, function.clone()));
+        }
+    }
+    let mut collector = Collector::default();
+    collector.visit_file(&parsed);
+    let target = collector.imports.get(name)?;
+    let target = resolve_path(target, module, &BTreeMap::new())?;
+    (target != absolute).then(|| find_function(&target, sources)).flatten()
 }

@@ -81,7 +81,7 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
 1. **Read** a `WorkspaceOwned` model only through `ws.query::<M>()` / `ws.query_with_trashed::<M>()`.*
    - Rejected: any `Owned::<item>` path whose item is not one of the model's column constants (`Issue::query`, `Issue::find`, `Issue::search`, `Issue::META`, …).
    - Rejected: `Self::<item>` with such an item in the model's own impls.
-   - Rejected: route model binding, meaning a handler or route-closure argument whose type mentions an owned model at any generic depth (`Issue`, `Option<Issue>`, `Result<Issue, _>`).
+   - Rejected: route model binding. Every route registration in `src/` (`get`/`post`/`put`/`patch`/`delete`/`options`/`any`, `on`, `fallback`) has its handler resolved through the file's `use`s and the module tree, wherever the function lives (`src/modules/*/handlers.rs` included). A handler or route closure whose parameter type mentions an owned model at any generic depth (`Issue`, `Option<Issue>`, `Result<Issue, _>`) is flagged. So is a handler that cannot be resolved to a function, including any `resource!`. Unregistered helpers may take owned rows.
    - Rejected: renaming an owned model (`use .. as ..`, `type X = ..`), and any `__`-prefixed name or `CreateBuilder` (the framework's hidden plumbing).
    - Column constants may appear anywhere. The test does not check that they are used in a condition or an ordering.
 2. **Insert** only through `ws.create(input)`.*
