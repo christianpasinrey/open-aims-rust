@@ -10,7 +10,7 @@ use crate::http::middleware::{
 };
 use crate::mcp::Registry;
 use crate::models::User;
-use crate::routes;
+use crate::{modules, routes};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -66,7 +66,13 @@ pub fn password_defaults(production: bool) -> PasswordRule {
     }
 }
 
-/// Each module adds its `tools()`, `resources()` and `prompts()` here as it is ported.
-fn mcp_registry() -> Registry {
-    Registry::new(Vec::new(), Vec::new(), Vec::new())
+/// Each module adds its `tools()`, `resources()` and `prompts()` here as it is ported, in the order
+/// PHP lists them (`tests/mcp_contract.rs` checks it).
+pub fn mcp_registry() -> Registry {
+    let tools = [modules::issues::tools(), modules::workspaces::tools()]
+        .into_iter()
+        .flatten()
+        .collect();
+
+    Registry::new(tools, Vec::new(), Vec::new())
 }

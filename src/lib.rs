@@ -16,4 +16,4 @@ pub mod routes;
 pub mod seeders;
 pub mod testing;
 
-pub use app::{configure, create, password_defaults};
+pub use app::{configure, create, mcp_registry, password_defaults};
