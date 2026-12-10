@@ -86,20 +86,34 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
    - Column constants may appear anywhere. The test does not check that they are used in a condition or an ordering.
 2. **Insert** only through `ws.create(input)`.*
    - Rejected: `create!` and `row!` (matched by the last path segment), unless the target is a plain type path (bare or path-qualified, no generics, no expression) naming an unowned model from `classification` (`User`, `Workspace`, the OAuth models). A list form passes only if every element is such a target.
-   - Exempt: factory `definition` bodies.
+   - Even for an unowned target, the body is checked. A field whose value is `Path { .. }` or `[Path { .. }, ..]` (the macro creates a related row from it) must itself name an unowned model, and a body that names an owned model anywhere is refused.
+   - Exempt: factory `definition` bodies in files that declare a `#[model]`.
    - Rejected: any `.create()` with no argument and any `.create_many(..)`, on any receiver.
    - Rejected: any path to `create`/`create_many` unless it is rooted at `crate`/`self`/`super` (directly, through a `use`, or as a function the file defines) and no segment before it starts with an uppercase letter (that would be a type). So `Builder::create`, `<Builder<_>>::create`, `crate::x::Builder::create` and `crate::models::User::create` are all rejected.
    - Not enforced: that the argument of `ws.create` is a Fill struct.
-3. **Load relationships** only through a method call `.related(M::relation)` on any receiver, inside `.with(..)` or `.load(..)`.*
+3. **Load relationships** only through `ws.related(M::relation)`.* What is enforced: a relation path to an owned model (`Owner::relation`) is accepted only as an argument of a `.related(..)` method call, on any receiver.
    - Rejected: `.with(M::relation)`, `model.relation()`, and a free function named `related`.
+   - An unowned model (`User`, `Workspace`, the OAuth models) must not declare any relationship whose target is owned (`unowned-relation`). `memberships_of` in the door is the sanctioned way from a user to their workspaces.
 4. **Raw SQL.*** A database entry point is a violation when:
    - its string literal names a workspace table (any table with `workspace_id`, or with a foreign key into one, transitively, per `schema.json`), or
    - it gets an argument that is not a literal.
 
-   The entry points are `db::query!`/`db::raw!` (and any `query!`/`raw!`), `table(..)` and `query(..)` as functions or methods with an argument (`Connection::query`, `Transaction::query`, `db::table`, `Connection::table`), any `AssertSqlSafe` and anything under `sqlx`. Closures passed to a `query(..)` method (constrained eager loads) are not SQL. Prose literals elsewhere are not checked.
+   The entry points are:
+   - `db::query!` and `db::raw!` (and any `query!` or `raw!`);
+   - `table(..)` and `query(..)` as functions or methods with an argument: `db::table`, `Connection::table`, `Connection::query`, `Transaction::query`;
+   - the builder's source methods `join`, `left_join`, `right_join` and `cross_join` (every `impl Into<Source>` parameter in `laravel-rust-database` 0.3.0 besides `table`);
+   - `Builder::new`;
+   - any method ending in `_raw`;
+   - any `AssertSqlSafe`, and anything under `sqlx`.
+
+   A path to `table`/`query`/`raw` that is not called (`let f = db::table;`), or a rename of one, is also rejected.
+
+   Joins on the door's own builder are rejected too (`ws.query::<Issue>().join("teams", ..)`), because a join pulls rows of another table without that table's workspace condition. Use `related` or a second door query instead. A join to a non-workspace table (`users`) is allowed.
+
+   Closures passed to a `query(..)` method (constrained eager loads) are not SQL. Prose literals elsewhere are not checked. Column-name strings such as `col("issues.title")` or `select(["issues.x"])` are not checked on their own either: they can only reach that table through a `table` or join, which is checked.
 5. **`workspace_id`** may be named only in `#[model]` struct fields, `impl WorkspaceOwned` blocks and factory impls.*
    - Rejected everywhere else: struct-literal fields, `.workspace_id(..)`, `Owned::workspace_id`, a field declaration, a string literal, an attribute literal such as `#[fill(column = "workspace_id")]`, and `workspace_id:` inside macro bodies.
-6. **No hidden sources.*** Rejected: `include!`, `include_str!`, `include_bytes!` and `#[path = ..]`. The seeders module is allow-listed.
+6. **No hidden sources.*** Rejected: `include!`, `include_str!`, `include_bytes!`, `#[path = ..]` and `#[cfg_attr(.., path = ..)]`. The seeders module is allow-listed. Token streams that `syn` keeps as `Verbatim` (expressions, items, impl, trait and foreign items, types, patterns) are walked with the macro-body rules. This has no synthetic test, because `syn` produces `Verbatim` only for syntax it does not model and no small input reliably yields one.
 7. **Foreign-key updates:** an update that changes a foreign key calls `ws.verify_references(&row)` inside the same `db::transaction`, after the write.
 8. **Authenticated id only:** pass `for_member` and `memberships_of` only the authenticated user's id (the session user or the MCP token user), never an id from input.
 9. **Jobs and listeners** carry the workspace id and the acting user id, and re-enter through `for_member` and the door.
@@ -108,7 +122,8 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
 10. **Listeners on owned models stay after-commit,** which is the default. Never use `#[listener(at_dispatch)]`: `Created` is dispatched before `create` checks references, and only an after-commit listener is skipped when that check rolls back.
 11. **New models.** A new `#[model]` is listed in `classification` (in the test) as owned, or as unowned with a reason.*
     - If its table has `workspace_id`, or a foreign key to an owned model's table, it implements `WorkspaceOwned`* and declares each foreign key to a workspace table in `REFERENCES`.*
-    - A model whose table is in neither `schema.json` nor the schema tooling's exclusions (`is_excluded` in `tests/schema.rs`, read by the test) is a violation.*
+    - A model whose table is not in `schema.json` is a violation,* unless the table is both excluded by the schema tooling (`is_excluded` in `tests/schema.rs`, read by the test) and listed in the test's `KNOWN_NON_WORKSPACE_TABLES` (the four `oauth_*` tables).
+    - A model on such a table is still a violation if it has a `workspace_id` field, a `<owned model>_id` field, or a relationship to an owned model.*
     - The user columns that must be members are declared by hand (not enforced).
 12. **Relationship leak tests.** When a model gains a `HasMany` or an optional `BelongsTo<Option<T>>` to an owned model, add a corrupted-row test for it to `tests/leaks.rs`:
     - through `related`, the `HasMany` must return only same-workspace children;
@@ -123,6 +138,7 @@ Phase 1, first:
 - There is no update path through the door yet. Before the first handler that updates an owned row, add `ws.update(..)`: it applies the change and calls `verify_references` in one transaction.
 - Alternatively, add a syntactic rule: any `update!`, `.update()` or `.fill(` outside the door must sit in a function that calls `verify_references`.
 - Decide whether `Workspace::find`/`Workspace::query` should go through a door too. They are unowned today and allowed anywhere.
+- `/oauth/authorize` is in the `web` group and so runs workspace resolution. A session pointing at a workspace the user has left gets `403` there too, as on every web route (PHP parity). Revisit this together with the left-workspace deviation.
 
 Holes the tests cannot catch:
 
