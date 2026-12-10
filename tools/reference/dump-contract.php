@@ -118,6 +118,10 @@ if (config('database.connections.mysql.database') !== 'aims_reference') {
     fwrite(STDERR, "Refusing to run: the app resolved a database other than aims_reference.\n");
     exit(1);
 }
+if (! in_array(config('database.connections.mysql.host'), ['127.0.0.1', 'localhost'], true)) {
+    fwrite(STDERR, "Refusing to run: the database host must be 127.0.0.1 or localhost (the script runs migrate:fresh).\n");
+    exit(1);
+}
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -141,7 +145,6 @@ function singular(string $word): string
 
 /**
  * Replaces volatile values with stable placeholders (see tools/reference/README.md):
- *   - timestamps                   -> "<timestamp>"
  *   - integer `id` / `*_id` values -> "<id:{kind}:{n}>"
  *   - client ids                   -> "<client_id>", tokens/codes -> "<token>"
  *   - the host of absolute URLs    -> "<host>"
@@ -186,10 +189,6 @@ function walk(mixed $value, string $rootKind, array &$ids, ?string $key, string 
         }
         if (in_array($key, ['access_token', 'refresh_token', 'token', 'code'], true)) {
             return '<token>';
-        }
-        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/', $value) === 1
-            || preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $value) === 1) {
-            return '<timestamp>';
         }
 
         return str_replace('//'.parse_url(BASE_URL, PHP_URL_HOST), '//<host>', $value);
@@ -454,6 +453,97 @@ write_fixture($outDir, 'oauth-metadata.json', normalize_document((object) [
     'register_request' => (object) $registerRequest,
     'register_response' => json_decode((string) $registerResponse->getContent()),
 ], 'root'));
+
+// ---------------------------------------------------------------------------
+// 5b. HTTP-level behaviour of POST/GET/DELETE /mcp (mcp-transport.json)
+// ---------------------------------------------------------------------------
+$transportCases = [];
+$transport = static function (string $name, string $method, array $headers, ?string $body, bool $asUser) use (&$transportCases, $kernel, $users): void {
+    $auth = app('auth');
+    $auth->forgetGuards(); // drop any user cached on a guard by earlier cases
+    if ($asUser) {
+        // Authenticated cases skip token minting: Passport::actingAs puts the user on the api guard
+        // carrying an access token with the single scope `mcp`; auth:api still runs.
+        Laravel\Passport\Passport::actingAs(App\Models\User::findOrFail($users['user_a']->id), ['mcp']);
+    }
+    $server = [];
+    foreach ($headers as $header => $value) {
+        $upper = strtoupper(str_replace('-', '_', $header));
+        $server[in_array($upper, ['CONTENT_TYPE', 'CONTENT_LENGTH'], true) ? $upper : 'HTTP_'.$upper] = $value;
+    }
+    $response = http($kernel, $method, '/mcp', $server, $body);
+
+    $decode = static function (?string $raw): mixed {
+        if ($raw === null || $raw === '') {
+            return '';
+        }
+        $decoded = json_decode($raw);
+
+        return json_last_error() === JSON_ERROR_NONE ? $decoded : $raw;
+    };
+    $keep = ['content-type', 'www-authenticate', 'mcp-session-id', 'allow'];
+    $responseHeaders = [];
+    foreach ($keep as $h) {
+        if ($response->headers->has($h)) {
+            $responseHeaders[$h] = $response->headers->get($h);
+        }
+    }
+    $requestHeaders = [];
+    foreach ($headers as $header => $value) {
+        $requestHeaders[strtolower($header)] = $value;
+    }
+    $cleanHeaders = static function (array $hs): array {
+        foreach ($hs as $h => $v) {
+            if ($h === 'mcp-session-id' && $v !== 'fixture-session') {
+                $hs[$h] = '<session_id>';
+            }
+            $hs[$h] = str_replace('//'.parse_url(BASE_URL, PHP_URL_HOST), '//<host>', (string) $hs[$h]);
+        }
+
+        return $hs;
+    };
+
+    $transportCases[] = [
+        'name' => $name,
+        'request' => [
+            'method' => $method,
+            'headers' => $cleanHeaders($requestHeaders),
+            'body' => $decode($body),
+        ],
+        'response' => [
+            'status' => $response->getStatusCode(),
+            'headers' => $cleanHeaders($responseHeaders),
+            'body' => $decode((string) $response->getContent()),
+        ],
+    ];
+};
+
+$json = ['Content-Type' => 'application/json', 'Accept' => 'application/json, text/event-stream'];
+$ping = json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'], JSON_THROW_ON_ERROR);
+$bearer = ['Authorization' => 'Bearer <token>'];
+
+$transport('post_without_authorization', 'POST', $json, $ping, false);
+$transport('post_invalid_bearer_token', 'POST', $json + ['Authorization' => 'Bearer not-a-valid-token'], $ping, false);
+$transport('get', 'GET', ['Accept' => 'application/json, text/event-stream'], null, false);
+$transport('delete', 'DELETE', ['Accept' => 'application/json'], null, false);
+$transport('initialize', 'POST', $json + $bearer, json_encode([
+    'jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize',
+    'params' => ['protocolVersion' => '2025-11-25', 'capabilities' => new stdClass, 'clientInfo' => ['name' => 'fixture-client', 'version' => '1.0.0']],
+], JSON_THROW_ON_ERROR), true);
+$session = ['MCP-Session-Id' => 'fixture-session'];
+$transport('notification_initialized', 'POST', $json + $bearer + $session, json_encode([
+    'jsonrpc' => '2.0', 'method' => 'notifications/initialized',
+], JSON_THROW_ON_ERROR), true);
+$transport('malformed_json_body', 'POST', $json + $bearer + $session, '{"jsonrpc": "2.0", "id": 1, "method": ', true);
+$transport('unknown_method', 'POST', $json + $bearer + $session, json_encode([
+    'jsonrpc' => '2.0', 'id' => 7, 'method' => 'does/not-exist',
+], JSON_THROW_ON_ERROR), true);
+$transport('tools_call_unknown_tool', 'POST', $json + $bearer + $session, json_encode([
+    'jsonrpc' => '2.0', 'id' => 8, 'method' => 'tools/call',
+    'params' => ['name' => 'no-such-tool', 'arguments' => new stdClass],
+], JSON_THROW_ON_ERROR), true);
+app('auth')->forgetGuards();
+write_fixture($outDir, 'mcp-transport.json', $transportCases);
 
 // ---------------------------------------------------------------------------
 // 6. MCP tool calls over the seeded data

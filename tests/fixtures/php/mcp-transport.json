@@ -1,0 +1,256 @@
+[
+    {
+        "name": "post_without_authorization",
+        "request": {
+            "method": "POST",
+            "headers": {
+                "content-type": "application/json",
+                "accept": "application/json, text/event-stream"
+            },
+            "body": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "ping"
+            }
+        },
+        "response": {
+            "status": 401,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "message": "Unauthenticated."
+            }
+        }
+    },
+    {
+        "name": "post_invalid_bearer_token",
+        "request": {
+            "method": "POST",
+            "headers": {
+                "content-type": "application/json",
+                "accept": "application/json, text/event-stream",
+                "authorization": "Bearer not-a-valid-token"
+            },
+            "body": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "ping"
+            }
+        },
+        "response": {
+            "status": 401,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "message": "Unauthenticated."
+            }
+        }
+    },
+    {
+        "name": "get",
+        "request": {
+            "method": "GET",
+            "headers": {
+                "accept": "application/json, text/event-stream"
+            },
+            "body": ""
+        },
+        "response": {
+            "status": 405,
+            "headers": {
+                "content-type": "text/html; charset=utf-8",
+                "allow": "POST"
+            },
+            "body": ""
+        }
+    },
+    {
+        "name": "delete",
+        "request": {
+            "method": "DELETE",
+            "headers": {
+                "accept": "application/json"
+            },
+            "body": ""
+        },
+        "response": {
+            "status": 405,
+            "headers": {
+                "content-type": "text/html; charset=utf-8",
+                "allow": "POST"
+            },
+            "body": ""
+        }
+    },
+    {
+        "name": "initialize",
+        "request": {
+            "method": "POST",
+            "headers": {
+                "content-type": "application/json",
+                "accept": "application/json, text/event-stream",
+                "authorization": "Bearer <token>"
+            },
+            "body": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {
+                        "name": "fixture-client",
+                        "version": "1.0.0"
+                    }
+                }
+            }
+        },
+        "response": {
+            "status": 200,
+            "headers": {
+                "content-type": "application/json",
+                "mcp-session-id": "<session_id>"
+            },
+            "body": {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "result": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {
+                        "tools": {
+                            "listChanged": false
+                        },
+                        "resources": {
+                            "listChanged": false
+                        },
+                        "prompts": {
+                            "listChanged": false
+                        }
+                    },
+                    "serverInfo": {
+                        "name": "Aims",
+                        "version": "1.0.0"
+                    },
+                    "instructions": "Operate an AIMS issue tracker from natural language.\n\nORIENT BEFORE ANY WRITE: call `current` first. When it lists more than one workspace, pass `workspace_slug` on every call — omitting it uses the first membership by id, often the wrong board.\n\nTools are kebab-case, never dotted: current, workspaces-list, workspaces-create (makes a NEW board), issues-list, issues-create, issues-update, issues-get, issues-link, projects-list, projects-create, cycles-create, inbox-list, labels-ensure, search, graphs-schema, graphs-attach, graphs-map, graphs-impact.\n\nIdentifiers are TEAMKEY-N (LAM-275). Project slugs come from `projects-list`; cycles are (team_key, number); 'me' is the caller.\n\nClients drawing an interface use board-overview, board-issues, board-issue. Pick up an issue with issues-start (branch + brief).\n\nDOCUMENT EVERY PROJECT, MILESTONE AND ISSUE THE SAME WAY: HTML plan with Mermaid and Chart.js, labels, acceptance criteria and a code graph (stage planned before coding, implemented when done). Follow aims://guides/documentation; aims://guides/planning covers Scrum, aims://guides/diagrams plan markup, aims://guides/graphs and `graphs-schema` the graph model."
+                }
+            }
+        }
+    },
+    {
+        "name": "notification_initialized",
+        "request": {
+            "method": "POST",
+            "headers": {
+                "content-type": "application/json",
+                "accept": "application/json, text/event-stream",
+                "authorization": "Bearer <token>",
+                "mcp-session-id": "fixture-session"
+            },
+            "body": {
+                "jsonrpc": "2.0",
+                "method": "notifications/initialized"
+            }
+        },
+        "response": {
+            "status": 202,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": ""
+        }
+    },
+    {
+        "name": "malformed_json_body",
+        "request": {
+            "method": "POST",
+            "headers": {
+                "content-type": "application/json",
+                "accept": "application/json, text/event-stream",
+                "authorization": "Bearer <token>",
+                "mcp-session-id": "fixture-session"
+            },
+            "body": "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": "
+        },
+        "response": {
+            "status": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "jsonrpc": "2.0",
+                "error": {
+                    "code": -32700,
+                    "message": "Parse error: Invalid JSON was received by the server."
+                }
+            }
+        }
+    },
+    {
+        "name": "unknown_method",
+        "request": {
+            "method": "POST",
+            "headers": {
+                "content-type": "application/json",
+                "accept": "application/json, text/event-stream",
+                "authorization": "Bearer <token>",
+                "mcp-session-id": "fixture-session"
+            },
+            "body": {
+                "jsonrpc": "2.0",
+                "id": 7,
+                "method": "does/not-exist"
+            }
+        },
+        "response": {
+            "status": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "jsonrpc": "2.0",
+                "id": 7,
+                "error": {
+                    "code": -32601,
+                    "message": "The method [does/not-exist] was not found."
+                }
+            }
+        }
+    },
+    {
+        "name": "tools_call_unknown_tool",
+        "request": {
+            "method": "POST",
+            "headers": {
+                "content-type": "application/json",
+                "accept": "application/json, text/event-stream",
+                "authorization": "Bearer <token>",
+                "mcp-session-id": "fixture-session"
+            },
+            "body": {
+                "jsonrpc": "2.0",
+                "id": 8,
+                "method": "tools/call",
+                "params": {
+                    "name": "no-such-tool",
+                    "arguments": {}
+                }
+            }
+        },
+        "response": {
+            "status": 200,
+            "headers": {
+                "content-type": "application/json"
+            },
+            "body": {
+                "jsonrpc": "2.0",
+                "id": 8,
+                "error": {
+                    "code": -32602,
+                    "message": "Tool [no-such-tool] not found."
+                }
+            }
+        }
+    }
+]

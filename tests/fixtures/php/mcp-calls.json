@@ -72,7 +72,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
+                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:03:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
                 }
             ],
             "isError": false
@@ -87,7 +87,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"OPS-1\",\"title\":\"Provision staging cluster\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ben Example\",\"project\":\"Rollout\",\"milestone\":\"Alpha\",\"labels\":[\"infra\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/OPS-1\"},{\"identifier\":\"OPS-2\",\"title\":\"Document runbooks\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/OPS-2\"},{\"identifier\":\"OPS-3\",\"title\":\"Rotate API credentials\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/OPS-3\"}]}"
+                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"OPS-1\",\"title\":\"Provision staging cluster\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ben Example\",\"project\":\"Rollout\",\"milestone\":\"Alpha\",\"labels\":[\"infra\"],\"updated_at\":\"2026-01-15T09:06:00+00:00\",\"plan\":null,\"url\":\"/issues/OPS-1\"},{\"identifier\":\"OPS-2\",\"title\":\"Document runbooks\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:07:00+00:00\",\"plan\":null,\"url\":\"/issues/OPS-2\"},{\"identifier\":\"OPS-3\",\"title\":\"Rotate API credentials\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:08:00+00:00\",\"plan\":null,\"url\":\"/issues/OPS-3\"}]}"
                 }
             ],
             "isError": false
@@ -104,7 +104,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
+                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:03:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
                 }
             ],
             "isError": false
@@ -121,7 +121,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
                 }
             ],
             "isError": false
@@ -138,7 +138,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
                 }
             ],
             "isError": false
@@ -155,7 +155,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
                 }
             ],
             "isError": false
@@ -172,7 +172,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":2,\"issues\":[{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
+                    "text": "{\"count\":2,\"issues\":[{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:03:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
                 }
             ],
             "isError": false
@@ -189,7 +189,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
                 }
             ],
             "isError": false
@@ -206,7 +206,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
                 }
             ],
             "isError": false
@@ -225,7 +225,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
                 }
             ],
             "isError": false
@@ -242,7 +242,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
                 }
             ],
             "isError": false
@@ -260,7 +260,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
                 }
             ],
             "isError": false
@@ -277,7 +277,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
                 }
             ],
             "isError": false
@@ -294,7 +294,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":2,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-2\"}]}"
+                    "text": "{\"count\":2,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:03:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-2\"}]}"
                 }
             ],
             "isError": false
@@ -311,7 +311,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
+                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:03:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
                 }
             ],
             "isError": false
@@ -359,7 +359,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"identifier\":\"ENG-4\",\"title\":\"Add audit log export\",\"estimate\":null,\"parent\":null,\"acceptance_criteria\":[\"Dado un revisor autenticado, Cuando abre una issue cerrada, Entonces ve el botón de reabrir.\"],\"labels_applied\":[\"backend\"],\"labels_unknown\":[\"missing-label\"],\"url\":\"/issues/ENG-4\",\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\\n\\nSteps to deliver the work.\",\"url\":\"http://<host>/plans/1/raw\",\"uploaded_at\":\"<timestamp>\"}}"
+                    "text": "{\"identifier\":\"ENG-4\",\"title\":\"Add audit log export\",\"estimate\":null,\"parent\":null,\"acceptance_criteria\":[\"Dado un revisor autenticado, Cuando abre una issue cerrada, Entonces ve el botón de reabrir.\"],\"labels_applied\":[\"backend\"],\"labels_unknown\":[\"missing-label\"],\"url\":\"/issues/ENG-4\",\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\\n\\nSteps to deliver the work.\",\"url\":\"http://<host>/plans/1/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"}}"
                 }
             ],
             "isError": false
@@ -485,7 +485,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":4,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-4\",\"title\":\"Add audit log export\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"High\",\"assignee\":\"Ada Example\",\"project\":null,\"milestone\":null,\"labels\":[\"backend\"],\"updated_at\":\"<timestamp>\",\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\\n\\nSteps to deliver the work.\",\"url\":\"http://<host>/plans/1/raw\",\"uploaded_at\":\"<timestamp>\"},\"url\":\"/issues/ENG-4\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"<timestamp>\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
+                    "text": "{\"count\":4,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-4\",\"title\":\"Add audit log export\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"High\",\"assignee\":\"Ada Example\",\"project\":null,\"milestone\":null,\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\\n\\nSteps to deliver the work.\",\"url\":\"http://<host>/plans/1/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/issues/ENG-4\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:03:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
                 }
             ],
             "isError": false

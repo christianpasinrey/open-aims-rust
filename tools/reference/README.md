@@ -51,6 +51,7 @@ time frozen at 2026-01-15 (no Faker): users `Ada Example <ada@example.test>` and
 | `mcp-initialize.json` | `result` of `initialize` (request used protocolVersion `2025-11-25`) |
 | `mcp-tools-list.json`, `mcp-resources-list.json`, `mcp-prompts-list.json` | `result` of each list call, unpaginated (no `nextCursor`) |
 | `mcp-calls.json` | array of `{name, tool, as, arguments, response}`; `as` is `user_a` or `user_b`; `response` is the `tools/call` result (`{content, isError}`), or `{"error": {...}}` if the server answered with a JSON-RPC error. Cases run in file order on one dataset (the valid `issues-create` mutates it before `issues_list_after_create`) |
+| `mcp-transport.json` | array of `{name, request:{method, headers, body}, response:{status, headers, body}}` for the HTTP behaviour of `/mcp`: `post_without_authorization`, `post_invalid_bearer_token` (both through the real `auth:api` middleware, no shortcut: 401 `{"message":"Unauthenticated."}`, no WWW-Authenticate header), `get` and `delete` (405, `Allow: POST`), `initialize`, `notification_initialized` (202, empty body), `malformed_json_body` (200, JSON-RPC -32700), `unknown_method` (-32601), `tools_call_unknown_tool` (-32602). Bodies are decoded JSON when valid, else the raw string (empty body = `""`). Only content-type, www-authenticate, mcp-session-id and allow response headers are kept. Authenticated cases use `Passport::actingAs(user_a, ["mcp"])` (token scope `mcp`; the `Authorization: Bearer <token>` header shown is cosmetic there, `auth:api` still runs). The session id returned by `initialize` is `<session_id>`; later requests send the literal `fixture-session` |
 | `oauth-metadata.json` | `protected_resource`, `authorization_server`, `register_request`, `register_response` |
 | `inertia-issues-index.json`, `inertia-login.json` | `{component, props, url}` from `GET /issues` (as user_a) and `GET /login` (guest) with `X-Inertia: true`; page and shared props together |
 | `schema.json` | per table: `columns` (name, type, nullable, default, extra), `indexes` (name, unique, columns), `foreign_keys`. Excludes `migrations`, `sessions`, `cache*`, `jobs*`, `job_batches`, `failed_jobs`, `oauth_*` |
@@ -62,11 +63,12 @@ in `content[0].text` (compact, as the app emits it), normalized inside.
 
 ## Placeholder rules
 
+Timestamps are **not** normalised: the dump freezes the clock (Carbon `setTestNow`, 2026-01-15), so they are deterministic and the exact serialisation the app emits is part of the contract (`2026-01-15T09:03:00+00:00` in MCP payloads and Inertia issue rows, `2026-01-15T09:01:00.000000Z` in serialized models such as `auth.user`). The Rust port must emit the same strings, and its tests should freeze their clock to the same instants (dataset objects are created one minute apart starting 09:01, in creation order).
+
 The Rust tests must apply the same normalisation to their own output before comparing.
 
 | Value | Placeholder |
 |---|---|
-| ISO-8601 timestamps (`2026-01-15T09:03:00+00:00`) and `Y-m-d H:i:s` strings | `"<timestamp>"` |
 | integer values of a key named `id` or ending in `_id` | `"<id:{kind}:{n}>"` |
 | `client_id` strings (OAuth client UUIDs) | `"<client_id>"` |
 | string values of keys `access_token`, `refresh_token`, `token`, `code` | `"<token>"` |
@@ -83,6 +85,12 @@ Inside `content[].text` the JSON is decoded, normalized with the same rules and 
 
 Not normalized on purpose: slugs, keys, identifiers (`ENG-1`), names, emails, the Inertia `name`
 shared prop (the PHP app's `APP_NAME`, `Dermolinear`), colours.
+
+## Parity caveats
+
+- The dump runs with `APP_ENV=testing` (and `APP_DEBUG=false`); behaviour that depends on the environment may differ in production.
+- The Inertia `name` shared prop is whatever `APP_NAME` the PHP app's local config has (`Dermolinear` here), not necessarily production's.
+- The script refuses to run unless `DB_DATABASE=aims_reference` and the resolved DB host is `127.0.0.1` or `localhost`.
 
 ## Notes
 
