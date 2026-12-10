@@ -76,20 +76,30 @@ impl WorkspaceOwned for Issue {
     }
 }
 
-/// The defaults build their own workspace, team and state; pass all three (and `creator`) to place
-/// the issue in an existing workspace consistently.
+/// An issue's workspace, team, state and creator must agree, and separate parent factories would
+/// each invent a workspace of their own. So the definition sets none of them: place the issue with
+/// [`IssueFactory::in_team`] or pass all four as overrides (a missing one fails the create).
 #[factory(Issue)]
 pub struct IssueFactory;
 
 impl IssueFactory {
     fn definition(fake: &mut Faker) -> impl IntoCreate<Issue> {
         create!(Issue {
-            workspace: Workspace::factory(),
-            team: Team::factory(),
-            workflow_state: WorkflowState::factory(),
-            creator: User::factory(),
             number: fake.unique().number(1..=1_000_000_u64),
             title: fake.sentence(),
+            ..
+        })
+    }
+
+    /// In `team`'s workspace, in `state` (one of the team's states), created by `creator`.
+    pub fn in_team(self, team: &Team, state: &WorkflowState, creator: &User) -> Self {
+        let (workspace_id, team_id, state_id, creator_id) = (team.workspace_id, team.id, state.id, creator.id);
+        self.state(move |issue, _| {
+            issue
+                .workspace_id(workspace_id)
+                .team_id(team_id)
+                .workflow_state_id(state_id)
+                .creator_user_id(creator_id)
         })
     }
 }

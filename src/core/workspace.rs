@@ -16,7 +16,7 @@ use laravel::axum::http::request::Parts;
 use laravel::db::{self, Builder, Condition, Value};
 use laravel::errors::Status;
 use laravel::http::{Next, middleware};
-use laravel::model::{__query, Column, IntoCreate, Model};
+use laravel::model::{__query, Column, Eager, IntoCreate, Model, Relation};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
@@ -176,11 +176,7 @@ impl CurrentWorkspace {
     ///
     /// Further `filter` calls are added with `and`, so they can only narrow it.
     pub fn query<M: WorkspaceOwned>(&self) -> Builder<M> {
-        let query = self.query_with_trashed::<M>();
-        match M::DELETED_AT {
-            Some(deleted_at) => query.filter(deleted_at.is_null()),
-            None => query,
-        }
+        scoped(__query::<M>(), self.workspace.id)
     }
 
     /// A query of `M`'s rows in this workspace, soft-deleted rows included.
@@ -203,6 +199,7 @@ impl CurrentWorkspace {
         async move {
             db::transaction(async |_| {
                 let model = create.await?;
+                self.verify_references(&model).await?;
                 let owned = self
                     .query_with_trashed::<M>()
                     .filter(M::META.key.eq(M::META.key.get(&model).clone()))
@@ -211,7 +208,6 @@ impl CurrentWorkspace {
                 if !owned {
                     return Err(WorkspaceViolation::OutsideWorkspace.into());
                 }
-                self.verify_references(&model).await?;
                 Ok(model)
             })
             .await
@@ -253,7 +249,25 @@ impl CurrentWorkspace {
             .await
     }
 
+    /// A relationship to eager-load (`.with(..)`) or `load` on rows this door returned, whose related
+    /// rows are loaded through their own workspace condition: a related row outside this workspace
+    /// (or soft-deleted) is simply not loaded. Rows copied from PHP are not guaranteed to reference
+    /// their own workspace only, so this is the only sanctioned way to load a relationship.
+    #[track_caller]
+    pub fn related<M, R>(&self, relation: R) -> Eager<M, R::Related>
+    where
+        M: Model,
+        R: Relation<M>,
+        R::Related: WorkspaceOwned,
+    {
+        let workspace_id = self.workspace.id;
+        relation.query(move |query| scoped(query, workspace_id))
+    }
+
     /// The door for `user_id` into `workspace`, or `None` when they are not a member.
+    ///
+    /// `user_id` must be the authenticated principal (the session user, or the MCP token's user),
+    /// never an id taken from input: whoever passes an id gets that user's door.
     pub async fn for_member(workspace: Workspace, user_id: u64) -> laravel::Result<Option<Self>> {
         let membership = WorkspaceMember::query()
             .filter(WorkspaceMember::workspace_id.eq(workspace.id) & WorkspaceMember::user_id.eq(user_id))
@@ -266,6 +280,26 @@ impl CurrentWorkspace {
             role: membership.role,
         }))
     }
+}
+
+/// `query` narrowed to the workspace's rows that are not soft-deleted.
+fn scoped<M: WorkspaceOwned>(query: Builder<M>, workspace_id: u64) -> Builder<M> {
+    let query = query.filter(M::in_workspace(workspace_id));
+    match M::DELETED_AT {
+        Some(deleted_at) => query.filter(deleted_at.is_null()),
+        None => query,
+    }
+}
+
+/// Every membership of `user_id`, oldest first (the first one is the default workspace), each with
+/// its `workspace` loaded. Keyed by the user, so it opens no door: it is for the workspace switcher.
+pub async fn memberships_of(user_id: u64) -> laravel::Result<Vec<WorkspaceMember>> {
+    WorkspaceMember::query()
+        .filter(WorkspaceMember::user_id.eq(user_id))
+        .with(WorkspaceMember::workspace)
+        .order_by(WorkspaceMember::id)
+        .get()
+        .await
 }
 
 /// What [`resolve_workspace`] left in the request for the [`CurrentWorkspace`] extractor.

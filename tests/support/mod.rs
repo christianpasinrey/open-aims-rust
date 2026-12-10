@@ -86,15 +86,12 @@ async fn workspace_fixture(key: &str) -> laravel::Result<WsFixture> {
     let mut issues = Vec::new();
     for number in 1..=3_u64 {
         issues.push(
-            create!(Issue::factory() {
-                workspace: &workspace,
-                team: &team,
-                workflow_state: &states[1],
-                creator: &user,
-                number: number,
-                title: format!("{key}-{number}"),
-            })
-            .await?,
+            Issue::factory()
+                .in_team(&team, &states[1], &user)
+                .create()
+                .number(number)
+                .title(format!("{key}-{number}"))
+                .await?,
         );
     }
 

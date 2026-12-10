@@ -470,6 +470,112 @@ async fn create_accepts_parents_of_the_same_workspace(app: Application) -> larav
     Ok(())
 }
 
+#[laravel::test]
+async fn issue_factory_never_invents_parents(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+
+    assert!(
+        Issue::factory().create().await.is_err(),
+        "without a team the factory refuses instead of inventing unrelated workspaces"
+    );
+
+    let issue = Issue::factory()
+        .in_team(&a.team, &a.states[0], &a.user)
+        .create()
+        .await?;
+    assert_eq!(
+        (
+            issue.workspace_id,
+            issue.team_id,
+            issue.workflow_state_id,
+            issue.creator_user_id
+        ),
+        (a.workspace.id, a.team.id, a.states[0].id, a.user.id)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn or_condition_cannot_escape_the_workspace_filter(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let escaped = ws_a
+        .query::<Issue>()
+        .filter(Issue::id.eq(b.issues[0].id) | Issue::workspace_id.eq(b.workspace.id))
+        .get()
+        .await?;
+
+    assert!(
+        escaped.is_empty(),
+        "an `|` inside one filter never regroups the door's filter"
+    );
+
+    Ok(())
+}
+
+/// Documents why `src/` may not call `.create()` on a query builder: the framework's
+/// `Builder::create` inserts through a fresh query and ignores the door's filter. If an upgrade
+/// changes that, this test fails and the ban can be reconsidered.
+#[laravel::test]
+async fn builder_create_bypasses_the_door_and_is_therefore_banned(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let state = ws_a
+        .query::<WorkflowState>()
+        .create()
+        .team_id(b.team.id)
+        .name("Bypass")
+        .await?;
+
+    assert_eq!(state.team_id, b.team.id, "the insert landed in workspace B");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn memberships_of_lists_the_users_workspaces_first_membership_first(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let user = User::factory().create().await?;
+    join(&b.workspace, &user, "member").await?;
+    join(&a.workspace, &user, "admin").await?;
+
+    let memberships = app::core::workspace::memberships_of(user.id).await?;
+
+    let listed = memberships
+        .iter()
+        .map(|membership| (membership.workspace.id, membership.role.as_str()))
+        .collect::<Vec<_>>();
+    assert_eq!(listed, vec![(b.workspace.id, "member"), (a.workspace.id, "admin")]);
+    assert!(
+        app::core::workspace::memberships_of(User::factory().create().await?.id)
+            .await?
+            .is_empty()
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn related_loads_relationships_of_door_rows(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let issues = ws_a
+        .query::<Issue>()
+        .with(ws_a.related(Issue::team))
+        .order_by(Issue::id)
+        .get()
+        .await?;
+
+    assert_eq!(issues.len(), 3);
+    assert!(issues.iter().all(|issue| issue.team.id == a.team.id));
+
+    Ok(())
+}
+
 fn ids<T>(rows: &[T], id: impl Fn(&T) -> u64) -> Vec<u64> {
     rows.iter().map(id).collect()
 }
