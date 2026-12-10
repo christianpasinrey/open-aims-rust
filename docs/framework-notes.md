@@ -95,9 +95,9 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
    - Rejected: `.with(M::relation)`, `model.relation()`, and a free function named `related`.
    - The relation rule covers all 11 framework relation kinds. `RELATION_KINDS` is checked against `laravel-rust-model-macros`' own list (the version in `Cargo.lock`) by `relation_kinds_match_the_framework`. Many-to-many and morph relations of every model are treated as relations to owned rows.
    - An unowned model (`User`, `Workspace`, the OAuth models) must not declare a relationship whose target is owned, any many-to-many kind (`belongs_to_many`, `morph_to_many`, `morphed_by_many`), or any morph kind (`morph_to`, `morph_one`, `morph_many`) (`unowned-relation`). It may with a reasoned allow-list entry, except in one case.
-   - The exception is a many-to-many whose join row is an owned model, or whose join table is a workspace table. The join table is the join row's table, the `table` option, or the framework's default of both snake-case names sorted; a morph many-to-many without a join row counts as unknown. That case is `unowned-pivot`, and the allow-list refuses entries for it.
+   - The exception is a many-to-many whose target or join row is an owned model, or whose join table is a workspace table. The join table is the join row's table, the `table` option, or the framework's default of both snake-case names sorted; a morph many-to-many without a join row counts as unknown. That case is `unowned-pivot`, and the allow-list refuses entries for it.
    - `memberships_of` in the door is the sanctioned way from a user to their workspaces.
-   - Join-row writes are rejected on any receiver (`pivot-write`): `attach`, `detach`, `sync`, `toggle` and `update_join_row` (the framework's many-to-many writes, `laravel-rust-database` 0.3.0 `model/many_to_many.rs`), plus `sync_without_detaching`. There is no sanctioned pivot-write path yet: see "Phase 1, first".
+   - Join-row writes are rejected on any receiver and with any argument (`pivot-write`): `attach`, `detach`, `sync`, `toggle` and `update_join_row` (the framework's many-to-many writes, `laravel-rust-database` 0.3.0 `model/many_to_many.rs`), plus `sync_without_detaching`. There is no sanctioned pivot-write path yet: see "Phase 1, first".
 4. **Raw SQL.*** A database entry point is a violation when:
    - its string literal names a workspace table (any table with `workspace_id`, or with a foreign key into one, transitively, per `schema.json`), or
    - it gets an argument that is not a literal.
@@ -112,7 +112,7 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
 
    A path to `table`/`query`/`raw` that is not called (`let f = db::table;`), or a rename of one, is also rejected.
 
-   These rules are keyed by method name on any receiver. With a non-literal argument they will flag unrelated code that happens to share a name: a two-argument `join`, `.table(var)`, `.query(var)`, a `*_raw` method, a `.sync(..)`/`.attach(..)` of a non-database type. The remedy is a one-line allow-list entry with the reason.
+   These rules are keyed by method name on any receiver, so they will flag unrelated code that shares a name. A two-argument `join`, `.table(var)` and `.query(var)` are flagged only with a non-literal argument. A `*_raw` method, the pivot writes (`.sync(..)`, `.attach(..)`, …) and the row writes of rule 7 (`.update()`, `.delete()`, `.increment(..)`) are flagged whatever their arguments. The remedy is a one-line allow-list entry with the reason.
 
    Joins on the door's own builder are rejected too (`ws.query::<Issue>().join("teams", ..)`), because a join pulls rows of another table without that table's workspace condition. Use `related` or a second door query instead. A join to a non-workspace table (`users`) is allowed.
 
@@ -120,7 +120,25 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
 5. **`workspace_id`** may be named only in `#[model]` struct fields, `impl WorkspaceOwned` blocks, and factory impls in files that declare a `#[model]`.*
    - Rejected everywhere else: struct-literal fields, `.workspace_id(..)`, `Owned::workspace_id`, a field declaration, a string literal, an attribute literal such as `#[fill(column = "workspace_id")]`, and `workspace_id:` inside macro bodies.
 6. **No hidden sources.*** Rejected: `include!`, `include_str!`, `include_bytes!`, `#[path = ..]` and `#[cfg_attr(.., path = ..)]`. The seeders module is allow-listed. Token streams that `syn` keeps as `Verbatim` (expressions, items, impl, trait and foreign items, types, patterns) are walked with the macro-body rules. This has no synthetic test, because `syn` produces `Verbatim` only for syntax it does not model and no small input reliably yields one.
-7. **Foreign-key updates:** an update that changes a foreign key calls `ws.verify_references(&row)` inside the same `db::transaction`, after the write.
+7. **Update** an existing owned row only through `ws.update(&row, |changes| ..)`, and bump a counter only through `ws.increment(&row, Model::column)`.*
+   - `ws.update`: `changes` gets the model's typed mass-update builder. Its `UPDATE` carries the workspace condition and excludes soft-deleted rows. The row is then read back through the door and checked by `verify_references`, all in one transaction that joins the caller's.
+   - `ws.update` errors with `OutsideWorkspace` when the row is not in the workspace or has left it (for example after a `workspace_id` change), with `ForeignParent` or `NotAMember` on a bad reference, and rolls back.
+   - Soft delete is `ws.update(&row, |c| c.deleted_at(laravel::now()))`.
+   - `ws.increment` is one `SET c = c + 1` (row lock until the caller's transaction ends) read back in the same transaction. Both touch `updated_at`.
+   - Rejected outside the door (`owned-update`, in code and macro bodies): `update!`, `.update()` with no argument, `.update_values(..)`, `.increment(..)`/`.decrement(..)` whose first argument is not a reference, `.delete()` with no argument, and `.delete_quietly()`. These are all of the framework's writes to existing rows, from the model macros' instance methods and `model/update.rs`'s query methods.
+   - Accepted: those writes when the receiver (or the `update!` target) is provably an unowned model. That means an expression rooted at an unowned model's path (`AuthCode::query().filter(..)`), or a binding of the same function declared with an unowned type (`mut user: User`, `Authenticated(user): Authenticated<User>`) or initialised from one (`let mut u = User::find_or_fail(id).await?`). Anything not provable is rejected.
+   - There is no sanctioned hard delete of an owned row.
+
+   ```rust
+   // Rename an issue and reassign it (checked: assignee must be a member).
+   let issue = ws.update(&issue, |c| c.title(&input.title).assignee_user_id(input.assignee)).await?;
+
+   // Number a new issue: lock the team, bump its counter, create the issue, one transaction.
+   let issue = db::transaction(async |_| {
+       let number = ws.increment(&team, Team::issue_counter).await?;
+       ws.create(NewIssue { number, ..input }).await
+   }).await?;
+   ```
 8. **Authenticated id only:** pass `for_member` and `memberships_of` only the authenticated user's id (the session user or the MCP token user), never an id from input.
 9. **Jobs and listeners** carry the workspace id and the acting user id, and re-enter through `for_member` and the door.
    - Never reload an owned model by key alone.
@@ -141,15 +159,13 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
 
 Phase 1, first:
 
-- There is no update path through the door yet. Before the first handler that updates an owned row, add `ws.update(..)`: it applies the change and calls `verify_references` in one transaction.
-- Alternatively, add a syntactic rule: any `update!`, `.update()` or `.fill(` outside the door must sit in a function that calls `verify_references`.
 - There is no sanctioned pivot-write path either. The first feature that attaches or syncs join rows (issue labels, `issue_labels`, is the obvious candidate) must add one to the door, for example `ws.attach(..)`/`ws.sync(..)`. It must check that both sides are in the workspace, inside one transaction.
 - Decide whether `Workspace::find`/`Workspace::query` should go through a door too. They are unowned today and allowed anywhere.
 - `/oauth/authorize` is in the `web` group and so runs workspace resolution. A session pointing at a workspace the user has left gets `403` there too, as on every web route (PHP parity). Revisit this together with the left-workspace deviation.
 
 Holes the tests cannot catch:
 
-- A foreign key updated without rule 7.
+- Updates: the rule judges the receiver syntactically. A binding whose model the scanner cannot prove (a field, a function's return value, a parameter typed through an alias) is treated as owned and flagged, which is the safe side. An unowned model's binding that is reassigned to an owned row in the same function under the same name with no type is still trusted. `.fill(..)` is not flagged on its own: it only exists on create and update builders, which are reached through a flagged `.update()` or `.create()`. `[T]::fill` makes a name rule impractical. `model.refresh()`/`fresh()` reload a row by key without the workspace condition; they only read the row the caller already holds.
 - Jobs and listeners that break rules 9 or 10.
 - A `for_member` or `memberships_of` call with a user id taken from input (rule 8).
 - Anything in `src/core/workspace.rs`.
@@ -158,7 +174,8 @@ Holes the tests cannot catch:
 - Inside macro bodies, only the token-level rules run: create macros, `.create()`, paths to `create`, owned associated paths, relations, plumbing, SQL entry points and `workspace_id`. Route model binding, aliases, `Self::` paths and the uncalled-path check of `table`/`query`/`raw` run only outside macros.
 - The arity rule: `ws.create(input)` is told from the builder's `create()` by its single argument. `builder_create_takes_no_argument` stops compiling if the framework's `Builder::create` ever takes one.
 - Code the parser never sees: `build.rs` output and code generated by macros. A generated `impl WorkspaceOwned` fails the classification test (the compiler list names it, the scan does not find it). A generated `#[model]` that is in neither list goes unnoticed.
-- Two `#[model]` structs with the same name in different modules collapse into one entry of the classification.
+- Two `#[model]` structs with the same name in different modules collapse into one entry of the classification; join rows and pivot fields are keyed by struct name too.
+- Path-form pivot writes (`BelongsToMany::attach(&relation, ids)`) are not matched by the method rule. Getting `relation` at all needs `model.relation()`, which the relation rule flags.
 - `Workspace::find`/`Workspace::query` (and `User`) are unowned, so they are allowed anywhere. Reading a workspace by id is not a membership check: see "Phase 1, first".
 - `create!` of an unowned model whose struct shares its name with a type in another module. The check is by name, not by resolved path.
 - `issues.cycle_id`: there is no `Cycle` model yet. The parent check becomes mandatory as soon as one implements `WorkspaceOwned`.
