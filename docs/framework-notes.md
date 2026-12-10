@@ -188,6 +188,13 @@ Phase 1, first:
 - Restore and hard delete of owned rows (`ws.restore`, `ws.delete`) arrive with their first user (Phase 2/3).
 - `/oauth/authorize` is in the `web` group and so runs workspace resolution. A session pointing at a workspace the user has left gets `403` there too, as on every web route (PHP parity). Revisit this together with the left-workspace deviation.
 
+- Operator-level door functions, needed by `user:create` (`src/console/user_create.rs`, `attach_to_workspace` is where they plug in). A console command has no HTTP principal and no `CurrentWorkspace`; both functions are deliberate, narrow exceptions to rules 1 to 3.
+  - `async fn list_workspaces_for_operator() -> laravel::Result<Vec<(u64, String)>>`: a deliberate cross-tenant read; returns only `id` and `name`, ordered by `name` (PHP: `Workspace::orderBy('name')->pluck('name','id')`).
+  - `async fn add_member_as_operator(workspace_id: u64, user_id: u64, role: OperatorRole) -> laravel::Result<()>`, with `OperatorRole` limited to `admin | member | guest` (never `owner`). Idempotent like PHP's `firstOrCreate`: an existing membership is left untouched. The workspace and the user must exist, else an error. Inserts `workspace_members` with `joined_at = now()`. Runs inside the user-creation transaction (PHP wraps user and membership in one `DB::transaction`).
+  - Who may call them: console commands only. Enforce it with an arch rule: the two functions may be referenced only from `src/console/**`.
+  - `user:create` also prints PHP's `No hay workspaces todavía: ...` when the list is empty, and the workspace name with the role in its summary.
+- Password strength of `user:create` is the app's default `password` rule, the same one the HTTP forms use; production strictness comes from `password_defaults` in `src/app.rs` (`password_defaults(production: bool) -> PasswordRule`). `tests/user_create_password_rule.rs` installs `app::password_defaults(true)` and pins that the command picks it up with no command-side code.
+
 Holes the tests cannot catch:
 
 - Writes and reloads: the rules judge the receiver syntactically. A binding whose model the scanner cannot prove is treated as owned and flagged, which is the safe side. The remaining trust gap is an unowned binding reassigned with `=` (not `let`) to a value the scanner cannot see. `.fill(..)` is not flagged on its own: it only exists on create and update builders, which are reached through a flagged `.update()` or `.create()`, and `[T]::fill` makes a name rule impractical.
@@ -493,7 +500,8 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 
 ## Deliberate deviations from the PHP app
 
-- Appearance bootstrap: the root template reads `localStorage` client-side to set the `dark` class, because the server-side `appearance` cookie handling (PHP's `HandleAppearance` middleware) is not ported; Phase 1 must revisit. `resources/views/app.html`
+- Appearance cookie values: PHP's `HandleAppearance` shares whatever the `appearance` cookie holds (Blade escapes it), so an unknown value renders no `dark` class and skips the media query. Here anything other than `light`/`dark`/`system` becomes `system`, so the value only ever selects a fixed string. `src/http/middleware/appearance.rs`
+- `user:create` workspace step: PHP lists the workspaces, asks for one and a role, and adds the `workspace_members` row. Here the step is replaced by a notice and the user is created without membership, until the workspace door has a console path (list workspaces, add a member who is not one yet). Failed rules print the framework's messages (`The email field must ...`). `src/console/user_create.rs`
 - `nonce`: `<script nonce="{{ csp_nonce() }}">` renders `nonce=""` while no CSP is configured. `resources/views/app.html`
 - `lang`: hard-coded `<html lang="en">` instead of PHP's `str_replace('_', '-', app()->getLocale())`. `resources/views/app.html`
 - Fonts: plain `<link>` tags in the root template instead of `laravel-vite-plugin`'s `fonts` option (the Rust `vite()` helper emits entry tags only). `resources/views/app.html`

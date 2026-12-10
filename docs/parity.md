@@ -478,7 +478,7 @@ Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases
 
 | Command | PHP file | What it does | Rust | Status | Notes |
 |---|---|---|---|---|---|
-| `user:create` | `app/Console/Commands/CreateUserCommand.php` | Interactive (Laravel Prompts): name, email, password + confirmation, optional workspace and role (`admin`/`member`/`guest`); creates user with `email_verified_at` set and a `workspace_members` row, in one transaction. Refuses to run non-interactively. | - | todo | Registration is disabled, so this is the only way to create the first user. Uses `PasswordValidationRules` / `ProfileValidationRules`. PHP test: `tests/Feature/Console/CreateUserCommandTest.php` (6 cases). Phase 1. |
+| `user:create` | `app/Console/Commands/CreateUserCommand.php` | Interactive (Laravel Prompts): name, email, password + confirmation, optional workspace and role (`admin`/`member`/`guest`); creates user with `email_verified_at` set and a `workspace_members` row, in one transaction. Refuses to run non-interactively. | `src/console/user_create.rs` | partial | Prompts (`Nombre`, `Email`, `Contraseña` hidden, `Confirma la contraseña` hidden, `¿Crear el usuario?`), rules (name, email unique, `password` default rule), `email_verified_at` set, bcrypt at `BCRYPT_ROUNDS`, exit codes and `--no-interaction` refusal as PHP. **Missing: the workspace and role step and the `workspace_members` row.** A console has no `CurrentWorkspace`, and the door has no capability to list workspaces or to add a member who is not one yet; the command prints "Workspace attachment is not available yet in this build; attach the user from the app once invitations are ported." and creates the user without membership (`attach_to_workspace` in the command is the single place to fill in). Needs two operator-level door functions, specified in `docs/framework-notes.md` under the workspace-isolation "Phase 1, first" list. Password strength = the app's default `password` rule; production strictness comes from `password_defaults` in `src/app.rs` (pinned by `tests/user_create_password_rule.rs`). Success and notice lines go to stdout as in PHP; errors and warnings go to stderr (PHP writes them to stdout). Messages for failed rules are the framework's (`The email field must be a valid email address.`). PHP test: `tests/Feature/Console/CreateUserCommandTest.php` (6 cases); Rust: `tests/user_create.rs`. |
 | `inspire` | `routes/console.php` | Prints a quote | `src/console/inspire.rs` | n/a | Framework scaffold demo command, no contract. |
 
 ## 6. Integrations
@@ -552,9 +552,9 @@ Web group in PHP (`bootstrap/app.php`): Laravel defaults plus, appended in this 
 |---|---|---|---|---|---|
 | `ResolveWorkspace` | `app/Core/Http/Middleware/ResolveWorkspace.php` | For authenticated users picks the workspace from route `{workspace}` slug, else session `current_workspace_id`, else first membership (by `workspace_members.id`); 403 when not a member; binds `current.workspace` in the container and stores the id in the session. | `CurrentWorkspace` extractor + middleware, `src/core/workspace.rs` | done | `tests/workspace_scope.rs` (24 cases). PHP route `{workspace}` slug resolution: no PHP route uses it today. Left-workspace 403 deviation is documented. |
 | `RequireWorkspace` | `app/Core/Http/Middleware/RequireWorkspace.php` | Authenticated user with no workspace is redirected to `onboarding`, except route names `onboarding, workspaces.store, workspace.switch, invitations.accept(.show), logout, dashboard` and prefixes `login, register, logout, forgot-password, reset-password, email, user/confirm-password, two-factor-challenge, invite, invitations, onboarding, workspaces, gh, build, storage, settings`; JSON requests pass through. | `CurrentWorkspace` answers 403 | partial | Deviation "No workspace": 403 instead of the onboarding redirect until Phase 1. |
+| `HandleAppearance` | `app/Http/Middleware/HandleAppearance.php` | Shares the `appearance` cookie (`light`/`dark`/`system`) with Blade. | `handle_appearance` (`src/http/middleware/appearance.rs`) + `resources/views/app.html` | done | Cookie value selects one of three fixed strings (anything else is `system`), shared with the root view; `dark` class server-side, inline media-query script for `system`. `tests/appearance.rs` (7, includes the 404 page). |
+| `EncryptCookies` exceptions | `bootstrap/app.php` `encryptCookies(except: ['appearance','sidebar_state'])` | Two cookies stay readable by JS/Blade. | `EncryptCookies::except(["appearance", "sidebar_state"])` in `src/app.rs` | done | Both exempt; `sidebar_state` is read for `sidebarOpen` (`shared_props_have_the_php_shape`), `appearance` by `handle_appearance` (`appearance_cookie_is_not_encrypted`). |
 | `HandleInertiaRequests` | `app/Http/Middleware/HandleInertiaRequests.php` | Root view `app`; shares `name`, `auth.user`, lazy `workspace` (teams with current/upcoming cycle number, favourites up to 50, role, colour), lazy `user_workspaces`, `sidebarOpen` (cookie `sidebar_state`). | `src/http/middleware/handle_inertia_requests.rs` | done | Task 7: every shared prop real; `workspace`/`user_workspaces` lazy as in PHP; `status` moved to the page props of `auth/Login`, `auth/ForgotPassword` and `auth/VerifyEmail` (Fortify's views), Task 7 and Task 1.1. `shared_props_have_the_php_shape`, `issues_index_matches_the_php_contract`, `login_page_renders_the_vue_login_component`. ⚠ PHP's two cycle queries per team (N+1) are two queries for all teams here. |
-| `HandleAppearance` | `app/Http/Middleware/HandleAppearance.php` | Shares the `appearance` cookie (`light`/`dark`/`system`) with Blade. | client-side `localStorage` in `resources/views/app.html` | todo | Deviation list; Phase 1 must revisit (cookie `appearance` is unencrypted, see EncryptCookies). |
-| `EncryptCookies` exceptions | `bootstrap/app.php` `encryptCookies(except: ['appearance','sidebar_state'])` | Two cookies stay readable by JS/Blade. | `EncryptCookies::except(["appearance", "sidebar_state"])` in `src/app.rs` | partial | Both exempt (Task 7); `sidebar_state` is read for `sidebarOpen` (`shared_props_have_the_php_shape`), `appearance` is exempt but not read until `HandleAppearance` is ported. |
 | CSRF exception | `bootstrap/app.php` `validateCsrfTokens(except: ['gh/webhook'])` | Webhook is signature-verified. | `PreventRequestForgery` is in the Rust `web` group | todo | Register `gh/webhook` outside the `web` group (as done for `/oauth/*`). |
 | `AddLinkHeadersForPreloadedAssets` | `bootstrap/app.php` | Adds `Link: rel=preload` headers for Vite assets. | Rust `vite()` helper emits entry tags only | n/a | Deviation (fonts/preload are plain tags in the root template). |
 | `EnsureModuleActive` (alias `module`) | `app/Core/Http/Middleware/EnsureModuleActive.php`, alias in `CoreServiceProvider.php:23` | 404 when a module slug is not registered. | - | n/a | ⚠ Dead code: no route uses the `module` alias. |
@@ -661,8 +661,8 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Auth/PasswordResetTest.php` | 5 | Auth | `tests/password_reset.rs` - all 5 (mail fake instead of `Notification::fake`). | done |
 | `tests/Feature/Auth/RegistrationTest.php` | 2 | Auth | - | todo |
 | `tests/Feature/Auth/TwoFactorChallengeTest.php` | 2 | Auth | - | todo |
+| `tests/Feature/Console/CreateUserCommandTest.php` | 6 | Console | `tests/user_create.rs` (11 cases), `tests/user_create_password_rule.rs` (1) | partial |
 | `tests/Feature/Auth/VerificationNotificationTest.php` | 2 | Auth | `tests/email_verification.rs` - both. | done |
-| `tests/Feature/Console/CreateUserCommandTest.php` | 6 | Console | - | todo |
 | `tests/Feature/Cycles/CycleDetailControllerTest.php` | 7 | Cycles | - | todo |
 | `tests/Feature/Cycles/CycleListControllerTest.php` | 5 | Cycles | - | todo |
 | `tests/Feature/Cycles/CycleWriteControllerTest.php` | 6 | Cycles | - | todo |
@@ -756,6 +756,9 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/workspace_scope.rs` | 24 | `CurrentWorkspace` resolution rules |
 | `tests/mcp_protocol.rs` | 21 | MCP JSON-RPC protocol against PHP fixtures |
 | `tests/auth.rs` | 12 | Login, logout, throttle, PHP hash, timestamps, error page |
+| `tests/user_create.rs` | 11 | `user:create` (prompts, rules, hidden password, verified user, bcrypt) |
+| `tests/user_create_password_rule.rs` | 1 | `user:create` honours the container's default (production) password rule |
+| `tests/appearance.rs` | 7 | `appearance` cookie: server-side `dark` class, `system` script, hostile values |
 | `tests/password_reset.rs` | 29 | Password reset: PHP ports, fixtures (pages, mail), token security, throttle, guest/CSRF, rules |
 | `tests/email_verification.rs` | 18 | Email verification: PHP ports, fixtures (page, mail), link security, throttle, guest/CSRF |
 | `tests/leaks.rs` | 6 | Cross-workspace leak cases (3 for `GET /issues`, Task 7) |
@@ -764,9 +767,11 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/oauth/*.rs` | 4 | PKCE, redirect URI, handlers |
 | inline `#[test]` in `src/modules/issues/handlers.rs` | 1 | PHP `is_numeric` + `(int)` coercion of query values |
 
-Total Rust test functions: 223 (`tools/reference/parity-check.sh` recounts).
+Total Rust test functions: 242 (`tools/reference/parity-check.sh` recounts).
 
 ## 9. Summary
+
+Totals are recomputed at each phase close; between closes they may lag the tables.
 
 Counted from the Status column of every table in sections 1 to 8 (section 3 counts 40 tools + 4 resources + 3 prompts; section 4 includes vendor and pivot rows; section 8 counts test files, its 533 cases are in the table). `tools/reference/parity-check.sh` recomputes the Rust-side numbers (routes, tools, test functions) mechanically.
 
@@ -776,11 +781,11 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 | 2. Inertia pages | 35 | 6 | 0 | 27 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 0 | 0 | 47 | 0 |
 | 4. Models and tables | 53 | 5 | 12 | 32 | 4 |
-| 5. Background work | 23 | 0 | 0 | 18 | 5 |
+| 5. Background work | 23 | 0 | 1 | 17 | 5 |
 | 6. Integrations | 29 | 2 | 0 | 23 | 4 |
-| 7. Middleware and cross-cutting | 40 | 10 | 8 | 16 | 6 |
-| 8. PHP tests (files) | 94 | 5 | 7 | 82 | 0 |
-| **Total** | **478** | **48** | **31** | **368** | **31** |
+| 7. Middleware and cross-cutting | 40 | 12 | 7 | 15 | 6 |
+| 8. PHP tests (files) | 94 | 5 | 8 | 81 | 0 |
+| **Total** | **478** | **50** | **32** | **365** | **31** |
 
 ### Suggested port order
 
@@ -790,7 +795,7 @@ Counts of `todo` routes per phase come from the Phase column of section 1 (52 / 
    - Auth: password reset (`forgot-password`, `reset-password`; done in Task 1.1: `password_reset_tokens`, the log/Resend mail path and Laravel's English notification layout; the Spanish `emails.notification` view is for the app's own module notifications: issue assigned/status, new project, workspace invitation, join request/decision), email verification routes (inert in PHP because `User` is not `MustVerifyEmail`; port the routes, keep `verified` a no-op), password confirmation, two-factor (enable/confirm/disable/QR/recovery codes/challenge, `password.confirm`, `throttle:two-factor`; replaces the fail-closed login branch), GitHub sign-in (`gh/redirect|callback|disconnect`; decide the 2FA bypass and email adoption flagged in 6.1).
    - Workspaces: onboarding, create/switch/update (including `settings.telegram`), members page, invitations (send, accept as guest, inbox accept/decline), join requests, discovery/search/join, user search. `RequireWorkspace` redirect to `/onboarding` replaces today's 403. The three workspace mails (invitation, join request, join decision) are needed here, earlier than the "mail notifications" bullet of phase 5: build the mail transport once in this phase.
    - Teams: create/update, settings, members, labels (CRUD + preview, fix the `issue_label` typo), workflow states, `TeamProvisioner`; MCP `teams-create`, `teams-list` can ship with it.
-   - `user:create` command, `HandleAppearance` + cookie exemptions, shared Inertia props (`workspace`, `user_workspaces`, `sidebarOpen`), remaining models (Workspace*, Team*, Label, WorkflowState).
+   - (done in Task 8: `user:create` command minus its workspace step, `HandleAppearance` + cookie exemptions) Shared Inertia props (`workspace`, `user_workspaces`, `sidebarOpen`), remaining models (Workspace*, Team*, Label, WorkflowState).
 2. **Phase 2, issues (12 routes).** Detail, create/update/archive/unarchive/delete, preview, resources and attachments (needs the media layer: `media` table, `public` disk, upload/delete; the same layer serves projects and cycles later), comments/activity/relations (read on the detail page, written by MCP only), inbox, `plans/{plan}/raw` (decide the `text/html` same-origin serving). `Issue::saving` hook and `IssueActivityRecorder` here. MCP: `issues-*` (10 tools), `board-issues`, `board-issue`, `inbox-list`, `labels-list`, `labels-ensure`. The Issue observer mails belong to phase 5 but hook here.
 3. **Phase 3, projects, cycles, initiatives, views, favourites (38 routes).** Projects with milestones, resources, activity, labels/members, trash/restore/force (trash page itself is listed in phase 6), cycles, initiatives, views, favourites (and the favourites prop of the Inertia share). MCP: `projects-*` (5), `cycles-*` (3), `initiatives-*` (2), `views-list`. `ProjectObserver` and `ProjectMilestone::deleting` hook (7.6 item 21).
 4. **Phase 4, graphs (5 routes).** `graphs/map`, `graphs/{graph}`, `graphs/{graph}/impact`, `graphs/owners/{type}/{id}`, `map` page, `IngestGraph` and the raw `COUNT(DISTINCT)` queries (7.6 items 1-12; the architecture test rejects raw SQL on workspace tables, so these need allow-list entries or door-level equivalents). MCP: `graphs-schema|attach|list|get|delete|map|impact` (7).
