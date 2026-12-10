@@ -520,7 +520,7 @@ Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases
 
 | Item | PHP source | Behaviour | Rust | Status | Notes |
 |---|---|---|---|---|---|
-| Notification mails | 7 classes in `Modules/*/Notifications` | Queued `MailMessage` with the Blade view `emails.notification`; Spanish copy. | - | todo | Rust has `MAIL_MAILER=log` only; no mail views. |
+| Notification mails | 7 classes in `Modules/*/Notifications` | Queued `MailMessage` with the Blade view `emails.notification`; Spanish copy. | - | todo | Transports exist since Task 1.1 (`log`, `resend`); the Spanish `emails.notification` view is not ported. |
 | Fortify mails | `ResetPassword`, `VerifyEmail` (vendor) | Password reset link; email verification (inert, `User` is not `MustVerifyEmail`). | `src/mail.rs`, `resources/views/mail/notification.html` | done | Sent synchronously, as PHP (not `ShouldQueue`). Subject, sender, recipient and text body equal fixtures `mail-password-reset.json`/`mail-verify-email.json`; HTML equal in visible text and links (framework layout, deviation). |
 | Mailer config | `config/mail.php` | Default mailer `log`. | `MAIL_MAILER=log` default; `MAIL_MAILER=resend` + `RESEND_API_KEY` (framework transport) | done | Same default. Resend configured, not exercised (framework-notes "Mail"). |
 
@@ -552,7 +552,7 @@ Web group in PHP (`bootstrap/app.php`): Laravel defaults plus, appended in this 
 |---|---|---|---|---|---|
 | `ResolveWorkspace` | `app/Core/Http/Middleware/ResolveWorkspace.php` | For authenticated users picks the workspace from route `{workspace}` slug, else session `current_workspace_id`, else first membership (by `workspace_members.id`); 403 when not a member; binds `current.workspace` in the container and stores the id in the session. | `CurrentWorkspace` extractor + middleware, `src/core/workspace.rs` | done | `tests/workspace_scope.rs` (24 cases). PHP route `{workspace}` slug resolution: no PHP route uses it today. Left-workspace 403 deviation is documented. |
 | `RequireWorkspace` | `app/Core/Http/Middleware/RequireWorkspace.php` | Authenticated user with no workspace is redirected to `onboarding`, except route names `onboarding, workspaces.store, workspace.switch, invitations.accept(.show), logout, dashboard` and prefixes `login, register, logout, forgot-password, reset-password, email, user/confirm-password, two-factor-challenge, invite, invitations, onboarding, workspaces, gh, build, storage, settings`; JSON requests pass through. | `CurrentWorkspace` answers 403 | partial | Deviation "No workspace": 403 instead of the onboarding redirect until Phase 1. |
-| `HandleInertiaRequests` | `app/Http/Middleware/HandleInertiaRequests.php` | Root view `app`; shares `name`, `auth.user`, lazy `workspace` (teams with current/upcoming cycle number, favourites up to 50, role, colour), lazy `user_workspaces`, `sidebarOpen` (cookie `sidebar_state`). | `src/http/middleware/handle_inertia_requests.rs` | done | Task 7: every shared prop real; `workspace`/`user_workspaces` lazy as in PHP; `status` moved to the login page's props (Fortify's). `shared_props_have_the_php_shape`, `issues_index_matches_the_php_contract`, `login_page_renders_the_vue_login_component`. ⚠ PHP's two cycle queries per team (N+1) are two queries for all teams here. |
+| `HandleInertiaRequests` | `app/Http/Middleware/HandleInertiaRequests.php` | Root view `app`; shares `name`, `auth.user`, lazy `workspace` (teams with current/upcoming cycle number, favourites up to 50, role, colour), lazy `user_workspaces`, `sidebarOpen` (cookie `sidebar_state`). | `src/http/middleware/handle_inertia_requests.rs` | done | Task 7: every shared prop real; `workspace`/`user_workspaces` lazy as in PHP; `status` moved to the page props of `auth/Login`, `auth/ForgotPassword` and `auth/VerifyEmail` (Fortify's views), Task 7 and Task 1.1. `shared_props_have_the_php_shape`, `issues_index_matches_the_php_contract`, `login_page_renders_the_vue_login_component`. ⚠ PHP's two cycle queries per team (N+1) are two queries for all teams here. |
 | `HandleAppearance` | `app/Http/Middleware/HandleAppearance.php` | Shares the `appearance` cookie (`light`/`dark`/`system`) with Blade. | client-side `localStorage` in `resources/views/app.html` | todo | Deviation list; Phase 1 must revisit (cookie `appearance` is unencrypted, see EncryptCookies). |
 | `EncryptCookies` exceptions | `bootstrap/app.php` `encryptCookies(except: ['appearance','sidebar_state'])` | Two cookies stay readable by JS/Blade. | `EncryptCookies::except(["appearance", "sidebar_state"])` in `src/app.rs` | partial | Both exempt (Task 7); `sidebar_state` is read for `sidebarOpen` (`shared_props_have_the_php_shape`), `appearance` is exempt but not read until `HandleAppearance` is ported. |
 | CSRF exception | `bootstrap/app.php` `validateCsrfTokens(except: ['gh/webhook'])` | Webhook is signature-verified. | `PreventRequestForgery` is in the Rust `web` group | todo | Register `gh/webhook` outside the `web` group (as done for `/oauth/*`). |
@@ -756,15 +756,15 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/workspace_scope.rs` | 24 | `CurrentWorkspace` resolution rules |
 | `tests/mcp_protocol.rs` | 21 | MCP JSON-RPC protocol against PHP fixtures |
 | `tests/auth.rs` | 12 | Login, logout, throttle, PHP hash, timestamps, error page |
-| `tests/password_reset.rs` | 26 | Password reset: PHP ports, fixtures (pages, mail), token security, throttle, guest/CSRF, rules |
-| `tests/email_verification.rs` | 17 | Email verification: PHP ports, fixtures (page, mail), link security, throttle, guest/CSRF |
+| `tests/password_reset.rs` | 29 | Password reset: PHP ports, fixtures (pages, mail), token security, throttle, guest/CSRF, rules |
+| `tests/email_verification.rs` | 18 | Email verification: PHP ports, fixtures (page, mail), link security, throttle, guest/CSRF |
 | `tests/leaks.rs` | 6 | Cross-workspace leak cases (3 for `GET /issues`, Task 7) |
 | `tests/issues_index.rs` | 6 | `GET /issues` and the shared props against PHP fixtures |
 | `tests/api.rs`, `tests/schema.rs`, `tests/welcome.rs` | 1 each | Version route, schema parity with PHP, welcome page |
 | inline `#[test]` in `src/oauth/*.rs` | 4 | PKCE, redirect URI, handlers |
 | inline `#[test]` in `src/modules/issues/handlers.rs` | 1 | PHP `is_numeric` + `(int)` coercion of query values |
 
-Total Rust test functions: 219 (`tools/reference/parity-check.sh` recounts).
+Total Rust test functions: 223 (`tools/reference/parity-check.sh` recounts).
 
 ## 9. Summary
 
@@ -787,7 +787,7 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 Counts of `todo` routes per phase come from the Phase column of section 1 (52 / 12 / 38 / 5 / 8 / 16 for phases 1 to 6). Every phase depends on the previous ones; the cross-phase dependencies that the brief's grouping hides are called out.
 
 1. **Phase 1, auth, workspaces, teams (52 routes).**
-   - Auth: password reset (`forgot-password`, `reset-password`; needs the `password_reset_tokens` table, a mail path and the Spanish `emails.notification` view), email verification routes (inert in PHP because `User` is not `MustVerifyEmail`; port the routes, keep `verified` a no-op), password confirmation, two-factor (enable/confirm/disable/QR/recovery codes/challenge, `password.confirm`, `throttle:two-factor`; replaces the fail-closed login branch), GitHub sign-in (`gh/redirect|callback|disconnect`; decide the 2FA bypass and email adoption flagged in 6.1).
+   - Auth: password reset (`forgot-password`, `reset-password`; done in Task 1.1: `password_reset_tokens`, the log/Resend mail path and Laravel's English notification layout; the Spanish `emails.notification` view is for the app's own module notifications: issue assigned/status, new project, workspace invitation, join request/decision), email verification routes (inert in PHP because `User` is not `MustVerifyEmail`; port the routes, keep `verified` a no-op), password confirmation, two-factor (enable/confirm/disable/QR/recovery codes/challenge, `password.confirm`, `throttle:two-factor`; replaces the fail-closed login branch), GitHub sign-in (`gh/redirect|callback|disconnect`; decide the 2FA bypass and email adoption flagged in 6.1).
    - Workspaces: onboarding, create/switch/update (including `settings.telegram`), members page, invitations (send, accept as guest, inbox accept/decline), join requests, discovery/search/join, user search. `RequireWorkspace` redirect to `/onboarding` replaces today's 403. The three workspace mails (invitation, join request, join decision) are needed here, earlier than the "mail notifications" bullet of phase 5: build the mail transport once in this phase.
    - Teams: create/update, settings, members, labels (CRUD + preview, fix the `issue_label` typo), workflow states, `TeamProvisioner`; MCP `teams-create`, `teams-list` can ship with it.
    - `user:create` command, `HandleAppearance` + cookie exemptions, shared Inertia props (`workspace`, `user_workspaces`, `sidebarOpen`), remaining models (Workspace*, Team*, Label, WorkflowState).

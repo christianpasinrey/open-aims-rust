@@ -67,22 +67,32 @@ where
     status
 }
 
-/// The user a reset may proceed for, or the message of the `email` error PHP answers with.
-pub async fn validate_reset(email: &str, token: &str) -> laravel::Result<Result<User, &'static str>> {
+/// A token [`validate_reset`] accepted: the user, and the stored row it matched.
+pub struct CheckedToken {
+    pub user: User,
+    hash: String,
+}
+
+/// The token a reset may proceed with, or the message of the `email` error PHP answers with.
+pub async fn validate_reset(email: &str, token: &str) -> laravel::Result<Result<CheckedToken, &'static str>> {
     let Some(user) = User::first_where(User::email.eq(email)).await? else {
         return Ok(Err(INVALID_USER));
     };
     match token_row(&user).await? {
-        Some((hash, created_at)) if !is_expired(created_at) && hash::check(token, &hash).await => Ok(Ok(user)),
+        Some((hash, created_at)) if !is_expired(created_at) && hash::check(token, &hash).await => {
+            Ok(Ok(CheckedToken { user, hash }))
+        }
         _ => Ok(Err(INVALID_TOKEN)),
     }
 }
 
-/// Deletes the user's token; `false` when there was none, such as when a concurrent reset used it.
-pub async fn delete_token(user: &User) -> laravel::Result<bool> {
-    let deleted = db::query!("DELETE FROM password_reset_tokens WHERE email = {user.email}")
-        .delete()
-        .await?;
+/// Deletes the row `checked` matched; `false` when it is gone or was replaced since (a concurrent
+/// reset used it, or a new link was requested), so only one reset can follow one check.
+pub async fn claim_token(checked: &CheckedToken) -> laravel::Result<bool> {
+    let deleted =
+        db::query!("DELETE FROM password_reset_tokens WHERE email = {checked.user.email} AND token = {checked.hash}")
+            .delete()
+            .await?;
     Ok(deleted > 0)
 }
 
@@ -102,6 +112,9 @@ impl Timebox {
 }
 
 /// Replaces the user's token with a new one: 64 hex characters, stored as a bcrypt hash.
+///
+/// One upsert on the `email` primary key, where PHP deletes then inserts: two first requests at
+/// once can't deadlock or collide on the key, and the last one's token wins...
 async fn create_token(user: &User) -> laravel::Result<String> {
     let mut bytes = [0_u8; 32];
     getrandom::fill(&mut bytes)?;
@@ -110,15 +123,11 @@ async fn create_token(user: &User) -> laravel::Result<String> {
     let hashed = hashed.as_str();
     let now = laravel::now().timestamp();
 
-    db::transaction(async |_| {
-        delete_token(user).await?;
-        db::query!(
-            "INSERT INTO password_reset_tokens (email, token, created_at) VALUES ({user.email}, {hashed}, {now})"
-        )
-        .statement()
-        .await?;
-        Ok(())
-    })
+    db::query!(
+        "INSERT INTO password_reset_tokens (email, token, created_at) VALUES ({user.email}, {hashed}, {now}) \
+         AS new ON DUPLICATE KEY UPDATE token = new.token, created_at = new.created_at"
+    )
+    .statement()
     .await?;
 
     Ok(token)

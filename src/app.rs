@@ -32,10 +32,6 @@ pub fn configure() -> ApplicationBuilder {
             let rule = password_defaults(app.config().app.env.is_production());
             app.instance(rule);
         })
-        .with_errors(|errors, _| {
-            // A reset token must not reach the session store as old input of a failed form...
-            errors.dont_flash(["token"]);
-        })
         .with_middleware(|middleware, config| {
             let proxies = config.section::<Proxies>().list();
             if !proxies.is_empty() {

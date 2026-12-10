@@ -353,3 +353,32 @@ async fn unverified_users_are_not_blocked(app: Application) -> laravel::Result<(
 
     Ok(())
 }
+
+/// What a forged `Host` does to the verification link. In production `TrustHosts` answers `400`
+/// to any host but `APP_URL`'s before a handler runs. It is off in `local` and `testing`, and
+/// there the link is signed for the host the request named: the framework signs the request's
+/// origin and offers no public way to sign an absolute URL of our choosing. The link still goes
+/// only to the logged-in user's own address and verifies only that user's own address.
+#[laravel::test]
+async fn verification_link_is_built_for_a_trusted_host_only(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let user = User::factory().unverified().create().await?;
+
+    app.post("/email/verification-notification")
+        .acting_as(&user)
+        .header("host", "evil.example")
+        .await
+        .assert_redirect();
+
+    let sent = mail.sent::<VerifyEmailMail>();
+    assert_eq!(sent.len(), 1);
+    assert!(sent[0].has_to(&user.email));
+    assert_eq!(sent[0].to().len(), 1);
+    let link = &sent[0].mailable().url;
+    assert!(
+        link.starts_with("http://evil.example/email/verify/"),
+        "with TrustHosts off the link names the forged host: {link}"
+    );
+
+    Ok(())
+}
