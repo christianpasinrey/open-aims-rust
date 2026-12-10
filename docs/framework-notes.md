@@ -170,7 +170,7 @@ impl<S: Send + Sync> FromRequestParts<S> for CurrentOwner {
 pub async fn index(CurrentOwner(user): CurrentOwner) -> laravel::Result<Page> { /* ... */ }
 ```
 
-Verified behaviour: a guest gets **401** (not a redirect). `Authenticated` redirects to the login page only when the app defines one, and the scaffold has none. A blocked user gets 403.
+Verified behaviour: a guest gets **401** (not a redirect). `Authenticated` redirects to the login page only when the app defines one, and the scaffold had none. A blocked user gets 403. Since Task 5, `auth::create` is marked `#[laravel::auth::page(login)]`, so browser guests on `Authenticate` routes are redirected to `/login` (verified by `guest_is_sent_to_login`).
 
 ### Inertia render
 
@@ -348,4 +348,36 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 - `nonce`: `<script nonce="{{ csp_nonce() }}">` renders `nonce=""` while no CSP is configured. `resources/views/app.html`
 - `lang`: hard-coded `<html lang="en">` instead of PHP's `str_replace('_', '-', app()->getLocale())`. `resources/views/app.html`
 - Fonts: plain `<link>` tags in the root template instead of `laravel-vite-plugin`'s `fonts` option (the Rust `vite()` helper emits entry tags only). `resources/views/app.html`
-- Shared props `auth`, `workspace`, `user_workspaces`, `sidebarOpen` are static guest values until sessions and workspaces are ported. `src/http/middleware/handle_inertia_requests.rs`
+- Shared props `workspace`, `user_workspaces`, `sidebarOpen` are static guest values until workspaces are ported (`auth.user` is real since Task 5). `src/http/middleware/handle_inertia_requests.rs`
+- `verified` middleware: PHP puts `/dashboard` (and the rest of its `auth` group) behind `['auth', 'verified']`; here only `Authenticate`, because email verification is out of Phase 0. `src/routes/web.rs`
+- Two-factor challenge: PHP sends a user with `two_factor_confirmed_at` set to `/two-factor-challenge` instead of logging them in. Not ported; such a user is logged in directly. Every copied user has it `NULL` today. `src/http/handlers/auth.rs`
+- Password rehash on login: PHP (`hashing.rehash_on_login`) silently rehashes a hash whose cost differs from `BCRYPT_ROUNDS`. Phase 0 never rewrites a hash, so the PHP app keeps working on its own copy of the data and the framework's `attempt`/`validate` (which rehash) are not used. `src/http/handlers/auth.rs`
+- Login throttle algorithm: PHP's `throttle:login` is a fixed 60 s window (5 hits, then 429 until the window started by the first hit expires); the framework's limiter is a token bucket (5 at once, then one more every 12 s). The 6th request inside a minute is a 429 in both. `src/http/handlers/auth.rs`
+- Login throttle counting: PHP's route middleware runs before `LoginRequest` validation, so a request with an empty field also counts; here the handler counts after validation, so such requests are not counted. The key also skips `Str::transliterate` (lower-casing only), which differs only for non-ASCII emails.
+- 429 page: PHP renders Laravel's HTML "Too Many Requests" page; here the framework renders the scaffold's Inertia `Error` component with status 429 (same status, different body). The copied frontend has no `resources/js/pages/Error.vue`, so the client logs `Page not found: Error` for any error page (also the 404 after login while `/issues` is unported).
+
+## PHP password hashes (pregunta 1): yes, `$2y$` verifies
+
+Answer: **the framework's hasher verifies PHP `$2y$` bcrypt hashes as they are.** No plug-in or extra crate is needed.
+
+- Source (`laravel-rust-core-0.3.0/src/hash/mod.rs`): `hash::check` accepts any hash starting with `$2y$`, `$2b$` or `$2a$` and calls `bcrypt::verify` (crate `bcrypt` 0.19.3), and `hash::make` itself emits `$2y$`. The crate's own tests use a hash from PHP 8.2's `password_hash`.
+- Run here: `php_bcrypt_hash_authenticates` (tests/auth.rs) stores the `$2y$12$` hash from `tests/fixtures/php/password-hash.json` (made by the PHP app's `Hash::make`) and logs in with `password` through `POST /login`: redirect to `/dashboard`, authenticated as that user. Browser check: same hash inserted for a throwaway user in `open_aims_rust`, login through the real page worked.
+- **Rehash:** `Auth::attempt` and `Auth::validate` (`laravel-rust-http-0.3.0/src/auth/guard.rs`) store a new hash whenever `hash::needs_rehash` is true, which is the case for any hash whose cost differs from `BCRYPT_ROUNDS` (tests run with 4, PHP's hashes are 12; any `$2a$`/`$2b$` hash too). Phase 0 must not rewrite hashes, so the login handler does what `validate` does without the rehash: `User::first_where(email)`, `hash::check`, then `auth.login(&user)`. A missing account spends one `hash::make` so it fails as slowly as a wrong password. Verified: swapping in `auth.attempt` makes the test fail with the stored hash rewritten to `$2y$04$...`.
+
+## MySQL session time zone (Task 5)
+
+- **The framework forces UTC on every MySQL connection:** `laravel-rust-database-0.3.0/src/db/driver/mysql.rs` runs `SET time_zone = '+00:00'` right after connecting, and binds a `Timestamp` as its UTC wall-clock date-time.
+- **PHP does not:** `config/database.php` of the PHP app has no `timezone` key, so Laravel never sets it. Checked read-only with `php artisan tinker` in the PHP app: `@@session.time_zone` = `SYSTEM` (this machine: Windows "Romance Standard Time", UTC+1/UTC+2). Laravel sends UTC wall-clock text (`app.timezone` = `UTC`), which MySQL reads as local time. The copied rows (mysqldump, exact internal values) therefore hold, internally, the UTC text interpreted in the server's zone. Read through a `+00:00` session they come back 1 h (2 h in summer) early.
+- Shown by `timestamps_round_trip_in_utc` before the fix: `UNIX_TIMESTAMP(created_at)` was `1768467660` against `1768464060` for what PHP stores for `2026-01-15 09:01:00` (3600 s apart).
+- **Fix:** `src/config/database.rs` adds `.initialize("SET time_zone = DEFAULT")` to the `mysql` connection. `initialize` SQL runs after the driver's own `SET` on every new physical connection (`laravel-rust-database-0.3.0/src/db/pools.rs`), and `DEFAULT` restores the server's global zone, exactly what a PHP connection gets. It survives `DATABASE_URL` overrides (the tests use one).
+- The test now checks three things, all independent of the session zone: the model reads back the instant it wrote; `UNIX_TIMESTAMP(col)` equals the epoch PHP's write of the same instant produces (`CONVERT_TZ(text, @@global.time_zone, '+00:00')`); and a row written the way PHP writes it reads back through the model as that instant.
+- Consequence: on a server whose default zone is UTC (typical in production) internal values are true UTC; on this machine they are shifted exactly as PHP shifts them. Like PHP, a UTC time inside the local spring-forward gap cannot be stored faithfully; that bug is PHP's too, and the data stays readable by both apps.
+- The ruling's literal check "`UNIX_TIMESTAMP(col)` equals the known instant" only holds when the server zone is UTC, so the test compares against PHP's stored value instead.
+
+## CSRF with the copied Inertia frontend (Task 5)
+
+- `PreventRequestForgery` is in the `web` group (`laravel-rust-http-0.3.0/src/session/forgery.rs`). A non-`GET` request passes when `Sec-Fetch-Site: same-origin`; otherwise it must carry the session token as `_token`, `X-CSRF-TOKEN`, or `X-XSRF-TOKEN` (the encrypted `XSRF-TOKEN` cookie value, decrypted by the middleware). Failure: `403` with `X-CSRF-Error: token-mismatch`.
+- The middleware sets the non-HttpOnly, encrypted `XSRF-TOKEN` cookie on every web response, which is the same contract as PHP's `VerifyCsrfToken`. Inertia's client echoes it in `X-XSRF-TOKEN`, so the copied Vue code needs no change.
+- Verified against `laravel dev`: with curl (no `Sec-Fetch-Site`), `POST /login` without a token gave `403 token-mismatch`, and with `X-XSRF-TOKEN` taken from the `GET /login` cookie it gave `302`. In Chromium (Playwright) the real form logged in, and `POST /logout` with `X-XSRF-TOKEN` from `document.cookie` logged out.
+- The test client marks its requests `Sec-Fetch-Site: same-origin` (`laravel-rust-0.3.0/src/testing/request.rs`), so feature tests never send tokens.
+- `auth.login` regenerates the session ID and `auth.logout` clears the session and regenerates the CSRF token, matching Fortify's `PrepareAuthenticatedSession` and `destroy`.
