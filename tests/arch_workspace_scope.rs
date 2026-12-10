@@ -20,7 +20,8 @@ use app::core::workspace::WorkspaceOwned;
 use app::models::User;
 use app::modules::cycles::models::Cycle;
 use app::modules::favourites::models::UserFavourite;
-use app::modules::issues::models::Issue;
+use app::modules::issues::models::{Issue, IssueActivity};
+use app::modules::plans::models::Plan;
 use app::modules::projects::models::{Project, ProjectMilestone};
 use app::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use app::modules::workspaces::models::{Workspace, WorkspaceMember};
@@ -78,6 +79,10 @@ const SCAN_RULES: &[&str] = &[
     "workspace-id-write",
     "hidden-source",
     "pivot-write",
+    "owned-update",
+    "owned-reload",
+    "owned-literal",
+    "tenant-root",
 ];
 
 /// The rules of `unowned_models`.
@@ -123,11 +128,12 @@ fn no_unscoped_queries_on_workspace_owned_models() {
     let sources = sources(root);
     let world = World::new(&sources, &schema(root));
 
-    let violations = sources
+    let mut violations = sources
         .iter()
         .filter(|(path, _)| path.as_str() != DOOR)
         .flat_map(|(path, source)| scan(path, source, &world))
         .collect::<Vec<_>>();
+    violations.extend(route_bindings(&sources, &world));
 
     assert_allowed(&violations, SCAN_RULES);
 }
@@ -158,7 +164,7 @@ fn workspace_owned_models_declare_their_parents() {
 /// to one of the two lists of `classification`.
 #[test]
 fn every_model_is_classified_and_named_like_the_compiler_names_it() {
-    let (owned_list, unowned_list) = classification();
+    let (owned_list, unowned_list, tenant_list) = classification();
     let sources = sources(root());
 
     assert_eq!(owned_models(&sources), owned_list, "the WorkspaceOwned impls");
@@ -167,7 +173,7 @@ fn every_model_is_classified_and_named_like_the_compiler_names_it() {
         .map(|model| (model.name, model.table))
         .collect::<BTreeMap<_, _>>();
     let mut classified = owned_list.clone();
-    for (name, table) in &unowned_list {
+    for (name, table) in unowned_list.iter().chain(&tenant_list) {
         assert!(
             classified.insert(name.clone(), table.clone()).is_none(),
             "{name} is in both lists"
@@ -176,10 +182,29 @@ fn every_model_is_classified_and_named_like_the_compiler_names_it() {
     assert_eq!(discovered, classified, "discovered #[model] structs and their tables");
 }
 
-/// `(owned, unowned)`: model name -> the table the compiler gave it. The unowned models are the
-/// only ones `create!`/`row!` may name outside the door.
-fn classification() -> (BTreeMap<String, String>, BTreeMap<String, String>) {
+/// `(owned, unowned, tenant roots)`: model name -> the table the compiler gave it.
+///
+/// - Owned models belong to one workspace and are reached only through the door.
+/// - Unowned models hold no workspace data; they are the only `create!`/`row!`/`update!` targets
+///   allowed outside the door.
+/// - Tenant roots are not owned by a workspace but each row is one tenant (`Workspace` itself):
+///   outside the door they may be neither read nor written.
+type Classified = BTreeMap<String, String>;
+
+fn classification() -> (Classified, Classified, Classified) {
+    /// Also asserts the model's declarations: a counter is a plain number, never the key,
+    /// `workspace_id` or a declared reference.
     fn owned<M: WorkspaceOwned>() -> (String, String) {
+        for counter in M::COUNTERS {
+            let name = counter.name();
+            assert_ne!(name, M::META.key.name(), "{}", M::META.name);
+            assert_ne!(name, "workspace_id", "{}", M::META.name);
+            assert!(
+                M::REFERENCES.iter().all(|reference| reference.column() != name),
+                "{}.{name} is a counter and a reference",
+                M::META.name
+            );
+        }
         (M::META.name.to_owned(), M::META.table.to_owned())
     }
     fn unowned<M: Model>(_reason: &str) -> (String, String) {
@@ -198,15 +223,17 @@ fn classification() -> (BTreeMap<String, String>, BTreeMap<String, String>) {
             owned::<IssueLabel>(),
             owned::<Cycle>(),
             owned::<UserFavourite>(),
+            owned::<IssueActivity>(),
+            owned::<Plan>(),
         ]),
         BTreeMap::from([
             unowned::<User>("an account, which belongs to workspaces through workspace_members"),
-            unowned::<Workspace>("the workspace itself"),
             unowned::<Client>(oauth),
             unowned::<AuthCode>(oauth),
             unowned::<AccessToken>(oauth),
             unowned::<RefreshToken>(oauth),
         ]),
+        BTreeMap::from([unowned::<Workspace>("the workspace itself: every row is a tenant")]),
     )
 }
 
@@ -720,15 +747,261 @@ pub fn sneaky(other: u64) -> Condition {
 
 #[test]
 fn binding_flags_owned_models_inside_any_generic() {
-    for source in [
-        "async fn show(issue: Issue) {}",
-        "async fn show(issue: Option<Issue>) {}",
-        "async fn show(issue: Result<Issue, Rejection>) {}",
-        "let handler = async |issue: crate::modules::issues::models::Issue| issue.title;",
-    ] {
-        assert_flags(source, &[("binding", "issue")]);
+    let handlers = "use crate::core::workspace::CurrentWorkspace;
+pub async fn show(issue: Issue) -> String { issue.title }
+pub async fn maybe(issue: Option<Issue>) {}
+pub async fn result(issue: Result<Issue, Rejection>) {}
+pub async fn door(ws: CurrentWorkspace, Valid(input): Valid<NewIssue>) {}
+";
+    let routes = "use crate::modules::widgets::handlers;
+pub fn routes(route: &mut Router) {
+    route.get(\"/widgets/{issue}\", handlers::show);
+    route.get(\"/maybe/{issue}\", handlers::maybe);
+    route.post(\"/result/{issue}\", handlers::result);
+    route.get(\"/door\", handlers::door);
+    route.get(\"/closure/{issue}\", async |issue: crate::modules::issues::models::Issue| issue.title);
+}
+";
+    let found = bindings_with(&[
+        ("src/modules/widgets/handlers.rs", handlers),
+        ("src/modules/widgets/routes.rs", routes),
+    ]);
+
+    assert_eq!(
+        found,
+        vec![
+            (
+                "src/modules/widgets/handlers.rs".to_owned(),
+                "pub async fn show(issue: Issue) -> String { issue.title }".to_owned()
+            ),
+            (
+                "src/modules/widgets/handlers.rs".to_owned(),
+                "pub async fn maybe(issue: Option<Issue>) {}".to_owned()
+            ),
+            (
+                "src/modules/widgets/handlers.rs".to_owned(),
+                "pub async fn result(issue: Result<Issue, Rejection>) {}".to_owned()
+            ),
+            (
+                "src/modules/widgets/routes.rs".to_owned(),
+                "route.get(\"/closure/{issue}\", async |issue: crate::modules::issues::models::Issue| issue.title);"
+                    .to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_registered_module_handler_is_checked_wherever_it_lives_and_helpers_are_not() {
+    let handlers = "pub async fn show(issue: Issue) -> String { issue.title }
+pub async fn helper(issue: Issue) -> String { issue.title }
+pub fn render(issue: &Issue) -> String { issue.title.clone() }
+";
+    let routes = "use crate::modules::widgets::handlers;
+pub fn routes(route: &mut Router) {
+    route.get(\"/widgets/{issue}\", handlers::show);
+}
+";
+    let found = bindings_with(&[
+        ("src/modules/widgets/handlers.rs", handlers),
+        ("src/modules/widgets/routes.rs", routes),
+    ]);
+
+    assert_eq!(
+        found,
+        vec![(
+            "src/modules/widgets/handlers.rs".to_owned(),
+            "pub async fn show(issue: Issue) -> String { issue.title }".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn registrations_are_collected_whatever_the_uri_expression() {
+    let handlers = "pub async fn show_a(issue: Issue) -> String { issue.title }
+pub async fn show_b(issue: Issue) -> String { issue.title }
+pub async fn show_c(issue: Issue) -> String { issue.title }
+";
+    let routes = "use crate::modules::widgets::handlers;
+const SHOW: &str = \"/issues/{issue}\";
+pub fn routes(route: &mut Router) {
+    route.get(SHOW, handlers::show_a);
+    route.post(&format!(\"{BASE}/{{issue}}\"), handlers::show_b);
+    route.put(uri(), async |issue: Issue| issue.title);
+    register!(route.get(\"/m/{issue}\", handlers::show_c));
+}
+";
+    let found = bindings_with(&[
+        ("src/modules/widgets/handlers.rs", handlers),
+        ("src/modules/widgets/routes.rs", routes),
+    ]);
+
+    assert_eq!(
+        found,
+        vec![
+            (
+                "src/modules/widgets/handlers.rs".to_owned(),
+                "pub async fn show_a(issue: Issue) -> String { issue.title }".to_owned()
+            ),
+            (
+                "src/modules/widgets/handlers.rs".to_owned(),
+                "pub async fn show_b(issue: Issue) -> String { issue.title }".to_owned()
+            ),
+            (
+                "src/modules/widgets/routes.rs".to_owned(),
+                "route.put(uri(), async |issue: Issue| issue.title);".to_owned()
+            ),
+            (
+                "src/modules/widgets/routes.rs".to_owned(),
+                "register!(route.get(\"/m/{issue}\", handlers::show_c));".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn every_router_closure_is_a_router_whatever_its_uri_expression() {
+    let handlers = "pub async fn show_a(issue: Issue) -> String { issue.title }
+pub async fn show_b(issue: Issue) -> String { issue.title }
+pub async fn show_c(issue: Issue) -> String { issue.title }
+pub async fn show_d(issue: Issue) -> String { issue.title }
+pub async fn show_e(issue: Issue) -> String { issue.title }
+";
+    let routes = "use crate::modules::widgets::handlers;
+pub fn configure(app: Builder) {
+    app.with_routing(|routing, _| {
+        routing.web(|w| { w.get(SHOW, handlers::show_a); });
+        routing.api(|a: &mut Router| { a.get(SHOW, handlers::show_b); });
+        routing.routes(|m| { m.get(SHOW, handlers::show_c); });
+    });
+    Router::web(|r| { r.get(SHOW, handlers::show_d); });
+    app.middleware(Authenticate).group(|g: &mut laravel::Router| { g.get(SHOW, handlers::show_e); });
+}
+";
+    let found = bindings_with(&[
+        ("src/modules/widgets/handlers.rs", handlers),
+        ("src/modules/widgets/routes.rs", routes),
+    ]);
+
+    let reported = found.iter().map(|(_, line)| line.as_str()).collect::<Vec<_>>();
+    assert_eq!(reported, handlers.lines().collect::<Vec<_>>());
+}
+
+#[test]
+fn a_macro_body_registration_fails_closed_whatever_the_receiver() {
+    let routes = "pub fn routes(r: Builder) {
+    register!(r.get(PATH, handlers::show));
+    register!(r.on(METHODS, PATH, async |a, b| a));
+    register!(r.fallback(handlers::missing));
+    json!({ \"value\": map.get(key, default) });
+    vec![cache.get(KEY, 1)];
+}
+";
+    let found = bindings_with(&[("src/modules/widgets/routes.rs", routes)]);
+
+    let reported = found.iter().map(|(_, line)| line.as_str()).collect::<Vec<_>>();
+    assert_eq!(
+        reported,
+        [
+            "register!(r.get(PATH, handlers::show));",
+            "register!(r.on(METHODS, PATH, async |a, b| a));",
+            "register!(r.fallback(handlers::missing));",
+        ]
+    );
+}
+
+/// The binding rule must never go quiet by losing sight of registrations: every route-registering
+/// call written in a routes file is one the scanner collects.
+#[test]
+fn the_binding_rule_sees_every_registration_in_the_routes_files() {
+    let sources = sources(root());
+    let mut checked = 0;
+    for (path, source) in sources.iter().filter(|(path, _)| path.starts_with("src/routes/")) {
+        let written = ROUTE_METHODS
+            .iter()
+            .chain(&["on", "fallback"])
+            .map(|method| source.matches(&format!(".{method}(")).count())
+            .sum::<usize>();
+        let collected = registrations(path, source).len();
+        assert!(
+            collected >= written,
+            "{path}: {written} route registrations written, {collected} collected"
+        );
+        if source.contains("Router") {
+            assert!(collected > 0, "{path}: no route registration collected");
+            checked += 1;
+        }
     }
-    assert_quiet("async fn show(ws: CurrentWorkspace, Valid(input): Valid<NewIssue>) {}");
+    assert!(checked >= 3, "only {checked} routes files with registrations");
+}
+
+#[test]
+fn self_literals_compound_key_writes_and_trait_defaults_are_forgeries() {
+    for (source, line) in [
+        (
+            "impl Issue {\n    fn forged(id: u64) -> Self { Self { id, ..Default::default() } }\n}",
+            "Self { id",
+        ),
+        ("issue.id += 1;", "issue.id += 1;"),
+        (
+            "trait Retarget {\n    fn retarget(&mut self, id: u64) { self.id = id; }\n}",
+            "self.id = id;",
+        ),
+    ] {
+        assert_flags(source, &[("owned-literal", line)]);
+    }
+    assert_flags("use laravel::model::save as persist;", &[("alias", "save as persist")]);
+    assert_flags(
+        "use laravel::model::update_values as write;",
+        &[("alias", "update_values as write")],
+    );
+}
+
+#[test]
+fn an_unresolvable_handler_fails_closed() {
+    let routes = "pub fn routes(route: &mut Router) {
+    route.get(\"/a\", nowhere::show);
+    route.get(\"/b\", make_handler());
+    route.get(\"/c\", local);
+    resource!(photos);
+}
+async fn local(ws: CurrentWorkspace) {}
+";
+    let found = bindings_with(&[("src/modules/widgets/routes.rs", routes)]);
+
+    assert_eq!(
+        found,
+        vec![
+            (
+                "src/modules/widgets/routes.rs".to_owned(),
+                "route.get(\"/a\", nowhere::show);".to_owned()
+            ),
+            (
+                "src/modules/widgets/routes.rs".to_owned(),
+                "route.get(\"/b\", make_handler());".to_owned()
+            ),
+            (
+                "src/modules/widgets/routes.rs".to_owned(),
+                "resource!(photos);".to_owned()
+            ),
+        ]
+    );
+}
+
+/// `(file, line)` of every `binding` violation in the real sources plus `extra`, outside the real ones.
+fn bindings_with(extra: &[(&str, &str)]) -> Vec<(String, String)> {
+    let root = root();
+    let mut sources = sources(root);
+    for (path, source) in extra {
+        sources.insert((*path).to_owned(), (*source).to_owned());
+    }
+    let world = World::new(&sources, &schema(root));
+    let extra_paths = extra.iter().map(|(path, _)| *path).collect::<BTreeSet<_>>();
+    route_bindings(&sources, &world)
+        .into_iter()
+        .filter(|v| extra_paths.contains(v.path.as_str()))
+        .map(|v| (v.path, v.text))
+        .collect()
 }
 
 #[test]
@@ -886,7 +1159,10 @@ fn the_factory_exemption_holds_only_in_model_files() {
 }";
     assert_eq!(
         rules_hit_in("src/http/handlers/sneaky.rs", handler),
-        vec![("create-literal", "create!(Issue { title: \"x\", .. })".to_owned())]
+        vec![
+            ("create-literal", "create!(Issue { title: \"x\", .. })".to_owned()),
+            ("owned-literal", "create!(Issue { title: \"x\", .. })".to_owned()),
+        ]
     );
     let model_file = format!("#[model]\npub struct Sneaky {{\n    pub id: u64,\n}}\n{handler}");
     assert_eq!(
@@ -1048,6 +1324,295 @@ fn joins_are_told_from_string_and_path_joins_by_arity() {
     assert_flags(
         "let q = db::table(\"users\").cross_join(source);",
         &[("raw-sql", "cross_join(source)")],
+    );
+}
+
+// --- The door's update path: every other write to an existing owned row is flagged. ---
+
+#[test]
+fn writes_to_existing_owned_rows_outside_the_door_are_flagged() {
+    for (source, line) in [
+        (
+            "async fn f(mut issue: Issue) { update!(issue { title: \"x\" }).await; }",
+            "update!(issue",
+        ),
+        (
+            "let n = update!(\n    ws.query::<Issue>().filter(Issue::id.eq(id)) {\n        title: \"x\",\n    }\n)\n.await?;",
+            "let n = update!(",
+        ),
+        (
+            "let n = update!(Issue::query() { title: \"x\" }).await?;",
+            "update!(Issue::query()",
+        ),
+        ("let n = update!(row { title: \"x\" }).await?;", "update!(row"),
+        (
+            "async fn f(mut issue: Issue) { issue.update().title(\"x\").await; }",
+            "issue.update()",
+        ),
+        (
+            "let n = ws\n    .query::<Issue>()\n    .update()\n    .title(\"x\")\n    .await?;",
+            ".update()",
+        ),
+        (
+            "let n = issue.update_values(values! { title: \"x\" }).await?;",
+            "update_values",
+        ),
+        (
+            "let n = issue.increment(Issue::priority, 1).await?;",
+            "issue.increment(",
+        ),
+        (
+            "let n = ws.query::<Team>().decrement(Team::issue_counter, 1).await?;",
+            "decrement(",
+        ),
+        (
+            "let n = ws.query::<Issue>().filter(Issue::id.eq(id)).delete().await?;",
+            ".delete()",
+        ),
+        ("issue.delete_quietly().await?;", "delete_quietly"),
+        ("dbg!(issue.update().title(\"x\"));", "dbg!(issue.update()"),
+        ("dbg!(update!(issue { title: \"x\" }));", "dbg!(update!(issue"),
+    ] {
+        assert_flags(source, &[("owned-update", line)]);
+    }
+}
+
+#[test]
+fn writes_to_unowned_rows_and_the_door_paths_are_not_flagged() {
+    assert_quiet(
+        "let claimed = update!(
+    AuthCode::query().filter(AuthCode::id.eq(code.id) & AuthCode::used_at.is_null()) {
+        used_at: laravel::now(),
+    }
+)
+.await?;
+let mut user = User::find_or_fail(id).await?;
+update!(user { name: \"x\" }).await?;
+let n = crate::oauth::models::AccessToken::query().update().revoked_at(now).await?;
+let issue = ws.update(&issue, |changes| changes.title(\"x\")).await?;
+let number = ws.increment(&team, Team::issue_counter).await?;
+let soft = ws.update(&issue, |changes| changes.deleted_at(laravel::now())).await?;",
+    );
+    assert_quiet(
+        "async fn show(Authenticated(mut user): Authenticated<User>) { update!(user { name: \"x\" }).await; }",
+    );
+    assert_quiet(
+        "async fn revoke(mut token: AccessToken) { token.update().revoked_at(now).await; token.delete().await; }",
+    );
+}
+
+#[test]
+fn shorthand_pivot_fields_in_create_bodies_are_refused() {
+    let user = "#[model(table = \"users\")]\npub struct User {\n    pub id: u64,\n    #[belongs_to_many]\n    pub workspaces: BelongsToMany<Workspace>,\n}\n";
+    let hits = rules_hit_with(user, "let user = create!(User { name, workspaces }).await?;");
+    assert!(hits.iter().any(|(rule, _)| *rule == "create-literal"), "{hits:?}");
+}
+
+#[test]
+fn the_callee_exemption_holds_only_for_a_path_callee() {
+    assert_flags(
+        "let rows = (if c { db::table } else { db::table })(name);",
+        &[("raw-sql", "if c { db::table }")],
+    );
+    assert_flags("let rows = (|| db::table)()(x);", &[("raw-sql", "(|| db::table)")]);
+    assert_quiet("let rows = (db::table)(\"users\");");
+}
+
+#[test]
+fn an_unowned_many_to_many_to_an_owned_target_cannot_be_waived() {
+    let user = "#[model(table = \"users\")]\npub struct User {\n    pub id: u64,\n    #[belongs_to_many]\n    pub issues: BelongsToMany<Issue>,\n}\n";
+    assert!(model_rules_with(user).contains(&("unowned-pivot", "User")));
+}
+
+// --- Door update, fix round 1. ---
+
+#[test]
+fn path_form_row_writes_and_update_plumbing_are_flagged() {
+    for (source, rule, line) in [
+        (
+            "let n = Builder::update(&ws.query::<Issue>()).team_id(b_team).await?;",
+            "owned-update",
+            "Builder::update(",
+        ),
+        (
+            "let n = <Builder<_>>::increment(&q, Issue::priority, 1).await?;",
+            "owned-update",
+            "<Builder<_>>::increment(",
+        ),
+        ("let f = Builder::delete;", "owned-update", "let f = Builder::delete;"),
+        (
+            "let n = laravel::model::save(&issue).await?;",
+            "owned-update",
+            "laravel::model::save(",
+        ),
+        (
+            "let b = UpdateBuilder::new(&mut issue);",
+            "plumbing",
+            "UpdateBuilder::new",
+        ),
+        (
+            "let b: MassUpdateBuilder<Issue> = todo!();",
+            "plumbing",
+            "MassUpdateBuilder",
+        ),
+        ("let u: Updates<Issue> = todo!();", "plumbing", "Updates<Issue>"),
+        (
+            "let n = json!(Builder::update(&q));",
+            "owned-update",
+            "Builder::update(&q)",
+        ),
+    ] {
+        assert_flags(source, &[(rule, line)]);
+    }
+    assert_quiet(
+        "use crate::http::handlers::issues;
+route.put(\"/issues/{id}\", issues::update);
+route.delete(\"/issues/{id}\", crate::http::handlers::issues::destroy);
+let issue = ws.update(&issue, input).await?;
+let n = AuthCode::query().filter(AuthCode::id.eq(id)).update().used_at(now).await?;",
+    );
+}
+
+#[test]
+fn reloading_or_forging_owned_rows_is_flagged() {
+    for (source, rule, line) in [
+        ("issue.refresh().await?;", "owned-reload", "issue.refresh()"),
+        ("let other = issue.fresh().await?;", "owned-reload", "issue.fresh()"),
+        (
+            "let b = Issue { id: b_id, ..own.clone() }.fresh().await?;",
+            "owned-literal",
+            "Issue { id: b_id",
+        ),
+        (
+            "let b = crate::modules::issues::models::Issue { id: b_id, ..own };",
+            "owned-literal",
+            "models::Issue { id",
+        ),
+        ("issue.id = input.id;", "owned-literal", "issue.id = input.id;"),
+        (
+            "let rows = vec![Issue { id: 1, ..own }];",
+            "owned-literal",
+            "vec![Issue { id: 1",
+        ),
+    ] {
+        assert_flags(source, &[(rule, line)]);
+    }
+    assert_quiet(
+        "async fn f(mut user: User, token: AccessToken) {
+    user.refresh().await;
+    let again = token.fresh().await;
+    let Issue { id, .. } = issue;
+    let point = Point { id: 1 };
+}",
+    );
+}
+
+#[test]
+fn pattern_bindings_are_unknown_unless_resolved_precisely() {
+    for source in [
+        "let row = AccessToken::first_where(c).await?;\nfor row in ws.query::<Issue>().get().await? {\n    update!(row { team_id: other }).await?;\n}",
+        "let row = AccessToken::first_where(c).await?;\nif let Some(row) = maybe {\n    update!(row { team_id: other }).await?;\n}",
+        "let row = AccessToken::first_where(c).await?;\nwhile let Some(row) = next() {\n    update!(row { team_id: other }).await?;\n}",
+        "let row = AccessToken::first_where(c).await?;\nmatch maybe {\n    Some(row) => { update!(row { team_id: other }).await?; }\n    None => {}\n}",
+        "let row = AccessToken::first_where(c).await?;\nlet (row, _) = pair;\nupdate!(row { team_id: other }).await?;",
+        "let row = AccessToken::first_where(c).await?;\nlet Pair { row, .. } = pair;\nupdate!(row { team_id: other }).await?;",
+        "let row = AccessToken::first_where(c).await?;\nlet apply = |row| update!(row { team_id: other });",
+        "let row = AccessToken::first_where(c).await?;\n{\n    let row = other_thing();\n    update!(row { team_id: other }).await?;\n}",
+    ] {
+        assert_flags(source, &[("owned-update", "update!(row")]);
+    }
+    assert_quiet(
+        "let row = AccessToken::first_where(c).await?;\n{\n    let unrelated = 1;\n}\nupdate!(row { revoked_at: now }).await?;",
+    );
+}
+
+#[test]
+fn an_update_target_is_followed_through_evident_types_and_fails_closed_otherwise() {
+    let extra = "pub struct ResetCheck { pub user: crate::models::User, hash: String }
+pub struct IssueCarrier { pub issue: crate::modules::issues::models::Issue }
+pub async fn find_user(id: u64) -> laravel::Result<Option<crate::models::User>> { todo!() }
+pub async fn find_issue(id: u64) -> laravel::Result<Option<crate::modules::issues::models::Issue>> { todo!() }
+";
+    let updates = |body: &str| {
+        rules_hit_with(extra, body)
+            .into_iter()
+            .filter(|(rule, _)| *rule == "owned-update")
+            .count()
+    };
+    let forms = [
+        "let mut {x}: {M} = checked.{x}.clone();\nupdate!({x} { name: n }).await?;",
+        "let check: {C} = load();\nlet mut {x} = check.{x}.clone();\nupdate!({x} { name: n }).await?;",
+        "let mut {x} = crate::models::extra::{f}(id).await?.unwrap();\nupdate!({x} { name: n }).await?;",
+        "let mut {x} = request.user::<{M}>().await?.unwrap();\nupdate!({x} { name: n }).await?;",
+        "async fn h(mut {x}: {M}) {\n    update!({x} { name: n }).await;\n}",
+        "async fn h(auth: Auth<{M}>) {\n    let Some(mut {x}) = auth.user().await.unwrap() else { return };\n    update!({x} { name: n }).await;\n}",
+    ];
+    for form in forms {
+        let unowned = form
+            .replace("{x}", "user")
+            .replace("{M}", "User")
+            .replace("{C}", "ResetCheck")
+            .replace("{f}", "find_user");
+        let owned = form
+            .replace("{x}", "issue")
+            .replace("{M}", "Issue")
+            .replace("{C}", "IssueCarrier")
+            .replace("{f}", "find_issue");
+        assert_eq!(updates(&unowned), 0, "in:\n{unowned}");
+        assert_eq!(updates(&owned), 1, "in:\n{owned}");
+    }
+
+    // Not evident: an unknown origin, or the carrier itself, is never trusted.
+    assert_eq!(
+        updates("let mut user = checked.user.clone();\nupdate!(user { name: n }).await?;"),
+        1
+    );
+    assert_eq!(
+        updates("let check: ResetCheck = load();\nupdate!(check { hash: h }).await?;"),
+        1
+    );
+}
+
+#[test]
+fn a_raw_statement_write_is_judged_by_its_tables() {
+    assert_quiet("let n = db::query!(\"DELETE FROM password_reset_tokens WHERE email = {email}\").delete().await?;");
+    let hits = rules_hit("let n = db::query!(\"DELETE FROM issues WHERE id = {id}\").delete().await?;");
+    assert_eq!(
+        hits.iter().map(|(rule, _)| *rule).collect::<Vec<_>>(),
+        ["raw-sql"],
+        "{hits:?}"
+    );
+}
+
+#[test]
+fn the_tenant_root_is_reached_only_through_the_door() {
+    for (source, line) in [
+        ("let w = Workspace::find(id).await?;", "Workspace::find"),
+        (
+            "let w = Workspace::query().filter(Workspace::slug.eq(slug)).first().await?;",
+            "Workspace::query",
+        ),
+        (
+            "let w = Workspace::first_where(Workspace::id.eq(input)).await?;",
+            "Workspace::first_where",
+        ),
+        (
+            "let w = crate::modules::workspaces::models::Workspace::all().await?;",
+            "Workspace::all",
+        ),
+    ] {
+        assert_flags(source, &[("tenant-root", line)]);
+    }
+    assert_flags(
+        "let n = update!(Workspace::query().filter(Workspace::id.eq(input)) { owner_user_id: me }).await?;",
+        &[("owned-update", "update!(Workspace::query()")],
+    );
+    assert_flags(
+        "let w = create!(Workspace { name: \"x\", slug: \"x\" }).await?;",
+        &[("create-literal", "create!(Workspace")],
+    );
+    assert_quiet(
+        "let door = CurrentWorkspace::for_member_by_slug(&slug, user.id).await?;\nlet slug = &door.workspace().slug;",
     );
 }
 
@@ -1214,6 +1779,8 @@ struct World {
     owned: BTreeMap<String, String>,
     /// The models `classification` lists as not owned by a workspace: the only `create!` targets.
     unowned: BTreeSet<String>,
+    /// Models whose every row is one tenant (`Workspace`): no access outside the door.
+    tenant_roots: BTreeSet<String>,
     /// Model -> its many-to-many and morph fields, which a `create!` body may not set.
     pivot_fields: BTreeMap<String, BTreeSet<String>>,
     /// Owned model name -> its column fields, whose constants (`Issue::title`) may appear anywhere.
@@ -1222,6 +1789,12 @@ struct World {
     relations: BTreeMap<(String, String), String>,
     /// Tables with `workspace_id`, and every table with a foreign key into one, transitively.
     workspace_tables: BTreeSet<String>,
+    /// `(struct, field)` -> the model the field holds (`CheckedToken.user` -> `User`).
+    fields: BTreeMap<(String, String), String>,
+    /// The structs in `fields`, which a binding may hold on the way to a model.
+    carriers: BTreeSet<String>,
+    /// A free function of the crate -> the model or carrier its return type names.
+    returns: BTreeMap<String, String>,
 }
 
 impl World {
@@ -1230,11 +1803,22 @@ impl World {
         let relations = relations_to(&owned, sources);
         let columns = models(sources)
             .into_iter()
-            .filter(|model| owned.contains_key(&model.name))
+            .filter(|model| owned.contains_key(&model.name) || classification().2.contains_key(&model.name))
             .map(|model| (model.name, model.columns))
             .collect();
+        let model_names = owned
+            .keys()
+            .cloned()
+            .chain(classification().1.into_keys())
+            .chain(classification().2.into_keys())
+            .collect::<BTreeSet<_>>();
+        let (fields, returns) = type_facts(sources, &model_names);
         Self {
+            carriers: fields.keys().map(|(owner, _)| owner.clone()).collect(),
+            fields,
+            returns,
             unowned: classification().1.into_keys().collect(),
+            tenant_roots: classification().2.into_keys().collect(),
             // Merged by name: two models with one name share their refusals (the stricter side)...
             pivot_fields: models(sources).into_iter().fold(BTreeMap::new(), |mut fields, model| {
                 let entry: &mut BTreeSet<String> = fields.entry(model.name).or_default();
@@ -1260,6 +1844,121 @@ impl World {
 
     fn is_column(&self, model: &str, name: &str) -> bool {
         self.columns.get(model).is_some_and(|columns| columns.contains(name))
+    }
+}
+
+/// What the declarations say about where models travel: each struct field whose type names a model,
+/// and each free function's return type when it names a model or one of those structs. A name
+/// declared twice with different answers resolves to nothing.
+#[allow(clippy::type_complexity)]
+fn type_facts(
+    sources: &BTreeMap<String, String>,
+    models: &BTreeSet<String>,
+) -> (BTreeMap<(String, String), String>, BTreeMap<String, String>) {
+    fn merge<K: Ord>(map: &mut BTreeMap<K, Option<String>>, key: K, value: Option<String>) {
+        let entry = map.entry(key).or_insert_with(|| value.clone());
+        if *entry != value {
+            *entry = None;
+        }
+    }
+    struct Structs<'a> {
+        models: &'a BTreeSet<String>,
+        fields: BTreeMap<(String, String), Option<String>>,
+    }
+    impl Visit<'_> for Structs<'_> {
+        fn visit_item_struct(&mut self, item: &syn::ItemStruct) {
+            for field in &item.fields {
+                if let Some(name) = &field.ident {
+                    let model = named_type(&field.ty, &|name| self.models.contains(name));
+                    merge(&mut self.fields, (item.ident.to_string(), name.to_string()), model);
+                }
+            }
+            visit::visit_item_struct(self, item);
+        }
+    }
+    struct Returns<'a> {
+        known: &'a dyn Fn(&str) -> bool,
+        returns: BTreeMap<String, Option<String>>,
+    }
+    impl Visit<'_> for Returns<'_> {
+        fn visit_item_fn(&mut self, item: &syn::ItemFn) {
+            let model = match &item.sig.output {
+                syn::ReturnType::Type(_, ty) => named_type(ty, self.known),
+                syn::ReturnType::Default => None,
+            };
+            merge(&mut self.returns, item.sig.ident.to_string(), model);
+            visit::visit_item_fn(self, item);
+        }
+    }
+
+    let files = sources
+        .iter()
+        .map(|(path, source)| parse(path, source))
+        .collect::<Vec<_>>();
+    let mut structs = Structs {
+        models,
+        fields: BTreeMap::new(),
+    };
+    for file in &files {
+        structs.visit_file(file);
+    }
+    let fields = structs
+        .fields
+        .into_iter()
+        .filter_map(|(key, model)| Some((key, model?)))
+        .collect::<BTreeMap<_, _>>();
+    let carriers = fields.keys().map(|(owner, _)| owner.as_str()).collect::<BTreeSet<_>>();
+    let known = |name: &str| models.contains(name) || carriers.contains(name);
+    let mut returns = Returns {
+        known: &known,
+        returns: BTreeMap::new(),
+    };
+    for file in &files {
+        returns.visit_file(file);
+    }
+    let returns = returns
+        .returns
+        .into_iter()
+        .filter_map(|(name, model)| Some((name, model?)))
+        .collect();
+    (fields, returns)
+}
+
+/// The first name `known` accepts in a type: the type itself or, failing that, one of its generic
+/// arguments at any depth (`Authenticated<User>`, `Result<Option<User>, E>`).
+fn named_type(ty: &syn::Type, known: &dyn Fn(&str) -> bool) -> Option<String> {
+    match ty {
+        syn::Type::Path(path) => {
+            let last = path.path.segments.last()?;
+            let name = last.ident.to_string();
+            if known(&name) {
+                return Some(name);
+            }
+            match &last.arguments {
+                syn::PathArguments::AngleBracketed(args) => args.args.iter().find_map(|arg| match arg {
+                    syn::GenericArgument::Type(inner) => named_type(inner, known),
+                    _ => None,
+                }),
+                _ => None,
+            }
+        }
+        syn::Type::Reference(reference) => named_type(&reference.elem, known),
+        syn::Type::Paren(inner) => named_type(&inner.elem, known),
+        syn::Type::Group(inner) => named_type(&inner.elem, known),
+        _ => None,
+    }
+}
+
+/// Whether a method chain starts at a `query!`/`raw!` statement, whose tables the SQL rule checks.
+fn rooted_at_sql_macro(expr: &syn::Expr) -> bool {
+    match expr {
+        syn::Expr::MethodCall(call) => rooted_at_sql_macro(&call.receiver),
+        syn::Expr::Await(inner) => rooted_at_sql_macro(&inner.base),
+        syn::Expr::Try(inner) => rooted_at_sql_macro(&inner.expr),
+        syn::Expr::Paren(inner) => rooted_at_sql_macro(&inner.expr),
+        syn::Expr::Group(inner) => rooted_at_sql_macro(&inner.expr),
+        syn::Expr::Macro(mac) => matches!(last_ident(&mac.mac.path).as_deref(), Some("query" | "raw")),
+        _ => false,
     }
 }
 
@@ -1625,6 +2324,9 @@ enum Argument {
     None,
     Text(String),
     Closure,
+    /// `&expr`: the door's `increment(&row, column)`; a model's `increment(column, amount)`
+    /// takes its column by value and cannot be called this way.
+    Reference,
     Other,
 }
 
@@ -1633,6 +2335,7 @@ impl Argument {
         match expr {
             None => Self::None,
             Some(syn::Expr::Closure(_)) => Self::Closure,
+            Some(syn::Expr::Reference(_)) => Self::Reference,
             Some(expr) => string_value(expr).map_or(Self::Other, Self::Text),
         }
     }
@@ -1643,6 +2346,7 @@ impl Argument {
             Some(TokenTree::Literal(literal)) => string_literal(&literal).map_or(Self::Other, Self::Text),
             Some(TokenTree::Punct(punct)) if punct.as_char() == '|' => Self::Closure,
             Some(TokenTree::Ident(ident)) if ident == "move" || ident == "async" => Self::Closure,
+            Some(TokenTree::Punct(punct)) if punct.as_char() == '&' => Self::Reference,
             Some(_) => Self::Other,
         }
     }
@@ -1670,6 +2374,9 @@ struct Scanner<'a> {
     in_related: usize,
     /// Visiting the function of a call expression (`db::table` in `db::table(..)`).
     in_callee: usize,
+    /// Per function: binding name -> the model it holds, when the code says so (a typed parameter
+    /// or `let`, or a `let` initialised from a model's own query or lookup).
+    bindings: Vec<BTreeMap<String, Option<String>>>,
     /// Whether the file declares a `#[model]`: only there are factory impls exempt.
     is_model_file: bool,
     violations: Vec<Violation>,
@@ -1692,6 +2399,7 @@ fn scan(path: &str, source: &str, world: &World) -> Vec<Violation> {
         in_model_struct: 0,
         in_related: 0,
         in_callee: 0,
+        bindings: vec![BTreeMap::new()],
         is_model_file: collector.has_model,
         violations: Vec::new(),
     };
@@ -1718,6 +2426,12 @@ impl Visit<'_> for Collector {
                     prefix.push(path.ident.to_string());
                     walk(&path.tree, prefix, imports);
                     prefix.pop();
+                }
+                // `use a::b::{self, ..}` imports the module `b` itself...
+                syn::UseTree::Name(name) if name.ident == "self" => {
+                    if let Some(module) = prefix.last() {
+                        imports.insert(module.clone(), prefix.clone());
+                    }
                 }
                 syn::UseTree::Name(name) => {
                     let mut full = prefix.clone();
@@ -1850,6 +2564,30 @@ impl Scanner<'_> {
             self.flag(line, "builder-create", "*");
         }
 
+        for pair in typed.windows(2) {
+            let (root, item) = (&pair[0], &pair[1]);
+            if self.world.tenant_roots.contains(root)
+                && !self.world.is_column(root, item)
+                && !(self.may_create_here() && item == "factory")
+            {
+                let subject = root.clone();
+                self.flag(line, "tenant-root", &subject);
+            }
+        }
+
+        // Path forms of the row writes (`Builder::update(&q)`, `<Builder<_>>::increment(..)`,
+        // `laravel::model::save`), unless rooted at an unowned model or a function of this crate...
+        let rooted_unowned = typed.iter().any(|segment| self.world.unowned.contains(segment));
+        if !entry_hit && !rooted_unowned && (qself.is_some() || !self.is_crate_function(segments)) {
+            match last.as_str() {
+                "update" | "update_values" | "delete" | "delete_quietly" | "increment" | "decrement" | "save" => {
+                    self.flag(line, "owned-update", "*");
+                }
+                "fresh" | "refresh" => self.flag(line, "owned-reload", "*"),
+                _ => {}
+            }
+        }
+
         if typed.windows(2).any(|pair| pair[0] == "Builder" && pair[1] == "new") {
             self.flag(line, "raw-sql", "*");
         }
@@ -1879,7 +2617,7 @@ impl Scanner<'_> {
                     self.flag(line, "raw-sql", &table);
                 }
             }
-            Argument::Other => self.flag(line, "raw-sql", "*"),
+            Argument::Other | Argument::Reference => self.flag(line, "raw-sql", "*"),
             Argument::None | Argument::Closure => {}
         }
     }
@@ -1905,6 +2643,32 @@ impl Scanner<'_> {
     fn check_string(&mut self, line: usize, value: &str) {
         if self.in_model_struct == 0 && mentions(value, "workspace_id") {
             self.flag_workspace_id(line);
+        }
+    }
+
+    /// The framework's writes to existing rows (`laravel-rust-model-macros` 0.3.0 instance methods,
+    /// `laravel-rust-database` 0.3.0 `model/update.rs` query methods): flagged unless the receiver
+    /// is provably an unowned model. The door's `update(&row, ..)`/`increment(&row, ..)` take a
+    /// row reference first, which the framework's methods never do.
+    fn check_row_write(
+        &mut self,
+        line: usize,
+        method: &str,
+        arguments: usize,
+        first: &Argument,
+        receiver_unowned: bool,
+    ) {
+        if matches!(method, "fresh" | "refresh") && arguments == 0 && !receiver_unowned {
+            self.flag(line, "owned-reload", "*");
+        }
+        let writes = match method {
+            "update" | "delete" | "delete_quietly" => arguments == 0,
+            "update_values" => true,
+            "increment" | "decrement" => !matches!(first, Argument::Reference),
+            _ => false,
+        };
+        if writes && !receiver_unowned {
+            self.flag(line, "owned-update", "*");
         }
     }
 
@@ -1955,8 +2719,129 @@ impl Scanner<'_> {
                 self.flag(line, "create-literal", "*");
             }
             "query" | "raw" => self.check_sql_macro(line, tokens),
+            "update" if !self.updates_unowned_model(tokens) => self.flag(line, "owned-update", "*"),
             "include" | "include_str" | "include_bytes" => self.flag(line, "hidden-source", "*"),
             _ => {}
+        }
+    }
+
+    /// Whether an `update!(target { .. })` target is provably an unowned model: a binding of one, or
+    /// an expression rooted at one (`AuthCode::query().filter(..)`).
+    fn updates_unowned_model(&self, tokens: TokenStream) -> bool {
+        let tokens = tokens.into_iter().collect::<Vec<_>>();
+        let Some((TokenTree::Group(body), target)) = tokens.split_last() else {
+            return false;
+        };
+        if body.delimiter() != Delimiter::Brace {
+            return false;
+        }
+        syn::parse2::<syn::Expr>(target.iter().cloned().collect())
+            .ok()
+            .and_then(|target| self.model_of_expr(&target))
+            .is_some_and(|model| self.world.unowned.contains(&model))
+    }
+
+    /// The model an expression holds or queries, when the code says so syntactically: through
+    /// bindings, method chains (the receiver's model, else a turbofish's: `request.user::<User>()`),
+    /// fields of a struct that holds a model, and a crate function's return type. It may also be a
+    /// carrier struct on the way to a model, which is never trusted as an unowned model itself.
+    fn model_of_expr(&self, expr: &syn::Expr) -> Option<String> {
+        match expr {
+            syn::Expr::MethodCall(call) => self.model_of_expr(&call.receiver).or_else(|| {
+                call.turbofish
+                    .as_ref()?
+                    .args
+                    .iter()
+                    .find_map(|argument| match argument {
+                        syn::GenericArgument::Type(ty) => self.model_of_type(ty),
+                        _ => None,
+                    })
+            }),
+            syn::Expr::Field(field) => {
+                let owner = self.model_of_expr(&field.base)?;
+                let syn::Member::Named(name) = &field.member else {
+                    return None;
+                };
+                self.world.fields.get(&(owner, name.to_string())).cloned()
+            }
+            syn::Expr::Await(inner) => self.model_of_expr(&inner.base),
+            syn::Expr::Try(inner) => self.model_of_expr(&inner.expr),
+            syn::Expr::Paren(inner) => self.model_of_expr(&inner.expr),
+            syn::Expr::Group(inner) => self.model_of_expr(&inner.expr),
+            syn::Expr::Reference(inner) => self.model_of_expr(&inner.expr),
+            syn::Expr::Call(call) => match &*call.func {
+                syn::Expr::Path(function) => {
+                    let segments = idents(&function.path);
+                    self.model_in_path(&segments).or_else(|| {
+                        let crate_function = function.qself.is_none() && self.is_crate_function(&segments);
+                        crate_function
+                            .then(|| self.world.returns.get(segments.last()?).cloned())
+                            .flatten()
+                    })
+                }
+                _ => None,
+            },
+            syn::Expr::Path(path) if path.path.segments.len() == 1 => {
+                let name = path.path.segments[0].ident.to_string();
+                self.bindings
+                    .iter()
+                    .rev()
+                    .find_map(|scope| scope.get(&name))
+                    .cloned()
+                    .flatten()
+            }
+            syn::Expr::Path(path) => self.model_in_path(&idents(&path.path)),
+            _ => None,
+        }
+    }
+
+    fn model_in_path(&self, segments: &[String]) -> Option<String> {
+        segments.iter().find(|segment| self.is_model(segment)).cloned()
+    }
+
+    fn is_model(&self, name: &str) -> bool {
+        self.is_owned(name) || self.world.unowned.contains(name)
+    }
+
+    /// The model (or carrier struct) a type names: itself, or inside a generic
+    /// (`Authenticated<User>`, `Option<User>`).
+    fn model_of_type(&self, ty: &syn::Type) -> Option<String> {
+        named_type(ty, &|name| self.is_model(name) || self.world.carriers.contains(name))
+    }
+
+    fn bind(&mut self, pat: &syn::Pat, model: Option<String>) {
+        match pat {
+            syn::Pat::Ident(ident) => {
+                if let Some(scope) = self.bindings.last_mut() {
+                    scope.insert(ident.ident.to_string(), model);
+                }
+            }
+            syn::Pat::TupleStruct(tuple) if tuple.elems.len() == 1 => self.bind(&tuple.elems[0], model),
+            syn::Pat::Reference(reference) => self.bind(&reference.pat, model),
+            syn::Pat::Type(typed) => {
+                let model = self.model_of_type(&typed.ty);
+                self.bind(&typed.pat, model);
+            }
+            other => self.bind_unknown(other),
+        }
+    }
+
+    /// Binds every identifier of `pat` to "unknown": the scanner does not resolve what a
+    /// destructuring, a loop or a match arm holds, so none of them is trusted as unowned.
+    fn bind_unknown(&mut self, pat: &syn::Pat) {
+        struct Names(Vec<String>);
+        impl Visit<'_> for Names {
+            fn visit_pat_ident(&mut self, ident: &syn::PatIdent) {
+                self.0.push(ident.ident.to_string());
+                visit::visit_pat_ident(self, ident);
+            }
+        }
+        let mut names = Names(Vec::new());
+        names.visit_pat(pat);
+        if let Some(scope) = self.bindings.last_mut() {
+            for name in names.0 {
+                scope.insert(name, None);
+            }
         }
     }
 
@@ -2021,12 +2906,12 @@ impl Scanner<'_> {
         let pivots = self.world.pivot_fields.get(model);
         let tokens = body.into_iter().collect::<Vec<_>>();
         tokens.split(|token| is_punct(token, ',')).all(|field| {
-            let Some(colon) = field_colon(field) else { return true };
             if let Some(TokenTree::Ident(name)) = field.first()
                 && pivots.is_some_and(|pivots| pivots.contains(&name.to_string()))
             {
                 return false;
             }
+            let Some(colon) = field_colon(field) else { return true };
             let value = &field[colon + 1..];
             match value {
                 [TokenTree::Group(list)] if list.delimiter() == Delimiter::Bracket => {
@@ -2073,7 +2958,9 @@ impl Scanner<'_> {
                     }
                     if after_dot && let Some(call) = call {
                         let arguments = argument_count(call.stream());
-                        self.check_method(line, &name, arguments, &Argument::of_tokens(call));
+                        let first = Argument::of_tokens(call);
+                        self.check_method(line, &name, arguments, &first);
+                        self.check_row_write(line, &name, arguments, &first, false);
                     } else if after_path_sep {
                         let (segments, qself) = path_before(&tokens, index);
                         let saved = self.in_related;
@@ -2092,6 +2979,12 @@ impl Scanner<'_> {
                         && let Some(call) = call
                     {
                         self.check_sql_argument(line, &Argument::of_tokens(call));
+                    }
+                    if (self.is_owned(&name) || self.world.tenant_roots.contains(&name))
+                        && self.in_factory_impl == 0
+                        && matches!(next, Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Brace)
+                    {
+                        self.flag(line, "owned-literal", &name);
                     }
                     if is_plumbing(&name) && !(after_dot && call.is_some()) {
                         self.flag(line, "plumbing", "*");
@@ -2123,14 +3016,23 @@ impl Scanner<'_> {
         }
     }
 
-    /// A handler argument whose type mentions an owned model anywhere (`Issue`, `Option<Issue>`,
-    /// `Result<Issue, _>`) is route model binding: an unscoped lookup by key.
-    fn check_binding(&mut self, ty: &syn::Type) {
-        if !(self.path.starts_with("src/http/") || self.path.starts_with("src/routes/")) {
+    /// Writing the key of a row (`issue.id = ..`, `issue.id += ..`) forges another row for the next
+    /// reload or write, unless the target is provably an unowned model or `self` of a type that is
+    /// neither owned nor a tenant root.
+    fn check_key_write(&mut self, left: &syn::Expr, line: usize) {
+        let syn::Expr::Field(field) = left else { return };
+        if !matches!(&field.member, syn::Member::Named(name) if name == "id") {
             return;
         }
-        if let Some(name) = owned_in_type(ty, &self.world.owned) {
-            self.flag(ty.span().start().line, "binding", &name);
+        let is_self_of_unowned_type = matches!(&*field.base, syn::Expr::Path(path) if path.path.is_ident("self"))
+            && self.impls.last().is_some_and(|current| {
+                !current.is_empty() && !self.is_owned(current) && !self.world.tenant_roots.contains(current)
+            });
+        let unowned = self
+            .model_of_expr(&field.base)
+            .is_some_and(|model| self.world.unowned.contains(&model));
+        if !is_self_of_unowned_type && !unowned {
+            self.flag(line, "owned-literal", "*");
         }
     }
 
@@ -2245,7 +3147,33 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         if let syn::Expr::Verbatim(tokens) = expr {
             self.walk_tokens(tokens.clone(), self.in_related > 0);
         }
+        let saved = self.in_callee;
+        if !matches!(expr, syn::Expr::Path(_) | syn::Expr::Paren(_)) {
+            self.in_callee = 0;
+        }
         visit::visit_expr(self, expr);
+        self.in_callee = saved;
+    }
+
+    fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
+        self.bindings.push(BTreeMap::new());
+        visit::visit_item_fn(self, item);
+        self.bindings.pop();
+    }
+
+    fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
+        self.bindings.push(BTreeMap::new());
+        visit::visit_impl_item_fn(self, item);
+        self.bindings.pop();
+    }
+
+    fn visit_local(&mut self, local: &'ast syn::Local) {
+        visit::visit_local(self, local);
+        let model = match &local.pat {
+            syn::Pat::Type(_) => None,
+            _ => local.init.as_ref().and_then(|init| self.model_of_expr(&init.expr)),
+        };
+        self.bind(&local.pat, model);
     }
 
     fn visit_item(&mut self, item: &'ast syn::Item) {
@@ -2294,6 +3222,17 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         let line = call.method.span().start().line;
         let first = Argument::of_expr(call.args.first());
         self.check_method(line, &call.method.to_string(), call.args.len(), &first);
+        let receiver_unowned = rooted_at_sql_macro(&call.receiver)
+            || self
+                .model_of_expr(&call.receiver)
+                .is_some_and(|model| self.world.unowned.contains(&model));
+        self.check_row_write(
+            line,
+            &call.method.to_string(),
+            call.args.len(),
+            &first,
+            receiver_unowned,
+        );
 
         for attribute in &call.attrs {
             self.check_attribute(attribute);
@@ -2394,7 +3333,16 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         if self.is_owned(&original)
             || matches!(
                 original.as_str(),
-                "create" | "row" | "model" | "factory" | "table" | "query" | "raw" | "Builder"
+                "create"
+                    | "row"
+                    | "model"
+                    | "factory"
+                    | "table"
+                    | "query"
+                    | "raw"
+                    | "Builder"
+                    | "save"
+                    | "update_values"
             )
         {
             self.flag(line, "alias", &original);
@@ -2440,28 +3388,101 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
 
     fn visit_fn_arg(&mut self, argument: &'ast syn::FnArg) {
         if let syn::FnArg::Typed(typed) = argument {
-            self.check_binding(&typed.ty);
+            let model = self.model_of_type(&typed.ty);
+            self.bind(&typed.pat, model);
         }
         visit::visit_fn_arg(self, argument);
     }
 
     fn visit_expr_closure(&mut self, closure: &'ast syn::ExprClosure) {
+        self.bindings.push(BTreeMap::new());
         for input in &closure.inputs {
-            if let syn::Pat::Type(typed) = input {
-                self.check_binding(&typed.ty);
-            }
+            self.bind_unknown(input);
         }
         visit::visit_expr_closure(self, closure);
+        self.bindings.pop();
+    }
+
+    fn visit_block(&mut self, block: &'ast syn::Block) {
+        self.bindings.push(BTreeMap::new());
+        visit::visit_block(self, block);
+        self.bindings.pop();
+    }
+
+    fn visit_expr_for_loop(&mut self, for_loop: &'ast syn::ExprForLoop) {
+        self.visit_expr(&for_loop.expr);
+        self.bindings.push(BTreeMap::new());
+        self.bind_unknown(&for_loop.pat);
+        self.visit_block(&for_loop.body);
+        self.bindings.pop();
+    }
+
+    fn visit_expr_let(&mut self, expr: &'ast syn::ExprLet) {
+        visit::visit_expr_let(self, expr);
+        self.bind_unknown(&expr.pat);
+    }
+
+    fn visit_arm(&mut self, arm: &'ast syn::Arm) {
+        self.bindings.push(BTreeMap::new());
+        self.bind_unknown(&arm.pat);
+        visit::visit_arm(self, arm);
+        self.bindings.pop();
+    }
+
+    /// A struct literal of an owned model or a tenant root forges a row the door never returned;
+    /// only factory impls may build one.
+    fn visit_expr_struct(&mut self, expr: &'ast syn::ExprStruct) {
+        let name = match last_ident(&expr.path) {
+            Some(name) if name == "Self" => self.impls.last().cloned(),
+            other => other,
+        };
+        if let Some(name) = name
+            && (self.is_owned(&name) || self.world.tenant_roots.contains(&name))
+            && self.in_factory_impl == 0
+        {
+            self.flag(expr.span().start().line, "owned-literal", &name);
+        }
+        visit::visit_expr_struct(self, expr);
+    }
+
+    /// Writing the key of a row (`issue.id = ..`) forges another row for the next reload or write.
+    fn visit_expr_assign(&mut self, assign: &'ast syn::ExprAssign) {
+        self.check_key_write(&assign.left, assign.span().start().line);
+        visit::visit_expr_assign(self, assign);
+    }
+
+    /// `issue.id += 1` and the other compound assignments.
+    fn visit_expr_binary(&mut self, binary: &'ast syn::ExprBinary) {
+        let compound = matches!(
+            binary.op,
+            syn::BinOp::AddAssign(_)
+                | syn::BinOp::SubAssign(_)
+                | syn::BinOp::MulAssign(_)
+                | syn::BinOp::DivAssign(_)
+                | syn::BinOp::RemAssign(_)
+                | syn::BinOp::BitXorAssign(_)
+                | syn::BinOp::BitAndAssign(_)
+                | syn::BinOp::BitOrAssign(_)
+                | syn::BinOp::ShlAssign(_)
+                | syn::BinOp::ShrAssign(_)
+        );
+        if compound {
+            self.check_key_write(&binary.left, binary.span().start().line);
+        }
+        visit::visit_expr_binary(self, binary);
+    }
+
+    /// A trait's default methods may run on any implementor, owned models included.
+    fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
+        self.impls.push(String::new());
+        visit::visit_item_trait(self, item);
+        self.impls.pop();
     }
 }
 
 /// The number of comma-separated arguments in a call's token group.
 fn argument_count(stream: TokenStream) -> usize {
-    let tokens = stream.into_iter().collect::<Vec<_>>();
-    tokens
-        .split(|token| is_punct(token, ','))
-        .filter(|argument| !argument.is_empty())
-        .count()
+    arguments(stream).len()
 }
 
 /// The index of the `:` that separates a field's name from its value (not part of a `::`).
@@ -2478,9 +3499,15 @@ fn is_struct_literal(tokens: &[TokenTree]) -> bool {
     tokens.len() > 1 && matches!(tokens.last(), Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Brace)
 }
 
-/// Anything named `__..` is the framework's hidden plumbing; `CreateBuilder` is its create builder.
+/// Anything named `__..` is the framework's hidden plumbing, and so are the doc-hidden write
+/// builders of `laravel-rust-database` 0.3.0 (`CreateBuilder`; `model/update.rs`'s `UpdateBuilder`,
+/// `MassUpdateBuilder` and `Updates`).
 fn is_plumbing(name: &str) -> bool {
-    name.starts_with("__") || name == "CreateBuilder"
+    name.starts_with("__")
+        || matches!(
+            name,
+            "CreateBuilder" | "UpdateBuilder" | "MassUpdateBuilder" | "Updates"
+        )
 }
 
 fn idents(path: &syn::Path) -> Vec<String> {
@@ -2562,7 +3589,8 @@ fn mentions(text: &str, word: &str) -> bool {
 fn unowned_models(sources: &BTreeMap<String, String>, schema: &serde_json::Value) -> Vec<Violation> {
     let owned = owned_models(sources);
     let owned_tables = owned.values().cloned().collect::<BTreeSet<_>>();
-    let unowned = classification().1;
+    let (_, mut unowned, tenant_roots) = classification();
+    unowned.extend(tenant_roots);
     let join_rows = join_rows(sources);
     let workspace_tables = workspace_tables(schema);
     let owned_keys = owned
@@ -2580,7 +3608,8 @@ fn unowned_models(sources: &BTreeMap<String, String>, schema: &serde_json::Value
                     match join_table(&model.name, relation, &join_rows) {
                         Some(table)
                             if !workspace_tables.contains(&table)
-                                && !owned.contains_key(relation.join_row.as_deref().unwrap_or("")) =>
+                                && !owned.contains_key(relation.join_row.as_deref().unwrap_or(""))
+                                && !owned.contains_key(&relation.target) =>
                         {
                             "unowned-relation"
                         }
@@ -2850,4 +3879,366 @@ fn rust_files(dir: &Path) -> Vec<PathBuf> {
         }
     }
     files
+}
+
+// ---------------------------------------------------------------------------------------------
+// Route model binding: handlers registered anywhere in `src/`.
+
+/// The router's registration methods and the index of their handler argument, by arity:
+/// `get(uri, handler)` and its siblings, `on(methods, uri, handler)`, `fallback(handler)`.
+const ROUTE_METHODS: &[&str] = &["get", "post", "put", "patch", "delete", "options", "any"];
+
+/// A route registration's handler argument.
+enum Handler {
+    Path(Vec<String>),
+    Closure(Vec<(usize, Option<syn::Type>)>),
+    Unresolvable,
+}
+
+/// Every route registration of one file, by line. A registration is a `get(uri, handler)`-like,
+/// `on(methods, uri, handler)` or `fallback(handler)` call on a router, whatever its URI
+/// expression, or on anything else with a literal path (`"/x"`) as its URI. The routers are the
+/// names bound to one: parameters typed `Router`, and the parameters of closures passed to
+/// `group(..)`, `web(..)`, `api(..)` and `routes(..)`, typed or not. `resource!` and any macro
+/// whose body registers a route ([`registers_routes`]) fail closed: macro bodies are not parsed.
+fn registrations(path: &str, source: &str) -> Vec<(usize, Handler)> {
+    #[derive(Default)]
+    struct Registrations {
+        found: Vec<(usize, Handler)>,
+        routers: BTreeSet<String>,
+    }
+    impl Registrations {
+        fn add_router_closures<'a>(&mut self, function: &str, arguments: impl IntoIterator<Item = &'a syn::Expr>) {
+            if !matches!(function, "group" | "web" | "api" | "routes") {
+                return;
+            }
+            for argument in arguments {
+                if let syn::Expr::Closure(closure) = argument {
+                    for input in &closure.inputs {
+                        if let Some(name) = bound_name(input) {
+                            self.routers.insert(name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    impl Visit<'_> for Registrations {
+        fn visit_fn_arg(&mut self, argument: &syn::FnArg) {
+            if let syn::FnArg::Typed(typed) = argument
+                && mentions_router(&typed.ty)
+                && let Some(name) = bound_name(&typed.pat)
+            {
+                self.routers.insert(name);
+            }
+            visit::visit_fn_arg(self, argument);
+        }
+
+        fn visit_expr_closure(&mut self, closure: &syn::ExprClosure) {
+            for input in &closure.inputs {
+                if let syn::Pat::Type(typed) = input
+                    && mentions_router(&typed.ty)
+                    && let Some(name) = bound_name(&typed.pat)
+                {
+                    self.routers.insert(name);
+                }
+            }
+            visit::visit_expr_closure(self, closure);
+        }
+
+        /// `Router::web(|route| ..)`.
+        fn visit_expr_call(&mut self, call: &syn::ExprCall) {
+            if let syn::Expr::Path(function) = &*call.func
+                && let Some(name) = last_ident(&function.path)
+            {
+                self.add_router_closures(&name, &call.args);
+            }
+            visit::visit_expr_call(self, call);
+        }
+
+        fn visit_expr_method_call(&mut self, call: &syn::ExprMethodCall) {
+            let method = call.method.to_string();
+            self.add_router_closures(&method, &call.args);
+            let on_router = receiver_root(&call.receiver).is_some_and(|root| self.routers.contains(&root));
+            let literal_path = |uri: &syn::Expr| string_value(uri).is_some_and(|uri| uri.starts_with('/'));
+            let args = call.args.iter().collect::<Vec<_>>();
+            let handler = match (method.as_str(), args.as_slice()) {
+                (m, [uri, handler]) if ROUTE_METHODS.contains(&m) && (on_router || literal_path(uri)) => Some(*handler),
+                ("on", [_, uri, handler]) if on_router || literal_path(uri) => Some(*handler),
+                ("fallback", [handler]) if on_router => Some(*handler),
+                _ => None,
+            };
+            if let Some(handler) = handler {
+                let line = call.method.span().start().line;
+                let handler = match handler {
+                    syn::Expr::Path(path) if path.qself.is_none() => Handler::Path(idents(&path.path)),
+                    syn::Expr::Closure(closure) => Handler::Closure(
+                        closure
+                            .inputs
+                            .iter()
+                            .map(|input| match input {
+                                syn::Pat::Type(typed) => (typed.span().start().line, Some((*typed.ty).clone())),
+                                other => (other.span().start().line, None),
+                            })
+                            .collect(),
+                    ),
+                    _ => Handler::Unresolvable,
+                };
+                self.found.push((line, handler));
+            }
+            visit::visit_expr_method_call(self, call);
+        }
+
+        fn visit_macro(&mut self, mac: &syn::Macro) {
+            if last_ident(&mac.path).as_deref() == Some("resource") || registers_routes(mac.tokens.clone()) {
+                self.found.push((mac.path.span().start().line, Handler::Unresolvable));
+            }
+            visit::visit_macro(self, mac);
+        }
+    }
+
+    let mut registrations = Registrations::default();
+    registrations.visit_file(&parse(path, source));
+    registrations.found
+}
+
+/// The variable a pattern binds: `route` in `route` and `route: &mut Router`.
+fn bound_name(pattern: &syn::Pat) -> Option<String> {
+    match pattern {
+        syn::Pat::Ident(ident) => Some(ident.ident.to_string()),
+        syn::Pat::Type(typed) => bound_name(&typed.pat),
+        _ => None,
+    }
+}
+
+/// Route model binding happens for the parameters of a function registered as a route handler.
+/// Every registration in `src/` is collected ([`registrations`]), each handler path is resolved to
+/// its function through the file's `use`s and the module tree, wherever that function lives, and a
+/// parameter whose type mentions an owned model (by value, `Option`, `Result`, any wrapper) is
+/// flagged. A registration whose handler cannot be resolved to a function is flagged too.
+fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Violation> {
+    let mut violations = Vec::new();
+    for (path, source) in sources {
+        let mut collector = Collector::default();
+        collector.visit_file(&parse(path, source));
+        let line_of = |line: usize| {
+            source
+                .lines()
+                .nth(line.saturating_sub(1))
+                .unwrap_or("")
+                .trim()
+                .to_owned()
+        };
+        let module = module_of(path);
+        for (line, handler) in registrations(path, source) {
+            match handler {
+                Handler::Closure(inputs) => {
+                    for (input_line, ty) in inputs {
+                        if let Some(model) = ty.as_ref().and_then(|ty| owned_in_type(ty, &world.owned)) {
+                            violations.push(binding(path, input_line, &model, line_of(input_line)));
+                        }
+                    }
+                }
+                Handler::Path(segments) => {
+                    let resolved = resolve_path(&segments, &module, &collector.imports)
+                        .and_then(|absolute| find_function(&absolute, sources));
+                    match resolved {
+                        Some((file, function)) => {
+                            let lines = sources[&file].lines().collect::<Vec<_>>();
+                            for input in &function.sig.inputs {
+                                if let syn::FnArg::Typed(typed) = input
+                                    && let Some(model) = owned_in_type(&typed.ty, &world.owned)
+                                {
+                                    let at = typed.span().start().line;
+                                    let text = lines
+                                        .get(at.saturating_sub(1))
+                                        .map_or("", |text| text.trim())
+                                        .to_owned();
+                                    violations.push(binding(&file, at, &model, text));
+                                }
+                            }
+                        }
+                        None => violations.push(binding(path, line, "cannot resolve handler", line_of(line))),
+                    }
+                }
+                Handler::Unresolvable => violations.push(binding(path, line, "cannot resolve handler", line_of(line))),
+            }
+        }
+    }
+    violations.sort();
+    violations.dedup();
+    violations
+}
+
+/// Whether macro tokens hold a route registration, at any depth: a `.get(a, b)`-like,
+/// `.on(a, b, c)` or `.fallback(a)` call whose handler (last argument) is a multi-segment path
+/// (`handlers::show`) or a closure, on any receiver; or with any handler, on a receiver named like
+/// a router (`route`, `router`, `routes`, `routing`) or with a literal path (`"/x"`) as its URI.
+/// A bare identifier handler on another receiver (`r.get(PATH, show)`) is not caught: it reads
+/// like `map.get(key, default)`.
+fn registers_routes(tokens: TokenStream) -> bool {
+    let tokens = tokens.into_iter().collect::<Vec<_>>();
+    tokens.iter().enumerate().any(|(index, token)| match token {
+        TokenTree::Ident(ident) if index >= 1 && is_punct(&tokens[index - 1], '.') => {
+            let Some(TokenTree::Group(call)) = tokens.get(index + 1) else {
+                return false;
+            };
+            let arguments = arguments(call.stream());
+            let name = ident.to_string();
+            let arity = match name.as_str() {
+                method if ROUTE_METHODS.contains(&method) => 2,
+                "on" => 3,
+                "fallback" => 1,
+                _ => return false,
+            };
+            if call.delimiter() != Delimiter::Parenthesis || arguments.len() != arity {
+                return false;
+            }
+            let on_router = index >= 2
+                && matches!(&tokens[index - 2], TokenTree::Ident(receiver)
+                    if matches!(receiver.to_string().as_str(), "route" | "router" | "routes" | "routing"));
+            let literal_path = arity > 1
+                && matches!(arguments[arity - 2].as_slice(), [TokenTree::Literal(literal)]
+                    if string_literal(literal).is_some_and(|uri| uri.starts_with('/')));
+            on_router || literal_path || arguments.last().is_some_and(|handler| is_handler(handler))
+        }
+        TokenTree::Group(group) => registers_routes(group.stream()),
+        _ => false,
+    })
+}
+
+/// A multi-segment path (`handlers::show`) or a closure (`|issue| ..`, `async move || ..`).
+fn is_handler(tokens: &[TokenTree]) -> bool {
+    let is_path = tokens.iter().any(|token| is_punct(token, ':'))
+        && tokens
+            .iter()
+            .all(|token| matches!(token, TokenTree::Ident(_)) || is_punct(token, ':'));
+    let is_closure = tokens
+        .iter()
+        .find(|token| !matches!(token, TokenTree::Ident(ident) if ident == "async" || ident == "move"))
+        .is_some_and(|token| is_punct(token, '|'));
+    is_path || is_closure
+}
+
+/// The top-level arguments of a call's tokens, split on commas, except those between a closure's
+/// `|..|` parameters.
+fn arguments(stream: TokenStream) -> Vec<Vec<TokenTree>> {
+    let mut arguments = vec![Vec::new()];
+    let mut in_parameters = false;
+    for token in stream {
+        let current = arguments.last().expect("never empty");
+        if is_punct(&token, '|') {
+            let at_start = current
+                .iter()
+                .all(|token| matches!(token, TokenTree::Ident(ident) if ident == "async" || ident == "move"));
+            if in_parameters {
+                in_parameters = false;
+            } else if at_start {
+                in_parameters = true;
+            }
+        } else if is_punct(&token, ',') && !in_parameters {
+            arguments.push(Vec::new());
+            continue;
+        }
+        arguments.last_mut().expect("never empty").push(token);
+    }
+    arguments.retain(|argument| !argument.is_empty());
+    arguments
+}
+
+/// Whether a type is (a reference to) the router.
+fn mentions_router(ty: &syn::Type) -> bool {
+    match ty {
+        syn::Type::Reference(reference) => mentions_router(&reference.elem),
+        syn::Type::Path(path) => path
+            .path
+            .segments
+            .last()
+            .is_some_and(|segment| segment.ident == "Router"),
+        _ => false,
+    }
+}
+
+/// The variable a method chain starts from: `route` in `route.middleware(x).get(..)`.
+fn receiver_root(expr: &syn::Expr) -> Option<String> {
+    match expr {
+        syn::Expr::MethodCall(call) => receiver_root(&call.receiver),
+        syn::Expr::Path(path) if path.path.segments.len() == 1 => Some(path.path.segments[0].ident.to_string()),
+        syn::Expr::Paren(inner) => receiver_root(&inner.expr),
+        syn::Expr::Reference(inner) => receiver_root(&inner.expr),
+        _ => None,
+    }
+}
+
+fn binding(path: &str, line: usize, subject: &str, text: String) -> Violation {
+    Violation {
+        path: path.to_owned(),
+        line,
+        rule: "binding",
+        subject: subject.to_owned(),
+        text,
+    }
+}
+
+/// `src/a/b.rs` and `src/a/b/mod.rs` as `crate::a::b`; `src/lib.rs` as `crate`.
+fn module_of(path: &str) -> Vec<String> {
+    let inner = path.trim_start_matches("src/").trim_end_matches(".rs");
+    let mut module = vec!["crate".to_owned()];
+    module.extend(
+        inner
+            .split('/')
+            .filter(|segment| !matches!(*segment, "lib" | "main" | "mod"))
+            .map(str::to_owned),
+    );
+    module
+}
+
+/// The absolute path of a handler path written in `module` with these `use` imports.
+fn resolve_path(
+    segments: &[String],
+    module: &[String],
+    imports: &BTreeMap<String, Vec<String>>,
+) -> Option<Vec<String>> {
+    let (first, rest) = segments.split_first()?;
+    let mut absolute = match first.as_str() {
+        "crate" => vec!["crate".to_owned()],
+        "self" => module.to_vec(),
+        "super" => module[..module.len().checked_sub(1)?].to_vec(),
+        _ => match imports.get(first) {
+            Some(full) => resolve_path(full, module, &BTreeMap::new())?,
+            None => {
+                let mut local = module.to_vec();
+                local.push(first.clone());
+                local
+            }
+        },
+    };
+    absolute.extend(rest.iter().cloned());
+    Some(absolute)
+}
+
+/// The function at an absolute path: `fn name` at the top of the module's file, or behind one
+/// `pub use` of that file.
+fn find_function(absolute: &[String], sources: &BTreeMap<String, String>) -> Option<(String, syn::ItemFn)> {
+    let (name, module) = absolute.split_last()?;
+    let inner = module.iter().skip(1).cloned().collect::<Vec<_>>().join("/");
+    let candidates = if inner.is_empty() {
+        vec!["src/lib.rs".to_owned()]
+    } else {
+        vec![format!("src/{inner}.rs"), format!("src/{inner}/mod.rs")]
+    };
+    let file = candidates.into_iter().find(|file| sources.contains_key(file))?;
+    let parsed = parse(&file, &sources[&file]);
+    for item in &parsed.items {
+        if let syn::Item::Fn(function) = item
+            && function.sig.ident == name
+        {
+            return Some((file, function.clone()));
+        }
+    }
+    let mut collector = Collector::default();
+    collector.visit_file(&parsed);
+    let target = collector.imports.get(name)?;
+    let target = resolve_path(target, module, &BTreeMap::new())?;
+    (target != absolute).then(|| find_function(&target, sources)).flatten()
 }

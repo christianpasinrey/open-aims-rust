@@ -3039,6 +3039,7 @@ dependencies = [
  "pluralizer",
  "proc-macro2",
  "qrcode",
+ "regex",
  "serde",
  "serde_json",
  "serde_urlencoded",

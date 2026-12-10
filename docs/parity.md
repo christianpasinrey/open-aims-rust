@@ -300,7 +300,7 @@ Two numbers must reconcile with `route:list`:
 
 ## 3. MCP surface
 
-Contract fixtures: `tests/fixtures/php/mcp-tools-list.json` (40 tools), `mcp-resources-list.json` (4), `mcp-prompts-list.json` (3), `mcp-calls.json`, `mcp-initialize.json`, `mcp-transport.json`. The Rust protocol core (`src/mcp/`, `tests/mcp_protocol.rs`) is done; the `Registry::new(Vec::new(), Vec::new(), Vec::new())` in `src/app.rs` is empty, so every tool, resource and prompt is `todo`. The server class is `app/Mcp/Servers/AimsServer.php` (name `Aims`, tools contributed by each module manifest through `ProvidesMcpTools`); workspace resolution for every tool is `app/Core/Mcp/ResolvesWorkspace.php` (explicit `workspace_slug`, else the user's first membership; an explicit slug that fails does NOT fall back, line ~64). Tool results in PHP are workspace-bound by `bindWorkspace()` setting `current.workspace`, so the global scope applies inside tools. 18 of the 40 tools write; the other 22 are read-only.
+Contract fixtures: `tests/fixtures/php/mcp-tools-list.json` (40 tools), `mcp-resources-list.json` (4), `mcp-prompts-list.json` (3), `mcp-calls.json`, `mcp-initialize.json`, `mcp-transport.json`. The Rust protocol core (`src/mcp/`, `tests/mcp_protocol.rs`) is done. `mcp_registry` in `src/app.rs` lists 3 tools (`issues-list`, `issues-create`, `current`); `tests/mcp_contract.rs` pins each against `mcp-tools-list.json` and prints how many remain. Resources and prompts are `todo`. The server class is `app/Mcp/Servers/AimsServer.php` (name `Aims`, tools contributed by each module manifest through `ProvidesMcpTools`); workspace resolution for every tool is `app/Core/Mcp/ResolvesWorkspace.php` (explicit `workspace_slug`, else the user's first membership; an explicit slug that fails does NOT fall back, line ~64). Tool results in PHP are workspace-bound by `bindWorkspace()` setting `current.workspace`, so the global scope applies inside tools. 18 of the 40 tools write; the other 22 are read-only.
 
 ### 3.1 Tools (40)
 | # | Tool | PHP class | Module | Writes | Models touched | Rust | Status | Notes |
@@ -318,11 +318,11 @@ Contract fixtures: `tests/fixtures/php/mcp-tools-list.json` (40 tools), `mcp-res
 | 11 | `initiatives-list` | `app/Modules/Initiatives/Mcp/Tools/InitiativesList.php` | Initiatives | no | Initiative | none (registry empty) | todo |  |
 | 12 | `initiatives-create` | `app/Modules/Initiatives/Mcp/Tools/InitiativesCreate.php` | Initiatives | yes | Initiative | none (registry empty) | todo |  |
 | 13 | `inbox-list` | `app/Modules/Issues/Mcp/Tools/InboxList.php` | Issues | no | Comment, Issue | none (registry empty) | todo | Personal inbox: latest assignments, updates on issues the caller created, comments by others on issues they are involved with. |
-| 14 | `issues-list` | `app/Modules/Issues/Mcp/Tools/IssuesList.php` | Issues | no | Issue, Team | none (registry empty) | todo | Raw `LOWER(name) = ?` for milestone (IssuesList.php:111), priority CASE ordering (line 120). |
+| 14 | `issues-list` | `app/Modules/Issues/Mcp/Tools/IssuesList.php` | Issues | no | Issue, Team | `src/modules/issues/mcp/issues_list.rs` | done | Fixture cases `issues_list_*` (17) in `tests/mcp_tools.rs`, `leak_mcp_issues_list`. Priority order via `in_order_of` (no raw SQL); milestone name compared by the column collation. Answers every resolution failure "No active workspace." (PHP quirk). |
 | 15 | `issues-get` | `app/Modules/Issues/Mcp/Tools/IssuesGet.php` | Issues | no | Plan, Comment, Issue, Team | none (registry empty) | todo |  |
 | 16 | `board-issues` | `app/Modules/Issues/Mcp/Tools/BoardIssues.php` | Issues | no | Issue, Team | none (registry empty) | todo | Raw `LOWER(title) LIKE ? ESCAPE '!'` (BoardIssues.php:135) and `CASE WHEN priority = 0` ordering (line 113). |
 | 17 | `board-issue` | `app/Modules/Issues/Mcp/Tools/BoardIssue.php` | Issues | no | Comment, Issue, WorkflowState | none (registry empty) | todo |  |
-| 18 | `issues-create` | `app/Modules/Issues/Mcp/Tools/IssuesCreate.php` | Issues | yes | Cycle, Issue, Project, Team, WorkflowState | none (registry empty) | todo | Also writes `Plan` via `AttachesPlan` (plans table) and activity via `IssueActivityRecorder`; fires `IssueObserver` (assignee mail) and the Telegram activity observer. |
+| 18 | `issues-create` | `app/Modules/Issues/Mcp/Tools/IssuesCreate.php` | Issues | yes | Cycle, Issue, Project, Team, WorkflowState | `src/modules/issues/mcp/issues_create.rs` | done | Fixture cases `issues_create_*` (11), ported PHP cases, `leak_mcp_issues_create`, `issues_create_is_atomic`, `concurrent_issue_creates_get_distinct_numbers`. Writes issue, labels, activity and `Plan` in one transaction (counter via `ws.increment`). `IssueObserver` mail and the Telegram observer are Phase 5. |
 | 19 | `issues-update` | `app/Modules/Issues/Mcp/Tools/IssuesUpdate.php` | Issues | yes | Cycle, Issue, Project, Team, WorkflowState | none (registry empty) | todo | Same side effects as create (observer mail on assignee/state change, activity, plan). |
 | 20 | `issues-transition` | `app/Modules/Issues/Mcp/Tools/IssuesTransition.php` | Issues | yes | Issue, Team, WorkflowState | none (registry empty) | todo | Fires `IssueObserver::updated` (status mail to creator) and activity. |
 | 21 | `issues-start` | `app/Modules/Issues/Mcp/Tools/IssuesStart.php` | Issues | yes | Issue, WorkflowState | none (registry empty) | todo | Assigns to caller + moves to the team first started state if not started; always returns `branch` (stored on the issue) and a `brief`. Activity recorded. |
@@ -340,7 +340,7 @@ Contract fixtures: `tests/fixtures/php/mcp-tools-list.json` (40 tools), `mcp-res
 | 33 | `teams-create` | `app/Modules/Teams/Mcp/Tools/TeamsCreate.php` | Teams | yes | Team, WorkspaceMember | none (registry empty) | todo | Via `TeamProvisioner` (key uniqueness check uses `withoutGlobalScopes`, TeamProvisioner.php:106). |
 | 34 | `teams-list` | `app/Modules/Teams/Mcp/Tools/TeamsList.php` | Teams | no | Team | none (registry empty) | todo |  |
 | 35 | `views-list` | `app/Modules/Views/Mcp/Tools/ViewsList.php` | Views | no | IssueView | none (registry empty) | todo |  |
-| 36 | `current` | `app/Modules/Workspaces/Mcp/Tools/Current.php` | Workspaces | no | Team, Workspace, WorkspaceMember | none (registry empty) | todo | Resolves the active workspace (first membership unless `workspace` slug given). |
+| 36 | `current` | `app/Modules/Workspaces/Mcp/Tools/Current.php` | Workspaces | no | Team, Workspace, WorkspaceMember | `src/modules/workspaces/mcp/current.rs` | done | Fixture cases `current_*` (4), `no_slug_uses_first_membership_by_id`, `leak_mcp_current`. Resolver: `src/modules/workspaces/mcp/resolve.rs`. |
 | 37 | `board-overview` | `app/Modules/Workspaces/Mcp/Tools/BoardOverview.php` | Workspaces | no | Cycle, Project, Team, WorkflowState, Workspace, WorkspaceMember | none (registry empty) | todo |  |
 | 38 | `workspaces-list` | `app/Modules/Workspaces/Mcp/Tools/WorkspacesList.php` | Workspaces | no | Workspace, WorkspaceMember | none (registry empty) | todo | Cross-workspace by design: lists every workspace the caller is a member of. |
 | 39 | `workspaces-create` | `app/Modules/Workspaces/Mcp/Tools/WorkspacesCreate.php` | Workspaces | yes | Team | none (registry empty) | todo | ⚠ `Team::query()->withoutGlobalScopes()` (WorkspacesCreate.php:66) right after provisioning; creates a workspace + owner membership (WorkspaceProvisioner), so it runs before any workspace exists. |
@@ -368,7 +368,7 @@ Contract fixtures: `tests/fixtures/php/mcp-tools-list.json` (40 tools), `mcp-res
 Tables: all 48 tables of the PHP schema (`tests/fixtures/php/schema.json`) are migrated in Rust and compared by `tests/schema.rs` (`schema_matches_the_php_reference`); this section tracks the Eloquent models and their behaviour. 42 app models plus vendor/pivot rows. `BelongsToWorkspace` (global `WorkspaceScope`) is on 8 models; `SoftDeletes` on Issue, Project, ProjectMilestone, GithubBranch only (as framework-notes states); `HasFactory` on 10; `HasMedia` (`InteractsWithMedia`) on IssueResource, ProjectResource, CycleResource; `Notifiable` and `HasApiTokens` only on `User`. Observers are listed in the Observers column.
 | Model | Module | Table | Traits | Observers / hooks | Notable casts | Rust model | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| Plan | core | `plans` |  |  | libs:array, is_current:bool, version:int | - | todo |  |
+| Plan | core | `plans` |  |  | libs:array, is_current:bool, version:int | `src/modules/plans/models.rs` | done | Owned through its polymorphic planable: `in_workspace` lists Issue and Project by PHP class name, any other type matches nothing (`plan_of_another_workspace_is_not_readable`, `plan_with_unknown_planable_type_is_invisible`). Versioning/demotion of earlier plans comes with `issues-update`. |
 | TelegramBatch | core | `telegram_batches` |  |  | first_event_at:datetime, flush_at:datetime | - | todo | Locked with `lockForUpdate` in `TelegramBatcher`; unique per workspace. |
 | TelegramPendingEvent | core | `telegram_pending_events` |  |  |  | - | todo |  |
 | User | core | `users` | HasApiTokens, HasFactory, Notifiable, TwoFactorAuthenticatable |  | email_verified_at:datetime, password:hashed, two_factor_confirmed_at:datetime, telegram_username:TelegramUs... | `src/models/user.rs` | partial | struct + factory; 2FA columns behaviour ported in `src/actions/two_factor.rs` (framework encrypter; PHP-written values unreadable, fail closed); missing: Notifiable, telegram_username cast, github link columns behaviour. Traits: HasApiTokens (Passport), Notifiable (mail), TwoFactorAuthenticatable (Fortify). Does NOT implement `MustVerifyEmail` (User.php:18), so `verified` middleware never blocks. Cast `telegram_username` -> `TelegramUsername` value object. |
@@ -391,7 +391,7 @@ Tables: all 48 tables of the PHP schema (`tests/fixtures/php/schema.json`) are m
 | Attachment | Issues | `attachments` |  |  | size_bytes:integer | - | todo | ⚠ Legacy `attachments` table (issue files), not used by any controller; files go through `IssueResource` + medialibrary. |
 | Comment | Issues | `comments` | HasFactory | CommentTelegramObserver | edited_at:datetime | - | todo | `deleted_at` column exists but the model has no `SoftDeletes` (matches framework-notes). Written only by MCP `issues-comment`. Observer: `CommentTelegramObserver` (IssuesServiceProvider.php:31). |
 | Issue | Issues | `issues` | BelongsToWorkspace, HasFactory, SoftDeletes | IssueObserver; saving | priority:IssuePriority::class, due_date:date, started_at:datetime, completed_at:datetime, canceled_at:datet... | `src/modules/issues/models.rs` | partial | struct + factory + soft-delete flag; `saving` hook, IssueObserver (mail), activity, relations not ported. Scope trait `BelongsToWorkspace` (global `WorkspaceScope`, a no-op when no workspace is bound: WorkspaceScope.php:23-31). Observers: `IssueObserver` (IssuesServiceProvider.php:29). `saving` hook (Issue.php:72-86: nulls `project_milestone_id` when the milestone does not belong to the issue project). |
-| IssueActivity | Issues | `issue_activities` | HasFactory | IssueActivityTelegramObserver | payload:array, occurred_at:datetime | - | todo | Observer: `IssueActivityTelegramObserver` (IssuesServiceProvider.php:30) enqueues Telegram events. |
+| IssueActivity | Issues | `issue_activities` | HasFactory | IssueActivityTelegramObserver | payload:array, occurred_at:datetime | `src/modules/issues/models.rs` | done | Owned through its issue; the `created` row is written by `issues-create`. Observer: `IssueActivityTelegramObserver` (IssuesServiceProvider.php:30) is Phase 5. |
 | IssueRelation | Issues | `issue_relations` | HasFactory |  |  | - | todo |  |
 | IssueResource | Issues | `issue_resources` | InteractsWithMedia |  | is_plan:bool | - | todo | medialibrary collection `attachment` (disk `public`); upload via IssueResourceController.php:54. |
 | IssueSubscription | Issues | `issue_subscriptions` |  |  |  | - | todo | ⚠ Table and relation exist but no PHP code reads or writes subscriptions (only `Issue::subscriptions()`); dead data model. Port the table only. |
@@ -478,7 +478,7 @@ Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases
 
 | Command | PHP file | What it does | Rust | Status | Notes |
 |---|---|---|---|---|---|
-| `user:create` | `app/Console/Commands/CreateUserCommand.php` | Interactive (Laravel Prompts): name, email, password + confirmation, optional workspace and role (`admin`/`member`/`guest`); creates user with `email_verified_at` set and a `workspace_members` row, in one transaction. Refuses to run non-interactively. | - | todo | Registration is disabled, so this is the only way to create the first user. Uses `PasswordValidationRules` / `ProfileValidationRules`. PHP test: `tests/Feature/Console/CreateUserCommandTest.php` (6 cases). Phase 1. |
+| `user:create` | `app/Console/Commands/CreateUserCommand.php` | Interactive (Laravel Prompts): name, email, password + confirmation, optional workspace and role (`admin`/`member`/`guest`); creates user with `email_verified_at` set and a `workspace_members` row, in one transaction. Refuses to run non-interactively. | `src/console/user_create.rs` | partial | Prompts (`Nombre`, `Email`, `Contraseña` hidden, `Confirma la contraseña` hidden, `¿Crear el usuario?`), rules (name, email unique, `password` default rule), `email_verified_at` set, bcrypt at `BCRYPT_ROUNDS`, exit codes and `--no-interaction` refusal as PHP. **Missing: the workspace and role step and the `workspace_members` row.** A console has no `CurrentWorkspace`, and the door has no capability to list workspaces or to add a member who is not one yet; the command prints "Workspace attachment is not available yet in this build; attach the user from the app once invitations are ported." and creates the user without membership (`attach_to_workspace` in the command is the single place to fill in). Needs two operator-level door functions, specified in `docs/framework-notes.md` under the workspace-isolation "Phase 1, first" list. Password strength = the app's default `password` rule; production strictness comes from `password_defaults` in `src/app.rs` (pinned by `tests/user_create_password_rule.rs`). Success and notice lines go to stdout as in PHP; errors and warnings go to stderr (PHP writes them to stdout). Messages for failed rules are the framework's (`The email field must be a valid email address.`). PHP test: `tests/Feature/Console/CreateUserCommandTest.php` (6 cases); Rust: `tests/user_create.rs`. |
 | `inspire` | `routes/console.php` | Prints a quote | `src/console/inspire.rs` | n/a | Framework scaffold demo command, no contract. |
 
 ## 6. Integrations
@@ -552,9 +552,9 @@ Web group in PHP (`bootstrap/app.php`): Laravel defaults plus, appended in this 
 |---|---|---|---|---|---|
 | `ResolveWorkspace` | `app/Core/Http/Middleware/ResolveWorkspace.php` | For authenticated users picks the workspace from route `{workspace}` slug, else session `current_workspace_id`, else first membership (by `workspace_members.id`); 403 when not a member; binds `current.workspace` in the container and stores the id in the session. | `CurrentWorkspace` extractor + middleware, `src/core/workspace.rs` | done | `tests/workspace_scope.rs` (24 cases). PHP route `{workspace}` slug resolution: no PHP route uses it today. Left-workspace 403 deviation is documented. |
 | `RequireWorkspace` | `app/Core/Http/Middleware/RequireWorkspace.php` | Authenticated user with no workspace is redirected to `onboarding`, except route names `onboarding, workspaces.store, workspace.switch, invitations.accept(.show), logout, dashboard` and prefixes `login, register, logout, forgot-password, reset-password, email, user/confirm-password, two-factor-challenge, invite, invitations, onboarding, workspaces, gh, build, storage, settings`; JSON requests pass through. | `CurrentWorkspace` answers 403 | partial | Deviation "No workspace": 403 instead of the onboarding redirect until Phase 1. |
+| `HandleAppearance` | `app/Http/Middleware/HandleAppearance.php` | Shares the `appearance` cookie (`light`/`dark`/`system`) with Blade. | `handle_appearance` (`src/http/middleware/appearance.rs`) + `resources/views/app.html` | done | Cookie value selects one of three fixed strings (anything else is `system`), shared with the root view; `dark` class server-side, inline media-query script for `system`. `tests/appearance.rs` (7, includes the 404 page). |
+| `EncryptCookies` exceptions | `bootstrap/app.php` `encryptCookies(except: ['appearance','sidebar_state'])` | Two cookies stay readable by JS/Blade. | `EncryptCookies::except(["appearance", "sidebar_state"])` in `src/app.rs` | done | Both exempt; `sidebar_state` is read for `sidebarOpen` (`shared_props_have_the_php_shape`), `appearance` by `handle_appearance` (`appearance_cookie_is_not_encrypted`). |
 | `HandleInertiaRequests` | `app/Http/Middleware/HandleInertiaRequests.php` | Root view `app`; shares `name`, `auth.user`, lazy `workspace` (teams with current/upcoming cycle number, favourites up to 50, role, colour), lazy `user_workspaces`, `sidebarOpen` (cookie `sidebar_state`). | `src/http/middleware/handle_inertia_requests.rs` | done | Task 7: every shared prop real; `workspace`/`user_workspaces` lazy as in PHP; `status` moved to the page props of `auth/Login`, `auth/ForgotPassword` and `auth/VerifyEmail` (Fortify's views), Task 7 and Task 1.1. `shared_props_have_the_php_shape`, `issues_index_matches_the_php_contract`, `login_page_renders_the_vue_login_component`. ⚠ PHP's two cycle queries per team (N+1) are two queries for all teams here. |
-| `HandleAppearance` | `app/Http/Middleware/HandleAppearance.php` | Shares the `appearance` cookie (`light`/`dark`/`system`) with Blade. | client-side `localStorage` in `resources/views/app.html` | todo | Deviation list; Phase 1 must revisit (cookie `appearance` is unencrypted, see EncryptCookies). |
-| `EncryptCookies` exceptions | `bootstrap/app.php` `encryptCookies(except: ['appearance','sidebar_state'])` | Two cookies stay readable by JS/Blade. | `EncryptCookies::except(["appearance", "sidebar_state"])` in `src/app.rs` | partial | Both exempt (Task 7); `sidebar_state` is read for `sidebarOpen` (`shared_props_have_the_php_shape`), `appearance` is exempt but not read until `HandleAppearance` is ported. |
 | CSRF exception | `bootstrap/app.php` `validateCsrfTokens(except: ['gh/webhook'])` | Webhook is signature-verified. | `PreventRequestForgery` is in the Rust `web` group | todo | Register `gh/webhook` outside the `web` group (as done for `/oauth/*`). |
 | `AddLinkHeadersForPreloadedAssets` | `bootstrap/app.php` | Adds `Link: rel=preload` headers for Vite assets. | Rust `vite()` helper emits entry tags only | n/a | Deviation (fonts/preload are plain tags in the root template). |
 | `EnsureModuleActive` (alias `module`) | `app/Core/Http/Middleware/EnsureModuleActive.php`, alias in `CoreServiceProvider.php:23` | 404 when a module slug is not registered. | - | n/a | ⚠ Dead code: no route uses the `module` alias. |
@@ -661,8 +661,8 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Auth/PasswordResetTest.php` | 5 | Auth | `tests/password_reset.rs` - all 5 (mail fake instead of `Notification::fake`). | done |
 | `tests/Feature/Auth/RegistrationTest.php` | 2 | Auth | - | todo |
 | `tests/Feature/Auth/TwoFactorChallengeTest.php` | 2 | Auth | `tests/two_factor.rs` - both. | done |
+| `tests/Feature/Console/CreateUserCommandTest.php` | 6 | Console | `tests/user_create.rs` (11 cases), `tests/user_create_password_rule.rs` (1) | partial |
 | `tests/Feature/Auth/VerificationNotificationTest.php` | 2 | Auth | `tests/email_verification.rs` - both. | done |
-| `tests/Feature/Console/CreateUserCommandTest.php` | 6 | Console | - | todo |
 | `tests/Feature/Cycles/CycleDetailControllerTest.php` | 7 | Cycles | - | todo |
 | `tests/Feature/Cycles/CycleListControllerTest.php` | 5 | Cycles | - | todo |
 | `tests/Feature/Cycles/CycleWriteControllerTest.php` | 6 | Cycles | - | todo |
@@ -688,21 +688,21 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Mcp/Issues/BoardIssuePresentationTest.php` | 6 | MCP | - | todo |
 | `tests/Feature/Mcp/Issues/BoardIssuesTest.php` | 16 | MCP | - | todo |
 | `tests/Feature/Mcp/Issues/IssueGraphTest.php` | 2 | MCP | - | todo |
-| `tests/Feature/Mcp/Issues/IssueMilestonesTest.php` | 13 | MCP | - | todo |
-| `tests/Feature/Mcp/Issues/IssuesLabelsTest.php` | 9 | MCP | - | todo |
+| `tests/Feature/Mcp/Issues/IssueMilestonesTest.php` | 13 | MCP | `tests/mcp_tools.rs` - `issues_create_milestone_rules` (create by name/id, other project, no project, ambiguous) and the fixture `issues_list_filter_milestone`; update/project cases wait for `issues-update`, `projects-get`. | partial |
+| `tests/Feature/Mcp/Issues/IssuesLabelsTest.php` | 9 | MCP | `tests/mcp_tools.rs` - create cases: `issues_create_reports_unknown_labels`, `issues_create_assignee_must_be_a_member`; update and `labels-*` cases wait for those tools. | partial |
 | `tests/Feature/Mcp/Issues/IssuesLinkTest.php` | 8 | MCP | - | todo |
-| `tests/Feature/Mcp/Issues/IssuesScrumFieldsTest.php` | 10 | MCP | - | todo |
+| `tests/Feature/Mcp/Issues/IssuesScrumFieldsTest.php` | 10 | MCP | `tests/mcp_tools.rs` - create cases (criteria required/skipped/heading/Gherkin/Spanish, estimate and parent, unknown parent); the 2 update cases wait for `issues-update`. | partial |
 | `tests/Feature/Mcp/Issues/IssuesStartTest.php` | 12 | MCP | - | todo |
 | `tests/Feature/Mcp/McpPlanReadTest.php` | 1 | MCP | - | todo |
-| `tests/Feature/Mcp/PlanAttachmentTest.php` | 5 | MCP | - | todo |
+| `tests/Feature/Mcp/PlanAttachmentTest.php` | 5 | MCP | `tests/mcp_tools.rs` - HTML plan with libs, invalid libs, md with libs; demotion waits for `issues-update`, the project plan for `projects-create`. | partial |
 | `tests/Feature/Mcp/Planning/CyclesSprintReviewTest.php` | 3 | Cycles | - | todo |
 | `tests/Feature/Mcp/Planning/ProjectsGraphTest.php` | 4 | MCP | - | todo |
 | `tests/Feature/Mcp/Planning/ProjectsScrumGateTest.php` | 6 | MCP | - | todo |
-| `tests/Feature/Mcp/Planning/WorkspaceScopingTest.php` | 4 | MCP | - | todo |
+| `tests/Feature/Mcp/Planning/WorkspaceScopingTest.php` | 4 | MCP | `tests/mcp_tools.rs` - the slug rules through `current`/`issues-create` (`explicit_foreign_slug_is_an_error_not_a_fallback`); the planning read tools are not ported. | partial |
 | `tests/Feature/Mcp/Server/InstructionsTest.php` | 6 | MCP | `tests/mcp_protocol.rs` - `initialize` matches the PHP fixture; instruction text content not asserted from PHP cases. | partial |
 | `tests/Feature/Mcp/Server/ServerPrimitivesTest.php` | 8 | MCP | `tests/mcp_protocol.rs` - Protocol part (initialize, tools/list shape, resources, prompts) with test doubles; the real primitives are not registered. | partial |
 | `tests/Feature/Mcp/Workspaces/BoardOverviewTest.php` | 8 | MCP | - | todo |
-| `tests/Feature/Mcp/Workspaces/CurrentWorkspaceSafetyTest.php` | 7 | MCP | `tests/workspace_scope.rs` - Workspace resolution rules re-tested for web; MCP `workspace` slug resolution not ported. | partial |
+| `tests/Feature/Mcp/Workspaces/CurrentWorkspaceSafetyTest.php` | 7 | MCP | `tests/mcp_tools.rs` (`current_*` fixtures, `no_slug_uses_first_membership_by_id`), `tests/leaks.rs` (`leak_mcp_current`) - 6 of 7; "same slug-listing error from other tools" does not hold for `issues-list` (PHP quirk). | partial |
 | `tests/Feature/Mcp/Workspaces/WorkspacesCreateTest.php` | 7 | MCP | - | todo |
 | `tests/Feature/Notifications/EmailNotificationsTest.php` | 8 | Notifications | - | todo |
 | `tests/Feature/PlanRawControllerTest.php` | 2 | Core | - | todo |
@@ -751,25 +751,33 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 
 | Rust test file | Cases | Covers |
 |---|---|---|
-| `tests/arch_workspace_scope.rs` | 56 | Architecture rules for workspace isolation (framework-notes "rules for new code") |
+| `tests/arch_workspace_scope.rs` | 69 | Architecture rules for workspace isolation (framework-notes "rules for new code") |
+| `tests/mcp_tools.rs` | 49 | MCP tools against `mcp-calls.json` (one test per case, 32 cases, generated by `fixture_cases!`) plus ported PHP cases, atomicity and numbering |
 | `tests/oauth.rs` | 43 | OAuth server and `/mcp` bearer guard (PHP has no OAuth tests) |
-| `tests/workspace_scope.rs` | 24 | `CurrentWorkspace` resolution rules |
+| `tests/workspace_scope.rs` | 47 | `CurrentWorkspace` resolution rules, door updates and counters |
 | `tests/mcp_protocol.rs` | 21 | MCP JSON-RPC protocol against PHP fixtures |
 | `tests/auth.rs` | 12 | Login, logout, throttle, PHP hash, timestamps, error page |
 | `tests/two_factor.rs` | 42 | Two-factor: PHP ports, fixtures (page, JSON shapes), challenge security (bypass, replay, window, recovery codes, throttle, fail closed, concurrency, fixation, remember cookies), management endpoints, secrets at rest and in logs |
 | `tests/password_confirmation.rs` | 12 | Password confirmation: PHP ports, fixture, expiry, status, throttle, no rehash, CSRF |
+| `tests/user_create.rs` | 11 | `user:create` (prompts, rules, hidden password, verified user, bcrypt) |
+| `tests/user_create_password_rule.rs` | 1 | `user:create` honours the container's default (production) password rule |
+| `tests/appearance.rs` | 7 | `appearance` cookie: server-side `dark` class, `system` script, hostile values |
 | `tests/password_reset.rs` | 29 | Password reset: PHP ports, fixtures (pages, mail), token security, throttle, guest/CSRF, rules |
 | `tests/email_verification.rs` | 18 | Email verification: PHP ports, fixtures (page, mail), link security, throttle, guest/CSRF |
-| `tests/leaks.rs` | 6 | Cross-workspace leak cases (3 for `GET /issues`, Task 7) |
+| `tests/leaks.rs` | 12 | Cross-workspace leak cases (`GET /issues`, plans, the three MCP tools) |
+| `tests/mcp_contract.rs` | 6 | Ported tools equal the PHP tool list, in PHP's order; registry checks of rules against schemas; fixture arguments against the schemas |
 | `tests/issues_index.rs` | 6 | `GET /issues` and the shared props against PHP fixtures |
 | `tests/api.rs`, `tests/schema.rs`, `tests/welcome.rs` | 1 each | Version route, schema parity with PHP, welcome page |
 | inline `#[test]` in `src/oauth/*.rs` | 4 | PKCE, redirect URI, handlers |
 | inline `#[test]` in `src/actions/two_factor.rs` | 3 | RFC 6238 vectors, otpauth URL |
+| inline `#[test]` in `src/mcp/validation.rs`, `src/modules/issues/mcp/issues_create.rs` | 12 | Laravel validation port, PHP casts, Gherkin matching |
 | inline `#[test]` in `src/modules/issues/handlers.rs` | 1 | PHP `is_numeric` + `(int)` coercion of query values |
 
-Total Rust test functions: 279 (`tools/reference/parity-check.sh` recounts; 223 before Task 1.2).
+Total Rust test functions: 332 as run by `cargo test` (`tools/reference/parity-check.sh` counts test attributes, so it misses the 32 tests `fixture_cases!` generates and attribute forms it does not match; it also misses tools under `src/modules/*/mcp/` because it excludes every `mcp` directory).
 
 ## 9. Summary
+
+Totals are recomputed at each phase close; between closes they may lag the tables.
 
 Counted from the Status column of every table in sections 1 to 8 (section 3 counts 40 tools + 4 resources + 3 prompts; section 4 includes vendor and pivot rows; section 8 counts test files, its 533 cases are in the table). `tools/reference/parity-check.sh` recomputes the Rust-side numbers (routes, tools, test functions) mechanically.
 
@@ -777,15 +785,17 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 |---|---|---|---|---|---|
 | 1. Routes | 157 | 32 | 4 | 111 | 10 |
 | 2. Inertia pages | 35 | 8 | 0 | 25 | 2 |
-| 3. MCP surface (tools, resources, prompts) | 47 | 0 | 0 | 47 | 0 |
-| 4. Models and tables | 53 | 5 | 12 | 32 | 4 |
-| 5. Background work | 23 | 0 | 0 | 18 | 5 |
+| 3. MCP surface (tools, resources, prompts) | 47 | 3 | 0 | 44 | 0 |
+| 4. Models and tables | 53 | 7 | 12 | 30 | 4 |
+| 5. Background work | 23 | 0 | 1 | 17 | 5 |
 | 6. Integrations | 29 | 2 | 0 | 23 | 4 |
-| 7. Middleware and cross-cutting | 40 | 11 | 9 | 14 | 6 |
-| 8. PHP tests (files) | 94 | 8 | 6 | 80 | 0 |
-| **Total** | **478** | **66** | **31** | **350** | **31** |
+| 7. Middleware and cross-cutting | 40 | 13 | 8 | 13 | 6 |
+| 8. PHP tests (files) | 94 | 8 | 12 | 74 | 0 |
+| **Total** | **478** | **73** | **37** | **337** | **31** |
 
 ### Suggested port order
+
+Totals are recomputed at each phase close; between closes they may lag the tables.
 
 Counts of `todo` routes per phase come from the Phase column of section 1 (52 / 12 / 38 / 5 / 8 / 16 for phases 1 to 6). Every phase depends on the previous ones; the cross-phase dependencies that the brief's grouping hides are called out.
 
@@ -793,7 +803,7 @@ Counts of `todo` routes per phase come from the Phase column of section 1 (52 / 
    - Auth: password reset (`forgot-password`, `reset-password`; done in Task 1.1: `password_reset_tokens`, the log/Resend mail path and Laravel's English notification layout; the Spanish `emails.notification` view is for the app's own module notifications: issue assigned/status, new project, workspace invitation, join request/decision), email verification routes (inert in PHP because `User` is not `MustVerifyEmail`; port the routes, keep `verified` a no-op), password confirmation, two-factor (enable/confirm/disable/QR/recovery codes/challenge, `password.confirm`, `throttle:two-factor`; replaces the fail-closed login branch), GitHub sign-in (`gh/redirect|callback|disconnect`; decide the 2FA bypass and email adoption flagged in 6.1).
    - Workspaces: onboarding, create/switch/update (including `settings.telegram`), members page, invitations (send, accept as guest, inbox accept/decline), join requests, discovery/search/join, user search. `RequireWorkspace` redirect to `/onboarding` replaces today's 403. The three workspace mails (invitation, join request, join decision) are needed here, earlier than the "mail notifications" bullet of phase 5: build the mail transport once in this phase.
    - Teams: create/update, settings, members, labels (CRUD + preview, fix the `issue_label` typo), workflow states, `TeamProvisioner`; MCP `teams-create`, `teams-list` can ship with it.
-   - `user:create` command, `HandleAppearance` + cookie exemptions, shared Inertia props (`workspace`, `user_workspaces`, `sidebarOpen`), remaining models (Workspace*, Team*, Label, WorkflowState).
+   - (done in Task 8: `user:create` command minus its workspace step, `HandleAppearance` + cookie exemptions) Shared Inertia props (`workspace`, `user_workspaces`, `sidebarOpen`), remaining models (Workspace*, Team*, Label, WorkflowState).
 2. **Phase 2, issues (12 routes).** Detail, create/update/archive/unarchive/delete, preview, resources and attachments (needs the media layer: `media` table, `public` disk, upload/delete; the same layer serves projects and cycles later), comments/activity/relations (read on the detail page, written by MCP only), inbox, `plans/{plan}/raw` (decide the `text/html` same-origin serving). `Issue::saving` hook and `IssueActivityRecorder` here. MCP: `issues-*` (10 tools), `board-issues`, `board-issue`, `inbox-list`, `labels-list`, `labels-ensure`. The Issue observer mails belong to phase 5 but hook here.
 3. **Phase 3, projects, cycles, initiatives, views, favourites (38 routes).** Projects with milestones, resources, activity, labels/members, trash/restore/force (trash page itself is listed in phase 6), cycles, initiatives, views, favourites (and the favourites prop of the Inertia share). MCP: `projects-*` (5), `cycles-*` (3), `initiatives-*` (2), `views-list`. `ProjectObserver` and `ProjectMilestone::deleting` hook (7.6 item 21).
 4. **Phase 4, graphs (5 routes).** `graphs/map`, `graphs/{graph}`, `graphs/{graph}/impact`, `graphs/owners/{type}/{id}`, `map` page, `IngestGraph` and the raw `COUNT(DISTINCT)` queries (7.6 items 1-12; the architecture test rejects raw SQL on workspace tables, so these need allow-list entries or door-level equivalents). MCP: `graphs-schema|attach|list|get|delete|map|impact` (7).

@@ -5,10 +5,12 @@ use laravel::{Application, inertia, model};
 use crate::config::proxies::Proxies;
 use laravel::cookie::EncryptCookies;
 
-use crate::http::middleware::{HandleInertiaRequests, example_middleware, resolve_workspace, share_workspace};
+use crate::http::middleware::{
+    HandleInertiaRequests, example_middleware, handle_appearance, resolve_workspace, share_workspace,
+};
 use crate::mcp::Registry;
 use crate::models::User;
-use crate::routes;
+use crate::{modules, routes};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -41,7 +43,8 @@ pub fn configure() -> ApplicationBuilder {
             middleware.replace(EncryptCookies::except(["appearance", "sidebar_state"]));
             middleware.web(|web| {
                 // Same order as PHP's web group: the workspace resolves before Inertia shares props.
-                web.append(resolve_workspace)
+                web.append(handle_appearance)
+                    .append(resolve_workspace)
                     .append(share_workspace)
                     .append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
@@ -63,7 +66,13 @@ pub fn password_defaults(production: bool) -> PasswordRule {
     }
 }
 
-/// Each module adds its `tools()`, `resources()` and `prompts()` here as it is ported.
-fn mcp_registry() -> Registry {
-    Registry::new(Vec::new(), Vec::new(), Vec::new())
+/// Each module adds its `tools()`, `resources()` and `prompts()` here as it is ported, in the order
+/// PHP lists them (`tests/mcp_contract.rs` checks it).
+pub fn mcp_registry() -> Registry {
+    let tools = [modules::issues::tools(), modules::workspaces::tools()]
+        .into_iter()
+        .flatten()
+        .collect();
+
+    Registry::new(tools, Vec::new(), Vec::new())
 }

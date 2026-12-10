@@ -1,0 +1,748 @@
+//! PHP's `Validator::make($request->all(), [...])->validate()` for tool arguments.
+//!
+//! A tool declares its rules as PHP's literal rule strings (`("priority",
+//! "nullable|integer|min:0|max:4")`), returned by `Tool::rules`. A failure is the tool error
+//! laravel/mcp makes of a `ValidationException` (`ValidationMessages::from`): every message joined
+//! with a space, plain fields first and then wildcard elements, as Laravel's
+//! `ValidationRuleParser::explodeRules` orders them.
+//!
+//! Only the rules listed in [`PORTED`] exist. [`check_rules`] refuses any other, and
+//! `Registry::new` runs it on every tool, so an unported rule stops the application at boot and
+//! can never be met by a request.
+//!
+//! [`validate`] hands back the arguments as [`Validated`], which reads only the fields the rules
+//! name. The `php_*` helpers read a value the way the PHP tool then does (`(int)`, `empty()`).
+
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+
+use regex::Regex;
+use serde_json::Value;
+
+use super::{Tool, ToolError};
+
+/// A tool's rules: `("labels.*", "string|max:64")`, in PHP's order.
+pub type Rules = &'static [(&'static str, &'static str)];
+
+/// The rules this port implements, with Laravel's English messages.
+pub const PORTED: [&str; 12] = [
+    "required",
+    "nullable",
+    "string",
+    "integer",
+    "numeric",
+    "boolean",
+    "array",
+    "min",
+    "max",
+    "in",
+    "regex",
+    "prohibited_unless",
+];
+
+/// Rules that run even when the field is absent, blank or null, and stop the field's other rules
+/// when they fail (Laravel's implicit rules).
+const IMPLICIT: [&str; 2] = ["required", "prohibited_unless"];
+
+/// Checks that every rule is ported and well formed, and every pattern is `field` or `field.*`.
+pub fn check_rules(rules: Rules) -> Result<(), String> {
+    for &(pattern, field_rules) in rules {
+        let field = pattern.strip_suffix(".*").unwrap_or(pattern);
+        if field.is_empty() || field.contains(['.', '*']) {
+            return Err(format!(
+                "pattern `{pattern}` is not ported (only `field` and `field.*`)"
+            ));
+        }
+        for rule in field_rules.split('|') {
+            let (name, parameters) = parse_rule(rule);
+            let well_formed = match name {
+                "min" | "max" => parameters.len() == 1 && parameters[0].parse::<f64>().is_ok(),
+                "in" => !parameters.is_empty(),
+                "regex" => parameters.len() == 1 && translate_pcre(parameters[0]).is_ok(),
+                "prohibited_unless" => parameters.len() >= 2,
+                _ => PORTED.contains(&name) && parameters.is_empty(),
+            };
+            if !well_formed {
+                return Err(format!("rule `{rule}` of `{pattern}` is not ported or is malformed"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The top-level fields the rules name: `labels` for both `labels` and `labels.*`.
+pub fn rule_fields(rules: Rules) -> Vec<&'static str> {
+    let mut fields: Vec<&str> = rules
+        .iter()
+        .map(|(pattern, _)| pattern.strip_suffix(".*").unwrap_or(pattern))
+        .collect();
+    fields.dedup();
+    fields
+}
+
+/// Checks `arguments` against the tool's own [`Tool::rules`], the set `Registry::new` checked:
+/// a tool cannot validate with any other rules.
+pub fn validate<'a>(tool: &(impl Tool + ?Sized), arguments: &'a Value) -> Result<Validated<'a>, ToolError> {
+    validate_rules(arguments, tool.rules())
+}
+
+/// Checks `arguments` against `rules`. The error is laravel/mcp's message for the failure, or a
+/// failure (JSON-RPC `-32603`) for rules that [`check_rules`] refuses.
+fn validate_rules(arguments: &Value, rules: Rules) -> Result<Validated<'_>, ToolError> {
+    check_rules(rules).map_err(|problem| ToolError::Failed(laravel::Error::msg(problem)))?;
+
+    let parsed = |field_rules: &'static str| field_rules.split('|').map(parse_rule).collect::<Vec<_>>();
+    let mut messages = Vec::new();
+    // Laravel keeps plain fields where they are declared and appends every wildcard's elements
+    // after them, wildcard by wildcard.
+    for &(pattern, field_rules) in rules.iter().filter(|(pattern, _)| !pattern.ends_with(".*")) {
+        let field = Field::new(arguments.get(pattern), pattern.replace('_', " "), parsed(field_rules));
+        field.check(arguments, &mut messages);
+    }
+    for &(pattern, field_rules) in rules.iter().filter(|(pattern, _)| pattern.ends_with(".*")) {
+        let parent = &pattern[..pattern.len() - 2];
+        // An element is validated as it is iterated, under its own key, dots included: Laravel
+        // escapes dots in data keys and reports the element as `labels.a.b`.
+        let elements: Vec<(String, &Value)> = match arguments.get(parent) {
+            Some(Value::Array(items)) => (0..)
+                .zip(items)
+                .map(|(index, item)| (index.to_string(), item))
+                .collect(),
+            Some(Value::Object(items)) => items.iter().map(|(key, item)| (key.clone(), item)).collect(),
+            _ => Vec::new(),
+        };
+        for (key, element) in elements {
+            let field = Field::new(Some(element), format!("{parent}.{key}"), parsed(field_rules));
+            field.check(arguments, &mut messages);
+        }
+    }
+
+    if messages.is_empty() {
+        Ok(Validated {
+            arguments,
+            fields: rule_fields(rules),
+        })
+    } else {
+        Err(ToolError::Message(messages.join(" ")))
+    }
+}
+
+/// The arguments of a call that passed validation, read only through the fields its rules name.
+pub struct Validated<'a> {
+    arguments: &'a Value,
+    fields: Vec<&'static str>,
+}
+
+impl<'a> Validated<'a> {
+    /// The argument, absent when missing or null (PHP's `$data[$name] ?? null`).
+    ///
+    /// # Panics
+    ///
+    /// When `name` is not a field of the tool's rules: a misspelled read fails the first test that
+    /// reaches it instead of silently reading nothing.
+    pub fn get(&self, name: &str) -> Option<&'a Value> {
+        assert!(
+            self.fields.contains(&name),
+            "`{name}` is not one of the validated fields {:?}",
+            self.fields
+        );
+        self.arguments.get(name).filter(|value| !value.is_null())
+    }
+
+    /// The argument as PHP's `$data[$name]` reads it: null included, absent when the key is.
+    pub fn present(&self, name: &str) -> Option<&'a Value> {
+        self.get(name);
+        self.arguments.get(name)
+    }
+
+    /// The argument when PHP's `! empty($data[$name])` holds.
+    pub fn filled(&self, name: &str) -> Option<&'a Value> {
+        self.get(name).filter(|value| !php_empty(Some(value)))
+    }
+
+    /// The items of a list argument (or the values of an object, which PHP iterates the same way).
+    pub fn items(&self, name: &str) -> Vec<&'a Value> {
+        match self.get(name) {
+            Some(Value::Array(items)) => items.iter().collect(),
+            Some(Value::Object(fields)) => fields.values().collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// `regex:` keeps its whole argument (it may hold commas); other rules split theirs on commas.
+fn parse_rule(rule: &str) -> (&str, Vec<&str>) {
+    match rule.split_once(':') {
+        Some(("regex", pattern)) => ("regex", vec![pattern]),
+        Some((name, parameters)) => (name, parameters.split(',').collect()),
+        None => (rule, Vec::new()),
+    }
+}
+
+struct Field<'a> {
+    value: Option<&'a Value>,
+    label: String,
+    rules: Vec<(&'static str, Vec<&'static str>)>,
+    numeric: bool,
+    array: bool,
+    nullable: bool,
+}
+
+impl<'a> Field<'a> {
+    fn new(value: Option<&'a Value>, label: String, rules: Vec<(&'static str, Vec<&'static str>)>) -> Self {
+        let has = |names: &[&str]| rules.iter().any(|(name, _)| names.contains(name));
+        Self {
+            value,
+            label,
+            numeric: has(&["integer", "numeric"]),
+            array: has(&["array"]),
+            nullable: has(&["nullable"]),
+            rules,
+        }
+    }
+
+    fn check(&self, arguments: &Value, messages: &mut Vec<String>) {
+        let present = match self.value {
+            None => false,
+            Some(Value::String(text)) => !php_trim(text).is_empty(),
+            Some(_) => true,
+        };
+        let skipped_null = self.nullable && matches!(self.value, Some(Value::Null));
+
+        for (name, parameters) in &self.rules {
+            if *name == "nullable" {
+                continue;
+            }
+            let implicit = IMPLICIT.contains(name);
+            if !implicit && (!present || skipped_null) {
+                continue;
+            }
+            if !self.passes(arguments, name, parameters) {
+                messages.push(self.message(name, parameters));
+                if implicit {
+                    break;
+                }
+            }
+        }
+    }
+
+    fn passes(&self, arguments: &Value, rule: &str, parameters: &[&'static str]) -> bool {
+        let value = self.value.unwrap_or(&Value::Null);
+        match rule {
+            "required" => is_filled(value),
+            "string" => value.is_string(),
+            "integer" => is_php_int(value),
+            "numeric" => php_is_numeric(value),
+            "boolean" => {
+                matches!(value, Value::Bool(_))
+                    || value.as_i64().is_some_and(|number| number == 0 || number == 1)
+                    || matches!(value.as_str(), Some("0" | "1"))
+            }
+            "array" => value.is_array() || value.is_object(),
+            "min" => self.size() >= number(parameters[0]),
+            "max" => self.size() <= number(parameters[0]),
+            "in" => !(value.is_array() || value.is_object()) && parameters.contains(&php_string(value).as_str()),
+            "regex" => (value.is_string() || php_is_numeric(value)) && pcre_matches(parameters[0], &php_string(value)),
+            "prohibited_unless" => {
+                let other = arguments.get(parameters[0]).unwrap_or(&Value::Null);
+                dependent_value_in(other, &parameters[1..]) || !is_filled(value)
+            }
+            // `check_rules` admits nothing else, and `validate` runs it first.
+            _ => unreachable!("rule `{rule}` passed check_rules"),
+        }
+    }
+
+    /// Laravel's `getSize`: the number for a numeric field, the count for a list, else the length.
+    fn size(&self) -> f64 {
+        let value = self.value.unwrap_or(&Value::Null);
+        if self.numeric && php_is_numeric(value) {
+            return number(php_trim(&php_string(value)));
+        }
+        match value {
+            Value::Array(items) => items.len() as f64,
+            Value::Object(fields) => fields.len() as f64,
+            value => php_string(value).chars().count() as f64,
+        }
+    }
+
+    fn message(&self, rule: &str, parameters: &[&str]) -> String {
+        let label = &self.label;
+        let size_kind = if self.numeric {
+            "numeric"
+        } else if self.array {
+            "array"
+        } else {
+            "string"
+        };
+        match (rule, size_kind) {
+            ("required", _) => format!("The {label} field is required."),
+            ("string", _) => format!("The {label} field must be a string."),
+            ("integer", _) => format!("The {label} field must be an integer."),
+            ("numeric", _) => format!("The {label} field must be a number."),
+            ("boolean", _) => format!("The {label} field must be true or false."),
+            ("array", _) => format!("The {label} field must be an array."),
+            ("in", _) => format!("The selected {label} is invalid."),
+            ("regex", _) => format!("The {label} field format is invalid."),
+            ("prohibited_unless", _) => format!(
+                "The {label} field is prohibited unless {} is in {}.",
+                parameters[0].replace('_', " "),
+                parameters[1..].join(", ")
+            ),
+            ("min", "numeric") => format!("The {label} field must be at least {}.", parameters[0]),
+            ("min", "array") => format!("The {label} field must have at least {} items.", parameters[0]),
+            ("min", _) => format!("The {label} field must be at least {} characters.", parameters[0]),
+            ("max", "numeric") => format!("The {label} field must not be greater than {}.", parameters[0]),
+            ("max", "array") => format!("The {label} field must not have more than {} items.", parameters[0]),
+            ("max", _) => format!(
+                "The {label} field must not be greater than {} characters.",
+                parameters[0]
+            ),
+            _ => unreachable!("rule `{rule}` passed check_rules"),
+        }
+    }
+}
+
+/// Laravel's `validateRequired`: not null, not blank text, not an empty list.
+fn is_filled(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::String(text) => !php_trim(text).is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(fields) => !fields.is_empty(),
+        _ => true,
+    }
+}
+
+/// `prohibited_unless`: PHP's loose `in_array` of the other field's value, after Laravel turns
+/// `"null"` and `"true"`/`"false"` parameters into null and booleans for a null or boolean value.
+fn dependent_value_in(other: &Value, values: &[&str]) -> bool {
+    match other {
+        Value::Null => values.contains(&"null"),
+        Value::Bool(flag) => values.contains(&if *flag { "true" } else { "false" }),
+        Value::String(text) => values.contains(&text.as_str()),
+        Value::Number(number) => values
+            .iter()
+            .any(|value| php_numeric_str(value) && number.as_f64() == Some(self::number(value))),
+        _ => false,
+    }
+}
+
+fn number(text: &str) -> f64 {
+    php_trim(text).parse().unwrap_or(0.0)
+}
+
+/// Whether `text` matches the PHP pattern; each pattern is compiled once.
+fn pcre_matches(pattern: &'static str, text: &str) -> bool {
+    static COMPILED: LazyLock<Mutex<HashMap<&'static str, Regex>>> = LazyLock::new(Mutex::default);
+
+    let mut compiled = COMPILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let regex = compiled.entry(pattern).or_insert_with(|| {
+        let source = translate_pcre(pattern).expect("check_rules accepted the pattern");
+        Regex::new(&source).expect("check_rules compiled the pattern")
+    });
+    regex.is_match(text)
+}
+
+/// A PHP pattern `/body/flags` as a Rust regex source:
+/// - PCRE's `$` also matches before a final newline;
+/// - without PHP's `u` flag, `\d \w \s \b` and their negations are ASCII-only (Rust's are
+///   Unicode);
+/// - `i` is kept, and other flags are refused.
+fn translate_pcre(pattern: &str) -> Result<String, String> {
+    let (body, flags) = pattern
+        .strip_prefix('/')
+        .and_then(|rest| rest.rsplit_once('/'))
+        .ok_or_else(|| format!("`{pattern}` is not a /pattern/flags regex"))?;
+    if let Some(flag) = flags.chars().find(|flag| !matches!(flag, 'i' | 'u')) {
+        return Err(format!("`{pattern}`: flag `{flag}` is not ported"));
+    }
+    let unicode = flags.contains('u');
+
+    let mut source = String::new();
+    let mut chars = body.chars().peekable();
+    while let Some(char) = chars.next() {
+        if char != '\\' {
+            if char == '$' && chars.peek().is_none() {
+                source.push_str(r"\n?\z");
+            } else {
+                source.push(char);
+            }
+            continue;
+        }
+        let Some(escaped) = chars.next() else {
+            return Err(format!("`{pattern}` ends with a backslash"));
+        };
+        let ascii = match escaped {
+            'd' => "[0-9]",
+            'D' => "[^0-9]",
+            'w' => "[0-9A-Za-z_]",
+            'W' => "[^0-9A-Za-z_]",
+            's' => r"[\t\n\x0B\x0C\r ]",
+            'S' => r"[^\t\n\x0B\x0C\r ]",
+            'b' => r"(?-u:\b)",
+            'B' => r"(?-u:\B)",
+            _ => "",
+        };
+        if unicode || ascii.is_empty() {
+            source.push('\\');
+            source.push(escaped);
+        } else {
+            source.push_str(ascii);
+        }
+    }
+
+    let source = if flags.contains('i') {
+        format!("(?i){source}")
+    } else {
+        source
+    };
+    Regex::new(&source).map_err(|error| format!("`{pattern}`: {error}"))?;
+    Ok(source)
+}
+
+/// PHP's `trim` without a character list.
+pub fn php_trim(text: &str) -> &str {
+    text.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0B'])
+}
+
+/// PHP's `empty()`: missing, null, `false`, `0`, `0.0`, `""`, `"0"` and `[]` are empty.
+pub fn php_empty(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => true,
+        Some(Value::Bool(flag)) => !flag,
+        Some(Value::Number(number)) => number.as_f64() == Some(0.0),
+        Some(Value::String(text)) => text.is_empty() || text == "0",
+        Some(Value::Array(items)) => items.is_empty(),
+        Some(Value::Object(fields)) => fields.is_empty(),
+    }
+}
+
+/// PHP's `(int)` cast of a JSON value.
+pub fn php_int(value: &Value) -> i64 {
+    match value {
+        Value::Bool(flag) => i64::from(*flag),
+        Value::Number(number) => number
+            .as_i64()
+            .unwrap_or_else(|| number.as_f64().map_or(0, |float| float as i64)),
+        Value::String(text) => numeric_prefix(text) as i64,
+        Value::Null | Value::Array(_) | Value::Object(_) => 0,
+    }
+}
+
+/// PHP's `(float)` cast of a JSON value.
+pub fn php_float(value: &Value) -> f64 {
+    match value {
+        Value::Bool(flag) => f64::from(u8::from(*flag)),
+        Value::Number(number) => number.as_f64().unwrap_or(0.0),
+        Value::String(text) => numeric_prefix(text),
+        Value::Null | Value::Array(_) | Value::Object(_) => 0.0,
+    }
+}
+
+/// PHP's `(bool)` cast of a JSON value.
+pub fn php_bool(value: &Value) -> bool {
+    !php_empty(Some(value))
+}
+
+/// PHP's `(string)` cast of a JSON scalar (`true` is `"1"`, `false` and null are `""`).
+pub fn php_string(value: &Value) -> String {
+    match value {
+        Value::String(text) => text.clone(),
+        Value::Bool(true) => "1".to_owned(),
+        Value::Bool(false) | Value::Null => String::new(),
+        Value::Number(number) => match number.as_f64() {
+            Some(float) if number.is_f64() && float.fract() == 0.0 && float.abs() < 1e15 => {
+                format!("{}", float as i64)
+            }
+            _ => number.to_string(),
+        },
+        Value::Array(_) | Value::Object(_) => "Array".to_owned(),
+    }
+}
+
+/// PHP's `is_numeric`.
+pub fn php_is_numeric(value: &Value) -> bool {
+    match value {
+        Value::Number(_) => true,
+        Value::String(text) => php_numeric_str(text),
+        _ => false,
+    }
+}
+
+/// A PHP 8 numeric string: optional surrounding whitespace, a sign, digits with an optional
+/// fraction, and an optional exponent.
+fn php_numeric_str(text: &str) -> bool {
+    let text = text.trim_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let (mantissa, exponent) = match digits.find(['e', 'E']) {
+        Some(at) => (&digits[..at], Some(&digits[at + 1..])),
+        None => (digits, None),
+    };
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let all_digits = |part: &str| part.bytes().all(|byte| byte.is_ascii_digit());
+    let mantissa_ok = !(whole.is_empty() && fraction.is_empty()) && all_digits(whole) && all_digits(fraction);
+    let exponent_ok = exponent.is_none_or(|exponent| {
+        let exponent = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+        !exponent.is_empty() && all_digits(exponent)
+    });
+    mantissa_ok && exponent_ok
+}
+
+/// PHP's `filter_var($value, FILTER_VALIDATE_INT) !== false`, which Laravel's `integer` rule uses.
+fn is_php_int(value: &Value) -> bool {
+    match value {
+        Value::Bool(flag) => *flag,
+        Value::Number(number) if number.is_f64() => number
+            .as_f64()
+            .is_some_and(|float| float.fract() == 0.0 && float.abs() < 1e15),
+        Value::Number(number) => number.as_i64().is_some(),
+        Value::String(text) => {
+            let text = text.trim_matches([' ', '\t', '\n', '\r', '\x0B']);
+            let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+            let canonical = digits == "0" || (!digits.starts_with('0') && !digits.is_empty());
+            canonical && digits.bytes().all(|byte| byte.is_ascii_digit()) && text.parse::<i64>().is_ok()
+        }
+        Value::Null | Value::Array(_) | Value::Object(_) => false,
+    }
+}
+
+/// The number at the start of `text`, as PHP's `(int)` reads a string (`"12abc"` is 12).
+///
+/// One pass over the grammar (sign, digits, fraction, an exponent only when digits follow), so
+/// the cost is linear in the argument's length.
+fn numeric_prefix(text: &str) -> f64 {
+    let text = text.trim_start_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
+    let bytes = text.as_bytes();
+    let digits_from = |from: usize| {
+        bytes[from.min(bytes.len())..]
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count()
+    };
+
+    let mut end = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
+    let whole = digits_from(end);
+    end += whole;
+    if bytes.get(end) == Some(&b'.') {
+        let fraction = digits_from(end + 1);
+        if whole + fraction > 0 {
+            end += 1 + fraction;
+        }
+    }
+    if !bytes[..end].iter().any(u8::is_ascii_digit) {
+        return 0.0;
+    }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let sign = usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+        let exponent = digits_from(end + 1 + sign);
+        if exponent > 0 {
+            end += 1 + sign + exponent;
+        }
+    }
+
+    text[..end].parse().unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn message(arguments: &Value, rules: Rules) -> String {
+        match validate_rules(arguments, rules) {
+            Err(ToolError::Message(message)) => message,
+            Err(ToolError::Failed(error)) => panic!("failed: {error}"),
+            Ok(_) => panic!("{arguments} passed"),
+        }
+    }
+
+    /// Laravel's `explodeRules` keeps plain fields in place and appends each wildcard's elements
+    /// after them (pinned by the fixture `issues_create_validation_errors_wildcards` too).
+    #[test]
+    fn messages_follow_laravel_rule_by_rule() {
+        const RULES: Rules = &[
+            ("team_key", "required|string|max:16"),
+            ("priority", "nullable|integer|min:0|max:4"),
+            ("labels", "nullable|array"),
+            ("labels.*", "string|max:64"),
+            ("criteria", "nullable|array"),
+            ("criteria.*", "string"),
+            ("plan_format", "nullable|string|in:md,html"),
+            ("plan_libs", "nullable|array|prohibited_unless:plan_format,html"),
+        ];
+
+        let error = message(
+            &json!({
+                "priority": 9,
+                "labels": ["ok", 5],
+                "criteria": [true],
+                "plan_format": "md",
+                "plan_libs": ["mermaid"],
+            }),
+            RULES,
+        );
+
+        assert_eq!(
+            error,
+            "The team key field is required. The priority field must not be greater than 4. \
+             The plan libs field is prohibited unless plan format is in html. \
+             The labels.1 field must be a string. The criteria.0 field must be a string."
+        );
+    }
+
+    #[test]
+    fn blank_and_null_values_skip_the_rules_of_nullable_fields() {
+        const RULES: Rules = &[
+            ("priority", "nullable|integer|min:0|max:4"),
+            ("state", "nullable|string"),
+        ];
+
+        assert!(validate_rules(&json!({ "priority": null, "state": "  " }), RULES).is_ok());
+        assert!(validate_rules(&json!({ "priority": "3" }), RULES).is_ok());
+        assert_eq!(
+            message(&json!({ "priority": "x" }), RULES),
+            "The priority field must be an integer."
+        );
+    }
+
+    #[test]
+    fn integer_follows_filter_var() {
+        for valid in [json!(3), json!(3.0), json!("3"), json!(" 3 "), json!("-0"), json!(true)] {
+            assert!(is_php_int(&valid), "{valid}");
+        }
+        for invalid in [
+            json!(3.5),
+            json!("03"),
+            json!("3a"),
+            json!(""),
+            json!(false),
+            json!([1]),
+        ] {
+            assert!(!is_php_int(&invalid), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn regex_dollar_allows_a_final_newline_like_pcre() {
+        const RULES: Rules = &[("parent", r"nullable|string|regex:/^[A-Za-z]+-\d+$/")];
+
+        assert!(validate_rules(&json!({ "parent": "LAM-12\n" }), RULES).is_ok());
+        assert_eq!(
+            message(&json!({ "parent": "LAM-12x" }), RULES),
+            "The parent field format is invalid."
+        );
+    }
+
+    /// Without PHP's `u` flag, `\d` is ASCII: Arabic-Indic digits are not digits there.
+    #[test]
+    fn regex_classes_are_ascii_without_the_u_flag() {
+        const RULES: Rules = &[("parent", r"nullable|string|regex:/^[A-Za-z]+-\d+$/")];
+        const UNICODE: Rules = &[("parent", r"nullable|string|regex:/^[A-Za-z]+-\d+$/u")];
+
+        assert_eq!(
+            message(&json!({ "parent": "ENG-١٢" }), RULES),
+            "The parent field format is invalid."
+        );
+        assert!(validate_rules(&json!({ "parent": "ENG-١٢" }), UNICODE).is_ok());
+        assert!(validate_rules(&json!({ "parent": "ENG-12" }), RULES).is_ok());
+    }
+
+    /// Laravel escapes dots in data keys, so an element under `"a.b"` is validated in place and
+    /// reported as `labels.a.b` (pinned by the fixture `issues_create_validation_errors_dotted_key`).
+    #[test]
+    fn dotted_keys_cannot_bypass_wildcard_rules() {
+        const RULES: Rules = &[("labels", "nullable|array"), ("labels.*", "string|max:5")];
+
+        assert_eq!(
+            message(&json!({ "labels": { "a.b": ["not", "a", "string"] } }), RULES),
+            "The labels.a.b field must be a string."
+        );
+        assert_eq!(
+            message(
+                &json!({ "labels": { "a": { "b": "short" }, "a.b": "far too long" } }),
+                RULES
+            ),
+            "The labels.a field must be a string. \
+             The labels.a.b field must not be greater than 5 characters."
+        );
+        assert!(validate_rules(&json!({ "labels": { "a.b": "fine", "c": "ok" } }), RULES).is_ok());
+    }
+
+    /// An unported rule is refused before any argument is read, whatever the request sends.
+    #[test]
+    fn unported_rules_are_refused_up_front() {
+        const RULES: Rules = &[("title", "required|string"), ("due_date", "nullable|date")];
+
+        assert!(check_rules(RULES).is_err());
+        for arguments in [json!({}), json!({ "title": "x", "due_date": "2026-01-01" })] {
+            assert!(
+                matches!(validate_rules(&arguments, RULES), Err(ToolError::Failed(_))),
+                "{arguments}"
+            );
+        }
+        assert!(
+            check_rules(&[("a.*.b", "string")]).is_err(),
+            "nested wildcards are not ported"
+        );
+        assert!(
+            check_rules(&[("x", "regex:/[/x")]).is_err(),
+            "a pattern that does not compile"
+        );
+        assert!(check_rules(&[("x", "max:abc")]).is_err());
+    }
+
+    #[test]
+    fn validated_reads_only_rule_fields() {
+        const RULES: Rules = &[
+            ("team", "nullable|string"),
+            ("labels", "nullable|array"),
+            ("labels.*", "string"),
+        ];
+        let arguments = json!({ "team": "0", "labels": ["a"], "other": 1 });
+        let Ok(validated) = validate_rules(&arguments, RULES) else {
+            panic!("valid");
+        };
+
+        assert_eq!(validated.get("team"), Some(&json!("0")));
+        assert_eq!(validated.filled("team"), None, "PHP's empty(\"0\")");
+        assert_eq!(validated.items("labels"), [&json!("a")]);
+        let misspelled = std::panic::catch_unwind(|| validated.get("teams"));
+        assert!(misspelled.is_err(), "a name the rules do not declare is refused");
+    }
+
+    #[test]
+    fn numeric_prefix_is_linear() {
+        // A short number before a long tail that never parses: trying every prefix from the end
+        // was quadratic here.
+        let tail = format!("7{}", "x".repeat(1 << 20));
+        let digits = format!("{}abc", "7".repeat(1 << 20));
+
+        let started = std::time::Instant::now();
+        assert_eq!(numeric_prefix(&tail), 7.0);
+        assert!(numeric_prefix(&digits).is_infinite());
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "took {:?}",
+            started.elapsed()
+        );
+
+        assert_eq!(numeric_prefix(" 12.5e3x"), 12500.0);
+        assert_eq!(numeric_prefix("1e+x"), 1.0);
+        assert_eq!(numeric_prefix("-.5."), -0.5);
+        assert_eq!(numeric_prefix("3.e2"), 300.0);
+        assert_eq!(numeric_prefix("."), 0.0);
+        assert_eq!(numeric_prefix("+"), 0.0);
+        assert_eq!(numeric_prefix("abc"), 0.0);
+    }
+
+    #[test]
+    fn php_casts() {
+        assert_eq!(php_int(&json!("12abc")), 12);
+        assert_eq!(php_int(&json!("1e3")), 1000);
+        assert_eq!(php_int(&json!("")), 0);
+        assert!(php_empty(Some(&json!("0"))));
+        assert!(!php_empty(Some(&json!(" "))));
+        assert_eq!(php_string(&json!(2.0)), "2");
+    }
+}

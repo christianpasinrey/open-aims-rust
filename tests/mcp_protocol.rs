@@ -27,6 +27,10 @@ impl Tool for Echo {
         })
     }
 
+    fn unvalidated_properties(&self) -> &'static [&'static str] {
+        &["message"]
+    }
+
     async fn call(&self, ctx: &McpContext, args: Value) -> ToolOutput {
         match args["message"].as_str() {
             Some("fail") => ToolOutput::Error("Echo refused.".to_owned()),

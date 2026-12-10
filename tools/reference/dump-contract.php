@@ -649,6 +649,47 @@ $add('issues_create_unknown_team', 'issues-create', 'user_a', [
 ] + $plan);
 $add('issues_list_after_create', 'issues-list', 'user_a', []);
 
+// Validation with several failures: Laravel reports plain fields first, then wildcard elements.
+// None of these writes anything, so the cases above are unaffected.
+$add('issues_create_validation_errors', 'issues-create', 'user_a', [
+    'title' => 'Bad',
+    'priority' => 9,
+    'parent' => 'not an id',
+    'labels' => ['ok', 7],
+    'plan_libs' => ['mermaid'],
+]);
+$add('issues_create_validation_errors_wildcards', 'issues-create', 'user_a', [
+    'team_key' => 'ENG',
+    'title' => 'Wildcards',
+    'skip_plan' => 'maybe',
+    'labels' => [5],
+    'acceptance_criteria' => [7, $gherkin],
+    'plan_format' => 'html',
+    'plan_libs' => ['d3'],
+]);
+$add('issues_create_validation_errors_dotted_key', 'issues-create', 'user_a', [
+    'team_key' => 'ENG',
+    'title' => 'Dotted label key',
+    'labels' => ['a.b' => 5, 'ok' => 'fine'],
+    'skip_plan' => true,
+    'skip_scrum' => true,
+]);
+// Inputs the tool does not catch: PHP answers JSON-RPC -32603 (the transaction rolls back).
+$add('issues_create_non_string_workspace_slug', 'issues-create', 'user_a', [
+    'workspace_slug' => 5,
+    'team_key' => 'ENG',
+    'title' => 'Numeric slug',
+    'skip_plan' => true,
+    'skip_scrum' => true,
+]);
+$add('issues_create_blank_priority', 'issues-create', 'user_a', [
+    'team_key' => 'ENG',
+    'title' => 'Blank priority',
+    'priority' => '',
+    'skip_plan' => true,
+    'skip_scrum' => true,
+]);
+
 $calls = [];
 foreach ($cases as $i => $case) {
     $reply = mcp($kernel, $users[$case['as']], 'tools/call', [

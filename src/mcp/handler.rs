@@ -144,6 +144,7 @@ async fn call_tool(
         ToolOutput::Json(value) => (value.to_string(), false),
         ToolOutput::Text(text) => (text, false),
         ToolOutput::Error(message) => (message, true),
+        ToolOutput::Failure => return Err(RpcError::internal().with_id(&request.id)),
     };
 
     Ok(json!({ "content": [{ "type": "text", "text": text }], "isError": is_error }))
