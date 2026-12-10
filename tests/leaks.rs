@@ -10,7 +10,7 @@ use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use app::modules::projects::models::{Project, ProjectMilestone};
 use app::modules::teams::models::{Team, WorkflowState};
 use laravel::db;
-use laravel::model::create;
+use laravel::model::{Fill, create};
 use laravel::testing::prelude::*;
 use support::two_workspaces;
 
@@ -171,6 +171,19 @@ async fn leak_relationship_to_another_workspace(app: Application) -> laravel::Re
     Ok(())
 }
 
+#[derive(Fill)]
+#[fills(Issue)]
+struct Retitle {
+    title: String,
+}
+
+#[derive(Fill)]
+#[fills(Issue)]
+struct MoveTeam {
+    team_id: u64,
+    number: u64,
+}
+
 /// A's door can neither update nor increment B's rows, while A's own rows still change.
 #[laravel::test]
 async fn leak_update_across_workspaces(app: Application) -> laravel::Result<()> {
@@ -178,7 +191,7 @@ async fn leak_update_across_workspaces(app: Application) -> laravel::Result<()> 
     let ws_a = a.door().await?;
 
     let error = ws_a
-        .update(&b.issues[0], |changes| changes.title("leak"))
+        .update(&b.issues[0], Retitle { title: "leak".into() })
         .await
         .unwrap_err();
     assert_eq!(
@@ -191,10 +204,21 @@ async fn leak_update_across_workspaces(app: Application) -> laravel::Result<()> 
         Some(&WorkspaceViolation::OutsideWorkspace)
     );
     let error = ws_a
-        .update(&a.issues[0], |changes| changes.team_id(b.team.id).number(500_u64))
+        .update(
+            &a.issues[0],
+            MoveTeam {
+                team_id: b.team.id,
+                number: 500,
+            },
+        )
         .await
         .unwrap_err();
     assert!(error.downcast_ref::<WorkspaceViolation>().is_some(), "{error}");
+    app.assert_database_has(
+        "issues",
+        json!({ "id": a.issues[0].id, "team_id": a.team.id, "number": a.issues[0].number }),
+    )
+    .await;
 
     app.assert_database_missing("issues", json!({ "title": "leak" })).await;
     app.assert_database_has(
@@ -202,7 +226,7 @@ async fn leak_update_across_workspaces(app: Application) -> laravel::Result<()> 
         json!({ "id": b.team.id, "issue_counter": b.team.issue_counter }),
     )
     .await;
-    let own = ws_a.update(&a.issues[1], |changes| changes.title("own")).await?;
+    let own = ws_a.update(&a.issues[1], Retitle { title: "own".into() }).await?;
     assert_eq!(own.title, "own");
 
     Ok(())
