@@ -62,7 +62,16 @@ Measured on this machine, debug profile, MSVC host:
 
 - `models.md` only documents **local** scopes: associated functions returning `db::Condition` passed to `filter`, or `fn(Builder<Self>) -> Builder<Self>` passed to `.scope(...)`. There are no global scopes, no `with_trashed`, no `restore`.
 - The crate source (`laravel-rust-database-0.3.0/src/db/schema/blueprint.rs`) has only the migration helper: "Add a nullable `deleted_at` timestamp column, for models that mark a row as deleted by setting the column instead of deleting the row." (`table.soft_deletes()`). Nothing filters `deleted_at` automatically. A grep of every `laravel-rust-*-0.3.0/src` for `global.?scope|with_trashed|SoftDelet` found nothing.
-- Consequence: every query must filter `deleted_at` by hand (or go through our own wrapper, as `CurrentWorkspace` will in Task 6).
+- Consequence: every query must filter `deleted_at` by hand (or go through our own wrapper, as `CurrentWorkspace` does since Task 6).
+
+## CurrentWorkspace (Task 6, verified)
+
+- **Generic queries need the macro's plumbing.** `Post::query()` is an inherent function the `#[model]` macro generates as `::laravel::model::__query()`; the `Model` trait has no `query`. `CurrentWorkspace::query::<M>()` therefore calls `laravel::model::__query::<M>()` (public, `#[doc(hidden)]`, the exact expansion of `query()`), and `create` uses `IntoCreate::__into_create` and `CreateBuilder::set`. All three are confined to `src/core/workspace.rs`, and the architecture test rejects them anywhere else. An upgrade must re-check them.
+- **Filters only narrow.** `Builder::filter` adds each condition with `and` (`laravel-rust-database-0.3.0/src/db/builder.rs`), and no public method clears the filter; `truncate` refuses a filtered query.
+- **`CreateBuilder::set` after the draft overwrites the draft's value** (also a `#[belongs_to]` setter for the same column), so `workspace_id` always comes from the door.
+- **Middleware to extractor:** `request.extensions_mut().insert(..)` in a `#[middleware]`, read with `parts.extensions.get::<T>()` in a `FromRequestParts` impl. `request.route("workspace")` works in a `web`-group middleware, and `request.session()?.put(..)` writes the session there.
+- **Test-only routes:** `with_routing` registrations accumulate, so `app::testing::configure().with_routing(|r, _| { r.web(probe); })` adds routes for one test binary without touching `src/routes`.
+- **Soft deletes follow PHP's `SoftDeletes`, not the column:** `deleted_at` exists on `comments, github_branches, issues, project_milestones, projects, teams, workspaces`, but PHP filters only `Issue`, `Project`, `ProjectMilestone` and `GithubBranch`. `WorkspaceOwned::DELETED_AT` is set for those only.
 
 ## Verified examples
 
@@ -354,6 +363,8 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 - Password rehash on login: PHP (`hashing.rehash_on_login`) silently rehashes a hash whose cost differs from `BCRYPT_ROUNDS`. Phase 0 never rewrites a hash, so the PHP app keeps working on its own copy of the data and the framework's `attempt`/`validate` (which rehash) are not used. `src/http/handlers/auth.rs`
 - Login throttle algorithm: PHP's `throttle:login` is a fixed 60 s window (5 hits, then 429 until the window started by the first hit expires); the framework's limiter is a token bucket (5 at once, then one more every 12 s). The 6th request inside a minute is a 429 in both. `src/http/handlers/auth.rs`
 - Login throttle counting: PHP's route middleware runs before `LoginRequest` validation, so a request with an empty field also counts; here the handler counts after validation, so such requests are not counted. The key also skips `Str::transliterate` (lower-casing only), which differs only for non-ASCII emails.
+- No workspace: PHP's `RequireWorkspace` redirects an authenticated user with no membership to `/onboarding`; until Phase 1 ports onboarding, the `CurrentWorkspace` extractor answers `403`. `src/core/workspace.rs`
+- Explicit `workspace_id` on create: PHP's `BelongsToWorkspace` keeps a `workspace_id` the caller sets; `CurrentWorkspace::create` overwrites it with its own (the leak exception in the global constraints). `src/core/workspace.rs`
 - Error pages: PHP renders HTTP errors (404, 429, …) with Laravel's Blade/HTML error views; the framework renders them for web routes as the Inertia component named by `HandleInertiaRequests::error_page` (`Error`), with an `error` prop `{status, message}` plus the shared props. `resources/js/pages/Error.vue` is new, framework-required glue (the PHP frontend never needed it): status, message and a link home, with no app shell (a two-argument render-function `layout`, because Inertia 3 falls back to the default `AppLayout` for `layout: null`). Same statuses as PHP, different bodies. `resources/js/pages/Error.vue`
 
 ## PHP password hashes (pregunta 1): yes, `$2y$` verifies

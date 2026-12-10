@@ -3032,6 +3032,7 @@ dependencies = [
  "async-trait",
  "laravel-rust",
  "mimalloc",
+ "regex",
  "serde",
  "serde_json",
  "thiserror",

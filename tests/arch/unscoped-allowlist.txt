@@ -1,0 +1,1 @@
+# path :: Type :: reason   (one line per file and type; see tests/arch_workspace_scope.rs)
