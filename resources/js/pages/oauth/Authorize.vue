@@ -18,6 +18,7 @@ defineOptions({
 
 const props = defineProps<{
     client: { id: string; name: string };
+    redirect_origin: string;
     redirect_uri: string;
     scope: string;
     auth_token: string;
@@ -44,9 +45,20 @@ function decide(decision: 'approve' | 'deny') {
             <dl class="mt-3 flex flex-col gap-2">
                 <div>
                     <dt class="text-[12px] text-muted-foreground">
-                        Will be sent back to
+                        Will send you back to
                     </dt>
-                    <dd class="font-mono text-[12px] break-all" data-test="redirect-uri">
+                    <!-- Scheme and host in full, never truncated: this is what the user must recognise. -->
+                    <dd
+                        class="font-mono text-[14px] font-semibold break-all"
+                        data-test="redirect-origin"
+                    >
+                        {{ redirect_origin }}
+                    </dd>
+                    <dd
+                        class="truncate font-mono text-[12px] text-muted-foreground"
+                        :title="redirect_uri"
+                        data-test="redirect-uri"
+                    >
                         {{ redirect_uri }}
                     </dd>
                 </div>
