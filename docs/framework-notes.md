@@ -257,3 +257,21 @@ Jobs are discovered automatically, with no registration. In tests `QUEUE_CONNECT
 - **Stateless auth:** implement `laravel::auth::RequestGuard` on a service for bearer tokens; `acting_as` bypasses the guard in tests.
 - **Packages:** crates with a service provider that can add config, services, routes, middleware, views, assets, migrations and commands.
 - **Mail:** `MAIL_MAILER=log`.
+
+## MCP transport: rmcp vs own protocol core (pregunta 3)
+
+Answer: **own protocol core** (`src/mcp/`). `rmcp` was not added as a dependency.
+
+What I checked (2026-12-10, `laravel-rust-http-0.3.0`):
+
+- `routing/router.rs`: the public `Router` registers routes only through `get/post/put/patch/delete/options/any/on(methods, uri, handler)` with `H: Handler<T>` (an async function of extractors), plus `resource`, `redirect`, `fallback` and groups. There is no `nest`, `nest_service`, `route_service` or `merge`, and nothing that accepts an `axum::Router` or a `tower::Service`. `docs/routing.md` documents none either.
+- `docs/middleware.md` ("Tower layers") accepts any Tower *layer* as middleware, which wraps requests but cannot serve a path.
+- The only way to put rmcp's `StreamableHttpService` behind `/mcp` would be a handler that takes the raw `axum::extract::Request` and forwards it with `oneshot`: undocumented plumbing, not a supported nesting API.
+- Even mounted, rmcp builds its own envelopes, error messages and session/SSE behaviour, while the contract here is `laravel/mcp`'s exact wording (`The method [x] was not found.`, `Tool [x] not found.`, `-32002` for resources, `202` with `Content-Type: application/json`, `isError: false` on every result, slash-escaped JSON). Reproducing those would mean fighting the library.
+
+Related findings while building the core:
+
+- **Raw body:** a handler may take `laravel::axum::body::Bytes` as its last argument. The framework does not parse or reject a malformed JSON body before the handler runs, so `/mcp` answers JSON-RPC `-32700` with `200`.
+- **`Authenticate` needs a session or a request guard.** On a route registered with `routing.routes(...)` (no `web` group), plain `Authenticate` makes every guest request a `500` ("this route has no request guard and no session"). `Authenticate::via::<G>()` with a `RequestGuard` gives the `401 {"message":"Unauthenticated."}` with `Content-Type: application/json`, and `acting_as` bypasses the guard in tests (verified).
+- **The framework's own `405` is JSON** (`{"message":"Method Not Allowed"}`, with a correct `Allow` header). PHP answers an empty `text/html; charset=utf-8` body, so `/mcp` registers its own `405` handler for `GET`, `PUT`, `PATCH` and `DELETE`.
+- **JSON key order:** `serde_json`'s `preserve_order` was already on transitively (via `minijinja`); `Cargo.toml` now asks for it explicitly, since `json!` key order is part of the MCP contract.

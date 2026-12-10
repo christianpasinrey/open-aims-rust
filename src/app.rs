@@ -2,6 +2,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::mcp::Registry;
 use crate::models::User;
 use crate::routes;
 
@@ -19,7 +20,11 @@ pub fn configure() -> ApplicationBuilder {
                 .web(routes::web::routes)
                 .api(routes::api::routes)
                 .channels(routes::channels::routes)
+                .routes(routes::mcp::routes)
                 .health("/up");
+        })
+        .with_services(|app| {
+            app.instance(mcp_registry());
         })
         .with_middleware(|middleware, _| {
             middleware.web(|web| {
@@ -31,4 +36,9 @@ pub fn configure() -> ApplicationBuilder {
 
 pub fn create() -> Application {
     configure().create()
+}
+
+/// Each module adds its `tools()`, `resources()` and `prompts()` here as it is ported.
+fn mcp_registry() -> Registry {
+    Registry::new(Vec::new(), Vec::new(), Vec::new())
 }
