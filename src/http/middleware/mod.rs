@@ -1,9 +1,11 @@
 mod handle_inertia_requests;
+pub mod password_confirmation;
 
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 
 pub use handle_inertia_requests::HandleInertiaRequests;
+pub use password_confirmation::require_password;
 
 pub use crate::core::workspace::resolve_workspace;
 

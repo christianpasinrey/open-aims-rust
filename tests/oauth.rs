@@ -449,20 +449,30 @@ async fn authorize_ignores_absolute_intended_url(app: Application) -> laravel::R
 }
 
 #[laravel::test]
-async fn two_factor_account_is_refused_before_the_intended_redirect(app: Application) -> laravel::Result<()> {
+async fn two_factor_account_reaches_the_intended_redirect_after_the_challenge(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
-    db::query!("UPDATE users SET two_factor_confirmed_at = UTC_TIMESTAMP() WHERE id = {user.id}")
-        .update()
-        .await?;
+    let secret = laravel::crypt::encrypt_string("JBSWY3DPEHPK3PXP")?;
+    let codes = laravel::crypt::encrypt_string(r#"["recovery01-abcdefghij"]"#)?;
+    db::query!(
+        "UPDATE users SET two_factor_secret = {secret}, two_factor_recovery_codes = {codes}, two_factor_confirmed_at = UTC_TIMESTAMP() WHERE id = {user.id}"
+    )
+    .update()
+    .await?;
 
-    let response = app
+    let pending = app
         .post("/login")
         .from("/login")
         .with_session(json!({ "url": { "intended": "/oauth/authorize?state=z" } }))
         .form([("email", user.email.as_str()), ("password", "password")])
         .await;
+    pending.assert_redirect_to("/two-factor-challenge").assert_guest();
 
-    response.assert_redirect_to("/login").assert_guest();
+    app.post("/two-factor-challenge")
+        .with_cookies_from(&pending)
+        .form([("recovery_code", "recovery01-abcdefghij")])
+        .await
+        .assert_redirect_to("/oauth/authorize?state=z")
+        .assert_authenticated_as(&user);
 
     Ok(())
 }

@@ -15,7 +15,7 @@ Definition of done for the port. Every row was derived from the PHP code, not fr
 Two numbers must reconcile with `route:list`:
 
 - PHP `php artisan route:list --json` returns **157** entries. The rows below add up to 157 (per module, in the sub-headings). `route:list` merges `GET|HEAD` into one entry and lists the three `Route::redirect` routes (`dashboard`, `settings`, `settings/github`) once with all seven methods, so the number of distinct `(method, URI)` pairs is higher: 169 excluding `HEAD` and `OPTIONS`, 241 counting every listed method. This document tracks the 157 entries.
-- Rust `~/.laravel/bin/laravel route:list --json` (run at `01811f6`) lists **21** routes; Task 1.1 adds 7 (28 on `feat/phase-1-task-1`), one per PHP entry of section 1.1 it ports. At `01811f6`, 15 of them correspond to the 16 PHP entries marked `done`/`partial` (the single `GET|PUT|PATCH|DELETE /mcp` 405 row covers PHP's separate `GET /mcp` and `DELETE /mcp`); the other 6 are Rust-only (1.15). `/up` is registered by `.health("/up")` and does not appear in the Rust listing.
+- Rust `~/.laravel/bin/laravel route:list --json` (run at `01811f6`) lists **21** routes; Task 1.1 adds 7 (28 on `feat/phase-1-task-1`), one per PHP entry of section 1.1 it ports. Task 1.2 adds 12 (40 on `feat/phase-1-task-2`), likewise. At `01811f6`, 15 of them correspond to the 16 PHP entries marked `done`/`partial` (the single `GET|PUT|PATCH|DELETE /mcp` 405 row covers PHP's separate `GET /mcp` and `DELETE /mcp`); the other 6 are Rust-only (1.15). `/up` is registered by `.health("/up")` and does not appear in the Rust listing.
 - Vendor routes the app really exposes are included: Fortify (features enabled in `config/fortify.php`: reset passwords, email verification, two-factor with `confirm` and `confirmPassword`; **registration is not enabled**, so there is no `/register`), Passport (authorize, token, device flow, transient token refresh), laravel/mcp (`/mcp`, `.well-known/*`, `/oauth/register`), `/up` and the local-disk `storage/{path}` pair.
 - Telegram has no routes of its own: it is configured through `PATCH /workspace/{slug}` and `PATCH /settings/profile` (section 6.3).
 - Comments, issue relations and subscriptions have no web route: they are written only by MCP tools (section 3). The web app only reads them on the issue detail page.
@@ -33,22 +33,22 @@ Two numbers must reconcile with `route:list`:
 | DELETE | `/gh/disconnect` | oauth.github.disconnect | `Http\Controllers\Auth\GithubOAuthController@disconnect` | web,auth | redirect | P1 | todo |  |
 | GET | `/gh/redirect` | oauth.github.redirect | `Http\Controllers\Auth\GithubOAuthController@redirect` | web | redirect | P1 | todo | ⚠ `web` only: reachable by guests on purpose (sign-in). Scopes read:user, user:email, read:org. |
 | GET | `/login` | login | `Laravel\Fortify\AuthenticatedSessionController@create` | web,guest:web | Inertia `auth/Login` | - | done | `auth::create`; `login_page_renders_the_vue_login_component`. |
-| POST | `/login` | login.store | `Laravel\Fortify\AuthenticatedSessionController@store` | web,guest:web,throttle:login | redirect (Fortify) | P1 | partial | `auth::store`. Missing: two-factor branch (fails closed, deviation list), throttle is token-bucket not fixed window, empty-field requests not counted, no password rehash (all in framework-notes). |
+| POST | `/login` | login.store | `Laravel\Fortify\AuthenticatedSessionController@store` | web,guest:web,throttle:login | redirect (Fortify) | P1 | partial | `auth::store` + `auth::sign_in` (the one place that logs a verified user in or starts the two-factor challenge). Two-factor branch done: a confirmed-2FA user gets `login.id`/`login.remember` in the session and `/two-factor-challenge` (JSON `{"two_factor": true}`, else `{"two_factor": false}`), an undecryptable secret fails closed. Still differs: throttle is token-bucket not fixed window, empty-field requests not counted, no password rehash (all in framework-notes). `users_with_two_factor_enabled_are_redirected_to_two_factor_challenge`, `two_factor_login_requires_the_code`, `unconfirmed_two_factor_does_not_challenge`, `undecryptable_two_factor_secret_fails_closed`. |
 | POST | `/logout` | logout | `Laravel\Fortify\AuthenticatedSessionController@destroy` | web,auth:web | redirect (Fortify) | - | done | `auth::destroy`; `logout_ends_the_session`. |
 | GET | `/reset-password/{token}` | password.reset | `Laravel\Fortify\NewPasswordController@create` | web,guest:web | Inertia `auth/ResetPassword` | P1 | done | `new_password::create`. `reset_password_page_matches_php_fixture`. |
 | POST | `/reset-password` | password.update | `Laravel\Fortify\NewPasswordController@store` | web,guest:web | redirect (Fortify) | P1 | partial | `new_password::store` over `password_reset_tokens` (bcrypt token, 60 min, single use), then the password rules, then `/login` with status. Differs: ends the user's other sessions (framework guard), `uncompromised` missing in production (framework-notes deviations). `password_can_be_reset_with_valid_token` and the security tests in `tests/password_reset.rs`. |
-| GET | `/two-factor-challenge` | two-factor.login | `Laravel\Fortify\TwoFactorAuthenticatedSessionController@create` | web,guest:web | Inertia `auth/TwoFactorChallenge` | P1 | todo |  |
-| POST | `/two-factor-challenge` | two-factor.login.store | `Laravel\Fortify\TwoFactorAuthenticatedSessionController@store` | web,guest:web,throttle:two-factor | JSON / redirect (Fortify) | P1 | todo |  |
-| GET | `/user/confirm-password` | password.confirm | `Laravel\Fortify\ConfirmablePasswordController@show` | web,auth:web | Inertia `auth/ConfirmPassword` | P1 | todo |  |
-| POST | `/user/confirm-password` | password.confirm.store | `Laravel\Fortify\ConfirmablePasswordController@store` | web,auth:web | JSON / redirect (Fortify) | P1 | todo |  |
-| GET | `/user/confirmed-password-status` | password.confirmation | `Laravel\Fortify\ConfirmedPasswordStatusController@show` | web,auth:web | JSON / redirect (Fortify) | P1 | todo |  |
-| POST | `/user/confirmed-two-factor-authentication` | two-factor.confirm | `Laravel\Fortify\ConfirmedTwoFactorAuthenticationController@store` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | todo |  |
-| DELETE | `/user/two-factor-authentication` | two-factor.disable | `Laravel\Fortify\TwoFactorAuthenticationController@destroy` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | todo |  |
-| POST | `/user/two-factor-authentication` | two-factor.enable | `Laravel\Fortify\TwoFactorAuthenticationController@store` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | todo |  |
-| GET | `/user/two-factor-qr-code` | two-factor.qr-code | `Laravel\Fortify\TwoFactorQrCodeController@show` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | todo |  |
-| GET | `/user/two-factor-recovery-codes` | two-factor.recovery-codes | `Laravel\Fortify\RecoveryCodeController@index` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | todo |  |
-| POST | `/user/two-factor-recovery-codes` | two-factor.regenerate-recovery-codes | `Laravel\Fortify\RecoveryCodeController@store` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | todo |  |
-| GET | `/user/two-factor-secret-key` | two-factor.secret-key | `Laravel\Fortify\TwoFactorSecretKeyController@show` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | todo | Requires `password.confirm`; Fortify route. |
+| GET | `/two-factor-challenge` | two-factor.login | `Laravel\Fortify\TwoFactorAuthenticatedSessionController@create` | web,guest:web | Inertia `auth/TwoFactorChallenge` | P1 | done | `two_factor_challenge::create`, `RedirectIfAuthenticated`; no pending login (or its user gone) redirects to `/login`. `two_factor_challenge_can_be_rendered` (fixture), `challenge_without_a_pending_login_redirects_to_login`. |
+| POST | `/two-factor-challenge` | two-factor.login.store | `Laravel\Fortify\TwoFactorAuthenticatedSessionController@store` | web,guest:web,throttle:two-factor | JSON / redirect (Fortify) | P1 | done | `two_factor_challenge::store`: recovery code first, then TOTP, as Fortify; failure keeps the pending login and redirects to the challenge with the error on `code` or `recovery_code` (JSON 422); success logs in with the remembered flag, intended URL (same-origin rule) else `/dashboard` (JSON 204). Limiter in the handler (token bucket). Deviations: replay key per secret, atomic recovery-code swap (framework-notes). `code_completes_the_login`, `totp_code_cannot_be_replayed`, `totp_code_outside_the_window_is_refused`, `recovery_code_is_single_use_and_replaced`, `challenge_is_rate_limited`, `remember_me_is_honoured_after_the_challenge`, `intended_url_survives_the_challenge`, `challenge_answers_json`. |
+| GET | `/user/confirm-password` | password.confirm | `Laravel\Fortify\ConfirmablePasswordController@show` | web,auth:web | Inertia `auth/ConfirmPassword` | P1 | done | `confirmable_password::create`. `confirm_password_screen_can_be_rendered`, `confirm_password_page_matches_the_php_props`. |
+| POST | `/user/confirm-password` | password.confirm.store | `Laravel\Fortify\ConfirmablePasswordController@store` | web,auth:web | JSON / redirect (Fortify) | P1 | done | `confirmable_password::store`: `hash::check` without rehash, stores `auth.password_confirmed_at`, intended URL else `/dashboard` (JSON 201 `""`), wrong password back with `password` error (JSON 422). Deviation: a 5/min limiter per user + IP that PHP lacks. `confirming_stores_the_time_and_returns_to_the_intended_page`, `wrong_password_is_not_confirmed`, `password_confirmation_is_rate_limited`, `confirming_never_rehashes_the_password`. |
+| GET | `/user/confirmed-password-status` | password.confirmation | `Laravel\Fortify\ConfirmedPasswordStatusController@show` | web,auth:web | JSON / redirect (Fortify) | P1 | done | `confirmed_password_status::show`: `{confirmed}`, `X-Retry-After` when confirmed, `seconds` query. `confirmed_password_status_reports_the_confirmation`. |
+| POST | `/user/confirmed-two-factor-authentication` | two-factor.confirm | `Laravel\Fortify\ConfirmedTwoFactorAuthenticationController@store` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | done | `confirmed_two_factor_authentication::store`; wrong code in error bag `confirmTwoFactorAuthentication` on `code` (JSON 422). `confirming_two_factor_needs_a_valid_code`, `confirmation_errors_reach_the_page_in_their_error_bag`. |
+| DELETE | `/user/two-factor-authentication` | two-factor.disable | `Laravel\Fortify\TwoFactorAuthenticationController@destroy` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | done | `two_factor_authentication::destroy`. `disabling_two_factor_clears_all_three_columns`. |
+| POST | `/user/two-factor-authentication` | two-factor.enable | `Laravel\Fortify\TwoFactorAuthenticationController@store` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | done | `two_factor_authentication::store` (`force` honoured); secret and codes encrypted with the app key. `enabling_generates_a_secret_and_eight_recovery_codes`, `two_factor_secrets_are_encrypted_at_rest`. |
+| GET | `/user/two-factor-qr-code` | two-factor.qr-code | `Laravel\Fortify\TwoFactorQrCodeController@show` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | done | `two_factor_qr_code::show`: `{svg, url}`, `[]` when off. Same otpauth URL; SVG markup differs (deviation). `qr_code_and_secret_key_describe_the_secret`, `json_shapes_match_the_php_reference`. |
+| GET | `/user/two-factor-recovery-codes` | two-factor.recovery-codes | `Laravel\Fortify\RecoveryCodeController@index` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | done | `recovery_codes::index`; `[]` when off. `recovery_codes_can_be_listed_and_regenerated`. |
+| POST | `/user/two-factor-recovery-codes` | two-factor.regenerate-recovery-codes | `Laravel\Fortify\RecoveryCodeController@store` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | done | `recovery_codes::store`. `recovery_codes_can_be_listed_and_regenerated`. |
+| GET | `/user/two-factor-secret-key` | two-factor.secret-key | `Laravel\Fortify\TwoFactorSecretKeyController@show` | web,auth:web,password.confirm | JSON / redirect (Fortify) | P1 | done | `two_factor_secret_key::show`: `{secretKey}`, 404 "Two factor authentication has not been enabled." when off. `secret_endpoints_answer_like_fortify_when_two_factor_is_off`. |
 
 ### 1.2 Settings (15)
 
@@ -265,11 +265,11 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/Dashboard.vue` |  |  | no | n/a | No PHP route renders it: `dashboard` is `Route::redirect` to `/issues`. |
 | `resources/js/pages/Welcome.vue` | `GET /` | (none) | yes | done | Rendered by `welcome::show` (`the_welcome_page_renders`). |
 | `resources/js/pages/auth/AcceptInvitation.vue` | `GET /invite/{token}` | valid ; valid, token, email, workspaceName, accountExists | no | todo |  |
-| `resources/js/pages/auth/ConfirmPassword.vue` | `GET /user/confirm-password` | Fortify view closure (FortifyServiceProvider.php:73), no props. | no | todo |  |
+| `resources/js/pages/auth/ConfirmPassword.vue` | `GET /user/confirm-password` | Fortify view closure (FortifyServiceProvider.php:73), no props. | yes | done | Rendered by `confirmable_password::create`; props match fixture `inertia-confirm-password.json`. |
 | `resources/js/pages/auth/ForgotPassword.vue` | `GET /forgot-password` | status (session flash) | yes | done | Props match fixture `inertia-forgot-password.json`. |
 | `resources/js/pages/auth/Login.vue` | `GET /login` | canResetPassword, canRegister, status | yes | done | Rendered by `auth::create`; props match fixture `inertia-login.json`. |
 | `resources/js/pages/auth/ResetPassword.vue` | `GET /reset-password/{token}` | email (query), token (route) | yes | done | Props match fixture `inertia-reset-password.json`. |
-| `resources/js/pages/auth/TwoFactorChallenge.vue` | `GET /two-factor-challenge` | Fortify view closure (FortifyServiceProvider.php:71), no props. | no | todo |  |
+| `resources/js/pages/auth/TwoFactorChallenge.vue` | `GET /two-factor-challenge` | Fortify view closure (FortifyServiceProvider.php:71), no props. | yes | done | Rendered by `two_factor_challenge::create`; props match fixture `inertia-two-factor-challenge.json`. |
 | `resources/js/pages/auth/VerifyEmail.vue` | `GET /email/verify` | status (session flash) | yes | done | Page props match fixture `inertia-verify-email.json` (shared workspace props are still Phase 0's static values). |
 | `resources/js/pages/cycles/Index.vue` | `GET /cycles` | team, cycles, filters ; cycles, team, filters | no | todo |  |
 | `resources/js/pages/cycles/Show.vue` | `GET /cycles/{number}` | team, cycle, progress, assignees, labels_breakdown, priority_breakdown, projects_breakdown, states, issues | no | todo |  |
@@ -371,7 +371,7 @@ Tables: all 48 tables of the PHP schema (`tests/fixtures/php/schema.json`) are m
 | Plan | core | `plans` |  |  | libs:array, is_current:bool, version:int | - | todo |  |
 | TelegramBatch | core | `telegram_batches` |  |  | first_event_at:datetime, flush_at:datetime | - | todo | Locked with `lockForUpdate` in `TelegramBatcher`; unique per workspace. |
 | TelegramPendingEvent | core | `telegram_pending_events` |  |  |  | - | todo |  |
-| User | core | `users` | HasApiTokens, HasFactory, Notifiable, TwoFactorAuthenticatable |  | email_verified_at:datetime, password:hashed, two_factor_confirmed_at:datetime, telegram_username:TelegramUs... | `src/models/user.rs` | partial | struct + factory; missing: Notifiable, 2FA columns behaviour, telegram_username cast, github link columns behaviour. Traits: HasApiTokens (Passport), Notifiable (mail), TwoFactorAuthenticatable (Fortify). Does NOT implement `MustVerifyEmail` (User.php:18), so `verified` middleware never blocks. Cast `telegram_username` -> `TelegramUsername` value object. |
+| User | core | `users` | HasApiTokens, HasFactory, Notifiable, TwoFactorAuthenticatable |  | email_verified_at:datetime, password:hashed, two_factor_confirmed_at:datetime, telegram_username:TelegramUs... | `src/models/user.rs` | partial | struct + factory; 2FA columns behaviour ported in `src/actions/two_factor.rs` (framework encrypter; PHP-written values unreadable, fail closed); missing: Notifiable, telegram_username cast, github link columns behaviour. Traits: HasApiTokens (Passport), Notifiable (mail), TwoFactorAuthenticatable (Fortify). Does NOT implement `MustVerifyEmail` (User.php:18), so `verified` middleware never blocks. Cast `telegram_username` -> `TelegramUsername` value object. |
 | Cycle | Cycles | `cycles` | HasFactory |  | starts_at:datetime, ends_at:datetime, completed_at:datetime, number:integer | - | todo |  |
 | CycleResource | Cycles | `cycle_resources` | InteractsWithMedia |  |  | - | todo | medialibrary collection `attachment` (disk `public`); upload via CycleResourceController.php:46. |
 | UserFavourite | Favourites | `user_favourites` | BelongsToWorkspace |  | sort_order:integer, target_id:integer | - | todo | Trait `BelongsToWorkspace`; owned per user + workspace. |
@@ -562,7 +562,7 @@ Web group in PHP (`bootstrap/app.php`): Laravel defaults plus, appended in this 
 | `guest:web` | Laravel | Redirect authenticated users away from login/reset. | `RedirectIfAuthenticated` | done | Used on `/login`, `/forgot-password`, `/reset-password` (`reset_pages_are_for_guests_only`). |
 | `verified` | Laravel | Requires verified email for `MustVerifyEmail` users. | none (only `Authenticate`) | n/a | `User` does not implement `MustVerifyEmail` (User.php:18), so it never blocks; deviation "verified middleware". |
 | `auth:api` + `ReorderJsonAccept` + `AddWwwAuthenticateHeader` on `/mcp` | `routes/ai.php`, laravel/mcp | Bearer (Passport) guard, Accept reordering, `WWW-Authenticate` header. | `McpTokens` guard + `mcp_challenge`, `src/http/guards.rs` | done | `tests/oauth.rs`, `tests/mcp_protocol.rs`. |
-| `password.confirm` | Fortify / Laravel | Requires recent password confirmation (`user/confirm-password`) before `settings/security` and all two-factor endpoints. | - | todo | Phase 1 (two-factor). |
+| `password.confirm` | Fortify / Laravel | Requires recent password confirmation (`user/confirm-password`) before `settings/security` and all two-factor endpoints. | `require_password`, `src/http/middleware/password_confirmation.rs` | done | `auth.password_confirmed_at` vs `AUTH_PASSWORD_TIMEOUT` (10800 s); JSON 423, else redirect with the intended URL. On the 7 two-factor endpoints; `settings/security` gets it in Phase 6. `password_confirm_guards_every_two_factor_endpoint`, `password_confirm_expires`. |
 | `signed` | Laravel | Signed URL for `email/verify/{id}/{hash}`. | `ValidateSignature` | done | Checked before the throttle, as PHP. `tampered_verification_link_is_refused`. |
 | `throttle:6,1` / `10,1` | routes | Per-minute throttles: verification send 6, `settings/password` 6, `settings/developer/tokens` store 10, `invite/{token}` 10 (guest). | `Throttle::per_minute(6)` on the verification routes | partial | Verification routes done; `settings/password`, `settings/developer/tokens`, `invite/{token}` with their phases. See 7.4. |
 
@@ -594,7 +594,7 @@ There are no `Policy` classes and no `Gate::define` calls (`grep` over `app/`). 
 | Limiter | Where | Limit | Rust | Status | Notes |
 |---|---|---|---|---|---|
 | `login` | `FortifyServiceProvider.php:85`, `throttle:login` on `POST /login` | 5/min keyed by lower-cased email plus IP (transliterated) | handler-side limiter, `src/http/handlers/auth.rs` | partial | Token bucket vs fixed window; counts after validation (deviation list). |
-| `two-factor` | `FortifyServiceProvider.php:81` | 5/min by session `login.id` | - | todo | |
+| `two-factor` | `FortifyServiceProvider.php:81` | 5/min by session `login.id` | handler-side limiter, `src/http/handlers/two_factor_challenge.rs` | partial | Same key and count; token bucket vs fixed window. `challenge_is_rate_limited`. |
 | `throttle:6,1` | `email/verification-notification`, `email/verify/{id}/{hash}`, `settings/password` | 6/min | `Throttle::per_minute(6)`, unnamed, so one counter per user for every such route, as PHP | partial | Verification routes done (`verification_routes_share_the_6_per_minute_throttle`); token bucket, not fixed window. `settings/password` is Phase 6. |
 | `throttle:10,1` | `invite/{token}` (GET+POST), `settings/developer/tokens` store | 10/min | - | todo | |
 | `throttle` (default) | `oauth/token`, `oauth/device/code` | Passport default | `Throttle::per_minute(600)` + per-client 60/min in handler | done | `token_limit_is_per_client_and_ip`. |
@@ -653,14 +653,14 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | Test file | Cases | Area | Rust counterpart | Status |
 |---|---|---|---|---|
 | `tests/Feature/Activity/ActivityRecorderTest.php` | 4 | Issues/Projects activity | - | todo |
-| `tests/Feature/Auth/AuthenticationTest.php` | 6 | Auth | `tests/auth.rs` - login/logout/throttle/redirect covered; 2FA branch fails closed instead. | partial |
+| `tests/Feature/Auth/AuthenticationTest.php` | 6 | Auth | `tests/auth.rs` + `tests/two_factor.rs` - all 6 (`users_with_two_factor_enabled_are_redirected_to_two_factor_challenge`). | done |
 | `tests/Feature/Auth/EmailVerificationTest.php` | 6 | Auth | `tests/email_verification.rs` - all 6; the `Verified` event assertions are dropped (no listener in PHP, the framework dispatches none). | done |
 | `tests/Feature/Auth/GithubOAuthTest.php` | 7 | Auth | - | todo |
 | `tests/Feature/Auth/LoginRenderTest.php` | 2 | Auth | `tests/auth.rs` - `login_page_renders_the_vue_login_component` + fixture comparison. | partial |
-| `tests/Feature/Auth/PasswordConfirmationTest.php` | 2 | Auth | - | todo |
+| `tests/Feature/Auth/PasswordConfirmationTest.php` | 2 | Auth | `tests/password_confirmation.rs` - both. | done |
 | `tests/Feature/Auth/PasswordResetTest.php` | 5 | Auth | `tests/password_reset.rs` - all 5 (mail fake instead of `Notification::fake`). | done |
 | `tests/Feature/Auth/RegistrationTest.php` | 2 | Auth | - | todo |
-| `tests/Feature/Auth/TwoFactorChallengeTest.php` | 2 | Auth | - | todo |
+| `tests/Feature/Auth/TwoFactorChallengeTest.php` | 2 | Auth | `tests/two_factor.rs` - both. | done |
 | `tests/Feature/Auth/VerificationNotificationTest.php` | 2 | Auth | `tests/email_verification.rs` - both. | done |
 | `tests/Feature/Console/CreateUserCommandTest.php` | 6 | Console | - | todo |
 | `tests/Feature/Cycles/CycleDetailControllerTest.php` | 7 | Cycles | - | todo |
@@ -755,14 +755,17 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/oauth.rs` | 43 | OAuth server and `/mcp` bearer guard (PHP has no OAuth tests) |
 | `tests/workspace_scope.rs` | 24 | `CurrentWorkspace` resolution rules |
 | `tests/mcp_protocol.rs` | 21 | MCP JSON-RPC protocol against PHP fixtures |
-| `tests/auth.rs` | 12 | Login, logout, throttle, PHP hash, timestamps, error page |
+| `tests/auth.rs` | 11 | Login, logout, throttle, PHP hash, timestamps, error page |
+| `tests/two_factor.rs` | 31 | Two-factor: PHP ports, fixtures (page, JSON shapes), challenge security (bypass, replay, window, recovery codes, throttle, fail closed), management endpoints, secrets at rest and in logs |
+| `tests/password_confirmation.rs` | 12 | Password confirmation: PHP ports, fixture, expiry, status, throttle, no rehash, CSRF |
 | `tests/password_reset.rs` | 26 | Password reset: PHP ports, fixtures (pages, mail), token security, throttle, guest/CSRF, rules |
 | `tests/email_verification.rs` | 17 | Email verification: PHP ports, fixtures (page, mail), link security, throttle, guest/CSRF |
 | `tests/leaks.rs` | 3 | Cross-workspace leak cases |
 | `tests/api.rs`, `tests/schema.rs`, `tests/welcome.rs` | 1 each | Version route, schema parity with PHP, welcome page |
 | inline `#[test]` in `src/oauth/*.rs` | 4 | PKCE, redirect URI, handlers |
+| inline `#[test]` in `src/actions/two_factor.rs` | 3 | RFC 6238 vectors, otpauth URL |
 
-Total Rust test functions: 209 (`tools/reference/parity-check.sh` recounts; 156 before Task 1.1).
+Total Rust test functions: 254 (`tools/reference/parity-check.sh` recounts; 209 before Task 1.2, 156 before Task 1.1).
 
 ## 9. Summary
 
@@ -770,15 +773,15 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 
 | Section | Total | done | partial | todo | n/a |
 |---|---|---|---|---|---|
-| 1. Routes | 157 | 19 | 4 | 124 | 10 |
-| 2. Inertia pages | 35 | 5 | 0 | 28 | 2 |
+| 1. Routes | 157 | 31 | 4 | 112 | 10 |
+| 2. Inertia pages | 35 | 7 | 0 | 26 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 0 | 0 | 47 | 0 |
 | 4. Models and tables | 53 | 4 | 9 | 35 | 5 |
 | 5. Background work | 23 | 0 | 0 | 18 | 5 |
 | 6. Integrations | 29 | 2 | 0 | 23 | 4 |
-| 7. Middleware and cross-cutting | 40 | 9 | 8 | 17 | 6 |
-| 8. PHP tests (files) | 94 | 4 | 7 | 83 | 0 |
-| **Total** | **478** | **43** | **28** | **375** | **32** |
+| 7. Middleware and cross-cutting | 40 | 10 | 9 | 15 | 6 |
+| 8. PHP tests (files) | 94 | 7 | 6 | 81 | 0 |
+| **Total** | **478** | **61** | **28** | **357** | **32** |
 
 ### Suggested port order
 

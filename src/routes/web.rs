@@ -2,7 +2,12 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::{Throttle, ValidateSignature};
 use laravel::prelude::*;
 
-use crate::http::handlers::{auth, dashboard, email_verification, new_password, password_reset_link, welcome};
+use crate::http::handlers::{
+    auth, confirmable_password, confirmed_password_status, confirmed_two_factor_authentication, dashboard,
+    email_verification, new_password, password_reset_link, recovery_codes, two_factor_authentication,
+    two_factor_challenge, two_factor_qr_code, two_factor_secret_key, welcome,
+};
+use crate::http::middleware::require_password;
 use crate::oauth::handlers as oauth;
 
 pub fn routes(route: &mut Router) {
@@ -15,6 +20,9 @@ pub fn routes(route: &mut Router) {
         route.post("/forgot-password", password_reset_link::store);
         route.get("/reset-password/{token}", new_password::create);
         route.post("/reset-password", new_password::store);
+        // PHP's `two-factor` limiter (5 a minute per pending login) is counted in the handler...
+        route.get("/two-factor-challenge", two_factor_challenge::create);
+        route.post("/two-factor-challenge", two_factor_challenge::store);
     });
 
     // PHP also applies `verified` here; it never blocks, because PHP's `User` is not `MustVerifyEmail`.
@@ -34,6 +42,24 @@ pub fn routes(route: &mut Router) {
         route
             .post("/email/verification-notification", email_verification::resend)
             .middleware(Throttle::per_minute(6));
+
+        route.get("/user/confirm-password", confirmable_password::create);
+        route.post("/user/confirm-password", confirmable_password::store);
+        route.get("/user/confirmed-password-status", confirmed_password_status::show);
+
+        // Fortify's `confirmPassword` option puts every two-factor endpoint behind `password.confirm`.
+        route.middleware(require_password).group(|route| {
+            route.post("/user/two-factor-authentication", two_factor_authentication::store);
+            route.delete("/user/two-factor-authentication", two_factor_authentication::destroy);
+            route.post(
+                "/user/confirmed-two-factor-authentication",
+                confirmed_two_factor_authentication::store,
+            );
+            route.get("/user/two-factor-qr-code", two_factor_qr_code::show);
+            route.get("/user/two-factor-secret-key", two_factor_secret_key::show);
+            route.get("/user/two-factor-recovery-codes", recovery_codes::index);
+            route.post("/user/two-factor-recovery-codes", recovery_codes::store);
+        });
     });
 
     route.fallback(async || laravel::abort(404));

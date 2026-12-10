@@ -31,8 +31,8 @@ pub fn configure() -> ApplicationBuilder {
             app.instance(rule);
         })
         .with_errors(|errors, _| {
-            // A reset token must not reach the session store as old input of a failed form...
-            errors.dont_flash(["token"]);
+            // Reset tokens and two-factor codes must not reach the session store as old input...
+            errors.dont_flash(["token", "code", "recovery_code"]);
         })
         .with_middleware(|middleware, config| {
             let proxies = config.section::<Proxies>().list();
