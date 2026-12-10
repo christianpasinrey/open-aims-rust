@@ -1685,3 +1685,26 @@ async fn an_unused_code_does_not_survive_confirming_two_factor(app: Application)
 
     Ok(())
 }
+
+/// The consent page carries the one-time `auth_token`, and the decision redirects carry the code in
+/// their URL: none of them may sit in a shared or browser cache.
+#[laravel::test]
+async fn consent_page_and_authorize_redirects_are_not_cacheable(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let session = log_in(&app, &user).await;
+    let query = authorize_query(&client_id, REDIRECT);
+
+    let page = consent_page(&app, &session, &query).await;
+    page.assert_ok().assert_header_contains("cache-control", "no-store");
+    decide(&app, &page, "approve")
+        .await
+        .assert_header_contains("cache-control", "no-store");
+
+    let page = consent_page(&app, &session, &query).await;
+    decide(&app, &page, "deny")
+        .await
+        .assert_header_contains("cache-control", "no-store");
+
+    Ok(())
+}
