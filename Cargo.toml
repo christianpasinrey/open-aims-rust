@@ -12,12 +12,19 @@ name = "app"
 [dependencies]
 laravel-rust = { version = "0.3", features = ["database-mysql", "redis", "sqs"] }
 async-trait = "0.1"
+base64 = "0.23"
+getrandom = "0.4"
+hex = "0.4"
 mimalloc = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+serde_urlencoded = "0.7"
+sha2 = "0.11"
+subtle = "2.6"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros"] }
 tracing = "0.1"
+url = "2.5"
 
 [dev-dependencies]
 # The workspace architecture test parses `src/` and names tables exactly as `#[model]` does.
