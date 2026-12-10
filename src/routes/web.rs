@@ -2,6 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
 use crate::http::handlers::{auth, dashboard, welcome};
+use crate::oauth::handlers as oauth;
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
@@ -15,6 +16,8 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::destroy);
         route.get("/dashboard", dashboard::show);
+        route.get("/oauth/authorize", oauth::show);
+        route.post("/oauth/authorize", oauth::store);
     });
 
     route.fallback(async || laravel::abort(404));
