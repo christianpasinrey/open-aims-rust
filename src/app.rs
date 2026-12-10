@@ -6,7 +6,7 @@ use crate::config::proxies::Proxies;
 use laravel::cookie::EncryptCookies;
 
 use crate::http::middleware::{
-    HandleInertiaRequests, example_middleware, handle_appearance, resolve_workspace, share_workspace,
+    HandleInertiaRequests, handle_appearance, resolve_workspace, share_workspace,
 };
 use crate::mcp::Registry;
 use crate::models::User;
@@ -25,7 +25,6 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing
                 .web(routes::web::routes)
-                .api(routes::api::routes)
                 .channels(routes::channels::routes)
                 .routes(routes::mcp::routes)
                 .health("/up");
@@ -47,8 +46,7 @@ pub fn configure() -> ApplicationBuilder {
                 web.append(handle_appearance)
                     .append(resolve_workspace)
                     .append(share_workspace)
-                    .append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware);
+                    .append(inertia::middleware(HandleInertiaRequests));
             });
         })
 }
