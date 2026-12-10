@@ -28,6 +28,13 @@ Tests run against MySQL. Create a `.env.testing` (gitignored) that copies `.env`
 cargo test
 ```
 
+## CI
+
+`.github/workflows/tests.yml` runs on pushes to `master` and `feat/**` and on pull requests to `master`, against a `mysql:8.4` service container. It creates `.env` and `.env.testing` from the examples (a random `APP_KEY` in the `base64:` form that `key:generate` writes, and the CI database URLs), then runs:
+
+- Blocking: `npm install`, `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
+- Informational (`continue-on-error`, marked "known red: inherited debt"): `npm run types:check` and `npm run check`. See "Inherited frontend debt" in [docs/framework-notes.md](docs/framework-notes.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
