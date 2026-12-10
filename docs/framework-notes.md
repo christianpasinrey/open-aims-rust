@@ -10,7 +10,7 @@ Everything here was run on this machine on 2026-12-10 against the scaffold in th
 | MSVC | VS 2022 Build Tools, toolset 14.44.35207, Windows SDK 10.0.26100.0 (the MSVC host needs them to link; the GNU host failed with `dlltool.exe: program not found`) |
 | Laravel CLI | `Laravel CLI 0.5.2` at `~/.laravel/bin/laravel` (installed with `LARAVEL_CLI_NO_MODIFY_PATH=1`, so Composer's `laravel` stays first on PATH; always call the full path, abbreviated `lr` below) |
 | Framework crate | `laravel-rust 0.3.0` (`Cargo.toml`: `version = "0.3"`), `inertia-laravel-rust 0.1.2`, `laravel-vite-rust 0.1.1` |
-| Frontend | Inertia + React + TS + Tailwind + Vite Plus (`vp dev`), unchanged scaffold |
+| Frontend | Scaffold shipped Inertia + React; since Task 4 it is Inertia 3 + Vue 3 + TS + Tailwind 4 + Vite Plus (`vp`) |
 | MySQL | Laragon MySQL 8.4.3, `root` with no password, port 3306 |
 
 Rust's own `cargo` must be on PATH for `lr` (it compiles the app). `~/.cargo/bin` is on the user PATH; in Git Bash run `export PATH="$HOME/.cargo/bin:$PATH"` if a shell predates the install.
@@ -255,3 +255,26 @@ Jobs are discovered automatically, with no registration. In tests `QUEUE_CONNECT
 - **Stateless auth:** implement `laravel::auth::RequestGuard` on a service for bearer tokens; `acting_as` bypasses the guard in tests.
 - **Packages:** crates with a service provider that can add config, services, routes, middleware, views, assets, migrations and commands.
 - **Mail:** `MAIL_MAILER=log`.
+
+## Typed routes for the frontend (pregunta 2)
+
+**What the framework offers on the JS side: nothing.** Verified by searching `docs/` and the sources of `laravel-rust-*` 0.3.0, `inertia-laravel-rust` 0.1.2 and `laravel-vite-rust` 0.1.1 for `wayfinder`, `ziggy`, `typescript`, `ts-rs`, `specta` and `.d.ts`: nothing about route generation. The Vite integration is the `laravel-vite-plugin` npm package (manifest and hot file) plus `{{ vite(...) }}` on the Rust side; `@inertiajs/vite` only resolves pages. Server-side URL helpers (`route!`, `{{ route("posts::show", post) }}`, `url::route`) exist, but only for Rust and templates; no route table is exposed to Inertia props.
+
+What does exist, and a generator can build on: `laravel route:list --json` prints `[{methods, uri, domain, handler, middleware}]` (verified; there is no route-name field, a route is identified by its handler path such as `auth::login`), with `{param}` placeholders in URIs.
+
+How the copied frontend uses routes: the PHP app's Laravel Wayfinder output (`resources/js/routes/`, `resources/js/actions/`, `resources/js/wayfinder/index.ts`) is committed here as static files, and the 19 files that import from `@/routes...` / `@/actions...` are unchanged. Nothing at build time needs Wayfinder (the Vite plugin was dropped and `npm run build` passes). The cost is that these files describe the PHP routes (including `@see \App\Modules\...` comments), not the Rust ones.
+
+**Proposal for Phase 1: a small generator, not hand-maintained files.**
+
+- A Node script (for example `tools/frontend/gen-routes.mjs`, no extra dependency) runs `laravel route:list --json` and writes `resources/js/routes/**` in the same shape as the committed files (same exports, `.url()`, `.definition`, `.form()`), so no Vue file changes. A CI step re-runs it and fails on a dirty `git diff`, which keeps the files honest.
+- Input gap: `route:list` has no route names and no controller grouping, while the PHP output groups by controller and names by action (`issues.index`). The generator would derive the group and name from the handler path (`issues::index` becomes `routes/issues/index`), so Rust handler modules must follow the PHP action names for the 19 call sites. That is a naming rule to keep during the port.
+- Parity check: a test compares the `(method, uri)` pairs the generator emits with those in the committed PHP Wayfinder files for every ported route, so a missing or renamed Rust route fails fast.
+
+| | Generator from `route:list --json` | Hand-maintained files |
+| --- | --- | --- |
+| Drift | Detected in CI (regenerate and diff) | Silent until a request 404s |
+| Cost | About 150 lines of Node plus one naming convention | Nothing up front; grows with every route (473 files in `resources/js` today) |
+| Fidelity | Methods, URIs and parameters exact; parameter types and form variants need conventions | Exact where someone remembered to edit |
+| Dependency | Needs a compiled app (`route:list` builds first, about 6 s incremental) | None |
+
+Recommendation: keep the committed static files untouched while routes are ported, and build the generator when the first Rust route needs a Wayfinder call that does not exist yet. If the naming rule proves too costly, fall back to hand-maintaining only the routes the Vue code actually calls (the 19 importing files), not the whole generated tree.

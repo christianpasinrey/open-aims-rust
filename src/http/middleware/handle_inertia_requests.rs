@@ -1,12 +1,19 @@
 use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
+use serde_json::{Value, json};
 
 pub struct HandleInertiaRequests;
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
+        // `auth`, `workspace` and `user_workspaces` carry the PHP app's guest values until sessions and
+        // workspaces are ported; `sidebarOpen` is true when the PHP sidebar cookie is absent.
         Ok(props! {
             name => laravel::config().app.name.clone(),
+            auth => json!({ "user": null }),
+            workspace => Value::Null,
+            user_workspaces => Value::Null,
+            sidebarOpen => true,
             status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })
     }
