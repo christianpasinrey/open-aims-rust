@@ -506,11 +506,16 @@ async fn authorize_requires_code_challenge_s256(app: Application) -> laravel::Re
         (with(&query, "response_type", "token"), "unsupported_response_type"),
         (with(&query, "scope", "admin"), "invalid_scope"),
     ] {
-        let (target, params) = redirect_params(&consent_page(&app, &session, &bad).await);
-        assert_eq!(target, REDIRECT);
-        assert_eq!(params.get("error").map(String::as_str), Some(error));
-        assert_eq!(params.get("state").map(String::as_str), Some(STATE));
-        assert!(!params.contains_key("code"));
+        // Shown, not redirected: the user hasn't seen a page naming the client yet.
+        let response = consent_page(&app, &session, &bad).await;
+        assert_no_redirect(&response);
+        response
+            .assert_inertia()
+            .component("Error")
+            .equals("error.status", 400)
+            .equals("oauth_error.error", error)
+            .equals("oauth_error.client", "Test Client")
+            .equals("oauth_error.redirect_origin", "https://client.example.test");
     }
 
     // Without a scope the default `mcp` applies, and `mcp` itself is accepted.
@@ -540,6 +545,7 @@ async fn denying_consent_redirects_with_access_denied(app: Application) -> larav
         .component("oauth/Authorize")
         .equals("client.name", "Test Client")
         .equals("redirect_uri", REDIRECT)
+        .equals("redirect_origin", "https://client.example.test")
         .equals("scope", "mcp")
         .missing("code_challenge")
         .missing("state");
@@ -1156,23 +1162,66 @@ async fn loopback_redirect_must_be_canonical(app: Application) -> laravel::Resul
 }
 
 #[laravel::test]
-async fn error_redirect_keeps_the_registered_query(app: Application) -> laravel::Result<()> {
+async fn deny_redirect_keeps_the_registered_query(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let registered = "https://client.example.test/callback?tenant=7";
     let client_id = register(&app, &[registered]).await;
     let session = log_in(&app, &user).await;
-    let query = with(
-        &authorize_query(&client_id, registered),
-        "code_challenge_method",
-        "plain",
-    );
+    let page = consent_page(&app, &session, &authorize_query(&client_id, registered)).await;
 
-    let (target, params) = redirect_params(&consent_page(&app, &session, &query).await);
+    let (target, params) = redirect_params(&decide(&app, &page, "deny").await);
 
     assert_eq!(target, REDIRECT);
     assert_eq!(params.get("tenant").map(String::as_str), Some("7"));
-    assert_eq!(params.get("error").map(String::as_str), Some("invalid_request"));
+    assert_eq!(params.get("error").map(String::as_str), Some("access_denied"));
     assert_eq!(params.get("state").map(String::as_str), Some(STATE));
+
+    Ok(())
+}
+
+/// RFC 9700 section 4.11: clients register themselves, so a redirect to one before the user has
+/// seen the consent page would make this origin an open redirector.
+#[laravel::test]
+async fn authorize_never_redirects_before_consent(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let landing = "https://evil.example/landing";
+    let client_id = register(&app, &[landing]).await;
+    let query = authorize_query(&client_id, landing);
+    let mut duplicated = query.clone();
+    duplicated.push(("scope", "mcp".to_owned()));
+
+    let failures = [
+        without(&query, "code_challenge"),
+        with(&query, "code_challenge", "too-short"),
+        with(&query, "code_challenge_method", "plain"),
+        without(&query, "code_challenge_method"),
+        with(&query, "response_type", "token"),
+        without(&query, "response_type"),
+        with(&query, "scope", "admin"),
+        duplicated,
+    ];
+
+    let session = log_in(&app, &user).await;
+    for bad in &failures {
+        let response = consent_page(&app, &session, bad).await;
+        assert_no_redirect(&response);
+        response.assert_dont_see("http-equiv");
+    }
+
+    // A guest goes to the login page, and after logging in lands on the same error page.
+    // Each login from its own address, so the login throttle (5 a minute) stays out of the way.
+    for (n, bad) in failures.iter().enumerate() {
+        let guest = app.get(authorize_url(bad)).await;
+        guest.assert_redirect_to("/login");
+        let login = app
+            .post("/login")
+            .with_cookies_from(&guest)
+            .with_ip([10, 1, 0, n as u8])
+            .form([("email", user.email.as_str()), ("password", "password")])
+            .await;
+        login.assert_redirect_to(authorize_url(bad));
+        assert_no_redirect(&app.get(authorize_url(bad)).with_cookies_from(&login).await);
+    }
 
     Ok(())
 }
