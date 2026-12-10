@@ -5,6 +5,7 @@ use laravel::time::civil::Date;
 
 use crate::core::workspace::{Reference, WorkspaceOwned};
 use crate::models::User;
+use crate::modules::cycles::models::Cycle;
 use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::{Team, WorkflowState};
 use crate::modules::workspaces::models::Workspace;
@@ -60,9 +61,9 @@ pub struct Issue {
 impl WorkspaceOwned for Issue {
     const WORKSPACE_ID: Option<Column<Self, u64>> = Some(Issue::workspace_id);
     const DELETED_AT: Option<Column<Self, Option<Timestamp>>> = Some(Issue::deleted_at);
-    // `cycle_id` joins this list when `Cycle` is ported; the architecture test then demands it...
     const REFERENCES: &'static [Reference<Self>] = &[
         Reference::parent::<Team, _>(Issue::team_id),
+        Reference::parent::<Cycle, _>(Issue::cycle_id),
         Reference::parent::<WorkflowState, _>(Issue::workflow_state_id),
         Reference::parent::<Project, _>(Issue::project_id),
         Reference::parent::<ProjectMilestone, _>(Issue::project_milestone_id),

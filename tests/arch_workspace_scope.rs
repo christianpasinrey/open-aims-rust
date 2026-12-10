@@ -18,9 +18,11 @@ use std::path::{Path, PathBuf};
 
 use app::core::workspace::WorkspaceOwned;
 use app::models::User;
+use app::modules::cycles::models::Cycle;
+use app::modules::favourites::models::UserFavourite;
 use app::modules::issues::models::Issue;
 use app::modules::projects::models::{Project, ProjectMilestone};
-use app::modules::teams::models::{Team, WorkflowState};
+use app::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use app::modules::workspaces::models::{Workspace, WorkspaceMember};
 use app::oauth::models::{AccessToken, AuthCode, Client, RefreshToken};
 use laravel::model::Model;
@@ -192,6 +194,10 @@ fn classification() -> (BTreeMap<String, String>, BTreeMap<String, String>) {
             owned::<Issue>(),
             owned::<Project>(),
             owned::<ProjectMilestone>(),
+            owned::<Label>(),
+            owned::<IssueLabel>(),
+            owned::<Cycle>(),
+            owned::<UserFavourite>(),
         ]),
         BTreeMap::from([
             unowned::<User>("an account, which belongs to workspaces through workspace_members"),
