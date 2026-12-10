@@ -56,6 +56,10 @@ const MORPH_KINDS: &[&str] = &["morph_to", "morph_one", "morph_many"];
 /// The framework's many-to-many writes (`laravel-rust-database` 0.3.0 `model/many_to_many.rs`:
 /// `attach`, `detach`, `sync`, `toggle`, `update_join_row`), plus Laravel's
 /// `sync_without_detaching` in case a later version adds it.
+/// The join-row writes of the door's `Pivot`, sanctioned only on `ws.pivot(owner, id, related)`
+/// written in the same expression.
+const DOOR_PIVOT_WRITES: &[&str] = &["attach", "detach", "sync"];
+
 const PIVOT_WRITES: &[&str] = &[
     "attach",
     "detach",
@@ -82,7 +86,12 @@ const SCAN_RULES: &[&str] = &[
     "owned-reload",
     "owned-literal",
     "tenant-root",
+    "operator-only",
 ];
+
+/// The door's console-only functions: a cross-tenant read and a membership write with no
+/// `CurrentWorkspace` behind them. Only `src/console/**` may name them.
+const OPERATOR_FUNCTIONS: &[&str] = &["list_workspaces_for_operator", "add_member_as_operator"];
 
 /// The rules of `unowned_models`.
 const MODEL_RULES: &[&str] = &["unowned-model", "unknown-table", "unowned-relation", "unowned-pivot"];
@@ -1254,6 +1263,51 @@ fn an_unowned_many_to_many_or_morph_needs_an_allow_list_entry() {
 }
 
 #[test]
+fn the_doors_own_writes_are_not_flagged_and_its_operator_functions_stay_in_the_console() {
+    assert_quiet(
+        "let ws = CurrentWorkspace::create_workspace(user.id, &name, \"request\").await?;
+let workspace = ws.update_workspace(input).await?;
+let synced = ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).sync(&ids).await?;
+ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).attach(&ids).await?;
+(ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)).detach(&ids).await?;
+let issue = ws.restore(&issue).await?;
+ws.force_delete(&issue).await?;",
+    );
+    for (source, line) in [
+        (
+            "let labels = ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id);\nlabels.sync(&ids).await?;",
+            "labels.sync",
+        ),
+        ("relation.pivot(a, b).attach(&ids).await?;", "attach"),
+        ("ws.pivot(a, b, c).toggle(&ids).await?;", "toggle"),
+        ("my_macro!(ws.pivot(a, b, c).sync(&ids));", "my_macro!"),
+    ] {
+        assert_flags(source, &[("pivot-write", line)]);
+    }
+
+    let console = "use crate::core::workspace::{add_member_as_operator, list_workspaces_for_operator};
+async fn run() -> laravel::Result<()> {
+    let all = list_workspaces_for_operator().await?;
+    crate::core::workspace::add_member_as_operator(1, 2, OperatorRole::Member).await?;
+    Ok(())
+}
+";
+    assert_eq!(rules_hit_in("src/console/tools.rs", console), []);
+    let elsewhere = rules_hit_in("src/http/handlers/tools.rs", console)
+        .into_iter()
+        .filter(|(rule, _)| *rule == "operator-only")
+        .count();
+    assert_eq!(elsewhere, 3, "the use and both calls");
+    for source in [
+        "use crate::core::workspace::add_member_as_operator as add;",
+        "let f = crate::core::workspace::list_workspaces_for_operator;",
+        "my_macro!(add_member_as_operator(1, 2, role));",
+    ] {
+        assert_flags(source, &[("operator-only", "operator")]);
+    }
+}
+
+#[test]
 fn pivot_writes_are_flagged_on_any_receiver() {
     for (source, line) in [
         ("issue.labels().attach(&ids).await?;", "attach"),
@@ -1946,6 +2000,16 @@ fn named_type(ty: &syn::Type, known: &dyn Fn(&str) -> bool) -> Option<String> {
     }
 }
 
+/// `x.pivot(owner, id, related)`: the door's join rows, whose writes check both ends.
+fn is_door_pivot(expr: &syn::Expr) -> bool {
+    match expr {
+        syn::Expr::MethodCall(call) => call.method == "pivot" && call.args.len() == 3,
+        syn::Expr::Paren(inner) => is_door_pivot(&inner.expr),
+        syn::Expr::Group(inner) => is_door_pivot(&inner.expr),
+        _ => false,
+    }
+}
+
 /// Whether a method chain starts at a `query!`/`raw!` statement, whose tables the SQL rule checks.
 fn rooted_at_sql_macro(expr: &syn::Expr) -> bool {
     match expr {
@@ -2462,6 +2526,14 @@ impl Visit<'_> for Collector {
 }
 
 impl Scanner<'_> {
+    /// A name of [`OPERATOR_FUNCTIONS`] outside `src/console/`, in any form: a call, a path, a
+    /// `use`, a rename or a macro body.
+    fn check_operator_name(&mut self, line: usize, name: &str) {
+        if OPERATOR_FUNCTIONS.contains(&name) && !self.path.starts_with("src/console/") {
+            self.flag(line, "operator-only", name);
+        }
+    }
+
     fn flag(&mut self, line: usize, rule: &'static str, subject: &str) {
         self.violations.push(Violation {
             path: self.path.to_owned(),
@@ -2669,7 +2741,7 @@ impl Scanner<'_> {
         }
     }
 
-    fn check_method(&mut self, line: usize, method: &str, arguments: usize, first: &Argument) {
+    fn check_method(&mut self, line: usize, method: &str, arguments: usize, first: &Argument, on_door_pivot: bool) {
         if (method == "create" && arguments == 0) || method == "create_many" {
             self.flag(line, "builder-create", "*");
         }
@@ -2701,7 +2773,7 @@ impl Scanner<'_> {
         if is_source {
             self.check_sql_argument(line, first);
         }
-        if PIVOT_WRITES.contains(&method) {
+        if PIVOT_WRITES.contains(&method) && !(on_door_pivot && DOOR_PIVOT_WRITES.contains(&method)) {
             self.flag(line, "pivot-write", "*");
         }
         if method.ends_with("_raw") {
@@ -2943,6 +3015,7 @@ impl Scanner<'_> {
             match token {
                 TokenTree::Ident(ident) => {
                     let name = ident.to_string();
+                    self.check_operator_name(line, &name);
                     let call = match next {
                         Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis => Some(group),
                         _ => None,
@@ -2956,7 +3029,7 @@ impl Scanner<'_> {
                     if after_dot && let Some(call) = call {
                         let arguments = argument_count(call.stream());
                         let first = Argument::of_tokens(call);
-                        self.check_method(line, &name, arguments, &first);
+                        self.check_method(line, &name, arguments, &first, false);
                         self.check_row_write(line, &name, arguments, &first, false);
                     } else if after_path_sep {
                         let (segments, qself) = path_before(&tokens, index);
@@ -3218,7 +3291,8 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
         let line = call.method.span().start().line;
         let first = Argument::of_expr(call.args.first());
-        self.check_method(line, &call.method.to_string(), call.args.len(), &first);
+        let on_door_pivot = is_door_pivot(&call.receiver);
+        self.check_method(line, &call.method.to_string(), call.args.len(), &first, on_door_pivot);
         let receiver_unowned = rooted_at_sql_macro(&call.receiver)
             || self
                 .model_of_expr(&call.receiver)
@@ -3296,6 +3370,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         for segment in &path.segments {
             let name = segment.ident.to_string();
             let line = segment.ident.span().start().line;
+            self.check_operator_name(line, &name);
             if is_plumbing(&name) {
                 self.flag(line, "plumbing", "*");
             }
@@ -3309,6 +3384,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_use_name(&mut self, name: &'ast syn::UseName) {
         let ident = name.ident.to_string();
         let line = name.ident.span().start().line;
+        self.check_operator_name(line, &ident);
         if is_plumbing(&ident) {
             self.flag(line, "plumbing", "*");
         }
@@ -3327,6 +3403,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_use_rename(&mut self, rename: &'ast syn::UseRename) {
         let original = rename.ident.to_string();
         let line = rename.span().start().line;
+        self.check_operator_name(line, &original);
         if self.is_owned(&original)
             || matches!(
                 original.as_str(),
