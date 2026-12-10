@@ -3030,13 +3030,20 @@ name = "open-aims-rust"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "base64 0.23.1",
+ "getrandom 0.4.4",
+ "hex",
  "laravel-rust",
  "mimalloc",
  "serde",
  "serde_json",
+ "serde_urlencoded",
+ "sha2 0.11.3",
+ "subtle",
  "thiserror",
  "tokio",
  "tracing",
+ "url",
 ]
 
 [[package]]

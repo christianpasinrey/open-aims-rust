@@ -49,7 +49,28 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 
     auth.login(&user).remember(login.remember).await?;
 
-    Ok(Redirect::intended(dashboard::show, ()))
+    Ok(intended_or_dashboard(login.request()))
+}
+
+/// `Redirect::intended`, but only to a page of this site: the framework stores the absolute URL
+/// the guest asked for, so anything that isn't this origin, or is protocol-relative, is dropped.
+fn intended_or_dashboard(request: &Request) -> Redirect {
+    let intended: Option<String> = request.session().ok().and_then(|session| session.pull("url.intended"));
+    let origin = request.origin();
+
+    let path = intended.and_then(|url| match url.strip_prefix(origin.as_str()) {
+        Some(path) if path.starts_with('/') => Some(path.to_owned()),
+        Some(_) => None,
+        None => Some(url),
+    });
+    match path.filter(|path| is_local_path(path)) {
+        Some(path) => Redirect::to(path),
+        None => Redirect::route(dashboard::show, ()),
+    }
+}
+
+fn is_local_path(path: &str) -> bool {
+    path.starts_with('/') && !path.starts_with("//") && !path.starts_with("/\\") && !path.chars().any(char::is_control)
 }
 
 pub async fn destroy(auth: Auth<User>) -> laravel::Result<Redirect> {
