@@ -7,9 +7,9 @@ declare(strict_types=1);
  *
  * Usage: php tools/reference/dump-schema.php <database> [output-file]
  *
- * Connection settings come from DB_HOST, DB_PORT, DB_USERNAME and DB_PASSWORD
- * (defaults: 127.0.0.1, 3306, root, empty). The PHP app is not needed: this is
- * plain PDO against information_schema.
+ * The dump itself (connection from DB_HOST, DB_PORT, DB_USERNAME and DB_PASSWORD,
+ * excluded tables, information_schema queries) lives in schema.php, shared with
+ * schema-diff.php. The PHP app is not needed: this is plain PDO.
  */
 
 require __DIR__.'/schema.php';

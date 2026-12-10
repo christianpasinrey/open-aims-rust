@@ -4,10 +4,12 @@
 #
 # Usage: tools/copy-data.sh <source_db> <target_db>
 #
+# - Both names must match ^[A-Za-z0-9_]+$; the target must start with open_aims_rust and differ
+#   from the source; the server must be local (DB_HOST 127.0.0.1 or localhost).
 # - The source is only read: mysqldump --no-create-info --single-transaction --skip-lock-tables.
-# - Framework tables are skipped (migrations, sessions, cache*, jobs*, job_batches,
-#   job_batch_jobs, failed_jobs, oauth_*), as in tools/reference/schema.php.
-# - Every copied table is emptied in the target first, so the copy can be re-run.
+# - Framework tables are skipped (keep in sync with tools/reference/schema.php and tests/schema.rs).
+# - The dump is written to a temporary file first, so a failed dump leaves the target untouched.
+# - Every copied table is emptied in the target before loading, so the copy can be re-run.
 # - Foreign key checks are off only inside the import session.
 # - Afterwards users.two_factor_secret, two_factor_recovery_codes and two_factor_confirmed_at
 #   are set to NULL in the target.
@@ -23,6 +25,12 @@ fi
 source_db=$1
 target_db=$2
 
+for name in "$source_db" "$target_db"; do
+    if [[ ! "$name" =~ ^[A-Za-z0-9_]+$ ]]; then
+        echo "Refusing: database name '$name' must match ^[A-Za-z0-9_]+\$." >&2
+        exit 1
+    fi
+done
 case "$target_db" in
     open_aims_rust*) ;;
     *)
@@ -34,6 +42,14 @@ if [ "$source_db" = "$target_db" ]; then
     echo "Refusing: source and target are the same database ('$source_db')." >&2
     exit 1
 fi
+db_host=${DB_HOST:-127.0.0.1}
+case "$db_host" in
+    127.0.0.1 | localhost) ;;
+    *)
+        echo "Refusing: DB_HOST '$db_host' is not local (127.0.0.1 or localhost)." >&2
+        exit 1
+        ;;
+esac
 
 bin_dir=${MYSQL_BIN:-}
 mysql_cmd=${bin_dir:+$bin_dir/}mysql
@@ -46,8 +62,9 @@ for cmd in "$mysql_cmd" "$mysqldump_cmd"; do
 done
 
 export MYSQL_PWD=${DB_PASSWORD:-}
-connection=(--host="${DB_HOST:-127.0.0.1}" --port="${DB_PORT:-3306}" --user="${DB_USERNAME:-root}" --default-character-set=utf8mb4)
+connection=(--host="$db_host" --port="${DB_PORT:-3306}" --user="${DB_USERNAME:-root}" --default-character-set=utf8mb4)
 
+# Same exclusions as tools/reference/schema.php and tests/schema.rs.
 app_tables() {
     "$mysql_cmd" "${connection[@]}" --batch --skip-column-names -e "
         SELECT TABLE_NAME FROM information_schema.TABLES
@@ -57,13 +74,21 @@ app_tables() {
         ORDER BY TABLE_NAME" | tr -d '\r'
 }
 
-mapfile -t source_tables < <(app_tables "$source_db")
-mapfile -t target_tables < <(app_tables "$target_db")
-if [ "${#source_tables[@]}" -eq 0 ]; then
+if ! source_list=$(app_tables "$source_db"); then
+    echo "Cannot list the tables of '$source_db' (see the mysql error above)." >&2
+    exit 1
+fi
+if ! target_list=$(app_tables "$target_db"); then
+    echo "Cannot list the tables of '$target_db' (see the mysql error above)." >&2
+    exit 1
+fi
+mapfile -t source_tables <<< "$source_list"
+mapfile -t target_tables <<< "$target_list"
+if [ -z "$source_list" ]; then
     echo "Refusing: source database '$source_db' has no tables to copy." >&2
     exit 1
 fi
-if [ "${#target_tables[@]}" -eq 0 ]; then
+if [ -z "$target_list" ]; then
     echo "Refusing: target database '$target_db' has no tables; run the migrations first." >&2
     exit 1
 fi
@@ -73,18 +98,30 @@ if [ -n "$missing" ]; then
     exit 1
 fi
 
-echo "Copying ${#source_tables[@]} tables from $source_db to $target_db..." >&2
-{
+dump=$(mktemp)
+trap 'rm -f "$dump"' EXIT
+
+echo "Dumping ${#source_tables[@]} tables from $source_db..." >&2
+# --complete-insert names the columns, so rows from a source that lacks newer nullable columns still load.
+if ! "$mysqldump_cmd" "${connection[@]}" --no-create-info --single-transaction --skip-lock-tables \
+    --complete-insert --hex-blob --no-tablespaces --skip-triggers --set-gtid-purged=OFF \
+    -- "$source_db" "${source_tables[@]}" > "$dump"; then
+    echo "mysqldump failed; '$target_db' was not changed." >&2
+    exit 1
+fi
+
+echo "Loading into $target_db..." >&2
+if ! {
     echo "SET FOREIGN_KEY_CHECKS=0;"
     for table in "${target_tables[@]}"; do
         echo "TRUNCATE TABLE \`$table\`;"
     done
-    # --complete-insert names the columns, so a source missing newer nullable columns still loads...
-    "$mysqldump_cmd" "${connection[@]}" --no-create-info --single-transaction --skip-lock-tables \
-        --complete-insert --hex-blob --no-tablespaces --skip-triggers --set-gtid-purged=OFF \
-        "$source_db" "${source_tables[@]}"
+    cat "$dump"
     echo "SET FOREIGN_KEY_CHECKS=1;"
     echo "UPDATE users SET two_factor_secret = NULL, two_factor_recovery_codes = NULL, two_factor_confirmed_at = NULL;"
-} | "$mysql_cmd" "${connection[@]}" "$target_db"
+} | "$mysql_cmd" "${connection[@]}" --database="$target_db"; then
+    echo "Import failed after the target tables were emptied: '$target_db' is now INCOMPLETE. Fix the error above and run the copy again." >&2
+    exit 1
+fi
 
 echo "Done." >&2

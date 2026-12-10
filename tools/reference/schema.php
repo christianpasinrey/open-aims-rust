@@ -23,7 +23,7 @@ function schema_connect(): PDO
     ]);
 }
 
-/** Framework plumbing, not app schema: PHP's tables the Rust port does not mirror, and Rust's own (job_batch_jobs). */
+/** Framework plumbing, not app schema: PHP tables the Rust port does not mirror, and Rust's own (job_batch_jobs). Keep in sync with tests/schema.rs and tools/copy-data.sh. */
 function schema_is_excluded(string $table): bool
 {
     return in_array($table, ['migrations', 'sessions', 'job_batches', 'job_batch_jobs', 'failed_jobs'], true)

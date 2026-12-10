@@ -4,7 +4,7 @@ use laravel::db;
 use laravel::testing::prelude::*;
 use serde_json::{Map, Value};
 
-/// Same exclusions as `tools/reference/schema.php`, plus the harness's own bookkeeping table.
+/// Same exclusions as `tools/reference/schema.php` and `tools/copy-data.sh` (keep in sync), plus the harness's own bookkeeping table.
 fn is_excluded(table: &str) -> bool {
     [
         "migrations",
