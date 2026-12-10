@@ -189,7 +189,19 @@ fn every_model_is_classified_and_named_like_the_compiler_names_it() {
 type Classified = BTreeMap<String, String>;
 
 fn classification() -> (Classified, Classified, Classified) {
+    /// Also asserts the model's declarations: a counter is a plain number, never the key,
+    /// `workspace_id` or a declared reference.
     fn owned<M: WorkspaceOwned>() -> (String, String) {
+        for counter in M::COUNTERS {
+            let name = counter.name();
+            assert_ne!(name, M::META.key.name(), "{}", M::META.name);
+            assert_ne!(name, "workspace_id", "{}", M::META.name);
+            assert!(
+                M::REFERENCES.iter().all(|reference| reference.column() != name),
+                "{}.{name} is a counter and a reference",
+                M::META.name
+            );
+        }
         (M::META.name.to_owned(), M::META.table.to_owned())
     }
     fn unowned<M: Model>(_reason: &str) -> (String, String) {
@@ -792,6 +804,64 @@ pub fn routes(route: &mut Router) {
             "src/modules/widgets/handlers.rs".to_owned(),
             "pub async fn show(issue: Issue) -> String { issue.title }".to_owned()
         )]
+    );
+}
+
+#[test]
+fn registrations_are_collected_whatever_the_uri_expression() {
+    let handlers = "pub async fn show(issue: Issue) -> String { issue.title }\n";
+    let routes = "use crate::modules::widgets::handlers;
+const SHOW: &str = \"/issues/{issue}\";
+pub fn routes(route: &mut Router) {
+    route.get(SHOW, handlers::show);
+    route.post(&format!(\"{BASE}/{{issue}}\"), handlers::show);
+    route.put(uri(), async |issue: Issue| issue.title);
+    register!(route.get(\"/m/{issue}\", handlers::show));
+}
+";
+    let found = bindings_with(&[
+        ("src/modules/widgets/handlers.rs", handlers),
+        ("src/modules/widgets/routes.rs", routes),
+    ]);
+
+    assert_eq!(
+        found,
+        vec![
+            (
+                "src/modules/widgets/handlers.rs".to_owned(),
+                "pub async fn show(issue: Issue) -> String { issue.title }".to_owned()
+            ),
+            (
+                "src/modules/widgets/routes.rs".to_owned(),
+                "route.put(uri(), async |issue: Issue| issue.title);".to_owned()
+            ),
+            (
+                "src/modules/widgets/routes.rs".to_owned(),
+                "register!(route.get(\"/m/{issue}\", handlers::show));".to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn self_literals_compound_key_writes_and_trait_defaults_are_forgeries() {
+    for (source, line) in [
+        (
+            "impl Issue {\n    fn forged(id: u64) -> Self { Self { id, ..Default::default() } }\n}",
+            "Self { id",
+        ),
+        ("issue.id += 1;", "issue.id += 1;"),
+        (
+            "trait Retarget {\n    fn retarget(&mut self, id: u64) { self.id = id; }\n}",
+            "self.id = id;",
+        ),
+    ] {
+        assert_flags(source, &[("owned-literal", line)]);
+    }
+    assert_flags("use laravel::model::save as persist;", &[("alias", "save as persist")]);
+    assert_flags(
+        "use laravel::model::update_values as write;",
+        &[("alias", "update_values as write")],
     );
 }
 
@@ -2653,6 +2723,26 @@ impl Scanner<'_> {
         }
     }
 
+    /// Writing the key of a row (`issue.id = ..`, `issue.id += ..`) forges another row for the next
+    /// reload or write, unless the target is provably an unowned model or `self` of a type that is
+    /// neither owned nor a tenant root.
+    fn check_key_write(&mut self, left: &syn::Expr, line: usize) {
+        let syn::Expr::Field(field) = left else { return };
+        if !matches!(&field.member, syn::Member::Named(name) if name == "id") {
+            return;
+        }
+        let is_self_of_unowned_type = matches!(&*field.base, syn::Expr::Path(path) if path.path.is_ident("self"))
+            && self.impls.last().is_some_and(|current| {
+                !current.is_empty() && !self.is_owned(current) && !self.world.tenant_roots.contains(current)
+            });
+        let unowned = self
+            .model_of_expr(&field.base)
+            .is_some_and(|model| self.world.unowned.contains(&model));
+        if !is_self_of_unowned_type && !unowned {
+            self.flag(line, "owned-literal", "*");
+        }
+    }
+
     fn check_attribute(&mut self, attribute: &syn::Attribute) {
         let name = last_ident(attribute.path()).unwrap_or_default();
         let line = attribute.span().start().line;
@@ -2949,7 +3039,16 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         if self.is_owned(&original)
             || matches!(
                 original.as_str(),
-                "create" | "row" | "model" | "factory" | "table" | "query" | "raw" | "Builder"
+                "create"
+                    | "row"
+                    | "model"
+                    | "factory"
+                    | "table"
+                    | "query"
+                    | "raw"
+                    | "Builder"
+                    | "save"
+                    | "update_values"
             )
         {
             self.flag(line, "alias", &original);
@@ -3039,7 +3138,11 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     /// A struct literal of an owned model or a tenant root forges a row the door never returned;
     /// only factory impls may build one.
     fn visit_expr_struct(&mut self, expr: &'ast syn::ExprStruct) {
-        if let Some(name) = last_ident(&expr.path)
+        let name = match last_ident(&expr.path) {
+            Some(name) if name == "Self" => self.impls.last().cloned(),
+            other => other,
+        };
+        if let Some(name) = name
             && (self.is_owned(&name) || self.world.tenant_roots.contains(&name))
             && self.in_factory_impl == 0
         {
@@ -3050,22 +3153,36 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
 
     /// Writing the key of a row (`issue.id = ..`) forges another row for the next reload or write.
     fn visit_expr_assign(&mut self, assign: &'ast syn::ExprAssign) {
-        let is_self_of_unowned_type = matches!(&*assign.left, syn::Expr::Field(field)
-            if matches!(&*field.base, syn::Expr::Path(path) if path.path.is_ident("self")))
-            && !self
-                .impls
-                .last()
-                .is_some_and(|current| self.is_owned(current) || self.world.tenant_roots.contains(current));
-        if let syn::Expr::Field(field) = &*assign.left
-            && matches!(&field.member, syn::Member::Named(name) if name == "id")
-            && !is_self_of_unowned_type
-            && !self
-                .model_of_expr(&field.base)
-                .is_some_and(|model| self.world.unowned.contains(&model))
-        {
-            self.flag(assign.span().start().line, "owned-literal", "*");
-        }
+        self.check_key_write(&assign.left, assign.span().start().line);
         visit::visit_expr_assign(self, assign);
+    }
+
+    /// `issue.id += 1` and the other compound assignments.
+    fn visit_expr_binary(&mut self, binary: &'ast syn::ExprBinary) {
+        let compound = matches!(
+            binary.op,
+            syn::BinOp::AddAssign(_)
+                | syn::BinOp::SubAssign(_)
+                | syn::BinOp::MulAssign(_)
+                | syn::BinOp::DivAssign(_)
+                | syn::BinOp::RemAssign(_)
+                | syn::BinOp::BitXorAssign(_)
+                | syn::BinOp::BitAndAssign(_)
+                | syn::BinOp::BitOrAssign(_)
+                | syn::BinOp::ShlAssign(_)
+                | syn::BinOp::ShrAssign(_)
+        );
+        if compound {
+            self.check_key_write(&binary.left, binary.span().start().line);
+        }
+        visit::visit_expr_binary(self, binary);
+    }
+
+    /// A trait's default methods may run on any implementor, owned models included.
+    fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
+        self.impls.push(String::new());
+        visit::visit_item_trait(self, item);
+        self.impls.pop();
     }
 }
 
@@ -3491,6 +3608,9 @@ fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Viol
     struct Registrations<'a> {
         path: &'a str,
         found: Vec<(usize, Handler)>,
+        /// Names bound to a router: parameters typed `Router`, and the parameters of closures
+        /// passed to a `group(..)`.
+        routers: BTreeSet<String>,
     }
     enum Handler {
         Path(Vec<String>),
@@ -3498,13 +3618,38 @@ fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Viol
         Unresolvable,
     }
     impl Visit<'_> for Registrations<'_> {
+        fn visit_fn_arg(&mut self, argument: &syn::FnArg) {
+            if let syn::FnArg::Typed(typed) = argument
+                && mentions_router(&typed.ty)
+                && let syn::Pat::Ident(ident) = &*typed.pat
+            {
+                self.routers.insert(ident.ident.to_string());
+            }
+            visit::visit_fn_arg(self, argument);
+        }
+
         fn visit_expr_method_call(&mut self, call: &syn::ExprMethodCall) {
             let method = call.method.to_string();
+            if method == "group" {
+                for argument in &call.args {
+                    if let syn::Expr::Closure(closure) = argument {
+                        for input in &closure.inputs {
+                            if let syn::Pat::Ident(ident) = input {
+                                self.routers.insert(ident.ident.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            // A registration is a call on a router, whatever its URI expression; a call on anything
+            // else counts when its URI is a literal path (`"/x"`)...
+            let on_router = receiver_root(&call.receiver).is_some_and(|root| self.routers.contains(&root));
+            let literal_path = |uri: &syn::Expr| string_value(uri).is_some_and(|uri| uri.starts_with('/'));
             let args = call.args.iter().collect::<Vec<_>>();
             let handler = match (method.as_str(), args.as_slice()) {
-                (m, [uri, handler]) if ROUTE_METHODS.contains(&m) && string_value(uri).is_some() => Some(*handler),
-                ("on", [_, uri, handler]) if string_value(uri).is_some() => Some(*handler),
-                ("fallback", [handler]) => Some(*handler),
+                (m, [uri, handler]) if ROUTE_METHODS.contains(&m) && (on_router || literal_path(uri)) => Some(*handler),
+                ("on", [_, uri, handler]) if on_router || literal_path(uri) => Some(*handler),
+                ("fallback", [handler]) if on_router => Some(*handler),
                 _ => None,
             };
             if let Some(handler) = handler {
@@ -3528,8 +3673,10 @@ fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Viol
             visit::visit_expr_method_call(self, call);
         }
 
+        /// `resource!`, and a route registration written inside any macro body (`.get(a, b)`,
+        /// `.on(a, b, c)`, `.fallback(a)` in its tokens), fail closed: macro bodies are not parsed.
         fn visit_macro(&mut self, mac: &syn::Macro) {
-            if last_ident(&mac.path).as_deref() == Some("resource") {
+            if last_ident(&mac.path).as_deref() == Some("resource") || registers_routes(mac.tokens.clone()) {
                 self.found.push((mac.path.span().start().line, Handler::Unresolvable));
             }
             visit::visit_macro(self, mac);
@@ -3544,6 +3691,7 @@ fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Viol
         let mut registrations = Registrations {
             path,
             found: Vec::new(),
+            routers: BTreeSet::new(),
         };
         registrations.visit_file(&file);
         let line_of = |line: usize| {
@@ -3593,6 +3741,56 @@ fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Viol
     violations.sort();
     violations.dedup();
     violations
+}
+
+/// Whether macro tokens hold `.get(a, b)`-like route registrations, at any depth: on a receiver
+/// named like a router (`route`, `router`, `routes`, `routing`), or with a literal path (`"/x"`).
+fn registers_routes(tokens: TokenStream) -> bool {
+    let tokens = tokens.into_iter().collect::<Vec<_>>();
+    tokens.iter().enumerate().any(|(index, token)| match token {
+        TokenTree::Ident(ident) if index >= 1 && is_punct(&tokens[index - 1], '.') => {
+            let Some(TokenTree::Group(call)) = tokens.get(index + 1) else {
+                return false;
+            };
+            let on_router = index >= 2
+                && matches!(&tokens[index - 2], TokenTree::Ident(receiver)
+                    if matches!(receiver.to_string().as_str(), "route" | "router" | "routes" | "routing"));
+            let literal_path = matches!(call.stream().into_iter().next(), Some(TokenTree::Literal(literal))
+                if string_literal(&literal).is_some_and(|uri| uri.starts_with('/')));
+            let arguments = argument_count(call.stream());
+            let name = ident.to_string();
+            let registers = (ROUTE_METHODS.contains(&name.as_str()) && arguments == 2)
+                || (name == "on" && arguments == 3)
+                || (name == "fallback" && arguments == 1);
+            registers && (on_router || literal_path)
+        }
+        TokenTree::Group(group) => registers_routes(group.stream()),
+        _ => false,
+    })
+}
+
+/// Whether a type is (a reference to) the router.
+fn mentions_router(ty: &syn::Type) -> bool {
+    match ty {
+        syn::Type::Reference(reference) => mentions_router(&reference.elem),
+        syn::Type::Path(path) => path
+            .path
+            .segments
+            .last()
+            .is_some_and(|segment| segment.ident == "Router"),
+        _ => false,
+    }
+}
+
+/// The variable a method chain starts from: `route` in `route.middleware(x).get(..)`.
+fn receiver_root(expr: &syn::Expr) -> Option<String> {
+    match expr {
+        syn::Expr::MethodCall(call) => receiver_root(&call.receiver),
+        syn::Expr::Path(path) if path.path.segments.len() == 1 => Some(path.path.segments[0].ident.to_string()),
+        syn::Expr::Paren(inner) => receiver_root(&inner.expr),
+        syn::Expr::Reference(inner) => receiver_root(&inner.expr),
+        _ => None,
+    }
 }
 
 fn binding(path: &str, line: usize, subject: &str, text: String) -> Violation {
