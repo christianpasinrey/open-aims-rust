@@ -4,6 +4,12 @@
 #
 # Usage: tools/copy-data.sh <source_db> <target_db>
 #
+# NEVER POINT THE PHP APP AND THE RUST APP AT THE SAME DATABASE; cut over by copy, with this script.
+# Shared, they break four ways: the two-factor columns are unreadable across the apps (different
+# encrypters), timestamp instants differ by the server's UTC offset (PHP stores shifted instants, the
+# Rust app reads true UTC), the oauth_* tables have a different schema from Passport's, and the
+# reset-token expiry would be judged against the wrong instant.
+#
 # - Both names must match ^[A-Za-z0-9_]+$; the target must start with open_aims_rust and differ
 #   from the source; the server must be local (DB_HOST 127.0.0.1 or localhost).
 # - The source is only read: mysqldump --no-create-info --single-transaction --skip-lock-tables.

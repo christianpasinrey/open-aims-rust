@@ -85,8 +85,8 @@ pub(crate) enum SignIn {
 
 /// Completes a sign-in whose first factor is verified, or holds it for the two-factor challenge.
 ///
-/// Every way of signing in goes through here (the password login, and GitHub sign-in), so none
-/// skips the second factor. A user with confirmed two-factor is not logged in: the session only
+/// Every way of signing in goes through here (the password login now, and GitHub sign-in once it
+/// is ported), so none skips the second factor. A user with confirmed two-factor is not logged in: the session only
 /// remembers who is waiting (`login.id`, `login.remember`, as Fortify) until the challenge accepts
 /// a code. A secret this app can't decrypt refuses the sign-in rather than accept one factor.
 pub(crate) async fn sign_in(
