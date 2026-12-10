@@ -1,1 +1,3 @@
-# path :: Type :: reason   (one line per file and type; see tests/arch_workspace_scope.rs)
+# path :: rule :: substring of the flagged line :: reason   (see tests/arch_workspace_scope.rs)
+src/app.rs :: builder-create :: configure().create() :: the application builder, not a model
+src/testing.rs :: builder-create :: configure().create() :: the test application builder, not a model
