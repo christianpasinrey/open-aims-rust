@@ -79,6 +79,7 @@ const SCAN_RULES: &[&str] = &[
     "workspace-id-write",
     "hidden-source",
     "pivot-write",
+    "owned-update",
 ];
 
 /// The rules of `unowned_models`.
@@ -1054,6 +1055,103 @@ fn joins_are_told_from_string_and_path_joins_by_arity() {
     );
 }
 
+// --- The door's update path: every other write to an existing owned row is flagged. ---
+
+#[test]
+fn writes_to_existing_owned_rows_outside_the_door_are_flagged() {
+    for (source, line) in [
+        (
+            "async fn f(mut issue: Issue) { update!(issue { title: \"x\" }).await; }",
+            "update!(issue",
+        ),
+        (
+            "let n = update!(\n    ws.query::<Issue>().filter(Issue::id.eq(id)) {\n        title: \"x\",\n    }\n)\n.await?;",
+            "let n = update!(",
+        ),
+        (
+            "let n = update!(Issue::query() { title: \"x\" }).await?;",
+            "update!(Issue::query()",
+        ),
+        ("let n = update!(row { title: \"x\" }).await?;", "update!(row"),
+        (
+            "async fn f(mut issue: Issue) { issue.update().title(\"x\").await; }",
+            "issue.update()",
+        ),
+        (
+            "let n = ws\n    .query::<Issue>()\n    .update()\n    .title(\"x\")\n    .await?;",
+            ".update()",
+        ),
+        (
+            "let n = issue.update_values(values! { title: \"x\" }).await?;",
+            "update_values",
+        ),
+        (
+            "let n = issue.increment(Issue::priority, 1).await?;",
+            "issue.increment(",
+        ),
+        (
+            "let n = ws.query::<Team>().decrement(Team::issue_counter, 1).await?;",
+            "decrement(",
+        ),
+        (
+            "let n = ws.query::<Issue>().filter(Issue::id.eq(id)).delete().await?;",
+            ".delete()",
+        ),
+        ("issue.delete_quietly().await?;", "delete_quietly"),
+        ("dbg!(issue.update().title(\"x\"));", "dbg!(issue.update()"),
+        ("dbg!(update!(issue { title: \"x\" }));", "dbg!(update!(issue"),
+    ] {
+        assert_flags(source, &[("owned-update", line)]);
+    }
+}
+
+#[test]
+fn writes_to_unowned_rows_and_the_door_paths_are_not_flagged() {
+    assert_quiet(
+        "let claimed = update!(
+    AuthCode::query().filter(AuthCode::id.eq(code.id) & AuthCode::used_at.is_null()) {
+        used_at: laravel::now(),
+    }
+)
+.await?;
+let mut user = User::find_or_fail(id).await?;
+update!(user { name: \"x\" }).await?;
+let n = crate::oauth::models::AccessToken::query().update().revoked_at(now).await?;
+let issue = ws.update(&issue, |changes| changes.title(\"x\")).await?;
+let number = ws.increment(&team, Team::issue_counter).await?;
+let soft = ws.update(&issue, |changes| changes.deleted_at(laravel::now())).await?;",
+    );
+    assert_quiet(
+        "async fn show(Authenticated(mut user): Authenticated<User>) { update!(user { name: \"x\" }).await; }",
+    );
+    assert_quiet(
+        "async fn revoke(mut token: AccessToken) { token.update().revoked_at(now).await; token.delete().await; }",
+    );
+}
+
+#[test]
+fn shorthand_pivot_fields_in_create_bodies_are_refused() {
+    let user = "#[model(table = \"users\")]\npub struct User {\n    pub id: u64,\n    #[belongs_to_many]\n    pub workspaces: BelongsToMany<Workspace>,\n}\n";
+    let hits = rules_hit_with(user, "let user = create!(User { name, workspaces }).await?;");
+    assert!(hits.iter().any(|(rule, _)| *rule == "create-literal"), "{hits:?}");
+}
+
+#[test]
+fn the_callee_exemption_holds_only_for_a_path_callee() {
+    assert_flags(
+        "let rows = (if c { db::table } else { db::table })(name);",
+        &[("raw-sql", "if c { db::table }")],
+    );
+    assert_flags("let rows = (|| db::table)()(x);", &[("raw-sql", "(|| db::table)")]);
+    assert_quiet("let rows = (db::table)(\"users\");");
+}
+
+#[test]
+fn an_unowned_many_to_many_to_an_owned_target_cannot_be_waived() {
+    let user = "#[model(table = \"users\")]\npub struct User {\n    pub id: u64,\n    #[belongs_to_many]\n    pub issues: BelongsToMany<Issue>,\n}\n";
+    assert!(model_rules_with(user).contains(&("unowned-pivot", "User")));
+}
+
 /// The rule of each model-level violation for the real sources plus `extra` in `src/models/extra.rs`,
 /// as `(rule, model)`.
 fn model_rules_with(extra: &str) -> Vec<(&'static str, &'static str)> {
@@ -1628,6 +1726,9 @@ enum Argument {
     None,
     Text(String),
     Closure,
+    /// `&expr`: the door's `increment(&row, column)`; a model's `increment(column, amount)`
+    /// takes its column by value and cannot be called this way.
+    Reference,
     Other,
 }
 
@@ -1636,6 +1737,7 @@ impl Argument {
         match expr {
             None => Self::None,
             Some(syn::Expr::Closure(_)) => Self::Closure,
+            Some(syn::Expr::Reference(_)) => Self::Reference,
             Some(expr) => string_value(expr).map_or(Self::Other, Self::Text),
         }
     }
@@ -1646,6 +1748,7 @@ impl Argument {
             Some(TokenTree::Literal(literal)) => string_literal(&literal).map_or(Self::Other, Self::Text),
             Some(TokenTree::Punct(punct)) if punct.as_char() == '|' => Self::Closure,
             Some(TokenTree::Ident(ident)) if ident == "move" || ident == "async" => Self::Closure,
+            Some(TokenTree::Punct(punct)) if punct.as_char() == '&' => Self::Reference,
             Some(_) => Self::Other,
         }
     }
@@ -1673,6 +1776,9 @@ struct Scanner<'a> {
     in_related: usize,
     /// Visiting the function of a call expression (`db::table` in `db::table(..)`).
     in_callee: usize,
+    /// Per function: binding name -> the model it holds, when the code says so (a typed parameter
+    /// or `let`, or a `let` initialised from a model's own query or lookup).
+    bindings: Vec<BTreeMap<String, Option<String>>>,
     /// Whether the file declares a `#[model]`: only there are factory impls exempt.
     is_model_file: bool,
     violations: Vec<Violation>,
@@ -1695,6 +1801,7 @@ fn scan(path: &str, source: &str, world: &World) -> Vec<Violation> {
         in_model_struct: 0,
         in_related: 0,
         in_callee: 0,
+        bindings: vec![BTreeMap::new()],
         is_model_file: collector.has_model,
         violations: Vec::new(),
     };
@@ -1882,7 +1989,7 @@ impl Scanner<'_> {
                     self.flag(line, "raw-sql", &table);
                 }
             }
-            Argument::Other => self.flag(line, "raw-sql", "*"),
+            Argument::Other | Argument::Reference => self.flag(line, "raw-sql", "*"),
             Argument::None | Argument::Closure => {}
         }
     }
@@ -1908,6 +2015,29 @@ impl Scanner<'_> {
     fn check_string(&mut self, line: usize, value: &str) {
         if self.in_model_struct == 0 && mentions(value, "workspace_id") {
             self.flag_workspace_id(line);
+        }
+    }
+
+    /// The framework's writes to existing rows (`laravel-rust-model-macros` 0.3.0 instance methods,
+    /// `laravel-rust-database` 0.3.0 `model/update.rs` query methods): flagged unless the receiver
+    /// is provably an unowned model. The door's `update(&row, ..)`/`increment(&row, ..)` take a
+    /// row reference first, which the framework's methods never do.
+    fn check_row_write(
+        &mut self,
+        line: usize,
+        method: &str,
+        arguments: usize,
+        first: &Argument,
+        receiver_unowned: bool,
+    ) {
+        let writes = match method {
+            "update" | "delete" | "delete_quietly" => arguments == 0,
+            "update_values" => true,
+            "increment" | "decrement" => !matches!(first, Argument::Reference),
+            _ => false,
+        };
+        if writes && !receiver_unowned {
+            self.flag(line, "owned-update", "*");
         }
     }
 
@@ -1958,7 +2088,97 @@ impl Scanner<'_> {
                 self.flag(line, "create-literal", "*");
             }
             "query" | "raw" => self.check_sql_macro(line, tokens),
+            "update" if !self.updates_unowned_model(tokens) => self.flag(line, "owned-update", "*"),
             "include" | "include_str" | "include_bytes" => self.flag(line, "hidden-source", "*"),
+            _ => {}
+        }
+    }
+
+    /// Whether an `update!(target { .. })` target is provably an unowned model: a binding of one, or
+    /// an expression rooted at one (`AuthCode::query().filter(..)`).
+    fn updates_unowned_model(&self, tokens: TokenStream) -> bool {
+        let tokens = tokens.into_iter().collect::<Vec<_>>();
+        let Some((TokenTree::Group(body), target)) = tokens.split_last() else {
+            return false;
+        };
+        if body.delimiter() != Delimiter::Brace {
+            return false;
+        }
+        syn::parse2::<syn::Expr>(target.iter().cloned().collect())
+            .ok()
+            .and_then(|target| self.model_of_expr(&target))
+            .is_some_and(|model| self.world.unowned.contains(&model))
+    }
+
+    /// The model an expression holds or queries, when the code says so syntactically.
+    fn model_of_expr(&self, expr: &syn::Expr) -> Option<String> {
+        match expr {
+            syn::Expr::MethodCall(call) => self.model_of_expr(&call.receiver),
+            syn::Expr::Await(inner) => self.model_of_expr(&inner.base),
+            syn::Expr::Try(inner) => self.model_of_expr(&inner.expr),
+            syn::Expr::Paren(inner) => self.model_of_expr(&inner.expr),
+            syn::Expr::Group(inner) => self.model_of_expr(&inner.expr),
+            syn::Expr::Reference(inner) => self.model_of_expr(&inner.expr),
+            syn::Expr::Call(call) => match &*call.func {
+                syn::Expr::Path(function) => self.model_in_path(&idents(&function.path)),
+                _ => None,
+            },
+            syn::Expr::Path(path) if path.path.segments.len() == 1 => {
+                let name = path.path.segments[0].ident.to_string();
+                self.bindings
+                    .iter()
+                    .rev()
+                    .find_map(|scope| scope.get(&name))
+                    .cloned()
+                    .flatten()
+            }
+            syn::Expr::Path(path) => self.model_in_path(&idents(&path.path)),
+            _ => None,
+        }
+    }
+
+    fn model_in_path(&self, segments: &[String]) -> Option<String> {
+        segments.iter().find(|segment| self.is_model(segment)).cloned()
+    }
+
+    fn is_model(&self, name: &str) -> bool {
+        self.is_owned(name) || self.world.unowned.contains(name)
+    }
+
+    /// The model a type names: itself, or inside a generic (`Authenticated<User>`, `Option<User>`).
+    fn model_of_type(&self, ty: &syn::Type) -> Option<String> {
+        match ty {
+            syn::Type::Path(path) => {
+                let last = path.path.segments.last()?;
+                if self.is_model(&last.ident.to_string()) {
+                    return Some(last.ident.to_string());
+                }
+                match &last.arguments {
+                    syn::PathArguments::AngleBracketed(args) => args.args.iter().find_map(|arg| match arg {
+                        syn::GenericArgument::Type(inner) => self.model_of_type(inner),
+                        _ => None,
+                    }),
+                    _ => None,
+                }
+            }
+            syn::Type::Reference(reference) => self.model_of_type(&reference.elem),
+            _ => None,
+        }
+    }
+
+    fn bind(&mut self, pat: &syn::Pat, model: Option<String>) {
+        match pat {
+            syn::Pat::Ident(ident) => {
+                if let Some(scope) = self.bindings.last_mut() {
+                    scope.insert(ident.ident.to_string(), model);
+                }
+            }
+            syn::Pat::TupleStruct(tuple) if tuple.elems.len() == 1 => self.bind(&tuple.elems[0], model),
+            syn::Pat::Reference(reference) => self.bind(&reference.pat, model),
+            syn::Pat::Type(typed) => {
+                let model = self.model_of_type(&typed.ty);
+                self.bind(&typed.pat, model);
+            }
             _ => {}
         }
     }
@@ -2024,12 +2244,12 @@ impl Scanner<'_> {
         let pivots = self.world.pivot_fields.get(model);
         let tokens = body.into_iter().collect::<Vec<_>>();
         tokens.split(|token| is_punct(token, ',')).all(|field| {
-            let Some(colon) = field_colon(field) else { return true };
             if let Some(TokenTree::Ident(name)) = field.first()
                 && pivots.is_some_and(|pivots| pivots.contains(&name.to_string()))
             {
                 return false;
             }
+            let Some(colon) = field_colon(field) else { return true };
             let value = &field[colon + 1..];
             match value {
                 [TokenTree::Group(list)] if list.delimiter() == Delimiter::Bracket => {
@@ -2076,7 +2296,9 @@ impl Scanner<'_> {
                     }
                     if after_dot && let Some(call) = call {
                         let arguments = argument_count(call.stream());
-                        self.check_method(line, &name, arguments, &Argument::of_tokens(call));
+                        let first = Argument::of_tokens(call);
+                        self.check_method(line, &name, arguments, &first);
+                        self.check_row_write(line, &name, arguments, &first, false);
                     } else if after_path_sep {
                         let (segments, qself) = path_before(&tokens, index);
                         let saved = self.in_related;
@@ -2248,7 +2470,33 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         if let syn::Expr::Verbatim(tokens) = expr {
             self.walk_tokens(tokens.clone(), self.in_related > 0);
         }
+        let saved = self.in_callee;
+        if !matches!(expr, syn::Expr::Path(_) | syn::Expr::Paren(_)) {
+            self.in_callee = 0;
+        }
         visit::visit_expr(self, expr);
+        self.in_callee = saved;
+    }
+
+    fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
+        self.bindings.push(BTreeMap::new());
+        visit::visit_item_fn(self, item);
+        self.bindings.pop();
+    }
+
+    fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
+        self.bindings.push(BTreeMap::new());
+        visit::visit_impl_item_fn(self, item);
+        self.bindings.pop();
+    }
+
+    fn visit_local(&mut self, local: &'ast syn::Local) {
+        visit::visit_local(self, local);
+        let model = match &local.pat {
+            syn::Pat::Type(_) => None,
+            _ => local.init.as_ref().and_then(|init| self.model_of_expr(&init.expr)),
+        };
+        self.bind(&local.pat, model);
     }
 
     fn visit_item(&mut self, item: &'ast syn::Item) {
@@ -2297,6 +2545,16 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         let line = call.method.span().start().line;
         let first = Argument::of_expr(call.args.first());
         self.check_method(line, &call.method.to_string(), call.args.len(), &first);
+        let receiver_unowned = self
+            .model_of_expr(&call.receiver)
+            .is_some_and(|model| self.world.unowned.contains(&model));
+        self.check_row_write(
+            line,
+            &call.method.to_string(),
+            call.args.len(),
+            &first,
+            receiver_unowned,
+        );
 
         for attribute in &call.attrs {
             self.check_attribute(attribute);
@@ -2444,6 +2702,8 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_fn_arg(&mut self, argument: &'ast syn::FnArg) {
         if let syn::FnArg::Typed(typed) = argument {
             self.check_binding(&typed.ty);
+            let model = self.model_of_type(&typed.ty);
+            self.bind(&typed.pat, model);
         }
         visit::visit_fn_arg(self, argument);
     }
@@ -2453,6 +2713,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
             if let syn::Pat::Type(typed) = input {
                 self.check_binding(&typed.ty);
             }
+            self.bind(input, None);
         }
         visit::visit_expr_closure(self, closure);
     }
@@ -2583,7 +2844,8 @@ fn unowned_models(sources: &BTreeMap<String, String>, schema: &serde_json::Value
                     match join_table(&model.name, relation, &join_rows) {
                         Some(table)
                             if !workspace_tables.contains(&table)
-                                && !owned.contains_key(relation.join_row.as_deref().unwrap_or("")) =>
+                                && !owned.contains_key(relation.join_row.as_deref().unwrap_or(""))
+                                && !owned.contains_key(&relation.target) =>
                         {
                             "unowned-relation"
                         }
