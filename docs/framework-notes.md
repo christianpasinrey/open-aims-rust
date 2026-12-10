@@ -671,6 +671,61 @@ Criteria: maintained in 2026; PKCE-required public clients, dynamic registration
 - **Concurrency tests and the harness:** `refresh_database` pins every query of a test to one connection inside the test's transaction, so two requests joined in one test interleave on that connection but can't hold row locks against each other. `concurrent_code_exchange_issues_at_most_one_live_pair` and `concurrent_refresh_leaves_at_most_one_live_pair` pin the invariants that hold in any interleaving (at most one `200`, no live token left in the family); disabling the reuse revocation makes the first one fail with "2 exchanges of one code succeeded" (checked).
 - **Logging:** the framework's request span records method, path and route only (`laravel-rust-0.3.0/src/foundation/kernel.rs`, `request_span`): no query string, header or body, so codes, tokens and verifiers in POST bodies are not logged. Nothing in `src/oauth/` logs.
 
+## Connecting a real MCP client (Claude Code)
+
+Verified end-to-end on 2026-12-10 against the real binary over real HTTP (curl with a cookie jar for the whole protocol, and Chromium via Playwright for login, consent and the pages), on a scratch database. Not verified: Claude Code itself (the owner connects it with the steps below).
+
+### Start the server
+
+1. MySQL up (see "Database setup"), `.env` pointing `DATABASE_URL` at the database with your user and workspace, and a user who is a member of a workspace (`~/.laravel/bin/laravel user:create` asks its questions interactively).
+2. Assets built: `npm run build`. `public/build` is gitignored. A stale build breaks the consent page: after login the browser logged `Page not found: oauth/Authorize` and stayed on `/login`, because the old bundle predated `resources/js/pages/oauth/Authorize.vue`. Rebuild after pulling.
+3. Start on the exact origin the client will use:
+
+   ```sh
+   export PATH="$HOME/.cargo/bin:$PATH"
+   APP_URL=http://127.0.0.1:8000 ~/.laravel/bin/laravel serve --host 127.0.0.1 --port 8000
+   ```
+
+   **`APP_URL` must equal the origin in the `claude mcp add` URL.** Every URL in the metadata documents and in the `WWW-Authenticate` challenge is built from `APP_URL`, not from the `Host` header (checked: a request with `Host: localhost:8011` still got `127.0.0.1:8011` URLs). `.env.example` has `http://localhost:8000`; with that value and a `127.0.0.1` client URL the client would be sent to a different origin than the one it configured. Do not use `laravel dev` for this: it also starts Vite and can leave a `public/hot` file, which makes the app load assets from the dev server. (The check used `target/debug/open-aims-rust.exe serve --host 127.0.0.1 --port 8011`, which is what `laravel serve` runs.)
+
+### Connect
+
+```sh
+claude mcp add --transport http aims-rust http://127.0.0.1:8000/mcp
+```
+
+Then, in Claude Code, run `/mcp`, pick `aims-rust` and choose Authenticate. A browser tab opens:
+
+1. If you are not logged in you land on `/login` (the AIMS sign-in page). Log in; you come back to the authorization URL by itself.
+2. The consent page "Authorize application" shows the client name ("Claude Code"), where it will send you back to (`http://localhost:<port>` or `http://127.0.0.1:<port>` and the full callback URI) and the permission `mcp`. Press Approve.
+3. The browser goes to the client's loopback callback, which Claude Code is listening on; it shows its own "authenticated" message and the tab can be closed. (In the check nothing listened there and the navigation failed with `ERR_CONNECTION_REFUSED`; the URL was `…/callback?code=…&state=…&iss=http%3A%2F%2F127.0.0.1%3A8011`.)
+
+What works today: `initialize`, `tools/list` (3 tools: `current`, `issues-list`, `issues-create`; the PHP fixture has 40, the other 37 are not ported yet), `resources/list` and `prompts/list` (both empty), `ping`. `issues-create` needs `skip_plan: true` and `skip_scrum: true` (or a plan and acceptance criteria), as in PHP.
+
+Access tokens last 1 hour; the client refreshes them with the refresh token, which rotates on every use. Replaying an old refresh token or an already used authorization code revokes the whole token family, and the client must authorize again.
+
+### Remove it afterwards
+
+```sh
+claude mcp remove aims-rust
+```
+
+This only removes the client's entry. To revoke the server-side grant as well, call `POST /oauth/revoke` with the token (the developer settings page, `/settings/developer`, is not ported yet and answers `404`).
+
+### What was verified, step by step
+
+| Step | Result |
+| --- | --- |
+| `POST /mcp` without a token | `401`, `WWW-Authenticate: Bearer resource_metadata="<APP_URL>/.well-known/oauth-protected-resource/mcp"` |
+| Metadata | Both documents `200`; `code_challenge_methods_supported: ["S256"]`, `registration_endpoint` present |
+| `POST /oauth/register` (`Claude Code`, `http://localhost:53682/callback` and `http://127.0.0.1:53682/callback`, `token_endpoint_auth_method: none`) | `200` with a `client_id` for each |
+| Authorization in the browser | guest → `/login` → back to the consent page → Approve → callback with `code`, `state` and `iss` |
+| Port flexibility | the `127.0.0.1` client authorized and exchanged on port 61111 though registered on 53682; the `localhost` client on another port is refused (`400` Error page), as documented |
+| Token exchange, `initialize`, `notifications/initialized` (`202`), `tools/list`, `issues-list`, `issues-create` (new issue `ENG-4`, a second list shows 4) | pass |
+| Refresh | new pair; the old access token stops working at once; the old refresh token is refused (`invalid_grant`); replaying it revokes the family (the new access token gets `401`, the new refresh token is refused) |
+| Negative | wrong PKCE verifier `invalid_grant` (the code stays usable for the right verifier); code reuse `invalid_grant` and the tokens it issued are revoked; missing or `plain` PKCE refused; membership removed: `issues-list` and `issues-create` answer an `isError` result ("No active workspace." / "You do not belong to any workspace."), nothing is created, and the browser pages answer `403` |
+| Pages | `/`, `/login`, `/issues` load; the only console error is `GET /invitations/pending` → `404` (route not ported yet) |
+
 ## Before production
 
 - **`APP_ENV` must be `production` (or any value other than `local` and `testing`).** The framework's `TrustHosts` is off in `local` and `testing`; elsewhere it answers `400` to requests for any host other than `APP_URL`'s. `.env.example` ships `APP_ENV=local`.
