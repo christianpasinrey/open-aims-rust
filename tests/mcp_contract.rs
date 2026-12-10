@@ -139,7 +139,7 @@ impl Tool for Probe {
     }
 
     async fn call(&self, _ctx: &McpContext, arguments: Value) -> ToolOutput {
-        ToolError::output(validate(&arguments, self.rules).map(|_| json!({})))
+        ToolError::output(validate(self, &arguments).map(|_| json!({})))
     }
 }
 
@@ -200,8 +200,8 @@ fn fixture_arguments_fit_the_input_schema() {
         };
         let arguments = &case["arguments"];
         let schema_problem = schema_problem(arguments, &tool.input_schema());
-        let refused_by_php = case["response"].get("error").is_some()
-            || matches!(validate(arguments, tool.rules()), Err(ToolError::Message(_)));
+        let refused_by_php =
+            case["response"].get("error").is_some() || matches!(validate(tool, arguments), Err(ToolError::Message(_)));
 
         if refused_by_php {
             assert!(

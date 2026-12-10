@@ -19,7 +19,7 @@ use std::sync::{LazyLock, Mutex};
 use regex::Regex;
 use serde_json::Value;
 
-use super::ToolError;
+use super::{Tool, ToolError};
 
 /// A tool's rules: `("labels.*", "string|max:64")`, in PHP's order.
 pub type Rules = &'static [(&'static str, &'static str)];
@@ -80,9 +80,15 @@ pub fn rule_fields(rules: Rules) -> Vec<&'static str> {
     fields
 }
 
+/// Checks `arguments` against the tool's own [`Tool::rules`], the set `Registry::new` checked:
+/// a tool cannot validate with any other rules.
+pub fn validate<'a>(tool: &(impl Tool + ?Sized), arguments: &'a Value) -> Result<Validated<'a>, ToolError> {
+    validate_rules(arguments, tool.rules())
+}
+
 /// Checks `arguments` against `rules`. The error is laravel/mcp's message for the failure, or a
 /// failure (JSON-RPC `-32603`) for rules that [`check_rules`] refuses.
-pub fn validate(arguments: &Value, rules: Rules) -> Result<Validated<'_>, ToolError> {
+fn validate_rules(arguments: &Value, rules: Rules) -> Result<Validated<'_>, ToolError> {
     check_rules(rules).map_err(|problem| ToolError::Failed(laravel::Error::msg(problem)))?;
 
     let parsed = |field_rules: &'static str| field_rules.split('|').map(parse_rule).collect::<Vec<_>>();
@@ -544,7 +550,7 @@ mod tests {
     use super::*;
 
     fn message(arguments: &Value, rules: Rules) -> String {
-        match validate(arguments, rules) {
+        match validate_rules(arguments, rules) {
             Err(ToolError::Message(message)) => message,
             Err(ToolError::Failed(error)) => panic!("failed: {error}"),
             Ok(_) => panic!("{arguments} passed"),
@@ -592,8 +598,8 @@ mod tests {
             ("state", "nullable|string"),
         ];
 
-        assert!(validate(&json!({ "priority": null, "state": "  " }), RULES).is_ok());
-        assert!(validate(&json!({ "priority": "3" }), RULES).is_ok());
+        assert!(validate_rules(&json!({ "priority": null, "state": "  " }), RULES).is_ok());
+        assert!(validate_rules(&json!({ "priority": "3" }), RULES).is_ok());
         assert_eq!(
             message(&json!({ "priority": "x" }), RULES),
             "The priority field must be an integer."
@@ -621,7 +627,7 @@ mod tests {
     fn regex_dollar_allows_a_final_newline_like_pcre() {
         const RULES: Rules = &[("parent", r"nullable|string|regex:/^[A-Za-z]+-\d+$/")];
 
-        assert!(validate(&json!({ "parent": "LAM-12\n" }), RULES).is_ok());
+        assert!(validate_rules(&json!({ "parent": "LAM-12\n" }), RULES).is_ok());
         assert_eq!(
             message(&json!({ "parent": "LAM-12x" }), RULES),
             "The parent field format is invalid."
@@ -638,8 +644,8 @@ mod tests {
             message(&json!({ "parent": "ENG-١٢" }), RULES),
             "The parent field format is invalid."
         );
-        assert!(validate(&json!({ "parent": "ENG-١٢" }), UNICODE).is_ok());
-        assert!(validate(&json!({ "parent": "ENG-12" }), RULES).is_ok());
+        assert!(validate_rules(&json!({ "parent": "ENG-١٢" }), UNICODE).is_ok());
+        assert!(validate_rules(&json!({ "parent": "ENG-12" }), RULES).is_ok());
     }
 
     /// Laravel escapes dots in data keys, so an element under `"a.b"` is validated in place and
@@ -660,7 +666,7 @@ mod tests {
             "The labels.a field must be a string. \
              The labels.a.b field must not be greater than 5 characters."
         );
-        assert!(validate(&json!({ "labels": { "a.b": "fine", "c": "ok" } }), RULES).is_ok());
+        assert!(validate_rules(&json!({ "labels": { "a.b": "fine", "c": "ok" } }), RULES).is_ok());
     }
 
     /// An unported rule is refused before any argument is read, whatever the request sends.
@@ -671,7 +677,7 @@ mod tests {
         assert!(check_rules(RULES).is_err());
         for arguments in [json!({}), json!({ "title": "x", "due_date": "2026-01-01" })] {
             assert!(
-                matches!(validate(&arguments, RULES), Err(ToolError::Failed(_))),
+                matches!(validate_rules(&arguments, RULES), Err(ToolError::Failed(_))),
                 "{arguments}"
             );
         }
@@ -694,7 +700,7 @@ mod tests {
             ("labels.*", "string"),
         ];
         let arguments = json!({ "team": "0", "labels": ["a"], "other": 1 });
-        let Ok(validated) = validate(&arguments, RULES) else {
+        let Ok(validated) = validate_rules(&arguments, RULES) else {
             panic!("valid");
         };
 

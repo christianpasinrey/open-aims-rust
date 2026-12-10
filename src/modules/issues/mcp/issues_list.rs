@@ -106,7 +106,7 @@ async fn issues_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
         Err(ToolError::Message(_)) => return Err(ToolError::message("No active workspace.")),
         resolved => resolved?,
     };
-    let args = validate(arguments, RULES)?;
+    let args = validate(&IssuesList, arguments)?;
 
     let mut issues = ws.query::<Issue>().filter(Issue::archived_at.is_null());
 

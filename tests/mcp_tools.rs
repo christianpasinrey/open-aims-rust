@@ -717,6 +717,36 @@ async fn issues_create_assignee_must_be_a_member(app: Application) -> laravel::R
     Ok(())
 }
 
+/// An issue's labels come in label id order, whatever the order they were attached in or their
+/// names. PHP's eager load has no `ORDER BY`; `issue_labels` has the unique index
+/// `(issue_id, label_id)`, so MySQL reading through it (or through `labels`' primary key) also
+/// returns label id order.
+#[laravel::test]
+async fn issues_list_orders_labels_by_label_id(app: Application) -> laravel::Result<()> {
+    use app::modules::teams::models::Label;
+
+    let data = php_dataset(&app).await?;
+    let a = &data.a;
+    let zulu = create!(Label::factory() { team: &a.team, name: "zulu" }).await?;
+    let alpha = create!(Label::factory() { team: &a.team, name: "alpha" }).await?;
+    assert!(zulu.id < alpha.id);
+    let issue = &a.issues[1];
+    for label in [&alpha, &zulu] {
+        create!(IssueLabel::factory() { issue_id: issue.id, label_id: label.id }).await?;
+    }
+
+    let listed = payload(&call_tool(&app, &a.user, "issues-list", json!({ "team": "ENG" })).await);
+
+    let row = listed["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|row| row["identifier"] == "ENG-2")
+        .unwrap();
+    assert_eq!(row["labels"], json!(["zulu", "alpha"]));
+    Ok(())
+}
+
 fn result_is_error(result: &Value) -> bool {
     result["isError"] == true
 }

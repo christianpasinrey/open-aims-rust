@@ -241,7 +241,7 @@ struct NewPlan {
 
 async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
-    let args = validate(arguments, RULES)?;
+    let args = validate(&IssuesCreate, arguments)?;
 
     let skip_plan = args.get("skip_plan").is_some_and(php_bool);
     let plan_content = args.get("plan_content").and_then(Value::as_str);
