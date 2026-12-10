@@ -1,0 +1,524 @@
+//! The ported MCP tools against `tests/fixtures/php/mcp-calls.json`: one test per case, each on a
+//! fresh copy of the dump's dataset, through the real `POST /mcp` route.
+
+mod support;
+
+use app::models::User;
+use app::modules::issues::models::{Issue, IssueActivity};
+use app::modules::plans::models::{ISSUE_PLANABLE, Plan};
+use app::modules::teams::models::{IssueLabel, Team};
+use app::modules::workspaces::models::Workspace;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::Value;
+use support::join;
+use support::mcp::{call_cases, call_tool, error_text, keys, normalize, payload, text};
+use support::php_dataset::{PhpDataset, php_dataset};
+
+/// Runs fixture case `name`, after replaying the `issues-create` cases that precede it in the file
+/// (the dump runs every case in order on one dataset), and compares the result with the fixture.
+async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
+    let data = php_dataset(app).await?;
+    let cases = call_cases();
+    let position = cases
+        .iter()
+        .position(|case| case["name"] == name)
+        .unwrap_or_else(|| panic!("no fixture case {name}"));
+    for earlier in cases[..position].iter().filter(|case| case["tool"] == "issues-create") {
+        run(app, &data, earlier).await;
+    }
+
+    let case = &cases[position];
+    let actual = run(app, &data, case).await;
+    let expected = &case["response"];
+
+    assert_eq!(actual["isError"], expected["isError"], "{name}: isError of {actual}");
+    let expected_text = text(expected);
+    match serde_json::from_str::<Value>(expected_text) {
+        Ok(expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
+            let root = if case["tool"] == "current" { "workspace" } else { "root" };
+            let actual_payload = normalize(&payload(&actual), root);
+            assert_eq!(actual_payload, expected_payload, "{name}");
+            assert_eq!(keys(&actual_payload), keys(&expected_payload), "{name}: key order");
+        }
+        _ => assert_eq!(text(&actual), expected_text, "{name}"),
+    }
+    Ok(())
+}
+
+async fn run(app: &Application, data: &PhpDataset, case: &Value) -> Value {
+    let user = data.user(case["as"].as_str().unwrap());
+    call_tool(app, user, case["tool"].as_str().unwrap(), case["arguments"].clone()).await
+}
+
+macro_rules! fixture_cases {
+    ($($name:ident),* $(,)?) => {
+        const CASES: &[&str] = &[$(stringify!($name)),*];
+
+        $(
+            #[laravel::test]
+            async fn $name(app: Application) -> laravel::Result<()> {
+                assert_case(&app, stringify!($name)).await
+            }
+        )*
+    };
+}
+
+fixture_cases![
+    current_default,
+    current_user_b,
+    current_explicit_workspace,
+    current_foreign_workspace_slug,
+    issues_list_no_filters,
+    issues_list_no_filters_user_b,
+    issues_list_filter_team,
+    issues_list_filter_state_started,
+    issues_list_filter_state_backlog,
+    issues_list_filter_assignee_me,
+    issues_list_filter_assignee_unassigned,
+    issues_list_filter_assignee_email,
+    issues_list_filter_priority,
+    issues_list_filter_labels,
+    issues_list_filter_project,
+    issues_list_filter_milestone,
+    issues_list_filter_cycle_number,
+    issues_list_filter_limit,
+    issues_list_filter_workspace_slug,
+    issues_list_foreign_workspace_slug,
+    issues_create_valid,
+    issues_create_missing_plan,
+    issues_create_missing_criteria,
+    issues_create_non_gherkin_criterion,
+    issues_create_foreign_workspace_slug,
+    issues_create_unknown_team,
+    issues_list_after_create,
+];
+
+/// Every fixture case of a tool in the production registry has its test above.
+#[laravel::test]
+async fn every_case_of_the_ported_tools_has_a_test(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let listed = app
+        .post("/mcp")
+        .acting_as(&user)
+        .header("content-type", "application/json")
+        .header("accept", "application/json")
+        .body(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)
+        .await
+        .json();
+    let ported: Vec<&str> = listed["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+
+    let cases = call_cases();
+    let expected: Vec<&str> = cases
+        .iter()
+        .filter(|case| ported.contains(&case["tool"].as_str().unwrap()))
+        .map(|case| case["name"].as_str().unwrap())
+        .collect();
+
+    assert_eq!(CASES, expected.as_slice());
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Behaviour the fixture shows only in part.
+
+#[laravel::test]
+async fn issues_create_happy_path(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let a = &data.a;
+    let valid = call_cases()
+        .into_iter()
+        .find(|case| case["name"] == "issues_create_valid")
+        .unwrap();
+
+    let result = call_tool(&app, &a.user, "issues-create", valid["arguments"].clone()).await;
+
+    assert_eq!(payload(&result)["identifier"], "ENG-4", "{result}");
+    let ws = a.door().await?;
+    let issue = ws
+        .query::<Issue>()
+        .filter(Issue::number.eq(4_u64) & Issue::team_id.eq(a.team.id))
+        .first()
+        .await?
+        .expect("the issue is stored");
+    assert_eq!(issue.title, "Add audit log export");
+    assert_eq!(issue.creator_user_id, a.user.id);
+    assert_eq!(issue.assignee_user_id, Some(a.user.id));
+    assert_eq!(issue.workflow_state_id, a.state("Todo").id);
+    assert_eq!(issue.priority, 2);
+    assert_eq!(
+        issue.description.as_deref(),
+        Some(
+            "Export the audit log as CSV.\n\n## Acceptance criteria\n\n- Dado un revisor autenticado, Cuando abre \
+             una issue cerrada, Entonces ve el botón de reabrir."
+        )
+    );
+    let team = ws
+        .query::<Team>()
+        .filter(Team::id.eq(a.team.id))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(team.issue_counter, 4, "the team counter moved with the number");
+
+    let labels = ws
+        .query::<IssueLabel>()
+        .filter(IssueLabel::issue_id.eq(issue.id))
+        .get()
+        .await?;
+    assert_eq!(labels.iter().map(|row| row.label_id).collect::<Vec<_>>(), [a.label.id]);
+    assert!(
+        labels[0].created_at.is_none(),
+        "PHP's sync() writes no pivot timestamps"
+    );
+
+    let activity = ws
+        .query::<IssueActivity>()
+        .filter(IssueActivity::issue_id.eq(issue.id))
+        .get()
+        .await?;
+    assert_eq!(activity.len(), 1);
+    assert_eq!(activity[0].kind, "created");
+    assert_eq!(activity[0].actor_user_id, Some(a.user.id));
+    assert!(activity[0].payload.is_none());
+
+    let plans = ws.query::<Plan>().filter(Plan::planable_id.eq(issue.id)).get().await?;
+    assert_eq!(plans.len(), 1);
+    let plan = &plans[0];
+    assert_eq!(
+        (
+            plan.planable_type.as_str(),
+            plan.format.as_str(),
+            plan.version,
+            plan.is_current
+        ),
+        (ISSUE_PLANABLE, "md", 1, true)
+    );
+    assert_eq!(plan.content, "# Plan\n\nSteps to deliver the work.");
+    assert_eq!(plan.created_by_user_id, Some(a.user.id));
+    assert!(plan.libs.is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn issues_create_requires_plan_unless_skipped(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let arguments = |extra: Value| {
+        let mut arguments = json!({ "team_key": "ENG", "title": "Planless", "skip_scrum": true });
+        arguments
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        arguments
+    };
+
+    let refused = call_tool(&app, &data.a.user, "issues-create", arguments(json!({}))).await;
+    assert_eq!(
+        error_text(&refused),
+        "Plan is required. Pass plan_content (markdown or HTML) or skip_plan=true."
+    );
+    let blank = call_tool(
+        &app,
+        &data.a.user,
+        "issues-create",
+        arguments(json!({ "plan_content": "" })),
+    )
+    .await;
+    assert!(result_is_error(&blank), "a blank plan is no plan: {blank}");
+
+    let created = call_tool(
+        &app,
+        &data.a.user,
+        "issues-create",
+        arguments(json!({ "skip_plan": true })),
+    )
+    .await;
+    let created = payload(&created);
+    assert_eq!(created["identifier"], "ENG-4");
+    assert_eq!(created["plan"], Value::Null);
+    assert_eq!(created["acceptance_criteria"], json!([]));
+    Ok(())
+}
+
+#[laravel::test]
+async fn issues_create_requires_gherkin_criteria(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let create = |criterion: &str| {
+        json!({
+            "team_key": "eng",
+            "title": "Gherkin",
+            "skip_plan": true,
+            "acceptance_criteria": ["   ", criterion],
+        })
+    };
+
+    for accepted in [
+        "Given a reviewer, When they open an issue, Then they see it.",
+        "dado un revisor, cuando abre una issue, entonces la ve.",
+    ] {
+        let result = call_tool(&app, &data.a.user, "issues-create", create(accepted)).await;
+        assert_eq!(payload(&result)["acceptance_criteria"], json!([accepted]), "{result}");
+    }
+
+    let refused = call_tool(
+        &app,
+        &data.a.user,
+        "issues-create",
+        create("Dada una revisora, Cuando abre una issue, Entonces la ve."),
+    )
+    .await;
+    assert!(
+        error_text(&refused).contains(r#"Offending line: "Dada una revisora, Cuando abre una issue, Entonces la ve.""#),
+        "{refused}"
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn issues_create_reports_unknown_labels(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+
+    let result = call_tool(
+        &app,
+        &data.a.user,
+        "issues-create",
+        json!({
+            "team_key": "ENG",
+            "title": "Labels",
+            "skip_plan": true,
+            "skip_scrum": true,
+            "labels": ["BACKEND", " backend ", "nope", "nope", "", "infra"],
+        }),
+    )
+    .await;
+
+    let created = payload(&result);
+    assert_eq!(created["labels_applied"], json!(["backend"]));
+    assert_eq!(
+        created["labels_unknown"],
+        json!(["nope", "infra"]),
+        "B's label is unknown in A"
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn issues_create_validates_like_laravel(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+
+    let result = call_tool(
+        &app,
+        &data.a.user,
+        "issues-create",
+        json!({
+            "title": "Bad",
+            "priority": 9,
+            "parent": "not an id",
+            "labels": ["ok", 7],
+            "plan_libs": ["mermaid"],
+        }),
+    )
+    .await;
+
+    assert_eq!(
+        error_text(&result),
+        "The team key field is required. The priority field must not be greater than 4. \
+         The parent field format is invalid. The labels.1 field must be a string. \
+         The plan libs field is prohibited unless plan format is in html."
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn explicit_foreign_slug_is_an_error_not_a_fallback(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let before = issue_count(&data).await?;
+
+    for slug in ["beta-works", "nowhere"] {
+        let result = call_tool(
+            &app,
+            &data.a.user,
+            "issues-create",
+            json!({
+                "workspace_slug": slug,
+                "team_key": "ENG",
+                "title": "Sneaky",
+                "skip_plan": true,
+                "skip_scrum": true,
+            }),
+        )
+        .await;
+        assert_eq!(
+            error_text(&result),
+            format!("Workspace '{slug}' not found or you are not a member. Available: alpha-lab.")
+        );
+    }
+
+    assert_eq!(issue_count(&data).await?, before, "nothing was created in A or B");
+    Ok(())
+}
+
+#[laravel::test]
+async fn no_slug_uses_first_membership_by_id(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let zeta = create!(Workspace::factory() { name: "Zeta", slug: "zeta", owner: &data.b.user }).await?;
+    join(&zeta, &data.a.user, "member").await?;
+    join(&data.b.workspace, &data.a.user, "member").await?;
+
+    let current = payload(&call_tool(&app, &data.a.user, "current", json!({})).await);
+    assert_eq!(current["slug"], "alpha-lab", "the first membership by id");
+    assert_eq!(
+        current["available_workspaces"],
+        json!([
+            { "slug": "alpha-lab", "name": "Alpha Lab", "is_active": true },
+            { "slug": "beta-works", "name": "Beta Works", "is_active": false },
+            { "slug": "zeta", "name": "Zeta", "is_active": false },
+        ])
+    );
+
+    let explicit = call_tool(&app, &data.a.user, "current", json!({ "workspace_slug": "beta-works" })).await;
+    assert_eq!(payload(&explicit)["slug"], "beta-works");
+
+    let loner = User::factory().create().await?;
+    let none = call_tool(&app, &loner, "current", json!({})).await;
+    assert_eq!(error_text(&none), "You do not belong to any workspace.");
+    let none = call_tool(&app, &loner, "current", json!({ "workspace_slug": "alpha-lab" })).await;
+    assert_eq!(
+        error_text(&none),
+        "Workspace 'alpha-lab' not found or you are not a member. Available: (none)."
+    );
+    Ok(())
+}
+
+/// PHP numbers within the team from `teams.issue_counter`, not from the highest number: a number
+/// once handed out (to an issue since deleted, say) is never handed out again.
+#[laravel::test]
+async fn issues_create_numbers_from_the_team_counter(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let team_id = data.a.team.id;
+    laravel::db::query!("UPDATE teams SET issue_counter = 41 WHERE id = {team_id}")
+        .update()
+        .await?;
+
+    let result = call_tool(
+        &app,
+        &data.a.user,
+        "issues-create",
+        json!({ "team_key": "ENG", "title": "Numbered", "skip_plan": true, "skip_scrum": true }),
+    )
+    .await;
+
+    assert_eq!(payload(&result)["identifier"], "ENG-42");
+    assert_eq!(payload(&result)["url"], "/issues/ENG-42");
+    Ok(())
+}
+
+/// A failure inside the write leaves nothing behind, the team's counter included. The title
+/// passes PHP's `max:500` but not the `varchar(255)` column, so the issue insert fails after the
+/// counter moved and with labels, activity and a plan still to write.
+#[laravel::test]
+async fn issues_create_is_atomic(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let ws = data.a.door().await?;
+    let before = written_rows(&ws).await?;
+
+    let result = call_tool(
+        &app,
+        &data.a.user,
+        "issues-create",
+        json!({
+            "team_key": "ENG",
+            "title": "x".repeat(300),
+            "labels": ["backend"],
+            "acceptance_criteria": ["Given a long title, When it is stored, Then it fails."],
+            "plan_content": "# Plan",
+        }),
+    )
+    .await;
+
+    assert_eq!(
+        error_text(&result),
+        "Something went wrong while processing the request."
+    );
+    assert_eq!(
+        written_rows(&ws).await?,
+        before,
+        "no issue, label, activity or plan row"
+    );
+    let team = ws
+        .query::<Team>()
+        .filter(Team::id.eq(data.a.team.id))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(team.issue_counter, 3, "the counter is not consumed");
+
+    let next = call_tool(
+        &app,
+        &data.a.user,
+        "issues-create",
+        json!({ "team_key": "ENG", "title": "Next", "skip_plan": true, "skip_scrum": true }),
+    )
+    .await;
+    assert_eq!(payload(&next)["identifier"], "ENG-4", "the number was not skipped");
+    Ok(())
+}
+
+/// Two creates in one team never share a number: `ws.increment` holds the team row's lock until the
+/// transaction ends. The test harness pins every query of a test to one connection inside the
+/// test's own transaction, so the two requests below interleave on that connection but cannot
+/// block each other on the row lock; what this proves is that interleaved calls each read the
+/// counter they incremented. The cross-connection lock is InnoDB's `UPDATE` semantics (see
+/// `CurrentWorkspace::increment`).
+#[laravel::test]
+async fn concurrent_issue_creates_get_distinct_numbers(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let arguments = |title: &str| json!({ "team_key": "ENG", "title": title, "skip_plan": true, "skip_scrum": true });
+
+    let (first, second) = tokio::join!(
+        call_tool(&app, &data.a.user, "issues-create", arguments("First")),
+        call_tool(&app, &data.a.user, "issues-create", arguments("Second")),
+    );
+
+    let mut numbers = vec![
+        payload(&first)["identifier"].as_str().unwrap().to_owned(),
+        payload(&second)["identifier"].as_str().unwrap().to_owned(),
+    ];
+    numbers.sort();
+    assert_eq!(numbers, ["ENG-4", "ENG-5"]);
+    let ws = data.a.door().await?;
+    let team = ws
+        .query::<Team>()
+        .filter(Team::id.eq(data.a.team.id))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(team.issue_counter, 5);
+    Ok(())
+}
+
+/// Rows of the tables `issues-create` writes, in one workspace.
+async fn written_rows(ws: &app::core::workspace::CurrentWorkspace) -> laravel::Result<[usize; 4]> {
+    Ok([
+        ws.query_with_trashed::<Issue>().get().await?.len(),
+        ws.query::<IssueLabel>().get().await?.len(),
+        ws.query::<IssueActivity>().get().await?.len(),
+        ws.query::<Plan>().get().await?.len(),
+    ])
+}
+
+fn result_is_error(result: &Value) -> bool {
+    result["isError"] == true
+}
+
+async fn issue_count(data: &PhpDataset) -> laravel::Result<(usize, usize)> {
+    Ok((
+        data.a.door().await?.query::<Issue>().get().await?.len(),
+        data.b.door().await?.query::<Issue>().get().await?.len(),
+    ))
+}

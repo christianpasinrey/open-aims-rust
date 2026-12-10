@@ -103,3 +103,6 @@ async fn workspace_fixture(key: &str) -> laravel::Result<WsFixture> {
         issues,
     })
 }
+
+pub mod mcp;
+pub mod php_dataset;

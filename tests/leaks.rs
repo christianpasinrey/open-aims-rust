@@ -260,3 +260,236 @@ async fn plan(planable_type: &str, planable_id: u64) -> laravel::Result<Plan> {
     })
     .await
 }
+
+// ---------------------------------------------------------------------------------------------
+// MCP tools, on the PHP dump's dataset: B ("Beta Works", team OPS, label infra, project rollout,
+// its own milestone and cycle, issues OPS-1..3) next to A.
+
+/// Everything that names B in the dataset; none of it may appear in an answer to A.
+fn b_markers(data: &support::php_dataset::PhpDataset) -> Vec<String> {
+    let b = &data.b;
+    let mut markers = vec![
+        b.workspace.name.clone(),
+        b.workspace.slug.clone(),
+        b.team.name.clone(),
+        format!("{}-", b.team.key),
+        b.label.name.clone(),
+        b.project.name.clone(),
+        b.user.name.clone(),
+        b.user.email.clone(),
+    ];
+    markers.extend(b.issues.iter().map(|issue| issue.title.clone()));
+    markers
+}
+
+fn assert_nothing_of_b(data: &support::php_dataset::PhpDataset, answer: &str) {
+    for marker in b_markers(data) {
+        assert!(!answer.contains(&marker), "B's `{marker}` leaked into: {answer}");
+    }
+}
+
+async fn assert_b_exists(data: &support::php_dataset::PhpDataset) -> laravel::Result<()> {
+    let ws_b = data.b.door().await?;
+    assert_eq!(ws_b.query::<Issue>().get().await?.len(), 3, "B's issues exist");
+    assert!(
+        ws_b.query::<Team>().filter(Team::key.eq("OPS")).exists().await?,
+        "B's team exists"
+    );
+    Ok(())
+}
+
+/// Rows of the tables `issues-create` writes, in one workspace.
+async fn written_rows(ws: &CurrentWorkspace) -> laravel::Result<[usize; 4]> {
+    use app::modules::issues::models::IssueActivity;
+    use app::modules::teams::models::IssueLabel;
+
+    Ok([
+        ws.query_with_trashed::<Issue>().get().await?.len(),
+        ws.query::<IssueLabel>().get().await?.len(),
+        ws.query::<IssueActivity>().get().await?.len(),
+        ws.query::<Plan>().get().await?.len(),
+    ])
+}
+
+#[laravel::test]
+async fn leak_mcp_current(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, error_text, payload, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+
+    let own = call_tool(&app, &data.a.user, "current", json!({})).await;
+    let own_payload = payload(&own);
+    assert_eq!(own_payload["slug"], "alpha-lab", "A sees its own workspace");
+    assert_eq!(own_payload["teams"][0]["key"], "ENG");
+    assert_eq!(
+        own_payload["available_workspaces"],
+        json!([{ "slug": "alpha-lab", "name": "Alpha Lab", "is_active": true }])
+    );
+    assert_nothing_of_b(&data, text(&own));
+
+    let foreign = call_tool(&app, &data.a.user, "current", json!({ "workspace_slug": "beta-works" })).await;
+    let unknown = call_tool(&app, &data.a.user, "current", json!({ "workspace_slug": "nowhere" })).await;
+    assert_eq!(
+        error_text(&foreign).replace("beta-works", "nowhere"),
+        error_text(&unknown),
+        "B's slug is answered like a slug that does not exist"
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_list(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let b = &data.b;
+
+    let own = call_tool(&app, &data.a.user, "issues-list", json!({})).await;
+    assert!(text(&own).contains("ENG-1"), "A sees its own issues: {own}");
+    assert_nothing_of_b(&data, text(&own));
+
+    // Each filter with B's value, next to the same filter with a value that names nothing.
+    let pairs = [
+        (json!({ "team": "OPS" }), json!({ "team": "NOPE" })),
+        (json!({ "project": "rollout" }), json!({ "project": "no-such-project" })),
+        (json!({ "labels": ["infra"] }), json!({ "labels": ["no-such-label"] })),
+        (
+            json!({ "milestone": b.milestone.id.to_string() }),
+            json!({ "milestone": "999999999" }),
+        ),
+        (
+            json!({ "project": "rollout", "milestone": "Alpha" }),
+            json!({ "project": "no-such-project", "milestone": "Alpha" }),
+        ),
+        (
+            json!({ "assignee": b.user.email }),
+            json!({ "assignee": "nobody@example.test" }),
+        ),
+        (
+            json!({ "assignee": b.user.id.to_string() }),
+            json!({ "assignee": "999999999" }),
+        ),
+        (
+            json!({ "workspace_slug": "beta-works", "state": "started" }),
+            json!({ "workspace_slug": "nowhere", "state": "started" }),
+        ),
+        (
+            json!({ "state": "started", "labels": ["infra"], "project": "rollout", "cycle_number": 1 }),
+            json!({ "state": "started", "labels": ["no-such-label"], "project": "no-such-project", "cycle_number": 1 }),
+        ),
+    ];
+    for (with_b, with_nothing) in pairs {
+        let leaked = call_tool(&app, &data.a.user, "issues-list", with_b.clone()).await;
+        let nothing = call_tool(&app, &data.a.user, "issues-list", with_nothing).await;
+        assert_nothing_of_b(&data, text(&leaked));
+        assert_eq!(
+            text(&leaked).replace("OPS", "NOPE"),
+            text(&nothing),
+            "B's values answer like values that name nothing: {with_b}"
+        );
+    }
+
+    // A filter both workspaces could satisfy returns A's rows only.
+    let cycle = call_tool(&app, &data.a.user, "issues-list", json!({ "cycle_number": 1 })).await;
+    assert!(text(&cycle).contains("ENG-1"), "{cycle}");
+    assert_nothing_of_b(&data, text(&cycle));
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_create(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, error_text, payload};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let (a, b) = (&data.a, &data.b);
+    let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+    let create = |extra: serde_json::Value| {
+        let mut arguments = json!({ "team_key": "ENG", "title": "Probe", "skip_plan": true, "skip_scrum": true });
+        arguments
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        arguments
+    };
+
+    // Refused: each answer equals the one for a value that names nothing (once that value is put in
+    // place of B's in the echoed text), and nothing is written.
+    let (milestone_id, user_id) = (b.milestone.id.to_string(), b.user.id.to_string());
+    let refused = [
+        ("team_key", "OPS", "NOPE", json!({})),
+        ("parent", "OPS-1", "NOPE-1", json!({})),
+        (
+            "milestone",
+            milestone_id.as_str(),
+            "999999999",
+            json!({ "project_slug": "platform" }),
+        ),
+        (
+            "project_slug",
+            "rollout",
+            "no-such-project",
+            json!({ "milestone": "Alpha" }),
+        ),
+        ("assignee", b.user.email.as_str(), "nobody@example.test", json!({})),
+        ("assignee", user_id.as_str(), "999999999", json!({})),
+        ("workspace_slug", "beta-works", "nowhere", json!({ "team_key": "OPS" })),
+    ];
+    for (field, b_value, nothing_value, extra) in refused {
+        let with = |value: &str| {
+            let mut arguments = create(extra.clone());
+            arguments[field] = json!(value);
+            arguments
+        };
+        let before = (written_rows(&ws_a).await?, written_rows(&ws_b).await?);
+        let leaked = call_tool(&app, &a.user, "issues-create", with(b_value)).await;
+        let nothing = call_tool(&app, &a.user, "issues-create", with(nothing_value)).await;
+
+        let echoed_b = b_value.trim_end_matches("-1");
+        let echoed_nothing = nothing_value.trim_end_matches("-1");
+        assert_eq!(
+            error_text(&leaked).replace(echoed_b, echoed_nothing),
+            error_text(&nothing),
+            "{field} = {b_value}"
+        );
+        let with_b = format!("{field} = {b_value}");
+        assert_eq!(
+            (written_rows(&ws_a).await?, written_rows(&ws_b).await?),
+            before,
+            "nothing written for {with_b}"
+        );
+    }
+
+    // Accepted, as PHP accepts them: B's project and labels name nothing in A, so the issue is
+    // created in A without them, exactly as for unknown values.
+    let b_before = written_rows(&ws_b).await?;
+    let created = payload(
+        &call_tool(
+            &app,
+            &a.user,
+            "issues-create",
+            create(json!({ "project_slug": "rollout", "labels": ["infra"], "cycle_number": 1 })),
+        )
+        .await,
+    );
+    assert_eq!(created["labels_unknown"], json!(["infra"]));
+    assert_eq!(created["labels_applied"], json!([]));
+    let identifier = created["identifier"].as_str().unwrap();
+    let number: u64 = identifier.trim_start_matches("ENG-").parse().unwrap();
+    let issue = ws_a
+        .query::<Issue>()
+        .filter(Issue::team_id.eq(a.team.id) & Issue::number.eq(number))
+        .first()
+        .await?
+        .expect("created in A");
+    assert_eq!(issue.project_id, None, "B's project is not attached");
+    assert_eq!(
+        issue.cycle_id,
+        Some(a.cycle.id),
+        "cycle numbers are looked up in A's team"
+    );
+    assert_eq!(written_rows(&ws_b).await?, b_before, "nothing written in B");
+    Ok(())
+}
