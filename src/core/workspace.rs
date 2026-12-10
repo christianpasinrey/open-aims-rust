@@ -328,6 +328,10 @@ impl CurrentWorkspace {
     /// a model with [`WorkspaceOwned::DELETED_AT`]. The row is read through the door with
     /// `FOR UPDATE` first, so a row of another workspace or one already trashed is
     /// `OutsideWorkspace` (PHP never loads a trashed row without `withTrashed`).
+    ///
+    /// Quiet, as PHP's soft delete fires no `updated`: no `Updated` event is dispatched (the
+    /// model's `updating` hook, if any, still runs). Code PHP attached to `deleted`/`trashed`
+    /// observers is called explicitly after `trash`.
     pub async fn trash<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<()> {
         let deleted_at =
             M::DELETED_AT.ok_or_else(|| laravel::Error::msg(format!("`{}` has no soft deletes", M::META.name)))?;
@@ -336,6 +340,7 @@ impl CurrentWorkspace {
             let mut current = self.locked::<M>(key).await?;
             UpdateBuilder::new(&mut current)
                 .set(deleted_at, laravel::now().timestamp())
+                .quietly()
                 .await
         })
         .await
@@ -371,7 +376,11 @@ impl CurrentWorkspace {
     /// transaction ends, so two transactions can never get the same value. Run it inside the
     /// transaction that uses the value.
     pub async fn increment<M: WorkspaceOwned>(&self, row: &M, column: Column<M, u64>) -> laravel::Result<u64> {
-        if !M::COUNTERS.iter().any(|counter| counter.name() == column.name()) {
+        let name = column.name();
+        let is_identity = name == M::META.key.name()
+            || M::WORKSPACE_ID.is_some_and(|workspace_id| workspace_id.name() == name)
+            || M::REFERENCES.iter().any(|reference| reference.column == name);
+        if is_identity || !M::COUNTERS.iter().any(|counter| counter.name() == name) {
             return Err(WorkspaceViolation::NotACounter { column: column.name() }.into());
         }
         let key = M::META.key.get(row).clone();
@@ -389,8 +398,7 @@ impl CurrentWorkspace {
     /// Checks every [`WorkspaceOwned::REFERENCES`] of `row`: each non-null parent id names a row of
     /// this workspace that is not soft-deleted, and each user id names a member.
     ///
-    /// `create` calls it. Code that updates a foreign key of a workspace-owned row must call it on
-    /// the updated row inside the same `db::transaction`, so a refusal rolls the update back.
+    /// `create` checks every reference; `update` checks only the references whose value changed.
     pub async fn verify_references<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<()> {
         self.check_references(None, row).await
     }

@@ -1,6 +1,6 @@
 mod support;
 
-use app::core::workspace::{CurrentWorkspace, WorkspaceOwned, WorkspaceViolation};
+use app::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use app::models::User;
 use app::modules::issues::models::Issue;
 use app::modules::projects::models::{Project, ProjectMilestone};
@@ -1136,28 +1136,61 @@ async fn increment_refuses_undeclared_columns(app: Application) -> laravel::Resu
     Ok(())
 }
 
-/// A declared counter is a plain number: never the key, `workspace_id` or a declared reference.
-#[test]
-fn declared_counters_are_never_keys_or_references() {
-    fn check<M: WorkspaceOwned>() {
-        for counter in M::COUNTERS {
-            let name = counter.name();
-            assert_ne!(name, M::META.key.name(), "{}", M::META.name);
-            assert_ne!(name, "workspace_id", "{}", M::META.name);
-            assert!(
-                M::REFERENCES.iter().all(|reference| reference.column() != name),
-                "{}.{name} is a reference",
-                M::META.name
-            );
-        }
-    }
-    check::<WorkspaceMember>();
-    check::<Team>();
-    check::<WorkflowState>();
-    check::<Issue>();
-    check::<Project>();
-    check::<ProjectMilestone>();
-    assert_eq!(Team::COUNTERS.len(), 1);
+#[laravel::test]
+async fn trash_cannot_touch_a_parent_owned_row_of_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let project = create!(Project::factory() { workspace: &b.workspace }).await?;
+    let milestone = create!(ProjectMilestone::factory() { project: &project }).await?;
+
+    let error = ws_a.trash(&milestone).await.unwrap_err();
+
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    app.assert_database_has("project_milestones", json!({ "id": milestone.id, "deleted_at": null }))
+        .await;
+
+    Ok(())
+}
+
+/// PHP's semantics: a save fires `updated`, a soft delete fires `deleting`/`deleted`/`trashed` (never
+/// `updated`), an increment through the query builder fires nothing, a create fires `created`.
+/// The door emits `Updated` once for an update, `Created` once for a create, and nothing for a
+/// trash or an increment.
+#[laravel::test]
+async fn the_door_emits_model_events_like_php(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let events = laravel::event::fake();
+
+    ws_a.update(&a.issues[0], retitle("Evented")).await?;
+    events.assert_dispatched_times::<laravel::model::Updated<Issue>>(1);
+
+    ws_a.trash(&a.issues[1]).await?;
+    ws_a.increment(&a.team, Team::issue_counter).await?;
+    events.assert_dispatched_times::<laravel::model::Updated<Issue>>(1);
+    events.assert_not_dispatched::<laravel::model::Updated<Team>>();
+    events.assert_not_dispatched::<laravel::model::Deleted<Issue>>();
+
+    ws_a.create(draft_issue(&a, 95)).await?;
+    events.assert_dispatched_times::<laravel::model::Created<Issue>>(1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn increment_refuses_keys_and_references_even_if_declared(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let error = ws_a.increment(&a.team, Team::id).await.unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::NotACounter { column: "id" });
+    let error = ws_a.increment(&a.team, Team::workspace_id).await.unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::NotACounter { column: "workspace_id" }
+    );
+
+    Ok(())
 }
 
 #[laravel::test]
