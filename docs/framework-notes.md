@@ -1,0 +1,256 @@
+# Laravel for Rust: framework notes
+
+Everything here was run on this machine on 2026-12-10 against the scaffold in this repository. Code examples come from a throwaway module (`src/fw_notes.rs`, `tests/fw_notes.rs`, one migration). It compiled, its 5 tests passed against MySQL, and then it was removed. Anything I only read and did not run is marked **(docs only)**.
+
+## Versions and environment
+
+| Item | Value |
+| --- | --- |
+| Rust | `rustc 1.100.1 (20ddd0171 2026-11-25)`, host `x86_64-pc-windows-msvc`, via rustup 1.29.3 |
+| MSVC | VS 2022 Build Tools, toolset 14.44.35207, Windows SDK 10.0.26100.0 (the MSVC host needs them to link; the GNU host failed with `dlltool.exe: program not found`) |
+| Laravel CLI | `Laravel CLI 0.5.2` at `~/.laravel/bin/laravel` (installed with `LARAVEL_CLI_NO_MODIFY_PATH=1`, so Composer's `laravel` stays first on PATH; always call the full path, abbreviated `lr` below) |
+| Framework crate | `laravel-rust 0.3.0` (`Cargo.toml`: `version = "0.3"`), `inertia-laravel-rust 0.1.2`, `laravel-vite-rust 0.1.1` |
+| Frontend | Inertia + React + TS + Tailwind + Vite Plus (`vp dev`), unchanged scaffold |
+| MySQL | Laragon MySQL 8.4.3, `root` with no password, port 3306 |
+
+Rust's own `cargo` must be on PATH for `lr` (it compiles the app). `~/.cargo/bin` is on the user PATH; in Git Bash run `export PATH="$HOME/.cargo/bin:$PATH"` if a shell predates the install.
+
+Start MySQL (not a service on this machine):
+
+```sh
+cd /c/laragon/bin/mysql/mysql-8.4.3-winx64 && ./bin/mysqld --defaults-file=C:/laragon/bin/mysql/mysql-8.4.3-winx64/my.ini --console
+```
+
+It takes about 45 s to print `ready for connections` (InnoDB recovery).
+
+## Database setup (MySQL)
+
+- `Cargo.toml`: `laravel-rust = { version = "0.3", features = ["database-mysql", "redis", "sqs"] }`. The driver is chosen from the URL scheme (`mysql://`).
+- `src/config/database.rs` registers a connection named `mysql` (the scaffold had `postgres`). `DB_CONNECTION` selects it, and `.apply_env(env)` lets `DATABASE_URL` override the URL.
+- `.env`: `DB_CONNECTION=mysql`, `DATABASE_URL=mysql://root@127.0.0.1:3306/open_aims_rust`. Sessions, cache and queue were already `database` in the scaffold, and `MAIL_MAILER=log`.
+- Tests: `.env.testing` (gitignored) is a copy of `.env` with `DATABASE_URL=mysql://root@127.0.0.1:3306/open_aims_rust_test`. When `.env.testing` exists, `for_testing` reads it instead of `.env`. `refresh_database()` (in `src/testing.rs`) creates numbered copies `open_aims_rust_test_1`, `_2`, … per parallel test, and I saw them appear in MySQL. The DB user therefore needs `CREATE DATABASE` rights.
+- **Collation:** the copies are created with the server default `utf8mb4_0900_ai_ci`, while the scaffold `users` table in `open_aims_rust` (created by me with `utf8mb4_unicode_ci`) has `utf8mb4_unicode_ci`. Keep this in mind for the schema diff in Task 3.
+- **Time precision:** the schema builder's `timestamp()` / `timestamps()` produce `datetime(6)` on MySQL. PHP Laravel produces `timestamp` (0 fractional digits). The docs say `DB_TIME_PRECISION=0` (or `.time_precision(0)` on a `ConnectionConfig`) switches this **(docs only)**.
+- Not seen in `route:list`: `/up`. It is registered via `.health("/up")` in `src/app.rs`, but it still answered `200`.
+
+## Commands I ran
+
+| Command | Result |
+| --- | --- |
+| `lr new open-aims-rust --rust` | Downloads the starter, runs `npm install`, compiles; prints a JSON line `{"success":true,...}` when non-interactive |
+| `lr migrate` | `Migrating 0001_01_01_000000_create_users_table`… `3 migrations ran.` Creates `users, sessions, cache, cache_locks, jobs, job_batches, job_batch_jobs, failed_jobs, migrations` |
+| `lr migrate:status` | Table with `Migration  Batch  Status` |
+| `lr route:list` | Method / URI / Handler table |
+| `cargo test` | Scaffold tests `the_api_reports_laravels_version` and `the_welcome_page_renders` pass on MySQL |
+| `lr dev` | Runs `npm run dev`: `concurrently` + `nodemon` running `cargo run` (server, port 8000), `cargo run -- queue:work`, and `vp dev` (Vite, port 5173). `GET /up` → `200`, `GET /` → `200` |
+| `npm ci` | **Failed** on the lockfile the CLI generated (`Missing: @emnapi/wasi-threads@1.2.3 from lock file`). `npm install` fixed the lockfile (the fixed one is committed) |
+
+Note: `lr dev` restarts on edits under `src/`. Stop it before you make scratch edits, or it keeps rebuilding.
+
+## Build times (pregunta 6)
+
+Measured on this machine, debug profile, MSVC host:
+
+- Clean build (`cargo build`, empty `target/`, 369 crates): **92 s** (`Finished … in 1m 31s`).
+- Incremental after `touch src/app.rs`: **6.1 s**. After editing a handler (`src/http/handlers/welcome.rs`): **6.2 s**.
+- `lr new` end to end (download + npm install + first compile): 123 s.
+
+## Soft deletes and global scopes (pregunta 5): no
+
+- `models.md` only documents **local** scopes: associated functions returning `db::Condition` passed to `filter`, or `fn(Builder<Self>) -> Builder<Self>` passed to `.scope(...)`. There are no global scopes, no `with_trashed`, no `restore`.
+- The crate source (`laravel-rust-database-0.3.0/src/db/schema/blueprint.rs`) has only the migration helper: "Add a nullable `deleted_at` timestamp column, for models that mark a row as deleted by setting the column instead of deleting the row." (`table.soft_deletes()`). Nothing filters `deleted_at` automatically. A grep of every `laravel-rust-*-0.3.0/src` for `global.?scope|with_trashed|SoftDelet` found nothing.
+- Consequence: every query must filter `deleted_at` by hand (or go through our own wrapper, as `CurrentWorkspace` will in Task 6).
+
+## Verified examples
+
+### Migration
+
+Migrations are Rust files in `database/migrations/` with one `pub async fn migrate`, compiled into the binary (`laravel::db::migrations!(fn migrations = "database/migrations")` in `src/app.rs`, `build.rs` reruns on changes). They are forward-only: no `down`, no rollback. On MySQL each DDL statement commits implicitly, so the docs advise one table change per migration file.
+
+```rust
+// database/migrations/2026_12_10_000000_create_fw_notes_table.rs
+use laravel::db::Transaction;
+
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+    tx.schema()
+        .create("fw_notes", |table| {
+            table.id();
+            table.foreign_id("user_id").constrained().cascade_on_delete();
+            table.string("title");
+            table.timestamp("archived_at").nullable();
+            table.timestamps();
+        })
+        .await
+}
+```
+
+This produced on MySQL: `id bigint unsigned AUTO_INCREMENT`, `user_id bigint unsigned NOT NULL` + `fw_notes_user_id_foreign` FK `ON DELETE CASCADE`, `title varchar(255)`, `archived_at/created_at/updated_at datetime(6) NULL`. The scaffold migrations use `Transaction<'_>`; the skill text mentions `AnyTransaction<'_>`. I verified `Transaction`.
+
+### Model and query with a filter
+
+`#[model]` derives `Clone, Debug, Serialize`. The table name is the struct name in snake case, pluralized (`FwNote` → `fw_notes`); override it with `#[model(table = "...")]` **(docs only)**. Every field gets a typed column constant (`FwNote::user_id`). Nullable columns are `Option<T>`.
+
+```rust
+use laravel::model::{create, model};
+use laravel::time::Timestamp;
+
+#[model]
+pub struct FwNote {
+    pub id: u64,
+    pub user_id: u64,
+    pub title: String,
+    pub archived_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+impl FwNote {
+    pub fn is_active() -> laravel::db::Condition {   // local scope
+        FwNote::archived_at.is_null()
+    }
+}
+
+let notes = FwNote::query()
+    .filter(FwNote::user_id.eq(user.id) & FwNote::is_active())
+    .order_by(FwNote::id.asc())
+    .get()
+    .await?;
+
+let note = create!(FwNote { user_id: user.id, title: "queued" }).await?;  // omitted Option fields → NULL
+let mut note = FwNote::find_or_fail(id).await?;
+laravel::model::update!(note { archived_at: laravel::now() }).await?;    // update! needs a `mut` binding
+```
+
+### Middleware
+
+```rust
+use laravel::http::{Next, middleware};
+use laravel::prelude::*;
+
+#[middleware]
+pub async fn require_header(request: Request, next: Next) -> laravel::Result<Response> {
+    if request.header("x-fw") != Some("yes") {
+        laravel::abort!(403);
+    }
+    Ok(next.run(request).await)
+}
+
+// on a route:
+route.get("/fw-guarded", async || "ok").middleware(require_header);
+```
+
+Middleware may also take extractors before `request` (for example `auth: Auth<User>`) **(docs only)**. The scaffold appends web middleware in `src/app.rs` with `middleware.web(|web| web.append(...))`.
+
+### Custom extractor
+
+There is no Laravel-specific extractor trait. Handlers accept any Axum extractor, and the framework re-exports Axum as `laravel::axum`. Implement `FromRequestParts` with `Rejection = laravel::Error`, and build on the framework extractors with `?`. `laravel::abort(status)` returns a `laravel::Error` that renders as that status.
+
+```rust
+use laravel::auth::Authenticated;
+use laravel::axum::extract::FromRequestParts;
+use laravel::axum::http::request::Parts;
+
+pub struct CurrentOwner(pub User);
+
+impl<S: Send + Sync> FromRequestParts<S> for CurrentOwner {
+    type Rejection = laravel::Error;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> laravel::Result<Self> {
+        let Authenticated(user) = Authenticated::<User>::from_request_parts(parts, state).await?;
+        if user.email.ends_with("@blocked.test") {
+            return Err(laravel::abort(403));
+        }
+        Ok(CurrentOwner(user))
+    }
+}
+
+pub async fn index(CurrentOwner(user): CurrentOwner) -> laravel::Result<Page> { /* ... */ }
+```
+
+Verified behaviour: a guest gets **401** (not a redirect). `Authenticated` redirects to the login page only when the app defines one, and the scaffold has none. A blocked user gets 403.
+
+### Inertia render
+
+```rust
+use laravel::inertia::{self, Page, props};
+
+Ok(inertia::render("Welcome", props! { notes => notes }))   // models serialize via #[model]'s Serialize
+```
+
+Shared props come from `HandleInertiaRequests::share` in `src/http/middleware/handle_inertia_requests.rs` (`name`, `status`; `errors` is added by the framework).
+
+### HTTP test with a user
+
+```rust
+use app::models::User;
+use laravel::model::create;
+use laravel::queue;
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn owner_sees_only_their_active_notes(app: Application) -> laravel::Result<()> {
+    let me = User::factory().create().await?;
+    create!(FwNote { user_id: me.id, title: "mine" }).await?;
+    create!(FwNote { user_id: me.id, title: "archived", archived_at: laravel::now() }).await?;
+
+    app.get("/fw-notes")
+        .acting_as(&me)
+        .await
+        .assert_inertia()
+        .component("Welcome")          // also checks resources/js/pages/Welcome.tsx exists
+        .equals("notes.0.title", "mine")
+        .missing("notes.1");
+    Ok(())
+}
+
+#[laravel::test]
+async fn guests_get_401_and_blocked_users_get_403(app: Application) -> laravel::Result<()> {
+    app.get("/fw-notes").await.assert_status(401);
+    let blocked = create!(User::factory() { email: "x@blocked.test" }).await?;
+    app.get("/fw-notes").acting_as(&blocked).await.assert_status(403);
+    Ok(())
+}
+
+#[laravel::test]
+async fn middleware_rejects_without_header(app: Application) {
+    app.get("/fw-guarded").await.assert_status(403);
+    app.get("/fw-guarded").header("x-fw", "yes").await.assert_ok();
+}
+```
+
+- The library crate is always `app` (`use app::...` in tests).
+- `queue` is **not** in `laravel::testing::prelude`. Import it with `use laravel::queue;`.
+- `assert_redirect`, `assert_status(n)`, `assert_ok`, `assert_json(json!(..))` and `.header(k, v)` all exist on the request builder or response; I used each of them.
+
+### Job
+
+```rust
+use laravel::queue::{Queueable, job};
+
+#[derive(Queueable)]
+pub struct ArchiveNote {
+    pub note_id: u64,
+}
+
+#[job]
+impl ArchiveNote {
+    async fn handle(self) -> laravel::Result<()> {
+        let mut note = FwNote::find_or_fail(self.note_id).await?;
+        laravel::model::update!(note { archived_at: laravel::now() }).await?;
+        Ok(())
+    }
+}
+
+// dispatch (handler or test):
+ArchiveNote { note_id: note.id }.dispatch().await?;
+```
+
+Jobs are discovered automatically, with no registration. In tests `QUEUE_CONNECTION=sync` (set in `src/testing.rs`), so `dispatch().await` runs the job inline, and I verified that the row was archived. With `let queue = queue::fake();` the job is recorded instead and `queue.assert_pushed::<ArchiveNote>()` passes (verified).
+
+## Read, not run (docs only)
+
+- **Relationships:** `#[belongs_to]`, `#[has_many]`, `#[has_one]`, `#[belongs_to_many]`, through and filtered relationships; never lazy-loaded (eager load with `.with(...)`, count with `with_count`). Route model binding by parameter name, and `scope_bindings()` for nested routes.
+- **Authorization:** `#[policy]` structs kept in the model's file; checks via `Auth`/`Request`; abilities can be shared with Inertia.
+- **Stateless auth:** implement `laravel::auth::RequestGuard` on a service for bearer tokens; `acting_as` bypasses the guard in tests.
+- **Packages:** crates with a service provider that can add config, services, routes, middleware, views, assets, migrations and commands.
+- **Mail:** `MAIL_MAILER=log`.
