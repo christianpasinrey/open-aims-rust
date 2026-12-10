@@ -1,7 +1,8 @@
 //! PHP's `App\Core\Mcp\ResolvesWorkspace`: every tool resolves its workspace first.
 //!
-//! Everything comes from the caller's own memberships (`memberships_of`, keyed by the token's
-//! user), so another workspace is never read, not even to learn that its slug exists.
+//! An explicit slug goes through `CurrentWorkspace::for_member_by_slug`, which cannot tell an
+//! unknown slug from another member's workspace; the rest comes from the caller's own
+//! memberships (`memberships_of`, keyed by the token's user). `Workspace` is never queried here.
 
 use serde_json::Value;
 
@@ -18,25 +19,20 @@ pub const WORKSPACE_SLUG_DESCRIPTION: &str = "Workspace slug. Omit only when the
 /// membership by id. An explicit slug that is not one of the caller's workspaces is an error
 /// listing the slugs they may use, never a fallback to another workspace.
 pub async fn resolve_workspace(ctx: &McpContext, slug: Option<&str>) -> Result<CurrentWorkspace, ToolError> {
-    let workspaces = member_workspaces(ctx).await?;
+    if let Some(slug) = slug.filter(|slug| !slug.is_empty()) {
+        return match CurrentWorkspace::for_member_by_slug(slug, ctx.user.id).await? {
+            Some(door) => Ok(door),
+            None => Err(ToolError::message(format!(
+                "Workspace '{slug}' not found or you are not a member. Available: {}.",
+                available_slugs(member_workspaces(ctx).await?)
+            ))),
+        };
+    }
 
-    let chosen = match slug.filter(|slug| !slug.is_empty()) {
-        Some(slug) => {
-            let Some(workspace) = workspaces.iter().find(|workspace| same_slug(&workspace.slug, slug)) else {
-                return Err(ToolError::message(format!(
-                    "Workspace '{slug}' not found or you are not a member. Available: {}.",
-                    available_slugs(workspaces)
-                )));
-            };
-            workspace.clone()
-        }
-        None => match workspaces.into_iter().next() {
-            Some(first) => first,
-            None => return Err(ToolError::message("You do not belong to any workspace.")),
-        },
+    let Some(first) = member_workspaces(ctx).await?.into_iter().next() else {
+        return Err(ToolError::message("You do not belong to any workspace."));
     };
-
-    CurrentWorkspace::for_member(chosen, ctx.user.id)
+    CurrentWorkspace::for_member(first, ctx.user.id)
         .await?
         .ok_or_else(|| ToolError::message("No active workspace for this user."))
 }
@@ -82,9 +78,4 @@ fn available_slugs(workspaces: Vec<Workspace>) -> String {
         .map(|workspace| workspace.slug.as_str())
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-/// PHP compares the slug in MySQL (`utf8mb4_unicode_ci`): case-insensitive, trailing spaces ignored.
-fn same_slug(stored: &str, requested: &str) -> bool {
-    stored.trim_end_matches(' ').to_lowercase() == requested.trim_end_matches(' ').to_lowercase()
 }
