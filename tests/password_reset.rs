@@ -136,7 +136,8 @@ async fn password_cannot_be_reset_with_invalid_token(app: Application) -> larave
     reset(&app, "invalid-token", &user.email, "newpassword123")
         .await
         .assert_redirect_back_with_errors(&["email"])
-        .assert_invalid_messages(&[("email", INVALID_TOKEN)]);
+        .assert_invalid_messages(&[("email", INVALID_TOKEN)])
+        .assert_session_missing_input("token");
 
     assert_eq!(stored_hash(&user).await?, before);
 
@@ -521,6 +522,13 @@ async fn reset_request_validation_runs_first(app: Application) {
             ("email", "The email field must be a valid email address."),
             ("password", "The password field is required."),
         ]);
+
+    app.post("/reset-password")
+        .from("/reset-password/x")
+        .form([("token", "secret-token"), ("email", "not-an-email"), ("password", "x")])
+        .await
+        .assert_invalid(&["email"])
+        .assert_session_missing_input("token");
 }
 
 #[laravel::test]
@@ -621,4 +629,83 @@ async fn reset_posts_are_csrf_protected(app: Application) -> laravel::Result<()>
         .assert_header("x-csrf-error", "token-mismatch");
 
     Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fix round 1: host poisoning, token claim, referrer
+
+/// The origin of an absolute URL, unmasked: `scheme://host[:port]`.
+fn origin_of(url: &str) -> String {
+    let (scheme, rest) = url.split_once("://").unwrap();
+    let authority = rest.split(['/', '?']).next().unwrap();
+    format!("{scheme}://{authority}")
+}
+
+/// `TrustHosts` is off in `local` and `testing`, so a forged host reaches the handler here: the
+/// link must still point at `APP_URL`.
+#[laravel::test]
+async fn reset_link_ignores_the_request_host(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    let user = User::factory().create().await?;
+    let app_url = laravel::config().app.url.trim_end_matches('/').to_owned();
+
+    app.post("/forgot-password")
+        .header("host", "evil.example")
+        .form([("email", user.email.as_str())])
+        .await
+        .assert_redirect();
+    app.travel(61.seconds());
+    app.post("/forgot-password")
+        .header("x-forwarded-host", "evil.example")
+        .header("x-forwarded-proto", "https")
+        .form([("email", user.email.as_str())])
+        .await
+        .assert_redirect();
+
+    let sent = mail.sent::<ResetPasswordMail>();
+    assert_eq!(sent.len(), 2);
+    for email in &sent {
+        let url = &email.mailable().url;
+        assert_eq!(origin_of(url), app_url, "link {url}");
+        assert!(!email.text().unwrap().contains("evil.example"));
+        assert!(!email.html().unwrap().contains("evil.example"));
+    }
+
+    Ok(())
+}
+
+/// The reset deletes the row only if it still holds the token that was checked: a token replaced
+/// in between (a new link) is not consumed by the old one. The harness runs every query of a test
+/// on one connection, so the race is shown through the claim itself, not two live requests.
+#[laravel::test]
+async fn a_replaced_token_cannot_be_claimed(app: Application) -> laravel::Result<()> {
+    use app::actions::password_broker;
+
+    let mail = mail::fake();
+    let user = User::factory().create().await?;
+    let first = reset_token(&app, &mail, &user.email).await;
+    let checked = password_broker::validate_reset(&user.email, &first)
+        .await?
+        .expect("a valid token");
+
+    app.travel(61.seconds());
+    let second = reset_token(&app, &mail, &user.email).await;
+
+    assert!(
+        !password_broker::claim_token(&checked).await?,
+        "the checked row was replaced"
+    );
+    reset(&app, &second, &user.email, "new-password")
+        .await
+        .assert_redirect_to("/login");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn reset_page_keeps_the_token_out_of_cross_origin_referers(app: Application) {
+    app.get("/reset-password/some-token?email=a%40example.test")
+        .await
+        .assert_ok()
+        .assert_header("referrer-policy", "same-origin");
 }

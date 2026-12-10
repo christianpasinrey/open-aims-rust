@@ -2,6 +2,7 @@
 //! with its `TwoFactorLoginRequest`.
 
 use laravel::auth::Auth;
+use laravel::hash::Password;
 use laravel::inertia;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
@@ -24,13 +25,14 @@ pub async fn create(request: Request) -> laravel::Result<Response> {
     Ok(inertia::render("auth/TwoFactorChallenge", ()).into_response())
 }
 
+/// Both codes are `Password`s so that, like passwords, they never go back to the session as old input.
 #[laravel::input]
 #[validate(anyone)]
 pub struct Challenge {
     #[serde(default)]
-    code: Option<String>,
+    code: Option<Password>,
     #[serde(default)]
-    recovery_code: Option<String>,
+    recovery_code: Option<Password>,
 }
 
 pub async fn store(auth: Auth<User>, challenge: ValidRequest<Challenge>) -> laravel::Result<Response> {
@@ -97,6 +99,9 @@ fn refused(request: &Request, used_recovery_code: bool) -> laravel::Result<Respo
     Ok(Redirect::route(create, ()).with_errors(errors).into_response())
 }
 
-fn filled(value: &Option<String>) -> Option<&str> {
-    value.as_deref().filter(|value| !value.trim().is_empty())
+fn filled(value: &Option<Password>) -> Option<&str> {
+    value
+        .as_ref()
+        .map(Password::as_str)
+        .filter(|value| !value.trim().is_empty())
 }

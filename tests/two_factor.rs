@@ -192,6 +192,7 @@ async fn challenge_cannot_be_bypassed_by_visiting_protected_routes(app: Applicat
 
     for path in [
         "/dashboard",
+        "/issues",
         "/oauth/authorize?client_id=x",
         "/user/two-factor-recovery-codes",
         "/user/two-factor-secret-key",
@@ -204,12 +205,6 @@ async fn challenge_cannot_be_bypassed_by_visiting_protected_routes(app: Applicat
             .assert_redirect_to("/login")
             .assert_guest();
     }
-    // `/issues` is not ported yet: it is the fallback 404 for everyone, never a page.
-    app.get("/issues")
-        .with_cookies_from(&pending)
-        .await
-        .assert_not_found()
-        .assert_guest();
     app.post("/user/two-factor-authentication")
         .with_cookies_from(&pending)
         .await
@@ -696,7 +691,8 @@ async fn confirming_two_factor_needs_a_valid_code(app: Application) -> laravel::
         .form([("code", "000000")])
         .await
         .assert_redirect_to("/settings/security")
-        .assert_invalid_in("confirmTwoFactorAuthentication", &["code"]);
+        .assert_invalid_in("confirmTwoFactorAuthentication", &["code"])
+        .assert_session_missing_input("code");
     assert!(User::find_or_fail(user.id).await?.two_factor_confirmed_at.is_none());
 
     app.post("/user/confirmed-two-factor-authentication")

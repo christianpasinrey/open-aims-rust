@@ -2,6 +2,7 @@
 //! `ConfirmedTwoFactorAuthenticationController`.
 
 use laravel::auth::Authenticated;
+use laravel::hash::Password;
 use laravel::prelude::*;
 use laravel::validation::{InvalidInput, ValidRequest};
 
@@ -12,15 +13,16 @@ use crate::models::User;
 #[laravel::input]
 #[validate(authenticated)]
 pub struct Confirm {
+    /// A `Password` so that it never goes back to the session as old input.
     #[serde(default)]
-    code: Option<String>,
+    code: Option<Password>,
 }
 
 pub async fn store(
     Authenticated(mut user): Authenticated<User>,
     form: ValidRequest<Confirm>,
 ) -> laravel::Result<Response> {
-    if !two_factor::confirm(&mut user, form.code.as_deref()).await? {
+    if !two_factor::confirm(&mut user, form.code.as_ref().map(Password::as_str)).await? {
         // The Security page's setup modal reads this error bag...
         let errors = InvalidInput::new()
             .with("code", two_factor::INVALID_CODE)

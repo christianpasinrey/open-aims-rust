@@ -8,6 +8,7 @@ use crate::http::handlers::{
     two_factor_challenge, two_factor_qr_code, two_factor_secret_key, welcome,
 };
 use crate::http::middleware::require_password;
+use crate::modules::issues::routes as issues;
 use crate::oauth::handlers as oauth;
 
 pub fn routes(route: &mut Router) {
@@ -29,6 +30,7 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.post("/logout", auth::destroy);
         route.get("/dashboard", dashboard::show);
+        issues::routes(route);
         route.get("/oauth/authorize", oauth::show);
         route.post("/oauth/authorize", oauth::store);
 

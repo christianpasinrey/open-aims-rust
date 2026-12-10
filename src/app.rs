@@ -3,7 +3,9 @@ use laravel::validation::PasswordRule;
 use laravel::{Application, inertia, model};
 
 use crate::config::proxies::Proxies;
-use crate::http::middleware::{HandleInertiaRequests, example_middleware, resolve_workspace};
+use laravel::cookie::EncryptCookies;
+
+use crate::http::middleware::{HandleInertiaRequests, example_middleware, resolve_workspace, share_workspace};
 use crate::mcp::Registry;
 use crate::models::User;
 use crate::routes;
@@ -30,18 +32,17 @@ pub fn configure() -> ApplicationBuilder {
             let rule = password_defaults(app.config().app.env.is_production());
             app.instance(rule);
         })
-        .with_errors(|errors, _| {
-            // Reset tokens and two-factor codes must not reach the session store as old input...
-            errors.dont_flash(["token", "code", "recovery_code"]);
-        })
         .with_middleware(|middleware, config| {
             let proxies = config.section::<Proxies>().list();
             if !proxies.is_empty() {
                 middleware.trust_proxies(proxies);
             }
+            // PHP's `encryptCookies(except: [...])`: the frontend writes both cookies itself...
+            middleware.replace(EncryptCookies::except(["appearance", "sidebar_state"]));
             middleware.web(|web| {
                 // Same order as PHP's web group: the workspace resolves before Inertia shares props.
                 web.append(resolve_workspace)
+                    .append(share_workspace)
                     .append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
             });

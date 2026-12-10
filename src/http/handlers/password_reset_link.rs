@@ -25,7 +25,7 @@ pub async fn create(request: Request) -> Page {
 pub async fn store(form: ValidRequest<ForgotPassword>) -> laravel::Result<Redirect> {
     // Laravel's `ResetPassword` notification is not queued: PHP sends it during the request...
     let status = password_broker::send_reset_link(&form.email, async |user, token| {
-        let url = route!(new_password::create, token = token, email = &user.email)?;
+        let url = reset_link(token, &user.email)?;
         mail::to(user.email.as_str()).send(ResetPasswordMail { url }).await?;
         Ok(())
     })
@@ -37,4 +37,18 @@ pub async fn store(form: ValidRequest<ForgotPassword>) -> laravel::Result<Redire
     }
 
     Ok(Redirect::back().with("status", status.message()))
+}
+
+/// The reset page's URL on `APP_URL`, never on the request's host: `route!` takes the origin from
+/// `Host`/`X-Forwarded-Host`, and `TrustHosts` does not check them in `local` or `testing`, so a
+/// forged host would put a valid token in a link to another site.
+fn reset_link(token: &str, email: &str) -> laravel::Result<String> {
+    let routed = url::Url::parse(&route!(new_password::create, token = token, email = email)?)?;
+    let query = routed.query().map(|query| format!("?{query}")).unwrap_or_default();
+
+    Ok(format!(
+        "{}{}{query}",
+        laravel::config().app.url.trim_end_matches('/'),
+        routed.path()
+    ))
 }
