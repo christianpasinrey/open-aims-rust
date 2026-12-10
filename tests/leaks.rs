@@ -170,6 +170,43 @@ async fn leak_relationship_to_another_workspace(app: Application) -> laravel::Re
     Ok(())
 }
 
+/// A's door can neither update nor increment B's rows, while A's own rows still change.
+#[laravel::test]
+async fn leak_update_across_workspaces(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let error = ws_a
+        .update(&b.issues[0], |changes| changes.title("leak"))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<WorkspaceViolation>(),
+        Some(&WorkspaceViolation::OutsideWorkspace)
+    );
+    let error = ws_a.increment(&b.team, Team::issue_counter).await.unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<WorkspaceViolation>(),
+        Some(&WorkspaceViolation::OutsideWorkspace)
+    );
+    let error = ws_a
+        .update(&a.issues[0], |changes| changes.team_id(b.team.id).number(500_u64))
+        .await
+        .unwrap_err();
+    assert!(error.downcast_ref::<WorkspaceViolation>().is_some(), "{error}");
+
+    app.assert_database_missing("issues", json!({ "title": "leak" })).await;
+    app.assert_database_has(
+        "teams",
+        json!({ "id": b.team.id, "issue_counter": b.team.issue_counter }),
+    )
+    .await;
+    let own = ws_a.update(&a.issues[1], |changes| changes.title("own")).await?;
+    assert_eq!(own.title, "own");
+
+    Ok(())
+}
+
 fn ids<T>(rows: &[T], id: impl Fn(&T) -> u64) -> Vec<u64> {
     let mut ids = rows.iter().map(id).collect::<Vec<_>>();
     ids.sort_unstable();

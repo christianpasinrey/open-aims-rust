@@ -86,14 +86,18 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
    - Column constants may appear anywhere. The test does not check that they are used in a condition or an ordering.
 2. **Insert** only through `ws.create(input)`.*
    - Rejected: `create!` and `row!` (matched by the last path segment), unless the target is a plain type path (bare or path-qualified, no generics, no expression) naming an unowned model from `classification` (`User`, `Workspace`, the OAuth models). A list form passes only if every element is such a target.
-   - Even for an unowned target, the body is checked. A field whose value is `Path { .. }` or `[Path { .. }, ..]` (the macro creates a related row from it) must itself name an unowned model, and a body that names an owned model anywhere is refused.
+   - Even for an unowned target, the body is checked. A field whose value is `Path { .. }` or `[Path { .. }, ..]` (the macro creates a related row from it) must itself name an unowned model, and a body that names an owned model anywhere is refused. A many-to-many or morph field of the model is refused whatever its value, because it writes a join row.
    - Exempt: factory `definition` bodies in files that declare a `#[model]`.
    - Rejected: any `.create()` with no argument and any `.create_many(..)`, on any receiver.
    - Rejected: any path to `create`/`create_many` unless it is rooted at `crate`/`self`/`super` (directly, through a `use`, or as a function the file defines) and no segment before it starts with an uppercase letter (that would be a type). So `Builder::create`, `<Builder<_>>::create`, `crate::x::Builder::create` and `crate::models::User::create` are all rejected.
    - Not enforced: that the argument of `ws.create` is a Fill struct.
 3. **Load relationships** only through `ws.related(M::relation)`.* What is enforced: a relation path to an owned model (`Owner::relation`) is accepted only as an argument of a `.related(..)` method call, on any receiver.
    - Rejected: `.with(M::relation)`, `model.relation()`, and a free function named `related`.
-   - An unowned model (`User`, `Workspace`, the OAuth models) must not declare any relationship whose target is owned (`unowned-relation`). `memberships_of` in the door is the sanctioned way from a user to their workspaces.
+   - The relation rule covers all 11 framework relation kinds. `RELATION_KINDS` is checked against `laravel-rust-model-macros`' own list (the version in `Cargo.lock`) by `relation_kinds_match_the_framework`. Many-to-many and morph relations of every model are treated as relations to owned rows.
+   - An unowned model (`User`, `Workspace`, the OAuth models) must not declare a relationship whose target is owned, any many-to-many kind (`belongs_to_many`, `morph_to_many`, `morphed_by_many`), or any morph kind (`morph_to`, `morph_one`, `morph_many`) (`unowned-relation`). It may with a reasoned allow-list entry, except in one case.
+   - The exception is a many-to-many whose join row is an owned model, or whose join table is a workspace table. The join table is the join row's table, the `table` option, or the framework's default of both snake-case names sorted; a morph many-to-many without a join row counts as unknown. That case is `unowned-pivot`, and the allow-list refuses entries for it.
+   - `memberships_of` in the door is the sanctioned way from a user to their workspaces.
+   - Join-row writes are rejected on any receiver (`pivot-write`): `attach`, `detach`, `sync`, `toggle` and `update_join_row` (the framework's many-to-many writes, `laravel-rust-database` 0.3.0 `model/many_to_many.rs`), plus `sync_without_detaching`. There is no sanctioned pivot-write path yet: see "Phase 1, first".
 4. **Raw SQL.*** A database entry point is a violation when:
    - its string literal names a workspace table (any table with `workspace_id`, or with a foreign key into one, transitively, per `schema.json`), or
    - it gets an argument that is not a literal.
@@ -101,17 +105,19 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
    The entry points are:
    - `db::query!` and `db::raw!` (and any `query!` or `raw!`);
    - `table(..)` and `query(..)` as functions or methods with an argument: `db::table`, `Connection::table`, `Connection::query`, `Transaction::query`;
-   - the builder's source methods `join`, `left_join`, `right_join` and `cross_join` (every `impl Into<Source>` parameter in `laravel-rust-database` 0.3.0 besides `table`);
+   - the builder's source methods `join`, `left_join` and `right_join` with two or more arguments (the framework's take a table and a condition, so one-argument `Vec::join`/`Path::join` are not touched), and `cross_join` with any argument (every `impl Into<Source>` parameter in `laravel-rust-database` 0.3.0 besides `table`);
    - `Builder::new`;
    - any method ending in `_raw`;
    - any `AssertSqlSafe`, and anything under `sqlx`.
 
    A path to `table`/`query`/`raw` that is not called (`let f = db::table;`), or a rename of one, is also rejected.
 
+   These rules are keyed by method name on any receiver. With a non-literal argument they will flag unrelated code that happens to share a name: a two-argument `join`, `.table(var)`, `.query(var)`, a `*_raw` method, a `.sync(..)`/`.attach(..)` of a non-database type. The remedy is a one-line allow-list entry with the reason.
+
    Joins on the door's own builder are rejected too (`ws.query::<Issue>().join("teams", ..)`), because a join pulls rows of another table without that table's workspace condition. Use `related` or a second door query instead. A join to a non-workspace table (`users`) is allowed.
 
    Closures passed to a `query(..)` method (constrained eager loads) are not SQL. Prose literals elsewhere are not checked. Column-name strings such as `col("issues.title")` or `select(["issues.x"])` are not checked on their own either: they can only reach that table through a `table` or join, which is checked.
-5. **`workspace_id`** may be named only in `#[model]` struct fields, `impl WorkspaceOwned` blocks and factory impls.*
+5. **`workspace_id`** may be named only in `#[model]` struct fields, `impl WorkspaceOwned` blocks, and factory impls in files that declare a `#[model]`.*
    - Rejected everywhere else: struct-literal fields, `.workspace_id(..)`, `Owned::workspace_id`, a field declaration, a string literal, an attribute literal such as `#[fill(column = "workspace_id")]`, and `workspace_id:` inside macro bodies.
 6. **No hidden sources.*** Rejected: `include!`, `include_str!`, `include_bytes!`, `#[path = ..]` and `#[cfg_attr(.., path = ..)]`. The seeders module is allow-listed. Token streams that `syn` keeps as `Verbatim` (expressions, items, impl, trait and foreign items, types, patterns) are walked with the macro-body rules. This has no synthetic test, because `syn` produces `Verbatim` only for syntax it does not model and no small input reliably yields one.
 7. **Foreign-key updates:** an update that changes a foreign key calls `ws.verify_references(&row)` inside the same `db::transaction`, after the write.
@@ -131,12 +137,13 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
 
     The models built so far only have required `BelongsTo`, which fails the query instead.
 13. **Keep `src/core/workspace.rs` minimal:** nothing in it is scanned.
-14. **Allow-list entries** match exactly one construct each: `path :: rule :: substring :: reason`.
+14. **Allow-list entries** match exactly one construct each: `path :: rule :: substring :: reason`. `unowned-pivot` cannot be allow-listed.
 
 Phase 1, first:
 
 - There is no update path through the door yet. Before the first handler that updates an owned row, add `ws.update(..)`: it applies the change and calls `verify_references` in one transaction.
 - Alternatively, add a syntactic rule: any `update!`, `.update()` or `.fill(` outside the door must sit in a function that calls `verify_references`.
+- There is no sanctioned pivot-write path either. The first feature that attaches or syncs join rows (issue labels, `issue_labels`, is the obvious candidate) must add one to the door, for example `ws.attach(..)`/`ws.sync(..)`. It must check that both sides are in the workspace, inside one transaction.
 - Decide whether `Workspace::find`/`Workspace::query` should go through a door too. They are unowned today and allowed anywhere.
 - `/oauth/authorize` is in the `web` group and so runs workspace resolution. A session pointing at a workspace the user has left gets `403` there too, as on every web route (PHP parity). Revisit this together with the left-workspace deviation.
 
@@ -147,14 +154,15 @@ Holes the tests cannot catch:
 - A `for_member` or `memberships_of` call with a user id taken from input (rule 8).
 - Anything in `src/core/workspace.rs`.
 - `database/seeders/` and every directory outside `src/`.
-- SQL reaching the database through a database API the rule does not list (a driver or crate other than the framework's `query`/`raw`/`table`/`AssertSqlSafe` and `sqlx`). The listed entry points get a non-literal argument flagged, so SQL assembled at runtime is caught only where it enters through them.
-- Inside macro bodies, only the token-level rules run: create macros, `.create()`, paths to `create`, owned associated paths, relations, plumbing, SQL entry points and `workspace_id`. Route model binding, aliases and `Self::` paths are checked only outside macros.
+- SQL reaching the database through an API the rule does not list. The listed entry points are `query!`, `raw!`, `query(..)`, `table(..)`, `join`/`left_join`/`right_join` (two or more arguments), `cross_join`, `Builder::new`, `*_raw` methods, `AssertSqlSafe` and `sqlx`. They flag a non-literal argument, so SQL assembled at runtime is caught only where it enters through them.
+- Inside macro bodies, only the token-level rules run: create macros, `.create()`, paths to `create`, owned associated paths, relations, plumbing, SQL entry points and `workspace_id`. Route model binding, aliases, `Self::` paths and the uncalled-path check of `table`/`query`/`raw` run only outside macros.
 - The arity rule: `ws.create(input)` is told from the builder's `create()` by its single argument. `builder_create_takes_no_argument` stops compiling if the framework's `Builder::create` ever takes one.
 - Code the parser never sees: `build.rs` output and code generated by macros. A generated `impl WorkspaceOwned` fails the classification test (the compiler list names it, the scan does not find it). A generated `#[model]` that is in neither list goes unnoticed.
 - Two `#[model]` structs with the same name in different modules collapse into one entry of the classification.
 - `Workspace::find`/`Workspace::query` (and `User`) are unowned, so they are allowed anywhere. Reading a workspace by id is not a membership check: see "Phase 1, first".
 - `create!` of an unowned model whose struct shares its name with a type in another module. The check is by name, not by resolved path.
 - User foreign keys are not checked against the schema; only parents are.
+- A model on an excluded table (`oauth_*`) is checked for links to workspace data only by name: a `workspace_id` field, a `<owned model>_id` field, or a relation. A foreign key under another name (`ticket_id` pointing at `issues`) is not seen, because those tables are not in `schema.json`.
 - A required `BelongsTo` loaded through `related` from a row whose parent is in another workspace makes the query fail with a `500` instead of leaking. Copied PHP data with such rows would break pages until it is cleaned.
 - Read-without-lock on parent checks: `create` checks a parent with a plain read, so a concurrent write could change the parent between the check and the commit. Today no code path moves a row to another workspace (`workspace_id` writes are confined as in rule 5, and the door never updates one). The worst case is a reference to a parent soft-deleted in the same instant, never a cross-workspace one.
 

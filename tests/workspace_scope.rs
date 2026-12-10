@@ -591,6 +591,225 @@ async fn related_loads_relationships_of_door_rows(app: Application) -> laravel::
     Ok(())
 }
 
+// --- The door's update and increment paths. ---
+
+#[laravel::test]
+async fn update_changes_a_row_of_the_workspace(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let issue = ws_a
+        .update(&a.issues[0], |changes| changes.title("Renamed").priority(2))
+        .await?;
+
+    assert_eq!(
+        (issue.id, issue.title.as_str(), issue.priority),
+        (a.issues[0].id, "Renamed", 2)
+    );
+    app.assert_database_has("issues", json!({ "id": issue.id, "title": "Renamed", "priority": 2 }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn update_cannot_touch_a_row_of_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let error = ws_a
+        .update(&b.issues[0], |changes| changes.title("Hacked"))
+        .await
+        .unwrap_err();
+
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    app.assert_database_missing("issues", json!({ "title": "Hacked" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn update_cannot_change_workspace_id(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let error = ws_a
+        .update(&a.issues[0], |changes| changes.workspace_id(b.workspace.id))
+        .await
+        .unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    app.assert_database_has(
+        "issues",
+        json!({ "id": a.issues[0].id, "workspace_id": a.workspace.id }),
+    )
+    .await;
+
+    let error = ws_a
+        .update(&a.states[0], |changes| changes.team_id(b.team.id))
+        .await
+        .unwrap_err();
+    assert!(error.downcast_ref::<WorkspaceViolation>().is_some(), "{error}");
+    app.assert_database_has("workflow_states", json!({ "id": a.states[0].id, "team_id": a.team.id }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn update_rejects_a_parent_from_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let error = ws_a
+        .update(&a.issues[0], |changes| changes.workflow_state_id(b.states[0].id))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(
+        violation(&error),
+        WorkspaceViolation::ForeignParent {
+            column: "workflow_state_id",
+            ..
+        }
+    ));
+    app.assert_database_has(
+        "issues",
+        json!({ "id": a.issues[0].id, "workflow_state_id": a.issues[0].workflow_state_id }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn update_rejects_a_non_member_user_reference(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let error = ws_a
+        .update(&a.issues[0], |changes| changes.assignee_user_id(b.user.id))
+        .await
+        .unwrap_err();
+
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::NotAMember {
+            column: "assignee_user_id"
+        }
+    );
+    app.assert_database_has("issues", json!({ "id": a.issues[0].id, "assignee_user_id": null }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn update_ignores_soft_deleted_rows(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let trashed = ws_a.create(draft_issue(&a, 90).deleted_at(laravel::now())).await?;
+
+    let error = ws_a
+        .update(&trashed, |changes| changes.title("Revived"))
+        .await
+        .unwrap_err();
+
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    app.assert_database_missing("issues", json!({ "title": "Revived" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn update_touches_updated_at_like_php(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    app.travel(2.hours());
+
+    let issue = ws_a.update(&a.issues[0], |changes| changes.title("Later")).await?;
+    let team = ws_a.query::<Team>().find_or_fail(a.team.id).await?;
+    ws_a.increment(&team, Team::issue_counter).await?;
+    let team = ws_a.query::<Team>().find_or_fail(a.team.id).await?;
+
+    let now = laravel::now().timestamp().as_second();
+    assert_eq!(issue.updated_at.map(|at| at.as_second()), Some(now));
+    assert_eq!(team.updated_at.map(|at| at.as_second()), Some(now));
+    assert_ne!(team.updated_at, a.team.updated_at);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn increment_returns_consecutive_values(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let start = a.team.issue_counter;
+
+    let first = ws_a.increment(&a.team, Team::issue_counter).await?;
+    let second = ws_a.increment(&a.team, Team::issue_counter).await?;
+
+    assert_eq!((first, second), (start + 1, start + 2));
+    app.assert_database_has("teams", json!({ "id": a.team.id, "issue_counter": start + 2 }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn increment_cannot_touch_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let error = ws_a.increment(&b.team, Team::issue_counter).await.unwrap_err();
+
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    app.assert_database_has(
+        "teams",
+        json!({ "id": b.team.id, "issue_counter": b.team.issue_counter }),
+    )
+    .await;
+
+    Ok(())
+}
+
+/// The numbering flow `issues-create` needs: increment the team's counter and create the issue
+/// with that number in one transaction, and a failed transaction gives the number back.
+///
+/// The test harness runs each test on one connection inside its own transaction, so two
+/// concurrent transactions cannot be raced here. Concurrency rests on InnoDB: the increment is one
+/// `UPDATE .. SET issue_counter = issue_counter + 1` that takes the row's exclusive lock until the
+/// caller's transaction ends, and the value is read back inside that transaction, so a second
+/// transaction blocks on the same row until the first commits or rolls back.
+#[laravel::test]
+async fn increment_is_atomic_within_a_transaction(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    // The fixture's issues are numbered 1..=3; start the counter past them...
+    let team = ws_a.update(&a.team, |changes| changes.issue_counter(100_u64)).await?;
+    let start = team.issue_counter;
+
+    let issue = laravel::db::transaction(async |_| {
+        let team = ws_a.query::<Team>().find_or_fail(a.team.id).await?;
+        let number = ws_a.increment(&team, Team::issue_counter).await?;
+        ws_a.create(draft_issue(&a, number)).await
+    })
+    .await?;
+    assert_eq!(issue.number, start + 1);
+
+    let failed: laravel::Result<()> = laravel::db::transaction(async |_| {
+        ws_a.increment(&a.team, Team::issue_counter).await?;
+        Err(laravel::abort(409))
+    })
+    .await;
+    assert!(failed.is_err());
+    app.assert_database_has("teams", json!({ "id": a.team.id, "issue_counter": start + 1 }))
+        .await;
+
+    Ok(())
+}
+
 fn ids<T>(rows: &[T], id: impl Fn(&T) -> u64) -> Vec<u64> {
     rows.iter().map(id).collect()
 }
