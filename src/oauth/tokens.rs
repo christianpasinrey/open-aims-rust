@@ -262,6 +262,30 @@ async fn revoke_family(auth_code_id: u64) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Ends every OAuth grant of `user_id`: all their unrevoked refresh tokens, then all their
+/// unrevoked access tokens (the lock order of [`refresh`]). Run it inside the transaction that
+/// changes the credential, so the change and the revocation stand or fall together.
+///
+/// A changed credential must not leave a bearer token that outlives it (PHP/Passport leaves it;
+/// see "Deliberate deviations"). Call sites, so a new credential path does not forget it:
+/// - the password reset (`new_password::store`),
+/// - confirming two-factor and a forced re-enable (`actions::two_factor::confirm` and `enable`),
+/// - NOT YET WIRED, add when the path is ported: settings/password update, account deletion.
+pub async fn revoke_all_for_user(user_id: u64) -> laravel::Result<()> {
+    let now: Timestamp = laravel::now().timestamp();
+
+    update!(RefreshToken::query().filter(RefreshToken::user_id.eq(user_id) & RefreshToken::revoked_at.is_null()) {
+        revoked_at: now,
+    })
+    .await?;
+    update!(AccessToken::query().filter(AccessToken::user_id.eq(user_id) & AccessToken::revoked_at.is_null()) {
+        revoked_at: now,
+    })
+    .await?;
+
+    Ok(())
+}
+
 async fn is_active_client(client_id: &str) -> laravel::Result<bool> {
     Ok(Client::find(client_id.to_owned())
         .await?

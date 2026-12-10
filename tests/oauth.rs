@@ -1500,3 +1500,101 @@ async fn concurrent_refresh_leaves_at_most_one_live_pair(app: Application) -> la
 
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// Credential changes end OAuth grants (stricter than PHP/Passport, which never revokes).
+
+async fn assert_grants_dead(app: &Application, client_id: &str, tokens: &Tokens) {
+    mcp_ping(app, &tokens.access).await.assert_status(401);
+    assert_oauth_error(&refresh(app, client_id, &tokens.refresh).await, 400, "invalid_grant");
+}
+
+fn confirmed_session() -> Value {
+    json!({ "auth": { "password_confirmed_at": laravel::now().timestamp().as_second() } })
+}
+
+#[laravel::test]
+async fn resetting_the_password_revokes_the_users_grants(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let theirs = issue(&app, &user, &client_id).await;
+    let unrelated = issue(&app, &other, &client_id).await;
+    mcp_ping(&app, &theirs.access).await.assert_ok();
+
+    let mut token = String::new();
+    app::actions::password_broker::send_reset_link(&user.email, async |_, plain| {
+        token = plain.to_owned();
+        Ok(())
+    })
+    .await?;
+    app.post("/reset-password")
+        .from("/reset-password")
+        .form([
+            ("token", token.as_str()),
+            ("email", user.email.as_str()),
+            ("password", "a-new-password"),
+            ("password_confirmation", "a-new-password"),
+        ])
+        .await
+        .assert_redirect();
+
+    assert_grants_dead(&app, &client_id, &theirs).await;
+    mcp_ping(&app, &unrelated.access).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn confirming_two_factor_revokes_the_users_grants(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let granted = issue(&app, &user, &client_id).await;
+    mcp_ping(&app, &granted.access).await.assert_ok();
+
+    app.post("/user/two-factor-authentication")
+        .acting_as(&user)
+        .with_session(confirmed_session())
+        .await
+        .assert_redirect();
+    mcp_ping(&app, &granted.access).await.assert_ok();
+
+    let user = User::find_or_fail(user.id).await?;
+    let secret = app::actions::two_factor::secret(&user)?.unwrap();
+    let code = app::actions::two_factor::code_at(&secret, laravel::now().timestamp().as_second()).unwrap();
+    app.post("/user/confirmed-two-factor-authentication")
+        .acting_as(&user)
+        .with_session(confirmed_session())
+        .form([("code", code.as_str())])
+        .await
+        .assert_redirect();
+
+    assert_grants_dead(&app, &client_id, &granted).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_forced_two_factor_re_enable_revokes_the_users_grants(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    app.post("/user/two-factor-authentication")
+        .acting_as(&user)
+        .with_session(confirmed_session())
+        .await
+        .assert_redirect();
+    let granted = issue(&app, &user, &client_id).await;
+    mcp_ping(&app, &granted.access).await.assert_ok();
+
+    let user = User::find_or_fail(user.id).await?;
+    app.post("/user/two-factor-authentication")
+        .acting_as(&user)
+        .with_session(confirmed_session())
+        .form([("force", "1")])
+        .await
+        .assert_redirect();
+
+    assert_grants_dead(&app, &client_id, &granted).await;
+
+    Ok(())
+}
