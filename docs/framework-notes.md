@@ -101,7 +101,7 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
    - An unowned model (`User`, `Workspace`, the OAuth models) must not declare a relationship whose target is owned, any many-to-many kind (`belongs_to_many`, `morph_to_many`, `morphed_by_many`), or any morph kind (`morph_to`, `morph_one`, `morph_many`) (`unowned-relation`). It may with a reasoned allow-list entry, except in one case.
    - The exception is a many-to-many whose target or join row is an owned model, or whose join table is a workspace table. The join table is the join row's table, the `table` option, or the framework's default of both snake-case names sorted; a morph many-to-many without a join row counts as unknown. That case is `unowned-pivot`, and the allow-list refuses entries for it.
    - `memberships_of` in the door is the sanctioned way from a user to their workspaces.
-   - Join-row writes are rejected on any receiver and with any argument (`pivot-write`): `attach`, `detach`, `sync`, `toggle` and `update_join_row` (the framework's many-to-many writes, `laravel-rust-database` 0.3.0 `model/many_to_many.rs`), plus `sync_without_detaching`. There is no sanctioned pivot-write path yet: see "Phase 1, first".
+   - Join-row writes are rejected on any receiver and with any argument (`pivot-write`): `attach`, `detach`, `sync`, `toggle` and `update_join_row` (the framework's many-to-many writes, `laravel-rust-database` 0.3.0 `model/many_to_many.rs`), plus `sync_without_detaching`. The one exception is the door's `attach`/`detach`/`sync` called on `ws.pivot(owner, id, related)` in the same expression (rule 15). A binding of the pivot (`let labels = ws.pivot(..); labels.sync(..)`) and any call inside a macro body are still rejected.
 4. **Raw SQL.*** A database entry point is a violation when:
    - its string literal names a workspace table (any table with `workspace_id`, or with a foreign key into one, transitively, per `schema.json`), or
    - it gets an argument that is not a literal.
@@ -151,7 +151,8 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
    - How to write an update of an unowned model: take it from a typed parameter or extractor, an annotated `let`, or one of the chains above. When the scanner cannot see the type (a `match` arm, a destructuring, a field of a value of unknown type), the write is flagged; annotate the binding (`let mut user: User = checked.user.clone();`) rather than allow-listing it. An annotation of an owned model is flagged like any other owned write, and an annotation that lies does not compile.
    - A write on a raw statement chain (`db::query!("DELETE FROM password_reset_tokens WHERE ..").delete()`, or `raw!`) is the SQL rule's business, not this one's: the statement's literal is checked for workspace tables (`DELETE FROM issues ..` is `raw-sql`), and a statement with no literal is flagged.
    - Bindings from for-loops, `if let`/`while let`, match arms, destructuring patterns and closure parameters are unknown, so they are never trusted. Each block has its own scope.
-   - There is no sanctioned restore or hard delete yet (Phase 2/3 adds `ws.restore`/`ws.delete` with their first user).
+   - `ws.restore(&row)` (models with `DELETED_AT` only) reads the row through the door, trashed rows included, with `FOR UPDATE`, and sets `deleted_at` to `NULL`; a row of another workspace or one that is not trashed is `OutsideWorkspace`. It dispatches `Updated` and stamps `updated_at`, as PHP's `restore` saves the model. It returns the row as stored.
+   - `ws.force_delete(&row)` deletes the row for good (PHP's `delete()` on a model without soft deletes, `forceDelete()` on one with them). It reads the row the same way, trashed included, so a row of another workspace is `OutsideWorkspace`; the `deleting` hook runs and `Deleted` is dispatched. Children that PHP removes by hand (or by `ON DELETE CASCADE`) are the caller's: call the door for them first, in the same transaction.
 
    ```rust
    #[laravel::input(fills = Issue)] #[validate(authenticated)]
@@ -180,19 +181,39 @@ Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn`
     The models built so far only have required `BelongsTo`, which fails the query instead.
 13. **Keep `src/core/workspace.rs` minimal:** nothing in it is scanned.
 14. **Allow-list entries** match exactly one construct each: `path :: rule :: substring :: reason`. `unowned-pivot` cannot be allow-listed.
+15. **Join rows** (a join table modelled as a `WorkspaceOwned` model whose two id columns are declared `REFERENCES`, such as `IssueLabel`) are written only through `ws.pivot(owner_column, owner_id, related_column)`, with the call in the same expression:*
+    - `.attach(&ids)` adds the missing rows and returns the ids it added (PHP's `syncWithoutDetaching`, and `firstOrCreate` for a join model such as `TeamMember`); `.detach(&ids)` removes rows and returns the ids that were joined; `.sync(&ids)` makes `ids` exactly the joined set and returns `Synced { attached, detached }`.
+    - Both columns must be declared references, else a programming error. Before any write the owner is checked like a reference (`ForeignParent`/`NotAMember`), so a row of another workspace, a trashed parent or a non-member user refuses `attach`, `detach` and `sync` alike. Each inserted row then passes the `create` checks: every reference (the other end too) and the row's ownership. One refusal rolls the whole call back.
+    - One transaction that joins the caller's; the owner's join rows are read `FOR UPDATE`. No model events, as PHP's `attach`/`detach`/`sync` write the join table directly. The framework still stamps `created_at`/`updated_at` on the new rows (PHP's `issue_labels` relation has no `withTimestamps`, so PHP leaves them `NULL`; nothing reads them).
+    - A join row with its own data (`team_members.role`, `initiative_projects.sort_order`) is created with `ws.create(..)` (both references are checked there too) and removed with `.detach(..)`; its data is changed with `ws.update`.
+
+    ```rust
+    let synced = ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).sync(&label_ids).await?;
+    ws.pivot(TeamMember::team_id, team.id, TeamMember::user_id).detach(&[user_id]).await?;
+    ```
+16. **The tenant root** (`Workspace`) is written only through the door:*
+    - Create: `CurrentWorkspace::create_workspace(owner_user_id, name, join_policy)`. In one transaction that joins the caller's, it inserts the workspace with PHP's slug (`Str::slug(name)`, `workspace` when empty, plus `-` and six random lowercase letters or digits; five tries, then `-YmdHis`) and the creator's `owner` membership, and returns the door into the new workspace. Provision the first team (PHP's `TeamProvisioner`) through that door in the same transaction. `owner_user_id` is the authenticated principal (rule 8); normalising the name and the policy (`JOIN_POLICIES`) is the caller's, and an unknown policy is an error.
+    - Edit: `ws.update_workspace(fill)` edits the door's own workspace only (there is no parameter naming another). The row is locked, filled, read back, and any changed column outside `WORKSPACE_EDITABLE` (`name`, `settings`; `updated_at` follows) is `Immutable` and rolls back: the slug, the owner, `join_policy`, `logo_url` never change here, as in PHP's settings form. Who may edit (PHP: `owner` or `admin`) is the handler's check on `ws.role()`.
+    - Delete: PHP has no workspace deletion (no route, action or MCP tool), so the door has none.
+
+    ```rust
+    let ws = db::transaction(async |_| {
+        let ws = CurrentWorkspace::create_workspace(user.id, name, policy).await?;
+        teams::provision(&ws, team_name, team_key).await?;   // ws.create(Team ..), ws.create(WorkflowState ..)
+        Ok(ws)
+    }).await?;
+    let workspace = ws.update_workspace(WorkspaceSettings { name, settings }).await?;
+    ```
+17. **Console operators.*** `list_workspaces_for_operator()` (every workspace as `(id, name)`, by name) and `add_member_as_operator(workspace_id, user_id, OperatorRole)` (`admin`/`member`/`guest`, never `owner`; both must exist; an existing membership is left untouched; joins the caller's transaction) are deliberate exceptions to rules 1 to 3 for a command with no HTTP principal. The arch rule `operator-only` rejects their names anywhere outside `src/console/**`: a call, a path, a `use`, a rename or a macro body. `user:create` is their only caller.
 
 Phase 1, first:
 
-- There is no sanctioned pivot-write path either. The first feature that attaches or syncs join rows (issue labels, `issue_labels`, is the obvious candidate) must add one to the door, for example `ws.attach(..)`/`ws.sync(..)`. It must check that both sides are in the workspace, inside one transaction.
-- Creating a workspace (onboarding) and editing the current workspace's own row (settings) need door methods: the tenant root cannot be written outside the door.
-- Restore and hard delete of owned rows (`ws.restore`, `ws.delete`) arrive with their first user (Phase 2/3).
+- Done in Phase 1 (`feat/phase-1-door`): join rows (rule 15), the tenant root (rule 16), restore and hard delete (rule 7), console operators (rule 17).
+- Still to add, with the module that needs them (Task 1.5): the named cross-workspace reads for invitations and discovery. PHP reads across workspaces at: the guest `invite/{token}` page and its accept (invitation by token, with the workspace name); the inbox (`invitations/pending`: pending invitations whose email is the caller's, with workspace name/slug and inviter name; accept/decline by id, checked against the caller's email); discovery search (workspaces with `join_policy` `open`/`request` by name or slug, at most 10, name/slug only) and join by slug (`open` creates a `member` row, `request` upserts a pending join request and notifies the owners/admins, `private` is a 403); join-request decisions (by id, approved requests create a `member` row). There is no join by email domain in PHP (no `allowed_email_domains` anywhere). Each needs a narrow function returning the minimum (an invitation with the workspace's id, name and slug; a role that comes from the invitation or is `member`, never from the caller), idempotent like PHP's `firstOrCreate`, plus leak tests. They wait for the `WorkspaceInvitation` and `WorkspaceJoinRequest` models.
+- Changing a member's role or removing a member has no PHP counterpart (no route, action or tool touches an existing `workspace_members` row besides `firstOrCreate`), so the door has neither. When one is ported, the door must refuse leaving a workspace without an `owner`.
 - `/oauth/authorize` is in the `web` group and so runs workspace resolution. A session pointing at a workspace the user has left gets `403` there too, as on every web route (PHP parity). Revisit this together with the left-workspace deviation.
 
-- Operator-level door functions, needed by `user:create` (`src/console/user_create.rs`, `attach_to_workspace` is where they plug in). A console command has no HTTP principal and no `CurrentWorkspace`; both functions are deliberate, narrow exceptions to rules 1 to 3.
-  - `async fn list_workspaces_for_operator() -> laravel::Result<Vec<(u64, String)>>`: a deliberate cross-tenant read; returns only `id` and `name`, ordered by `name` (PHP: `Workspace::orderBy('name')->pluck('name','id')`).
-  - `async fn add_member_as_operator(workspace_id: u64, user_id: u64, role: OperatorRole) -> laravel::Result<()>`, with `OperatorRole` limited to `admin | member | guest` (never `owner`). Idempotent like PHP's `firstOrCreate`: an existing membership is left untouched. The workspace and the user must exist, else an error. Inserts `workspace_members` with `joined_at = now()`. Runs inside the user-creation transaction (PHP wraps user and membership in one `DB::transaction`).
-  - Who may call them: console commands only. Enforce it with an arch rule: the two functions may be referenced only from `src/console/**`.
-  - `user:create` also prints PHP's `No hay workspaces todavía: ...` when the list is empty, and the workspace name with the role in its summary.
+- `user:create` uses the operator functions (rule 17): it lists the workspaces (or prints PHP's `No hay workspaces todavía: el usuario se creará sin pertenencia.`), asks `Workspace` (with `Ninguno`) and `Rol` (default `member`), shows `name (role)` in the summary, and creates the user and the membership in one transaction.
 - Password strength of `user:create` is the app's default `password` rule, the same one the HTTP forms use; production strictness comes from `password_defaults` in `src/app.rs` (`password_defaults(production: bool) -> PasswordRule`). `tests/user_create_password_rule.rs` installs `app::password_defaults(true)` and pins that the command picks it up with no command-side code.
 
 Holes the tests cannot catch:
@@ -201,7 +222,8 @@ Holes the tests cannot catch:
 - A forged row assembled without a struct literal or an `id` assignment (`serde_json::from_value::<Issue>(..)`, `Clone` of a row obtained elsewhere) is not flagged. It can only reach the database through the door (scoped) or through flagged writes and reloads.
 - Jobs and listeners that break rules 9 or 10.
 - A `for_member` or `memberships_of` call with a user id taken from input (rule 8).
-- Anything in `src/core/workspace.rs`. It now holds the update, trash and increment paths.
+- Anything in `src/core/workspace.rs`. It now holds the update, trash, increment, restore, hard-delete, join-row, tenant-root and operator paths.
+- The pivot sanction is by shape: `attach`/`detach`/`sync` on any `x.pivot(a, b, c)` call. Only the door has a three-argument `pivot`, and the framework's many-to-many writes are reached through `model.relation()`, which the relation rule rejects.
 - `database/seeders/` and every directory outside `src/`.
 - SQL reaching the database through an API the rule does not list. The listed entry points are `query!`, `raw!`, `query(..)`, `table(..)`, `join`/`left_join`/`right_join` (two or more arguments), `cross_join`, `Builder::new`, `*_raw` methods, `AssertSqlSafe` and `sqlx`. They flag a non-literal argument, so SQL assembled at runtime is caught only where it enters through them.
 - Inside macro bodies, only the token-level rules run: create macros, `.create()`, paths to `create`, owned associated paths, relations, plumbing, SQL entry points, `workspace_id`, and the macro form of route registration (rule 1: flagged as unresolvable, never resolved). Handler resolution, aliases, `Self::` paths, `Self { .. }` literals and the uncalled-path check of `table`/`query`/`raw` run only outside macros.
