@@ -3,7 +3,7 @@ use laravel::model::{BelongsTo, Column, Faker, IntoCreate, create, factory, mode
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
-use crate::core::workspace::{WorkspaceOwned, owned_through};
+use crate::core::workspace::{Reference, WorkspaceOwned, owned_through};
 use crate::modules::workspaces::models::Workspace;
 
 #[model]
@@ -44,6 +44,10 @@ pub struct Project {
 impl WorkspaceOwned for Project {
     const WORKSPACE_ID: Option<Column<Self, u64>> = Some(Project::workspace_id);
     const DELETED_AT: Option<Column<Self, Option<Timestamp>>> = Some(Project::deleted_at);
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::member(Project::lead_user_id),
+        Reference::member(Project::creator_user_id),
+    ];
 
     fn in_workspace(workspace_id: u64) -> Condition {
         Project::workspace_id.eq(workspace_id)
@@ -90,6 +94,7 @@ pub struct ProjectMilestone {
 impl WorkspaceOwned for ProjectMilestone {
     const WORKSPACE_ID: Option<Column<Self, u64>> = None;
     const DELETED_AT: Option<Column<Self, Option<Timestamp>>> = Some(ProjectMilestone::deleted_at);
+    const REFERENCES: &'static [Reference<Self>] = &[Reference::parent::<Project, _>(ProjectMilestone::project_id)];
 
     fn in_workspace(workspace_id: u64) -> Condition {
         owned_through::<Self, Project>(ProjectMilestone::project_id, workspace_id)

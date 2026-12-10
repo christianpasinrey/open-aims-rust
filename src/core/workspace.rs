@@ -6,12 +6,15 @@
 //! architecture test `no_unscoped_queries_on_workspace_owned_models` rejects any other query entry
 //! point on these models outside this file.
 
+use std::marker::PhantomData;
 use std::panic::Location;
+use std::pin::Pin;
 
 use laravel::auth::Auth;
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
-use laravel::db::{self, Builder, Condition};
+use laravel::db::{self, Builder, Condition, Value};
+use laravel::errors::Status;
 use laravel::http::{Next, middleware};
 use laravel::model::{__query, Column, IntoCreate, Model};
 use laravel::prelude::*;
@@ -36,6 +39,100 @@ pub trait WorkspaceOwned: Model {
 
     /// The rows that belong to the workspace.
     fn in_workspace(workspace_id: u64) -> Condition;
+
+    /// What a row of this model points at that must also be in the workspace: rows of other
+    /// workspace-owned models ([`Reference::parent`]) and users who must be members
+    /// ([`Reference::member`]). The architecture test checks the parents against the schema's
+    /// foreign keys.
+    const REFERENCES: &'static [Reference<Self>] = &[];
+}
+
+/// A foreign key of `M` that [`CurrentWorkspace::verify_references`] checks.
+pub struct Reference<M> {
+    column: &'static str,
+    target: Target,
+    model: PhantomData<fn() -> M>,
+}
+
+#[derive(Clone, Copy)]
+enum Target {
+    Parent {
+        model: &'static str,
+        is_visible: for<'a> fn(&'a CurrentWorkspace, u64) -> Check<'a>,
+    },
+    Member,
+}
+
+type Check<'a> = Pin<Box<dyn Future<Output = laravel::Result<bool>> + Send + 'a>>;
+
+/// A column holding a row id: `u64`, or `Option<u64>` when the reference is optional.
+pub trait IdColumn {}
+impl IdColumn for u64 {}
+impl IdColumn for Option<u64> {}
+
+impl<M> Reference<M> {
+    /// `column` points at a row of `P`, which must be in the workspace and not soft-deleted.
+    pub const fn parent<P, T>(column: Column<M, T>) -> Self
+    where
+        P: WorkspaceOwned + Model<Key = u64>,
+        T: IdColumn,
+    {
+        Self {
+            column: column.name(),
+            target: Target::Parent {
+                model: P::META.name,
+                is_visible: parent_is_visible::<P>,
+            },
+            model: PhantomData,
+        }
+    }
+
+    /// `column` points at a user, who must be a member of the workspace.
+    pub const fn member<T: IdColumn>(column: Column<M, T>) -> Self {
+        Self {
+            column: column.name(),
+            target: Target::Member,
+            model: PhantomData,
+        }
+    }
+}
+
+impl<M: Model> Reference<M> {
+    /// The id the row holds in this column, or `None` when it is NULL.
+    fn id(&self, row: &M) -> laravel::Result<Option<u64>> {
+        let field = M::META
+            .columns
+            .iter()
+            .find(|field| field.name == self.column)
+            .ok_or_else(|| laravel::Error::msg(format!("`{}` has no column `{}`", M::META.name, self.column)))?;
+        match (field.value)(row) {
+            Value::UnsignedInteger(id) => Ok(id),
+            other => Err(laravel::Error::msg(format!(
+                "`{}.{}` is not an id column: {other:?}",
+                M::META.name,
+                self.column
+            ))),
+        }
+    }
+}
+
+fn parent_is_visible<P: WorkspaceOwned + Model<Key = u64>>(door: &CurrentWorkspace, id: u64) -> Check<'_> {
+    Box::pin(door.query::<P>().filter(P::META.key.eq(id)).exists())
+}
+
+/// Why the door refused a write. It renders as a `403`; MCP tools can match it with
+/// `error.downcast_ref::<WorkspaceViolation>()`.
+#[derive(Debug, thiserror::Error, Status, PartialEq, Eq)]
+pub enum WorkspaceViolation {
+    #[error("`{column}` points to a {model} outside this workspace.")]
+    #[status(403)]
+    ForeignParent { column: &'static str, model: &'static str },
+    #[error("`{column}` is not a member of this workspace.")]
+    #[status(403)]
+    NotAMember { column: &'static str },
+    #[error("The row is not in this workspace.")]
+    #[status(403)]
+    OutsideWorkspace,
 }
 
 /// Ownership through a parent: the rows whose `foreign_key` points at a row of `P` in the workspace.
@@ -93,32 +190,67 @@ impl CurrentWorkspace {
 
     /// Creates a row of `M` in this workspace.
     ///
-    /// `workspace_id` always comes from the door: a value the draft sets is overwritten. A model owned
-    /// through a parent is created in a transaction that rolls back with a `403` when the parent the
-    /// draft names is not in this workspace.
+    /// `workspace_id` always comes from the door: a value the draft sets is overwritten. The insert
+    /// runs in a transaction that rolls back with a [`WorkspaceViolation`] (a `403`) when the row
+    /// is not in this workspace or [`verify_references`](Self::verify_references) refuses it.
     #[track_caller]
     pub fn create<M: WorkspaceOwned>(&self, draft: impl IntoCreate<M>) -> impl Future<Output = laravel::Result<M>> {
         let mut create = draft.__into_create(Location::caller());
         if let Some(workspace_id) = M::WORKSPACE_ID {
             create = create.set(workspace_id, self.workspace.id);
         }
-        let in_workspace = M::in_workspace(self.workspace.id);
 
         async move {
             db::transaction(async |_| {
                 let model = create.await?;
-                let owned = __query::<M>()
-                    .filter(in_workspace)
+                let owned = self
+                    .query_with_trashed::<M>()
                     .filter(M::META.key.eq(M::META.key.get(&model).clone()))
                     .exists()
                     .await?;
                 if !owned {
-                    return Err(laravel::abort_with(403, NOT_A_MEMBER));
+                    return Err(WorkspaceViolation::OutsideWorkspace.into());
                 }
+                self.verify_references(&model).await?;
                 Ok(model)
             })
             .await
         }
+    }
+
+    /// Checks every [`WorkspaceOwned::REFERENCES`] of `row`: each non-null parent id names a row of
+    /// this workspace that is not soft-deleted, and each user id names a member.
+    ///
+    /// `create` calls it. Code that updates a foreign key of a workspace-owned row must call it on
+    /// the updated row inside the same `db::transaction`, so a refusal rolls the update back.
+    pub async fn verify_references<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<()> {
+        for reference in M::REFERENCES {
+            let Some(id) = reference.id(row)? else {
+                continue;
+            };
+            let violation = match reference.target {
+                Target::Parent { model, is_visible } => {
+                    (!is_visible(self, id).await?).then_some(WorkspaceViolation::ForeignParent {
+                        column: reference.column,
+                        model,
+                    })
+                }
+                Target::Member => (!self.has_member(id).await?).then_some(WorkspaceViolation::NotAMember {
+                    column: reference.column,
+                }),
+            };
+            if let Some(violation) = violation {
+                return Err(violation.into());
+            }
+        }
+        Ok(())
+    }
+
+    async fn has_member(&self, user_id: u64) -> laravel::Result<bool> {
+        self.query::<WorkspaceMember>()
+            .filter(WorkspaceMember::user_id.eq(user_id))
+            .exists()
+            .await
     }
 
     /// The door for `user_id` into `workspace`, or `None` when they are not a member.

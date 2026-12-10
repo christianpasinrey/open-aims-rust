@@ -3,7 +3,7 @@
 
 mod support;
 
-use app::core::workspace::CurrentWorkspace;
+use app::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use app::modules::issues::models::Issue;
 use app::modules::projects::models::{Project, ProjectMilestone};
 use app::modules::teams::models::{Team, WorkflowState};
@@ -40,6 +40,39 @@ async fn leak_scoped_query(app: Application) -> laravel::Result<()> {
             .is_none(),
         "A's member cannot open B's door"
     );
+
+    Ok(())
+}
+
+/// A row created in A must not point at B's rows or B's people.
+#[laravel::test]
+async fn leak_cross_workspace_reference_on_create(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
+
+    let attempts = [
+        Issue::create().team(&b.team),
+        Issue::create().team(&a.team).project_id(b_project.id),
+        Issue::create().team(&a.team).assignee_user_id(b.user.id),
+    ];
+    for (number, draft) in (900_u64..).zip(attempts) {
+        let draft = draft
+            .workflow_state(&a.states[0])
+            .creator(&a.user)
+            .number(number)
+            .title("leak");
+        let error = ws_a.create(draft).await.unwrap_err();
+        assert!(error.downcast_ref::<WorkspaceViolation>().is_some(), "{error}");
+    }
+    let milestone = ws_a
+        .create(ProjectMilestone::create().project(&b_project).name("leak"))
+        .await;
+    assert!(milestone.is_err());
+
+    app.assert_database_missing("issues", json!({ "title": "leak" })).await;
+    app.assert_database_missing("project_milestones", json!({ "name": "leak" }))
+        .await;
 
     Ok(())
 }

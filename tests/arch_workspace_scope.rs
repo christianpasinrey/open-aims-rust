@@ -3,6 +3,9 @@
 //! The owned models are discovered from their `impl WorkspaceOwned for X` blocks, never listed by
 //! hand. Exceptions live in `tests/arch/unscoped-allowlist.txt` as `path :: Type :: reason`; an
 //! entry that no longer matches anything fails the test too.
+//!
+//! A second check keeps each model's `REFERENCES` in step with the PHP schema: every foreign key
+//! to a workspace-owned table must be declared as a `Reference::parent` to the right model.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -29,13 +32,7 @@ struct Violation {
 #[test]
 fn no_unscoped_queries_on_workspace_owned_models() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let sources = rust_files(&root.join("src"))
-        .into_iter()
-        .map(|path| {
-            let relative = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
-            (relative, fs::read_to_string(&path).unwrap())
-        })
-        .collect::<BTreeMap<_, _>>();
+    let sources = sources(root);
 
     let owned = owned_models(&sources);
     assert!(
@@ -73,6 +70,107 @@ fn no_unscoped_queries_on_workspace_owned_models() {
         "allow-list entries that match nothing any more:\n{}",
         stale.join("\n")
     );
+}
+
+#[test]
+fn workspace_owned_models_declare_their_parents() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let missing = undeclared_parents(&sources(root), &schema(root));
+
+    assert!(
+        missing.is_empty(),
+        "foreign keys to workspace-owned tables missing from `REFERENCES` \
+         (add `Reference::parent::<Parent, _>(Model::column)`):\n{}",
+        missing.join("\n")
+    );
+}
+
+/// The check above, run on the real sources with one declaration taken out.
+#[test]
+fn undeclared_parent_reference_fails_the_arch_test() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut sources = sources(root);
+    let issues = sources.get_mut("src/modules/issues/models.rs").unwrap();
+    let declaration = "Reference::parent::<Team, _>(Issue::team_id),";
+    assert!(
+        issues.contains(declaration),
+        "the declaration this test removes still exists"
+    );
+    *issues = issues.replace(declaration, "");
+
+    let missing = undeclared_parents(&sources, &schema(root));
+
+    assert_eq!(missing, vec!["Issue: issues.team_id -> teams".to_owned()]);
+}
+
+/// `"Model: table.column -> parent_table"` for each foreign key of an owned model's table that
+/// points at a workspace-owned table and is not declared, or is declared with the wrong parent.
+fn undeclared_parents(sources: &BTreeMap<String, String>, schema: &serde_json::Value) -> Vec<String> {
+    let owned = owned_models(sources);
+    let owned_tables = schema
+        .as_object()
+        .unwrap()
+        .iter()
+        .filter(|(_, table)| {
+            table["columns"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|column| column["name"] == "workspace_id")
+        })
+        .map(|(name, _)| name.clone())
+        .chain(owned.values().cloned())
+        .collect::<BTreeSet<_>>();
+    let parent = re(r"Reference::parent::<\s*(\w+)\s*,\s*_\s*>\(\s*(\w+)::(\w+)\s*\)");
+
+    let mut missing = Vec::new();
+    for (model, table) in &owned {
+        let block = impl_block(sources, model);
+        let declared = parent
+            .captures_iter(&block)
+            .filter(|c| &c[2] == model || &c[2] == "Self")
+            .map(|c| (c[3].to_owned(), owned.get(&c[1]).cloned().unwrap_or_default()))
+            .collect::<BTreeSet<_>>();
+        for foreign_key in schema[table.as_str()]["foreign_keys"].as_array().unwrap() {
+            let column = foreign_key["columns"][0].as_str().unwrap();
+            let target = foreign_key["references_table"].as_str().unwrap();
+            if column == "workspace_id" || !owned_tables.contains(target) {
+                continue;
+            }
+            if !declared.contains(&(column.to_owned(), target.to_owned())) {
+                missing.push(format!("{model}: {table}.{column} -> {target}"));
+            }
+        }
+    }
+    missing
+}
+
+/// The text of `impl WorkspaceOwned for Model { .. }`, up to its closing brace at column 0.
+fn impl_block(sources: &BTreeMap<String, String>, model: &str) -> String {
+    let start = re(&format!(r"impl\s+WorkspaceOwned\s+for\s+{model}\s*\{{"));
+    sources
+        .values()
+        .find_map(|source| {
+            let found = start.find(source)?;
+            let rest = &source[found.start()..];
+            Some(rest[..rest.find("\n}").map_or(rest.len(), |end| end + 2)].to_owned())
+        })
+        .unwrap_or_default()
+}
+
+fn sources(root: &Path) -> BTreeMap<String, String> {
+    rust_files(&root.join("src"))
+        .into_iter()
+        .map(|path| {
+            let relative = path.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+            (relative, fs::read_to_string(&path).unwrap())
+        })
+        .collect()
+}
+
+fn schema(root: &Path) -> serde_json::Value {
+    let path = root.join("tests/fixtures/php/schema.json");
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }
 
 /// `Type -> table` for every `impl WorkspaceOwned for Type`.
@@ -161,8 +259,8 @@ fn scan(
         ));
         rules.push((
             model.clone(),
-            "generic query of the type",
-            re(&format!(r"::<\s*{t}\s*>")),
+            "create through a query builder",
+            re(&format!(r"::<\s*{t}\s*>\s*\(\s*\)[^;]*\.create(?:_many)?\s*\(")),
         ));
         rules.push((
             model.clone(),
@@ -203,7 +301,7 @@ fn scan(
     rules.push((
         "*".into(),
         "framework query plumbing",
-        re(r"\b__query\b|\bCreateBuilder\b|\b__into_create\b"),
+        re(r"\b__(?:query|find|destroy|delete|insert|upsert|update_values|update_or_create|first_or_create|fresh|refresh|load|into_create|create_many)\b|\bCreateBuilder\b"),
     ));
     if !is_models_file {
         rules.push((

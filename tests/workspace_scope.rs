@@ -1,6 +1,6 @@
 mod support;
 
-use app::core::workspace::CurrentWorkspace;
+use app::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use app::models::User;
 use app::modules::issues::models::Issue;
 use app::modules::projects::models::{Project, ProjectMilestone};
@@ -286,6 +286,186 @@ async fn query_excludes_soft_deleted_rows(app: Application) -> laravel::Result<(
         .get()
         .await?;
     assert_eq!(ids(&all, |m| m.id), vec![kept.id, trashed.id]);
+
+    Ok(())
+}
+
+/// A draft issue in A's team and first state, created by A's member.
+fn draft_issue(a: &support::WsFixture, number: u64) -> app::modules::issues::models::IssueCreate {
+    Issue::create()
+        .team(&a.team)
+        .workflow_state(&a.states[0])
+        .creator(&a.user)
+        .number(number)
+        .title(format!("draft {number}"))
+}
+
+fn violation(error: &laravel::Error) -> &WorkspaceViolation {
+    assert_eq!(error.status(), 403);
+    error
+        .downcast_ref::<WorkspaceViolation>()
+        .expect("the error is a WorkspaceViolation, so MCP tools can map it without string matching")
+}
+
+#[laravel::test]
+async fn create_rejects_a_parent_from_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let error = ws_a.create(draft_issue(&a, 50).team(&b.team)).await.unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::ForeignParent {
+            column: "team_id",
+            model: "Team"
+        }
+    );
+
+    let error = ws_a
+        .create(draft_issue(&a, 51).workflow_state(&b.states[0]))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        violation(&error),
+        WorkspaceViolation::ForeignParent {
+            column: "workflow_state_id",
+            ..
+        }
+    ));
+
+    let error = ws_a
+        .create(draft_issue(&a, 52).parent_issue_id(b.issues[0].id))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        violation(&error),
+        WorkspaceViolation::ForeignParent {
+            column: "parent_issue_id",
+            ..
+        }
+    ));
+
+    app.assert_database_missing("issues", json!({ "workspace_id": a.workspace.id, "number": 50 }))
+        .await;
+    app.assert_database_missing("issues", json!({ "workspace_id": a.workspace.id, "number": 51 }))
+        .await;
+    app.assert_database_missing("issues", json!({ "workspace_id": a.workspace.id, "number": 52 }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn create_rejects_a_soft_deleted_parent(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+    let trashed = create!(ProjectMilestone::factory() {
+        project: &project,
+        deleted_at: laravel::now(),
+    })
+    .await?;
+
+    let error = ws_a
+        .create(
+            draft_issue(&a, 60)
+                .project_id(project.id)
+                .project_milestone_id(trashed.id),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        violation(&error),
+        WorkspaceViolation::ForeignParent {
+            column: "project_milestone_id",
+            ..
+        }
+    ));
+    app.assert_database_missing("issues", json!({ "workspace_id": a.workspace.id, "number": 60 }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn create_rejects_a_non_member_user_reference(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+
+    let error = ws_a
+        .create(draft_issue(&a, 70).assignee_user_id(b.user.id))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::NotAMember {
+            column: "assignee_user_id"
+        }
+    );
+
+    let error = ws_a.create(draft_issue(&a, 71).creator(&b.user)).await.unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::NotAMember {
+            column: "creator_user_id"
+        }
+    );
+
+    let error = ws_a
+        .create(
+            Project::create()
+                .name("Lead from B")
+                .slug("lead-from-b")
+                .lead_user_id(b.user.id),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::NotAMember { column: "lead_user_id" }
+    );
+
+    app.assert_database_missing("issues", json!({ "workspace_id": a.workspace.id, "number": 70 }))
+        .await;
+    app.assert_database_missing("projects", json!({ "slug": "lead-from-b" }))
+        .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn create_accepts_parents_of_the_same_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let colleague = User::factory().create().await?;
+    join(&a.workspace, &colleague, "member").await?;
+    join(&b.workspace, &colleague, "member").await?;
+    let project = ws_a
+        .create(
+            Project::create()
+                .name("Launch")
+                .slug("launch")
+                .lead_user_id(colleague.id)
+                .creator_user_id(a.user.id),
+        )
+        .await?;
+    let milestone = ws_a
+        .create(ProjectMilestone::create().project(&project).name("Beta"))
+        .await?;
+
+    let issue = ws_a
+        .create(
+            draft_issue(&a, 80)
+                .project_id(project.id)
+                .project_milestone_id(milestone.id)
+                .parent_issue_id(a.issues[0].id)
+                .assignee_user_id(colleague.id),
+        )
+        .await?;
+
+    assert_eq!(issue.workspace_id, a.workspace.id);
+    assert_eq!(issue.project_milestone_id, Some(milestone.id));
+    assert_eq!(issue.assignee_user_id, Some(colleague.id));
 
     Ok(())
 }

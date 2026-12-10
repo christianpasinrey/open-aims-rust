@@ -2,7 +2,7 @@ use laravel::db::Condition;
 use laravel::model::{BelongsTo, Column, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::core::workspace::{WorkspaceOwned, owned_through};
+use crate::core::workspace::{Reference, WorkspaceOwned, owned_through};
 use crate::modules::workspaces::models::Workspace;
 
 /// PHP's `Team` has no `SoftDeletes`: its `deleted_at` column is never filtered, so it is not here either.
@@ -79,6 +79,7 @@ pub struct WorkflowState {
 
 impl WorkspaceOwned for WorkflowState {
     const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[Reference::parent::<Team, _>(WorkflowState::team_id)];
 
     fn in_workspace(workspace_id: u64) -> Condition {
         owned_through::<Self, Team>(WorkflowState::team_id, workspace_id)
