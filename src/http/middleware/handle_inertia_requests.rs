@@ -18,7 +18,6 @@ impl inertia::Middleware for HandleInertiaRequests {
             workspace => Value::Null,
             user_workspaces => Value::Null,
             sidebarOpen => true,
-            status => request.session().ok().and_then(|session| session.get::<String>("status")),
         })
     }
 
