@@ -250,9 +250,13 @@ impl CurrentWorkspace {
     }
 
     /// A relationship to eager-load (`.with(..)`) or `load` on rows this door returned, whose related
-    /// rows are loaded through their own workspace condition: a related row outside this workspace
-    /// (or soft-deleted) is simply not loaded. Rows copied from PHP are not guaranteed to reference
-    /// their own workspace only, so this is the only sanctioned way to load a relationship.
+    /// rows are loaded through their own workspace condition and soft-delete filter, so a related
+    /// row outside this workspace is never loaded. What the caller gets instead depends on the
+    /// relationship: a required `BelongsTo<T>` whose parent is filtered out fails the whole query
+    /// with an error (the framework refuses a missing required parent); an optional
+    /// `BelongsTo<Option<T>>` would load `None`, and a `HasMany` only the children in this
+    /// workspace. Rows copied from PHP are not guaranteed to reference their own workspace only, so
+    /// this is the only sanctioned way to load a relationship.
     #[track_caller]
     pub fn related<M, R>(&self, relation: R) -> Eager<M, R::Related>
     where
@@ -293,6 +297,9 @@ fn scoped<M: WorkspaceOwned>(query: Builder<M>, workspace_id: u64) -> Builder<M>
 
 /// Every membership of `user_id`, oldest first (the first one is the default workspace), each with
 /// its `workspace` loaded. Keyed by the user, so it opens no door: it is for the workspace switcher.
+///
+/// `user_id` must be the authenticated principal (the session user, or the MCP token's user),
+/// never an id taken from input: whoever passes an id learns that user's workspaces.
 pub async fn memberships_of(user_id: u64) -> laravel::Result<Vec<WorkspaceMember>> {
     WorkspaceMember::query()
         .filter(WorkspaceMember::user_id.eq(user_id))

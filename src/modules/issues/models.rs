@@ -92,7 +92,16 @@ impl IssueFactory {
     }
 
     /// In `team`'s workspace, in `state` (one of the team's states), created by `creator`.
+    ///
+    /// # Panics
+    ///
+    /// When `state` is not one of `team`'s states: a fixture must not build a leaky row by accident.
     pub fn in_team(self, team: &Team, state: &WorkflowState, creator: &User) -> Self {
+        assert_eq!(
+            state.team_id, team.id,
+            "IssueFactory::in_team: state {} belongs to team {}, not team {}",
+            state.id, state.team_id, team.id
+        );
         let (workspace_id, team_id, state_id, creator_id) = (team.workspace_id, team.id, state.id, creator.id);
         self.state(move |issue, _| {
             issue

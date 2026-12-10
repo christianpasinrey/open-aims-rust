@@ -76,31 +76,33 @@ Measured on this machine, debug profile, MSVC host:
 
 ### Workspace isolation: rules for new code
 
-Rules (`tests/arch_workspace_scope.rs` enforces those marked *):
+Rules (`tests/arch_workspace_scope.rs`, which parses every file under `src/` with `syn`, enforces those marked *):
 
-1. Read a `WorkspaceOwned` model only through `ws.query::<M>()` / `ws.query_with_trashed::<M>()`.*
-2. Insert only through `ws.create(input)` with a Fill struct (`#[laravel::input(fills = M)]`). Never `.create()` / `.create_many(..)` on a query builder (it ignores the door's filter), `create!`, or `M::create()`.*
-3. Load relationships only through `ws.related(M::relation)` in `.with(..)` or `.load(..)`. Never `.with(M::relation)` or `model.relation()`.*
+1. Read a `WorkspaceOwned` model only through `ws.query::<M>()` / `ws.query_with_trashed::<M>()`.* `M::query`, `M::find`, `Self::query` in its impls, `.table(..)` with a non-literal argument, route model binding, renames and the framework's `__` plumbing are all rejected; so is a string literal naming a workspace table.
+2. Insert only through `ws.create(input)` with a Fill struct (`#[laravel::input(fills = M)]`).* Rejected: `create!` and `row!` with any target (except in factory `definition` bodies in model files), any `.create()` call with no argument, any `.create_many(..)`, and any path to `create`/`create_many` that is not a function of this crate (`Builder::create`, `<Builder<_>>::create`, `let f = Builder::create`). Not enforced: that the argument of `ws.create` is a Fill struct rather than a builder of the same model.
+3. Load relationships only through `<door>.related(M::relation)` inside `.with(..)` or `.load(..)`.* `.with(M::relation)`, `model.relation()` and a free function named `related` are rejected.
 4. An update that changes a foreign key calls `ws.verify_references(&row)` inside the same `db::transaction`, after the write.
-5. Pass `for_member` only the authenticated user's id (session user or MCP token user), never an id from input.
+5. Pass `for_member` and `memberships_of` only the authenticated user's id (session user or MCP token user), never an id from input.
 6. Jobs and listeners carry the workspace id and the acting user id, and re-enter through `for_member` and the door. Never reload an owned model by key alone, and never put an owned model in a job payload (the framework reloads it by key, unscoped).
 7. Listeners on owned models stay after-commit, the default. Never use `#[listener(at_dispatch)]`: `Created` is dispatched before `create` checks references, and only an after-commit listener is skipped when that check rolls back.
-8. A new model whose table has `workspace_id`, or a foreign key to an owned table, implements `WorkspaceOwned`,* declares every such foreign key in `REFERENCES`,* adds itself to `discovered_owned_models_match_the_compiler`,* and lists the user columns that must be members.
-9. Keep `src/core/workspace.rs` minimal: nothing in it is scanned.
-10. Allow-list entries are one construct each: `path :: rule :: substring :: reason`.
+8. A new `#[model]` is listed in `every_model_is_classified_and_named_like_the_compiler_names_it`, as owned or unowned with a reason.* If its table has `workspace_id`, or a foreign key to an owned model's table, it implements `WorkspaceOwned`* and declares each foreign key to a workspace table in `REFERENCES`.* Its user columns that must be members are declared by hand (not enforced).
+9. When a model gains a `HasMany` or an optional `BelongsTo<Option<T>>` to an owned model, add a corrupted-row test for it to `tests/leaks.rs`: through `related` the first must return only same-workspace children, the second `None`. The models so far only have required `BelongsTo`, which fails the query instead.
+10. Keep `src/core/workspace.rs` minimal: nothing in it is scanned.
+11. Allow-list entries match exactly one construct each: `path :: rule :: substring :: reason`.
 
 Holes the tests cannot catch:
 
 - A foreign key updated without rule 4.
 - Jobs and listeners that break rules 6 or 7.
-- A `for_member` call with a user id taken from input (rule 5).
+- A `for_member` or `memberships_of` call with a user id taken from input (rule 5).
 - Anything in `src/core/workspace.rs`.
 - `database/seeders/` and every directory outside `src/`.
-- SQL or a table name built at runtime.
-- A type hidden from the scanner: generic code over `Model` that uses framework internals not on the plumbing list, macros or `build.rs` output, or a custom extractor wrapping a model.
+- SQL or a table name assembled at runtime from parts (`format!("FROM {table}")`, where no literal names the table). Prose strings that name a workspace table do trip the raw-SQL rule and need an allow-list entry (two in `src/mcp/handler.rs`).
+- Inside macro bodies, only the token-level rules run: create macros, `.create()`, paths to `create`, entry points, relations, plumbing, string literals and `workspace_id:`. Route model binding, aliases and `Self::` entry points are checked only outside macros.
+- The arity rule: `ws.create(input)` is told from the builder's `create()` by its single argument. `builder_create_takes_no_argument` stops compiling if the framework's `Builder::create` ever takes one.
+- Code the parser never sees: `build.rs` output, `include!`, and impls or models generated by macros. A generated `impl WorkspaceOwned` fails the classification test (the compiler list names it, the scan does not find it); a generated `#[model]` that is in neither list goes unnoticed.
 - `issues.cycle_id`: there is no `Cycle` model yet. The parent check becomes mandatory as soon as one implements `WorkspaceOwned`.
 - User foreign keys are not checked against the schema; only parents are.
-- An `impl WorkspaceOwned` that is generated or textually hidden from the scan. The compiler cross-check only covers the types it lists.
 - A required `BelongsTo` loaded through `related` from a row whose parent is in another workspace makes the query fail with a `500` (the framework refuses a missing parent) instead of leaking. Copied PHP data with such rows would break pages until it is cleaned.
 - Read-without-lock on parent checks: `create` checks a parent with a plain read, so a concurrent write could change the parent between the check and the commit. Today no code path moves a row to another workspace (`workspace_id` writes are banned outside model files, and the door never updates one). The worst case is a reference to a parent soft-deleted in the same instant, never a cross-workspace one.
 

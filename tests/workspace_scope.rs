@@ -472,7 +472,12 @@ async fn create_accepts_parents_of_the_same_workspace(app: Application) -> larav
 
 #[laravel::test]
 async fn issue_factory_never_invents_parents(app: Application) -> laravel::Result<()> {
-    let (a, _b) = two_workspaces(&app).await?;
+    let (a, b) = two_workspaces(&app).await?;
+
+    let foreign_state = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        Issue::factory().in_team(&a.team, &b.states[0], &a.user)
+    }));
+    assert!(foreign_state.is_err(), "a state of another team is refused");
 
     assert!(
         Issue::factory().create().await.is_err(),
@@ -533,6 +538,16 @@ async fn builder_create_bypasses_the_door_and_is_therefore_banned(app: Applicati
     assert_eq!(state.team_id, b.team.id, "the insert landed in workspace B");
 
     Ok(())
+}
+
+/// The architecture test tells the door's `ws.create(input)` from the framework's builder create by
+/// arity: a method call named `create` with one argument is allowed. This stops compiling if the
+/// framework's `Builder::create` ever takes an argument, which would make that rule unsound.
+#[test]
+fn builder_create_takes_no_argument() {
+    let builder_create: fn(&laravel::db::Builder<Issue>) -> <Issue as laravel::model::Model>::Create =
+        laravel::db::Builder::<Issue>::create;
+    let _ = builder_create;
 }
 
 #[laravel::test]
