@@ -16,7 +16,9 @@ use laravel::axum::http::request::Parts;
 use laravel::db::{self, Builder, Condition, Value};
 use laravel::errors::Status;
 use laravel::http::{Next, middleware};
-use laravel::model::{__query, Column, Eager, Fill, IntoCreate, Model, Relation, UpdateBuilder};
+use laravel::model::{
+    __delete, __query, Column, CreateBuilder, Eager, Fill, IntoCreate, Model, Relation, UpdateBuilder, create,
+};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
@@ -108,6 +110,15 @@ impl<M> Reference<M> {
     /// The column this reference is declared on.
     pub const fn column(&self) -> &'static str {
         self.column
+    }
+
+    /// Whether `id` may be stored in this column: a parent row of the door's workspace that is not
+    /// soft-deleted, or a member.
+    async fn admits(&self, door: &CurrentWorkspace, id: u64) -> laravel::Result<bool> {
+        match self.target {
+            Target::Parent { is_visible, .. } => is_visible(door, id).await,
+            Target::Member => door.has_member(id).await,
+        }
     }
 
     /// What a value of this column outside the workspace (or naming no row at all) is.
@@ -272,19 +283,26 @@ impl CurrentWorkspace {
         async move {
             db::transaction(async |_| {
                 let model = create.await.map_err(foreign_key_violation::<M>)?;
-                self.verify_references(&model).await?;
-                let owned = self
-                    .query_with_trashed::<M>()
-                    .filter(M::META.key.eq(M::META.key.get(&model).clone()))
-                    .exists()
-                    .await?;
-                if !owned {
-                    return Err(WorkspaceViolation::OutsideWorkspace.into());
-                }
+                self.admit(&model).await?;
                 Ok(model)
             })
             .await
         }
+    }
+
+    /// The checks a freshly inserted row must pass before its transaction commits: its references,
+    /// then its ownership.
+    async fn admit<M: WorkspaceOwned>(&self, model: &M) -> laravel::Result<()> {
+        self.verify_references(model).await?;
+        let owned = self
+            .query_with_trashed::<M>()
+            .filter(M::META.key.eq(M::META.key.get(model).clone()))
+            .exists()
+            .await?;
+        if !owned {
+            return Err(WorkspaceViolation::OutsideWorkspace.into());
+        }
+        Ok(())
     }
 
     /// Applies `changes`, a fill struct listing exactly the columns a form may change, to `row`
@@ -342,6 +360,135 @@ impl CurrentWorkspace {
                 .set(deleted_at, laravel::now().timestamp())
                 .quietly()
                 .await
+        })
+        .await
+    }
+
+    /// Un-trashes `row` (sets `deleted_at` to `NULL`), for a model with
+    /// [`WorkspaceOwned::DELETED_AT`], and returns it as stored. The row is read through the door,
+    /// trashed rows included, with `FOR UPDATE`; a row of another workspace or one that is not
+    /// trashed is `OutsideWorkspace`. Like PHP's `restore`, which saves the model, `Updated` is
+    /// dispatched and `updated_at` is stamped.
+    pub async fn restore<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<M> {
+        let deleted_at =
+            M::DELETED_AT.ok_or_else(|| laravel::Error::msg(format!("`{}` has no soft deletes", M::META.name)))?;
+        let key = M::META.key.get(row).clone();
+        db::transaction(async |_| {
+            let mut current = self
+                .query_with_trashed::<M>()
+                .filter(M::META.key.eq(key) & deleted_at.is_not_null())
+                .lock_for_update()
+                .first()
+                .await?
+                .ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            UpdateBuilder::new(&mut current)
+                .set(deleted_at, None::<Timestamp>)
+                .await?;
+            Ok(current)
+        })
+        .await
+    }
+
+    /// Deletes `row` for good: PHP's `delete()` on a model without soft deletes, `forceDelete()` on
+    /// one with them. The row is read through the door, trashed rows included, with `FOR UPDATE`,
+    /// so a row of another workspace is `OutsideWorkspace`. The model's `deleting` hook runs and
+    /// `Deleted` is dispatched, as PHP fires `deleting`/`deleted`.
+    pub async fn force_delete<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<()> {
+        let key = M::META.key.get(row).clone();
+        db::transaction(async |_| {
+            let current = self
+                .query_with_trashed::<M>()
+                .filter(M::META.key.eq(key))
+                .lock_for_update()
+                .first()
+                .await?
+                .ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            __delete(current).await
+        })
+        .await
+    }
+
+    /// The join rows of `P` that tie the row `owner_id` (in the `owner` column) to rows named by the
+    /// `related` column: `ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).sync(&ids)`.
+    ///
+    /// Both columns must be declared in [`WorkspaceOwned::REFERENCES`], so each end is checked like
+    /// a reference on `create`: a parent row of this workspace, or a user who is a member.
+    pub fn pivot<P: WorkspaceOwned>(
+        &self,
+        owner: Column<P, u64>,
+        owner_id: u64,
+        related: Column<P, u64>,
+    ) -> Pivot<'_, P> {
+        Pivot {
+            door: self,
+            owner,
+            owner_id,
+            related,
+        }
+    }
+
+    /// Creates a workspace owned by `owner_user_id`, who becomes its `owner` member in the same
+    /// transaction (which joins the caller's), and returns the door into it, so the caller can
+    /// provision the rest (the first team) in that transaction.
+    ///
+    /// The slug is PHP's: `Str::slug(name)` (`workspace` when empty) plus `-` and six random
+    /// lowercase letters or digits, retried five times, then `-YmdHis`. `join_policy` must be one
+    /// of [`JOIN_POLICIES`]; normalising the name and the policy is the caller's, as PHP's
+    /// `WorkspaceProvisioner` does.
+    ///
+    /// `owner_user_id` must be the authenticated principal, never an id taken from input.
+    pub async fn create_workspace(owner_user_id: u64, name: &str, join_policy: &str) -> laravel::Result<Self> {
+        if !JOIN_POLICIES.contains(&join_policy) {
+            return Err(laravel::Error::msg(format!("unknown join policy `{join_policy}`")));
+        }
+        db::transaction(async |_| {
+            let slug = unique_slug(name).await?;
+            let workspace = create!(Workspace {
+                name,
+                slug,
+                owner_user_id,
+                join_policy,
+            })
+            .await?;
+            create!(WorkspaceMember {
+                workspace_id: workspace.id,
+                user_id: owner_user_id,
+                role: "owner",
+                joined_at: laravel::now(),
+            })
+            .await?;
+            Ok(Self {
+                workspace,
+                user_id: owner_user_id,
+                role: "owner".to_owned(),
+            })
+        })
+        .await
+    }
+
+    /// Applies `changes` to this door's own workspace row and returns it as stored. Only the
+    /// columns in [`WORKSPACE_EDITABLE`] may change (PHP's settings form edits `name` and the
+    /// `settings` JSON); any other changed column is `Immutable` and rolls the update back. Who may
+    /// edit (PHP: `owner` or `admin`) is the handler's policy.
+    pub async fn update_workspace(&self, changes: impl Fill<Workspace>) -> laravel::Result<Workspace> {
+        let id = self.workspace.id;
+        db::transaction(async |_| {
+            let before = Workspace::query()
+                .filter(Workspace::id.eq(id))
+                .lock_for_update()
+                .first()
+                .await?
+                .ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            let mut current = before.clone();
+            UpdateBuilder::new(&mut current).fill(changes).await?;
+            let after = Workspace::find(id).await?.ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            for field in Workspace::META.columns {
+                let editable = WORKSPACE_EDITABLE.contains(&field.name) || field.name == "updated_at";
+                if !editable && (field.value)(&before) != (field.value)(&after) {
+                    return Err(WorkspaceViolation::Immutable { column: field.name }.into());
+                }
+            }
+            Ok(after)
         })
         .await
     }
@@ -414,11 +561,7 @@ impl CurrentWorkspace {
             {
                 continue;
             }
-            let refused = match reference.target {
-                Target::Parent { is_visible, .. } => !is_visible(self, id).await?,
-                Target::Member => !self.has_member(id).await?,
-            };
-            if refused {
+            if !reference.admits(self, id).await? {
                 return Err(reference.violation().into());
             }
         }
@@ -467,6 +610,230 @@ impl CurrentWorkspace {
             role: membership.role,
         }))
     }
+}
+
+/// The join rows between one owner row and the rows of another column, from
+/// [`CurrentWorkspace::pivot`]. Every write runs in one transaction that joins the caller's, and
+/// none dispatches model events (PHP's `attach`/`detach`/`sync` write the join table directly).
+pub struct Pivot<'a, P> {
+    door: &'a CurrentWorkspace,
+    owner: Column<P, u64>,
+    owner_id: u64,
+    related: Column<P, u64>,
+}
+
+/// What [`Pivot::sync`] changed.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Synced {
+    pub attached: Vec<u64>,
+    pub detached: Vec<u64>,
+}
+
+impl<P: WorkspaceOwned> Pivot<'_, P> {
+    /// Adds a join row for each id not joined yet and returns those ids (PHP's
+    /// `syncWithoutDetaching`, and `firstOrCreate` for a join model). An id outside the workspace,
+    /// or a user who is not a member, refuses the whole call with the reference's violation.
+    pub async fn attach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        db::transaction(async |_| {
+            let existing = self.joined().await?;
+            self.insert(ids.iter().copied().filter(|id| !existing.contains(id)))
+                .await
+        })
+        .await
+    }
+
+    /// Removes the join rows to `ids` and returns the ids that were joined.
+    pub async fn detach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        db::transaction(async |_| {
+            let existing = self.joined().await?;
+            let detached = ids
+                .iter()
+                .copied()
+                .filter(|id| existing.contains(id))
+                .collect::<Vec<_>>();
+            self.remove(&detached).await?;
+            Ok(detached)
+        })
+        .await
+    }
+
+    /// Makes `ids` exactly the joined rows: removes the others, adds the missing ones.
+    pub async fn sync(&self, ids: &[u64]) -> laravel::Result<Synced> {
+        db::transaction(async |_| {
+            let existing = self.joined().await?;
+            let detached = existing
+                .iter()
+                .copied()
+                .filter(|id| !ids.contains(id))
+                .collect::<Vec<_>>();
+            self.remove(&detached).await?;
+            let attached = self
+                .insert(ids.iter().copied().filter(|id| !existing.contains(id)))
+                .await?;
+            Ok(Synced { attached, detached })
+        })
+        .await
+    }
+
+    /// The ids joined to the owner now, locked until the transaction ends, after checking that both
+    /// columns are declared references and that the owner is in the workspace.
+    async fn joined(&self) -> laravel::Result<Vec<u64>> {
+        let owner = self.reference(self.owner)?;
+        self.reference(self.related)?;
+        if !owner.admits(self.door, self.owner_id).await? {
+            return Err(owner.violation().into());
+        }
+        let rows = self
+            .door
+            .query::<P>()
+            .filter(self.owner.eq(self.owner_id))
+            .lock_for_update()
+            .get()
+            .await?;
+        Ok(rows.iter().map(|row| *self.related.get(row)).collect())
+    }
+
+    async fn insert(&self, ids: impl Iterator<Item = u64>) -> laravel::Result<Vec<u64>> {
+        let mut attached = Vec::new();
+        for id in ids {
+            if attached.contains(&id) {
+                continue;
+            }
+            let mut create = CreateBuilder::<P>::new()
+                .set(self.owner, self.owner_id)
+                .set(self.related, id)
+                .quietly();
+            if let Some(workspace_id) = P::WORKSPACE_ID {
+                create = create.set(workspace_id, self.door.workspace.id);
+            }
+            let row = create.await.map_err(foreign_key_violation::<P>)?;
+            self.door.admit(&row).await?;
+            attached.push(id);
+        }
+        Ok(attached)
+    }
+
+    async fn remove(&self, ids: &[u64]) -> laravel::Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.door
+            .query::<P>()
+            .filter(self.owner.eq(self.owner_id) & self.related.is_in(ids.to_vec()))
+            .delete()
+            .await?;
+        Ok(())
+    }
+
+    fn reference(&self, column: Column<P, u64>) -> laravel::Result<&'static Reference<P>> {
+        P::REFERENCES
+            .iter()
+            .find(|reference| reference.column == column.name())
+            .ok_or_else(|| {
+                laravel::Error::msg(format!(
+                    "`{}.{}` is not a declared reference",
+                    P::META.name,
+                    column.name()
+                ))
+            })
+    }
+}
+
+/// The `join_policy` values PHP accepts (`WorkspaceProvisioner::JOIN_POLICIES`).
+pub const JOIN_POLICIES: &[&str] = &["open", "request", "private"];
+
+/// The workspace columns [`CurrentWorkspace::update_workspace`] may change.
+pub const WORKSPACE_EDITABLE: &[&str] = &["name", "settings"];
+
+/// PHP's `WorkspaceProvisioner::uniqueSlug`.
+async fn unique_slug(name: &str) -> laravel::Result<String> {
+    let mut base = slug(name);
+    if base.is_empty() {
+        base = "workspace".to_owned();
+    }
+    for _ in 0..5 {
+        let slug = format!("{base}-{}", laravel::str::random(6).to_lowercase());
+        if !Workspace::query().filter(Workspace::slug.eq(&slug)).exists().await? {
+            return Ok(slug);
+        }
+    }
+    Ok(format!("{base}-{}", laravel::now().strftime("%Y%m%d%H%M%S")))
+}
+
+/// Laravel's `Str::slug($title)`: transliterated to ASCII, `@` read as `at`, lowercased, anything
+/// but letters, digits, whitespace and `-`/`_` dropped, and runs of those separators and whitespace
+/// collapsed to one `-`, trimmed.
+fn slug(title: &str) -> String {
+    let ascii = deunicode::deunicode(title).replace('@', "-at-").to_lowercase();
+    let kept = ascii
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || c.is_whitespace() || matches!(c, '-' | '_'))
+        .collect::<String>();
+    kept.split(|c: char| c.is_whitespace() || matches!(c, '-' | '_'))
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// The roles `user:create` may give (`owner` comes only with creating a workspace).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OperatorRole {
+    Admin,
+    Member,
+    Guest,
+}
+
+impl OperatorRole {
+    pub const ALL: [Self; 3] = [Self::Admin, Self::Member, Self::Guest];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Member => "member",
+            Self::Guest => "guest",
+        }
+    }
+}
+
+/// Every workspace as `(id, name)`, ordered by name: a deliberate cross-tenant read for console
+/// operators (PHP: `Workspace::orderBy('name')->pluck('name', 'id')`). The architecture test lets
+/// only `src/console/**` reference it.
+pub async fn list_workspaces_for_operator() -> laravel::Result<Vec<(u64, String)>> {
+    let workspaces = Workspace::query().order_by(Workspace::name).get().await?;
+    Ok(workspaces
+        .into_iter()
+        .map(|workspace| (workspace.id, workspace.name))
+        .collect())
+}
+
+/// Makes `user_id` a member of `workspace_id` with `role`, for console operators; an existing
+/// membership is left untouched (PHP's `firstOrCreate`). Both must exist. Runs in one transaction
+/// that joins the caller's. The architecture test lets only `src/console/**` reference it.
+pub async fn add_member_as_operator(workspace_id: u64, user_id: u64, role: OperatorRole) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        if Workspace::find(workspace_id).await?.is_none() {
+            return Err(laravel::Error::msg(format!("workspace #{workspace_id} does not exist")));
+        }
+        if User::find(user_id).await?.is_none() {
+            return Err(laravel::Error::msg(format!("user #{user_id} does not exist")));
+        }
+        let exists = WorkspaceMember::query()
+            .filter(WorkspaceMember::workspace_id.eq(workspace_id) & WorkspaceMember::user_id.eq(user_id))
+            .lock_for_update()
+            .exists()
+            .await?;
+        if !exists {
+            create!(WorkspaceMember {
+                workspace_id,
+                user_id,
+                role: role.as_str(),
+                joined_at: laravel::now(),
+            })
+            .await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// `query` narrowed to the workspace's rows that are not soft-deleted.
