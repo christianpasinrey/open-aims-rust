@@ -1,8 +1,11 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::validation::PasswordRule;
 use laravel::{Application, inertia, model};
 
 use crate::config::proxies::Proxies;
-use crate::http::middleware::{HandleInertiaRequests, example_middleware, resolve_workspace};
+use laravel::cookie::EncryptCookies;
+
+use crate::http::middleware::{HandleInertiaRequests, example_middleware, resolve_workspace, share_workspace};
 use crate::mcp::Registry;
 use crate::models::User;
 use crate::routes;
@@ -26,15 +29,20 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_services(|app| {
             app.instance(mcp_registry());
+            let rule = password_defaults(app.config().app.env.is_production());
+            app.instance(rule);
         })
         .with_middleware(|middleware, config| {
             let proxies = config.section::<Proxies>().list();
             if !proxies.is_empty() {
                 middleware.trust_proxies(proxies);
             }
+            // PHP's `encryptCookies(except: [...])`: the frontend writes both cookies itself...
+            middleware.replace(EncryptCookies::except(["appearance", "sidebar_state"]));
             middleware.web(|web| {
                 // Same order as PHP's web group: the workspace resolves before Inertia shares props.
                 web.append(resolve_workspace)
+                    .append(share_workspace)
                     .append(inertia::middleware(HandleInertiaRequests))
                     .append(example_middleware);
             });
@@ -43,6 +51,16 @@ pub fn configure() -> ApplicationBuilder {
 
 pub fn create() -> Application {
     configure().create()
+}
+
+/// PHP's `Password::defaults`: strict in production only, Laravel's minimum of 8 elsewhere. PHP's
+/// production rule also has `uncompromised()` (haveibeenpwned), which the framework does not offer.
+pub fn password_defaults(production: bool) -> PasswordRule {
+    if production {
+        PasswordRule::min(12).mixed_case().letters().numbers().symbols()
+    } else {
+        PasswordRule::min(8)
+    }
 }
 
 /// Each module adds its `tools()`, `resources()` and `prompts()` here as it is ported.

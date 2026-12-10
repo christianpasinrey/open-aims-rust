@@ -668,4 +668,96 @@ foreach ($cases as $i => $case) {
 }
 write_fixture($outDir, 'mcp-calls.json', $calls);
 
+// ---------------------------------------------------------------------------
+// 7. Fortify pages: forgot password, reset password, verify email
+// ---------------------------------------------------------------------------
+// Runs after every earlier fixture, so nothing above sees the changes made here.
+write_fixture($outDir, 'inertia-forgot-password.json', normalize_document($inertia('/forgot-password', null), 'root'));
+write_fixture($outDir, 'inertia-reset-password.json', normalize_document(
+    $inertia('/reset-password/fixture-reset-token?email=ada%40example.test', null),
+    'root',
+));
+
+// The notice page redirects a verified user, so user_a is unverified for this one request.
+$verifiedAt = Illuminate\Support\Facades\DB::table('users')->where('id', $users['user_a']->id)->value('email_verified_at');
+Illuminate\Support\Facades\DB::table('users')->where('id', $users['user_a']->id)->update(['email_verified_at' => null]);
+write_fixture($outDir, 'inertia-verify-email.json', normalize_document($inertia('/email/verify', $users['user_a']), 'root'));
+Illuminate\Support\Facades\DB::table('users')->where('id', $users['user_a']->id)->update(['email_verified_at' => $verifiedAt]);
+app('auth')->forgetGuards();
+
+// ---------------------------------------------------------------------------
+// 8. Fortify mails: password reset and email verification for user_a
+// ---------------------------------------------------------------------------
+// The sender is pinned to `.env.example`'s defaults so the PHP app's local .env cannot leak into
+// a fixture; the rest is what Laravel renders (vendor ResetPassword / VerifyEmail notifications).
+config(['mail.from.address' => 'hello@example.com', 'mail.from.name' => config('app.name')]);
+app('mail.manager')->forgetMailers(); // mailers resolved earlier keep the old sender
+app()->forgetInstance('mailer');
+
+/**
+ * Renders the mails the array transport holds, with volatile values replaced (see README):
+ * the reset token, the signature and expiry of the signed link, the user id in the link, the
+ * app name, the current year of the footer and the host.
+ */
+$capturedMails = static function (): array {
+    $transport = app('mailer')->getSymfonyTransport();
+    $mails = [];
+    foreach ($transport->messages() as $sent) {
+        $email = $sent->getOriginalMessage();
+        $addresses = static fn (array $list): array => array_map(
+            static fn (Symfony\Component\Mime\Address $a): array => ['address' => $a->getAddress(), 'name' => $a->getName()],
+            $list,
+        );
+        $mails[] = [
+            'subject' => $email->getSubject(),
+            'from' => $addresses($email->getFrom()),
+            'to' => $addresses($email->getTo()),
+            'text' => (string) $email->getTextBody(),
+            'html' => (string) $email->getHtmlBody(),
+        ];
+    }
+    $transport->flush();
+
+    return $mails;
+};
+$mailPlaceholders = static function (array $mail, int $userId): array {
+    $appName = (string) config('app.name');
+    $replace = static function (string $value) use ($appName, $userId): string {
+        $value = preg_replace('#/reset-password/[0-9a-f]{64}#', '/reset-password/<token>', $value);
+        $value = preg_replace('#/email/verify/'.$userId.'/#', '/email/verify/<id:user:1>/', $value);
+        $value = preg_replace('#expires=\d+#', 'expires=<expires>', $value);
+        $value = preg_replace('#signature=[0-9a-f]{64}#', 'signature=<signature>', $value);
+        $value = str_replace('© '.date('Y'), '© <year>', $value);
+        $value = str_replace($appName, '<app_name>', $value);
+
+        return str_replace('//'.parse_url(BASE_URL, PHP_URL_HOST), '//<host>', $value);
+    };
+    array_walk_recursive($mail, static function (mixed &$value) use ($replace): void {
+        if (is_string($value)) {
+            $value = $replace($value);
+        }
+    });
+
+    return $mail;
+};
+
+$capturedMails();
+$userA = App\Models\User::findOrFail($users['user_a']->id);
+$status = Illuminate\Support\Facades\Password::broker()->sendResetLink(['email' => $userA->email]);
+if ($status !== Illuminate\Support\Facades\Password::RESET_LINK_SENT) {
+    throw new RuntimeException("sendResetLink returned {$status}");
+}
+$resetMails = $capturedMails();
+if (count($resetMails) !== 1) {
+    throw new RuntimeException('expected one password reset mail, got '.count($resetMails));
+}
+write_fixture($outDir, 'mail-password-reset.json', $mailPlaceholders($resetMails[0], $userA->id));
+
+$userA->sendEmailVerificationNotification();
+$verifyMails = $capturedMails();
+if (count($verifyMails) !== 1) {
+    throw new RuntimeException('expected one verification mail, got '.count($verifyMails));
+}
+write_fixture($outDir, 'mail-verify-email.json', $mailPlaceholders($verifyMails[0], $userA->id));
+
 fwrite(STDERR, sprintf("Done: %d tools, %d calls.\n", count($toolsList->result->tools), count($calls)));
