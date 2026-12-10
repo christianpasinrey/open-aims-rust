@@ -426,14 +426,20 @@ Related findings while building the core:
 
 A tool is one file under `src/modules/<module>/mcp/`, a unit struct implementing `Tool`, listed in its module's `tools()` (re-exported as `modules::<module>::tools`), which `mcp_registry` in `src/app.rs` chains in PHP's listing order. The recipe:
 
-1. Copy the description from the PHP class into a `DESCRIPTION` constant. Write `input_schema` by hand as `json!`, in PHP's key order (`description`, `items`, `type` per property; `properties`, `type`, `required` at the top). `tests/mcp_contract.rs` compares both with `mcp-tools-list.json`. No derived schema: `laravel/mcp` emits a shape (key order, `description` first) that no derive reproduces, and the contract test already pins the hand-written one.
-2. `call` is `ToolError::output(tool_fn(ctx, &arguments).await)`. The function returns `Result<Value, ToolError>`: `ToolError::message(..)` is PHP's `Response::error(..)`, and `?` on a `laravel::Error` is an unexpected failure.
-3. Resolve first, as PHP does: `resolve_workspace(ctx, workspace_slug(arguments)?)` from `modules::workspaces::mcp::resolve`. It builds the door only from the caller's own memberships.
-4. Validate with PHP's literal rule strings: `validate(arguments, RULES)` from `crate::mcp::validation`. Only the rules the ported tools use exist, and an unknown rule panics: port it with its Laravel message before using it. Then read the arguments the way the PHP code does (`php_empty`, `php_int`, `php_string`, ...): PHP's `empty()` and casts decide which filters apply.
-5. Read only through `ws.query::<M>()`, with one door query per related model for a list (no joins, no `with`). Write through `ws.create(<Fill struct>)` inside one `db::transaction`.
-6. Present with `json!` in PHP's key order. Dates use `php_date::iso8601`, and a plan uses `plans::mcp::plan_summary`.
-7. Tests:
-   - Add the tool's `mcp-calls.json` case names to `fixture_cases!` in `tests/mcp_tools.rs` (`every_case_of_the_ported_tools_has_a_test` fails until you do).
+1. **Contract.** Copy the description from the PHP class into a `DESCRIPTION` constant, and write `input_schema` by hand as `json!` in PHP's key order (`description`, `items`, `type` per property; `properties`, `type`, `required` at the top). `tests/mcp_contract.rs` compares both with `mcp-tools-list.json`. No derived schema: `laravel/mcp` emits a shape (key order, `description` first) that no derive reproduces, and the contract test already pins the hand-written one.
+2. **Rules.** Copy PHP's `Validator::make` rules into `const RULES: Rules`, as the literal rule strings in PHP's order, and return them from `Tool::rules`. List in `Tool::unvalidated_properties` the properties PHP reads without a rule (`workspace_slug`).
+   - `Registry::new` refuses (and the app does not boot) when a rule is not ported, or when the rule fields plus the unvalidated properties are not exactly the schema's properties.
+   - Port a missing rule in `src/mcp/validation.rs` (`PORTED`, its check and its Laravel message) before using it.
+3. **Call.** `call` is `ToolError::output(tool_fn(ctx, &arguments).await)`, and `tool_fn` returns `Result<Value, ToolError>`.
+   - `ToolError::message(..)` is PHP's `Response::error(..)`.
+   - `?` on a `laravel::Error` (or `ToolError::failed(..)` where PHP would throw) is the JSON-RPC failure `-32603`, with nothing of the cause.
+4. **Resolve first,** as PHP does: `resolve_workspace(ctx, workspace_slug(arguments)?)` from `modules::workspaces::mcp::resolve`.
+5. **Validate:** `let args = validate(arguments, RULES)?;`. Read every argument through `args`: `get` (`$data[x] ?? null`), `filled` (`! empty(..)`), `present` (`$data[x]`) and `items`. Each panics on a name the rules do not declare, so a misspelled read fails its first test. Then cast as PHP does (`php_int`, `php_string`, `php_bool`, ...).
+6. **Data.** Read only through `ws.query::<M>()`, with one door query per related model for a list (no joins, no `with`). Write through `ws.create(<Fill struct>)`, and counters through `ws.increment`, inside one `db::transaction`.
+7. **Present** with `json!` in PHP's key order. Dates use `php_date::iso8601`, and a plan uses `plans::mcp::plan_summary`.
+8. **Tests:**
+   - Add the tool's `mcp-calls.json` case names to `fixture_cases!` in `tests/mcp_tools.rs` (`every_case_of_the_ported_tools_has_a_test` fails until you do). Add PHP cases for the tool to `tools/reference/dump-contract.php` (append only, so existing cases stay byte-identical), including multi-error validation and the inputs where PHP throws.
+   - `fixture_arguments_fit_the_input_schema` then checks those arguments against the schema with no further code.
    - Add a `leak_mcp_<tool>` to `tests/leaks.rs` on `php_dataset`: B's values must answer like values that name nothing.
 
 ### PHP quirks carried over
@@ -443,7 +449,11 @@ A tool is one file under `src/modules/<module>/mcp/`, a unit struct implementing
   - An unknown `project_slug` or `cycle_number` is silently ignored (the issue is created without a project or cycle). Only an unknown `team_key`, state, assignee, parent or milestone is an error.
   - Unknown labels are reported in `labels_unknown`.
 - Filters and fields use PHP's `empty()`: `team: "0"`, `milestone: "0"` and `cycle_number: 0` count as absent.
-- `priority` uses `isset`, so `priority: ""` filters on priority 0 (`(int) ""`).
+- In `issues-list`, `priority` uses `isset`, so `priority: ""` filters on priority 0 (`(int) ""`).
+- In `issues-create`, a blank `priority` or `estimate` passes validation (blank values skip their rules) and then throws in PHP (`IssuePriority::from("")`; strict MySQL refusing `""` for a `double`). Both answer the JSON-RPC failure `-32603` (fixture `issues_create_blank_priority`).
+- A non-string `workspace_slug` is a type error in PHP (`?string` under strict types): `-32603` (fixture `issues_create_non_string_workspace_slug`).
+- Validation messages come plain fields first, then each wildcard's elements (Laravel's `explodeRules` appends the expanded `labels.0`, `labels.1`, …). An object key with a dot is an ordinary element, reported as `labels.a.b` (Laravel escapes dots in data keys). Fixtures `issues_create_validation_errors*`.
+- `issues-list` adds one subquery per requested label, as PHP adds one `whereHas` per label. PHP sets no limit on the list; the request body limit (2 MB) bounds it.
 
 ## Typed routes for the frontend (pregunta 2)
 
@@ -555,9 +565,8 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
     - `App\Modules\Issues\Observers\IssueActivityTelegramObserver::created` queues the activity on `App\Support\Telegram\TelegramBatcher` for the workspace's Telegram chat; nothing is queued.
   - **One transaction:** `issues-create` writes the counter, issue, labels, `created` activity and plan in one transaction. PHP commits the counter and the issue together, then writes labels, activity and plan separately. A failure therefore leaves nothing here, where PHP could leave an issue without its plan. `issues_create_is_atomic`
   - **Numbering:** PHP refreshes the team without a lock, so two concurrent creates could read the same counter and the second hit the unique index (a `500`). `ws.increment` locks the team row until commit. `concurrent_issue_creates_get_distinct_numbers`
-  - **Unexpected failures:** an exception escaping a PHP tool (a database error, a non-string `workspace_slug` under strict types) becomes the JSON-RPC error `-32603` "Something went wrong while processing the request.". `ToolOutput` can only carry a tool error, so the same text comes back as `isError: true` in a normal result. `src/mcp/tool_error.rs`
+  - **A `WorkspaceViolation` during a write** (reachable only in a race, since every reference is first resolved through the door) is answered with the generic JSON-RPC failure `-32603`, as PHP answers any exception. It reveals nothing about the other workspace. `src/mcp/tool_error.rs`
   - **Workspace ordering:** the explicit slug is looked up in MySQL, as in PHP (`for_member_by_slug`). The "Available: …" list and `current`'s `available_workspaces` come from the caller's memberships, sorted by lower-cased name in Rust instead of MySQL's `utf8mb4_unicode_ci` order (accents and ties can order differently). `src/modules/workspaces/mcp/resolve.rs`
-  - **Dotted keys in list arguments:** Laravel reads a dot in an object key as nesting, so an element such as `labels: {"a.b": [..]}` names a path that does not exist and skips its rules. Here it is refused with `The selected labels.a.b is invalid.` `dotted_keys_cannot_bypass_wildcard_rules`
   - **Label order:** `issues-list` lists an issue's labels by label id. PHP's eager load has no `ORDER BY`, so it follows MySQL's plan, which on these indexes is also label id.
   - **Validation:** `src/mcp/validation.rs` ports only the rules the tools use, with Laravel's English messages and `laravel/mcp`'s joining. Floats in `in`/size messages use a simplified PHP float-to-string.
 - Error pages: PHP renders HTTP errors (404, 429, …) with Laravel's Blade/HTML error views; the framework renders them for web routes as the Inertia component named by `HandleInertiaRequests::error_page` (`Error`), with an `error` prop `{status, message}` plus the shared props. `resources/js/pages/Error.vue` is new, framework-required glue (the PHP frontend never needed it): status, message and a link home, with no app shell (a two-argument render-function `layout`, because Inertia 3 falls back to the default `AppLayout` for `layout: null`). Same statuses as PHP, different bodies. `resources/js/pages/Error.vue`
