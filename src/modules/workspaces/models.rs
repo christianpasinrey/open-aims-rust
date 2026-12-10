@@ -63,6 +63,8 @@ pub struct WorkspaceMember {
 
 impl WorkspaceOwned for WorkspaceMember {
     const WORKSPACE_ID: Option<Column<Self, u64>> = Some(WorkspaceMember::workspace_id);
+    // A membership is never handed to another user...
+    const IMMUTABLE: &'static [&'static str] = &[WorkspaceMember::user_id.name()];
 
     fn in_workspace(workspace_id: u64) -> Condition {
         WorkspaceMember::workspace_id.eq(workspace_id)

@@ -16,7 +16,7 @@ use laravel::axum::http::request::Parts;
 use laravel::db::{self, Builder, Condition, Value};
 use laravel::errors::Status;
 use laravel::http::{Next, middleware};
-use laravel::model::{__query, Column, Eager, IntoCreate, Model, Relation};
+use laravel::model::{__query, Column, Eager, Fill, IntoCreate, Model, Relation, UpdateBuilder};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 
@@ -45,6 +45,13 @@ pub trait WorkspaceOwned: Model {
     /// ([`Reference::member`]). The architecture test checks the parents against the schema's
     /// foreign keys.
     const REFERENCES: &'static [Reference<Self>] = &[];
+
+    /// The columns only [`CurrentWorkspace::increment`] may change, such as `Team::issue_counter`.
+    const COUNTERS: &'static [Column<Self, u64>] = &[];
+
+    /// Columns that never change after `create`, besides the key, `workspace_id`, `deleted_at` and
+    /// the counters, which are always frozen for [`CurrentWorkspace::update`].
+    const IMMUTABLE: &'static [&'static str] = &[];
 }
 
 /// A foreign key of `M` that [`CurrentWorkspace::verify_references`] checks.
@@ -97,6 +104,24 @@ impl<M> Reference<M> {
     }
 }
 
+impl<M> Reference<M> {
+    /// The column this reference is declared on.
+    pub const fn column(&self) -> &'static str {
+        self.column
+    }
+
+    /// What a value of this column outside the workspace (or naming no row at all) is.
+    fn violation(&self) -> WorkspaceViolation {
+        match self.target {
+            Target::Parent { model, .. } => WorkspaceViolation::ForeignParent {
+                column: self.column,
+                model,
+            },
+            Target::Member => WorkspaceViolation::NotAMember { column: self.column },
+        }
+    }
+}
+
 impl<M: Model> Reference<M> {
     /// The id the row holds in this column, or `None` when it is NULL.
     fn id(&self, row: &M) -> laravel::Result<Option<u64>> {
@@ -133,6 +158,54 @@ pub enum WorkspaceViolation {
     #[error("The row is not in this workspace.")]
     #[status(403)]
     OutsideWorkspace,
+    #[error("`{column}` cannot be changed.")]
+    #[status(403)]
+    Immutable { column: &'static str },
+    #[error("`{column}` is not a counter.")]
+    #[status(403)]
+    NotACounter { column: &'static str },
+}
+
+/// A foreign-key failure on a declared reference column (an id that names no row) reads as the
+/// same violation as an id of another workspace, so the error does not reveal which ids exist.
+fn foreign_key_violation<M: WorkspaceOwned>(error: laravel::Error) -> laravel::Error {
+    if !db::is_foreign_key_violation(&error) {
+        return error;
+    }
+    let text = format!("{error:?}");
+    let column = text
+        .split("FOREIGN KEY (`")
+        .nth(1)
+        .and_then(|rest| rest.split('`').next());
+    match column.and_then(|column| M::REFERENCES.iter().find(|reference| reference.column == column)) {
+        Some(reference) => reference.violation().into(),
+        None => error,
+    }
+}
+
+/// The key, `workspace_id`, `deleted_at`, counters and declared immutable columns of `after` equal
+/// those of `before`.
+fn frozen_columns_unchanged<M: WorkspaceOwned>(before: &M, after: &M) -> laravel::Result<()> {
+    let frozen = [
+        Some(M::META.key.name()),
+        M::WORKSPACE_ID.map(|column| column.name()),
+        M::DELETED_AT.map(|column| column.name()),
+    ]
+    .into_iter()
+    .flatten()
+    .chain(M::COUNTERS.iter().map(|column| column.name()))
+    .chain(M::IMMUTABLE.iter().copied());
+    for column in frozen {
+        let field = M::META
+            .columns
+            .iter()
+            .find(|field| field.name == column)
+            .ok_or_else(|| laravel::Error::msg(format!("`{}` has no column `{column}`", M::META.name)))?;
+        if (field.value)(before) != (field.value)(after) {
+            return Err(WorkspaceViolation::Immutable { column: field.name }.into());
+        }
+    }
+    Ok(())
 }
 
 /// Ownership through a parent: the rows whose `foreign_key` points at a row of `P` in the workspace.
@@ -198,7 +271,7 @@ impl CurrentWorkspace {
 
         async move {
             db::transaction(async |_| {
-                let model = create.await?;
+                let model = create.await.map_err(foreign_key_violation::<M>)?;
                 self.verify_references(&model).await?;
                 let owned = self
                     .query_with_trashed::<M>()
@@ -214,33 +287,79 @@ impl CurrentWorkspace {
         }
     }
 
-    /// Updates `row` and returns it as stored, e.g. `ws.update(&issue, |changes| changes.title("x"))`.
+    /// Applies `changes`, a fill struct listing exactly the columns a form may change, to `row`
+    /// and returns the row as stored: `ws.update(&issue, EditIssue { title, .. })`.
     ///
-    /// `changes` gets the model's typed update builder for an `UPDATE` whose `WHERE` holds this
-    /// workspace's condition and excludes soft-deleted rows, so a row of another workspace (however
-    /// the caller got it) is never touched. In one transaction that joins the caller's, the row is
-    /// then read back through the door and checked with [`verify_references`](Self::verify_references).
-    /// A row that is not (or no longer, say after a `workspace_id` change) in this workspace is a
-    /// [`WorkspaceViolation::OutsideWorkspace`]; any refusal rolls the update back. `updated_at` is
-    /// set like any model update. Mass updates run no model hooks or events.
-    pub async fn update<M: WorkspaceOwned>(
-        &self,
-        row: &M,
-        changes: impl FnOnce(M::MassUpdate) -> M::MassUpdate,
-    ) -> laravel::Result<M> {
+    /// In one transaction that joins the caller's: the row is read through the door with
+    /// `FOR UPDATE` (a row of another workspace, or a soft-deleted one, is `OutsideWorkspace`), the
+    /// changes are written to that locked row like the model's own `update` (only changed columns,
+    /// `updated_at` stamped only when something changed, hooks and `Updated` events as usual), and
+    /// the row is read back through the door. Then:
+    /// - a row that left the workspace (a `workspace_id` or parent change) is `OutsideWorkspace`;
+    /// - a changed key, `workspace_id`, `deleted_at`, counter or [`WorkspaceOwned::IMMUTABLE`]
+    ///   column is `Immutable`;
+    /// - each reference whose value changed must pass the same check as on `create`; unchanged
+    ///   references are left alone, valid or not.
+    ///
+    /// Any refusal rolls the update back.
+    pub async fn update<M: WorkspaceOwned>(&self, row: &M, changes: impl Fill<M>) -> laravel::Result<M> {
         let key = M::META.key.get(row).clone();
         db::transaction(async |_| {
-            changes(self.query::<M>().filter(M::META.key.eq(key.clone())).update()).await?;
-            let row = self
-                .query::<M>()
+            let before = self.locked::<M>(key.clone()).await?;
+            let mut current = before.clone();
+            UpdateBuilder::new(&mut current)
+                .fill(changes)
+                .await
+                .map_err(foreign_key_violation::<M>)?;
+            let after = self
+                .query_with_trashed::<M>()
                 .filter(M::META.key.eq(key))
                 .first()
                 .await?
                 .ok_or(WorkspaceViolation::OutsideWorkspace)?;
-            self.verify_references(&row).await?;
-            Ok(row)
+            frozen_columns_unchanged(&before, &after)?;
+            self.check_references(Some(&before), &after).await?;
+            Ok(after)
         })
         .await
+    }
+
+    /// Soft-deletes `row` (sets `deleted_at` and `updated_at` to now, as PHP's `SoftDeletes`), for
+    /// a model with [`WorkspaceOwned::DELETED_AT`]. The row is read through the door with
+    /// `FOR UPDATE` first, so a row of another workspace or one already trashed is
+    /// `OutsideWorkspace` (PHP never loads a trashed row without `withTrashed`).
+    pub async fn trash<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<()> {
+        let deleted_at =
+            M::DELETED_AT.ok_or_else(|| laravel::Error::msg(format!("`{}` has no soft deletes", M::META.name)))?;
+        let key = M::META.key.get(row).clone();
+        db::transaction(async |_| {
+            let mut current = self.locked::<M>(key).await?;
+            UpdateBuilder::new(&mut current)
+                .set(deleted_at, laravel::now().timestamp())
+                .await
+        })
+        .await
+    }
+
+    /// The row with `key` in this workspace, not soft-deleted, locked until the transaction ends.
+    async fn locked<M: WorkspaceOwned>(&self, key: M::Key) -> laravel::Result<M> {
+        self.query::<M>()
+            .filter(M::META.key.eq(key))
+            .lock_for_update()
+            .first()
+            .await?
+            .ok_or_else(|| WorkspaceViolation::OutsideWorkspace.into())
+    }
+
+    /// The door into the workspace with this `slug` for `user_id`, or `None` when no such
+    /// workspace exists or the user is not a member (the caller cannot tell which).
+    ///
+    /// `user_id` must be the authenticated principal, never an id taken from input.
+    pub async fn for_member_by_slug(slug: &str, user_id: u64) -> laravel::Result<Option<Self>> {
+        match Workspace::first_where(Workspace::slug.eq(slug)).await? {
+            Some(workspace) => Self::for_member(workspace, user_id).await,
+            None => Ok(None),
+        }
     }
 
     /// Adds one to `column` of `row` and returns the new value, for numbering such as a team's
@@ -252,6 +371,9 @@ impl CurrentWorkspace {
     /// transaction ends, so two transactions can never get the same value. Run it inside the
     /// transaction that uses the value.
     pub async fn increment<M: WorkspaceOwned>(&self, row: &M, column: Column<M, u64>) -> laravel::Result<u64> {
+        if !M::COUNTERS.iter().any(|counter| counter.name() == column.name()) {
+            return Err(WorkspaceViolation::NotACounter { column: column.name() }.into());
+        }
         let key = M::META.key.get(row).clone();
         db::transaction(async |_| {
             self.query::<M>()
@@ -270,23 +392,26 @@ impl CurrentWorkspace {
     /// `create` calls it. Code that updates a foreign key of a workspace-owned row must call it on
     /// the updated row inside the same `db::transaction`, so a refusal rolls the update back.
     pub async fn verify_references<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<()> {
+        self.check_references(None, row).await
+    }
+
+    /// `verify_references`, limited to the references whose value differs from `before`.
+    async fn check_references<M: WorkspaceOwned>(&self, before: Option<&M>, row: &M) -> laravel::Result<()> {
         for reference in M::REFERENCES {
             let Some(id) = reference.id(row)? else {
                 continue;
             };
-            let violation = match reference.target {
-                Target::Parent { model, is_visible } => {
-                    (!is_visible(self, id).await?).then_some(WorkspaceViolation::ForeignParent {
-                        column: reference.column,
-                        model,
-                    })
-                }
-                Target::Member => (!self.has_member(id).await?).then_some(WorkspaceViolation::NotAMember {
-                    column: reference.column,
-                }),
+            if let Some(before) = before
+                && reference.id(before)? == Some(id)
+            {
+                continue;
+            }
+            let refused = match reference.target {
+                Target::Parent { is_visible, .. } => !is_visible(self, id).await?,
+                Target::Member => !self.has_member(id).await?,
             };
-            if let Some(violation) = violation {
-                return Err(violation.into());
+            if refused {
+                return Err(reference.violation().into());
             }
         }
         Ok(())

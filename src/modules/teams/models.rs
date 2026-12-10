@@ -34,6 +34,7 @@ pub struct Team {
 
 impl WorkspaceOwned for Team {
     const WORKSPACE_ID: Option<Column<Self, u64>> = Some(Team::workspace_id);
+    const COUNTERS: &'static [Column<Self, u64>] = &[Team::issue_counter];
 
     fn in_workspace(workspace_id: u64) -> Condition {
         Team::workspace_id.eq(workspace_id)
