@@ -3,6 +3,7 @@ use laravel::model::{BelongsTo, Column, Faker, IntoCreate, create, factory, mode
 use laravel::time::Timestamp;
 
 use crate::core::workspace::{Reference, WorkspaceOwned, owned_through};
+use crate::modules::issues::models::Issue;
 use crate::modules::workspaces::models::Workspace;
 
 /// PHP's `Team` has no `SoftDeletes`: its `deleted_at` column is never filtered, so it is not here either.
@@ -95,5 +96,79 @@ impl WorkflowStateFactory {
             team: Team::factory(),
             name: fake.word(),
         })
+    }
+}
+
+/// Owned through its team: the table has no `workspace_id` (PHP does not scope it at all).
+#[model]
+pub struct Label {
+    pub id: u64,
+    pub team_id: u64,
+    pub name: String,
+    #[default]
+    pub color: String,
+    pub description: Option<String>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+
+    #[belongs_to]
+    pub team: BelongsTo<Team>,
+}
+
+impl WorkspaceOwned for Label {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[Reference::parent::<Team, _>(Label::team_id)];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Team>(Label::team_id, workspace_id)
+    }
+}
+
+#[factory(Label)]
+pub struct LabelFactory;
+
+impl LabelFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Label> {
+        create!(Label {
+            team: Team::factory(),
+            name: fake.unique().word(),
+        })
+    }
+}
+
+/// The `issue_labels` pivot (PHP's `Issue::labels` / `Label::issues` many-to-many), read through
+/// the door like any other row: owned through its issue, and its label must be in the workspace too.
+#[model]
+pub struct IssueLabel {
+    pub id: u64,
+    pub issue_id: u64,
+    pub label_id: u64,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for IssueLabel {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Issue, _>(IssueLabel::issue_id),
+        Reference::parent::<Label, _>(IssueLabel::label_id),
+    ];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Issue>(IssueLabel::issue_id, workspace_id)
+    }
+}
+
+/// The issue and the label must share a workspace, so the definition sets neither: pass both.
+#[factory(IssueLabel)]
+pub struct IssueLabelFactory;
+
+impl IssueLabelFactory {
+    fn definition(_fake: &mut Faker) -> impl IntoCreate<IssueLabel> {
+        create!(IssueLabel { .. })
     }
 }

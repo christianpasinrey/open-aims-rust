@@ -154,7 +154,6 @@ Holes the tests cannot catch:
 - Two `#[model]` structs with the same name in different modules collapse into one entry of the classification.
 - `Workspace::find`/`Workspace::query` (and `User`) are unowned, so they are allowed anywhere. Reading a workspace by id is not a membership check: see "Phase 1, first".
 - `create!` of an unowned model whose struct shares its name with a type in another module. The check is by name, not by resolved path.
-- `issues.cycle_id`: there is no `Cycle` model yet. The parent check becomes mandatory as soon as one implements `WorkspaceOwned`.
 - User foreign keys are not checked against the schema; only parents are.
 - A required `BelongsTo` loaded through `related` from a row whose parent is in another workspace makes the query fail with a `500` instead of leaking. Copied PHP data with such rows would break pages until it is cleaned.
 - Read-without-lock on parent checks: `create` checks a parent with a plain read, so a concurrent write could change the parent between the check and the commit. Today no code path moves a row to another workspace (`workspace_id` writes are confined as in rule 5, and the door never updates one). The worst case is a reference to a parent soft-deleted in the same instant, never a cross-workspace one.
