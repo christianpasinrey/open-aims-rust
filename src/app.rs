@@ -25,6 +25,7 @@ pub fn configure() -> ApplicationBuilder {
                 .web(routes::web::routes)
                 .channels(routes::channels::routes)
                 .routes(routes::mcp::routes)
+                .routes(routes::oauth::routes)
                 .health("/up");
         })
         .with_services(|app| {
