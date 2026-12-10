@@ -2,6 +2,7 @@
 //! `ResolvesWorkspace::resolveWorkspaceMember`, `AttachesPlan::attachPlan` and
 //! `IssueActivityRecorder::created` it uses.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use async_trait::async_trait;
@@ -368,7 +369,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         None => TeamLabels::default(),
     };
 
-    let draft = NewIssue {
+    let mut draft = NewIssue {
         team_id: team.id,
         number: 0,
         title: argument("title").map(php_string).unwrap_or_default(),
@@ -396,7 +397,15 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
             created_by_user_id: Some(ctx.user.id),
         });
 
-    let (issue, plan) = create(&ws, &team, draft, &labels.ids, plan).await?;
+    // Everything the call writes, in PHP's order, in one transaction: the team's counter (its row
+    // stays locked until commit), the issue, its labels, its `created` activity and its plan. A
+    // failure anywhere leaves none of them, the counter included. (PHP commits the counter and the
+    // issue first and writes the rest after.)
+    let (issue, plan) = db::transaction(async |_| {
+        draft.number = ws.increment(&team, Team::issue_counter).await?;
+        write_issue(&ws, draft, &labels.ids, plan).await
+    })
+    .await?;
 
     Ok(json!({
         "identifier": format!("{}-{}", team.key, issue.number),
@@ -411,55 +420,49 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     }))
 }
 
-/// Everything the call writes, in PHP's order, in one transaction: the team's counter, the issue,
-/// its labels, its `created` activity and its plan. A failure anywhere leaves none of them, the
-/// counter included. (PHP commits the counter and the issue first and writes the rest after.)
-async fn create(
+/// The issue with its labels, `created` activity (PHP's `IssueActivityRecorder::created`) and plan
+/// (`AttachesPlan::attachPlan`). Runs inside the caller's numbering transaction.
+async fn write_issue(
     ws: &CurrentWorkspace,
-    team: &Team,
-    mut draft: NewIssue,
+    draft: NewIssue,
     label_ids: &[u64],
     plan: Option<NewPlan>,
 ) -> laravel::Result<(Issue, Option<Plan>)> {
-    db::transaction(async |_| {
-        draft.number = ws.increment(team, Team::issue_counter).await?;
-        let actor = Some(draft.creator_user_id);
-        let issue = ws.create(draft).await?;
+    let actor = Some(draft.creator_user_id);
+    let issue = ws.create(draft).await?;
 
-        for &label_id in label_ids {
-            ws.create(NewIssueLabel {
-                issue_id: issue.id,
-                label_id,
-                created_at: None,
-                updated_at: None,
-            })
-            .await?;
-        }
-
-        ws.create(NewIssueActivity {
+    for &label_id in label_ids {
+        ws.create(NewIssueLabel {
             issue_id: issue.id,
-            actor_user_id: actor,
-            kind: "created".to_owned(),
-            occurred_at: laravel::now().into(),
+            label_id,
+            created_at: None,
+            updated_at: None,
         })
         .await?;
+    }
 
-        let plan = match plan {
-            Some(mut plan) => {
-                // A plan's parent is polymorphic, so the door cannot check it on insert: read it
-                // through the door first. A new issue has no earlier plan, so this is version 1.
-                if !ws.query::<Issue>().filter(Issue::id.eq(issue.id)).exists().await? {
-                    return Err(WorkspaceViolation::OutsideWorkspace.into());
-                }
-                plan.planable_id = issue.id;
-                Some(ws.create(plan).await?)
-            }
-            None => None,
-        };
-
-        Ok((issue, plan))
+    ws.create(NewIssueActivity {
+        issue_id: issue.id,
+        actor_user_id: actor,
+        kind: "created".to_owned(),
+        occurred_at: laravel::now().into(),
     })
-    .await
+    .await?;
+
+    let plan = match plan {
+        Some(mut plan) => {
+            // A plan's parent is polymorphic, so the door cannot check it on insert: read it
+            // through the door first. A new issue has no earlier plan, so this is version 1.
+            if !ws.query::<Issue>().filter(Issue::id.eq(issue.id)).exists().await? {
+                return Err(WorkspaceViolation::OutsideWorkspace.into());
+            }
+            plan.planable_id = issue.id;
+            Some(ws.create(plan).await?)
+        }
+        None => None,
+    };
+
+    Ok((issue, plan))
 }
 
 /// The items of a validated list (or the values of an object, which PHP iterates the same way).
@@ -636,28 +639,58 @@ async fn team_labels(ws: &CurrentWorkspace, team_id: u64, names: &[&Value]) -> l
         .get()
         .await?;
     // A later label with the same lower-cased name wins, as in PHP's keyed array.
-    let by_name = |name: &str| {
-        team_labels
-            .iter()
-            .rev()
-            .find(|label| label.name.to_lowercase() == name.to_lowercase())
-    };
+    let by_name: HashMap<String, &Label> = team_labels
+        .iter()
+        .map(|label| (label.name.to_lowercase(), label))
+        .collect();
 
+    // The list has no size limit in PHP: sets keep the deduplication linear.
     let mut labels = TeamLabels::default();
+    let (mut applied, mut unknown) = (HashSet::new(), HashSet::new());
     for name in names.iter().map(|name| php_string(name)) {
         let name = php_trim(&name);
         if name.is_empty() {
             continue;
         }
-        match by_name(name) {
-            Some(label) if !labels.ids.contains(&label.id) => {
+        match by_name.get(&name.to_lowercase()) {
+            Some(label) if applied.insert(label.id) => {
                 labels.ids.push(label.id);
                 labels.applied.push(label.name.clone());
             }
             Some(_) => {}
-            None if !labels.unknown.iter().any(|unknown| unknown == name) => labels.unknown.push(name.to_owned()),
+            None if unknown.insert(name.to_owned()) => labels.unknown.push(name.to_owned()),
             None => {}
         }
     }
     Ok(labels)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::GHERKIN;
+
+    #[test]
+    fn gherkin_needs_the_three_keywords_in_order() {
+        assert!(GHERKIN.is_match("Given a reviewer, When they open it, Then they see it."));
+        assert!(GHERKIN.is_match("dado un revisor, cuando abre, entonces ve."));
+        assert!(!GHERKIN.is_match("Then a, When b, Given c."));
+        assert!(!GHERKIN.is_match("Dada una revisora, Cuando abre, Entonces ve."));
+        assert!(!GHERKIN.is_match("Givenness, Whenever, Thence."));
+    }
+
+    /// PHP's PCRE pattern backtracks on its greedy `.*`; the `regex` crate matches in linear time.
+    #[test]
+    fn gherkin_is_linear_on_adversarial_lines() {
+        let line = format!("Given {}", "when given ".repeat(100_000));
+
+        let started = Instant::now();
+        assert!(!GHERKIN.is_match(&line));
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "took {:?}",
+            started.elapsed()
+        );
+    }
 }
