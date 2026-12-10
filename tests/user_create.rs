@@ -1,16 +1,15 @@
 //! `user:create`, ported from `tests/Feature/Console/CreateUserCommandTest.php`.
-//!
-//! Cases that need a workspace (choosing one, the role, the membership row) wait for the door
-//! capabilities listed in `docs/parity.md`; until then the command prints a notice and skips the step.
 
+use app::core::workspace::{OperatorRole, memberships_of};
 use app::models::User;
+use app::modules::workspaces::models::Workspace;
 use laravel::db;
 use laravel::hash;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
 const PASSWORD: &str = "correct-horse-battery";
-const NOTICE: &str = "Workspace attachment is not available yet in this build; attach the user from the app once invitations are ported.";
+const NO_WORKSPACES: &str = "No hay workspaces todavía: el usuario se creará sin pertenencia.";
 
 async fn user_count() -> laravel::Result<u64> {
     User::query().count().await
@@ -89,7 +88,7 @@ async fn the_command_defines_no_password_option(app: Application) -> laravel::Re
 }
 
 #[laravel::test]
-async fn it_tells_the_operator_the_workspace_step_is_not_available(app: Application) -> laravel::Result<()> {
+async fn it_skips_the_workspace_step_when_no_workspace_exists(app: Application) -> laravel::Result<()> {
     app.command("user:create")
         .expects_question("Nombre", "Carla Gil")
         .expects_question("Email", "carla@example.com")
@@ -98,11 +97,93 @@ async fn it_tells_the_operator_the_workspace_step_is_not_available(app: Applicat
         .expects_confirmation("¿Crear el usuario?", true)
         .await
         .assert_successful()
-        .assert_output_contains(NOTICE)
+        .assert_output_contains(NO_WORKSPACES)
         .assert_output_contains("Workspace")
         .assert_output_contains("ninguno");
 
     assert!(email_exists("carla@example.com").await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn it_creates_a_user_attached_to_the_chosen_workspace(app: Application) -> laravel::Result<()> {
+    let workspace = create!(Workspace::factory() { name: "Acme" }).await?;
+    create!(Workspace::factory() { name: "Beta" }).await?;
+
+    app.command("user:create")
+        .expects_question("Nombre", "Ana Ruiz")
+        .expects_question("Email", "ana@example.com")
+        .expects_password("Contraseña", PASSWORD)
+        .expects_password("Confirma la contraseña", PASSWORD)
+        .expects_choice("Workspace", Some(workspace.id))
+        .expects_choice("Rol", OperatorRole::Admin)
+        .expects_confirmation("¿Crear el usuario?", true)
+        .await
+        .assert_successful()
+        .assert_output_contains("Acme (admin)");
+
+    let user = User::query()
+        .filter(User::email.eq("ana@example.com"))
+        .first()
+        .await?
+        .expect("the user was created");
+    let roles = memberships_of(user.id)
+        .await?
+        .into_iter()
+        .map(|membership| (membership.workspace_id, membership.role))
+        .collect::<Vec<_>>();
+    assert_eq!(roles, [(workspace.id, "admin".to_owned())]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn choosing_no_workspace_creates_a_user_without_membership(app: Application) -> laravel::Result<()> {
+    Workspace::factory().create().await?;
+
+    app.command("user:create")
+        .expects_question("Nombre", "Bruno Diaz")
+        .expects_question("Email", "bruno@example.com")
+        .expects_password("Contraseña", PASSWORD)
+        .expects_password("Confirma la contraseña", PASSWORD)
+        .expects_choice("Workspace", None::<u64>)
+        .expects_confirmation("¿Crear el usuario?", true)
+        .await
+        .assert_successful()
+        .assert_output_contains("ninguno");
+
+    let user = User::query()
+        .filter(User::email.eq("bruno@example.com"))
+        .first()
+        .await?
+        .expect("the user was created");
+    assert!(memberships_of(user.id).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn declining_after_choosing_a_workspace_creates_nothing(app: Application) -> laravel::Result<()> {
+    let workspace = Workspace::factory().create().await?;
+
+    app.command("user:create")
+        .expects_question("Nombre", "Fran Mora")
+        .expects_question("Email", "fran@example.com")
+        .expects_password("Contraseña", PASSWORD)
+        .expects_password("Confirma la contraseña", PASSWORD)
+        .expects_choice("Workspace", Some(workspace.id))
+        .expects_choice("Rol", OperatorRole::Member)
+        .expects_confirmation("¿Crear el usuario?", false)
+        .await
+        .assert_failed();
+
+    assert!(!email_exists("fran@example.com").await?);
+    app.assert_database_missing(
+        "workspace_members",
+        json!({ "workspace_id": workspace.id, "role": "member" }),
+    )
+    .await;
 
     Ok(())
 }
