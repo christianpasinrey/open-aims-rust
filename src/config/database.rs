@@ -8,7 +8,8 @@ fn database(env: &Env) -> Database {
     database
         .add_connection(
             "mysql",
-            ConnectionConfig::new("mysql://root@127.0.0.1:3306/open_aims_rust"),
+            // The PHP schema's `timestamp` columns hold whole seconds...
+            ConnectionConfig::new("mysql://root@127.0.0.1:3306/open_aims_rust").time_precision(0),
         )
         .apply_env(env);
 

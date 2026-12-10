@@ -27,6 +27,12 @@ php tools/reference/dump-contract.php [path-to-php-app] [output-dir]
 php tools/reference/dump-schema.php aims_reference
 ```
 
+To check that another database (for example the Rust app's `open_aims_rust`) has exactly this
+schema, run `php tools/reference/schema-diff.php <database>`: it dumps the database with the same
+code as `dump-schema.php` (shared in `schema.php`) and lists every table, column, index and foreign
+key that is missing, extra or different, plus column order; it exits 1 on any difference.
+`tests/schema.rs` runs the same comparison in Rust against the migrated test database.
+
 Running both twice yields byte-identical files. `password-hash.json` is the one exception by
 nature (bcrypt salts are random), so the script keeps the existing hash while it still verifies
 against `password`.
