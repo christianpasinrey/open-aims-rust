@@ -23,8 +23,16 @@ pub struct Login {
 }
 
 #[laravel::auth::page(login)]
-pub async fn create() -> Page {
-    inertia::render("auth/Login", props! { canResetPassword => true, canRegister => false })
+pub async fn create(request: Request) -> Page {
+    // Fortify's login view passes `status` (the session flash) as a page prop, not a shared one...
+    let status = request
+        .session()
+        .ok()
+        .and_then(|session| session.get::<String>("status"));
+    inertia::render(
+        "auth/Login",
+        props! { canResetPassword => true, canRegister => false, status => status },
+    )
 }
 
 pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
