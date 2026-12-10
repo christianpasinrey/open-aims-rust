@@ -269,7 +269,7 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/auth/ForgotPassword.vue` | `GET /forgot-password` | status (session flash) | yes | done | Props match fixture `inertia-forgot-password.json`. |
 | `resources/js/pages/auth/Login.vue` | `GET /login` | canResetPassword, canRegister, status | yes | done | Rendered by `auth::create`; props match fixture `inertia-login.json`. |
 | `resources/js/pages/auth/ResetPassword.vue` | `GET /reset-password/{token}` | email (query), token (route) | yes | done | Props match fixture `inertia-reset-password.json`. |
-| `resources/js/pages/auth/TwoFactorChallenge.vue` | `GET /two-factor-challenge` | Fortify view closure (FortifyServiceProvider.php:71), no props. | yes | done | Rendered by `two_factor_challenge::create`; props match fixture `inertia-two-factor-challenge.json`. |
+| `resources/js/pages/auth/TwoFactorChallenge.vue` | `GET /two-factor-challenge` | Fortify view closure (FortifyServiceProvider.php:71), no props. | yes | done | Rendered by `two_factor_challenge::create`; props match fixture `inertia-two-factor-challenge.json`. Works through the real form (TOTP, recovery code, wrong code) since the one-line Vue fix (deliberate deviation in framework-notes). |
 | `resources/js/pages/auth/VerifyEmail.vue` | `GET /email/verify` | status (session flash) | yes | done | Page props match fixture `inertia-verify-email.json` (shared workspace props are still Phase 0's static values). |
 | `resources/js/pages/cycles/Index.vue` | `GET /cycles` | team, cycles, filters ; cycles, team, filters | no | todo |  |
 | `resources/js/pages/cycles/Show.vue` | `GET /cycles/{number}` | team, cycle, progress, assignees, labels_breakdown, priority_breakdown, projects_breakdown, states, issues | no | todo |  |
@@ -756,7 +756,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/workspace_scope.rs` | 24 | `CurrentWorkspace` resolution rules |
 | `tests/mcp_protocol.rs` | 21 | MCP JSON-RPC protocol against PHP fixtures |
 | `tests/auth.rs` | 12 | Login, logout, throttle, PHP hash, timestamps, error page |
-| `tests/two_factor.rs` | 31 | Two-factor: PHP ports, fixtures (page, JSON shapes), challenge security (bypass, replay, window, recovery codes, throttle, fail closed), management endpoints, secrets at rest and in logs |
+| `tests/two_factor.rs` | 42 | Two-factor: PHP ports, fixtures (page, JSON shapes), challenge security (bypass, replay, window, recovery codes, throttle, fail closed, concurrency, fixation, remember cookies), management endpoints, secrets at rest and in logs |
 | `tests/password_confirmation.rs` | 12 | Password confirmation: PHP ports, fixture, expiry, status, throttle, no rehash, CSRF |
 | `tests/password_reset.rs` | 29 | Password reset: PHP ports, fixtures (pages, mail), token security, throttle, guest/CSRF, rules |
 | `tests/email_verification.rs` | 18 | Email verification: PHP ports, fixtures (page, mail), link security, throttle, guest/CSRF |
@@ -767,7 +767,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/actions/two_factor.rs` | 3 | RFC 6238 vectors, otpauth URL |
 | inline `#[test]` in `src/modules/issues/handlers.rs` | 1 | PHP `is_numeric` + `(int)` coercion of query values |
 
-Total Rust test functions: 268 (`tools/reference/parity-check.sh` recounts; 223 before Task 1.2).
+Total Rust test functions: 279 (`tools/reference/parity-check.sh` recounts; 223 before Task 1.2).
 
 ## 9. Summary
 
