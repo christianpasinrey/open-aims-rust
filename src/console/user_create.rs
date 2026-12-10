@@ -45,7 +45,7 @@ pub async fn create_user(console: &mut Console) -> laravel::Result<u8> {
     })
     .await?;
 
-    console.info(format!("Usuario {} creado (#{}).", user.email, user.id));
+    info(console, &format!("Usuario {} creado (#{}).", user.email, user.id));
 
     Ok(0)
 }
@@ -150,6 +150,11 @@ fn must_stop(console: &mut Console, message: &str) -> bool {
     !console.is_interactive()
 }
 
+/// PHP's `components->info` writes to stdout, where scripts parse it; the framework's `info` goes to stderr.
+fn info(console: &mut Console, message: &str) {
+    console.line(format!("  INFO  {message}"));
+}
+
 fn detail(console: &mut Console, label: &str, value: &str) {
     let used = label.chars().count() + value.chars().count();
 
@@ -174,7 +179,8 @@ impl Membership {
 /// PHP lists the workspaces, asks for one and a role, and inserts the `workspace_members` row.
 /// Both steps need door capabilities that do not exist yet (`docs/parity.md`, 5.6).
 fn attach_to_workspace(console: &mut Console) -> Membership {
-    console.info(
+    info(
+        console,
         "Workspace attachment is not available yet in this build; attach the user from the app once invitations are ported.",
     );
 

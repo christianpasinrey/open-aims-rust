@@ -148,6 +148,13 @@ Phase 1, first:
 - Decide whether `Workspace::find`/`Workspace::query` should go through a door too. They are unowned today and allowed anywhere.
 - `/oauth/authorize` is in the `web` group and so runs workspace resolution. A session pointing at a workspace the user has left gets `403` there too, as on every web route (PHP parity). Revisit this together with the left-workspace deviation.
 
+- Operator-level door functions, needed by `user:create` (`src/console/user_create.rs`, `attach_to_workspace` is where they plug in). A console command has no HTTP principal and no `CurrentWorkspace`; both functions are deliberate, narrow exceptions to rules 1 to 3.
+  - `async fn list_workspaces_for_operator() -> laravel::Result<Vec<(u64, String)>>`: a deliberate cross-tenant read; returns only `id` and `name`, ordered by `name` (PHP: `Workspace::orderBy('name')->pluck('name','id')`).
+  - `async fn add_member_as_operator(workspace_id: u64, user_id: u64, role: OperatorRole) -> laravel::Result<()>`, with `OperatorRole` limited to `admin | member | guest` (never `owner`). Idempotent like PHP's `firstOrCreate`: an existing membership is left untouched. The workspace and the user must exist, else an error. Inserts `workspace_members` with `joined_at = now()`. Runs inside the user-creation transaction (PHP wraps user and membership in one `DB::transaction`).
+  - Who may call them: console commands only. Enforce it with an arch rule: the two functions may be referenced only from `src/console/**`.
+  - `user:create` also prints PHP's `No hay workspaces todavía: ...` when the list is empty, and the workspace name with the role in its summary.
+- Password strength of `user:create` is the app's default `password` rule, the same one the HTTP forms use; production strictness comes from `password_defaults` in `src/app.rs` (task 1 branch). `tests/user_create_password_rule.rs` pins that the command honours the container's default rule; switch its `production()` helper to `app::password_defaults(true)` once that function is on the branch.
+
 Holes the tests cannot catch:
 
 - A foreign key updated without rule 7.

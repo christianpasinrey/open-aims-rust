@@ -30,7 +30,7 @@ async fn it_creates_a_verified_user_with_a_working_bcrypt_password(app: Applicat
         .expects_confirmation("¿Crear el usuario?", true)
         .await
         .assert_successful()
-        .assert_error_output_contains("Usuario ana@example.com creado (#");
+        .assert_output_contains("INFO  Usuario ana@example.com creado (#");
 
     let user = User::query()
         .filter(User::email.eq("ana@example.com"))
@@ -78,7 +78,7 @@ async fn it_asks_for_the_password_with_hidden_input_and_never_prints_it(app: App
 }
 
 #[laravel::test]
-async fn it_takes_no_password_through_the_command_line(app: Application) -> laravel::Result<()> {
+async fn the_command_defines_no_password_option(app: Application) -> laravel::Result<()> {
     app.command("user:create --password=correct-horse-battery")
         .await
         .assert_exit_code(2);
@@ -98,7 +98,7 @@ async fn it_tells_the_operator_the_workspace_step_is_not_available(app: Applicat
         .expects_confirmation("¿Crear el usuario?", true)
         .await
         .assert_successful()
-        .assert_error_output_contains(NOTICE)
+        .assert_output_contains(NOTICE)
         .assert_output_contains("Workspace")
         .assert_output_contains("ninguno");
 

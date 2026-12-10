@@ -50,6 +50,9 @@ async fn appearance_cookie_with_an_unexpected_value_falls_back_to_system(app: Ap
         "<img src=x onerror=alert(1)>",
         "dark';alert(1);//",
         "\"><script>alert(1)</script>",
+        "x\"onload=\"alert(1)",
+        "%3C%2Fscript%3E%3Cscript%3Ealert(1)%3C%2Fscript%3E",
+        "</script><script>alert(1)</script>",
         "Dark",
         "",
     ] {
@@ -61,6 +64,16 @@ async fn appearance_cookie_with_an_unexpected_value_falls_back_to_system(app: Ap
             .assert_dont_see("alert(1)")
             .assert_dont_see("onerror");
     }
+}
+
+#[laravel::test]
+async fn the_not_found_page_honours_the_appearance_cookie(app: Application) {
+    app.get("/no-such-page")
+        .cookie("appearance", "dark")
+        .await
+        .assert_status(404)
+        .assert_see_html(DARK_HTML)
+        .assert_see_html("const appearance = 'dark';");
 }
 
 #[laravel::test]
