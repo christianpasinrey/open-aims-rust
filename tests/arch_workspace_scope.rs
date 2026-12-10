@@ -20,7 +20,8 @@ use app::core::workspace::WorkspaceOwned;
 use app::models::User;
 use app::modules::cycles::models::Cycle;
 use app::modules::favourites::models::UserFavourite;
-use app::modules::issues::models::Issue;
+use app::modules::issues::models::{Issue, IssueActivity};
+use app::modules::plans::models::Plan;
 use app::modules::projects::models::{Project, ProjectMilestone};
 use app::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use app::modules::workspaces::models::{Workspace, WorkspaceMember};
@@ -222,6 +223,8 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<IssueLabel>(),
             owned::<Cycle>(),
             owned::<UserFavourite>(),
+            owned::<IssueActivity>(),
+            owned::<Plan>(),
         ]),
         BTreeMap::from([
             unowned::<User>("an account, which belongs to workspaces through workspace_members"),

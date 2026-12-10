@@ -16,6 +16,7 @@ base64 = "0.23"
 getrandom = "0.4"
 hex = "0.4"
 mimalloc = "0.1"
+regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde_urlencoded = "0.7"

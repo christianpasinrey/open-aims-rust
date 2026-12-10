@@ -10,7 +10,8 @@ pub fn serialize<S: Serializer>(date: &Option<Timestamp>, serializer: S) -> Resu
     }
 }
 
-/// Carbon's `toIso8601String()` in the app's UTC time zone, as PHP builds some props by hand.
+/// Carbon's `toIso8601String()` in the app's UTC time zone: how PHP's MCP tools present a date
+/// (`2026-01-15T09:02:00+00:00`) and how it builds some props by hand.
 pub fn iso8601(date: &Timestamp) -> String {
     date.strftime("%Y-%m-%dT%H:%M:%S+00:00").to_string()
 }
