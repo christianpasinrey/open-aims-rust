@@ -512,6 +512,202 @@ async fn written_rows(ws: &app::core::workspace::CurrentWorkspace) -> laravel::R
     ])
 }
 
+// ---------------------------------------------------------------------------------------------
+// Ported from the PHP suite (tests/Feature/Mcp/{Issues,PlanAttachmentTest}.php), create paths only.
+
+fn quick(extra: Value) -> Value {
+    let mut arguments = json!({ "team_key": "ENG", "title": "Ported", "skip_plan": true, "skip_scrum": true });
+    arguments
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    arguments
+}
+
+/// IssuesScrumFieldsTest: "creates an issue with an estimate and a parent in one call", "renders
+/// acceptance criteria even with no description supplied"; PlanAttachmentTest: "creates an issue
+/// with an HTML plan and stores libs".
+#[laravel::test]
+async fn issues_create_with_estimate_parent_criteria_and_html_plan(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let result = call_tool(
+        &app,
+        &data.a.user,
+        "issues-create",
+        json!({
+            "team_key": "ENG",
+            "title": "Story",
+            "estimate": 3,
+            "parent": "eng-1",
+            "acceptance_criteria": ["Given a story, When it is created, Then it has a parent."],
+            "plan_content": "<pre class=\"mermaid\">graph TD; A-->B</pre>",
+            "plan_format": "html",
+            "plan_libs": ["mermaid", "mermaid"],
+        }),
+    )
+    .await;
+
+    let created = payload(&result);
+    assert_eq!(created["estimate"], json!(3.0));
+    assert_eq!(created["parent"], "ENG-1");
+    assert_eq!(created["plan"]["format"], "html");
+    assert_eq!(created["plan"]["libs"], json!(["mermaid"]));
+    let ws = data.a.door().await?;
+    let issue = ws
+        .query::<Issue>()
+        .filter(Issue::title.eq("Story"))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(issue.parent_issue_id, Some(data.a.issues[0].id));
+    assert_eq!(issue.estimate, Some(3.0));
+    assert_eq!(
+        issue.description.as_deref(),
+        Some("## Acceptance criteria\n\n- Given a story, When it is created, Then it has a parent.")
+    );
+    Ok(())
+}
+
+/// IssuesScrumFieldsTest: "rejects a parent that does not exist in the workspace".
+#[laravel::test]
+async fn issues_create_rejects_an_unknown_parent(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+
+    let missing = call_tool(
+        &app,
+        &data.a.user,
+        "issues-create",
+        quick(json!({ "parent": "ENG-999" })),
+    )
+    .await;
+    assert_eq!(error_text(&missing), "Parent issue: ENG-999 not found.");
+    let team = call_tool(&app, &data.a.user, "issues-create", quick(json!({ "parent": "XYZ-1" }))).await;
+    assert_eq!(
+        error_text(&team),
+        "Parent issue: Team 'XYZ' not found in workspace 'alpha-lab'."
+    );
+    Ok(())
+}
+
+/// IssueMilestonesTest: "creates an issue already linked to a milestone", by name and by id, and
+/// the refusals (another project's milestone, no project, an ambiguous name).
+#[laravel::test]
+async fn issues_create_milestone_rules(app: Application) -> laravel::Result<()> {
+    use app::modules::projects::models::{Project, ProjectMilestone};
+
+    let data = php_dataset(&app).await?;
+    let a = &data.a;
+    let other = create!(Project::factory() { workspace: &a.workspace, name: "Other", slug: "other" }).await?;
+    create!(ProjectMilestone::factory() { project: &other, name: "Gamma" }).await?;
+    let ws = a.door().await?;
+
+    for reference in ["alpha", &a.milestone.id.to_string()] {
+        let result = call_tool(
+            &app,
+            &a.user,
+            "issues-create",
+            quick(json!({ "title": format!("In {reference}"), "project_slug": "platform", "milestone": reference })),
+        )
+        .await;
+        assert_eq!(result["isError"], false, "{result}");
+        let issue = ws
+            .query::<Issue>()
+            .filter(Issue::title.eq(format!("In {reference}")))
+            .first()
+            .await?
+            .unwrap();
+        assert_eq!(issue.project_milestone_id, Some(a.milestone.id));
+    }
+
+    let elsewhere = call_tool(
+        &app,
+        &a.user,
+        "issues-create",
+        quick(json!({ "project_slug": "platform", "milestone": "Gamma" })),
+    )
+    .await;
+    assert_eq!(
+        error_text(&elsewhere),
+        format!(
+            "Milestone 'Gamma' not found in project 'Platform'. Available: Alpha (id {}).",
+            a.milestone.id
+        )
+    );
+
+    let no_project = call_tool(&app, &a.user, "issues-create", quick(json!({ "milestone": "Alpha" }))).await;
+    assert!(error_text(&no_project).contains("has no project"), "{no_project}");
+
+    let twin = create!(ProjectMilestone::factory() { project: &a.project, name: "ALPHA", sort_order: 1_u32 }).await?;
+    let ambiguous = call_tool(
+        &app,
+        &a.user,
+        "issues-create",
+        quick(json!({ "project_slug": "platform", "milestone": "Alpha" })),
+    )
+    .await;
+    assert_eq!(
+        error_text(&ambiguous),
+        format!(
+            "Milestone name 'Alpha' is ambiguous in project 'Platform'. Pass its id instead: Alpha (id {}), ALPHA (id {}).",
+            a.milestone.id, twin.id
+        )
+    );
+    Ok(())
+}
+
+/// PlanAttachmentTest: "rejects an invalid plan_libs value", "rejects plan_libs when plan_format is md".
+#[laravel::test]
+async fn issues_create_plan_libs_validation(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let plan = |format: &str, libs: Value| {
+        quick(json!({ "plan_content": "<p>x</p>", "plan_format": format, "plan_libs": libs }))
+    };
+
+    let unknown = call_tool(&app, &data.a.user, "issues-create", plan("html", json!(["d3"]))).await;
+    assert_eq!(error_text(&unknown), "The selected plan_libs.0 is invalid.");
+    let markdown = call_tool(&app, &data.a.user, "issues-create", plan("md", json!(["mermaid"]))).await;
+    assert_eq!(
+        error_text(&markdown),
+        "The plan libs field is prohibited unless plan format is in html."
+    );
+    Ok(())
+}
+
+/// IssuesLabelsTest: "rejects an assignee who is not a member of the workspace on create",
+/// "accepts \"me\" as the assignee".
+#[laravel::test]
+async fn issues_create_assignee_must_be_a_member(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let outsider = User::factory().create().await?;
+
+    let refused = call_tool(
+        &app,
+        &data.a.user,
+        "issues-create",
+        quick(json!({ "assignee": outsider.email })),
+    )
+    .await;
+    assert_eq!(
+        error_text(&refused),
+        format!(
+            "Assignee '{}' is not a member of workspace 'alpha-lab'. Only workspace members can be assigned.",
+            outsider.email
+        )
+    );
+
+    for reference in ["me", &data.a.user.id.to_string(), &data.a.user.email.to_uppercase()] {
+        let result = call_tool(
+            &app,
+            &data.a.user,
+            "issues-create",
+            quick(json!({ "assignee": reference })),
+        )
+        .await;
+        assert_eq!(result["isError"], false, "{reference}: {result}");
+    }
+    Ok(())
+}
+
 fn result_is_error(result: &Value) -> bool {
     result["isError"] == true
 }
