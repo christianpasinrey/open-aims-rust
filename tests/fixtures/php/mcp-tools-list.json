@@ -1,0 +1,1386 @@
+{
+    "tools": [
+        {
+            "name": "cycles-list",
+            "title": "Cycles List",
+            "description": "List cycles (sprints) for a team. View filter selects subset: all, current (in-progress now), upcoming (starts in the future), completed. Call `cycles-get` with (team_key, number) for progress totals and the issues in a cycle.",
+            "inputSchema": {
+                "properties": {
+                    "team_key": {
+                        "type": "string"
+                    },
+                    "view": {
+                        "description": "all|current|upcoming|completed",
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "team_key"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "cycles-get",
+            "title": "Cycles Get",
+            "description": "Fetch a cycle (a sprint) with everything needed for sprint review and planning in one call: progress totals (total/started/completed), a per-assignee breakdown, and `issues` — the issues committed to the cycle as {identifier, title, state, estimate, assignee}. Cycles are addressed as (team_key, number); list them with `cycles-list`. Move issues in or out with `issues-update` and its `cycle_number` parameter.",
+            "inputSchema": {
+                "properties": {
+                    "team_key": {
+                        "type": "string"
+                    },
+                    "number": {
+                        "description": "Cycle (sprint) number within the team.",
+                        "type": "integer"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "team_key",
+                    "number"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "cycles-create",
+            "title": "Cycles Create",
+            "description": "Create a new cycle for a team. A CYCLE IS A SPRINT: a fixed time window (starts_at → ends_at) that a team commits a set of issues to. Typical use: create the cycle for the sprint window, then attach issues to it with `issues-create` or `issues-update` passing `cycle_number` (plus the same `team_key`) — cycles are addressed as (team_key, number), never by id. Use `cycles-get` for sprint review and planning: it returns progress totals, per-assignee breakdown and the issues in the cycle. Auto-numbers within the team if no number is supplied. Defaults the name to \"Cycle N\" if missing.",
+            "inputSchema": {
+                "properties": {
+                    "team_key": {
+                        "description": "Team the sprint belongs to, e.g. \"ENG\".",
+                        "type": "string"
+                    },
+                    "starts_at": {
+                        "description": "YYYY-MM-DD. First day of the sprint window.",
+                        "type": "string"
+                    },
+                    "ends_at": {
+                        "description": "YYYY-MM-DD. Last day of the sprint window.",
+                        "type": "string"
+                    },
+                    "name": {
+                        "description": "Defaults to \"Cycle N\".",
+                        "type": "string"
+                    },
+                    "number": {
+                        "description": "Sprint number within the team. Auto-incremented if omitted. This is the `cycle_number` you pass to `issues-create` / `issues-update` to attach issues.",
+                        "type": "integer"
+                    },
+                    "description": {
+                        "description": "Sprint goal / commitment for this window.",
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "team_key",
+                    "starts_at",
+                    "ends_at"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "graphs-schema",
+            "title": "Graphs Schema",
+            "description": "Explains the graph schema. Call it before building a graph: required and optional fields per level (graph, reference, function, resource, edge), the canonical key format, every vocabulary value with its meaning (stages, contexts, roles, changes, class types, visibilities, side effects, resource types, relations with direction), limits, and a complete payload that graphs-attach accepts as is. Pass topic to get only one part: graph, reference, function, resource, edge, keys, vocabulary, relations, example.",
+            "inputSchema": {
+                "properties": {
+                    "topic": {
+                        "description": "all (default) | graph | reference | function | resource | edge | keys | vocabulary | relations | example",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {}
+        },
+        {
+            "name": "graphs-attach",
+            "title": "Graphs Attach",
+            "description": "Attach a graph of code references to an issue, project or milestone. Nodes are canonical per workspace (file, class, function, resource), so graphs from different work merge into one map. Sending a graph again with the same title for the same owner REPLACES it and bumps its version. Graph: title, summary, stage (planned before coding | implemented after | observed for existing code), repo (e.g. \"open-aims\"), ref (branch or commit). Every reference needs: id, file (repo-relative path), context, role, change (added|modified|removed|read), description, purpose, summary and functions (may be empty). With class: namespace and class_type too. Every function needs: name, signature, visibility, summary. resources[] (tables, columns, routes, events…) need id, type, name, description, change. edges[]: from/to as reference id, \"refId#function\", resource id or an existing canonical key; relation in calls, reads, writes, dispatches, listens, renders, extends, implements, uses, tests, routes_to, migrates. Read aims://guides/graphs for vocabularies and a full example.",
+            "inputSchema": {
+                "properties": {
+                    "owner_type": {
+                        "description": "issue | project | milestone",
+                        "type": "string"
+                    },
+                    "owner": {
+                        "description": "Issue identifier (\"DER-69\"), project slug, or milestone id / name (a name needs project_slug).",
+                        "type": "string"
+                    },
+                    "project_slug": {
+                        "description": "Project of the milestone when owner is a milestone name.",
+                        "type": "string"
+                    },
+                    "title": {
+                        "description": "Unique per owner; the same title replaces the graph.",
+                        "type": "string"
+                    },
+                    "summary": {
+                        "description": "What this work changes, in one or two sentences.",
+                        "type": "string"
+                    },
+                    "stage": {
+                        "description": "planned | implemented | observed",
+                        "type": "string"
+                    },
+                    "repo": {
+                        "description": "Repository prefix for node keys, e.g. \"open-aims\".",
+                        "type": "string"
+                    },
+                    "ref": {
+                        "description": "Branch or commit the references point at.",
+                        "type": "string"
+                    },
+                    "references": {
+                        "description": "Code references: {id, file, context, role, change, description, purpose, summary, functions[], namespace?, class?, class_type?, extends?, implements?[], language?}. functions[]: {name, signature, visibility, summary, change?, lines?[start,end], side_effects?[], throws?[]}.",
+                        "type": "array"
+                    },
+                    "resources": {
+                        "description": "Non-code nodes: {id, type, name, description, change}.",
+                        "type": "array"
+                    },
+                    "edges": {
+                        "description": "{from, to, relation, label?}.",
+                        "type": "array"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from `current`.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "owner_type",
+                    "owner",
+                    "title",
+                    "summary",
+                    "stage",
+                    "repo",
+                    "ref",
+                    "references"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "graphs-list",
+            "title": "Graphs List",
+            "description": "List the graphs attached to an issue, project or milestone: id, title, stage, version, repo, ref, summary, contexts and reference / edge counts. Compact on purpose — call graphs-get for the references themselves.",
+            "inputSchema": {
+                "properties": {
+                    "owner_type": {
+                        "description": "issue | project | milestone",
+                        "type": "string"
+                    },
+                    "owner": {
+                        "description": "Issue identifier, project slug, or milestone id / name.",
+                        "type": "string"
+                    },
+                    "project_slug": {
+                        "description": "Project of the milestone when owner is a milestone name.",
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug; see `current`.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "owner_type",
+                    "owner"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "graphs-get",
+            "title": "Graphs Get",
+            "description": "Fetch one graph with every reference (canonical key, kind, file, namespace, class, function, signature, visibility, resource, context, role, change, description, purpose, summary) and every edge as canonical keys. Use the keys as edge endpoints in graphs-attach to link new graphs to nodes that already exist.",
+            "inputSchema": {
+                "properties": {
+                    "id": {
+                        "description": "Graph id from graphs-list or graphs-attach.",
+                        "type": "integer"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug; see `current`.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "graphs-delete",
+            "title": "Graphs Delete",
+            "description": "Delete a graph with its references and edges. Canonical nodes stay, because other graphs may still use them. Requires confirm=true.",
+            "inputSchema": {
+                "properties": {
+                    "id": {
+                        "description": "Graph id.",
+                        "type": "integer"
+                    },
+                    "confirm": {
+                        "description": "Must be true.",
+                        "type": "boolean"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug; see `current`.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "id"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "graphs-map",
+            "title": "Graphs Map",
+            "description": "Ask the merged workspace map before touching code. mode=node: one node by key, or by file (+class, +function) or namespace — with what it contains and every issue, milestone or project graph that referenced it (several matches come back as a list). mode=neighbors: nodes up to depth 1–3 around a node, with the relations between them. mode=path: shortest connection between a node and `to` (a key). mode=hotspots: most referenced nodes, filterable by context and kind. mode=subgraph: what a project (project_slug) or milestone (milestone id) contributed, including its issues. Keys look like \"open-aims:app/Models/Issue.php#Issue::milestone\" — see graphs-schema.",
+            "inputSchema": {
+                "properties": {
+                    "mode": {
+                        "description": "node | neighbors | path | hotspots | subgraph",
+                        "type": "string"
+                    },
+                    "key": {
+                        "description": "Canonical node key.",
+                        "type": "string"
+                    },
+                    "file": {
+                        "description": "Repo-relative file path (alternative to key).",
+                        "type": "string"
+                    },
+                    "class": {
+                        "description": "Class name, with or without file.",
+                        "type": "string"
+                    },
+                    "function": {
+                        "description": "Function name, with file and/or class.",
+                        "type": "string"
+                    },
+                    "namespace": {
+                        "description": "Namespace: lists its classes.",
+                        "type": "string"
+                    },
+                    "to": {
+                        "description": "mode=path: canonical key of the destination.",
+                        "type": "string"
+                    },
+                    "depth": {
+                        "description": "mode=neighbors: 1 to 3 (default 1).",
+                        "type": "integer"
+                    },
+                    "context": {
+                        "description": "Filter by context (neighbors, hotspots, subgraph).",
+                        "type": "string"
+                    },
+                    "kind": {
+                        "description": "mode=hotspots: file | class | function | resource.",
+                        "type": "string"
+                    },
+                    "project_slug": {
+                        "description": "mode=subgraph: project.",
+                        "type": "string"
+                    },
+                    "milestone": {
+                        "description": "mode=subgraph: milestone id.",
+                        "type": "integer"
+                    },
+                    "limit": {
+                        "description": "mode=hotspots: 1 to 100 (default 20).",
+                        "type": "integer"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug; see `current`.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "mode"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "graphs-impact",
+            "title": "Graphs Impact",
+            "description": "Impact of a graph on the workspace map — call it right after graphs-attach stage=planned. Seeds are the references the graph marks modified or removed. Returns: affected nodes (whoever calls, reads, listens to, renders, extends, implements or tests a seed, plus readers of data a seed writes and listeners of events it dispatches) with their distance and the relation that reaches them; counts by context and role; tests_to_run; collisions with open issues, milestones or projects whose graphs touch the same nodes; and signature_changes against what other graphs recorded. depth 1–3 (default 2).",
+            "inputSchema": {
+                "properties": {
+                    "graph_id": {
+                        "description": "Graph to analyse (usually the planned one).",
+                        "type": "integer"
+                    },
+                    "depth": {
+                        "description": "How many steps to follow: 1 to 3, default 2.",
+                        "type": "integer"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug; see `current`.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "graph_id"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "initiatives-list",
+            "title": "Initiatives List",
+            "description": "List initiatives in the workspace. Optional state filter (planned, active, completed, canceled). Each row carries `project_count`; use `projects-list` for the projects themselves and `projects-get` to confirm which initiative a given project rolls up to.",
+            "inputSchema": {
+                "properties": {
+                    "state": {
+                        "description": "planned|active|completed|canceled",
+                        "type": "string"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {}
+        },
+        {
+            "name": "initiatives-create",
+            "title": "Initiatives Create",
+            "description": "Create a workspace-level initiative grouping projects under a goal. Initiatives sit above projects: create the initiative first, then create its projects with `projects-create`. `projects-get` reports the initiative a project rolls up to, and `initiatives-list` reports how many projects each one holds.",
+            "inputSchema": {
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "description": "The goal the grouped projects serve.",
+                        "type": "string"
+                    },
+                    "state": {
+                        "description": "planned|active|completed|canceled",
+                        "type": "string"
+                    },
+                    "owner": {
+                        "description": "\"me\", numeric user id, or email. Must be a member of the workspace.",
+                        "type": "string"
+                    },
+                    "start_date": {
+                        "type": "string"
+                    },
+                    "target_date": {
+                        "type": "string"
+                    },
+                    "color": {
+                        "type": "string"
+                    },
+                    "icon": {
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "inbox-list",
+            "title": "Inbox List",
+            "description": "Personal inbox for the authenticated user: latest assignments, updates on issues they created, and comments by others on issues they're involved with.",
+            "inputSchema": {
+                "properties": {
+                    "workspace_slug": {
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {}
+        },
+        {
+            "name": "issues-list",
+            "title": "Issues List",
+            "description": "List issues in the active workspace with rich filtering. Returns at most `limit` items, ordered by priority then last update. Use `team` to scope to a single team (e.g. \"LAM\"); omit for all teams. Filter by `milestone` (name or id) to see what is left in one milestone of a project. Each issue includes its `milestone` name (or null) and a `plan` summary (or null) so callers can tell at a glance which issues have a plan attached.",
+            "inputSchema": {
+                "properties": {
+                    "team": {
+                        "description": "Team key (e.g. \"LAM\"). Omit for all teams.",
+                        "type": "string"
+                    },
+                    "state": {
+                        "description": "Lifecycle type: triage|backlog|unstarted|started|completed|canceled",
+                        "type": "string"
+                    },
+                    "assignee": {
+                        "description": "\"me\", \"unassigned\", a numeric user id, or an email.",
+                        "type": "string"
+                    },
+                    "priority": {
+                        "description": "0=No priority, 1=Urgent, 2=High, 3=Medium, 4=Low",
+                        "type": "integer"
+                    },
+                    "labels": {
+                        "description": "Label names; AND across labels.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "project": {
+                        "description": "Project slug.",
+                        "type": "string"
+                    },
+                    "milestone": {
+                        "description": "Milestone name (case-insensitive) or numeric id. Milestone names only need to be unique inside a project, so combine a name with `project`.",
+                        "type": "string"
+                    },
+                    "cycle_number": {
+                        "description": "Cycle number.",
+                        "type": "integer"
+                    },
+                    "limit": {
+                        "description": "Max results, default 50.",
+                        "type": "integer"
+                    },
+                    "workspace_slug": {
+                        "description": "Optional workspace override.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {}
+        },
+        {
+            "name": "issues-get",
+            "title": "Issues Get",
+            "description": "Fetch the full detail for a single issue: description (markdown), state, priority, assignee, creator, project, milestone (the project milestone it belongs to, or null), cycle, labels, comments, parent and sub-issues. Use the LAM-N identifier. Also returns the issue RELATION GRAPH as four separate lists — `blocks` (issues this one blocks), `blocked_by` (issues blocking this one), `related`, and `duplicate_of` — each entry being {identifier, title, state}. Use those to reason about dependency order before scheduling work; edit them with the `issues-link` tool. Hierarchy is separate: see `parent` / `children`. Also returns the latest plan attached to the issue — `plan` (summary) and `plan_full_content` (full markdown/HTML body) so future Claude sessions can read the plan without scanning the codebase.",
+            "inputSchema": {
+                "properties": {
+                    "identifier": {
+                        "description": "Issue identifier (e.g. \"LAM-275\").",
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "identifier"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "board-issues",
+            "title": "Board Issues",
+            "description": "List issues for a client that renders an interface (a panel, a board): each row carries ids and colours for its state, team and labels, the priority as a number, and an absolute `url`. Same filters as `issues-list`, plus `view: \"mine\"` (assigned to the caller) and `query` (title text, or an identifier like \"LAM-275\"). No plan summaries. Agents reading for content should prefer `issues-list`.",
+            "inputSchema": {
+                "properties": {
+                    "view": {
+                        "description": "\"mine\" = assigned to the caller; \"all\" (default).",
+                        "type": "string"
+                    },
+                    "query": {
+                        "description": "Text to find in the title, or an identifier such as \"LAM-275\".",
+                        "type": "string"
+                    },
+                    "team": {
+                        "description": "Team key (e.g. \"LAM\"). Omit for all teams.",
+                        "type": "string"
+                    },
+                    "state": {
+                        "description": "Lifecycle type: triage|backlog|unstarted|started|completed|canceled",
+                        "type": "string"
+                    },
+                    "assignee": {
+                        "description": "\"me\", \"unassigned\", a numeric user id, or an email.",
+                        "type": "string"
+                    },
+                    "priority": {
+                        "description": "0=No priority, 1=Urgent, 2=High, 3=Medium, 4=Low",
+                        "type": "integer"
+                    },
+                    "labels": {
+                        "description": "Label names; AND across labels.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "project": {
+                        "description": "Project slug.",
+                        "type": "string"
+                    },
+                    "cycle_number": {
+                        "description": "Cycle number.",
+                        "type": "integer"
+                    },
+                    "limit": {
+                        "description": "Max results, default 50, at most 200.",
+                        "type": "integer"
+                    },
+                    "workspace_slug": {
+                        "description": "Optional workspace override.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {}
+        },
+        {
+            "name": "board-issue",
+            "title": "Board Issue",
+            "description": "One issue for a client that renders an interface: the `board-issues` row plus the markdown description, comments (oldest first), parent, sub-issues, the workflow states of its team (to offer a status change), the branch to work on, and the workspace slug. Agents that need the plan, relations or graph should use `issues-get`.",
+            "inputSchema": {
+                "properties": {
+                    "identifier": {
+                        "description": "Issue id (e.g. \"LAM-275\").",
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "description": "Optional workspace override.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "identifier"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "issues-create",
+            "title": "Issues Create",
+            "description": "Create a new issue in a team. Auto-numbers within the team. The creator is the authenticated user. Optional fields: description (markdown), priority (0..4), state name, assignee (\"me\"|user_id|email — must be a member of the workspace), project_slug, cycle_number, labels (string[]), estimate (story points), parent (issue identifier, to break an epic into stories in one call). SCRUM GATE: `acceptance_criteria` (Gherkin lines) is REQUIRED unless skip_scrum=true; the lines are appended to the description under a \"## Acceptance criteria\" heading. Always attach a plan unless skip_plan is true. Plans live with the issue, not in the codebase. Pass `plan_content` (markdown or HTML body) and `plan_format` (\"md\" or \"html\"). The plan is stored with the issue and rendered inline on the issue page; future MCP read calls (issues.get) return the full plan body so later sessions can pick up the work without scanning the repo. Plans render in an isolated sandboxed iframe (scripts run but cannot access the AIMS session/API). DIAGRAMS REQUIRE plan_format=\"html\": Mermaid and Chart.js only render for HTML plans. A markdown plan silently renders NO diagrams even if plan_libs is set, so pass plan_format=\"html\" + plan_libs (e.g. [\"mermaid\"]) whenever the plan contains a diagram or chart; you may also load your own external CDNs inside the HTML if needed. Label names that do not exist in the team are NOT created — the response reports them in `labels_unknown` (use `labels-ensure` to create them first). Returns `labels_applied` and `labels_unknown`.",
+            "inputSchema": {
+                "properties": {
+                    "team_key": {
+                        "description": "Team key (e.g. \"LAM\").",
+                        "type": "string"
+                    },
+                    "title": {
+                        "description": "Issue title.",
+                        "type": "string"
+                    },
+                    "description": {
+                        "description": "Markdown description. Acceptance criteria are appended to it automatically.",
+                        "type": "string"
+                    },
+                    "priority": {
+                        "description": "0=No priority, 1=Urgent, 2=High, 3=Medium, 4=Low.",
+                        "type": "integer"
+                    },
+                    "state": {
+                        "description": "State name (e.g. \"Todo\", \"In Progress\"). Defaults to first state.",
+                        "type": "string"
+                    },
+                    "assignee": {
+                        "description": "\"me\", numeric user id, or email. Must be a member of the target workspace.",
+                        "type": "string"
+                    },
+                    "project_slug": {
+                        "description": "Project slug from projects.list.",
+                        "type": "string"
+                    },
+                    "milestone": {
+                        "description": "Milestone of that project, by name (case-insensitive) or numeric id — see `milestones` in projects-get. Requires project_slug.",
+                        "type": "string"
+                    },
+                    "cycle_number": {
+                        "description": "Cycle number for this team.",
+                        "type": "integer"
+                    },
+                    "estimate": {
+                        "description": "Story points for Scrum planning (e.g. 1, 2, 3, 5, 8).",
+                        "type": "number"
+                    },
+                    "parent": {
+                        "description": "Parent issue identifier (e.g. \"LAM-275\") to create this issue as a sub-issue / story of an epic. Must live in the same workspace.",
+                        "type": "string"
+                    },
+                    "labels": {
+                        "description": "Label names. They must already exist in the team — unknown names are reported back in `labels_unknown` and are NOT created. Use `labels-ensure` to create them first.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "acceptance_criteria": {
+                        "description": "Gherkin lines, one per criterion: \"Given <context>, When <action>, Then <outcome>\". Spanish \"Dado … Cuando … Entonces …\" is accepted too. Example: \"Given a logged-in reviewer, When they open a closed issue, Then the reopen button is visible.\" REQUIRED unless skip_scrum=true. Rendered into the description under \"## Acceptance criteria\".",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "skip_scrum": {
+                        "description": "Set true to bypass the acceptance_criteria requirement (default false).",
+                        "type": "boolean"
+                    },
+                    "plan_content": {
+                        "description": "Full plan body. Markdown or HTML depending on plan_format. Required unless skip_plan=true.",
+                        "type": "string"
+                    },
+                    "plan_format": {
+                        "description": "\"md\" (default) or \"html\". Required if plan_content is set. Use \"html\" for ANY plan containing diagrams or charts — plan_libs is ignored for \"md\".",
+                        "type": "string"
+                    },
+                    "plan_libs": {
+                        "description": "Local libraries to inject into the rendered plan iframe (no CDN needed): \"mermaid\" (diagrams: graph/sequence/gantt — write <pre class=\"mermaid\">...</pre>), \"chart\" (Chart.js — write a <canvas id=\"...\"> and a small init script). REQUIRES plan_format=\"html\". With plan_format=\"md\" the renderer skips the iframe entirely and NO diagram is drawn.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "skip_plan": {
+                        "description": "Set true to bypass the plan requirement (default false).",
+                        "type": "boolean"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "team_key",
+                    "title"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "issues-update",
+            "title": "Issues Update",
+            "description": "Partial update of an issue. Send only the fields you want to change. State transitions auto-set started_at / completed_at / canceled_at. Supports Scrum fields: `estimate` (story points) and `parent` (issue identifier — set to attach the issue to an epic, pass null to detach). Link the issue to a milestone of its project with `milestone` (name or id; null removes it). Always attach a plan unless skip_plan is true. Plans live with the issue, not in the codebase. Pass `plan_content` (markdown or HTML body) and `plan_format` (\"md\" or \"html\") to refresh the issue plan; previous plan rows are preserved as history but flagged inactive. Plans render in an isolated sandboxed iframe (scripts run but cannot access the AIMS session/API). DIAGRAMS REQUIRE plan_format=\"html\": Mermaid and Chart.js only render for HTML plans. A markdown plan silently renders NO diagrams even if plan_libs is set, so pass plan_format=\"html\" + plan_libs (e.g. [\"mermaid\"]) whenever the plan contains a diagram or chart; you may also load your own external CDNs inside the HTML if needed. Label names that do not exist in the team are NOT created — the response reports them in `labels_unknown` (use `labels-ensure` to create them first). Returns `labels_applied` and `labels_unknown`.",
+            "inputSchema": {
+                "properties": {
+                    "identifier": {
+                        "description": "Issue id (e.g. \"LAM-275\").",
+                        "type": "string"
+                    },
+                    "title": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "state": {
+                        "description": "State name to transition to.",
+                        "type": "string"
+                    },
+                    "priority": {
+                        "type": "integer"
+                    },
+                    "assignee": {
+                        "description": "\"me\", numeric user id, or email. Must be a member of the target workspace. Pass null to unassign.",
+                        "type": "string"
+                    },
+                    "project_slug": {
+                        "type": "string"
+                    },
+                    "milestone": {
+                        "description": "Milestone of the issue's project, by name (case-insensitive) or numeric id. Resolved against the project the issue has after this call, so it can be combined with project_slug. Pass null to remove the issue from its milestone. Moving the issue to another project drops a milestone that does not belong to it.",
+                        "type": "string"
+                    },
+                    "cycle_number": {
+                        "type": "integer"
+                    },
+                    "estimate": {
+                        "description": "Story points for Scrum planning (e.g. 1, 2, 3, 5, 8).",
+                        "type": "number"
+                    },
+                    "parent": {
+                        "description": "Parent issue identifier (e.g. \"LAM-275\") to attach this issue to an epic. Must live in the same workspace. Pass null to detach.",
+                        "type": "string"
+                    },
+                    "due_date": {
+                        "description": "YYYY-MM-DD.",
+                        "type": "string"
+                    },
+                    "labels": {
+                        "description": "Label names — replaces the current set. They must already exist in the team; unknown names are reported back in `labels_unknown` and are NOT created. Use `labels-ensure` first.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "plan_content": {
+                        "description": "Full plan body. Markdown or HTML depending on plan_format. Required unless skip_plan=true.",
+                        "type": "string"
+                    },
+                    "plan_format": {
+                        "description": "\"md\" (default) or \"html\". Required if plan_content is set. Use \"html\" for ANY plan containing diagrams or charts — plan_libs is ignored for \"md\".",
+                        "type": "string"
+                    },
+                    "plan_libs": {
+                        "description": "Local libraries to inject into the rendered plan iframe (no CDN needed): \"mermaid\" (diagrams: graph/sequence/gantt — write <pre class=\"mermaid\">...</pre>), \"chart\" (Chart.js — write a <canvas id=\"...\"> and a small init script). REQUIRES plan_format=\"html\". With plan_format=\"md\" the renderer skips the iframe entirely and NO diagram is drawn.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "skip_plan": {
+                        "description": "Set true to bypass the plan requirement (default false).",
+                        "type": "boolean"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "identifier"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "issues-transition",
+            "title": "Issues Transition",
+            "description": "Convenience over issues.update — transition an issue to a state by name (case-insensitive). Auto-sets started_at/completed_at/canceled_at.",
+            "inputSchema": {
+                "properties": {
+                    "identifier": {
+                        "description": "Issue id (e.g. \"LAM-275\").",
+                        "type": "string"
+                    },
+                    "to": {
+                        "description": "Target state name (e.g. \"Todo\", \"In Progress\", \"Done\").",
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "identifier",
+                    "to"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "issues-start",
+            "title": "Issues Start",
+            "description": "Pick up an issue in one call. If it is not started yet: assigns it to the caller and moves it to the team's first started state. Always returns the `branch` to work on (stored on the issue so a pull request from that branch links itself) and a `brief`: title, description with its acceptance criteria, branch and URL, ready to hand to a coding agent. Safe to repeat: an issue already started, completed or canceled keeps its state and assignee (`changed: false`).",
+            "inputSchema": {
+                "properties": {
+                    "identifier": {
+                        "description": "Issue id (e.g. \"LAM-275\").",
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "description": "Optional workspace override.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "identifier"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "issues-archive",
+            "title": "Issues Archive",
+            "description": "Archive an issue (sets archived_at = now). Pass `unarchive: true` to clear archived_at instead.",
+            "inputSchema": {
+                "properties": {
+                    "identifier": {
+                        "type": "string"
+                    },
+                    "unarchive": {
+                        "description": "If true, clears archived_at instead of setting it.",
+                        "type": "boolean"
+                    },
+                    "workspace_slug": {
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "identifier"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "issues-delete",
+            "title": "Issues Delete",
+            "description": "Permanently delete an issue. Requires `confirm: true` to prevent accidents — without it the call returns an error.",
+            "inputSchema": {
+                "properties": {
+                    "identifier": {
+                        "type": "string"
+                    },
+                    "confirm": {
+                        "description": "Must be true to actually delete.",
+                        "type": "boolean"
+                    },
+                    "workspace_slug": {
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "identifier",
+                    "confirm"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "issues-comment",
+            "title": "Issues Comment",
+            "description": "Post a markdown comment on an issue as the authenticated user.",
+            "inputSchema": {
+                "properties": {
+                    "identifier": {
+                        "type": "string"
+                    },
+                    "body": {
+                        "description": "Markdown body of the comment.",
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "identifier",
+                    "body"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "issues-link",
+            "title": "Issues Link",
+            "description": "Create or remove a relation (graph edge) between two issues in the same workspace. DIRECTION MATTERS: type=\"blocks\" with from=A, to=B means \"A blocks B\" — read from B the same edge appears as `blocked_by` in issues-get. type=\"related\" is symmetric (one edge, visible from both sides). type=\"duplicate\" with from=A, to=B means \"A duplicates B\" and appears as `duplicate_of` on A. Pass remove=true to delete an existing edge instead of creating one. Self-links and duplicate edges are rejected. This tool does NOT touch hierarchy — set an epic/sub-issue relationship with the `parent` field on issues-create / issues-update. Returns the full relation graph of the `from` issue after the change.",
+            "inputSchema": {
+                "properties": {
+                    "from": {
+                        "description": "Source issue identifier (e.g. \"LAM-275\"). For type=\"blocks\" this is the BLOCKING issue.",
+                        "type": "string"
+                    },
+                    "to": {
+                        "description": "Target issue identifier (e.g. \"LAM-280\"). For type=\"blocks\" this is the BLOCKED issue.",
+                        "type": "string"
+                    },
+                    "type": {
+                        "description": "\"blocks\" (from blocks to), \"related\" (symmetric), or \"duplicate\" (from duplicates to).",
+                        "type": "string"
+                    },
+                    "remove": {
+                        "description": "Set true to delete the edge instead of creating it (default false).",
+                        "type": "boolean"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "from",
+                    "to",
+                    "type"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "labels-list",
+            "title": "Labels List",
+            "description": "List every label defined on a team, with its colour and description. Labels are per-team, never global. Call this BEFORE passing `labels` to issues-create / issues-update: those tools only attach labels that already exist and report the rest in `labels_unknown`. Use `labels-ensure` to create missing ones.",
+            "inputSchema": {
+                "properties": {
+                    "team_key": {
+                        "description": "Team key (e.g. \"LAM\").",
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "team_key"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "labels-ensure",
+            "title": "Labels Ensure",
+            "description": "Idempotently create labels on a team. Pass the label names you need and any that are missing are created; the ones already there are left untouched (matching is case-insensitive, so \"Bug\" will not be duplicated as \"bug\"). Returns `created` and `existing`. Run this before issues-create / issues-update when you are not sure the labels exist — those tools never create labels and would report unknown names in `labels_unknown` instead.",
+            "inputSchema": {
+                "properties": {
+                    "team_key": {
+                        "description": "Team key (e.g. \"LAM\").",
+                        "type": "string"
+                    },
+                    "labels": {
+                        "description": "Label names to guarantee exist on the team. Matching is case-insensitive.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "color": {
+                        "description": "Hex colour (e.g. \"#22c55e\") applied to labels created by this call. Existing labels keep their colour. Defaults to the team label colour.",
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "team_key",
+                    "labels"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "projects-list",
+            "title": "Projects List",
+            "description": "List projects in the workspace. Optional filters: team key (only projects linked to that team), status, lead (\"me\"|user_id|email). Each project includes a `plan` summary (or null) so callers can tell at a glance which projects have a plan attached. Call `projects-get` with a slug from this list for the full planning graph (initiative, milestones, issue breakdown by workflow state, full plan body).",
+            "inputSchema": {
+                "properties": {
+                    "team": {
+                        "description": "Team key — only projects linked to this team.",
+                        "type": "string"
+                    },
+                    "status": {
+                        "description": "backlog|planned|started|paused|completed|canceled",
+                        "type": "string"
+                    },
+                    "lead": {
+                        "description": "\"me\", numeric user id, or email. Must be a member of the workspace.",
+                        "type": "string"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {}
+        },
+        {
+            "name": "projects-get",
+            "title": "Projects Get",
+            "description": "Fetch a project by slug with its full planning graph, so a caller can see the structure without extra round trips: description, lead, members, linked teams, issue counts and progress, plus `initiative` (the initiative this project rolls up to, or null), `milestones` (id, name, description, target_date, completed_at, and their own total_issues / completed_issues / progress_percent — link issues to a milestone with the `milestone` field of issues-create / issues-update) and `issue_breakdown` (issue counts grouped by workflow state, with the state type). Also returns the latest plan attached to the project — `plan` (summary) and `plan_full_content` (full markdown/HTML body) so future Claude sessions can read the plan without scanning the codebase. Note that any Mermaid or Chart.js content in a plan only renders when the plan was stored with plan_format=\"html\"; markdown plans never render diagrams.",
+            "inputSchema": {
+                "properties": {
+                    "slug": {
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "slug"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "projects-create",
+            "title": "Projects Create",
+            "description": "Create a new project. Attaches to one or more teams via `team_keys`. Auto-generates a unique slug from the name. Scrum quality gate: `goal` (the outcome the project pursues) and `scope` (what is in and what is out of scope) are REQUIRED unless skip_scrum is true. They are rendered into the project description under \"## Goal\" and \"## Scope\". Always attach a plan unless skip_plan is true. Plans live with the project, not in the codebase. Pass `plan_content` (markdown or HTML body) and `plan_format` (\"md\" or \"html\"). The plan is stored with the project and rendered inline on the project page; future MCP read calls (`projects-get`) return the full plan body so later sessions can pick up the work without scanning the repo. Plans render in an isolated sandboxed iframe (scripts run but cannot access the AIMS session/API). Mermaid diagrams and Chart.js charts REQUIRE plan_format=\"html\" — the renderer skips plan_libs entirely for markdown plans, so a diagram in a \"md\" plan silently renders nothing. For diagrams/charts pass plan_format=\"html\" + plan_libs (e.g. [\"mermaid\"]) and use the documented markup; you may also load your own external CDNs inside the HTML if needed.",
+            "inputSchema": {
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "team_keys": {
+                        "description": "Team keys to attach this project to (e.g. [\"ENG\"]).",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "description": {
+                        "description": "Free-form context. Goal and Scope are appended to it under their own headings.",
+                        "type": "string"
+                    },
+                    "goal": {
+                        "description": "The outcome this project pursues — the result that tells everyone it is done, expressed as a change in the product or the business rather than a task list. Required unless skip_scrum=true. Rendered into the description under \"## Goal\".",
+                        "type": "string"
+                    },
+                    "scope": {
+                        "description": "What is in scope and what is explicitly out of scope — the boundary that lets the team refuse work that does not serve the goal. Required unless skip_scrum=true. Rendered into the description under \"## Scope\".",
+                        "type": "string"
+                    },
+                    "skip_scrum": {
+                        "description": "Set true to bypass the goal/scope requirement (default false).",
+                        "type": "boolean"
+                    },
+                    "lead": {
+                        "description": "\"me\", numeric user id, or email. Must be a member of the workspace.",
+                        "type": "string"
+                    },
+                    "state": {
+                        "description": "backlog|planned|started|paused|completed|canceled",
+                        "type": "string"
+                    },
+                    "color": {
+                        "description": "Hex color (#rrggbb).",
+                        "type": "string"
+                    },
+                    "icon": {
+                        "description": "Emoji shortcode like \":rocket:\".",
+                        "type": "string"
+                    },
+                    "start_date": {
+                        "type": "string"
+                    },
+                    "target_date": {
+                        "type": "string"
+                    },
+                    "plan_content": {
+                        "description": "Full plan body. Markdown or HTML depending on plan_format. Required unless skip_plan=true.",
+                        "type": "string"
+                    },
+                    "plan_format": {
+                        "description": "\"md\" (default) or \"html\". Required if plan_content is set. Must be \"html\" for any plan containing Mermaid diagrams or Chart.js charts.",
+                        "type": "string"
+                    },
+                    "plan_libs": {
+                        "description": "Local libraries to inject into the rendered plan iframe (no CDN needed): \"mermaid\" (diagrams: graph/sequence/gantt — write <pre class=\"mermaid\">...</pre>), \"chart\" (Chart.js — write a <canvas id=\"...\"> and a small init script). REQUIRES plan_format=\"html\": the renderer ignores plan_libs for markdown plans, so a Mermaid or Chart.js plan sent as \"md\" renders no diagram at all.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "skip_plan": {
+                        "description": "Set true to bypass the plan requirement (default false).",
+                        "type": "boolean"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name",
+                    "team_keys"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "projects-update",
+            "title": "Projects Update",
+            "description": "Partial update of a project. Send only the fields you want to change. state=completed auto-sets completed_at; state changing away from completed clears it. Always attach a plan unless skip_plan is true. Plans live with the project, not in the codebase. Pass `plan_content` (markdown or HTML body) and `plan_format` (\"md\" or \"html\") to refresh the project plan; previous plan rows are preserved as history but flagged inactive. Plans render in an isolated sandboxed iframe (scripts run but cannot access the AIMS session/API). Mermaid diagrams and Chart.js charts REQUIRE plan_format=\"html\" — the renderer skips plan_libs entirely for markdown plans, so a diagram in a \"md\" plan silently renders nothing. For diagrams/charts pass plan_format=\"html\" + plan_libs (e.g. [\"mermaid\"]) and use the documented markup; you may also load your own external CDNs inside the HTML if needed. Goal and Scope live inside `description` (headings \"## Goal\" / \"## Scope\"); read the current description with `projects-get` first so you do not drop them when you rewrite it.",
+            "inputSchema": {
+                "properties": {
+                    "slug": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "description": "Replaces the whole description, including any \"## Goal\" / \"## Scope\" sections written by `projects-create`. Read the current value first and re-send those sections unless you mean to remove them.",
+                        "type": "string"
+                    },
+                    "state": {
+                        "type": "string"
+                    },
+                    "lead": {
+                        "description": "\"me\", numeric user id, or email. Must be a member of the workspace.",
+                        "type": "string"
+                    },
+                    "color": {
+                        "type": "string"
+                    },
+                    "icon": {
+                        "type": "string"
+                    },
+                    "start_date": {
+                        "type": "string"
+                    },
+                    "target_date": {
+                        "type": "string"
+                    },
+                    "plan_content": {
+                        "description": "Full plan body. Markdown or HTML depending on plan_format. Required unless skip_plan=true.",
+                        "type": "string"
+                    },
+                    "plan_format": {
+                        "description": "\"md\" (default) or \"html\". Required if plan_content is set. Must be \"html\" for any plan containing Mermaid diagrams or Chart.js charts.",
+                        "type": "string"
+                    },
+                    "plan_libs": {
+                        "description": "Local libraries to inject into the rendered plan iframe (no CDN needed): \"mermaid\" (diagrams: graph/sequence/gantt — write <pre class=\"mermaid\">...</pre>), \"chart\" (Chart.js — write a <canvas id=\"...\"> and a small init script). REQUIRES plan_format=\"html\": the renderer ignores plan_libs for markdown plans, so a Mermaid or Chart.js plan sent as \"md\" renders no diagram at all.",
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array"
+                    },
+                    "skip_plan": {
+                        "description": "Set true to bypass the plan requirement (default false).",
+                        "type": "boolean"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "slug"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "projects-add-milestone",
+            "title": "Projects Add Milestone",
+            "description": "Add a milestone to a project. Milestones are the dated checkpoints inside a project; `projects-get` returns them with their dates alongside the issue breakdown.",
+            "inputSchema": {
+                "properties": {
+                    "project_slug": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "target_date": {
+                        "description": "YYYY-MM-DD.",
+                        "type": "string"
+                    },
+                    "sort_order": {
+                        "type": "integer"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "project_slug",
+                    "name"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "teams-create",
+            "title": "Teams Create",
+            "description": "Create a team in the active workspace (owner/admin only). Seeds the default workflow states. Auto-generates a key from the name if none is given.",
+            "inputSchema": {
+                "properties": {
+                    "name": {
+                        "description": "Team name.",
+                        "type": "string"
+                    },
+                    "key": {
+                        "description": "Optional uppercase key (<=8). Auto-generated if omitted.",
+                        "type": "string"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "teams-list",
+            "title": "Teams List",
+            "description": "List the teams in the active workspace (key, name, color, and a live count of issues in each team).",
+            "inputSchema": {
+                "properties": {
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {}
+        },
+        {
+            "name": "views-list",
+            "title": "Views List",
+            "description": "List saved issue views (repo-style saved searches). Includes the authenticated user's personal views, team-scoped views for teams they belong to, and workspace-wide views.",
+            "inputSchema": {
+                "properties": {
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {}
+        },
+        {
+            "name": "current",
+            "title": "Current",
+            "description": "Orientation tool — call this FIRST. Returns the active workspace (id, name, slug), the teams it contains (key + name + icon), its member count, and `available_workspaces`: EVERY workspace the authenticated user can reach, each with {slug, name, is_active}. When `available_workspaces` holds more than one entry the caller MUST pass an explicit `workspace_slug` on every later tool call, because omitting it falls back to the first membership by id, which may not be the workspace the user means.",
+            "inputSchema": {
+                "properties": {
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {}
+        },
+        {
+            "name": "board-overview",
+            "title": "Board Overview",
+            "description": "Everything a client needs to draw a workspace sidebar, in one call: the workspace, the caller, the other workspaces the caller can switch to, every team with its workflow states (id, name, type, colour, position) and its active cycle, and every project with its progress. Use `current` instead when you only need to orient before a write.",
+            "inputSchema": {
+                "properties": {
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the caller belongs to a single workspace.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
+            "annotations": {}
+        },
+        {
+            "name": "workspaces-list",
+            "title": "Workspaces List",
+            "description": "List every workspace the authenticated user belongs to (id, name, slug, the user's role, and member count). Use this when the user has more than one workspace, or to discover a slug to pass as `workspace_slug`. The `current` tool also returns this list as `available_workspaces`.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            },
+            "annotations": {}
+        },
+        {
+            "name": "workspaces-create",
+            "title": "Workspaces Create",
+            "description": "Create a NEW workspace owned by the authenticated user. This is the only tool that does not operate inside an existing workspace — it makes one. A workspace is unusable without a team, so an initial team (with the six default workflow states) is created alongside it; name it with `team_name` / `team_key` or it takes the workspace name. The slug is generated, never chosen: use the `slug` in the response as `workspace_slug` on every later call. Creating a workspace is not how you switch boards — to work in one that already exists, call `workspaces-list` and pass its slug instead.",
+            "inputSchema": {
+                "properties": {
+                    "name": {
+                        "description": "Workspace name (<=60 chars). The slug is derived from it and made unique.",
+                        "type": "string"
+                    },
+                    "join_policy": {
+                        "description": "How other users get in: 'open' (anyone joins), 'request' (they ask, an admin approves — the default), 'private' (invite only).",
+                        "type": "string"
+                    },
+                    "team_name": {
+                        "description": "Name of the initial team. Defaults to the workspace name.",
+                        "type": "string"
+                    },
+                    "team_key": {
+                        "description": "Uppercase key (<=8) prefixing issue identifiers, e.g. ENG → ENG-1. Auto-generated from the team name if omitted.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "name"
+                ]
+            },
+            "annotations": {}
+        },
+        {
+            "name": "search",
+            "title": "Search",
+            "description": "Full-text search across issues, projects, and cycles in the active workspace. Returns up to `limit` matches sorted by relevance proxy (recency).",
+            "inputSchema": {
+                "properties": {
+                    "query": {
+                        "description": "Search term (matched against title and description).",
+                        "type": "string"
+                    },
+                    "limit": {
+                        "description": "Maximum results (1..50, default 10).",
+                        "type": "integer"
+                    },
+                    "workspace_slug": {
+                        "description": "Workspace slug. Omit only when the user belongs to a single workspace — when omitted the FIRST membership by id is used, which may not be the one the user means. Get valid slugs from the `current` tool.",
+                        "type": "string"
+                    }
+                },
+                "type": "object",
+                "required": [
+                    "query"
+                ]
+            },
+            "annotations": {}
+        }
+    ]
+}

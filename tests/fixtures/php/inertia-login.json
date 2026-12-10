@@ -1,0 +1,17 @@
+{
+    "component": "auth/Login",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": null
+        },
+        "workspace": null,
+        "user_workspaces": null,
+        "sidebarOpen": true,
+        "canResetPassword": true,
+        "canRegister": false,
+        "status": null
+    },
+    "url": "/login"
+}
