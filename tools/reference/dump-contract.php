@@ -11,7 +11,8 @@ declare(strict_types=1);
  *   output-dir       defaults to tests/fixtures/php in this repository
  *
  * The database is chosen ONLY through the process environment (DB_DATABASE must be
- * `aims_reference`; the script refuses anything else because it runs migrate:fresh).
+ * `aims_reference`, or `aims_reference_<suffix>` so that parallel runs don't share one; the
+ * script refuses anything else because it runs migrate:fresh).
  * DB_HOST / DB_PORT / DB_USERNAME / DB_PASSWORD are read from the environment and,
  * when absent, from the PHP app's own .env (read-only). Nothing is written inside
  * the PHP app: its storage path is redirected to a temporary directory.
@@ -52,8 +53,9 @@ $setEnv = static function (string $key, string $value): void {
     $_SERVER[$key] = $value;
 };
 
-if ((getenv('DB_DATABASE') ?: '') !== 'aims_reference') {
-    fwrite(STDERR, "Refusing to run: DB_DATABASE must be set to aims_reference in the process environment.\n");
+$referenceDatabase = getenv('DB_DATABASE') ?: '';
+if (preg_match('/^aims_reference(_[a-z0-9]+)?$/', $referenceDatabase) !== 1) {
+    fwrite(STDERR, "Refusing to run: DB_DATABASE must be set to aims_reference (or aims_reference_<suffix>) in the process environment.\n");
     exit(1);
 }
 
@@ -114,8 +116,8 @@ $app = require $appPath.'/bootstrap/app.php';
 $app->useStoragePath($storage);
 $app->make(ConsoleKernel::class)->bootstrap();
 
-if (config('database.connections.mysql.database') !== 'aims_reference') {
-    fwrite(STDERR, "Refusing to run: the app resolved a database other than aims_reference.\n");
+if (config('database.connections.mysql.database') !== $referenceDatabase) {
+    fwrite(STDERR, "Refusing to run: the app resolved a database other than {$referenceDatabase}.\n");
     exit(1);
 }
 if (! in_array(config('database.connections.mysql.host'), ['127.0.0.1', 'localhost'], true)) {
@@ -268,7 +270,7 @@ function get_json(HttpKernel $kernel, string $uri, array $headers = []): stdClas
 // ---------------------------------------------------------------------------
 // 1. Fresh database + deterministic dataset
 // ---------------------------------------------------------------------------
-fwrite(STDERR, "Migrating aims_reference (migrate:fresh)...\n");
+fwrite(STDERR, "Migrating {$referenceDatabase} (migrate:fresh)...\n");
 Carbon::setTestNow(Carbon::parse('2026-01-15 09:00:00', 'UTC'));
 $console = $app->make(ConsoleKernel::class);
 $status = $console->call('migrate:fresh', ['--force' => true]);
@@ -759,5 +761,130 @@ if (count($verifyMails) !== 1) {
     throw new RuntimeException('expected one verification mail, got '.count($verifyMails));
 }
 write_fixture($outDir, 'mail-verify-email.json', $mailPlaceholders($verifyMails[0], $userA->id));
+
+// ---------------------------------------------------------------------------
+// 9. Fortify password confirmation and two-factor: pages and JSON answers (user_a)
+// ---------------------------------------------------------------------------
+// Runs last: it turns two-factor on for user_a, which no earlier fixture may see. Requests go
+// through the HTTP kernel with a cookie jar, so the session (login, password confirmation, pending
+// two-factor login) carries from one request to the next as in a browser.
+write_fixture($outDir, 'inertia-confirm-password.json', normalize_document($inertia('/user/confirm-password', $users['user_a']), 'root'));
+app('auth')->forgetGuards();
+
+$jar = [];
+$browser = static function (string $method, string $uri, array $headers = [], ?array $json = null) use ($kernel, &$jar): HttpResponse {
+    app('auth')->forgetGuards();
+    app()->forgetInstance('current.workspace');
+    $server = $headers + ['HTTP_ACCEPT' => 'application/json'];
+    $body = null;
+    if ($json !== null) {
+        $server['CONTENT_TYPE'] = 'application/json';
+        $body = json_encode($json, JSON_THROW_ON_ERROR);
+    }
+    $request = Request::create(BASE_URL.$uri, $method, [], $jar, [], $server, $body);
+    $response = $kernel->handle($request);
+    foreach ($response->headers->getCookies() as $cookie) {
+        $jar[$cookie->getName()] = $cookie->getValue();
+    }
+
+    return $response;
+};
+
+$userA = App\Models\User::findOrFail($users['user_a']->id);
+$cases = [];
+$secret = null;
+$codes = [];
+/** `{name, request, status, body}`, with the secret, the recovery codes and the SVG replaced. */
+$case = static function (string $name, string $method, string $uri, ?array $json, HttpResponse $response) use (&$cases, &$secret, &$codes): void {
+    $raw = (string) $response->getContent();
+    $body = $raw === '' ? '' : json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
+    $replace = static function (mixed $value) use (&$replace, &$secret, &$codes): mixed {
+        if (is_array($value)) {
+            return array_map($replace, $value);
+        }
+        if (! is_string($value)) {
+            return $value;
+        }
+        if (str_starts_with($value, '<svg')) {
+            return '<svg>';
+        }
+        if (in_array($value, $codes, true)) {
+            return '<recovery_code>';
+        }
+        if ($secret !== null) {
+            $value = str_replace($secret, '<secret>', $value);
+        }
+
+        return str_replace(rawurlencode((string) config('app.name')), '<app_name>', $value);
+    };
+    // A valid TOTP code changes every 30 seconds; the refused one is fixed (`000000` unless valid).
+    if ($name === 'confirm') {
+        $json['code'] = '<code>';
+    }
+    $cases[] = [
+        'name' => $name,
+        'request' => ['method' => $method, 'uri' => $uri, 'body' => $replace($json)],
+        'status' => $response->getStatusCode(),
+        'body' => $replace($body),
+    ];
+};
+$call = static function (string $name, string $method, string $uri, ?array $json = null) use ($browser, $case): HttpResponse {
+    $response = $browser($method, $uri, [], $json);
+    $case($name, $method, $uri, $json, $response);
+
+    return $response;
+};
+$readSecrets = static function () use ($userA, &$secret, &$codes): void {
+    $userA->refresh();
+    $secret = Laravel\Fortify\Fortify::currentEncrypter()->decrypt($userA->two_factor_secret);
+    $codes = $userA->recoveryCodes();
+};
+
+$call('login', 'POST', '/login', ['email' => $userA->email, 'password' => 'password']);
+$call('password_confirmation_required', 'GET', '/user/two-factor-qr-code');
+$call('confirmed_password_status_unconfirmed', 'GET', '/user/confirmed-password-status');
+$call('confirm_password_wrong', 'POST', '/user/confirm-password', ['password' => 'wrong']);
+$call('confirm_password', 'POST', '/user/confirm-password', ['password' => 'password']);
+$call('qr_code_disabled', 'GET', '/user/two-factor-qr-code');
+$call('secret_key_disabled', 'GET', '/user/two-factor-secret-key');
+$call('recovery_codes_disabled', 'GET', '/user/two-factor-recovery-codes');
+$call('enable', 'POST', '/user/two-factor-authentication');
+$readSecrets();
+$call('qr_code', 'GET', '/user/two-factor-qr-code');
+$call('secret_key', 'GET', '/user/two-factor-secret-key');
+$call('recovery_codes', 'GET', '/user/two-factor-recovery-codes');
+$call('regenerate_recovery_codes', 'POST', '/user/two-factor-recovery-codes');
+$readSecrets();
+$google2fa = app(PragmaRX\Google2FA\Google2FA::class);
+$wrong = '000000';
+while ($google2fa->verifyKey($secret, $wrong)) {
+    $wrong = sprintf('%06d', random_int(0, 999999));
+}
+$call('confirm_wrong_code', 'POST', '/user/confirmed-two-factor-authentication', ['code' => $wrong]);
+$call('confirm', 'POST', '/user/confirmed-two-factor-authentication', ['code' => $google2fa->getCurrentOtp($secret)]);
+$call('logout', 'POST', '/logout');
+$call('login_two_factor', 'POST', '/login', ['email' => $userA->email, 'password' => 'password']);
+$call('challenge_wrong_code', 'POST', '/two-factor-challenge', ['code' => $wrong]);
+
+$challengePage = $browser('GET', '/two-factor-challenge', [
+    'HTTP_ACCEPT' => 'text/html, application/xhtml+xml',
+    'HTTP_X_INERTIA' => 'true',
+    'HTTP_X_INERTIA_VERSION' => $inertiaVersion,
+    'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+]);
+if ($challengePage->getStatusCode() !== 200 || ! str_contains((string) $challengePage->headers->get('X-Inertia'), 'true')) {
+    throw new RuntimeException("GET /two-factor-challenge was not an Inertia 200 response (HTTP {$challengePage->getStatusCode()})");
+}
+$page = json_decode((string) $challengePage->getContent());
+write_fixture($outDir, 'inertia-two-factor-challenge.json', normalize_document(
+    (object) ['component' => $page->component, 'props' => $page->props, 'url' => $page->url],
+    'root',
+));
+
+$call('challenge_recovery_code', 'POST', '/two-factor-challenge', ['recovery_code' => $codes[0]]);
+$call('confirm_password_again', 'POST', '/user/confirm-password', ['password' => 'password']);
+$call('disable', 'DELETE', '/user/two-factor-authentication');
+write_fixture($outDir, 'two-factor-json.json', $cases);
+app('auth')->forgetGuards();
 
 fwrite(STDERR, sprintf("Done: %d tools, %d calls.\n", count($toolsList->result->tools), count($calls)));
