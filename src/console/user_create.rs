@@ -1,0 +1,182 @@
+use laravel::console::{Console, PromptError, command};
+use laravel::hash::Password;
+use laravel::model::create;
+use laravel::validation::{Validate, ValidationError};
+
+use crate::models::User;
+
+/// Create a user account interactively (registration is disabled by design).
+#[command("user:create")]
+pub async fn create_user(console: &mut Console) -> laravel::Result<u8> {
+    let name = match ask_name(console).await? {
+        Asked::Value(name) => name,
+        Asked::Abort => return Ok(1),
+        Asked::NoTerminal => {
+            console.error("user:create is interactive by design; run it from a terminal.");
+
+            return Ok(1);
+        }
+    };
+    let Asked::Value(email) = ask_email(console).await? else {
+        return Ok(1);
+    };
+    let Asked::Value(password) = ask_password(console).await? else {
+        return Ok(1);
+    };
+
+    let membership = attach_to_workspace(console);
+
+    console.new_line();
+    detail(console, "Nombre", &name);
+    detail(console, "Email", &email);
+    detail(console, "Workspace", membership.label());
+
+    if !console.confirm("¿Crear el usuario?").default(true).await? {
+        console.warn("Cancelado, no se ha creado nada.");
+
+        return Ok(1);
+    }
+
+    let user = create!(User {
+        name: &name,
+        email: &email,
+        password: &password,
+        email_verified_at: laravel::now(),
+    })
+    .await?;
+
+    console.info(format!("Usuario {} creado (#{}).", user.email, user.id));
+
+    Ok(0)
+}
+
+enum Asked {
+    Value(String),
+    /// The answer failed the rules and nobody can retype it; the error is already printed.
+    Abort,
+    NoTerminal,
+}
+
+#[derive(Validate)]
+struct NameRules {
+    #[validate(required, max_length(255))]
+    name: String,
+}
+
+#[derive(Validate)]
+struct EmailRules {
+    #[validate(required, email, max_length(255), unique(User::email))]
+    email: String,
+}
+
+#[derive(Validate)]
+struct PasswordRules {
+    #[validate(required, password)]
+    password: Password,
+}
+
+async fn ask_name(console: &mut Console) -> laravel::Result<Asked> {
+    loop {
+        let name = match console.ask("Nombre").await {
+            Ok(name) => name,
+            Err(PromptError::NonInteractive(_)) => return Ok(Asked::NoTerminal),
+            Err(error) => return Err(error.into()),
+        };
+        let verdict = NameRules { name: name.clone() }.validate().await;
+
+        if let Some(asked) = judge(console, verdict, name)? {
+            return Ok(asked);
+        }
+    }
+}
+
+async fn ask_email(console: &mut Console) -> laravel::Result<Asked> {
+    loop {
+        let email = console.ask("Email").await?;
+        let verdict = EmailRules { email: email.clone() }.validate().await;
+
+        if let Some(asked) = judge(console, verdict, email)? {
+            return Ok(asked);
+        }
+    }
+}
+
+async fn ask_password(console: &mut Console) -> laravel::Result<Asked> {
+    let password = loop {
+        let password = console.password("Contraseña").await?;
+        let verdict = PasswordRules {
+            password: Password::from(password.clone()),
+        }
+        .validate()
+        .await;
+
+        match judge(console, verdict, password)? {
+            Some(Asked::Value(password)) => break password,
+            Some(other) => return Ok(other),
+            None => {}
+        }
+    };
+
+    loop {
+        let confirmation = console.password("Confirma la contraseña").await?;
+
+        if confirmation == password {
+            return Ok(Asked::Value(password));
+        }
+
+        if must_stop(console, "La confirmación no coincide.") {
+            return Ok(Asked::Abort);
+        }
+    }
+}
+
+/// `Some` settles the question; `None` asks it again.
+fn judge(console: &mut Console, verdict: Result<(), ValidationError>, value: String) -> laravel::Result<Option<Asked>> {
+    match verdict {
+        Ok(()) => Ok(Some(Asked::Value(value))),
+        Err(ValidationError::Failed(error)) => Err(error),
+        Err(ValidationError::Invalid(errors)) => {
+            let message = errors.errors().values().flatten().next().cloned().unwrap_or_default();
+
+            Ok(must_stop(console, &message).then_some(Asked::Abort))
+        }
+    }
+}
+
+/// PHP re-prompts in a terminal and aborts otherwise, as its own prompts do under tests.
+fn must_stop(console: &mut Console, message: &str) -> bool {
+    console.error(message);
+
+    !console.is_interactive()
+}
+
+fn detail(console: &mut Console, label: &str, value: &str) {
+    let used = label.chars().count() + value.chars().count();
+
+    console.line(format!(
+        "  {label} {} {value}",
+        ".".repeat(78usize.saturating_sub(used).max(1))
+    ));
+}
+
+enum Membership {
+    None,
+}
+
+impl Membership {
+    fn label(&self) -> &str {
+        match self {
+            Self::None => "ninguno",
+        }
+    }
+}
+
+/// PHP lists the workspaces, asks for one and a role, and inserts the `workspace_members` row.
+/// Both steps need door capabilities that do not exist yet (`docs/parity.md`, 5.6).
+fn attach_to_workspace(console: &mut Console) -> Membership {
+    console.info(
+        "Workspace attachment is not available yet in this build; attach the user from the app once invitations are ported.",
+    );
+
+    Membership::None
+}

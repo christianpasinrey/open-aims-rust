@@ -1,4 +1,5 @@
 mod inspire;
+mod user_create;
 
 use laravel::schedule::{self, Schedule};
 

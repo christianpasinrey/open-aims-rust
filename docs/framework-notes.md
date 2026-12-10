@@ -449,7 +449,8 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 
 ## Deliberate deviations from the PHP app
 
-- Appearance bootstrap: the root template reads `localStorage` client-side to set the `dark` class, because the server-side `appearance` cookie handling (PHP's `HandleAppearance` middleware) is not ported; Phase 1 must revisit. `resources/views/app.html`
+- Appearance cookie values: PHP's `HandleAppearance` shares whatever the `appearance` cookie holds (Blade escapes it), so an unknown value renders no `dark` class and skips the media query. Here anything other than `light`/`dark`/`system` becomes `system`, so the value only ever selects a fixed string. `src/http/middleware/appearance.rs`
+- `user:create` workspace step: PHP lists the workspaces, asks for one and a role, and adds the `workspace_members` row. Here the step is replaced by a notice and the user is created without membership, until the workspace door has a console path (list workspaces, add a member who is not one yet). Failed rules print the framework's messages (`The email field must ...`). `src/console/user_create.rs`
 - `nonce`: `<script nonce="{{ csp_nonce() }}">` renders `nonce=""` while no CSP is configured. `resources/views/app.html`
 - `lang`: hard-coded `<html lang="en">` instead of PHP's `str_replace('_', '-', app()->getLocale())`. `resources/views/app.html`
 - Fonts: plain `<link>` tags in the root template instead of `laravel-vite-plugin`'s `fonts` option (the Rust `vite()` helper emits entry tags only). `resources/views/app.html`
