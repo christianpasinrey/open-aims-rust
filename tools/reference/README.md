@@ -63,6 +63,9 @@ time frozen at 2026-01-15 (no Faker): users `Ada Example <ada@example.test>` and
 | `inertia-forgot-password.json`, `inertia-reset-password.json` | `{component, props, url}` from `GET /forgot-password` and `GET /reset-password/fixture-reset-token?email=ada%40example.test` (guest), as the other Inertia fixtures. They run after every fixture above, so none of those changes |
 | `inertia-verify-email.json` | `GET /email/verify` as user_a. The page redirects a verified user, so the script sets user_a's `email_verified_at` to `NULL` for this request (raw update, timestamps untouched) and restores it afterwards; `auth.user.email_verified_at` is therefore `null` in this fixture |
 | `mail-password-reset.json`, `mail-verify-email.json` | `{subject, from, to, text, html}` of the mail Laravel sends for `Password::broker()->sendResetLink(['email' => 'ada@example.test'])` and `$user_a->sendEmailVerificationNotification()` (Fortify's vendor `ResetPassword` and `VerifyEmail` notifications; the app customises neither), read from the `array` transport. `from`/`to` are lists of `{address, name}`. The sender is pinned to `.env.example`'s defaults (`hello@example.com`, named after `APP_NAME`) and the mailers are rebuilt, so the PHP app's local `.env` never reaches a fixture |
+| `inertia-confirm-password.json` | `GET /user/confirm-password` as user_a, as the other Inertia fixtures. Runs after the mail fixtures |
+| `inertia-two-factor-challenge.json` | `GET /two-factor-challenge` (Inertia headers) while user_a's two-factor login is pending, in the cookie-jar session of `two-factor-json.json` (after `login_two_factor`); guest props |
+| `two-factor-json.json` | array of `{name, request:{method, uri, body}, status, body}`: Fortify's JSON answers (`Accept: application/json`) along one browser-like session with a cookie jar, in order: `login`, `password_confirmation_required` (423), `confirmed_password_status_unconfirmed`, `confirm_password_wrong` (422), `confirm_password` (201 `""`), `qr_code_disabled` (`[]`), `secret_key_disabled` (404), `recovery_codes_disabled` (`[]`), `enable`, `qr_code`, `secret_key`, `recovery_codes`, `regenerate_recovery_codes`, `confirm_wrong_code` (422), `confirm`, `logout` (204), `login_two_factor` (`{"two_factor": true}`), `challenge_wrong_code` (422), `challenge_recovery_code` (204), `confirm_password_again`, `disable`. Bodies are decoded JSON, an empty body is `""`. Runs last: it turns two-factor on for user_a (and off again at the end) |
 | `schema.json` | per table: `columns` (name, type, nullable, default, extra), `indexes` (name, unique, columns), `foreign_keys`. Excludes `migrations`, `sessions`, `cache*`, `jobs*`, `job_batches`, `failed_jobs`, `oauth_*` |
 | `password-hash.json` | `{"plain": "password", "hash": "<bcrypt from Hash::make>"}` |
 
@@ -105,6 +108,21 @@ to the Rust mail:
 | the PHP app's `APP_NAME` (header, salutation, footer, sender name) | `<app_name>` |
 | host of absolute URLs | `<host>` |
 
+`two-factor-json.json` has its own rules too, applied to every string of the request and response
+bodies; `tests/two_factor.rs` (`json_shapes_match_the_php_reference`) applies them to the Rust
+answers:
+
+| Value | Placeholder |
+|---|---|
+| the two-factor secret (base32), wherever it appears (`secretKey`, the otpauth URL) | `<secret>` |
+| each recovery code | `<recovery_code>` |
+| the QR code SVG (`svg`; its markup is not part of the contract) | `<svg>` |
+| the TOTP code of the successful `confirm` request (valid for 30 s only) | `<code>` |
+| the PHP app's `APP_NAME`, URL-encoded as in the otpauth URL | `<app_name>` |
+
+The refused code is `000000` (another fixed-looking value only in the one-in-a-million case that
+`000000` is valid at dump time).
+
 The `{hash}` of the verification link (`sha1` of `ada@example.test`) is kept: it is deterministic.
 The HTML body is kept whole, but the Rust tests compare only what a reader sees (visible text after
 removing tags, decoding entities and collapsing whitespace) and the list of links: the framework's
@@ -117,7 +135,7 @@ shared prop (the PHP app's `APP_NAME`, `Dermolinear`), colours.
 
 - The dump runs with `APP_ENV=testing` (and `APP_DEBUG=false`); behaviour that depends on the environment may differ in production.
 - The Inertia `name` shared prop is whatever `APP_NAME` the PHP app's local config has (`Dermolinear` here), not necessarily production's.
-- The script refuses to run unless `DB_DATABASE=aims_reference` and the resolved DB host is `127.0.0.1` or `localhost`.
+- The script refuses to run unless `DB_DATABASE` is `aims_reference` (or `aims_reference_<suffix>`, so parallel runs on one server don't share a database) and the resolved DB host is `127.0.0.1` or `localhost`.
 
 ## Notes
 

@@ -6,8 +6,10 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{ValidRequest, invalid};
+use serde_json::json;
 
-use crate::http::handlers::dashboard;
+use crate::actions::two_factor;
+use crate::http::handlers::{dashboard, two_factor_challenge};
 use crate::models::User;
 
 #[laravel::input]
@@ -38,7 +40,7 @@ pub(crate) fn flashed_status(request: &Request) -> Option<String> {
         .and_then(|session| session.get::<String>("status"))
 }
 
-pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
+pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Response> {
     // Fortify's `throttle:login` route middleware counts every request, successful ones too...
     let key = format!("login:{}|{}", login.email, login.request().ip());
     rate_limit::attempt(&key, Limit::per_minute(5)).await??;
@@ -58,19 +60,62 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
         invalid!(email => "These credentials do not match our records.");
     };
 
-    // PHP would ask for the second factor here; until that challenge is ported, fail closed...
-    if user.two_factor_confirmed_at.is_some() {
-        invalid!(email => "Two-factor sign-in is not available yet.");
+    let request = login.request();
+    let signed_in = sign_in(&auth, request, &user, login.remember).await?;
+
+    // Fortify's `LoginResponse`, and `RedirectIfTwoFactorAuthenticatable`'s challenge response...
+    let challenged = signed_in == SignIn::TwoFactorChallenge;
+    if request.wants_json() {
+        return Ok(Json(json!({ "two_factor": challenged })).into_response());
+    }
+    if challenged {
+        return Ok(Redirect::route(two_factor_challenge::create, ()).into_response());
+    }
+    Ok(intended_or_dashboard(request).into_response())
+}
+
+/// How a sign-in whose first factor is verified ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SignIn {
+    Authenticated,
+    TwoFactorChallenge,
+}
+
+/// Completes a sign-in whose first factor is verified, or holds it for the two-factor challenge.
+///
+/// Every way of signing in goes through here (the password login, and GitHub sign-in), so none
+/// skips the second factor. A user with confirmed two-factor is not logged in: the session only
+/// remembers who is waiting (`login.id`, `login.remember`, as Fortify) until the challenge accepts
+/// a code. A secret this app can't decrypt refuses the sign-in rather than accept one factor.
+pub(crate) async fn sign_in(
+    auth: &Auth<User>,
+    request: &Request,
+    user: &User,
+    remember: bool,
+) -> laravel::Result<SignIn> {
+    let session = request.session()?;
+    if !two_factor::requires_challenge(user) {
+        // A pending login left by an earlier password step must not outlive this sign-in...
+        session.forget(two_factor_challenge::PENDING_USER);
+        session.forget(two_factor_challenge::PENDING_REMEMBER);
+        auth.login(user).remember(remember).await?;
+        return Ok(SignIn::Authenticated);
+    }
+    if two_factor::secret(user).is_err() {
+        invalid!(email => two_factor::UNUSABLE);
     }
 
-    auth.login(&user).remember(login.remember).await?;
+    // A fresh id, so a session id planted before this step never holds the pending login...
+    session.regenerate()?;
+    session.put(two_factor_challenge::PENDING_USER, user.id);
+    session.put(two_factor_challenge::PENDING_REMEMBER, remember);
 
-    Ok(intended_or_dashboard(login.request()))
+    Ok(SignIn::TwoFactorChallenge)
 }
 
 /// `Redirect::intended`, but only to a page of this site: the framework stores the absolute URL
 /// the guest asked for, so anything that isn't this origin, or is protocol-relative, is dropped.
-fn intended_or_dashboard(request: &Request) -> Redirect {
+pub(crate) fn intended_or_dashboard(request: &Request) -> Redirect {
     intended_or(request, || Redirect::route(dashboard::show, ()))
 }
 
