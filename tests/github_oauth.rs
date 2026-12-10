@@ -70,6 +70,11 @@ async fn call_back(app: &Application, intent: &str) -> TestResponse {
         .await
 }
 
+/// A session whose password was confirmed just now.
+fn confirmed() -> Value {
+    json!({ "auth": { "password_confirmed_at": laravel::now().timestamp().as_second() } })
+}
+
 async fn reload(user: &User) -> laravel::Result<User> {
     User::find_or_fail(user.id).await
 }
@@ -171,6 +176,7 @@ async fn redirect_for_connect_intent_with_auth_remembers_the_intent(app: Applica
 
     app.get("/gh/redirect?intent=connect")
         .acting_as(&user)
+        .with_session(confirmed())
         .await
         .assert_redirect_contains("github.com/login/oauth/authorize")
         .assert_session_has("gh_intent", "connect");
@@ -233,7 +239,7 @@ async fn github_errors_for_connect_intent_go_back_to_the_profile(app: Applicatio
     let response = app
         .get(format!("/gh/callback?error=access_denied&state={STATE}"))
         .acting_as(&user)
-        .with_session(json!({ "gh_intent": "connect", "gh_state": STATE }))
+        .with_session(json!({ "gh_intent": "connect", "gh_state": STATE, "auth": { "password_confirmed_at": laravel::now().timestamp().as_second() } }))
         .await;
 
     response.assert_redirect_to("/settings/profile");
@@ -343,7 +349,10 @@ async fn github_failures_are_a_login_error_not_a_server_error(app: Application) 
         .with("github.com/login/oauth/access_token", json!({ "access_token": TOKEN }))
         .with("api.github.com/user", 500);
     // A failed connect goes back to the profile, as PHP's `redirectAfterFailure`.
-    call_back(&app, "connect")
+    let user = User::factory().create().await?;
+    app.get(format!("/gh/callback?code=the-code&state={STATE}"))
+        .acting_as(&user)
+        .with_session(json!({ "gh_intent": "connect", "gh_state": STATE, "auth": confirmed()["auth"].clone() }))
         .await
         .assert_redirect_to("/settings/profile")
         .assert_guest();
@@ -617,7 +626,7 @@ async fn connect_links_the_session_user(app: Application) -> laravel::Result<()>
     let response = app
         .get(format!("/gh/callback?code=the-code&state={STATE}"))
         .acting_as(&user)
-        .with_session(json!({ "gh_intent": "connect", "gh_state": STATE }))
+        .with_session(json!({ "gh_intent": "connect", "gh_state": STATE, "auth": { "password_confirmed_at": laravel::now().timestamp().as_second() } }))
         .await;
 
     response
@@ -643,7 +652,7 @@ async fn connect_refuses_a_github_account_linked_to_another_user(app: Applicatio
     let response = app
         .get(format!("/gh/callback?code=the-code&state={STATE}"))
         .acting_as(&user)
-        .with_session(json!({ "gh_intent": "connect", "gh_state": STATE }))
+        .with_session(json!({ "gh_intent": "connect", "gh_state": STATE, "auth": { "password_confirmed_at": laravel::now().timestamp().as_second() } }))
         .await;
 
     response.assert_redirect_to("/settings/profile");
@@ -664,7 +673,7 @@ async fn connect_again_to_the_same_account_is_fine(app: Application) -> laravel:
 
     app.get(format!("/gh/callback?code=the-code&state={STATE}"))
         .acting_as(&user)
-        .with_session(json!({ "gh_intent": "connect", "gh_state": STATE }))
+        .with_session(json!({ "gh_intent": "connect", "gh_state": STATE, "auth": { "password_confirmed_at": laravel::now().timestamp().as_second() } }))
         .await
         .assert_session_has("status", "github-linked");
 
@@ -732,6 +741,66 @@ async fn the_access_token_is_not_stored_anywhere(_app: Application) -> laravel::
         .map(|row| row.try_get::<String>("COLUMN_NAME").unwrap())
         .collect();
     assert_eq!(names, ["remember_token"]);
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Connecting adds a way to sign in: it needs a recent password confirmation (stricter than PHP)
+
+#[laravel::test(app = configured)]
+async fn starting_a_connect_asks_for_the_password_first_and_comes_back(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+
+    let response = app.get("/gh/redirect?intent=connect").acting_as(&user).await;
+    response
+        .assert_redirect_to("/user/confirm-password")
+        .assert_session_missing("gh_state")
+        .assert_session_missing("gh_intent");
+
+    let confirm = app
+        .post("/user/confirm-password")
+        .acting_as(&user)
+        .with_cookies_from(&response)
+        .from("/user/confirm-password")
+        .form([("password", "password")])
+        .await;
+    confirm.assert_redirect_contains("/gh/redirect?intent=connect");
+
+    // The login intent never asks.
+    app.get("/gh/redirect?intent=login")
+        .await
+        .assert_redirect_contains("github.com/login/oauth/authorize");
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn a_connect_callback_without_a_recent_confirmation_links_nothing(app: Application) -> laravel::Result<()> {
+    let http = github(octocat(), json!([]));
+    let user = User::factory().create().await?;
+    let stale = laravel::now().timestamp().as_second() - 4 * 3600;
+
+    for session in [json!({}), json!({ "auth": { "password_confirmed_at": stale } })] {
+        let mut values = json!({ "gh_intent": "connect", "gh_state": STATE });
+        values
+            .as_object_mut()
+            .unwrap()
+            .extend(session.as_object().unwrap().clone());
+        let response = app
+            .get(format!("/gh/callback?code=the-code&state={STATE}"))
+            .acting_as(&user)
+            .with_session(values)
+            .await;
+
+        response.assert_redirect_to("/settings/profile");
+        assert_eq!(
+            error_of(&response),
+            "Confirm your password before connecting a GitHub account."
+        );
+        assert!(reload(&user).await?.github_id.is_none());
+    }
+    http.assert_nothing_sent();
 
     Ok(())
 }

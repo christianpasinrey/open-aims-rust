@@ -11,15 +11,18 @@ use laravel::validation::InvalidInput;
 
 use crate::actions::github_oauth::{self, Failure, Profile};
 use crate::actions::two_factor;
+use crate::config::auth::PasswordConfirmation;
 use crate::config::services::Github;
 use crate::http::handlers::auth::{self, SignIn};
 use crate::http::handlers::two_factor_challenge;
+use crate::http::middleware::password_confirmation::{is_confirmed, redirect_to_confirmation};
 use crate::models::User;
 
 const INTENT: &str = "gh_intent";
 const STATE: &str = "gh_state";
 const PROFILE_PAGE: &str = "/settings/profile";
 const NOT_CONFIGURED: &str = "GitHub OAuth is not configured. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET in .env.";
+const CONFIRM_FIRST: &str = "Confirm your password before connecting a GitHub account.";
 const ALREADY_LINKED: &str = "This GitHub account is already linked to another user.";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -52,6 +55,7 @@ pub struct RedirectQuery {
 pub async fn redirect(
     auth: Auth<User>,
     github: Section<Github>,
+    confirmation: Section<PasswordConfirmation>,
     Query(query): Query<RedirectQuery>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -65,6 +69,11 @@ pub async fn redirect(
     };
     if intent == Intent::Connect && auth.user().await?.is_none() {
         return Ok(Redirect::to("/login"));
+    }
+    // Linking adds a way to sign in to the account, so it needs the password again (PHP asks for
+    // nothing). The `password.confirm` redirect brings the user back to this URL.
+    if intent == Intent::Connect && !is_confirmed(request.session()?, confirmation.timeout_seconds) {
+        return Ok(redirect_to_confirmation(&request, request.session()?));
     }
 
     // A new state for every attempt: the callback is only honoured in the session that started it.
@@ -87,6 +96,7 @@ pub struct CallbackQuery {
 pub async fn callback(
     auth: Auth<User>,
     github: Section<Github>,
+    confirmation: Section<PasswordConfirmation>,
     Query(query): Query<CallbackQuery>,
     request: Request,
 ) -> laravel::Result<Redirect> {
@@ -106,6 +116,14 @@ pub async fn callback(
     if let Some(error) = query.error.as_deref().filter(|error| !error.is_empty()) {
         let description = query.error_description.as_deref().filter(|text| !text.is_empty());
         return Ok(failure(intent, description.unwrap_or(error)));
+    }
+
+    // The confirmation may have lapsed while the visitor was on GitHub.
+    if intent == Intent::Connect && auth.user().await?.is_none() {
+        return Ok(Redirect::to("/login"));
+    }
+    if intent == Intent::Connect && !is_confirmed(session, confirmation.timeout_seconds) {
+        return Ok(failure(intent, CONFIRM_FIRST));
     }
 
     let code = query.code.as_deref().unwrap_or_default();
