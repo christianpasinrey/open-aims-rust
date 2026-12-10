@@ -254,3 +254,21 @@ async fn login_page_renders_the_vue_login_component(app: Application) {
         "prop key paths differ from tests/fixtures/php/inertia-login.json"
     );
 }
+
+#[laravel::test]
+async fn inertia_404_renders_the_error_page(app: Application) {
+    let version = app.get("/login").await.assert_inertia().page().version.clone();
+
+    let response = app
+        .get("/no-such-page")
+        .header("x-inertia", "true")
+        .header("x-inertia-version", version.as_str())
+        .await;
+
+    response.assert_not_found();
+    response
+        .assert_inertia()
+        .component("Error")
+        .equals("error.status", 404)
+        .equals("error.message", "Not Found");
+}
