@@ -1,0 +1,11 @@
+{
+    "status": 302,
+    "location": "https://github.com/login/oauth/authorize",
+    "query": {
+        "client_id": "fake-client-id",
+        "redirect_uri": "<app_url>/gh/callback",
+        "scope": "user:email,read:user,read:org",
+        "response_type": "code",
+        "state": "<state:40>"
+    }
+}
