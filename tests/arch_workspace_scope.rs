@@ -809,14 +809,17 @@ pub fn routes(route: &mut Router) {
 
 #[test]
 fn registrations_are_collected_whatever_the_uri_expression() {
-    let handlers = "pub async fn show(issue: Issue) -> String { issue.title }\n";
+    let handlers = "pub async fn show_a(issue: Issue) -> String { issue.title }
+pub async fn show_b(issue: Issue) -> String { issue.title }
+pub async fn show_c(issue: Issue) -> String { issue.title }
+";
     let routes = "use crate::modules::widgets::handlers;
 const SHOW: &str = \"/issues/{issue}\";
 pub fn routes(route: &mut Router) {
-    route.get(SHOW, handlers::show);
-    route.post(&format!(\"{BASE}/{{issue}}\"), handlers::show);
+    route.get(SHOW, handlers::show_a);
+    route.post(&format!(\"{BASE}/{{issue}}\"), handlers::show_b);
     route.put(uri(), async |issue: Issue| issue.title);
-    register!(route.get(\"/m/{issue}\", handlers::show));
+    register!(route.get(\"/m/{issue}\", handlers::show_c));
 }
 ";
     let found = bindings_with(&[
@@ -829,7 +832,11 @@ pub fn routes(route: &mut Router) {
         vec![
             (
                 "src/modules/widgets/handlers.rs".to_owned(),
-                "pub async fn show(issue: Issue) -> String { issue.title }".to_owned()
+                "pub async fn show_a(issue: Issue) -> String { issue.title }".to_owned()
+            ),
+            (
+                "src/modules/widgets/handlers.rs".to_owned(),
+                "pub async fn show_b(issue: Issue) -> String { issue.title }".to_owned()
             ),
             (
                 "src/modules/widgets/routes.rs".to_owned(),
@@ -837,10 +844,86 @@ pub fn routes(route: &mut Router) {
             ),
             (
                 "src/modules/widgets/routes.rs".to_owned(),
-                "register!(route.get(\"/m/{issue}\", handlers::show));".to_owned()
+                "register!(route.get(\"/m/{issue}\", handlers::show_c));".to_owned()
             ),
         ]
     );
+}
+
+#[test]
+fn every_router_closure_is_a_router_whatever_its_uri_expression() {
+    let handlers = "pub async fn show_a(issue: Issue) -> String { issue.title }
+pub async fn show_b(issue: Issue) -> String { issue.title }
+pub async fn show_c(issue: Issue) -> String { issue.title }
+pub async fn show_d(issue: Issue) -> String { issue.title }
+pub async fn show_e(issue: Issue) -> String { issue.title }
+";
+    let routes = "use crate::modules::widgets::handlers;
+pub fn configure(app: Builder) {
+    app.with_routing(|routing, _| {
+        routing.web(|w| { w.get(SHOW, handlers::show_a); });
+        routing.api(|a: &mut Router| { a.get(SHOW, handlers::show_b); });
+        routing.routes(|m| { m.get(SHOW, handlers::show_c); });
+    });
+    Router::web(|r| { r.get(SHOW, handlers::show_d); });
+    app.middleware(Authenticate).group(|g: &mut laravel::Router| { g.get(SHOW, handlers::show_e); });
+}
+";
+    let found = bindings_with(&[
+        ("src/modules/widgets/handlers.rs", handlers),
+        ("src/modules/widgets/routes.rs", routes),
+    ]);
+
+    let reported = found.iter().map(|(_, line)| line.as_str()).collect::<Vec<_>>();
+    assert_eq!(reported, handlers.lines().collect::<Vec<_>>());
+}
+
+#[test]
+fn a_macro_body_registration_fails_closed_whatever_the_receiver() {
+    let routes = "pub fn routes(r: Builder) {
+    register!(r.get(PATH, handlers::show));
+    register!(r.on(METHODS, PATH, async |a, b| a));
+    register!(r.fallback(handlers::missing));
+    json!({ \"value\": map.get(key, default) });
+    vec![cache.get(KEY, 1)];
+}
+";
+    let found = bindings_with(&[("src/modules/widgets/routes.rs", routes)]);
+
+    let reported = found.iter().map(|(_, line)| line.as_str()).collect::<Vec<_>>();
+    assert_eq!(
+        reported,
+        [
+            "register!(r.get(PATH, handlers::show));",
+            "register!(r.on(METHODS, PATH, async |a, b| a));",
+            "register!(r.fallback(handlers::missing));",
+        ]
+    );
+}
+
+/// The binding rule must never go quiet by losing sight of registrations: every route-registering
+/// call written in a routes file is one the scanner collects.
+#[test]
+fn the_binding_rule_sees_every_registration_in_the_routes_files() {
+    let sources = sources(root());
+    let mut checked = 0;
+    for (path, source) in sources.iter().filter(|(path, _)| path.starts_with("src/routes/")) {
+        let written = ROUTE_METHODS
+            .iter()
+            .chain(&["on", "fallback"])
+            .map(|method| source.matches(&format!(".{method}(")).count())
+            .sum::<usize>();
+        let collected = registrations(path, source).len();
+        assert!(
+            collected >= written,
+            "{path}: {written} route registrations written, {collected} collected"
+        );
+        if source.contains("Router") {
+            assert!(collected > 0, "{path}: no route registration collected");
+            checked += 1;
+        }
+    }
+    assert!(checked >= 3, "only {checked} routes files with registrations");
 }
 
 #[test]
@@ -3188,11 +3271,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
 
 /// The number of comma-separated arguments in a call's token group.
 fn argument_count(stream: TokenStream) -> usize {
-    let tokens = stream.into_iter().collect::<Vec<_>>();
-    tokens
-        .split(|token| is_punct(token, ','))
-        .filter(|argument| !argument.is_empty())
-        .count()
+    arguments(stream).len()
 }
 
 /// The index of the `:` that separates a field's name from its value (not part of a `::`).
@@ -3598,51 +3677,77 @@ fn rust_files(dir: &Path) -> Vec<PathBuf> {
 /// `get(uri, handler)` and its siblings, `on(methods, uri, handler)`, `fallback(handler)`.
 const ROUTE_METHODS: &[&str] = &["get", "post", "put", "patch", "delete", "options", "any"];
 
-/// Route model binding happens for the parameters of a function registered as a route handler.
-/// Every registration in `src/` is collected (`route.get("/x/{issue}", handlers::show)`, `on`,
-/// `fallback`, `resource!`), each handler path is resolved to its function through the file's
-/// `use`s and the module tree, wherever that function lives, and a parameter whose type mentions
-/// an owned model (by value, `Option`, `Result`, any wrapper) is flagged. A registration whose
-/// handler cannot be resolved to a function is flagged too.
-fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Violation> {
-    struct Registrations<'a> {
-        path: &'a str,
+/// A route registration's handler argument.
+enum Handler {
+    Path(Vec<String>),
+    Closure(Vec<(usize, Option<syn::Type>)>),
+    Unresolvable,
+}
+
+/// Every route registration of one file, by line. A registration is a `get(uri, handler)`-like,
+/// `on(methods, uri, handler)` or `fallback(handler)` call on a router, whatever its URI
+/// expression, or on anything else with a literal path (`"/x"`) as its URI. The routers are the
+/// names bound to one: parameters typed `Router`, and the parameters of closures passed to
+/// `group(..)`, `web(..)`, `api(..)` and `routes(..)`, typed or not. `resource!` and any macro
+/// whose body registers a route ([`registers_routes`]) fail closed: macro bodies are not parsed.
+fn registrations(path: &str, source: &str) -> Vec<(usize, Handler)> {
+    #[derive(Default)]
+    struct Registrations {
         found: Vec<(usize, Handler)>,
-        /// Names bound to a router: parameters typed `Router`, and the parameters of closures
-        /// passed to a `group(..)`.
         routers: BTreeSet<String>,
     }
-    enum Handler {
-        Path(Vec<String>),
-        Closure(Vec<(usize, Option<syn::Type>)>),
-        Unresolvable,
-    }
-    impl Visit<'_> for Registrations<'_> {
-        fn visit_fn_arg(&mut self, argument: &syn::FnArg) {
-            if let syn::FnArg::Typed(typed) = argument
-                && mentions_router(&typed.ty)
-                && let syn::Pat::Ident(ident) = &*typed.pat
-            {
-                self.routers.insert(ident.ident.to_string());
+    impl Registrations {
+        fn add_router_closures<'a>(&mut self, function: &str, arguments: impl IntoIterator<Item = &'a syn::Expr>) {
+            if !matches!(function, "group" | "web" | "api" | "routes") {
+                return;
             }
-            visit::visit_fn_arg(self, argument);
-        }
-
-        fn visit_expr_method_call(&mut self, call: &syn::ExprMethodCall) {
-            let method = call.method.to_string();
-            if method == "group" {
-                for argument in &call.args {
-                    if let syn::Expr::Closure(closure) = argument {
-                        for input in &closure.inputs {
-                            if let syn::Pat::Ident(ident) = input {
-                                self.routers.insert(ident.ident.to_string());
-                            }
+            for argument in arguments {
+                if let syn::Expr::Closure(closure) = argument {
+                    for input in &closure.inputs {
+                        if let Some(name) = bound_name(input) {
+                            self.routers.insert(name);
                         }
                     }
                 }
             }
-            // A registration is a call on a router, whatever its URI expression; a call on anything
-            // else counts when its URI is a literal path (`"/x"`)...
+        }
+    }
+    impl Visit<'_> for Registrations {
+        fn visit_fn_arg(&mut self, argument: &syn::FnArg) {
+            if let syn::FnArg::Typed(typed) = argument
+                && mentions_router(&typed.ty)
+                && let Some(name) = bound_name(&typed.pat)
+            {
+                self.routers.insert(name);
+            }
+            visit::visit_fn_arg(self, argument);
+        }
+
+        fn visit_expr_closure(&mut self, closure: &syn::ExprClosure) {
+            for input in &closure.inputs {
+                if let syn::Pat::Type(typed) = input
+                    && mentions_router(&typed.ty)
+                    && let Some(name) = bound_name(&typed.pat)
+                {
+                    self.routers.insert(name);
+                }
+            }
+            visit::visit_expr_closure(self, closure);
+        }
+
+        /// `Router::web(|route| ..)`.
+        fn visit_expr_call(&mut self, call: &syn::ExprCall) {
+            if let syn::Expr::Path(function) = &*call.func
+                && let Some(name) = last_ident(&function.path)
+            {
+                self.add_router_closures(&name, &call.args);
+            }
+            visit::visit_expr_call(self, call);
+        }
+
+        fn visit_expr_method_call(&mut self, call: &syn::ExprMethodCall) {
+            let method = call.method.to_string();
+            self.add_router_closures(&method, &call.args);
             let on_router = receiver_root(&call.receiver).is_some_and(|root| self.routers.contains(&root));
             let literal_path = |uri: &syn::Expr| string_value(uri).is_some_and(|uri| uri.starts_with('/'));
             let args = call.args.iter().collect::<Vec<_>>();
@@ -3673,8 +3778,6 @@ fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Viol
             visit::visit_expr_method_call(self, call);
         }
 
-        /// `resource!`, and a route registration written inside any macro body (`.get(a, b)`,
-        /// `.on(a, b, c)`, `.fallback(a)` in its tokens), fail closed: macro bodies are not parsed.
         fn visit_macro(&mut self, mac: &syn::Macro) {
             if last_ident(&mac.path).as_deref() == Some("resource") || registers_routes(mac.tokens.clone()) {
                 self.found.push((mac.path.span().start().line, Handler::Unresolvable));
@@ -3683,17 +3786,30 @@ fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Viol
         }
     }
 
+    let mut registrations = Registrations::default();
+    registrations.visit_file(&parse(path, source));
+    registrations.found
+}
+
+/// The variable a pattern binds: `route` in `route` and `route: &mut Router`.
+fn bound_name(pattern: &syn::Pat) -> Option<String> {
+    match pattern {
+        syn::Pat::Ident(ident) => Some(ident.ident.to_string()),
+        syn::Pat::Type(typed) => bound_name(&typed.pat),
+        _ => None,
+    }
+}
+
+/// Route model binding happens for the parameters of a function registered as a route handler.
+/// Every registration in `src/` is collected ([`registrations`]), each handler path is resolved to
+/// its function through the file's `use`s and the module tree, wherever that function lives, and a
+/// parameter whose type mentions an owned model (by value, `Option`, `Result`, any wrapper) is
+/// flagged. A registration whose handler cannot be resolved to a function is flagged too.
+fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Violation> {
     let mut violations = Vec::new();
     for (path, source) in sources {
-        let file = parse(path, source);
         let mut collector = Collector::default();
-        collector.visit_file(&file);
-        let mut registrations = Registrations {
-            path,
-            found: Vec::new(),
-            routers: BTreeSet::new(),
-        };
-        registrations.visit_file(&file);
+        collector.visit_file(&parse(path, source));
         let line_of = |line: usize| {
             source
                 .lines()
@@ -3702,8 +3818,8 @@ fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Viol
                 .trim()
                 .to_owned()
         };
-        let module = module_of(registrations.path);
-        for (line, handler) in registrations.found {
+        let module = module_of(path);
+        for (line, handler) in registrations(path, source) {
             match handler {
                 Handler::Closure(inputs) => {
                     for (input_line, ty) in inputs {
@@ -3743,8 +3859,12 @@ fn route_bindings(sources: &BTreeMap<String, String>, world: &World) -> Vec<Viol
     violations
 }
 
-/// Whether macro tokens hold `.get(a, b)`-like route registrations, at any depth: on a receiver
-/// named like a router (`route`, `router`, `routes`, `routing`), or with a literal path (`"/x"`).
+/// Whether macro tokens hold a route registration, at any depth: a `.get(a, b)`-like,
+/// `.on(a, b, c)` or `.fallback(a)` call whose handler (last argument) is a multi-segment path
+/// (`handlers::show`) or a closure, on any receiver; or with any handler, on a receiver named like
+/// a router (`route`, `router`, `routes`, `routing`) or with a literal path (`"/x"`) as its URI.
+/// A bare identifier handler on another receiver (`r.get(PATH, show)`) is not caught: it reads
+/// like `map.get(key, default)`.
 fn registers_routes(tokens: TokenStream) -> bool {
     let tokens = tokens.into_iter().collect::<Vec<_>>();
     tokens.iter().enumerate().any(|(index, token)| match token {
@@ -3752,21 +3872,67 @@ fn registers_routes(tokens: TokenStream) -> bool {
             let Some(TokenTree::Group(call)) = tokens.get(index + 1) else {
                 return false;
             };
+            let arguments = arguments(call.stream());
+            let name = ident.to_string();
+            let arity = match name.as_str() {
+                method if ROUTE_METHODS.contains(&method) => 2,
+                "on" => 3,
+                "fallback" => 1,
+                _ => return false,
+            };
+            if call.delimiter() != Delimiter::Parenthesis || arguments.len() != arity {
+                return false;
+            }
             let on_router = index >= 2
                 && matches!(&tokens[index - 2], TokenTree::Ident(receiver)
                     if matches!(receiver.to_string().as_str(), "route" | "router" | "routes" | "routing"));
-            let literal_path = matches!(call.stream().into_iter().next(), Some(TokenTree::Literal(literal))
-                if string_literal(&literal).is_some_and(|uri| uri.starts_with('/')));
-            let arguments = argument_count(call.stream());
-            let name = ident.to_string();
-            let registers = (ROUTE_METHODS.contains(&name.as_str()) && arguments == 2)
-                || (name == "on" && arguments == 3)
-                || (name == "fallback" && arguments == 1);
-            registers && (on_router || literal_path)
+            let literal_path = arity > 1
+                && matches!(arguments[arity - 2].as_slice(), [TokenTree::Literal(literal)]
+                    if string_literal(literal).is_some_and(|uri| uri.starts_with('/')));
+            on_router || literal_path || arguments.last().is_some_and(|handler| is_handler(handler))
         }
         TokenTree::Group(group) => registers_routes(group.stream()),
         _ => false,
     })
+}
+
+/// A multi-segment path (`handlers::show`) or a closure (`|issue| ..`, `async move || ..`).
+fn is_handler(tokens: &[TokenTree]) -> bool {
+    let is_path = tokens.iter().any(|token| is_punct(token, ':'))
+        && tokens
+            .iter()
+            .all(|token| matches!(token, TokenTree::Ident(_)) || is_punct(token, ':'));
+    let is_closure = tokens
+        .iter()
+        .find(|token| !matches!(token, TokenTree::Ident(ident) if ident == "async" || ident == "move"))
+        .is_some_and(|token| is_punct(token, '|'));
+    is_path || is_closure
+}
+
+/// The top-level arguments of a call's tokens, split on commas, except those between a closure's
+/// `|..|` parameters.
+fn arguments(stream: TokenStream) -> Vec<Vec<TokenTree>> {
+    let mut arguments = vec![Vec::new()];
+    let mut in_parameters = false;
+    for token in stream {
+        let current = arguments.last().expect("never empty");
+        if is_punct(&token, '|') {
+            let at_start = current
+                .iter()
+                .all(|token| matches!(token, TokenTree::Ident(ident) if ident == "async" || ident == "move"));
+            if in_parameters {
+                in_parameters = false;
+            } else if at_start {
+                in_parameters = true;
+            }
+        } else if is_punct(&token, ',') && !in_parameters {
+            arguments.push(Vec::new());
+            continue;
+        }
+        arguments.last_mut().expect("never empty").push(token);
+    }
+    arguments.retain(|argument| !argument.is_empty());
+    arguments
 }
 
 /// Whether a type is (a reference to) the router.

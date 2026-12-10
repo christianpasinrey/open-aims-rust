@@ -1,13 +1,14 @@
 mod support;
 
-use app::core::workspace::{CurrentWorkspace, WorkspaceViolation};
+use app::core::workspace::{CurrentWorkspace, Reference, WorkspaceOwned, WorkspaceViolation, owned_through};
 use app::models::User;
 use app::modules::issues::models::Issue;
 use app::modules::projects::models::{Project, ProjectMilestone};
 use app::modules::teams::models::{Team, WorkflowState};
 use app::modules::workspaces::models::{Workspace, WorkspaceMember};
 use laravel::auth::Authenticate;
-use laravel::model::{Fill, create};
+use laravel::db::Condition;
+use laravel::model::{Column, Fill, create, model};
 use laravel::prelude::{Json, Router};
 use laravel::testing::prelude::*;
 use support::{join, two_workspaces};
@@ -1177,20 +1178,53 @@ async fn the_door_emits_model_events_like_php(app: Application) -> laravel::Resu
     Ok(())
 }
 
+/// `workflow_states` declaring its key and its reference to the team as counters, which the
+/// architecture test forbids for `src/`, so only `increment`'s own guard stands in the way here.
+#[model(table = "workflow_states")]
+struct MisdeclaredState {
+    id: u64,
+    team_id: u64,
+}
+
+impl WorkspaceOwned for MisdeclaredState {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[Reference::parent::<Team, _>(MisdeclaredState::team_id)];
+    const COUNTERS: &'static [Column<Self, u64>] = &[MisdeclaredState::id, MisdeclaredState::team_id];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Team>(MisdeclaredState::team_id, workspace_id)
+    }
+}
+
 #[laravel::test]
 async fn increment_refuses_keys_and_references_even_if_declared(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
     let ws_a = a.door().await?;
+    let state = ws_a
+        .query::<MisdeclaredState>()
+        .find(a.states[0].id)
+        .await?
+        .expect("the fixture's state");
 
-    let error = ws_a.increment(&a.team, Team::id).await.unwrap_err();
+    let error = ws_a.increment(&state, MisdeclaredState::id).await.unwrap_err();
     assert_eq!(violation(&error), &WorkspaceViolation::NotACounter { column: "id" });
-    let error = ws_a.increment(&a.team, Team::workspace_id).await.unwrap_err();
+    let error = ws_a.increment(&state, MisdeclaredState::team_id).await.unwrap_err();
     assert_eq!(
         violation(&error),
-        &WorkspaceViolation::NotACounter { column: "workspace_id" }
+        &WorkspaceViolation::NotACounter { column: "team_id" }
     );
+    app.assert_database_has("workflow_states", json!({ "id": a.states[0].id, "team_id": a.team.id }))
+        .await;
 
     Ok(())
+}
+
+#[test]
+fn issue_counter_is_the_only_declared_counter() {
+    assert_eq!(
+        Team::COUNTERS.iter().map(|counter| counter.name()).collect::<Vec<_>>(),
+        ["issue_counter"]
+    );
 }
 
 #[laravel::test]
