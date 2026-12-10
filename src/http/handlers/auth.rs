@@ -38,7 +38,7 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     let matches = match &user {
         Some(user) => hash::check(&login.password, &user.password).await,
         None => {
-            // A missing account takes as long to refuse as a wrong password...
+            // Equalises timing with a wrong password; only holds while BCRYPT_ROUNDS matches the stored cost...
             let _ = hash::make(&login.password).await;
             false
         }
@@ -46,6 +46,11 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
     let Some(user) = user.filter(|_| matches) else {
         invalid!(email => "These credentials do not match our records.");
     };
+
+    // PHP would ask for the second factor here; until that challenge is ported, fail closed...
+    if user.two_factor_confirmed_at.is_some() {
+        invalid!(email => "Two-factor sign-in is not available yet.");
+    }
 
     auth.login(&user).remember(login.remember).await?;
 
