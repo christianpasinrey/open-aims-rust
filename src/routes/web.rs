@@ -7,7 +7,7 @@ use crate::http::handlers::{
     email_verification, new_password, password_reset_link, recovery_codes, two_factor_authentication,
     two_factor_challenge, two_factor_qr_code, two_factor_secret_key, welcome,
 };
-use crate::http::middleware::require_password;
+use crate::http::middleware::{require_password, resolve_workspace};
 use crate::modules::issues::routes as issues;
 use crate::oauth::handlers as oauth;
 
@@ -41,7 +41,11 @@ pub fn routes(route: &mut Router) {
 
     // PHP also applies `verified` here; it never blocks, because PHP's `User` is not `MustVerifyEmail`.
     route.middleware(Authenticate).group(|route| {
-        route.post("/logout", auth::destroy);
+        // PHP's `ResolveWorkspace` also answers 403 here; a user whose workspace was taken away
+        // must still be able to sign out, so logout skips it.
+        route
+            .post("/logout", auth::destroy)
+            .without_middleware::<resolve_workspace>();
         route.get("/dashboard", dashboard::show);
         issues::routes(route);
         route.get("/oauth/authorize", oauth::show);

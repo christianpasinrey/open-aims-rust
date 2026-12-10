@@ -5,9 +5,7 @@ use laravel::{Application, inertia, model};
 use crate::config::proxies::Proxies;
 use laravel::cookie::EncryptCookies;
 
-use crate::http::middleware::{
-    HandleInertiaRequests, handle_appearance, resolve_workspace, share_workspace,
-};
+use crate::http::middleware::{HandleInertiaRequests, handle_appearance, resolve_workspace, share_workspace};
 use crate::mcp::Registry;
 use crate::models::User;
 use crate::{modules, routes};

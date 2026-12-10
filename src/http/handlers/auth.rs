@@ -9,7 +9,9 @@ use laravel::validation::{ValidRequest, invalid};
 use serde_json::json;
 
 use crate::actions::two_factor;
+use crate::core::workspace;
 use crate::http::handlers::{dashboard, two_factor_challenge};
+use crate::http::middleware::password_confirmation;
 use crate::models::User;
 
 #[laravel::input]
@@ -98,6 +100,7 @@ pub(crate) async fn sign_in(
         // A pending login left by an earlier password step must not outlive this sign-in...
         session.forget(two_factor_challenge::PENDING_USER);
         session.forget(two_factor_challenge::PENDING_REMEMBER);
+        forget_previous_identity(session);
         auth.login(user).remember(remember).await?;
         return Ok(SignIn::Authenticated);
     }
@@ -111,6 +114,14 @@ pub(crate) async fn sign_in(
     session.put(two_factor_challenge::PENDING_REMEMBER, remember);
 
     Ok(SignIn::TwoFactorChallenge)
+}
+
+/// What the browser's session remembered about whoever used it before: their workspace and their
+/// password confirmation. Laravel's login regenerates the session id but keeps its data (deviation:
+/// a second person on the same browser does not inherit either).
+pub(crate) fn forget_previous_identity(session: &laravel::session::Session) {
+    session.forget(workspace::SESSION_KEY);
+    session.forget(password_confirmation::CONFIRMED_AT);
 }
 
 /// `Redirect::intended`, but only to a page of this site: the framework stores the absolute URL
