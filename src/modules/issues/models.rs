@@ -113,3 +113,46 @@ impl IssueFactory {
         })
     }
 }
+
+/// One entry of an issue's history (PHP's `IssueActivity`). Owned through its issue: the table has
+/// no `workspace_id`.
+#[model]
+pub struct IssueActivity {
+    pub id: u64,
+    pub issue_id: u64,
+    pub actor_user_id: Option<u64>,
+    pub kind: String,
+    pub payload: Option<serde_json::Value>,
+    #[serde(serialize_with = "crate::models::php_date::serialize_required")]
+    pub occurred_at: Timestamp,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for IssueActivity {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Issue, _>(IssueActivity::issue_id),
+        Reference::member(IssueActivity::actor_user_id),
+    ];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        crate::core::workspace::owned_through::<Self, Issue>(IssueActivity::issue_id, workspace_id)
+    }
+}
+
+/// The issue decides the workspace, so the definition sets none: pass `issue`.
+#[factory(IssueActivity)]
+pub struct IssueActivityFactory;
+
+impl IssueActivityFactory {
+    fn definition(_fake: &mut Faker) -> impl IntoCreate<IssueActivity> {
+        create!(IssueActivity {
+            kind: "created",
+            occurred_at: laravel::now(),
+            ..
+        })
+    }
+}

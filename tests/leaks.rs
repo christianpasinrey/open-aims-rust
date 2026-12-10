@@ -6,6 +6,7 @@ mod support;
 
 use app::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use app::modules::issues::models::Issue;
+use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use app::modules::projects::models::{Project, ProjectMilestone};
 use app::modules::teams::models::{Team, WorkflowState};
 use laravel::db;
@@ -211,4 +212,51 @@ fn ids<T>(rows: &[T], id: impl Fn(&T) -> u64) -> Vec<u64> {
     let mut ids = rows.iter().map(id).collect::<Vec<_>>();
     ids.sort_unstable();
     ids
+}
+
+/// A plan belongs to its planable's workspace: A's door never reads a plan of B's issue or project.
+#[laravel::test]
+async fn plan_of_another_workspace_is_not_readable(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let a_project = create!(Project::factory() { workspace: &a.workspace }).await?;
+    let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
+    let a_issue_plan = plan(ISSUE_PLANABLE, a.issues[0].id).await?;
+    let a_project_plan = plan(PROJECT_PLANABLE, a_project.id).await?;
+    let b_issue_plan = plan(ISSUE_PLANABLE, b.issues[0].id).await?;
+    let b_project_plan = plan(PROJECT_PLANABLE, b_project.id).await?;
+    assert!(Plan::find(b_issue_plan.id).await?.is_some(), "B's issue plan exists");
+    assert!(
+        Plan::find(b_project_plan.id).await?.is_some(),
+        "B's project plan exists"
+    );
+
+    let visible = ws_a.query::<Plan>().get().await?;
+
+    assert_eq!(
+        ids(&visible, |plan| plan.id),
+        ids(&[a_issue_plan, a_project_plan], |plan| plan.id)
+    );
+    Ok(())
+}
+
+/// The planable types are listed one by one: a plan of any other type fails closed, even when its
+/// `planable_id` equals one of A's issue ids.
+#[laravel::test]
+async fn plan_with_unknown_planable_type_is_invisible(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let stray = plan(r"App\Modules\Cycles\Models\Cycle", a.issues[0].id).await?;
+    assert!(Plan::find(stray.id).await?.is_some(), "the stray plan exists");
+
+    assert!(ws_a.query::<Plan>().get().await?.is_empty());
+    Ok(())
+}
+
+async fn plan(planable_type: &str, planable_id: u64) -> laravel::Result<Plan> {
+    create!(Plan::factory() {
+        planable_type: planable_type,
+        planable_id: planable_id,
+    })
+    .await
 }
