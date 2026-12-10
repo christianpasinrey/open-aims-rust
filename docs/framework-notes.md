@@ -435,6 +435,8 @@ Related findings while building the core:
 
 ## MCP tools (Task 10)
 
+Task 10 ported three tools: `current`, `issues-list` and `issues-create`. (`issues-get` is Phase 2/6 work; the merge commit `bd29ba2` and one early AIMS comment name it by mistake, and no other document does.)
+
 A tool is one file under `src/modules/<module>/mcp/`, a unit struct implementing `Tool`, listed in its module's `tools()` (re-exported as `modules::<module>::tools`), which `mcp_registry` in `src/app.rs` chains in PHP's listing order. The recipe:
 
 1. **Contract.** Copy the description from the PHP class into a `DESCRIPTION` constant, and write `input_schema` by hand as `json!` in PHP's key order (`description`, `items`, `type` per property; `properties`, `type`, `required` at the top). `tests/mcp_contract.rs` compares both with `mcp-tools-list.json`. No derived schema: `laravel/mcp` emits a shape (key order, `description` first) that no derive reproduces, and the contract test already pins the hand-written one.
@@ -621,6 +623,12 @@ Behaviour kept for parity that the owner may want to change:
 
 - **`POST /forgot-password` reveals whether an account exists.** Fortify answers an unknown address with a validation error on `email`, "We can't find a user with that email address." (Laravel's `passwords.user`), and a known one with the flashed status "We have emailed your password reset link."; `auth/ForgotPassword.vue` shows either. A second request within 60 seconds for a known address gets "Please wait before retrying." on `email`, which also reveals the account. `POST /reset-password` with an unknown address answers the same `passwords.user` error. Ported as is (`unknown_email_gets_the_php_validation_error`). The framework's own broker answers both cases identically; switching is a one-line change in `password_reset_link::store` plus the Vue copy staying as it is.
 - **No route throttle on `/forgot-password` and `/reset-password`.** PHP limits only resends per account (one link a minute) and keeps a 200 ms minimum duration per broker call (`Timebox`); both are ported. Guessing tokens is bounded by bcrypt and the 64-hex-character token, not by a rate limit.
+- **OAuth/MCP contract quirks of PHP (laravel/mcp + Passport), kept because Claude clients work against them today** (checked end to end in Task 11):
+  - Dynamic client registration (`POST /oauth/register`) answers `200`; RFC 7591 says `201`. The response does not echo `client_name`.
+  - The authorization server metadata has no `token_endpoint_auth_methods_supported`.
+  - The token response carries `scope` `mcp` (the fixture token), while the metadata advertises `mcp:use`.
+  - A `redirect_uri` that does not match the client, or an unknown client, answers a generic Bad Request page (here the `Error`/oauth error page with status 400, never a redirect).
+  - A strict client may notice these; changing one is a contract change, so decide it with the cutover and a real client.
 
 ## Mail (Task 1.1)
 
@@ -764,9 +772,87 @@ This only removes the client's entry. To revoke the server-side grant as well, c
 - **`APP_URL` must be the exact public origin** (scheme, host, port). Reset links and every mail's header link are built from it, and it is the host `TrustHosts` accepts.
 - **Never configure `trust_hosts(["*"])`** (it turns the host check off). If more hosts are served, list them; the list replaces the `APP_URL` default.
 - **Trusted proxies MUST be configured (`TRUSTED_PROXIES`, see `.env.example`), or every rate limit is global.** Without it, `request.ip()` is the proxy's address: the login throttle, the registration limit and the token limits then count every user as one client, and the IP stored with each access token is the proxy's. `X-Forwarded-For` is honoured only from a listed proxy (`forwarded_ip_is_used_behind_a_trusted_proxy`, `forwarded_ip_is_ignored_without_a_trusted_proxy`). **Use `*` only when the app port accepts connections from the proxy alone:** `*` trusts any peer, so a client that can reach the port directly sends its own `X-Forwarded-For`, becomes a new address on every request (bypassing the login, registration and token limits) and forges the stored IP; otherwise list the proxy's addresses or networks. A malformed value stops the app from booting (`trust_proxies` panics on an entry that isn't an address, a network or `*`). `src/config/proxies.rs`, `src/app.rs`
+- **MySQL 8.0.19 or later.** The password-reset token upsert (`INSERT … AS new ON DUPLICATE KEY UPDATE`) is not valid on older servers; development and CI run 8.4.
+- **Run `npm run build` before serving** (no Vite dev server in production): the OAuth consent page and every Inertia page need the built assets in `public/build`, so a fresh checkout cannot complete the MCP connection without it. Build in the deploy step.
+- **Request origin and `X-Forwarded-Host` (settled by reading the installed framework, `laravel-rust-http 0.3.0` `http/request.rs` `lazy_origin` and `http/middleware/proxies.rs`, `laravel-rust 0.3.0` `foundation/kernel.rs`).** The request's origin is built from `X-Forwarded-Host` and `X-Forwarded-Proto` when they are present and valid, else from `Host`: the function itself does not look at who sent them. What protects it is the kernel, which runs `TrustProxies::apply` on every request before any middleware: unless the connecting peer is in `TRUSTED_PROXIES`, it removes `Forwarded` and every `X-Forwarded-*` header. So the header is honoured **only from trusted proxies**, and with `TRUSTED_PROXIES` empty (the default) never. Consequences: (1) with `TRUSTED_PROXIES=*` any peer that can reach the port is trusted, and a client sets its own forwarded host, scheme and IP (see above: list the proxy addresses instead); (2) a plain `Host` header is never stripped, so a forged `Host` is the request origin everywhere `route!`/`origin()` is used; the only check is `TrustHosts` (off in `local` and `testing`, so keep `APP_ENV` production and `APP_URL` exact); (3) links in mail are built from `APP_URL` (reset) or from the request origin (email verification, signed with `APP_KEY`), so (2) matters for the verification link. An earlier review that read `origin()` as unconditional looked only at that function; one that read it as proxy-gated looked at the kernel; both are right about their half.
 - Expired OAuth codes and tokens accumulate until a prune job exists.
 - **Mail:** set `MAIL_MAILER=resend`, `RESEND_API_KEY` (never commit it), and a `MAIL_FROM_ADDRESS` on a domain verified in Resend (and `MAIL_FROM_NAME`). With the default `log` mailer, reset and verification links (with their tokens) only reach the log. Set `APP_URL` too: the header link of every mail uses it.
 - Expired rows of `password_reset_tokens` accumulate (PHP's `auth:clear-resets` was never scheduled either).
 - **Two-factor columns at cutover:** the production copy MUST null `two_factor_secret`, `two_factor_recovery_codes` and `two_factor_confirmed_at` together (as `tools/copy-data.sh` does), or re-key them with the framework's encrypter. A PHP-encrypted secret left in place locks its user out (fail closed); a nulled secret with `two_factor_confirmed_at` kept signs the user in with the password alone (Fortify's rule: no secret, no challenge). Tell 2FA users they must enrol again.
 - **The cache must be shared by every app process (`CACHE_STORE=database` or `redis`, never `memory`)**: the TOTP replay claim and every rate limit live there; with a per-process store, a code accepted by one process can be replayed against another.
 - `AUTH_PASSWORD_TIMEOUT` (seconds, default 10800 as PHP) sets how long a password confirmation lasts.
+
+## Phase 0 close-out
+
+Run on 2026-12-11 in a fresh worktree of `feat/phase-0-vertical-slice` (branch `feat/phase-0-task-13`, base `2217623`): empty `target/`, `npm ci`, MySQL 8.4.3, databases created for the run (`open_aims_rust_t13`, `open_aims_rust_test_t13*`).
+
+### Results from clean
+
+| Command | Result |
+| --- | --- |
+| `cargo test` (first build of all test binaries from an empty `target/`: 1 m 52 s) | **357 passed, 0 failed**, over 19 binaries (below) |
+| `cargo fmt --check` | clean |
+| `cargo clippy --all-targets` | 0 warnings (CI adds `-D warnings`) |
+| `npm run build` | passes (built in 2.4 s; Vite warns that `3d-force-graph` is over 500 kB, inherited) |
+| `~/.laravel/bin/laravel migrate` on an empty database, then `php tools/reference/schema-diff.php open_aims_rust_t13` | 55 migrations ran; "schema matches schema.json (48 tables)" |
+| Incremental build after `touch src/app.rs` / `src/http/handlers/welcome.rs` | 4.7 s / 4.7 s |
+
+`cargo test` per binary: unit tests of the library 17; `api` 1; `appearance` 7; `arch_workspace_scope` 74; `auth` 12; `email_verification` 18; `issues_index` 6; `leaks` 12; `mcp_contract` 6; `mcp_protocol` 21; `mcp_tools` 49; `oauth` 43; `password_reset` 29; `schema` 1; `user_create` 11; `user_create_password_rule` 1; `welcome` 1; `workspace_scope` 48; the binary and doc-tests run 0. Total 357, equal to `tools/reference/parity-check.sh` (attributes plus the 31 extra tests `fixture_cases!` generates).
+
+`tests/schema.rs` finishes in 0.08 s because it reads `information_schema` of the already migrated test database slot and compares it with `schema.json` (a missing column, index or foreign key fails it); it does not migrate by itself.
+
+### The six questions of Phase 0
+
+| # | Question | Answer | Evidence |
+| --- | --- | --- | --- |
+| 1 | Do PHP password hashes validate? | **Yes**, `$2y$` as they are. The login handler avoids `attempt()` so a hash is never rewritten. | "PHP password hashes (pregunta 1)"; `php_bcrypt_hash_authenticates` in `tests/auth.rs` (hash made by PHP's `Hash::make`, `tests/fixtures/php/password-hash.json`) |
+| 2 | How are typed routes generated for the frontend without Wayfinder? | The framework offers nothing on the JS side. The PHP Wayfinder output is committed unchanged and `npm run build` passes. Proposal: a Node generator over `route:list --json`, **not built in Phase 0**; build it when the first Rust route needs a Wayfinder call that does not exist. | "Typed routes for the frontend (pregunta 2)" |
+| 3 | rmcp or own protocol? | **Own protocol core** (`src/mcp/`): the router cannot nest a foreign service, so rmcp's HTTP service cannot be mounted. | "MCP transport (pregunta 3)"; `tests/mcp_protocol.rs` (21 cases against PHP fixtures), `tests/mcp_contract.rs`, `tests/mcp_tools.rs` (49) |
+| 4 | OAuth server crate or the narrow flow? | **Own narrow implementation** (`src/oauth/`, no new dependency in `Cargo.lock`): `oauth-as` would still need our ~25-method storage layer, `oxide-auth` is stale and has no dynamic registration. Verified end to end against the running binary by an agent acting as MCP client (T11: 401, metadata, registration, PKCE authorize in a browser, token, `initialize`/tools, refresh rotation, negatives). **Not yet done: a connection from the real Claude Code**, which edits the owner's configuration: the steps are in "Connecting a real MCP client (Claude Code)". | "OAuth server (pregunta 4)", "OAuth endpoints (Task 9)"; `tests/oauth.rs` (43) |
+| 5 | Soft deletes or global scopes in the framework? | **No**: only the `deleted_at` migration helper. Every query filters by hand, which `CurrentWorkspace` (`src/core/workspace.rs`) does for the whole app; the architecture test rejects any other query path to a workspace-owned model. | "Soft deletes and global scopes (pregunta 5)", "Workspace isolation: rules for new code"; `tests/arch_workspace_scope.rs` (74), `tests/workspace_scope.rs` (48), `tests/leaks.rs` (12) |
+| 6 | How long does the incremental build take? | Clean `cargo build` 92 s (Task 1; 1 m 52 s for all test binaries), **incremental about 5 s** (4.7 s measured at close-out). | "Build times (pregunta 6)" |
+
+Result: no answer is a blocker. Questions 2 and 4 leave work for later phases (the route generator; the real-client connection).
+
+### Leaks found and fixed during the phase
+
+Per the design's rule, a leak found in the PHP behaviour is fixed in Rust and noted for PHP.
+
+- **Existing in PHP, fixed here (for the owner to fix in PHP too):**
+  - `GithubAppService` reads installations and maps a team key to `github_repo_full_name` across all workspaces (`docs/parity.md` 7.6, sites 14 and 15; Phase 5 ports it through the door).
+  - Web controllers accept any existing user as assignee or lead (`exists:users,id`): the door requires membership (deviation "Cross-workspace references on create").
+  - `BelongsToWorkspace` keeps a `workspace_id` the caller sets: the door overwrites it.
+  - `GET /gh/callback` signs a user in without the two-factor challenge (Phase 1 ruling: GitHub sign-in must pass it).
+- **Introduced and caught in Phase 0 reviews, fixed before merge:**
+  - `Builder::create()/create_many()` on the door's builder inserted without the workspace (Task 6): replaced by a `syn`-based scanner that denies by default every insert form outside the door.
+  - `CurrentWorkspace::create` did not validate parent foreign keys (automated scan on Task 6): `REFERENCES` are checked on create and, for changed columns, on update.
+  - `ws.increment` accepted any column and `ws.update` executed any builder (door-update review): counters are declared per model (`COUNTERS`), updates take a `Fill`, immutable columns are frozen.
+  - Login failed open for users with two-factor enabled (Task 5 review): such accounts are refused until the challenge is ported.
+  - `/oauth/authorize` redirected validation errors to an unverified registered `redirect_uri`, an open redirector (RFC 9700 4.11): errors are shown on an AIMS page, never redirected.
+  - Password-reset links took their host from the request (Phase 1.1): built from `APP_URL`.
+- **Corrupted data, not a leak:** a copied row whose required relation points at another workspace makes the door fail closed (`500`) or, on `issues/Index`, renders with the relation nulled (deviation "Cross-workspace references in copied rows"). The audit below counts such rows in the copied data: none.
+
+### Decision audit (step 6 of the patterns skill)
+
+| Check | Result | Why the direct version would still be worse |
+| --- | --- | --- |
+| `Tool` has at least three implementations | **Yes, exactly three**: `Current`, `IssuesList`, `IssuesCreate` (`src/modules/**/mcp/`), listed per module in `tools()`; 37 more follow in Phases 2 to 6 | A `match` on the tool name in the protocol core would make `src/mcp` import every module (the architecture test forbids it) and `Registry::new` could not check each tool's rules against its schema. |
+| No generic type with a single consumer in `src/mcp`, `src/oauth`, `src/core` | **No generic type has one consumer.** `Reference<M>` and `WorkspaceOwned` have 12 consumers (every owned model), `owned_through<M, P>` one per model owned through a parent, `Validated`/`Rules` are not generic. **Candidates to watch, not changed:** (1) `Resource` and `Prompt` have no implementation in `src/` (only test doubles in `tests/mcp_protocol.rs`) until Phase 6 ports PHP's 4 resources and 3 prompts; (2) `IdColumn` (2 impls, used by two `Reference` constructors) could be two plain constructors, but it is the compile-time check that a reference column holds an id. | Resources and prompts are part of the MCP contract the fixtures pin (`resources/list`, `prompts/get` answers), and the traits are the shape the 7 PHP items need; the protocol tests need them now. Inlining the 7 items into the handler would put content in the protocol core. |
+| The isolation allow-list (`tests/arch/unscoped-allowlist.txt`) is short and justified | **3 entries**, each with its reason in the file: `src/app.rs` and `src/testing.rs` (`configure().create()` is the application builder, not a model), `src/lib.rs` (`#[path = "../database/seeders/mod.rs"]`: seeders are outside the scan by framework convention, a listed hole). An entry must match exactly one violation or the test fails (no stale entries). | Without an allow-list the two builder calls would need the rule to understand types the syntax does not give; an allow-list that fails on stale entries costs three lines. Skipping the rule for whole files would hide the next violation. |
+| The direct version (a query anywhere, a `workspace_id` filter by hand) is still worse | **Yes.** Phase 0 reviews found 3 Critical findings and automated scans 2 more, all in the door, its scanner or the OAuth redirect; each was a class (insert forms, update builders, relations), closed once for the whole app. | A filter written per handler has to be right at every call site forever; the PHP app has 2 unfiltered cross-workspace reads (7.6) after relying on a global scope. |
+
+### SQL audit of the copied data
+
+`tools/reference/audit-cross-workspace.sql` (read-only, counts only; run `mysql -uroot <database> < tools/reference/audit-cross-workspace.sql`, re-run it on the cutover copy). Part 1 joins every foreign key between two workspace-owned tables through each table's workspace path (21 relations); part 2 counts the door's `Reference::member` columns whose user is not a member of the row's workspace (7 relations). The query was validated on a scratch database with one deliberately crossed `issues.workflow_state_id` (reported as 1).
+
+Run on the dev copy `open_aims_rust` (`rows_checked` / `cross_workspace_rows`): `issues.team_id -> teams` 279 / 0, `issues.workflow_state_id -> workflow_states` 279 / 0, `issues.project_id -> projects` 149 / 0, `issues.cycle_id -> cycles` 113 / 0, `issues.parent_issue_id -> issues` 7 / 0, `issue_labels.label_id -> labels` 411 / 0, `issue_relations.target_issue_id -> issues` 309 / 0, `project_teams.team_id -> teams` 16 / 0; the other 13 relations have no rows in the copy. Members: `issues.assignee_user_id` 194 / 0, `issues.creator_user_id` 279 / 0, `projects.lead_user_id` 13 / 0, `issue_activities.actor_user_id` 275 / 0, the rest 0 rows. **No relation has a cross-workspace row.** The copy is small (2 workspaces, 279 issues, graph and initiative tables empty), so the cutover copy must be audited again.
+
+### PHP bugs and quirks found and carried over as is
+
+Detailed lists, not repeated here: "PHP quirks carried over" (account enumeration on forgot-password, no throttle on reset routes, the OAuth/MCP contract quirks) and "PHP quirks carried over" under "MCP tools (Task 10)" (per-tool "No active workspace" texts, `empty()`/`isset()` filters, silently ignored unknown project/cycle, blank priority throwing `-32603`). Also kept: the left-workspace session answers 403 on every route like PHP's `ResolveWorkspace`; guest-role members may write (flagged for the owner).
+
+PHP defects **not** carried over (recorded as deviations): `LabelPreviewController` queries the non-existent table `issue_label` (500; the port works); wrong-type JSON-RPC ids answer HTTP 500 (here `-32600`); two-factor challenge page `TwoFactorChallenge.vue` throws a temporal-dead-zone error in the browser (one-line fix here; **the upstream file has the same bug**); PHP stores instants shifted by the server's UTC offset because MySQL's session time zone is `SYSTEM` (here true UTC, and `tools/copy-data.sh` converts once).
+
+### Deliberate deviations
+
+The full list is "Deliberate deviations from the PHP app". The ones a reader should know: Inertia `Error` page instead of Blade error views; two-factor, registration, GitHub sign-in and `verified` not ported yet (login fails closed for 2FA accounts); login throttle is a token bucket; stricter host checking outside `local`/`testing`; no workspace answers 403 until Phase 1 ports onboarding; OAuth tokens are opaque and hashed (no PHP-issued token works after cutover: every MCP client registers again), lifetimes 1 h / 30 days, authorization errors shown instead of redirected, consent as an Inertia page, extra `WWW-Authenticate` on the `/mcp` 401; issue-creation notifications (mail, Telegram, GitHub) are not sent until Phase 5.

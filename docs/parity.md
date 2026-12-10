@@ -3,7 +3,7 @@
 Definition of done for the port. Every row was derived from the PHP code, not from memory.
 
 - PHP source: repo `open-aims`, commit `7076386` (Laravel 13, PHP 8.4). Read-only; route table from `php artisan route:list --json`.
-- Rust baseline: this repo at `01811f6` (`feat/phase-0-vertical-slice`, merge of Task 6).
+- Rust baseline: this repo at the Phase 0 close-out (`feat/phase-0-task-13`, 2026-12-11). The Summary table and the test total are recomputed from the Status columns by `tools/reference/parity-check.sh --write`; per-row text is maintained by hand and may name earlier commits.
 - Status values, exactly one per row: `done` (implemented in Rust and covered by a test), `partial` (see Notes for what is missing), `todo`, `n/a` (with the reason; deviations are those in `docs/framework-notes.md`, "Deliberate deviations from the PHP app").
 - `⚠` in Notes marks something a porter must know (public endpoint, scope bypass, raw SQL, N+1, a PHP bug). File and line refer to the PHP app unless stated.
 - When unsure the status is `todo`. `Phase` columns use the numbering of section 9.
@@ -773,7 +773,9 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/mcp/validation.rs`, `src/modules/issues/mcp/issues_create.rs` | 12 | Laravel validation port, PHP casts, Gherkin matching |
 | inline `#[test]` in `src/modules/issues/handlers.rs` | 1 | PHP `is_numeric` + `(int)` coercion of query values |
 
-Total Rust test functions: 416 as run by `cargo test` (332 before Task 1.2) (`tools/reference/parity-check.sh` counts test attributes, so it misses the 32 tests `fixture_cases!` generates and attribute forms it does not match; it also misses tools under `src/modules/*/mcp/` because it excludes every `mcp` directory).
+<!-- parity-tests:start -->
+Total Rust test functions: 416 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+<!-- parity-tests:end -->
 
 ## 9. Summary
 
@@ -781,6 +783,7 @@ Totals are recomputed at each phase close; between closes they may lag the table
 
 Counted from the Status column of every table in sections 1 to 8 (section 3 counts 40 tools + 4 resources + 3 prompts; section 4 includes vendor and pivot rows; section 8 counts test files, its 533 cases are in the table). `tools/reference/parity-check.sh` recomputes the Rust-side numbers (routes, tools, test functions) mechanically.
 
+<!-- parity-summary:start -->
 | Section | Total | done | partial | todo | n/a |
 |---|---|---|---|---|---|
 | 1. Routes | 157 | 32 | 4 | 111 | 10 |
@@ -792,6 +795,7 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 | 7. Middleware and cross-cutting | 40 | 13 | 8 | 13 | 6 |
 | 8. PHP tests (files) | 94 | 8 | 12 | 74 | 0 |
 | **Total** | **478** | **73** | **37** | **337** | **31** |
+<!-- parity-summary:end -->
 
 ### Suggested port order
 
