@@ -10,9 +10,12 @@ mod protocol;
 mod registry;
 mod resource;
 mod tool;
+mod tool_error;
+pub mod validation;
 
 pub use handler::{McpReply, handle};
 pub use prompt::{Prompt, PromptArgument};
 pub use registry::Registry;
 pub use resource::Resource;
 pub use tool::{McpContext, Tool, ToolOutput};
+pub use tool_error::ToolError;
