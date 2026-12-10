@@ -24,15 +24,18 @@ pub struct Login {
 
 #[laravel::auth::page(login)]
 pub async fn create(request: Request) -> Page {
-    // Fortify's login view passes `status` (the session flash) as a page prop, not a shared one...
-    let status = request
-        .session()
-        .ok()
-        .and_then(|session| session.get::<String>("status"));
     inertia::render(
         "auth/Login",
-        props! { canResetPassword => true, canRegister => false, status => status },
+        props! { canResetPassword => true, canRegister => false, status => flashed_status(&request) },
     )
+}
+
+/// The `status` a page shows once, as the PHP views read `session('status')`.
+pub(crate) fn flashed_status(request: &Request) -> Option<String> {
+    request
+        .session()
+        .ok()
+        .and_then(|session| session.get::<String>("status"))
 }
 
 pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Redirect> {
@@ -68,6 +71,11 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
 /// `Redirect::intended`, but only to a page of this site: the framework stores the absolute URL
 /// the guest asked for, so anything that isn't this origin, or is protocol-relative, is dropped.
 fn intended_or_dashboard(request: &Request) -> Redirect {
+    intended_or(request, || Redirect::route(dashboard::show, ()))
+}
+
+/// As [`intended_or_dashboard`], with another fallback.
+pub(crate) fn intended_or(request: &Request, fallback: impl FnOnce() -> Redirect) -> Redirect {
     let intended: Option<String> = request.session().ok().and_then(|session| session.pull("url.intended"));
     let origin = request.origin();
 
@@ -78,7 +86,7 @@ fn intended_or_dashboard(request: &Request) -> Redirect {
     });
     match path.filter(|path| is_local_path(path)) {
         Some(path) => Redirect::to(path),
-        None => Redirect::route(dashboard::show, ()),
+        None => fallback(),
     }
 }
 

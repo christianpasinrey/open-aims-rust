@@ -60,6 +60,9 @@ time frozen at 2026-01-15 (no Faker): users `Ada Example <ada@example.test>` and
 | `mcp-transport.json` | array of `{name, request:{method, headers, body}, response:{status, headers, body}}` for the HTTP behaviour of `/mcp`: `post_without_authorization`, `post_invalid_bearer_token` (both through the real `auth:api` middleware, no shortcut: 401 `{"message":"Unauthenticated."}`, no WWW-Authenticate header), `get` and `delete` (405, `Allow: POST`), `initialize`, `notification_initialized` (202, empty body), `malformed_json_body` (200, JSON-RPC -32700), `unknown_method` (-32601), `tools_call_unknown_tool` (-32602). Bodies are decoded JSON when valid, else the raw string (empty body = `""`). Only content-type, www-authenticate, mcp-session-id and allow response headers are kept. Authenticated cases use `Passport::actingAs(user_a, ["mcp"])` (token scope `mcp`; the `Authorization: Bearer <token>` header shown is cosmetic there, `auth:api` still runs). The session id returned by `initialize` is `<session_id>`; later requests send the literal `fixture-session` |
 | `oauth-metadata.json` | `protected_resource`, `authorization_server`, `register_request`, `register_response` |
 | `inertia-issues-index.json`, `inertia-login.json` | `{component, props, url}` from `GET /issues` (as user_a) and `GET /login` (guest) with `X-Inertia: true`; page and shared props together |
+| `inertia-forgot-password.json`, `inertia-reset-password.json` | `{component, props, url}` from `GET /forgot-password` and `GET /reset-password/fixture-reset-token?email=ada%40example.test` (guest), as the other Inertia fixtures. They run after every fixture above, so none of those changes |
+| `inertia-verify-email.json` | `GET /email/verify` as user_a. The page redirects a verified user, so the script sets user_a's `email_verified_at` to `NULL` for this request (raw update, timestamps untouched) and restores it afterwards; `auth.user.email_verified_at` is therefore `null` in this fixture |
+| `mail-password-reset.json`, `mail-verify-email.json` | `{subject, from, to, text, html}` of the mail Laravel sends for `Password::broker()->sendResetLink(['email' => 'ada@example.test'])` and `$user_a->sendEmailVerificationNotification()` (Fortify's vendor `ResetPassword` and `VerifyEmail` notifications; the app customises neither), read from the `array` transport. `from`/`to` are lists of `{address, name}`. The sender is pinned to `.env.example`'s defaults (`hello@example.com`, named after `APP_NAME`) and the mailers are rebuilt, so the PHP app's local `.env` never reaches a fixture |
 | `schema.json` | per table: `columns` (name, type, nullable, default, extra), `indexes` (name, unique, columns), `foreign_keys`. Excludes `migrations`, `sessions`, `cache*`, `jobs*`, `job_batches`, `failed_jobs`, `oauth_*` |
 | `password-hash.json` | `{"plain": "password", "hash": "<bcrypt from Hash::make>"}` |
 
@@ -88,6 +91,24 @@ first appearance of that raw value among values of that kind, in document order.
 for every document and for every case of `mcp-calls.json` (each response is normalized on its own).
 Inside `content[].text` the JSON is decoded, normalized with the same rules and re-encoded with
 `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE`.
+
+The mail fixtures (`mail-*.json`) have their own rules, applied as plain text to every string of
+the mail (subject, addresses, text and HTML bodies). `tests/support/mail.rs` applies the same rules
+to the Rust mail:
+
+| Value | Placeholder |
+|---|---|
+| the reset token in `/reset-password/{token}` (64 hex characters) | `/reset-password/<token>` |
+| user_a's id in `/email/verify/{id}/` | `/email/verify/<id:user:1>/` |
+| `expires=` and `signature=` of the signed verification link | `expires=<expires>`, `signature=<signature>` |
+| the current year in the footer (`© {year}`, PHP's `date('Y')`, which the frozen clock does not cover) | `© <year>` |
+| the PHP app's `APP_NAME` (header, salutation, footer, sender name) | `<app_name>` |
+| host of absolute URLs | `<host>` |
+
+The `{hash}` of the verification link (`sha1` of `ada@example.test`) is kept: it is deterministic.
+The HTML body is kept whole, but the Rust tests compare only what a reader sees (visible text after
+removing tags, decoding entities and collapsing whitespace) and the list of links: the framework's
+mail layout is not Laravel's Blade one.
 
 Not normalized on purpose: slugs, keys, identifiers (`ENG-1`), names, emails, the Inertia `name`
 shared prop (the PHP app's `APP_NAME`, `Dermolinear`), colours.

@@ -1,3 +1,4 @@
+pub mod actions;
 mod app;
 pub mod config;
 mod console;
@@ -5,6 +6,7 @@ pub mod core;
 pub mod events;
 pub mod http;
 pub mod listeners;
+pub mod mail;
 pub mod mcp;
 pub mod models;
 pub mod modules;
@@ -14,4 +16,4 @@ pub mod routes;
 pub mod seeders;
 pub mod testing;
 
-pub use app::{configure, create};
+pub use app::{configure, create, password_defaults};
