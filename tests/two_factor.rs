@@ -425,6 +425,158 @@ async fn challenge_is_rate_limited(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn challenge_limit_survives_a_new_session_and_password_step(app: Application) -> laravel::Result<()> {
+    app.travel_to(step_start());
+    let user = two_factor_user(true).await?;
+    let pending = log_in(&app, &user, false).await;
+    for _ in 0..5 {
+        challenge(&app, &pending, "code", "000000")
+            .await
+            .assert_redirect_to("/two-factor-challenge");
+    }
+
+    // A fresh cookie jar and the password again: a new session, the same pending user.
+    let fresh = app
+        .post("/login")
+        .with_ip([198, 51, 100, 4])
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await;
+    fresh.assert_redirect_to("/two-factor-challenge");
+    challenge(&app, &fresh, "code", &code(0))
+        .await
+        .assert_too_many_requests()
+        .assert_guest();
+
+    Ok(())
+}
+
+/// Production's cache store (`database`): its reads and writes are queries that yield, so two
+/// futures joined in one test can both read before either writes. The in-memory store never
+/// yields, and a get-then-put claim would pass unnoticed there. Two whole HTTP requests joined in
+/// one test do not line up on the claim even so (their awaits are offset), so the race is pinned
+/// on `verify` itself (`concurrent_verifications_of_one_code_pass_once`); the HTTP test checks the
+/// end-to-end outcome.
+fn database_cache() -> Application {
+    app::testing::configure()
+        .with_envs([("CACHE_STORE", "database")])
+        .create()
+}
+
+/// The same code verified twice at once, with production's cache store: the claim is one atomic
+/// `add`, so exactly one passes even when both reads happen before either write.
+#[laravel::test(app = database_cache)]
+async fn concurrent_verifications_of_one_code_pass_once(app: Application) -> laravel::Result<()> {
+    app.travel_to(step_start());
+
+    let code = code(0);
+    let (a, b) = tokio::join!(two_factor::verify(SECRET, &code), two_factor::verify(SECRET, &code));
+    assert_eq!(
+        [a?, b?].iter().filter(|passed| **passed).count(),
+        1,
+        "one code, one pass"
+    );
+
+    Ok(())
+}
+
+/// Two sessions pending for one user send the same TOTP code at once.
+#[laravel::test(app = database_cache)]
+async fn concurrent_challenges_with_one_totp_code_sign_in_once(app: Application) -> laravel::Result<()> {
+    app.travel_to(step_start());
+    let user = two_factor_user(true).await?;
+    let first = log_in(&app, &user, false).await;
+    let second = app
+        .post("/login")
+        .with_ip([198, 51, 100, 5])
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await;
+    second.assert_redirect_to("/two-factor-challenge");
+
+    let code = code(0);
+    let (a, b) = tokio::join!(
+        challenge(&app, &first, "code", &code),
+        challenge(&app, &second, "code", &code)
+    );
+    let signed_in = [&a, &b]
+        .iter()
+        .filter(|response| {
+            response
+                .headers()
+                .get("location")
+                .is_some_and(|to| to.to_str().unwrap().ends_with("/dashboard"))
+        })
+        .count();
+    assert_eq!(signed_in, 1, "one code, one session");
+
+    Ok(())
+}
+
+/// Two sessions pending for one user send the same recovery code at once.
+#[laravel::test]
+async fn concurrent_challenges_with_one_recovery_code_sign_in_once(app: Application) -> laravel::Result<()> {
+    let user = two_factor_user(true).await?;
+    let first = log_in(&app, &user, false).await;
+    let second = app
+        .post("/login")
+        .with_ip([198, 51, 100, 6])
+        .form([("email", user.email.as_str()), ("password", "password")])
+        .await;
+    second.assert_redirect_to("/two-factor-challenge");
+
+    let used = recovery_codes()[0].clone();
+    let (a, b) = tokio::join!(
+        challenge(&app, &first, "recovery_code", &used),
+        challenge(&app, &second, "recovery_code", &used)
+    );
+    let signed_in = [&a, &b]
+        .iter()
+        .filter(|response| {
+            response
+                .headers()
+                .get("location")
+                .is_some_and(|to| to.to_str().unwrap().ends_with("/dashboard"))
+        })
+        .count();
+    assert_eq!(signed_in, 1, "one recovery code, one session");
+    assert!(!stored_codes(&user).await?.contains(&used));
+
+    Ok(())
+}
+
+/// The swap only applies to the list it read: a copy of the user read before another use of a
+/// code no longer matches the stored ciphertext, so it cannot use (or bring back) any code.
+#[laravel::test]
+async fn recovery_code_swap_refuses_a_stale_read(_app: Application) -> laravel::Result<()> {
+    let user = two_factor_user(true).await?;
+    let stale = User::find_or_fail(user.id).await?;
+    let codes = recovery_codes();
+
+    assert!(two_factor::use_recovery_code(&stale, &codes[0]).await?);
+    assert!(
+        !two_factor::use_recovery_code(&stale, &codes[1]).await?,
+        "the stored list changed since `stale` was read"
+    );
+    let stored = stored_codes(&user).await?;
+    assert!(!stored.contains(&codes[0]), "the used code did not come back");
+    assert!(stored.contains(&codes[1]), "the refused code is still usable");
+
+    Ok(())
+}
+
+/// The TOTP claim is the cache's atomic `add` on a per-secret, per-step key: once a step is
+/// accepted, any other request for that step is refused, whichever path it takes.
+#[laravel::test]
+async fn totp_step_is_claimed_once(app: Application) -> laravel::Result<()> {
+    app.travel_to(step_start());
+
+    assert!(two_factor::verify(SECRET, &code(0)).await?);
+    assert!(!two_factor::verify(SECRET, &code(0)).await?, "the step is claimed");
+    assert!(two_factor::verify(SECRET, &code(1)).await?, "another step is not");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn challenge_without_a_pending_login_redirects_to_login(app: Application) -> laravel::Result<()> {
     app.get("/two-factor-challenge").await.assert_redirect_to("/login");
 
