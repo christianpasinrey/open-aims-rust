@@ -3,7 +3,7 @@
 Definition of done for the port. Every row was derived from the PHP code, not from memory.
 
 - PHP source: repo `open-aims`, commit `7076386` (Laravel 13, PHP 8.4). Read-only; route table from `php artisan route:list --json`.
-- Rust baseline: this repo at `01811f6` (`feat/phase-0-vertical-slice`, merge of Task 6).
+- Rust baseline: this repo at the Phase 0 close-out (`feat/phase-0-task-13`, 2026-12-11). The Summary table and the test total are recomputed from the Status columns by `tools/reference/parity-check.sh --write`; per-row text is maintained by hand and may name earlier commits.
 - Status values, exactly one per row: `done` (implemented in Rust and covered by a test), `partial` (see Notes for what is missing), `todo`, `n/a` (with the reason; deviations are those in `docs/framework-notes.md`, "Deliberate deviations from the PHP app").
 - `⚠` in Notes marks something a porter must know (public endpoint, scope bypass, raw SQL, N+1, a PHP bug). File and line refer to the PHP app unless stated.
 - When unsure the status is `todo`. `Phase` columns use the numbering of section 9.
@@ -15,7 +15,7 @@ Definition of done for the port. Every row was derived from the PHP code, not fr
 Two numbers must reconcile with `route:list`:
 
 - PHP `php artisan route:list --json` returns **157** entries. The rows below add up to 157 (per module, in the sub-headings). `route:list` merges `GET|HEAD` into one entry and lists the three `Route::redirect` routes (`dashboard`, `settings`, `settings/github`) once with all seven methods, so the number of distinct `(method, URI)` pairs is higher: 169 excluding `HEAD` and `OPTIONS`, 241 counting every listed method. This document tracks the 157 entries.
-- Rust `~/.laravel/bin/laravel route:list --json` (run at `01811f6`) lists **21** routes; Task 1.1 adds 7 (28 on `feat/phase-1-task-1`), one per PHP entry of section 1.1 it ports. At `01811f6`, 15 of them correspond to the 16 PHP entries marked `done`/`partial` (the single `GET|PUT|PATCH|DELETE /mcp` 405 row covers PHP's separate `GET /mcp` and `DELETE /mcp`); the other 6 are Rust-only (1.15). `/up` is registered by `.health("/up")` and does not appear in the Rust listing.
+- Rust `~/.laravel/bin/laravel route:list --json` lists **29** routes at the Phase 0 close-out (`tools/reference/parity-check.sh`); the text that follows was written when it listed **21** (at `01811f6`); Task 1.1 adds 7 (28 on `feat/phase-1-task-1`), one per PHP entry of section 1.1 it ports. At `01811f6`, 15 of them correspond to the 16 PHP entries marked `done`/`partial` (the single `GET|PUT|PATCH|DELETE /mcp` 405 row covers PHP's separate `GET /mcp` and `DELETE /mcp`); the other 6 are Rust-only (1.15). `/up` is registered by `.health("/up")` and does not appear in the Rust listing.
 - Vendor routes the app really exposes are included: Fortify (features enabled in `config/fortify.php`: reset passwords, email verification, two-factor with `confirm` and `confirmPassword`; **registration is not enabled**, so there is no `/register`), Passport (authorize, token, device flow, transient token refresh), laravel/mcp (`/mcp`, `.well-known/*`, `/oauth/register`), `/up` and the local-disk `storage/{path}` pair.
 - Telegram has no routes of its own: it is configured through `PATCH /workspace/{slug}` and `PATCH /settings/profile` (section 6.3).
 - Comments, issue relations and subscriptions have no web route: they are written only by MCP tools (section 3). The web app only reads them on the issue detail page.
@@ -770,7 +770,9 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/mcp/validation.rs`, `src/modules/issues/mcp/issues_create.rs` | 12 | Laravel validation port, PHP casts, Gherkin matching |
 | inline `#[test]` in `src/modules/issues/handlers.rs` | 1 | PHP `is_numeric` + `(int)` coercion of query values |
 
-Total Rust test functions: 332 as run by `cargo test` (`tools/reference/parity-check.sh` counts test attributes, so it misses the 32 tests `fixture_cases!` generates and attribute forms it does not match; it also misses tools under `src/modules/*/mcp/` because it excludes every `mcp` directory).
+<!-- parity-tests:start -->
+Total Rust test functions: 357 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+<!-- parity-tests:end -->
 
 ## 9. Summary
 
@@ -778,6 +780,7 @@ Totals are recomputed at each phase close; between closes they may lag the table
 
 Counted from the Status column of every table in sections 1 to 8 (section 3 counts 40 tools + 4 resources + 3 prompts; section 4 includes vendor and pivot rows; section 8 counts test files, its 533 cases are in the table). `tools/reference/parity-check.sh` recomputes the Rust-side numbers (routes, tools, test functions) mechanically.
 
+<!-- parity-summary:start -->
 | Section | Total | done | partial | todo | n/a |
 |---|---|---|---|---|---|
 | 1. Routes | 157 | 20 | 4 | 123 | 10 |
@@ -787,8 +790,9 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 | 5. Background work | 23 | 0 | 1 | 17 | 5 |
 | 6. Integrations | 29 | 2 | 0 | 23 | 4 |
 | 7. Middleware and cross-cutting | 40 | 12 | 7 | 15 | 6 |
-| 8. PHP tests (files) | 94 | 5 | 12 | 77 | 0 |
-| **Total** | **478** | **55** | **36** | **356** | **31** |
+| 8. PHP tests (files) | 94 | 5 | 13 | 76 | 0 |
+| **Total** | **478** | **55** | **37** | **355** | **31** |
+<!-- parity-summary:end -->
 
 ### Suggested port order
 
