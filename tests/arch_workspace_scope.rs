@@ -60,7 +60,19 @@ const SCAN_RULES: &[&str] = &[
 ];
 
 /// The rules of `unowned_models`.
-const MODEL_RULES: &[&str] = &["unowned-model", "unknown-table"];
+const MODEL_RULES: &[&str] = &["unowned-model", "unknown-table", "unowned-relation"];
+
+/// Tables outside `schema.json` (the schema tooling excludes them) that `#[model]` structs may use:
+/// user-scoped data with no workspace. A model on any other excluded table is an unknown table.
+const KNOWN_NON_WORKSPACE_TABLES: &[&str] = &[
+    "oauth_clients",
+    "oauth_auth_codes",
+    "oauth_access_tokens",
+    "oauth_refresh_tokens",
+];
+
+/// The builder methods that take a table (`impl Into<Source>`) or SQL, besides `table` and `query`.
+const SOURCE_METHODS: &[&str] = &["join", "left_join", "right_join", "cross_join"];
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Violation {
@@ -713,6 +725,156 @@ fn self_entry_flags_owned_impls_only() {
     assert_quiet("impl Workspace {\n    fn every() { let rows = Self::query(); }\n}");
 }
 
+// --- Fix round 3. ---
+
+#[test]
+fn an_unowned_create_must_not_create_owned_rows_through_its_body() {
+    for (source, line) in [
+        (
+            "let user = create!(User { name: \"a\", memberships: [WorkspaceMember { role: \"owner\" }] }).await?;",
+            "memberships: [WorkspaceMember",
+        ),
+        (
+            "let token = create!(AccessToken { client: Issue { title: \"x\" } }).await?;",
+            "client: Issue",
+        ),
+        (
+            "let token = create!(AccessToken { client: Widget { name: \"x\" } }).await?;",
+            "client: Widget",
+        ),
+        (
+            "let user = create!(User { name: Issue::title_for(x) }).await?;",
+            "Issue::title_for",
+        ),
+    ] {
+        assert_flags(source, &[("create-literal", line)]);
+    }
+    assert_quiet(
+        "let token = create!(AccessToken { client: Client { name: \"x\" }, scopes: (Scopes { all: true }) }).await?;
+let codes = create!(Client { codes: [AuthCode { code: \"a\" }, AuthCode { code: \"b\" }] }).await?;",
+    );
+}
+
+#[test]
+fn an_unowned_model_must_not_relate_to_owned_models() {
+    let root = root();
+    let mut sources = sources(root);
+    sources.insert(
+        "src/oauth/extra.rs".into(),
+        "#[model(table = \"oauth_clients\")]\npub struct Client {\n    pub id: u64,\n    #[has_many]\n    pub issues: HasMany<Issue>,\n    #[has_many]\n    pub tokens: HasMany<AccessToken>,\n}\n"
+            .into(),
+    );
+
+    let flagged = unowned_models(&sources, &schema(root))
+        .into_iter()
+        .filter(|v| v.rule == "unowned-relation")
+        .map(|v| v.subject)
+        .collect::<Vec<_>>();
+
+    assert_eq!(flagged, vec!["Client::issues".to_owned()]);
+    assert!(
+        unowned_models(&self::sources(root), &schema(root))
+            .iter()
+            .all(|v| v.rule != "unowned-relation"),
+        "no unowned model relates to an owned one today"
+    );
+}
+
+#[test]
+fn joins_are_database_entry_points() {
+    for (source, line) in [
+        (
+            "let rows = db::table(\"users\").join(\"issues\", col(\"issues.creator_user_id\").eq(col(\"users.id\"))).get::<Row>().await?;",
+            ".join(\"issues\"",
+        ),
+        (
+            "let rows = ws.query::<Issue>().left_join(\"teams\", on).get().await?;",
+            "left_join(\"teams\"",
+        ),
+        (
+            "let rows = ws.query::<Issue>().right_join(other, on).get().await?;",
+            "right_join(other",
+        ),
+        (
+            "let rows = db::table(\"users\").cross_join(\"projects\").get::<Row>().await?;",
+            "cross_join(\"projects\")",
+        ),
+        ("let rows = q.where_raw(\"1 = 1\");", "where_raw"),
+        ("let q = Builder::new(on, source);", "Builder::new"),
+    ] {
+        assert_flags(source, &[("raw-sql", line)]);
+    }
+    assert_quiet(
+        "let rows = ws.query::<Issue>().join(\"users\", col(\"users.id\").eq(col(\"issues.creator_user_id\"))).get().await?;",
+    );
+}
+
+#[test]
+fn excluded_tables_are_accepted_only_for_known_non_workspace_models() {
+    let root = root();
+    let mut sources = sources(root);
+    sources.insert(
+        "src/oauth/more.rs".into(),
+        "#[model(table = \"oauth_personal_tokens\")]\npub struct PersonalToken {\n    pub id: u64,\n}\n\n\
+         #[model(table = \"oauth_clients\")]\npub struct ScopedClient {\n    pub id: u64,\n    pub workspace_id: u64,\n}\n\n\
+         #[model(table = \"oauth_auth_codes\")]\npub struct IssueCode {\n    pub id: u64,\n    pub issue_id: u64,\n}\n"
+            .into(),
+    );
+
+    let mut flagged = unowned_models(&sources, &schema(root))
+        .into_iter()
+        .map(|v| (v.rule, v.subject))
+        .collect::<Vec<_>>();
+    flagged.sort();
+
+    assert_eq!(
+        flagged,
+        vec![
+            ("unknown-table", "PersonalToken".to_owned()),
+            ("unowned-model", "IssueCode".to_owned()),
+            ("unowned-model", "ScopedClient".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn renaming_or_referencing_sql_entry_points_is_flagged() {
+    assert_flags("use laravel::db::table as t;", &[("alias", "table as t")]);
+    assert_flags("use laravel::db::{query as q, raw as r};", &[("alias", "query as q")]);
+    assert_flags("let f = db::table;", &[("raw-sql", "let f = db::table;")]);
+    assert_flags(
+        "let f = laravel::db::query;",
+        &[("raw-sql", "let f = laravel::db::query;")],
+    );
+    assert_quiet("let table = \"issues\"; let shown = format!(\"{table}\"); let query = table;");
+}
+
+#[test]
+fn the_factory_exemption_holds_only_in_model_files() {
+    let handler = "impl SneakyFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Issue> {
+        create!(Issue { title: \"x\", .. })
+    }
+}";
+    assert_eq!(
+        rules_hit_in("src/http/handlers/sneaky.rs", handler),
+        vec![("create-literal", "create!(Issue { title: \"x\", .. })".to_owned())]
+    );
+    let model_file = format!("#[model]\npub struct Sneaky {{\n    pub id: u64,\n}}\n{handler}");
+    assert_eq!(
+        rules_hit_in("src/modules/sneaky/models.rs", &model_file),
+        Vec::<(&str, String)>::new()
+    );
+}
+
+#[test]
+fn cfg_attr_path_is_a_hidden_source() {
+    assert_flags(
+        "#[cfg_attr(test, path = \"elsewhere.rs\")]\nmod elsewhere;",
+        &[("hidden-source", "cfg_attr(test, path")],
+    );
+}
+
 /// The rules a synthetic file at `path` trips, as `(rule, flagged line)`, sorted.
 fn rules_hit_in(path: &str, source: &str) -> Vec<(&'static str, String)> {
     let root = root();
@@ -858,6 +1020,8 @@ struct ModelStruct {
     line: usize,
     /// The fields that are columns (not relationships).
     columns: BTreeSet<String>,
+    /// `(field, target model)` for each relationship field.
+    relations: Vec<(String, String)>,
 }
 
 fn parse(path: &str, source: &str) -> syn::File {
@@ -925,12 +1089,19 @@ fn models(sources: &BTreeMap<String, String>) -> Vec<ModelStruct> {
                     .filter(|field| !is_relation(field))
                     .filter_map(|field| field.ident.as_ref().map(ToString::to_string))
                     .collect();
+                let relations = item
+                    .fields
+                    .iter()
+                    .filter(|field| is_relation(field))
+                    .filter_map(|field| Some((field.ident.as_ref()?.to_string(), innermost_type(&field.ty)?)))
+                    .collect();
                 self.found.push(ModelStruct {
                     table: declared.unwrap_or_else(|| framework_table(&name)),
                     name,
                     path: self.path.to_owned(),
                     line: item.ident.span().start().line,
                     columns,
+                    relations,
                 });
             }
             visit::visit_item_struct(self, item);
@@ -968,9 +1139,8 @@ fn declared_table(tokens: TokenStream) -> Option<String> {
     })
 }
 
-/// The table `#[model]` gives a struct: `laravel-rust-model-macros` 0.3.0's `snake_case` then
-/// `plural`, which pluralizes the last word with `pluralizer` 0.6.
-fn framework_table(name: &str) -> String {
+/// `BlogPost` as `blog_post`, as `#[model]` does.
+fn snake_case(name: &str) -> String {
     let mut snake = String::new();
     for (index, character) in name.chars().enumerate() {
         if character.is_uppercase() && index > 0 {
@@ -978,6 +1148,13 @@ fn framework_table(name: &str) -> String {
         }
         snake.extend(character.to_lowercase());
     }
+    snake
+}
+
+/// The table `#[model]` gives a struct: `laravel-rust-model-macros` 0.3.0's `snake_case` then
+/// `plural`, which pluralizes the last word with `pluralizer` 0.6.
+fn framework_table(name: &str) -> String {
+    let snake = snake_case(name);
     let (stem, word) = snake
         .rsplit_once('_')
         .map_or(("", snake.as_str()), |(stem, word)| (stem, word));
@@ -1166,6 +1343,10 @@ struct Scanner<'a> {
     in_model_struct: usize,
     /// Inside the arguments of a `<receiver>.related(..)` call.
     in_related: usize,
+    /// Visiting the function of a call expression (`db::table` in `db::table(..)`).
+    in_callee: usize,
+    /// Whether the file declares a `#[model]`: only there are factory impls exempt.
+    is_model_file: bool,
     violations: Vec<Violation>,
 }
 
@@ -1185,6 +1366,8 @@ fn scan(path: &str, source: &str, world: &World) -> Vec<Violation> {
         in_factory_definition: 0,
         in_model_struct: 0,
         in_related: 0,
+        in_callee: 0,
+        is_model_file: collector.has_model,
         violations: Vec::new(),
     };
     scanner.visit_file(&file);
@@ -1199,6 +1382,7 @@ fn scan(path: &str, source: &str, world: &World) -> Vec<Violation> {
 struct Collector {
     imports: BTreeMap<String, Vec<String>>,
     local_fns: BTreeSet<String>,
+    has_model: bool,
 }
 
 impl Visit<'_> for Collector {
@@ -1230,6 +1414,14 @@ impl Visit<'_> for Collector {
     fn visit_item_fn(&mut self, item: &syn::ItemFn) {
         self.local_fns.insert(item.sig.ident.to_string());
         visit::visit_item_fn(self, item);
+    }
+
+    fn visit_item_struct(&mut self, item: &syn::ItemStruct) {
+        self.has_model |= item
+            .attrs
+            .iter()
+            .any(|attr| last_ident(attr.path()).as_deref() == Some("model"));
+        visit::visit_item_struct(self, item);
     }
 }
 
@@ -1333,6 +1525,10 @@ impl Scanner<'_> {
             self.flag(line, "builder-create", "*");
         }
 
+        if typed.windows(2).any(|pair| pair[0] == "Builder" && pair[1] == "new") {
+            self.flag(line, "raw-sql", "*");
+        }
+
         if segments.len() >= 2 {
             let key = (segments[segments.len() - 2].clone(), last.clone());
             if let Some(target) = self.world.relations.get(&key).cloned()
@@ -1409,8 +1605,11 @@ impl Scanner<'_> {
         if method == "workspace_id" {
             self.flag_workspace_id(line);
         }
-        if (method == "query" || method == "table") && arguments > 0 {
+        if (method == "query" || method == "table" || SOURCE_METHODS.contains(&method)) && arguments > 0 {
             self.check_sql_argument(line, first);
+        }
+        if method.ends_with("_raw") {
+            self.flag(line, "raw-sql", "*");
         }
     }
 
@@ -1470,7 +1669,42 @@ impl Scanner<'_> {
                 _ => return false,
             }
         }
-        !expect_ident && last.is_some_and(|name| self.world.unowned.contains(&name))
+        !expect_ident
+            && last.is_some_and(|name| self.world.unowned.contains(&name))
+            && self.body_creates_only_unowned(body.stream())
+    }
+
+    /// A `create!` body creates related rows for each field whose value is `Path { .. }` or
+    /// `[Path { .. }, ..]`: each of those must itself be an unowned literal. To stay on the safe
+    /// side, a body that names an owned model anywhere is refused too.
+    fn body_creates_only_unowned(&self, body: TokenStream) -> bool {
+        if self.names_owned_model(body.clone()) {
+            return false;
+        }
+        let tokens = body.into_iter().collect::<Vec<_>>();
+        tokens.split(|token| is_punct(token, ',')).all(|field| {
+            let Some(colon) = field_colon(field) else { return true };
+            let value = &field[colon + 1..];
+            match value {
+                [TokenTree::Group(list)] if list.delimiter() == Delimiter::Bracket => {
+                    let elements = list.stream().into_iter().collect::<Vec<_>>();
+                    elements
+                        .split(|token| is_punct(token, ','))
+                        .filter(|element| is_struct_literal(element))
+                        .all(|element| self.is_unowned_literal(element))
+                }
+                value if is_struct_literal(value) => self.is_unowned_literal(value),
+                _ => true,
+            }
+        })
+    }
+
+    fn names_owned_model(&self, tokens: TokenStream) -> bool {
+        tokens.into_iter().any(|token| match token {
+            TokenTree::Ident(ident) => self.is_owned(&ident.to_string()),
+            TokenTree::Group(group) => self.names_owned_model(group.stream()),
+            _ => false,
+        })
     }
 
     /// The token-level rules for a macro body, which `syn` does not parse.
@@ -1563,7 +1797,12 @@ impl Scanner<'_> {
         if name == "doc" {
             return;
         }
-        if name == "path" {
+        let cfg_path = name == "cfg_attr"
+            && matches!(&attribute.meta, syn::Meta::List(list) if {
+                let tokens = list.tokens.clone().into_iter().collect::<Vec<_>>();
+                tokens.windows(2).any(|pair| matches!(&pair[0], TokenTree::Ident(ident) if ident == "path") && is_punct(&pair[1], '='))
+            });
+        if name == "path" || cfg_path {
             self.flag(line, "hidden-source", "*");
             return;
         }
@@ -1636,7 +1875,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
             .trait_
             .as_ref()
             .is_some_and(|(_, path, _)| last_ident(path).as_deref() == Some("WorkspaceOwned"));
-        let is_factory = self_type.ends_with("Factory");
+        let is_factory = self.is_model_file && self_type.ends_with("Factory");
         for attribute in &item.attrs {
             self.check_attribute(attribute);
         }
@@ -1680,6 +1919,20 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         visit::visit_impl_item(self, item);
     }
 
+    fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
+        if let syn::TraitItem::Verbatim(tokens) = item {
+            self.walk_tokens(tokens.clone(), false);
+        }
+        visit::visit_trait_item(self, item);
+    }
+
+    fn visit_foreign_item(&mut self, item: &'ast syn::ForeignItem) {
+        if let syn::ForeignItem::Verbatim(tokens) = item {
+            self.walk_tokens(tokens.clone(), false);
+        }
+        visit::visit_foreign_item(self, item);
+    }
+
     fn visit_type(&mut self, ty: &'ast syn::Type) {
         if let syn::Type::Verbatim(tokens) = ty {
             self.walk_tokens(tokens.clone(), false);
@@ -1721,7 +1974,15 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         {
             self.check_sql_argument(call.span().start().line, &Argument::of_expr(call.args.first()));
         }
-        visit::visit_expr_call(self, call);
+        for attribute in &call.attrs {
+            self.check_attribute(attribute);
+        }
+        self.in_callee += 1;
+        self.visit_expr(&call.func);
+        self.in_callee -= 1;
+        for argument in &call.args {
+            self.visit_expr(argument);
+        }
     }
 
     fn visit_expr_path(&mut self, expression: &'ast syn::ExprPath) {
@@ -1730,8 +1991,18 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
             syn::Type::Path(path) => last_ident(&path.path).unwrap_or_default(),
             _ => String::new(),
         });
-        self.check_path(expression.span().start().line, &segments, qself.as_deref());
+        let line = expression.span().start().line;
+        self.check_path(line, &segments, qself.as_deref());
+        let is_callee = std::mem::take(&mut self.in_callee) > 0;
+        if !is_callee
+            && segments.len() >= 2
+            && matches!(segments.last().map(String::as_str), Some("table" | "query" | "raw"))
+            && !self.is_crate_function(&segments)
+        {
+            self.flag(line, "raw-sql", "*");
+        }
         visit::visit_expr_path(self, expression);
+        self.in_callee = usize::from(is_callee);
     }
 
     fn visit_path(&mut self, path: &'ast syn::Path) {
@@ -1769,7 +2040,12 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_use_rename(&mut self, rename: &'ast syn::UseRename) {
         let original = rename.ident.to_string();
         let line = rename.span().start().line;
-        if self.is_owned(&original) || matches!(original.as_str(), "create" | "row" | "model" | "factory") {
+        if self.is_owned(&original)
+            || matches!(
+                original.as_str(),
+                "create" | "row" | "model" | "factory" | "table" | "query" | "raw"
+            )
+        {
             self.flag(line, "alias", &original);
         }
         if is_plumbing(&original) {
@@ -1826,6 +2102,20 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
         }
         visit::visit_expr_closure(self, closure);
     }
+}
+
+/// The index of the `:` that separates a field's name from its value (not part of a `::`).
+fn field_colon(field: &[TokenTree]) -> Option<usize> {
+    (0..field.len()).find(|&index| {
+        is_punct(&field[index], ':')
+            && !matches!(&field[index], TokenTree::Punct(punct) if punct.spacing() == Spacing::Joint)
+            && !(index > 0 && matches!(&field[index - 1], TokenTree::Punct(punct) if punct.as_char() == ':' && punct.spacing() == Spacing::Joint))
+    })
+}
+
+/// `Path { .. }` with at least one path token before the brace group.
+fn is_struct_literal(tokens: &[TokenTree]) -> bool {
+    tokens.len() > 1 && matches!(tokens.last(), Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Brace)
 }
 
 /// Anything named `__..` is the framework's hidden plumbing; `CreateBuilder` is its create builder.
@@ -1912,13 +2202,44 @@ fn mentions(text: &str, word: &str) -> bool {
 fn unowned_models(sources: &BTreeMap<String, String>, schema: &serde_json::Value) -> Vec<Violation> {
     let owned = owned_models(sources);
     let owned_tables = owned.values().cloned().collect::<BTreeSet<_>>();
+    let unowned = classification().1;
+    let owned_keys = owned
+        .keys()
+        .map(|name| format!("{}_id", snake_case(name)))
+        .collect::<BTreeSet<_>>();
     let mut violations = Vec::new();
     for model in models(sources) {
         if owned.contains_key(&model.name) {
             continue;
         }
+        if unowned.contains_key(&model.name) {
+            for (field, target) in &model.relations {
+                if owned.contains_key(target) {
+                    violations.push(Violation {
+                        path: model.path.clone(),
+                        line: model.line,
+                        rule: "unowned-relation",
+                        subject: format!("{}::{field}", model.name),
+                        text: format!("struct {} ({field} -> {target})", model.name),
+                    });
+                }
+            }
+        }
+        let points_at_owned = model
+            .columns
+            .iter()
+            .any(|column| column == "workspace_id" || owned_keys.contains(column))
+            || model.relations.iter().any(|(_, target)| owned.contains_key(target));
         let rule = match schema.get(&model.table) {
-            None if excluded_by_schema_tooling(&model.table) => continue,
+            None if excluded_by_schema_tooling(&model.table) => {
+                if !KNOWN_NON_WORKSPACE_TABLES.contains(&model.table.as_str()) {
+                    "unknown-table"
+                } else if points_at_owned {
+                    "unowned-model"
+                } else {
+                    continue;
+                }
+            }
             None => "unknown-table",
             Some(table) if has_column(table, "workspace_id") || references_any(table, &owned_tables) => "unowned-model",
             Some(_) => continue,
