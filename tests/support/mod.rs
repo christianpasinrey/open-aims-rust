@@ -1,6 +1,8 @@
 //! Shared fixtures. Each test binary includes this with `mod support;` and may use only part of it.
 #![allow(dead_code)]
 
+pub mod mail;
+
 use app::core::workspace::CurrentWorkspace;
 use app::models::User;
 use app::modules::issues::models::Issue;

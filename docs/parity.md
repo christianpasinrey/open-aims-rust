@@ -15,7 +15,7 @@ Definition of done for the port. Every row was derived from the PHP code, not fr
 Two numbers must reconcile with `route:list`:
 
 - PHP `php artisan route:list --json` returns **157** entries. The rows below add up to 157 (per module, in the sub-headings). `route:list` merges `GET|HEAD` into one entry and lists the three `Route::redirect` routes (`dashboard`, `settings`, `settings/github`) once with all seven methods, so the number of distinct `(method, URI)` pairs is higher: 169 excluding `HEAD` and `OPTIONS`, 241 counting every listed method. This document tracks the 157 entries.
-- Rust `~/.laravel/bin/laravel route:list --json` (run at `01811f6`) lists **21** routes. 15 of them correspond to the 16 PHP entries marked `done`/`partial` (the single `GET|PUT|PATCH|DELETE /mcp` 405 row covers PHP's separate `GET /mcp` and `DELETE /mcp`); the other 6 are Rust-only (1.15). `/up` is registered by `.health("/up")` and does not appear in the Rust listing.
+- Rust `~/.laravel/bin/laravel route:list --json` (run at `01811f6`) lists **21** routes; Task 1.1 adds 7 (28 on `feat/phase-1-task-1`), one per PHP entry of section 1.1 it ports. At `01811f6`, 15 of them correspond to the 16 PHP entries marked `done`/`partial` (the single `GET|PUT|PATCH|DELETE /mcp` 405 row covers PHP's separate `GET /mcp` and `DELETE /mcp`); the other 6 are Rust-only (1.15). `/up` is registered by `.health("/up")` and does not appear in the Rust listing.
 - Vendor routes the app really exposes are included: Fortify (features enabled in `config/fortify.php`: reset passwords, email verification, two-factor with `confirm` and `confirmPassword`; **registration is not enabled**, so there is no `/register`), Passport (authorize, token, device flow, transient token refresh), laravel/mcp (`/mcp`, `.well-known/*`, `/oauth/register`), `/up` and the local-disk `storage/{path}` pair.
 - Telegram has no routes of its own: it is configured through `PATCH /workspace/{slug}` and `PATCH /settings/profile` (section 6.3).
 - Comments, issue relations and subscriptions have no web route: they are written only by MCP tools (section 3). The web app only reads them on the issue detail page.
@@ -24,19 +24,19 @@ Two numbers must reconcile with `route:list`:
 
 | Method | URI | Name | Handler | Middleware | Returns | Phase | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| POST | `/email/verification-notification` | verification.send | `Laravel\Fortify\EmailVerificationNotificationController@store` | web,auth:web,throttle:6,1 | redirect (Fortify) | P1 | todo | Inert in practice: `User` is not `MustVerifyEmail`, so `verified` never blocks anyone. |
-| GET | `/email/verify/{id}/{hash}` | verification.verify | `Laravel\Fortify\VerifyEmailController@__invoke` | web,auth:web,signed,throttle:6,1 | redirect (Fortify) | P1 | todo |  |
-| GET | `/email/verify` | verification.notice | `Laravel\Fortify\EmailVerificationPromptController@__invoke` | web,auth:web | Inertia `auth/VerifyEmail` | P1 | todo |  |
-| GET | `/forgot-password` | password.request | `Laravel\Fortify\PasswordResetLinkController@create` | web,guest:web | Inertia `auth/ForgotPassword` | P1 | todo |  |
-| POST | `/forgot-password` | password.email | `Laravel\Fortify\PasswordResetLinkController@store` | web,guest:web | redirect (Fortify) | P1 | todo |  |
+| POST | `/email/verification-notification` | verification.send | `Laravel\Fortify\EmailVerificationNotificationController@store` | web,auth:web,throttle:6,1 | redirect (Fortify) | P1 | done | `email_verification::resend`, `Authenticate` + `Throttle::per_minute(6)`; sends the mail synchronously, as PHP. Inert in practice: `User` is not `MustVerifyEmail`, so `verified` never blocks anyone. `sends_verification_notification`, `does_not_send_verification_notification_if_email_is_verified`. |
+| GET | `/email/verify/{id}/{hash}` | verification.verify | `Laravel\Fortify\VerifyEmailController@__invoke` | web,auth:web,signed,throttle:6,1 | redirect (Fortify) | P1 | done | `email_verification::verify` (framework `EmailVerification`), `Authenticate` + `ValidateSignature` + `Throttle::per_minute(6)`; redirects to the intended URL or `/dashboard?verified=1`. Rust signs its own links (PHP links do not verify here). `email_can_be_verified`, `tampered_verification_link_is_refused`, `expired_verification_link_is_refused`. |
+| GET | `/email/verify` | verification.notice | `Laravel\Fortify\EmailVerificationPromptController@__invoke` | web,auth:web | Inertia `auth/VerifyEmail` | P1 | done | `email_verification::notice`; a verified user goes to the intended URL or `/dashboard`. `verify_email_page_matches_php_fixture`. |
+| GET | `/forgot-password` | password.request | `Laravel\Fortify\PasswordResetLinkController@create` | web,guest:web | Inertia `auth/ForgotPassword` | P1 | done | `password_reset_link::create`. `forgot_password_page_matches_php_fixture`. |
+| POST | `/forgot-password` | password.email | `Laravel\Fortify\PasswordResetLinkController@store` | web,guest:web | redirect (Fortify) | P1 | done | `password_reset_link::store`. ⚠ As PHP, an unknown email gets the `email` error "We can't find a user with that email address." (reveals accounts; framework-notes "PHP quirks carried over"). One link a minute per account, 200 ms timebox, mail sent synchronously. `unknown_email_gets_the_php_validation_error`, `reset_link_requests_are_throttled_for_60_seconds`. |
 | GET | `/gh/callback` | oauth.github.callback | `Http\Controllers\Auth\GithubOAuthController@callback` | web | redirect | P1 | todo | ⚠ Guest-reachable. Adopts an existing account by GitHub email (GithubOAuthController.php:112) and logs in with `Auth::login` (line 128) without any two-factor challenge: GitHub sign-in bypasses 2FA. Never creates users. |
 | DELETE | `/gh/disconnect` | oauth.github.disconnect | `Http\Controllers\Auth\GithubOAuthController@disconnect` | web,auth | redirect | P1 | todo |  |
 | GET | `/gh/redirect` | oauth.github.redirect | `Http\Controllers\Auth\GithubOAuthController@redirect` | web | redirect | P1 | todo | ⚠ `web` only: reachable by guests on purpose (sign-in). Scopes read:user, user:email, read:org. |
 | GET | `/login` | login | `Laravel\Fortify\AuthenticatedSessionController@create` | web,guest:web | Inertia `auth/Login` | - | done | `auth::create`; `login_page_renders_the_vue_login_component`. |
 | POST | `/login` | login.store | `Laravel\Fortify\AuthenticatedSessionController@store` | web,guest:web,throttle:login | redirect (Fortify) | P1 | partial | `auth::store`. Missing: two-factor branch (fails closed, deviation list), throttle is token-bucket not fixed window, empty-field requests not counted, no password rehash (all in framework-notes). |
 | POST | `/logout` | logout | `Laravel\Fortify\AuthenticatedSessionController@destroy` | web,auth:web | redirect (Fortify) | - | done | `auth::destroy`; `logout_ends_the_session`. |
-| GET | `/reset-password/{token}` | password.reset | `Laravel\Fortify\NewPasswordController@create` | web,guest:web | Inertia `auth/ResetPassword` | P1 | todo |  |
-| POST | `/reset-password` | password.update | `Laravel\Fortify\NewPasswordController@store` | web,guest:web | redirect (Fortify) | P1 | todo |  |
+| GET | `/reset-password/{token}` | password.reset | `Laravel\Fortify\NewPasswordController@create` | web,guest:web | Inertia `auth/ResetPassword` | P1 | done | `new_password::create`. `reset_password_page_matches_php_fixture`. |
+| POST | `/reset-password` | password.update | `Laravel\Fortify\NewPasswordController@store` | web,guest:web | redirect (Fortify) | P1 | partial | `new_password::store` over `password_reset_tokens` (bcrypt token, 60 min, single use), then the password rules, then `/login` with status. Differs: ends the user's other sessions (framework guard), `uncompromised` missing in production (framework-notes deviations). `password_can_be_reset_with_valid_token` and the security tests in `tests/password_reset.rs`. |
 | GET | `/two-factor-challenge` | two-factor.login | `Laravel\Fortify\TwoFactorAuthenticatedSessionController@create` | web,guest:web | Inertia `auth/TwoFactorChallenge` | P1 | todo |  |
 | POST | `/two-factor-challenge` | two-factor.login.store | `Laravel\Fortify\TwoFactorAuthenticatedSessionController@store` | web,guest:web,throttle:two-factor | JSON / redirect (Fortify) | P1 | todo |  |
 | GET | `/user/confirm-password` | password.confirm | `Laravel\Fortify\ConfirmablePasswordController@show` | web,auth:web | Inertia `auth/ConfirmPassword` | P1 | todo |  |
@@ -266,11 +266,11 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/Welcome.vue` | `GET /` | (none) | yes | done | Rendered by `welcome::show` (`the_welcome_page_renders`). |
 | `resources/js/pages/auth/AcceptInvitation.vue` | `GET /invite/{token}` | valid ; valid, token, email, workspaceName, accountExists | no | todo |  |
 | `resources/js/pages/auth/ConfirmPassword.vue` | `GET /user/confirm-password` | Fortify view closure (FortifyServiceProvider.php:73), no props. | no | todo |  |
-| `resources/js/pages/auth/ForgotPassword.vue` | `GET /forgot-password` | status (session flash) | no | todo |  |
+| `resources/js/pages/auth/ForgotPassword.vue` | `GET /forgot-password` | status (session flash) | yes | done | Props match fixture `inertia-forgot-password.json`. |
 | `resources/js/pages/auth/Login.vue` | `GET /login` | canResetPassword, canRegister, status | yes | done | Rendered by `auth::create`; props match fixture `inertia-login.json`. |
-| `resources/js/pages/auth/ResetPassword.vue` | `GET /reset-password/{token}` | email (query), token (route) | no | todo |  |
+| `resources/js/pages/auth/ResetPassword.vue` | `GET /reset-password/{token}` | email (query), token (route) | yes | done | Props match fixture `inertia-reset-password.json`. |
 | `resources/js/pages/auth/TwoFactorChallenge.vue` | `GET /two-factor-challenge` | Fortify view closure (FortifyServiceProvider.php:71), no props. | no | todo |  |
-| `resources/js/pages/auth/VerifyEmail.vue` | `GET /email/verify` | status (session flash) | no | todo |  |
+| `resources/js/pages/auth/VerifyEmail.vue` | `GET /email/verify` | status (session flash) | yes | done | Page props match fixture `inertia-verify-email.json` (shared workspace props are still Phase 0's static values). |
 | `resources/js/pages/cycles/Index.vue` | `GET /cycles` | team, cycles, filters ; cycles, team, filters | no | todo |  |
 | `resources/js/pages/cycles/Show.vue` | `GET /cycles/{number}` | team, cycle, progress, assignees, labels_breakdown, priority_breakdown, projects_breakdown, states, issues | no | todo |  |
 | `resources/js/pages/graphs/Map.vue` | `GET /map` | filters, projects, contexts | no | todo |  |
@@ -420,7 +420,7 @@ Tables: all 48 tables of the PHP schema (`tests/fixtures/php/schema.json`) are m
 | (no model) `initiative_projects` | Initiatives | initiative_projects | pivot |  |  | migration only | n/a | Pivot, no model; table migrated and schema-tested. |
 | (no model) `project_labels` | Projects | project_labels | pivot |  |  | migration only | n/a | Pivot, no model; table migrated and schema-tested. |
 | (no model) `project_teams` | Projects | project_teams | pivot |  |  | migration only | n/a | Pivot, no model; table migrated and schema-tested. |
-| (no model) `password_reset_tokens` | Auth | password_reset_tokens | Fortify broker table |  |  | migration only | todo | Needed by password reset (Phase 1). |
+| (no model) `password_reset_tokens` | Auth | password_reset_tokens | Fortify broker table |  |  | `src/actions/password_broker.rs` (raw SQL; no `#[model]`) | done | PHP's layout and semantics: one row per email, bcrypt token, `created_at` for expiry (60 min) and resend throttle (60 s). The framework's `Passwords<User>` keeps tokens in the cache, so it is not used. |
 
 ## 5. Background work
 
@@ -520,9 +520,9 @@ Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases
 
 | Item | PHP source | Behaviour | Rust | Status | Notes |
 |---|---|---|---|---|---|
-| Notification mails | 7 classes in `Modules/*/Notifications` | Queued `MailMessage` with the Blade view `emails.notification`; Spanish copy. | - | todo | Rust has `MAIL_MAILER=log` only; no mail views. |
-| Fortify mails | `ResetPassword`, `VerifyEmail` (vendor) | Password reset link; email verification (inert, `User` is not `MustVerifyEmail`). | - | todo | Phase 1 for the reset mail. |
-| Mailer config | `config/mail.php` | Default mailer `log`. | `MAIL_MAILER=log` | n/a | Same default. |
+| Notification mails | 7 classes in `Modules/*/Notifications` | Queued `MailMessage` with the Blade view `emails.notification`; Spanish copy. | - | todo | Transports exist since Task 1.1 (`log`, `resend`); the Spanish `emails.notification` view is not ported. |
+| Fortify mails | `ResetPassword`, `VerifyEmail` (vendor) | Password reset link; email verification (inert, `User` is not `MustVerifyEmail`). | `src/mail.rs`, `resources/views/mail/notification.html` | done | Sent synchronously, as PHP (not `ShouldQueue`). Subject, sender, recipient and text body equal fixtures `mail-password-reset.json`/`mail-verify-email.json`; HTML equal in visible text and links (framework layout, deviation). |
+| Mailer config | `config/mail.php` | Default mailer `log`. | `MAIL_MAILER=log` default; `MAIL_MAILER=resend` + `RESEND_API_KEY` (framework transport) | done | Same default. Resend configured, not exercised (framework-notes "Mail"). |
 
 ### 6.5 Media and attachments (spatie/laravel-medialibrary 11)
 
@@ -552,19 +552,19 @@ Web group in PHP (`bootstrap/app.php`): Laravel defaults plus, appended in this 
 |---|---|---|---|---|---|
 | `ResolveWorkspace` | `app/Core/Http/Middleware/ResolveWorkspace.php` | For authenticated users picks the workspace from route `{workspace}` slug, else session `current_workspace_id`, else first membership (by `workspace_members.id`); 403 when not a member; binds `current.workspace` in the container and stores the id in the session. | `CurrentWorkspace` extractor + middleware, `src/core/workspace.rs` | done | `tests/workspace_scope.rs` (24 cases). PHP route `{workspace}` slug resolution: no PHP route uses it today. Left-workspace 403 deviation is documented. |
 | `RequireWorkspace` | `app/Core/Http/Middleware/RequireWorkspace.php` | Authenticated user with no workspace is redirected to `onboarding`, except route names `onboarding, workspaces.store, workspace.switch, invitations.accept(.show), logout, dashboard` and prefixes `login, register, logout, forgot-password, reset-password, email, user/confirm-password, two-factor-challenge, invite, invitations, onboarding, workspaces, gh, build, storage, settings`; JSON requests pass through. | `CurrentWorkspace` answers 403 | partial | Deviation "No workspace": 403 instead of the onboarding redirect until Phase 1. |
-| `HandleInertiaRequests` | `app/Http/Middleware/HandleInertiaRequests.php` | Root view `app`; shares `name`, `auth.user`, lazy `workspace` (teams with current/upcoming cycle number, favourites up to 50, role, colour), lazy `user_workspaces`, `sidebarOpen` (cookie `sidebar_state`). | `src/http/middleware/handle_inertia_requests.rs` | done | Task 7: every shared prop real; `workspace`/`user_workspaces` lazy as in PHP; `status` moved to the login page's props (Fortify's). `shared_props_have_the_php_shape`, `issues_index_matches_the_php_contract`, `login_page_renders_the_vue_login_component`. ⚠ PHP's two cycle queries per team (N+1) are two queries for all teams here. |
 | `HandleAppearance` | `app/Http/Middleware/HandleAppearance.php` | Shares the `appearance` cookie (`light`/`dark`/`system`) with Blade. | `handle_appearance` (`src/http/middleware/appearance.rs`) + `resources/views/app.html` | done | Cookie value selects one of three fixed strings (anything else is `system`), shared with the root view; `dark` class server-side, inline media-query script for `system`. `tests/appearance.rs` (7, includes the 404 page). |
 | `EncryptCookies` exceptions | `bootstrap/app.php` `encryptCookies(except: ['appearance','sidebar_state'])` | Two cookies stay readable by JS/Blade. | `EncryptCookies::except(["appearance", "sidebar_state"])` in `src/app.rs` | done | Both exempt; `sidebar_state` is read for `sidebarOpen` (`shared_props_have_the_php_shape`), `appearance` by `handle_appearance` (`appearance_cookie_is_not_encrypted`). |
+| `HandleInertiaRequests` | `app/Http/Middleware/HandleInertiaRequests.php` | Root view `app`; shares `name`, `auth.user`, lazy `workspace` (teams with current/upcoming cycle number, favourites up to 50, role, colour), lazy `user_workspaces`, `sidebarOpen` (cookie `sidebar_state`). | `src/http/middleware/handle_inertia_requests.rs` | done | Task 7: every shared prop real; `workspace`/`user_workspaces` lazy as in PHP; `status` moved to the page props of `auth/Login`, `auth/ForgotPassword` and `auth/VerifyEmail` (Fortify's views), Task 7 and Task 1.1. `shared_props_have_the_php_shape`, `issues_index_matches_the_php_contract`, `login_page_renders_the_vue_login_component`. ⚠ PHP's two cycle queries per team (N+1) are two queries for all teams here. |
 | CSRF exception | `bootstrap/app.php` `validateCsrfTokens(except: ['gh/webhook'])` | Webhook is signature-verified. | `PreventRequestForgery` is in the Rust `web` group | todo | Register `gh/webhook` outside the `web` group (as done for `/oauth/*`). |
 | `AddLinkHeadersForPreloadedAssets` | `bootstrap/app.php` | Adds `Link: rel=preload` headers for Vite assets. | Rust `vite()` helper emits entry tags only | n/a | Deviation (fonts/preload are plain tags in the root template). |
 | `EnsureModuleActive` (alias `module`) | `app/Core/Http/Middleware/EnsureModuleActive.php`, alias in `CoreServiceProvider.php:23` | 404 when a module slug is not registered. | - | n/a | ⚠ Dead code: no route uses the `module` alias. |
 | `auth` | Laravel | Redirect guests to `login` (JSON: 401). | `Authenticate` | done | `guest_is_sent_to_login`. |
-| `guest:web` | Laravel | Redirect authenticated users away from login/reset. | `RedirectIfAuthenticated` | done | Used on `/login` only so far. |
+| `guest:web` | Laravel | Redirect authenticated users away from login/reset. | `RedirectIfAuthenticated` | done | Used on `/login`, `/forgot-password`, `/reset-password` (`reset_pages_are_for_guests_only`). |
 | `verified` | Laravel | Requires verified email for `MustVerifyEmail` users. | none (only `Authenticate`) | n/a | `User` does not implement `MustVerifyEmail` (User.php:18), so it never blocks; deviation "verified middleware". |
 | `auth:api` + `ReorderJsonAccept` + `AddWwwAuthenticateHeader` on `/mcp` | `routes/ai.php`, laravel/mcp | Bearer (Passport) guard, Accept reordering, `WWW-Authenticate` header. | `McpTokens` guard + `mcp_challenge`, `src/http/guards.rs` | done | `tests/oauth.rs`, `tests/mcp_protocol.rs`. |
 | `password.confirm` | Fortify / Laravel | Requires recent password confirmation (`user/confirm-password`) before `settings/security` and all two-factor endpoints. | - | todo | Phase 1 (two-factor). |
-| `signed` | Laravel | Signed URL for `email/verify/{id}/{hash}`. | - | todo | Phase 1 (email verification). |
-| `throttle:6,1` / `10,1` | routes | Per-minute throttles: verification send 6, `settings/password` 6, `settings/developer/tokens` store 10, `invite/{token}` 10 (guest). | framework `Throttle` exists | todo | See 7.4. |
+| `signed` | Laravel | Signed URL for `email/verify/{id}/{hash}`. | `ValidateSignature` | done | Checked before the throttle, as PHP. `tampered_verification_link_is_refused`. |
+| `throttle:6,1` / `10,1` | routes | Per-minute throttles: verification send 6, `settings/password` 6, `settings/developer/tokens` store 10, `invite/{token}` 10 (guest). | `Throttle::per_minute(6)` on the verification routes | partial | Verification routes done; `settings/password`, `settings/developer/tokens`, `invite/{token}` with their phases. See 7.4. |
 
 ### 7.2 Policies, gates and authorization
 
@@ -586,7 +586,7 @@ There are no `Policy` classes and no `Gate::define` calls (`grep` over `app/`). 
 | `PasswordUpdateRequest` | `.../PasswordUpdateRequest.php` | current password + new password rules | - | todo | `Password::defaults` is strict only in production (AppServiceProvider.php). |
 | `ProfileDeleteRequest` | `.../ProfileDeleteRequest.php` | password confirmation for account deletion | - | todo | |
 | `TwoFactorAuthenticationRequest` | `.../TwoFactorAuthenticationRequest.php` | Fortify state check for the security page | - | todo | |
-| Fortify actions | `app/Actions/Fortify/CreateNewUser.php`, `ResetUserPassword.php` | Registration is not enabled (no route); reset action sets the password | - | todo | `CreateNewUser` is unreachable. |
+| Fortify actions | `app/Actions/Fortify/CreateNewUser.php`, `ResetUserPassword.php` | Registration is not enabled (no route); reset action sets the password | `new_password::store` (`NewPassword` rules) | partial | `ResetUserPassword` ported (rules after the token check, `forceFill` + save, `CompletePasswordReset` rotates `remember_token`). `CreateNewUser` is unreachable. |
 | Inline `$request->validate` | every module controller and MCP tool schema | Per-endpoint rules (e.g. `role` must be `lead` or `member`) | `Valid<T>` available | todo | Ported alongside each controller. |
 
 ### 7.4 Rate limiters
@@ -595,7 +595,7 @@ There are no `Policy` classes and no `Gate::define` calls (`grep` over `app/`). 
 |---|---|---|---|---|---|
 | `login` | `FortifyServiceProvider.php:85`, `throttle:login` on `POST /login` | 5/min keyed by lower-cased email plus IP (transliterated) | handler-side limiter, `src/http/handlers/auth.rs` | partial | Token bucket vs fixed window; counts after validation (deviation list). |
 | `two-factor` | `FortifyServiceProvider.php:81` | 5/min by session `login.id` | - | todo | |
-| `throttle:6,1` | `email/verification-notification`, `email/verify/{id}/{hash}`, `settings/password` | 6/min | - | todo | |
+| `throttle:6,1` | `email/verification-notification`, `email/verify/{id}/{hash}`, `settings/password` | 6/min | `Throttle::per_minute(6)`, unnamed, so one counter per user for every such route, as PHP | partial | Verification routes done (`verification_routes_share_the_6_per_minute_throttle`); token bucket, not fixed window. `settings/password` is Phase 6. |
 | `throttle:10,1` | `invite/{token}` (GET+POST), `settings/developer/tokens` store | 10/min | - | todo | |
 | `throttle` (default) | `oauth/token`, `oauth/device/code` | Passport default | `Throttle::per_minute(600)` + per-client 60/min in handler | done | `token_limit_is_per_client_and_ip`. |
 | `oauth/register` | laravel/mcp | none in PHP | 10/min per IP in Rust | done | Rust addition (deviation list). |
@@ -606,7 +606,7 @@ There are no `Policy` classes and no `Gate::define` calls (`grep` over `app/`). 
 |---|---|---|---|---|---|
 | `withExceptions` | `bootstrap/app.php` | Empty closure: no custom handling. HTTP errors render Laravel's default views (JSON for `Accept: application/json`). | Inertia `Error` page for web routes (`HandleInertiaRequests::error_page`) | n/a | Deliberate deviation ("Error pages"). |
 | `Passport` scopes | `AppServiceProvider.php` `configurePassportScopes` | Scopes `mcp`, `mcp:use`; default scope `mcp`; authorize view `mcp::authorize`. | `src/oauth`, consent page `oauth/Authorize.vue` | done | `mcp_requires_scope_mcp`. |
-| `Password::defaults` | `AppServiceProvider.php` | Production only: min 12, mixed case, letters, numbers, symbols, uncompromised. | - | todo | Used by profile/password/reset validation. |
+| `Password::defaults` | `AppServiceProvider.php` | Production only: min 12, mixed case, letters, numbers, symbols, uncompromised. | `password_defaults` in `src/app.rs` (`PasswordRule` instance) | partial | Same split by environment; `uncompromised` omitted (framework has none; deviation). `production_requires_strong_passwords`, `password_rules_run_only_after_the_token_is_accepted`. |
 | `DB::prohibitDestructiveCommands` | `AppServiceProvider.php` | In production blocks `migrate:fresh` etc. | - | n/a | Rust migrations are forward-only; no equivalent commands. |
 | `Date::use(CarbonImmutable)` | `AppServiceProvider.php` | Immutable dates. | `Timestamp` | n/a | Language-level difference. |
 | Module discovery | `app/Core/Support/ModuleDiscovery.php`, `ModuleRegistry`, `*ModuleManifest` | Auto-registers 10 modules and their MCP tools (`ProvidesMcpTools`) and route files. | `src/modules/*`, `mcp_registry()` | partial | Rust modules registered by hand; registry empty. |
@@ -654,15 +654,15 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 |---|---|---|---|---|
 | `tests/Feature/Activity/ActivityRecorderTest.php` | 4 | Issues/Projects activity | - | todo |
 | `tests/Feature/Auth/AuthenticationTest.php` | 6 | Auth | `tests/auth.rs` - login/logout/throttle/redirect covered; 2FA branch fails closed instead. | partial |
-| `tests/Feature/Auth/EmailVerificationTest.php` | 6 | Auth | - | todo |
+| `tests/Feature/Auth/EmailVerificationTest.php` | 6 | Auth | `tests/email_verification.rs` - all 6; the `Verified` event assertions are dropped (no listener in PHP, the framework dispatches none). | done |
 | `tests/Feature/Auth/GithubOAuthTest.php` | 7 | Auth | - | todo |
 | `tests/Feature/Auth/LoginRenderTest.php` | 2 | Auth | `tests/auth.rs` - `login_page_renders_the_vue_login_component` + fixture comparison. | partial |
 | `tests/Feature/Auth/PasswordConfirmationTest.php` | 2 | Auth | - | todo |
-| `tests/Feature/Auth/PasswordResetTest.php` | 5 | Auth | - | todo |
+| `tests/Feature/Auth/PasswordResetTest.php` | 5 | Auth | `tests/password_reset.rs` - all 5 (mail fake instead of `Notification::fake`). | done |
 | `tests/Feature/Auth/RegistrationTest.php` | 2 | Auth | - | todo |
 | `tests/Feature/Auth/TwoFactorChallengeTest.php` | 2 | Auth | - | todo |
-| `tests/Feature/Auth/VerificationNotificationTest.php` | 2 | Auth | - | todo |
 | `tests/Feature/Console/CreateUserCommandTest.php` | 6 | Console | `tests/user_create.rs` (11 cases), `tests/user_create_password_rule.rs` (1) | partial |
+| `tests/Feature/Auth/VerificationNotificationTest.php` | 2 | Auth | `tests/email_verification.rs` - both. | done |
 | `tests/Feature/Cycles/CycleDetailControllerTest.php` | 7 | Cycles | - | todo |
 | `tests/Feature/Cycles/CycleListControllerTest.php` | 5 | Cycles | - | todo |
 | `tests/Feature/Cycles/CycleWriteControllerTest.php` | 6 | Cycles | - | todo |
@@ -759,36 +759,40 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/user_create.rs` | 11 | `user:create` (prompts, rules, hidden password, verified user, bcrypt) |
 | `tests/user_create_password_rule.rs` | 1 | `user:create` honours the container's default (production) password rule |
 | `tests/appearance.rs` | 7 | `appearance` cookie: server-side `dark` class, `system` script, hostile values |
+| `tests/password_reset.rs` | 29 | Password reset: PHP ports, fixtures (pages, mail), token security, throttle, guest/CSRF, rules |
+| `tests/email_verification.rs` | 18 | Email verification: PHP ports, fixtures (page, mail), link security, throttle, guest/CSRF |
 | `tests/leaks.rs` | 6 | Cross-workspace leak cases (3 for `GET /issues`, Task 7) |
 | `tests/issues_index.rs` | 6 | `GET /issues` and the shared props against PHP fixtures |
 | `tests/api.rs`, `tests/schema.rs`, `tests/welcome.rs` | 1 each | Version route, schema parity with PHP, welcome page |
 | inline `#[test]` in `src/oauth/*.rs` | 4 | PKCE, redirect URI, handlers |
 | inline `#[test]` in `src/modules/issues/handlers.rs` | 1 | PHP `is_numeric` + `(int)` coercion of query values |
 
-Total Rust test functions: 195 (`tools/reference/parity-check.sh` recounts).
+Total Rust test functions: 242 (`tools/reference/parity-check.sh` recounts).
 
 ## 9. Summary
+
+Totals are recomputed at each phase close; between closes they may lag the tables.
 
 Counted from the Status column of every table in sections 1 to 8 (section 3 counts 40 tools + 4 resources + 3 prompts; section 4 includes vendor and pivot rows; section 8 counts test files, its 533 cases are in the table). `tools/reference/parity-check.sh` recomputes the Rust-side numbers (routes, tools, test functions) mechanically.
 
 | Section | Total | done | partial | todo | n/a |
 |---|---|---|---|---|---|
-| 1. Routes | 157 | 14 | 3 | 130 | 10 |
-| 2. Inertia pages | 35 | 3 | 0 | 30 | 2 |
+| 1. Routes | 157 | 20 | 4 | 123 | 10 |
+| 2. Inertia pages | 35 | 6 | 0 | 27 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 0 | 0 | 47 | 0 |
-| 4. Models and tables | 53 | 4 | 12 | 33 | 4 |
+| 4. Models and tables | 53 | 5 | 12 | 32 | 4 |
 | 5. Background work | 23 | 0 | 1 | 17 | 5 |
-| 6. Integrations | 29 | 0 | 0 | 24 | 5 |
-| 7. Middleware and cross-cutting | 40 | 11 | 3 | 20 | 6 |
-| 8. PHP tests (files) | 94 | 2 | 8 | 84 | 0 |
-| **Total** | **478** | **34** | **27** | **385** | **32** |
+| 6. Integrations | 29 | 2 | 0 | 23 | 4 |
+| 7. Middleware and cross-cutting | 40 | 12 | 7 | 15 | 6 |
+| 8. PHP tests (files) | 94 | 5 | 8 | 81 | 0 |
+| **Total** | **478** | **50** | **32** | **365** | **31** |
 
 ### Suggested port order
 
 Counts of `todo` routes per phase come from the Phase column of section 1 (52 / 12 / 38 / 5 / 8 / 16 for phases 1 to 6). Every phase depends on the previous ones; the cross-phase dependencies that the brief's grouping hides are called out.
 
 1. **Phase 1, auth, workspaces, teams (52 routes).**
-   - Auth: password reset (`forgot-password`, `reset-password`; needs the `password_reset_tokens` table, a mail path and the Spanish `emails.notification` view), email verification routes (inert in PHP because `User` is not `MustVerifyEmail`; port the routes, keep `verified` a no-op), password confirmation, two-factor (enable/confirm/disable/QR/recovery codes/challenge, `password.confirm`, `throttle:two-factor`; replaces the fail-closed login branch), GitHub sign-in (`gh/redirect|callback|disconnect`; decide the 2FA bypass and email adoption flagged in 6.1).
+   - Auth: password reset (`forgot-password`, `reset-password`; done in Task 1.1: `password_reset_tokens`, the log/Resend mail path and Laravel's English notification layout; the Spanish `emails.notification` view is for the app's own module notifications: issue assigned/status, new project, workspace invitation, join request/decision), email verification routes (inert in PHP because `User` is not `MustVerifyEmail`; port the routes, keep `verified` a no-op), password confirmation, two-factor (enable/confirm/disable/QR/recovery codes/challenge, `password.confirm`, `throttle:two-factor`; replaces the fail-closed login branch), GitHub sign-in (`gh/redirect|callback|disconnect`; decide the 2FA bypass and email adoption flagged in 6.1).
    - Workspaces: onboarding, create/switch/update (including `settings.telegram`), members page, invitations (send, accept as guest, inbox accept/decline), join requests, discovery/search/join, user search. `RequireWorkspace` redirect to `/onboarding` replaces today's 403. The three workspace mails (invitation, join request, join decision) are needed here, earlier than the "mail notifications" bullet of phase 5: build the mail transport once in this phase.
    - Teams: create/update, settings, members, labels (CRUD + preview, fix the `issue_label` typo), workflow states, `TeamProvisioner`; MCP `teams-create`, `teams-list` can ship with it.
    - (done in Task 8: `user:create` command minus its workspace step, `HandleAppearance` + cookie exemptions) Shared Inertia props (`workspace`, `user_workspaces`, `sidebarOpen`), remaining models (Workspace*, Team*, Label, WorkflowState).

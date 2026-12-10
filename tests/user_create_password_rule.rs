@@ -3,15 +3,13 @@
 
 use app::models::User;
 use laravel::testing::prelude::*;
-use laravel::validation::PasswordRule;
 
 /// The test harness refuses `APP_ENV=production`, so the production rule is installed the way
-/// `src/app.rs` installs the default. Once `password_defaults` (task 1) is on this branch, call
-/// `app::password_defaults(true)` here so the test pins the real rule.
+/// `src/app.rs` installs the default: through `app::password_defaults`.
 fn production() -> Application {
     app::testing::configure()
         .with_services(|app| {
-            app.instance(PasswordRule::min(12).mixed_case().letters().numbers().symbols());
+            app.instance(app::password_defaults(true));
         })
         .create()
 }

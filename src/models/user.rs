@@ -1,11 +1,13 @@
-use laravel::auth::{Authenticatable, RememberToken};
+use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 use serde::Serializer;
 
 #[model]
-#[derive(Authenticatable)]
+// `MustVerifyEmail` gives the methods PHP's `User` inherits from Laravel's base class; nothing
+// requires a verified email (no `RequireVerifiedEmail`), as PHP's model lacks the interface.
+#[derive(Authenticatable, MustVerifyEmail)]
 pub struct User {
     pub id: u64,
     pub name: String,
