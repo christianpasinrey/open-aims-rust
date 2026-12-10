@@ -41,5 +41,7 @@ pub fn routes(route: &mut Router) {
     route
         .post("/oauth/token", oauth::token)
         .middleware(Throttle::per_minute(600).bucket("oauth-token"));
-    route.post("/oauth/revoke", oauth::revoke);
+    route
+        .post("/oauth/revoke", oauth::revoke)
+        .middleware(Throttle::per_minute(600).bucket("oauth-revoke"));
 }

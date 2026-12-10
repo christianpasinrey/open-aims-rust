@@ -11,19 +11,32 @@ use crate::http::middleware::require_password;
 use crate::modules::issues::routes as issues;
 use crate::oauth::handlers as oauth;
 
+/// One counter per client address for the four guest POSTs that cost a hash, a mail or a code check.
+/// PHP limits only per identity (the email, the pending login), which a client rotating those never
+/// meets; this is the stricter cap on top. Guests are keyed by the address behind the trusted proxies.
+fn per_address() -> Throttle {
+    Throttle::per_minute(30).bucket("guest-ip")
+}
+
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::create);
-        route.post("/login", auth::store);
+        route.post("/login", auth::store).middleware(per_address());
         route.get("/forgot-password", password_reset_link::create);
-        route.post("/forgot-password", password_reset_link::store);
+        route
+            .post("/forgot-password", password_reset_link::store)
+            .middleware(per_address());
         route.get("/reset-password/{token}", new_password::create);
-        route.post("/reset-password", new_password::store);
+        route
+            .post("/reset-password", new_password::store)
+            .middleware(per_address());
         // PHP's `two-factor` limiter (5 a minute per pending login) is counted in the handler...
         route.get("/two-factor-challenge", two_factor_challenge::create);
-        route.post("/two-factor-challenge", two_factor_challenge::store);
+        route
+            .post("/two-factor-challenge", two_factor_challenge::store)
+            .middleware(per_address());
     });
 
     // PHP also applies `verified` here; it never blocks, because PHP's `User` is not `MustVerifyEmail`.
