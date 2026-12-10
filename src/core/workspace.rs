@@ -214,6 +214,56 @@ impl CurrentWorkspace {
         }
     }
 
+    /// Updates `row` and returns it as stored, e.g. `ws.update(&issue, |changes| changes.title("x"))`.
+    ///
+    /// `changes` gets the model's typed update builder for an `UPDATE` whose `WHERE` holds this
+    /// workspace's condition and excludes soft-deleted rows, so a row of another workspace (however
+    /// the caller got it) is never touched. In one transaction that joins the caller's, the row is
+    /// then read back through the door and checked with [`verify_references`](Self::verify_references).
+    /// A row that is not (or no longer, say after a `workspace_id` change) in this workspace is a
+    /// [`WorkspaceViolation::OutsideWorkspace`]; any refusal rolls the update back. `updated_at` is
+    /// set like any model update. Mass updates run no model hooks or events.
+    pub async fn update<M: WorkspaceOwned>(
+        &self,
+        row: &M,
+        changes: impl FnOnce(M::MassUpdate) -> M::MassUpdate,
+    ) -> laravel::Result<M> {
+        let key = M::META.key.get(row).clone();
+        db::transaction(async |_| {
+            changes(self.query::<M>().filter(M::META.key.eq(key.clone())).update()).await?;
+            let row = self
+                .query::<M>()
+                .filter(M::META.key.eq(key))
+                .first()
+                .await?
+                .ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            self.verify_references(&row).await?;
+            Ok(row)
+        })
+        .await
+    }
+
+    /// Adds one to `column` of `row` and returns the new value, for numbering such as a team's
+    /// `issue_counter`.
+    ///
+    /// One `UPDATE .. SET column = column + 1` (scoped like [`update`](Self::update), touching
+    /// `updated_at` as PHP's `update` does) followed by a read of the value inside the same
+    /// transaction. On InnoDB the `UPDATE` holds the row's exclusive lock until the caller's
+    /// transaction ends, so two transactions can never get the same value. Run it inside the
+    /// transaction that uses the value.
+    pub async fn increment<M: WorkspaceOwned>(&self, row: &M, column: Column<M, u64>) -> laravel::Result<u64> {
+        let key = M::META.key.get(row).clone();
+        db::transaction(async |_| {
+            self.query::<M>()
+                .filter(M::META.key.eq(key.clone()))
+                .increment(column, 1)
+                .await?;
+            let value = self.query::<M>().filter(M::META.key.eq(key)).value(column).await?;
+            Ok(value.ok_or(WorkspaceViolation::OutsideWorkspace)?)
+        })
+        .await
+    }
+
     /// Checks every [`WorkspaceOwned::REFERENCES`] of `row`: each non-null parent id names a row of
     /// this workspace that is not soft-deleted, and each user id names a member.
     ///
