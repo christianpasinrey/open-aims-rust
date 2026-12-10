@@ -479,9 +479,11 @@ async fn concurrent_verifications_of_one_code_pass_once(app: Application) -> lar
     Ok(())
 }
 
-/// Two sessions pending for one user send the same TOTP code at once.
+/// Two sessions pending for one user send the same TOTP code at once. An end-to-end outcome
+/// check, not a race pin: the joined requests do not reach the claim together (see
+/// `database_cache`); the race itself is pinned by `concurrent_verifications_of_one_code_pass_once`.
 #[laravel::test(app = database_cache)]
-async fn concurrent_challenges_with_one_totp_code_sign_in_once(app: Application) -> laravel::Result<()> {
+async fn concurrent_challenges_with_one_totp_code_end_to_end(app: Application) -> laravel::Result<()> {
     app.travel_to(step_start());
     let user = two_factor_user(true).await?;
     let first = log_in(&app, &user, false).await;
@@ -753,16 +755,42 @@ async fn confirming_two_factor_retires_old_remember_cookies(app: Application) ->
         .await
         .assert_redirect_to("/issues");
 
-    app.post("/user/two-factor-authentication")
-        .acting_as(&user)
-        .with_session(confirmed_session())
-        .await
-        .assert_redirect();
-    let mut enabled: User = User::find_or_fail(user.id).await?;
-    let secret = two_factor::secret(&enabled)?.unwrap();
+    // The remembered device itself turns two-factor on, as the Security page would.
+    let confirmed = app
+        .post("/user/confirm-password")
+        .with_cookies_from(&remembered)
+        .form([("password", "password")])
+        .await;
+    confirmed.assert_redirect();
+    let enabling = app
+        .post("/user/two-factor-authentication")
+        .with_cookies_from(&confirmed)
+        .await;
+    enabling.assert_redirect();
+    let secret = two_factor::secret(&User::find_or_fail(user.id).await?)?.unwrap();
     let now = two_factor::code_at(&secret, step_start().as_second()).unwrap();
-    assert!(two_factor::confirm(&mut enabled, Some(&now)).await?);
+    let token_before = remember_token_of(&user).await?;
+    let confirming = app
+        .post("/user/confirmed-two-factor-authentication")
+        .with_cookies_from(&enabling)
+        .form([("code", now.as_str())])
+        .await;
+    confirming.assert_redirect().assert_valid(&[]);
 
+    // Confirmed and retired in one write.
+    let after = User::find_or_fail(user.id).await?;
+    assert!(after.two_factor_confirmed_at.is_some());
+    assert_ne!(
+        remember_token_of(&user).await?,
+        token_before,
+        "the remember token changed with the confirmation"
+    );
+
+    // This device stays signed in for its session, but its remember cookie no longer recalls it.
+    app.get("/dashboard")
+        .with_cookies_from(&confirming)
+        .await
+        .assert_redirect_to("/issues");
     app.get("/dashboard")
         .cookie("remember_web", &cookie)
         .await
@@ -792,6 +820,13 @@ async fn confirming_two_factor_retires_old_remember_cookies(app: Application) ->
         .assert_guest();
 
     Ok(())
+}
+
+async fn remember_token_of(user: &User) -> laravel::Result<Option<String>> {
+    Ok(db::query!("SELECT remember_token FROM users WHERE id = {user.id}")
+        .scalar::<Option<String>>()
+        .await?
+        .flatten())
 }
 
 /// H4: two-factor turned off between the two steps ends the pending login without an error.
@@ -832,12 +867,96 @@ async fn undecryptable_recovery_codes_fail_closed(app: Application) -> laravel::
         .assert_status(422)
         .assert_invalid_messages(&[("recovery_code", UNUSABLE)]);
 
+    // A browser lands on the login page, which shows the message (on `email`, as the password
+    // step does for an unusable secret).
     let again = log_in(&app, &user, false).await;
     challenge(&app, &again, "recovery_code", &recovery_codes()[0])
         .await
-        .assert_invalid_messages(&[("recovery_code", UNUSABLE)])
+        .assert_redirect_to("/login")
         .assert_session_missing("login.id")
         .assert_guest();
+    let landed = app
+        .post("/two-factor-challenge")
+        .from("/two-factor-challenge")
+        .with_cookies_from(&log_in(&app, &user, false).await)
+        .form([("recovery_code", recovery_codes()[0].as_str())])
+        .follow_redirects()
+        .await;
+    landed
+        .assert_ok()
+        .assert_inertia()
+        .component("auth/Login")
+        .equals("errors.email", two_factor::UNUSABLE);
+
+    Ok(())
+}
+
+/// A secret that became undecryptable after the password step: the browser ends on the login page
+/// with the message, not on a challenge page that has nothing to show it with.
+#[laravel::test]
+async fn undecryptable_secret_at_the_challenge_reaches_the_login_page(app: Application) -> laravel::Result<()> {
+    app.travel_to(step_start());
+    let user = two_factor_user(true).await?;
+    let pending = log_in(&app, &user, false).await;
+    let mut broken: User = User::find_or_fail(user.id).await?;
+    update!(broken {
+        two_factor_secret: Some("not-our-ciphertext".to_owned())
+    })
+    .await?;
+
+    let landed = app
+        .post("/two-factor-challenge")
+        .from("/two-factor-challenge")
+        .with_cookies_from(&pending)
+        .form([("code", code(0).as_str())])
+        .follow_redirects()
+        .await;
+    landed
+        .assert_ok()
+        .assert_guest()
+        .assert_inertia()
+        .component("auth/Login")
+        .equals("errors.email", two_factor::UNUSABLE);
+
+    Ok(())
+}
+
+/// Neither code goes back to the session as old input when the challenge refuses it.
+#[laravel::test]
+async fn challenge_never_flashes_the_codes(app: Application) -> laravel::Result<()> {
+    app.travel_to(step_start());
+    let user = two_factor_user(true).await?;
+    let pending = log_in(&app, &user, false).await;
+
+    challenge(&app, &pending, "code", "000000")
+        .await
+        .assert_invalid_messages(&[("code", INVALID_CODE)])
+        .assert_session_missing_input("code");
+    challenge(&app, &pending, "recovery_code", "not-a-code")
+        .await
+        .assert_invalid_messages(&[("recovery_code", INVALID_RECOVERY_CODE)])
+        .assert_session_missing_input("recovery_code");
+
+    Ok(())
+}
+
+/// The framework's `TrimStrings` (PHP's too) trims both fields, so a pasted code with spaces
+/// around it is accepted, as in PHP.
+#[laravel::test]
+async fn whitespace_around_a_code_is_ignored(app: Application) -> laravel::Result<()> {
+    app.travel_to(step_start());
+    let user = two_factor_user(true).await?;
+
+    let pending = log_in(&app, &user, false).await;
+    challenge(&app, &pending, "code", &format!("  {}\t", code(0)))
+        .await
+        .assert_authenticated_as(&user);
+
+    let other = two_factor_user(true).await?;
+    let pending = log_in(&app, &other, false).await;
+    challenge(&app, &pending, "recovery_code", &format!(" {} ", recovery_codes()[0]))
+        .await
+        .assert_authenticated_as(&other);
 
     Ok(())
 }

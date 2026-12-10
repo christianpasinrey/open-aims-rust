@@ -756,8 +756,8 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/oauth.rs` | 43 | OAuth server and `/mcp` bearer guard (PHP has no OAuth tests) |
 | `tests/workspace_scope.rs` | 47 | `CurrentWorkspace` resolution rules, door updates and counters |
 | `tests/mcp_protocol.rs` | 21 | MCP JSON-RPC protocol against PHP fixtures |
-| `tests/auth.rs` | 12 | Login, logout, throttle, PHP hash, timestamps, error page |
-| `tests/two_factor.rs` | 42 | Two-factor: PHP ports, fixtures (page, JSON shapes), challenge security (bypass, replay, window, recovery codes, throttle, fail closed, concurrency, fixation, remember cookies), management endpoints, secrets at rest and in logs |
+| `tests/auth.rs` | 11 | Login, logout, throttle, PHP hash, timestamps, error page |
+| `tests/two_factor.rs` | 45 | Two-factor: PHP ports, fixtures (page, JSON shapes), challenge security (bypass, replay, window, recovery codes, throttle, fail closed, concurrency, fixation, remember cookies, no flashed codes, trimming), management endpoints, secrets at rest and in logs |
 | `tests/password_confirmation.rs` | 12 | Password confirmation: PHP ports, fixture, expiry, status, throttle, no rehash, CSRF |
 | `tests/user_create.rs` | 11 | `user:create` (prompts, rules, hidden password, verified user, bcrypt) |
 | `tests/user_create_password_rule.rs` | 1 | `user:create` honours the container's default (production) password rule |
@@ -773,7 +773,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/mcp/validation.rs`, `src/modules/issues/mcp/issues_create.rs` | 12 | Laravel validation port, PHP casts, Gherkin matching |
 | inline `#[test]` in `src/modules/issues/handlers.rs` | 1 | PHP `is_numeric` + `(int)` coercion of query values |
 
-Total Rust test functions: 332 as run by `cargo test` (`tools/reference/parity-check.sh` counts test attributes, so it misses the 32 tests `fixture_cases!` generates and attribute forms it does not match; it also misses tools under `src/modules/*/mcp/` because it excludes every `mcp` directory).
+Total Rust test functions: 416 as run by `cargo test` (332 before Task 1.2) (`tools/reference/parity-check.sh` counts test attributes, so it misses the 32 tests `fixture_cases!` generates and attribute forms it does not match; it also misses tools under `src/modules/*/mcp/` because it excludes every `mcp` directory).
 
 ## 9. Summary
 

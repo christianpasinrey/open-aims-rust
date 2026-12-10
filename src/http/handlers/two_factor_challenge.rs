@@ -93,11 +93,17 @@ async fn pending_user(request: &Request) -> laravel::Result<Option<User>> {
 }
 
 /// Credentials this app cannot decrypt: the pending login ends with the clear message, never with
-/// a server error, and never with the first factor alone.
+/// a server error, and never with the first factor alone. A browser goes straight to the login
+/// page with the message on `email`, as the password step shows it: the challenge page would only
+/// redirect there and lose it.
 fn unusable(request: &Request, field: &str) -> laravel::Result<Response> {
     forget_pending(request)?;
 
-    Err(InvalidInput::new().with(field, two_factor::UNUSABLE).into())
+    if request.wants_json() {
+        return Err(InvalidInput::new().with(field, two_factor::UNUSABLE).into());
+    }
+    let errors = InvalidInput::new().with("email", two_factor::UNUSABLE);
+    Ok(Redirect::route(auth::create, ()).with_errors(errors).into_response())
 }
 
 fn forget_pending(request: &Request) -> laravel::Result<()> {
