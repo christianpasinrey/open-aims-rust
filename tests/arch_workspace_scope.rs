@@ -80,6 +80,9 @@ const SCAN_RULES: &[&str] = &[
     "hidden-source",
     "pivot-write",
     "owned-update",
+    "owned-reload",
+    "owned-literal",
+    "tenant-root",
 ];
 
 /// The rules of `unowned_models`.
@@ -161,7 +164,7 @@ fn workspace_owned_models_declare_their_parents() {
 /// to one of the two lists of `classification`.
 #[test]
 fn every_model_is_classified_and_named_like_the_compiler_names_it() {
-    let (owned_list, unowned_list) = classification();
+    let (owned_list, unowned_list, tenant_list) = classification();
     let sources = sources(root());
 
     assert_eq!(owned_models(&sources), owned_list, "the WorkspaceOwned impls");
@@ -170,7 +173,7 @@ fn every_model_is_classified_and_named_like_the_compiler_names_it() {
         .map(|model| (model.name, model.table))
         .collect::<BTreeMap<_, _>>();
     let mut classified = owned_list.clone();
-    for (name, table) in &unowned_list {
+    for (name, table) in unowned_list.iter().chain(&tenant_list) {
         assert!(
             classified.insert(name.clone(), table.clone()).is_none(),
             "{name} is in both lists"
@@ -179,9 +182,16 @@ fn every_model_is_classified_and_named_like_the_compiler_names_it() {
     assert_eq!(discovered, classified, "discovered #[model] structs and their tables");
 }
 
-/// `(owned, unowned)`: model name -> the table the compiler gave it. The unowned models are the
-/// only ones `create!`/`row!` may name outside the door.
-fn classification() -> (BTreeMap<String, String>, BTreeMap<String, String>) {
+/// `(owned, unowned, tenant roots)`: model name -> the table the compiler gave it.
+///
+/// - Owned models belong to one workspace and are reached only through the door.
+/// - Unowned models hold no workspace data; they are the only `create!`/`row!`/`update!` targets
+///   allowed outside the door.
+/// - Tenant roots are not owned by a workspace but each row is one tenant (`Workspace` itself):
+///   outside the door they may be neither read nor written.
+type Classified = BTreeMap<String, String>;
+
+fn classification() -> (Classified, Classified, Classified) {
     fn owned<M: WorkspaceOwned>() -> (String, String) {
         (M::META.name.to_owned(), M::META.table.to_owned())
     }
@@ -206,12 +216,12 @@ fn classification() -> (BTreeMap<String, String>, BTreeMap<String, String>) {
         ]),
         BTreeMap::from([
             unowned::<User>("an account, which belongs to workspaces through workspace_members"),
-            unowned::<Workspace>("the workspace itself"),
             unowned::<Client>(oauth),
             unowned::<AuthCode>(oauth),
             unowned::<AccessToken>(oauth),
             unowned::<RefreshToken>(oauth),
         ]),
+        BTreeMap::from([unowned::<Workspace>("the workspace itself: every row is a tenant")]),
     )
 }
 
@@ -996,7 +1006,10 @@ fn the_factory_exemption_holds_only_in_model_files() {
 }";
     assert_eq!(
         rules_hit_in("src/http/handlers/sneaky.rs", handler),
-        vec![("create-literal", "create!(Issue { title: \"x\", .. })".to_owned())]
+        vec![
+            ("create-literal", "create!(Issue { title: \"x\", .. })".to_owned()),
+            ("owned-literal", "create!(Issue { title: \"x\", .. })".to_owned()),
+        ]
     );
     let model_file = format!("#[model]\npub struct Sneaky {{\n    pub id: u64,\n}}\n{handler}");
     assert_eq!(
@@ -1258,6 +1271,140 @@ fn an_unowned_many_to_many_to_an_owned_target_cannot_be_waived() {
     assert!(model_rules_with(user).contains(&("unowned-pivot", "User")));
 }
 
+// --- Door update, fix round 1. ---
+
+#[test]
+fn path_form_row_writes_and_update_plumbing_are_flagged() {
+    for (source, rule, line) in [
+        (
+            "let n = Builder::update(&ws.query::<Issue>()).team_id(b_team).await?;",
+            "owned-update",
+            "Builder::update(",
+        ),
+        (
+            "let n = <Builder<_>>::increment(&q, Issue::priority, 1).await?;",
+            "owned-update",
+            "<Builder<_>>::increment(",
+        ),
+        ("let f = Builder::delete;", "owned-update", "let f = Builder::delete;"),
+        (
+            "let n = laravel::model::save(&issue).await?;",
+            "owned-update",
+            "laravel::model::save(",
+        ),
+        (
+            "let b = UpdateBuilder::new(&mut issue);",
+            "plumbing",
+            "UpdateBuilder::new",
+        ),
+        (
+            "let b: MassUpdateBuilder<Issue> = todo!();",
+            "plumbing",
+            "MassUpdateBuilder",
+        ),
+        ("let u: Updates<Issue> = todo!();", "plumbing", "Updates<Issue>"),
+        (
+            "let n = json!(Builder::update(&q));",
+            "owned-update",
+            "Builder::update(&q)",
+        ),
+    ] {
+        assert_flags(source, &[(rule, line)]);
+    }
+    assert_quiet(
+        "use crate::http::handlers::issues;
+route.put(\"/issues/{id}\", issues::update);
+route.delete(\"/issues/{id}\", crate::http::handlers::issues::destroy);
+let issue = ws.update(&issue, input).await?;
+let n = AuthCode::query().filter(AuthCode::id.eq(id)).update().used_at(now).await?;",
+    );
+}
+
+#[test]
+fn reloading_or_forging_owned_rows_is_flagged() {
+    for (source, rule, line) in [
+        ("issue.refresh().await?;", "owned-reload", "issue.refresh()"),
+        ("let other = issue.fresh().await?;", "owned-reload", "issue.fresh()"),
+        (
+            "let b = Issue { id: b_id, ..own.clone() }.fresh().await?;",
+            "owned-literal",
+            "Issue { id: b_id",
+        ),
+        (
+            "let b = crate::modules::issues::models::Issue { id: b_id, ..own };",
+            "owned-literal",
+            "models::Issue { id",
+        ),
+        ("issue.id = input.id;", "owned-literal", "issue.id = input.id;"),
+        (
+            "let rows = vec![Issue { id: 1, ..own }];",
+            "owned-literal",
+            "vec![Issue { id: 1",
+        ),
+    ] {
+        assert_flags(source, &[(rule, line)]);
+    }
+    assert_quiet(
+        "async fn f(mut user: User, token: AccessToken) {
+    user.refresh().await;
+    let again = token.fresh().await;
+    let Issue { id, .. } = issue;
+    let point = Point { id: 1 };
+}",
+    );
+}
+
+#[test]
+fn pattern_bindings_are_unknown_unless_resolved_precisely() {
+    for source in [
+        "let row = AccessToken::first_where(c).await?;\nfor row in ws.query::<Issue>().get().await? {\n    update!(row { team_id: other }).await?;\n}",
+        "let row = AccessToken::first_where(c).await?;\nif let Some(row) = maybe {\n    update!(row { team_id: other }).await?;\n}",
+        "let row = AccessToken::first_where(c).await?;\nwhile let Some(row) = next() {\n    update!(row { team_id: other }).await?;\n}",
+        "let row = AccessToken::first_where(c).await?;\nmatch maybe {\n    Some(row) => { update!(row { team_id: other }).await?; }\n    None => {}\n}",
+        "let row = AccessToken::first_where(c).await?;\nlet (row, _) = pair;\nupdate!(row { team_id: other }).await?;",
+        "let row = AccessToken::first_where(c).await?;\nlet Pair { row, .. } = pair;\nupdate!(row { team_id: other }).await?;",
+        "let row = AccessToken::first_where(c).await?;\nlet apply = |row| update!(row { team_id: other });",
+        "let row = AccessToken::first_where(c).await?;\n{\n    let row = other_thing();\n    update!(row { team_id: other }).await?;\n}",
+    ] {
+        assert_flags(source, &[("owned-update", "update!(row")]);
+    }
+    assert_quiet(
+        "let row = AccessToken::first_where(c).await?;\n{\n    let unrelated = 1;\n}\nupdate!(row { revoked_at: now }).await?;",
+    );
+}
+
+#[test]
+fn the_tenant_root_is_reached_only_through_the_door() {
+    for (source, line) in [
+        ("let w = Workspace::find(id).await?;", "Workspace::find"),
+        (
+            "let w = Workspace::query().filter(Workspace::slug.eq(slug)).first().await?;",
+            "Workspace::query",
+        ),
+        (
+            "let w = Workspace::first_where(Workspace::id.eq(input)).await?;",
+            "Workspace::first_where",
+        ),
+        (
+            "let w = crate::modules::workspaces::models::Workspace::all().await?;",
+            "Workspace::all",
+        ),
+    ] {
+        assert_flags(source, &[("tenant-root", line)]);
+    }
+    assert_flags(
+        "let n = update!(Workspace::query().filter(Workspace::id.eq(input)) { owner_user_id: me }).await?;",
+        &[("owned-update", "update!(Workspace::query()")],
+    );
+    assert_flags(
+        "let w = create!(Workspace { name: \"x\", slug: \"x\" }).await?;",
+        &[("create-literal", "create!(Workspace")],
+    );
+    assert_quiet(
+        "let door = CurrentWorkspace::for_member_by_slug(&slug, user.id).await?;\nlet slug = &door.workspace().slug;",
+    );
+}
+
 /// The rule of each model-level violation for the real sources plus `extra` in `src/models/extra.rs`,
 /// as `(rule, model)`.
 fn model_rules_with(extra: &str) -> Vec<(&'static str, &'static str)> {
@@ -1421,6 +1568,8 @@ struct World {
     owned: BTreeMap<String, String>,
     /// The models `classification` lists as not owned by a workspace: the only `create!` targets.
     unowned: BTreeSet<String>,
+    /// Models whose every row is one tenant (`Workspace`): no access outside the door.
+    tenant_roots: BTreeSet<String>,
     /// Model -> its many-to-many and morph fields, which a `create!` body may not set.
     pivot_fields: BTreeMap<String, BTreeSet<String>>,
     /// Owned model name -> its column fields, whose constants (`Issue::title`) may appear anywhere.
@@ -1437,11 +1586,12 @@ impl World {
         let relations = relations_to(&owned, sources);
         let columns = models(sources)
             .into_iter()
-            .filter(|model| owned.contains_key(&model.name))
+            .filter(|model| owned.contains_key(&model.name) || classification().2.contains_key(&model.name))
             .map(|model| (model.name, model.columns))
             .collect();
         Self {
             unowned: classification().1.into_keys().collect(),
+            tenant_roots: classification().2.into_keys().collect(),
             // Merged by name: two models with one name share their refusals (the stricter side)...
             pivot_fields: models(sources).into_iter().fold(BTreeMap::new(), |mut fields, model| {
                 let entry: &mut BTreeSet<String> = fields.entry(model.name).or_default();
@@ -1935,6 +2085,12 @@ impl Visit<'_> for Collector {
                     walk(&path.tree, prefix, imports);
                     prefix.pop();
                 }
+                // `use a::b::{self, ..}` imports the module `b` itself...
+                syn::UseTree::Name(name) if name.ident == "self" => {
+                    if let Some(module) = prefix.last() {
+                        imports.insert(module.clone(), prefix.clone());
+                    }
+                }
                 syn::UseTree::Name(name) => {
                     let mut full = prefix.clone();
                     full.push(name.ident.to_string());
@@ -2066,6 +2222,30 @@ impl Scanner<'_> {
             self.flag(line, "builder-create", "*");
         }
 
+        for pair in typed.windows(2) {
+            let (root, item) = (&pair[0], &pair[1]);
+            if self.world.tenant_roots.contains(root)
+                && !self.world.is_column(root, item)
+                && !(self.may_create_here() && item == "factory")
+            {
+                let subject = root.clone();
+                self.flag(line, "tenant-root", &subject);
+            }
+        }
+
+        // Path forms of the row writes (`Builder::update(&q)`, `<Builder<_>>::increment(..)`,
+        // `laravel::model::save`), unless rooted at an unowned model or a function of this crate...
+        let rooted_unowned = typed.iter().any(|segment| self.world.unowned.contains(segment));
+        if !entry_hit && !rooted_unowned && (qself.is_some() || !self.is_crate_function(segments)) {
+            match last.as_str() {
+                "update" | "update_values" | "delete" | "delete_quietly" | "increment" | "decrement" | "save" => {
+                    self.flag(line, "owned-update", "*");
+                }
+                "fresh" | "refresh" => self.flag(line, "owned-reload", "*"),
+                _ => {}
+            }
+        }
+
         if typed.windows(2).any(|pair| pair[0] == "Builder" && pair[1] == "new") {
             self.flag(line, "raw-sql", "*");
         }
@@ -2136,6 +2316,9 @@ impl Scanner<'_> {
         first: &Argument,
         receiver_unowned: bool,
     ) {
+        if matches!(method, "fresh" | "refresh") && arguments == 0 && !receiver_unowned {
+            self.flag(line, "owned-reload", "*");
+        }
         let writes = match method {
             "update" | "delete" | "delete_quietly" => arguments == 0,
             "update_values" => true,
@@ -2285,7 +2468,26 @@ impl Scanner<'_> {
                 let model = self.model_of_type(&typed.ty);
                 self.bind(&typed.pat, model);
             }
-            _ => {}
+            other => self.bind_unknown(other),
+        }
+    }
+
+    /// Binds every identifier of `pat` to "unknown": the scanner does not resolve what a
+    /// destructuring, a loop or a match arm holds, so none of them is trusted as unowned.
+    fn bind_unknown(&mut self, pat: &syn::Pat) {
+        struct Names(Vec<String>);
+        impl Visit<'_> for Names {
+            fn visit_pat_ident(&mut self, ident: &syn::PatIdent) {
+                self.0.push(ident.ident.to_string());
+                visit::visit_pat_ident(self, ident);
+            }
+        }
+        let mut names = Names(Vec::new());
+        names.visit_pat(pat);
+        if let Some(scope) = self.bindings.last_mut() {
+            for name in names.0 {
+                scope.insert(name, None);
+            }
         }
     }
 
@@ -2423,6 +2625,12 @@ impl Scanner<'_> {
                         && let Some(call) = call
                     {
                         self.check_sql_argument(line, &Argument::of_tokens(call));
+                    }
+                    if (self.is_owned(&name) || self.world.tenant_roots.contains(&name))
+                        && self.in_factory_impl == 0
+                        && matches!(next, Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Brace)
+                    {
+                        self.flag(line, "owned-literal", &name);
                     }
                     if is_plumbing(&name) && !(after_dot && call.is_some()) {
                         self.flag(line, "plumbing", "*");
@@ -2803,10 +3011,70 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     }
 
     fn visit_expr_closure(&mut self, closure: &'ast syn::ExprClosure) {
+        self.bindings.push(BTreeMap::new());
         for input in &closure.inputs {
-            self.bind(input, None);
+            self.bind_unknown(input);
         }
         visit::visit_expr_closure(self, closure);
+        self.bindings.pop();
+    }
+
+    fn visit_block(&mut self, block: &'ast syn::Block) {
+        self.bindings.push(BTreeMap::new());
+        visit::visit_block(self, block);
+        self.bindings.pop();
+    }
+
+    fn visit_expr_for_loop(&mut self, for_loop: &'ast syn::ExprForLoop) {
+        self.visit_expr(&for_loop.expr);
+        self.bindings.push(BTreeMap::new());
+        self.bind_unknown(&for_loop.pat);
+        self.visit_block(&for_loop.body);
+        self.bindings.pop();
+    }
+
+    fn visit_expr_let(&mut self, expr: &'ast syn::ExprLet) {
+        visit::visit_expr_let(self, expr);
+        self.bind_unknown(&expr.pat);
+    }
+
+    fn visit_arm(&mut self, arm: &'ast syn::Arm) {
+        self.bindings.push(BTreeMap::new());
+        self.bind_unknown(&arm.pat);
+        visit::visit_arm(self, arm);
+        self.bindings.pop();
+    }
+
+    /// A struct literal of an owned model or a tenant root forges a row the door never returned;
+    /// only factory impls may build one.
+    fn visit_expr_struct(&mut self, expr: &'ast syn::ExprStruct) {
+        if let Some(name) = last_ident(&expr.path)
+            && (self.is_owned(&name) || self.world.tenant_roots.contains(&name))
+            && self.in_factory_impl == 0
+        {
+            self.flag(expr.span().start().line, "owned-literal", &name);
+        }
+        visit::visit_expr_struct(self, expr);
+    }
+
+    /// Writing the key of a row (`issue.id = ..`) forges another row for the next reload or write.
+    fn visit_expr_assign(&mut self, assign: &'ast syn::ExprAssign) {
+        let is_self_of_unowned_type = matches!(&*assign.left, syn::Expr::Field(field)
+            if matches!(&*field.base, syn::Expr::Path(path) if path.path.is_ident("self")))
+            && !self
+                .impls
+                .last()
+                .is_some_and(|current| self.is_owned(current) || self.world.tenant_roots.contains(current));
+        if let syn::Expr::Field(field) = &*assign.left
+            && matches!(&field.member, syn::Member::Named(name) if name == "id")
+            && !is_self_of_unowned_type
+            && !self
+                .model_of_expr(&field.base)
+                .is_some_and(|model| self.world.unowned.contains(&model))
+        {
+            self.flag(assign.span().start().line, "owned-literal", "*");
+        }
+        visit::visit_expr_assign(self, assign);
     }
 }
 
@@ -2833,9 +3101,15 @@ fn is_struct_literal(tokens: &[TokenTree]) -> bool {
     tokens.len() > 1 && matches!(tokens.last(), Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Brace)
 }
 
-/// Anything named `__..` is the framework's hidden plumbing; `CreateBuilder` is its create builder.
+/// Anything named `__..` is the framework's hidden plumbing, and so are the doc-hidden write
+/// builders of `laravel-rust-database` 0.3.0 (`CreateBuilder`; `model/update.rs`'s `UpdateBuilder`,
+/// `MassUpdateBuilder` and `Updates`).
 fn is_plumbing(name: &str) -> bool {
-    name.starts_with("__") || name == "CreateBuilder"
+    name.starts_with("__")
+        || matches!(
+            name,
+            "CreateBuilder" | "UpdateBuilder" | "MassUpdateBuilder" | "Updates"
+        )
 }
 
 fn idents(path: &syn::Path) -> Vec<String> {
@@ -2917,7 +3191,8 @@ fn mentions(text: &str, word: &str) -> bool {
 fn unowned_models(sources: &BTreeMap<String, String>, schema: &serde_json::Value) -> Vec<Violation> {
     let owned = owned_models(sources);
     let owned_tables = owned.values().cloned().collect::<BTreeSet<_>>();
-    let unowned = classification().1;
+    let (_, mut unowned, tenant_roots) = classification();
+    unowned.extend(tenant_roots);
     let join_rows = join_rows(sources);
     let workspace_tables = workspace_tables(schema);
     let owned_keys = owned
