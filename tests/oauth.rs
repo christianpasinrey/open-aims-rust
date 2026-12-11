@@ -1,5 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 
+mod support;
+
 use app::models::User;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -386,7 +388,7 @@ async fn register_is_rate_limited(app: Application) {
 
 #[laravel::test]
 async fn authorize_without_session_redirects_to_login_and_back(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let url = authorize_url(&authorize_query(&client_id, REDIRECT));
 
@@ -412,7 +414,7 @@ async fn authorize_without_session_redirects_to_login_and_back(app: Application)
 
 #[laravel::test]
 async fn authorize_ignores_absolute_intended_url(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     let origin = base_url();
     // Each login from its own address, so the login throttle (5 a minute) stays out of the way.
@@ -450,7 +452,7 @@ async fn authorize_ignores_absolute_intended_url(app: Application) -> laravel::R
 
 #[laravel::test]
 async fn two_factor_account_reaches_the_intended_redirect_after_the_challenge(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let secret = laravel::crypt::encrypt_string("JBSWY3DPEHPK3PXP")?;
     let codes = laravel::crypt::encrypt_string(r#"["recovery01-abcdefghij"]"#)?;
     db::query!(
@@ -479,7 +481,7 @@ async fn two_factor_account_reaches_the_intended_redirect_after_the_challenge(ap
 
 #[laravel::test]
 async fn authorize_rejects_unknown_client_and_mismatched_redirect(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let session = log_in(&app, &user).await;
     let query = authorize_query(&client_id, REDIRECT);
@@ -504,7 +506,7 @@ async fn authorize_rejects_unknown_client_and_mismatched_redirect(app: Applicati
 
 #[laravel::test]
 async fn authorize_requires_code_challenge_s256(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let session = log_in(&app, &user).await;
     let query = authorize_query(&client_id, REDIRECT);
@@ -543,7 +545,7 @@ async fn authorize_requires_code_challenge_s256(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn denying_consent_redirects_with_access_denied(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let session = log_in(&app, &user).await;
     let page = consent_page(&app, &session, &authorize_query(&client_id, REDIRECT)).await;
@@ -586,7 +588,7 @@ async fn denying_consent_redirects_with_access_denied(app: Application) -> larav
 
 #[laravel::test]
 async fn full_code_flow_issues_tokens(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let session = log_in(&app, &user).await;
     let page = consent_page(&app, &session, &authorize_query(&client_id, REDIRECT)).await;
@@ -638,7 +640,7 @@ async fn full_code_flow_issues_tokens(app: Application) -> laravel::Result<()> {
 
 #[laravel::test]
 async fn code_cannot_be_used_twice(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let code = authorization_code(&app, &user, &client_id, REDIRECT).await;
 
@@ -656,7 +658,7 @@ async fn code_cannot_be_used_twice(app: Application) -> laravel::Result<()> {
 
 #[laravel::test]
 async fn wrong_code_verifier_is_rejected(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let other_client = register(&app, &[REDIRECT]).await;
     let code = authorization_code(&app, &user, &client_id, REDIRECT).await;
@@ -692,7 +694,7 @@ async fn wrong_code_verifier_is_rejected(app: Application) -> laravel::Result<()
 
 #[laravel::test]
 async fn expired_code_is_rejected(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let code = authorization_code(&app, &user, &client_id, REDIRECT).await;
 
@@ -709,7 +711,7 @@ async fn expired_code_is_rejected(app: Application) -> laravel::Result<()> {
 
 #[laravel::test]
 async fn refresh_rotates_and_old_refresh_is_dead(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let other_client = register(&app, &[REDIRECT]).await;
     let first = issue(&app, &user, &client_id).await;
@@ -761,7 +763,7 @@ async fn refresh_rotates_and_old_refresh_is_dead(app: Application) -> laravel::R
 
 #[laravel::test]
 async fn refresh_reuse_revokes_the_family(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let family = issue(&app, &user, &client_id).await;
     let unrelated = issue(&app, &user, &client_id).await;
@@ -782,7 +784,7 @@ async fn refresh_reuse_revokes_the_family(app: Application) -> laravel::Result<(
 
 #[laravel::test]
 async fn expired_access_token_gets_401_with_www_authenticate(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let issued = issue(&app, &user, &client_id).await;
 
@@ -809,7 +811,7 @@ async fn expired_access_token_gets_401_with_www_authenticate(app: Application) -
 
 #[laravel::test]
 async fn revoked_token_gets_401(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let first = issue(&app, &user, &client_id).await;
 
@@ -846,7 +848,7 @@ async fn revoked_token_gets_401(app: Application) -> laravel::Result<()> {
 /// `200`, whether the token is unknown, malformed, already revoked or another client's.
 #[laravel::test]
 async fn revoke_always_answers_200(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let other_client = register(&app, &[REDIRECT]).await;
     let issued = issue(&app, &user, &client_id).await;
@@ -923,7 +925,7 @@ async fn missing_token_gets_401_with_www_authenticate(app: Application) {
 
 #[laravel::test]
 async fn mcp_requires_scope_mcp(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let issued = issue(&app, &user, &client_id).await;
     mcp_ping(&app, &issued.access).await.assert_ok();
@@ -939,7 +941,7 @@ async fn mcp_requires_scope_mcp(app: Application) -> laravel::Result<()> {
 
 #[laravel::test]
 async fn loopback_redirect_port_may_differ(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(
         &app,
         &["http://127.0.0.1:33418/callback", "http://[::1]:33418/callback"],
@@ -984,7 +986,7 @@ async fn loopback_redirect_port_may_differ(app: Application) -> laravel::Result<
 
 #[laravel::test]
 async fn redirect_uri_host_or_path_mismatch_is_rejected(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(
         &app,
         &[
@@ -1019,7 +1021,7 @@ async fn redirect_uri_host_or_path_mismatch_is_rejected(app: Application) -> lar
 
 #[laravel::test]
 async fn oauth_endpoints_are_csrf_exempt_but_authorize_is_not(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     app.post("/oauth/register")
         .header("sec-fetch-site", "cross-site")
@@ -1050,7 +1052,7 @@ async fn oauth_endpoints_are_csrf_exempt_but_authorize_is_not(app: Application) 
 
 #[laravel::test]
 async fn tokens_are_stored_hashed(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let code = authorization_code(&app, &user, &client_id, REDIRECT).await;
     let first = tokens(&exchange(&app, &client_id, &code, REDIRECT, VERIFIER).await);
@@ -1154,7 +1156,7 @@ async fn register_caps_redirect_uris(app: Application) {
 
 #[laravel::test]
 async fn loopback_redirect_must_be_canonical(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &["http://127.0.0.1:33418/callback"]).await;
     let session = log_in(&app, &user).await;
     let query = authorize_query(&client_id, "http://127.0.0.1:33418/callback");
@@ -1173,7 +1175,7 @@ async fn loopback_redirect_must_be_canonical(app: Application) -> laravel::Resul
 
 #[laravel::test]
 async fn deny_redirect_keeps_the_registered_query(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let registered = "https://client.example.test/callback?tenant=7";
     let client_id = register(&app, &[registered]).await;
     let session = log_in(&app, &user).await;
@@ -1193,7 +1195,7 @@ async fn deny_redirect_keeps_the_registered_query(app: Application) -> laravel::
 /// seen the consent page would make this origin an open redirector.
 #[laravel::test]
 async fn authorize_never_redirects_before_consent(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let landing = "https://evil.example/landing";
     let client_id = register(&app, &[landing]).await;
     let query = authorize_query(&client_id, landing);
@@ -1238,7 +1240,7 @@ async fn authorize_never_redirects_before_consent(app: Application) -> laravel::
 
 #[laravel::test]
 async fn code_redeemed_at_nine_minutes_still_works(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let code = authorization_code(&app, &user, &client_id, REDIRECT).await;
 
@@ -1251,7 +1253,7 @@ async fn code_redeemed_at_nine_minutes_still_works(app: Application) -> laravel:
 
 #[laravel::test]
 async fn consent_expires_after_ten_minutes(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let session = log_in(&app, &user).await;
 
@@ -1276,8 +1278,8 @@ fn auth_token_of(page: &TestResponse) -> String {
 
 #[laravel::test]
 async fn consent_of_one_user_cannot_be_approved_by_another(app: Application) -> laravel::Result<()> {
-    let ada = User::factory().create().await?;
-    let ben = User::factory().create().await?;
+    let ada = support::user_in_workspace().await?;
+    let ben = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
 
     // Ben acting in the browser session that holds Ada's pending request.
@@ -1288,7 +1290,8 @@ async fn consent_of_one_user_cannot_be_approved_by_another(app: Application) -> 
         .acting_as(&ben)
         .form([("decision", "approve"), ("auth_token", auth_token_of(&page).as_str())])
         .await;
-    assert_no_redirect(&as_ben);
+    // Ada's session names her workspace, which Ben is not in: `ResolveWorkspace` refuses before the consent code runs.
+    as_ben.assert_status(403).assert_header_missing("location");
 
     // Ada logs out and Ben logs in on the same browser.
     let page = consent_page(&app, &log_in(&app, &ada).await, &authorize_query(&client_id, REDIRECT)).await;
@@ -1313,7 +1316,7 @@ async fn consent_of_one_user_cannot_be_approved_by_another(app: Application) -> 
 
 #[laravel::test]
 async fn tokens_of_a_revoked_client_get_401(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let issued = issue(&app, &user, &client_id).await;
     mcp_ping(&app, &issued.access).await.assert_ok();
@@ -1378,7 +1381,7 @@ async fn register_from(app: &Application, forwarded_for: &str) -> TestResponse {
 }
 
 async fn stored_ip_after_exchange(app: &Application) -> laravel::Result<String> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(app, &[REDIRECT]).await;
     let code = authorization_code(app, &user, &client_id, REDIRECT).await;
     app.post("/oauth/token")
@@ -1457,7 +1460,7 @@ async fn only_auth_code_id() -> laravel::Result<u64> {
 /// this test.
 #[laravel::test]
 async fn concurrent_code_exchange_issues_at_most_one_live_pair(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let code = authorization_code(&app, &user, &client_id, REDIRECT).await;
 
@@ -1482,7 +1485,7 @@ async fn concurrent_code_exchange_issues_at_most_one_live_pair(app: Application)
 /// `concurrent_code_exchange_issues_at_most_one_live_pair`.
 #[laravel::test]
 async fn concurrent_refresh_leaves_at_most_one_live_pair(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let issued = issue(&app, &user, &client_id).await;
 
@@ -1515,8 +1518,8 @@ fn confirmed_session() -> Value {
 
 #[laravel::test]
 async fn resetting_the_password_revokes_the_users_grants(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
-    let other = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
+    let other = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let theirs = issue(&app, &user, &client_id).await;
     let unrelated = issue(&app, &other, &client_id).await;
@@ -1547,7 +1550,7 @@ async fn resetting_the_password_revokes_the_users_grants(app: Application) -> la
 
 #[laravel::test]
 async fn confirming_two_factor_revokes_the_users_grants(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let granted = issue(&app, &user, &client_id).await;
     mcp_ping(&app, &granted.access).await.assert_ok();
@@ -1576,7 +1579,7 @@ async fn confirming_two_factor_revokes_the_users_grants(app: Application) -> lar
 
 #[laravel::test]
 async fn a_forced_two_factor_re_enable_revokes_the_users_grants(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     app.post("/user/two-factor-authentication")
         .acting_as(&user)
@@ -1652,7 +1655,7 @@ async fn access_token_rows_of(user: &User) -> laravel::Result<i64> {
 /// is refused and issues nothing.
 #[laravel::test]
 async fn an_unused_code_does_not_survive_a_password_reset(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let code = authorization_code(&app, &user, &client_id, REDIRECT).await;
 
@@ -1670,7 +1673,7 @@ async fn an_unused_code_does_not_survive_a_password_reset(app: Application) -> l
 
 #[laravel::test]
 async fn an_unused_code_does_not_survive_confirming_two_factor(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let code = authorization_code(&app, &user, &client_id, REDIRECT).await;
 
@@ -1690,7 +1693,7 @@ async fn an_unused_code_does_not_survive_confirming_two_factor(app: Application)
 /// their URL: none of them may sit in a shared or browser cache.
 #[laravel::test]
 async fn consent_page_and_authorize_redirects_are_not_cacheable(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let client_id = register(&app, &[REDIRECT]).await;
     let session = log_in(&app, &user).await;
     let query = authorize_query(&client_id, REDIRECT);

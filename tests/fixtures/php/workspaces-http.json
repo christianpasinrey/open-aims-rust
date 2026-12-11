@@ -344,7 +344,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-jsv7yr",
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
         "changed": [
             {
                 "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
@@ -386,7 +386,7 @@
                 ]
             }
         },
-        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-jsv7yr",
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
         "changed": []
     },
     {
@@ -413,7 +413,7 @@
                 ]
             }
         },
-        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-jsv7yr",
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
         "changed": []
     },
     {
@@ -440,7 +440,7 @@
                 ]
             }
         },
-        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-jsv7yr",
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
         "changed": []
     },
     {
@@ -467,7 +467,7 @@
                 ]
             }
         },
-        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-jsv7yr",
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
         "changed": []
     },
     {
@@ -494,7 +494,7 @@
                 ]
             }
         },
-        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-jsv7yr",
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
         "changed": []
     },
     {
@@ -521,7 +521,7 @@
                 ]
             }
         },
-        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-jsv7yr",
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
         "changed": []
     },
     {
@@ -550,7 +550,7 @@
                 ]
             }
         },
-        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-jsv7yr",
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
         "changed": []
     },
     {
@@ -569,7 +569,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "cy-space-q4ibir",
+        "session_workspace": "cy-space-<suffix>",
         "changed": [
             {
                 "name": "Cy Space",
@@ -605,7 +605,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "cy-space-9xudfn",
+        "session_workspace": "cy-space-<suffix>",
         "changed": [
             {
                 "name": "Cy Space",
@@ -639,7 +639,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "nandu-co-jmown5",
+        "session_workspace": "nandu-co-<suffix>",
         "changed": [
             {
                 "name": "Ñandú & Co.",
@@ -673,7 +673,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "workspace-ysmvuq",
+        "session_workspace": "workspace-<suffix>",
         "changed": [
             {
                 "name": "!!!",
@@ -706,7 +706,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "fill-0-tchclc",
+        "session_workspace": "fill-0-<suffix>",
         "changed": [
             {
                 "name": "Fill 0",
@@ -739,7 +739,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "fill-1-lgfftb",
+        "session_workspace": "fill-1-<suffix>",
         "changed": [
             {
                 "name": "Fill 1",
@@ -772,7 +772,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "fill-2-3ai7rk",
+        "session_workspace": "fill-2-<suffix>",
         "changed": [
             {
                 "name": "Fill 2",
@@ -805,7 +805,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "fill-3-nccxst",
+        "session_workspace": "fill-3-<suffix>",
         "changed": [
             {
                 "name": "Fill 3",
@@ -838,7 +838,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "fill-4-mcosje",
+        "session_workspace": "fill-4-<suffix>",
         "changed": [
             {
                 "name": "Fill 4",
@@ -871,7 +871,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "fill-5-kho2t2",
+        "session_workspace": "fill-5-<suffix>",
         "changed": [
             {
                 "name": "Fill 5",
@@ -904,7 +904,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "fill-6-flnzzu",
+        "session_workspace": "fill-6-<suffix>",
         "changed": [
             {
                 "name": "Fill 6",
@@ -937,7 +937,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "fill-7-lwczjj",
+        "session_workspace": "fill-7-<suffix>",
         "changed": [
             {
                 "name": "Fill 7",
@@ -970,7 +970,7 @@
         "status": 302,
         "location": "http://<host>/issues",
         "json": null,
-        "session_workspace": "fill-8-etg34d",
+        "session_workspace": "fill-8-<suffix>",
         "changed": [
             {
                 "name": "Fill 8",
@@ -1155,7 +1155,7 @@
         "json": {
             "message": "Only owners or admins can edit the workspace."
         },
-        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-jsv7yr",
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
         "changed": [
             {
                 "name": "Alpha Lab",
@@ -1191,7 +1191,7 @@
         "json": {
             "message": "Only owners or admins can edit the workspace."
         },
-        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-jsv7yr",
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
         "changed": []
     },
     {

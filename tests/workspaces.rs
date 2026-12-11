@@ -151,9 +151,19 @@ async fn members_json_matches_the_php_contract(app: Application) -> laravel::Res
 async fn members_inertia_request_that_accepts_json_gets_the_page(app: Application) -> laravel::Result<()> {
     let (a, _b) = php_dump_dataset(&app).await?;
 
+    let version = app
+        .get("/workspace/members")
+        .acting_as(&a.user)
+        .await
+        .assert_inertia()
+        .page()
+        .version
+        .clone();
+
     app.get("/workspace/members")
         .header("accept", "application/json")
         .header("x-inertia", "true")
+        .header("x-inertia-version", &version)
         .acting_as(&a.user)
         .await
         .assert_inertia()

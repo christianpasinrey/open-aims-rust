@@ -5,6 +5,8 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
+mod support;
+
 use app::actions::two_factor;
 use app::models::User;
 use laravel::crypt;
@@ -50,6 +52,7 @@ async fn two_factor_user(confirmed: bool) -> laravel::Result<User> {
         two_factor_recovery_codes: codes,
     })
     .await?;
+    support::give_workspace(&user).await?;
     if confirmed {
         update!(user {
             two_factor_confirmed_at: laravel::now()
@@ -606,7 +609,7 @@ async fn challenge_without_a_pending_login_redirects_to_login(app: Application) 
         .assert_redirect_to("/login");
 
     // Signed-in users never see it.
-    let signed_in = User::factory().create().await?;
+    let signed_in = support::user_in_workspace().await?;
     app.get("/two-factor-challenge")
         .acting_as(&signed_in)
         .await
@@ -632,7 +635,7 @@ async fn unconfirmed_two_factor_does_not_challenge(app: Application) -> laravel:
 async fn undecryptable_two_factor_secret_fails_closed(app: Application) -> laravel::Result<()> {
     // The shape of a value Laravel's PHP encrypter wrote: valid base64 JSON, a MAC this key never made.
     let php = "eyJpdiI6IkFBQUFBQUFBQUFBQUFBQUFBQUFBQUE9PSIsInZhbHVlIjoiQUFBQSIsIm1hYyI6IjAwIiwidGFnIjoiIn0=";
-    let mut user = User::factory().create().await?;
+    let mut user = support::user_in_workspace().await?;
     update!(user {
         two_factor_secret: Some(php.to_owned()),
         two_factor_recovery_codes: Some(php.to_owned()),
@@ -746,7 +749,7 @@ async fn password_step_regenerates_the_session(app: Application) -> laravel::Res
 #[laravel::test]
 async fn confirming_two_factor_retires_old_remember_cookies(app: Application) -> laravel::Result<()> {
     app.travel_to(step_start());
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     let remembered = log_in(&app, &user, true).await;
     let cookie = remembered.cookie("remember_web").expect("a remember cookie");
@@ -965,7 +968,7 @@ async fn whitespace_around_a_code_is_ignored(app: Application) -> laravel::Resul
 #[laravel::test]
 async fn ordinary_sign_in_forgets_a_pending_login(app: Application) -> laravel::Result<()> {
     let challenged = two_factor_user(true).await?;
-    let other = User::factory().create().await?;
+    let other = support::user_in_workspace().await?;
 
     let pending = log_in(&app, &challenged, true).await;
     pending.assert_session_has("login.id", challenged.id);
@@ -1031,7 +1034,7 @@ async fn password_confirm_guards_every_two_factor_endpoint(app: Application) -> 
 
 #[laravel::test]
 async fn state_changing_endpoints_are_csrf_protected(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     for (method, uri) in MANAGEMENT.iter().filter(|(method, _)| *method != "GET") {
         request(&app, method, uri)
@@ -1052,7 +1055,7 @@ async fn state_changing_endpoints_are_csrf_protected(app: Application) -> larave
 
 #[laravel::test]
 async fn enabling_generates_a_secret_and_eight_recovery_codes(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     app.post("/user/two-factor-authentication")
         .from("/settings/security")
@@ -1204,7 +1207,7 @@ async fn qr_code_and_secret_key_describe_the_secret(app: Application) -> laravel
 
 #[laravel::test]
 async fn secret_endpoints_answer_like_fortify_when_two_factor_is_off(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     app.get("/user/two-factor-qr-code")
         .acting_as(&user)
@@ -1297,7 +1300,7 @@ async fn disabling_two_factor_clears_all_three_columns(app: Application) -> lara
 #[laravel::test]
 async fn two_factor_can_be_set_up_end_to_end(app: Application) -> laravel::Result<()> {
     app.travel_to(step_start());
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     app.post("/user/two-factor-authentication")
         .acting_as(&user)
@@ -1341,7 +1344,7 @@ async fn two_factor_can_be_set_up_end_to_end(app: Application) -> laravel::Resul
 
 #[laravel::test]
 async fn two_factor_secrets_are_encrypted_at_rest(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     app.post("/user/two-factor-authentication")
         .acting_as(&user)
@@ -1547,7 +1550,7 @@ async fn json_shapes_match_the_php_reference(app: Application) -> laravel::Resul
     };
     let json = |request: laravel::testing::TestRequest| request.header("accept", "application/json");
 
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let session = confirmed_session();
 
     let response = json(

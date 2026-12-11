@@ -4,6 +4,8 @@
 
 use std::collections::BTreeSet;
 
+mod support;
+
 use app::models::User;
 use laravel::db;
 use laravel::hash::PasswordHash;
@@ -34,7 +36,7 @@ const GUARDED: &str = "/user/two-factor-recovery-codes";
 
 #[laravel::test]
 async fn confirm_password_screen_can_be_rendered(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     app.get("/user/confirm-password")
         .acting_as(&user)
@@ -57,7 +59,7 @@ async fn password_confirmation_requires_authentication(app: Application) {
 #[laravel::test]
 async fn confirm_password_page_matches_the_php_props(app: Application) -> laravel::Result<()> {
     let reference = fixture("inertia-confirm-password.json");
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     let response = app.get("/user/confirm-password").acting_as(&user).await;
     let page = response.assert_inertia();
@@ -93,7 +95,7 @@ fn page_only_keys(props: &Value) -> BTreeSet<String> {
 #[laravel::test]
 async fn confirming_stores_the_time_and_returns_to_the_intended_page(app: Application) -> laravel::Result<()> {
     app.travel_to(noon());
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     let guarded = app.get(GUARDED).acting_as(&user).await;
     guarded.assert_redirect_to("/user/confirm-password");
@@ -111,7 +113,7 @@ async fn confirming_stores_the_time_and_returns_to_the_intended_page(app: Applic
 
 #[laravel::test]
 async fn confirming_without_an_intended_page_goes_to_the_dashboard(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     app.post("/user/confirm-password")
         .acting_as(&user)
@@ -132,7 +134,7 @@ async fn confirming_without_an_intended_page_goes_to_the_dashboard(app: Applicat
 
 #[laravel::test]
 async fn confirming_answers_json_with_201(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     let response = app
         .post("/user/confirm-password")
@@ -152,7 +154,7 @@ async fn confirming_answers_json_with_201(app: Application) -> laravel::Result<(
 
 #[laravel::test]
 async fn wrong_password_is_not_confirmed(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     app.post("/user/confirm-password")
         .from("/user/confirm-password")
@@ -186,6 +188,7 @@ async fn confirming_never_rehashes_the_password(app: Application) -> laravel::Re
     let php = fixture("password-hash.json");
     let hash = php["hash"].as_str().unwrap();
     let user = create!(User::factory() { password: PasswordHash::from(hash) }).await?;
+    support::give_workspace(&user).await?;
 
     app.post("/user/confirm-password")
         .acting_as(&user)
@@ -204,7 +207,7 @@ async fn confirming_never_rehashes_the_password(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn password_confirmation_is_rate_limited(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     for _ in 0..5 {
         app.post("/user/confirm-password")
@@ -232,7 +235,7 @@ async fn password_confirmation_is_rate_limited(app: Application) -> laravel::Res
         .assert_too_many_requests();
 
     // ...and another user is not affected.
-    let other = User::factory().create().await?;
+    let other = support::user_in_workspace().await?;
     app.post("/user/confirm-password")
         .acting_as(&other)
         .form([("password", "password")])
@@ -245,7 +248,7 @@ async fn password_confirmation_is_rate_limited(app: Application) -> laravel::Res
 #[laravel::test]
 async fn password_confirm_expires(app: Application) -> laravel::Result<()> {
     app.travel_to(noon());
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
     let confirmed = json!({ "auth": { "password_confirmed_at": noon().as_second() } });
 
     app.travel(TIMEOUT_SECONDS.seconds());
@@ -275,7 +278,7 @@ async fn password_confirm_expires(app: Application) -> laravel::Result<()> {
 #[laravel::test]
 async fn confirmed_password_status_reports_the_confirmation(app: Application) -> laravel::Result<()> {
     app.travel_to(noon());
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     let unconfirmed = app.get("/user/confirmed-password-status").acting_as(&user).await;
     unconfirmed
@@ -310,7 +313,7 @@ async fn confirmed_password_status_reports_the_confirmation(app: Application) ->
 
 #[laravel::test]
 async fn confirm_password_is_csrf_protected(app: Application) -> laravel::Result<()> {
-    let user = User::factory().create().await?;
+    let user = support::user_in_workspace().await?;
 
     app.post("/user/confirm-password")
         .acting_as(&user)

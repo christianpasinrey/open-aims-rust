@@ -1023,7 +1023,7 @@ $wsCase = static function (string $name, string $as, string $method, string $uri
             : null,
         'json' => str_contains($contentType, 'json') ? json_decode($content) : null,
         'session_workspace' => $request->hasSession()
-            ? App\Modules\Workspaces\Models\Workspace::query()->whereKey($request->session()->get('current_workspace_id'))->value('slug')
+            ? preg_replace('/-[a-z0-9]{6}$/', '-<suffix>', (string) App\Modules\Workspaces\Models\Workspace::query()->whereKey($request->session()->get('current_workspace_id'))->value('slug')) ?: null
             : null,
         'changed' => $changed,
     ];
