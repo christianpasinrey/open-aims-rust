@@ -81,16 +81,34 @@ pub async fn index(ws: CurrentWorkspace, Params(key): Params<String>) -> laravel
 pub async fn store(ws: CurrentWorkspace, Params(key): Params<String>, request: Request) -> laravel::Result<Response> {
     let team = team_by_key(&ws, &key).await?;
     let form: StoreLabel = request.validate().await?;
+    let label = first_or_create(&ws, &team, &form).await?;
 
-    // PHP's `firstOrCreate` on (team_id, name): the column's collation makes the match case-insensitive.
-    let existing = ws
-        .query::<Label>()
-        .filter(Label::team_id.eq(team.id) & Label::name.eq(&form.name))
-        .first()
-        .await?;
-    let label = match existing {
-        Some(label) => label,
-        None => {
+    if request.wants_json() {
+        let body = json!({ "id": label.id, "team_id": label.team_id, "name": label.name, "color": label.color });
+        return Ok((StatusCode::CREATED, Json(body)).into_response());
+    }
+
+    Ok(Redirect::back().into_response())
+}
+
+/// PHP's `firstOrCreate` on (team_id, name): the column's collation makes the match
+/// case-insensitive. PHP has no lock, so of two creates of one name the loser's insert meets the
+/// unique key and answers `500`; here the team's row is locked first (as `labels-ensure` does), so
+/// the second caller waits and finds the first one's label. A writer that does not lock the team
+/// (a rename racing the create) is caught by the unique key inside the insert's own savepoint, and
+/// the row is read back with a locking read (a plain one would keep the snapshot from before it).
+async fn first_or_create(ws: &CurrentWorkspace, team: &Team, form: &StoreLabel) -> laravel::Result<Label> {
+    let same_name = || {
+        ws.query::<Label>()
+            .filter(Label::team_id.eq(team.id) & Label::name.eq(&form.name))
+            .order_by(Label::id)
+    };
+    db::transaction(async |_| {
+        ws.lock(team).await?;
+        if let Some(label) = same_name().first().await? {
+            return Ok(label);
+        }
+        let inserted = db::transaction(async |_| {
             ws.create(NewLabel {
                 team_id: team.id,
                 name: form.name.clone(),
@@ -101,16 +119,15 @@ pub async fn store(ws: CurrentWorkspace, Params(key): Params<String>, request: R
                     .unwrap_or_else(|| DEFAULT_COLOR.to_string()),
                 description: form.description.present().cloned().flatten(),
             })
-            .await?
+            .await
+        })
+        .await;
+        match inserted {
+            Err(error) if db::is_unique_violation(&error) => same_name().shared_lock().first().await?.ok_or(error),
+            result => result,
         }
-    };
-
-    if request.wants_json() {
-        let body = json!({ "id": label.id, "team_id": label.team_id, "name": label.name, "color": label.color });
-        return Ok((StatusCode::CREATED, Json(body)).into_response());
-    }
-
-    Ok(Redirect::back().into_response())
+    })
+    .await
 }
 
 /// The label is resolved before the body is validated. Renaming onto a name another label of the

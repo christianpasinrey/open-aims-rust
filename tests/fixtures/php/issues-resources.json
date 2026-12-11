@@ -3195,5 +3195,165 @@
                 "occurred_at": "2026-03-01T11:23:00Z"
             }
         ]
+    },
+    {
+        "name": "file_with_an_empty_client_name",
+        "as": "ada",
+        "at": "2026-03-01T11:24:00Z",
+        "method": "POST",
+        "uri": "/issues/ENG-1/resources",
+        "fields": {
+            "type": "file"
+        },
+        "status": 422,
+        "file": {
+            "client_name": "",
+            "content_b64": "aGVsbG8K"
+        },
+        "response": {
+            "message": "The file field is required.",
+            "errors": {
+                "file": [
+                    "The file field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_windows_1252_text",
+        "as": "ada",
+        "at": "2026-03-01T11:25:00Z",
+        "method": "POST",
+        "uri": "/issues/ENG-1/resources",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "latin1.txt",
+            "content_b64": "Q2Fm6SBjcuhtZSBicvts6WUKc2Vjb25kIGxpbmUK"
+        },
+        "location": "http://localhost/issues/ENG-1",
+        "resources_added": [
+            {
+                "issue": "ENG-1",
+                "type": "file",
+                "is_plan": false,
+                "name": "latin1.txt",
+                "url": null,
+                "created_by": "p24-ada@example.test",
+                "created_at": "2026-03-01T11:25:00Z",
+                "updated_at": "2026-03-01T11:25:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Issues\\Models\\IssueResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "latin1.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 30,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T11:25:00Z",
+                "updated_at": "2026-03-01T11:25:00Z",
+                "stored": true,
+                "stored_size": 30
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "issue": "ENG-1",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "latin1.txt",
+                    "resource_type": "file"
+                },
+                "actor": "p24-ada@example.test",
+                "occurred_at": "2026-03-01T11:25:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_windows_1252_csv",
+        "as": "ada",
+        "at": "2026-03-01T11:26:00Z",
+        "method": "POST",
+        "uri": "/issues/ENG-1/resources",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "latin1.csv",
+            "content_b64": "aWQsbmFtZSxjaXR5CjEsSm9z6SxN4WxhZ2EKMixSZW7pZSxPcmzpYW5zCg=="
+        },
+        "location": "http://localhost/issues/ENG-1",
+        "resources_added": [
+            {
+                "issue": "ENG-1",
+                "type": "file",
+                "is_plan": false,
+                "name": "latin1.csv",
+                "url": null,
+                "created_by": "p24-ada@example.test",
+                "created_at": "2026-03-01T11:26:00Z",
+                "updated_at": "2026-03-01T11:26:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Issues\\Models\\IssueResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "latin1.csv",
+                "file_name": "<hash>.csv",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/csv",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 43,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T11:26:00Z",
+                "updated_at": "2026-03-01T11:26:00Z",
+                "stored": true,
+                "stored_size": 43
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "issue": "ENG-1",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "latin1.csv",
+                    "resource_type": "file"
+                },
+                "actor": "p24-ada@example.test",
+                "occurred_at": "2026-03-01T11:26:00Z"
+            }
+        ]
     }
 ]

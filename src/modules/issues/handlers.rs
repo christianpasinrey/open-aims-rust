@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use crate::core::workspace::CurrentWorkspace;
 use crate::models::User;
 use crate::models::php_date;
+use crate::modules::issues::mcp::board::member_users;
 use crate::modules::issues::models::Issue;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
@@ -151,7 +152,8 @@ async fn issues(ws: &CurrentWorkspace, team: &Team, filters: &Filters) -> larave
 /// Each issue as the page shows it. PHP eager-loads `workflowState`, `assignee`, `project` and
 /// `labels`; here they are read with one query each (`labels` through the `issue_labels` rows) and
 /// matched in memory. A copied row whose state, project or label is outside the workspace gets
-/// `null`/nothing there (the page tolerates a `null` state); assignees are users, shown as in PHP.
+/// `null`/nothing there (the page tolerates a `null` state). An assignee is shown only while a
+/// member of the workspace, as on `issues/Show` (PHP shows any user row).
 async fn issue_rows(
     ws: &CurrentWorkspace,
     team: &Team,
@@ -162,13 +164,7 @@ async fn issue_rows(
     let assignees: HashMap<u64, User> = if assignee_ids.is_empty() {
         HashMap::new()
     } else {
-        User::query()
-            .filter(User::id.is_in(assignee_ids.into_iter().collect::<Vec<_>>()))
-            .get()
-            .await?
-            .into_iter()
-            .map(|user| (user.id, user))
-            .collect()
+        member_users(ws, assignee_ids.into_iter().collect()).await?
     };
     let state_ids = issues
         .iter()

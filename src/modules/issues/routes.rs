@@ -24,11 +24,9 @@ pub fn routes(route: &mut Router) {
     route.post("/issues/{identifier}/archive", write::archive);
     route.post("/issues/{identifier}/unarchive", write::unarchive);
     route.delete("/issues/{identifier}", write::destroy);
-    // Task 2.3
     route.get("/issues/{identifier}", detail::show);
     route.get("/issues/{identifier}/preview", preview::show);
 
-    // ---- Phase 2 task 4 ----
     route
         .post("/issues/{identifier}/resources", resources::store)
         .middleware(LimitUploads::megabytes(UPLOAD_LIMIT_MB))

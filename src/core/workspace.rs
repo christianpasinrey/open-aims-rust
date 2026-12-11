@@ -154,7 +154,7 @@ impl<M> Reference<M> {
     }
 
     /// Whether `id` may be stored in this column: a parent row of the door's workspace that is not
-    /// soft-deleted, or a member.
+    /// soft-deleted nor under a soft-deleted parent, or a member.
     async fn admits(&self, door: &CurrentWorkspace, id: u64) -> laravel::Result<bool> {
         match self.target {
             Target::Parent { is_visible, .. } => is_visible(door, id).await,
@@ -379,6 +379,10 @@ impl CurrentWorkspace {
     /// `M`'s rows in this workspace whose parents are all live, the row's own `deleted_at` aside: what
     /// a write may leave behind (`create`, the read-back of `update`) and what `restore` may revive.
     fn under_live_parents<M: WorkspaceOwned>(&self) -> Builder<M> {
+        debug_assert!(
+            !TRASHED_PARENTS.with(Cell::get),
+            "a narrow door path ran inside a widened condition"
+        );
         __query::<M>().filter(M::in_workspace(self.workspace.id))
     }
 
@@ -1986,6 +1990,12 @@ pub fn __owned_tables() -> Vec<&'static str> {
 /// `query` narrowed to the workspace's rows that are not soft-deleted, under parents that are not
 /// either ([`owned_through`]).
 fn scoped<M: WorkspaceOwned>(query: Builder<M>, workspace_id: u64) -> Builder<M> {
+    // An `in_workspace` that reached the narrow door while `owned_whatever_parents` builds a
+    // condition would be widened with it: a future misuse shows up in the tests.
+    debug_assert!(
+        !TRASHED_PARENTS.with(Cell::get),
+        "a narrow door path ran inside a widened condition"
+    );
     let query = query.filter(M::in_workspace(workspace_id));
     match M::DELETED_AT {
         Some(deleted_at) => query.filter(deleted_at.is_null()),

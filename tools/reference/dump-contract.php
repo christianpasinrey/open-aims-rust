@@ -442,7 +442,11 @@ $checkpoint = static function (string $reachedSection) use ($datasetChecksums, $
     }
     // The array cache holds the rate limiters and the replay claims of the requests made so far.
     $store = app('cache')->store()->getStore();
-    $held = $store instanceof Illuminate\Cache\ArrayStore ? array_keys((new ReflectionProperty($store, 'storage'))->getValue($store)) : [];
+    if (! $store instanceof Illuminate\Cache\ArrayStore) {
+        // Only the array store can be inspected; any other would make this check pass silently.
+        throw new RuntimeException('the dump expects the array cache store, got '.get_class($store));
+    }
+    $held = array_keys((new ReflectionProperty($store, 'storage'))->getValue($store));
     if ($held !== []) {
         $problems[] = 'the cache still holds '.implode(', ', array_slice($held, 0, 5));
     }
@@ -994,7 +998,7 @@ $checkpoint('9. Fortify password confirmation and two-factor: pages and JSON ans
 // ---------------------------------------------------------------------------
 // 9. Fortify password confirmation and two-factor: pages and JSON answers (user_a)
 // ---------------------------------------------------------------------------
-// Runs last: it turns two-factor on for user_a, which no earlier fixture may see. Requests go
+// It turns two-factor on for user_a and rolls back (every section does, see the README). Requests go
 // through the HTTP kernel with a cookie jar, so the session (login, password confirmation, pending
 // two-factor login) carries from one request to the next as in a browser.
 DB::beginTransaction(); // two-factor is turned on and off again for user_a
@@ -1123,9 +1127,9 @@ $checkpoint('9b. Team labels: the management page and the write/preview endpoint
 // ---------------------------------------------------------------------------
 // 9b. Team labels: the management page and the write/preview endpoints (user_a)
 // ---------------------------------------------------------------------------
-// Runs before the teams section, which adds teams to Alpha Lab (the sidebar of this page would list
-// them) and after the two-factor section. It adds labels and soft-deletes an issue of Alpha Lab, which
-// no earlier fixture may see. Requests go through the kernel as user_a (guard set directly).
+// It adds labels and soft-deletes an issue of Alpha Lab inside its own transaction, rolled back at
+// the end, so its place in the file does not matter. Requests go through the kernel as user_a
+// (guard set directly).
 DB::beginTransaction(); // labels are created, edited and deleted, an issue is trashed
 app('auth')->forgetGuards();
 app()->forgetInstance('current.workspace');
@@ -1426,8 +1430,8 @@ $checkpoint('10. Teams (Task 1.6): the write routes, the member routes and their
 // ---------------------------------------------------------------------------
 // 10. Teams (Task 1.6): the write routes, the member routes and their pages
 // ---------------------------------------------------------------------------
-// Runs after everything else because it creates teams and workspace members, which the shared
-// `workspace` prop of every user_a page would show. Requests are JSON (`Accept: application/json`)
+// It creates teams and workspace members inside its own transaction, rolled back at the end, so no
+// other section sees them. Requests are JSON (`Accept: application/json`)
 // so a failed validation is a 422 with its messages instead of a flash; a redirect is recorded as
 // its status and `location` (the request's Referer). `snapshot` is the team the case is about, read
 // back from the database after the request: its columns, its states and its members.

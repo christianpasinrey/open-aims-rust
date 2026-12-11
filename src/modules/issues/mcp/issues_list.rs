@@ -5,12 +5,12 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::board::{by_id, priority_label};
+use super::board::{by_id, member_users, priority_label};
 use super::filters;
 use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::validation::{Rules, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
-use crate::models::{User, php_date};
+use crate::models::php_date;
 use crate::modules::issues::models::Issue;
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
@@ -164,13 +164,8 @@ async fn present(ws: &CurrentWorkspace, issues: &[Issue]) -> Result<Vec<Value>, 
             .await?,
         |state| state.id,
     );
-    let assignees = by_id(
-        User::query()
-            .filter(User::id.is_in(ids(|issue| issue.assignee_user_id)))
-            .get()
-            .await?,
-        |user| user.id,
-    );
+    // Named only while a member of the workspace, as the other read tools (PHP names any user row).
+    let assignees = member_users(ws, ids(|issue| issue.assignee_user_id)).await?;
     let projects = by_id(
         ws.query::<Project>()
             .filter(Project::id.is_in(ids(|issue| issue.project_id)))

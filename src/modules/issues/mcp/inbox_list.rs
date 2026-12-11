@@ -4,6 +4,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 
 use super::board::{by_id, member_users};
+use crate::core::text::strip_tags;
 use crate::mcp::validation::Rules;
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::models::php_date;
@@ -163,37 +164,6 @@ async fn inbox_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
     Ok(json!({ "count": feed.len(), "feed": feed }))
 }
 
-/// PHP's `strip_tags` for the markup comment bodies hold: a `<` followed by something other than
-/// whitespace opens a tag that runs to the matching `>` (a `>` inside quotes does not close it,
-/// nested `<` are counted); a tag left open drops the rest of the text. `<!-- .. -->` comments and
-/// `<?..?>` blocks are not told apart from tags, and PHP's allowed-tags list is not needed.
-fn strip_tags(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '<' || chars.peek().is_none_or(|next| next.is_whitespace()) {
-            out.push(c);
-            continue;
-        }
-        let (mut depth, mut quote) = (1_u32, None);
-        for inner in chars.by_ref() {
-            match (inner, quote) {
-                ('"' | '\'', None) => quote = Some(inner),
-                (q, Some(open)) if q == open => quote = None,
-                ('<', None) => depth += 1,
-                ('>', None) => {
-                    depth -= 1;
-                    if depth == 0 {
-                        break;
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::strip_tags;
@@ -204,5 +174,24 @@ mod tests {
         assert_eq!(strip_tags("1 < 2 and 3 > 2"), "1 < 2 and 3 > 2");
         assert_eq!(strip_tags("<script>alert(1)</script>ok"), "alert(1)ok");
         assert_eq!(strip_tags("cut <b off"), "cut ");
+    }
+
+    /// PHP removes a comment and a `<?..?>` block whole, a `>` inside them included (the inbox
+    /// page's port, `core::text::strip_tags`, does; this tool's own copy ended them at that `>`).
+    #[test]
+    fn comments_and_php_blocks_are_removed_whole() {
+        assert_eq!(strip_tags("a<!-- x > y -->b"), "ab");
+        assert_eq!(strip_tags("a<?php if ($x > 1) ?>b"), "ab");
+    }
+
+    /// The other outputs the switch to the shared port changed, each toward PHP's
+    /// `php_strip_tags_ex` (task review M3): only C-locale whitespace after `<` keeps it as text; a
+    /// `<` followed by whitespace inside a tag does not nest; a `>` at depth > 0 closes a level
+    /// even inside quotes (PHP checks the depth before the quote).
+    #[test]
+    fn whitespace_nesting_and_quotes_follow_php() {
+        assert_eq!(strip_tags("a <\u{a0}b"), "a ");
+        assert_eq!(strip_tags("<a < b>x"), "x");
+        assert_eq!(strip_tags("<a<b \">\">x</a>"), "x");
     }
 }

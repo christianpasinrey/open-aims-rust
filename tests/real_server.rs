@@ -630,9 +630,22 @@ impl World {
 
     /// A same-origin JSON `POST` from `web`'s browser; the status and the body.
     async fn web_post(&self, web: &Web, path: &str, body: Value) -> (u16, String) {
-        let response = self
-            .http
-            .post(format!("{}{path}", self.base))
+        self.web_send(web, false, path, body).await
+    }
+
+    /// A same-origin JSON `PATCH` from `web`'s browser; the status and the body.
+    async fn web_patch(&self, web: &Web, path: &str, body: Value) -> (u16, String) {
+        self.web_send(web, true, path, body).await
+    }
+
+    async fn web_send(&self, web: &Web, patch: bool, path: &str, body: Value) -> (u16, String) {
+        let url = format!("{}{path}", self.base);
+        let request = if patch {
+            self.http.patch(url)
+        } else {
+            self.http.post(url)
+        };
+        let response = request
             .header("accept", "application/json")
             .header("sec-fetch-site", "same-origin")
             .header("cookie", &web.cookie)
@@ -1677,8 +1690,10 @@ fn labels_ensure_of_several_names_in_different_orders() {
 }
 
 /// Review 2.8 M1 (b): ten `labels-ensure` and ten web quick-creates (`POST /teams/ENG/labels`) of
-/// one name at once: no tool call fails, one row. The web route has no lock (PHP's
-/// `firstOrCreate`); what it answers is reported, not asserted.
+/// one name at once: no tool call fails, every web call is a `201`, one row. Since the close-out both
+/// writers lock the team row first, so they take turns and neither reaches its unique-key fallback
+/// here; `label_renames_against_creates_of_one_name_never_fail` races the writer that does not lock
+/// the team.
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn labels_ensure_alongside_web_quick_creates() {
@@ -1710,6 +1725,255 @@ fn labels_ensure_alongside_web_quick_creates() {
             assert_eq!(label_rows(w, w.team.id, &name).await, 1, "round {round}");
         }
         eprintln!("[real_server] web quick-create statuses: {web_statuses:?}");
+        assert_eq!(
+            web_statuses.keys().copied().collect::<Vec<_>>(),
+            [201],
+            "every web create answered the label"
+        );
+    });
+}
+
+/// Close-out fix wave (task review I2): a label rename (`PATCH /labels/{id}`) takes no explicit team
+/// lock. Three renames onto one new name race five web quick-creates and five `labels-ensure` of it,
+/// twenty rounds, the creates staggered so the renames win some rounds: no create fails, every
+/// rename answers success or "The name has already been taken.", one row holds the name. (The
+/// rename's foreign-key check locks the team row too: see the forced-order test below.)
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn label_renames_against_creates_of_one_name_never_fail() {
+    real_test("labels_rename_race", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let mut rename_statuses = BTreeMap::new();
+        for round in 0..20 {
+            let name = format!("raced-{round}");
+            let mut olds = Vec::new();
+            for n in 0..3 {
+                let old = format!("old-{round}-{n}");
+                olds.push(
+                    create!(Label::factory() { team: &w.team, name: old.as_str(), color: "#64748b" })
+                        .await
+                        .expect("a label to rename"),
+                );
+            }
+            let paths: Vec<String> = olds.iter().map(|old| format!("/labels/{}", old.id)).collect();
+            let renames: Vec<_> = paths
+                .iter()
+                .map(|path| w.web_patch(&web, path, json!({ "name": name })))
+                .collect();
+            // Staggered by a few milliseconds per round, so the renames sometimes land inside a
+            // create's window between its read and its insert.
+            let lag = Duration::from_millis((round % 5) as u64 * 2);
+            let (name, web) = (name.as_str(), &web);
+            let creates: Vec<_> = (0..5)
+                .map(|_| async move {
+                    laravel::task::sleep(lag).await;
+                    w.web_post(web, "/teams/ENG/labels", json!({ "name": name })).await
+                })
+                .collect();
+            let ensures: Vec<_> = (0..5)
+                .map(|n| async move {
+                    laravel::task::sleep(lag).await;
+                    w.tool(
+                        either(w, n),
+                        "labels-ensure",
+                        json!({ "team_key": "ENG", "labels": [name] }),
+                    )
+                    .await
+                })
+                .collect();
+            let (renamed, created, ensured) = tokio::join!(
+                stream::iter(renames).buffered(3).collect::<Vec<_>>(),
+                stream::iter(creates).buffered(5).collect::<Vec<_>>(),
+                stream::iter(ensures).buffered(5).collect::<Vec<_>>(),
+            );
+            assert_no_failure(&ensured, "labels-ensure beside renames");
+            for (status, body) in &created {
+                assert_eq!(*status, 201, "round {round}: create {body}");
+            }
+            for (status, body) in &renamed {
+                assert!(
+                    (200..400).contains(status)
+                        || (*status == 422 && body.contains("The name has already been taken.")),
+                    "round {round}: rename {status} {body}"
+                );
+                *rename_statuses.entry(*status).or_insert(0) += 1;
+            }
+            assert_eq!(label_rows(w, w.team.id, name).await, 1, "round {round}");
+        }
+        eprintln!("[real_server] rename statuses: {rename_statuses:?}");
+    });
+}
+
+/// Close-out (2.9 finding): twenty web quick-creates (`POST /teams/{key}/labels`) of one new name,
+/// from two users at once: every caller gets the one label back as a success (`201` with its id),
+/// none a `500`, and the team has one row. Three names, the second and third in mixed case.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn web_quick_creates_of_one_name_all_answer_the_one_label() {
+    real_test("labels_web_race", 0, async |w| {
+        let sessions = [w.web_session(&w.ada.user).await, w.web_session(&w.ben.user).await];
+        for (round, name) in ["quick", "Quick-Two", "QUICK-THREE"].into_iter().enumerate() {
+            let calls: Vec<_> = (0..20)
+                .map(|n| {
+                    let spelling = if n % 3 == 0 {
+                        name.to_lowercase()
+                    } else {
+                        name.to_owned()
+                    };
+                    w.web_post(&sessions[n % 2], "/teams/ENG/labels", json!({ "name": spelling }))
+                })
+                .collect();
+            let answers = stream::iter(calls).buffered(20).collect::<Vec<_>>().await;
+            let ids: BTreeSet<u64> = answers
+                .iter()
+                .map(|(status, body)| {
+                    assert_eq!(*status, 201, "round {round}: {body}");
+                    serde_json::from_str::<Value>(body).expect("a JSON label")["id"]
+                        .as_u64()
+                        .expect("an id")
+                })
+                .collect();
+            assert_eq!(ids.len(), 1, "round {round}: every caller got the same label");
+            assert_eq!(label_rows(w, w.team.id, name).await, 1, "round {round}");
+        }
+    });
+}
+
+/// Close-out (Phase 1 review B-M3): ten `POST /workspace/invitations` of one new address at once.
+/// Each locks the empty `(workspace, email)` range and then inserts, so two of them can deadlock;
+/// the loser is retried and re-issues the winner's invitation, as a sequential second invite does.
+/// No `500`, one invitation row. Three addresses.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn concurrent_invites_of_one_address_never_fail() {
+    real_test("invites_race", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        for round in 0..3 {
+            let email = format!("guest-{round}@example.test");
+            let calls: Vec<_> = (0..10)
+                .map(|_| {
+                    w.web_post(
+                        &web,
+                        "/workspace/invitations",
+                        json!({ "email": email, "role": "member" }),
+                    )
+                })
+                .collect();
+            let answers = stream::iter(calls).buffered(10).collect::<Vec<_>>().await;
+            for (status, body) in &answers {
+                assert!(*status < 400, "round {round}: {status} {body}");
+            }
+            let rows = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM workspace_invitations WHERE email = '{email}'"
+                )))
+                .await;
+            assert_eq!(rows, 1, "round {round}");
+        }
+    });
+}
+
+/// Close-out (Phase 1 review B-M3): two users adopt, then connect, one GitHub id at the same time.
+/// Both lock the empty range of rows holding the id and then write, so they can deadlock; the
+/// loser is retried, finds the winner's row and is refused (`false`, "already linked"), never an
+/// error. Twenty rounds of each, called directly on the real database (GitHub cannot be faked in
+/// the served binary).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn concurrent_github_links_of_one_id_refuse_the_loser() {
+    use app::actions::github_link::{self, Link};
+
+    let link_of = |kind: &str, round: usize| Link {
+        id: format!("{kind}-{round}"),
+        login: Some(format!("{kind}{round}")),
+        avatar: None,
+    };
+    real_test("github_link_race", 0, async |_w| {
+        for round in 0..20 {
+            let first = User::factory().create().await.expect("a user");
+            let second = User::factory().create().await.expect("a user");
+            let link = link_of("adopt", round);
+            let (one, two) = tokio::join!(
+                Box::pin(github_link::adopt(first.id, &link)),
+                Box::pin(github_link::adopt(second.id, &link)),
+            );
+            let mut outcomes = vec![
+                one.unwrap_or_else(|error| panic!("adopt round {round}: {error:#}")),
+                two.unwrap_or_else(|error| panic!("adopt round {round}: {error:#}")),
+            ];
+            outcomes.sort();
+            assert_eq!(outcomes, [false, true], "adopt round {round}: one holder");
+
+            let link = link_of("connect", round);
+            let (one, two) = tokio::join!(
+                Box::pin(github_link::connect(first.id, &link)),
+                Box::pin(github_link::connect(second.id, &link)),
+            );
+            let mut outcomes = vec![
+                one.unwrap_or_else(|error| panic!("connect round {round}: {error:#}")),
+                two.unwrap_or_else(|error| panic!("connect round {round}: {error:#}")),
+            ];
+            outcomes.sort();
+            assert_eq!(outcomes, [false, true], "connect round {round}: one holder");
+        }
+    });
+}
+
+/// Close-out fix wave (task review I2), the order forced: a rename onto X is written and not yet
+/// committed (the test holds it in a transaction) when a create of X starts. The create does not
+/// get between the rename and its commit: renaming changes the unique index `(team_id, name)`,
+/// which holds the foreign key column, so InnoDB checks the foreign key and the rename holds a
+/// shared lock on the team row until it commits; the create's team lock waits for it, then reads
+/// the renamed label and answers it. So no writer of today reaches the unique-key fallback of the
+/// quick-create or of `labels-ensure` (seen: both fallbacks disabled, this test and
+/// `label_renames_against_creates_of_one_name_never_fail` stay green). Once for the web quick-create
+/// (`201` with the renamed label's id), once for `labels-ensure` (reported existing).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_create_waits_for_a_pending_rename_and_answers_the_renamed_label() {
+    real_test("labels_rename_forced", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        for (round, via_tool) in [(0, false), (1, true)] {
+            let name = format!("forced-{round}");
+            let old =
+                create!(Label::factory() { team: &w.team, name: format!("before-{round}").as_str(), color: "#64748b" })
+                    .await
+                    .expect("a label to rename");
+            let (renamed_tx, renamed_rx) = tokio::sync::oneshot::channel();
+            let (old_id, new_name) = (old.id, name.clone());
+            let side = db::transaction(async |_| {
+                db::query!("UPDATE labels SET name = {new_name} WHERE id = {old_id}")
+                    .update()
+                    .await?;
+                let _ = renamed_tx.send(());
+                laravel::task::sleep(Duration::from_millis(1500)).await;
+                Ok(Instant::now())
+            });
+            let call = async {
+                renamed_rx.await.expect("the side transaction renamed the label");
+                if via_tool {
+                    let answer = w
+                        .tool(&w.ben, "labels-ensure", json!({ "team_key": "ENG", "labels": [name] }))
+                        .await;
+                    assert_eq!(answer.done()["existing"], json!([name]), "labels-ensure: {answer:?}");
+                } else {
+                    let (status, body) = w.web_post(&web, "/teams/ENG/labels", json!({ "name": name })).await;
+                    assert_eq!(status, 201, "web create: {body}");
+                    let label: Value = serde_json::from_str(&body).expect("a JSON label");
+                    assert_eq!(label["id"], json!(old_id), "the renamed label is the answer");
+                }
+            };
+            let (side, answered) = tokio::join!(Box::pin(side), async {
+                call.await;
+                Instant::now()
+            });
+            let committed = side.expect("the side transaction");
+            assert!(
+                answered >= committed,
+                "round {round}: the create waited for the rename's commit"
+            );
+            assert_eq!(label_rows(w, w.team.id, &name).await, 1, "round {round}");
+        }
     });
 }
 

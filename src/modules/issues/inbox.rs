@@ -12,6 +12,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
+pub use crate::core::text::strip_tags;
 use crate::core::workspace::CurrentWorkspace;
 use crate::models::User;
 use crate::models::php_date;
@@ -321,71 +322,4 @@ pub fn snippet(body: &str) -> String {
     } else {
         text.to_owned()
     }
-}
-
-/// PHP's `strip_tags($text)` without an allow list, the subset the inbox needs: a `<` followed by
-/// whitespace is text; otherwise a tag runs to the matching `>` (nested `<` counted, a quoted `>`
-/// ignored); `<!-- … -->` and `<!…>` and `<? … ?>` are removed; an unterminated tag swallows the
-/// rest. What is not modelled: NUL bytes, PHP's `<?` quote rules beyond the quotes of a tag, and
-/// the 8.x special case of `<` at the very end of the input (kept here as text).
-pub fn strip_tags(text: &str) -> String {
-    #[derive(PartialEq)]
-    enum State {
-        Text,
-        Tag,
-        Bang,
-        Php,
-    }
-    let chars: Vec<char> = text.chars().collect();
-    let space = |c: Option<&char>| c.is_some_and(|c| matches!(c, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r'));
-    let mut out = String::with_capacity(text.len());
-    let (mut state, mut depth, mut quote) = (State::Text, 0_u32, None::<char>);
-    let mut at = 0;
-    while at < chars.len() {
-        let c = chars[at];
-        match state {
-            State::Text => {
-                if c == '<' && at + 1 < chars.len() && !space(chars.get(at + 1)) {
-                    state = State::Tag;
-                    depth = 0;
-                    quote = None;
-                } else {
-                    out.push(c);
-                }
-            }
-            State::Tag => match c {
-                '<' if quote.is_none() && !space(chars.get(at + 1)) => depth += 1,
-                '>' if depth > 0 => depth -= 1,
-                '>' if quote.is_none() => state = State::Text,
-                '"' | '\'' if quote.is_none() => quote = Some(c),
-                '"' | '\'' if quote == Some(c) => quote = None,
-                '!' if at > 0 && chars[at - 1] == '<' => {
-                    if chars.get(at + 1) == Some(&'-') && chars.get(at + 2) == Some(&'-') {
-                        // `<!-- … -->`: to the closing `-->`, or the end.
-                        let rest = &chars[at + 3..];
-                        let end = rest.windows(3).position(|w| w == ['-', '-', '>']);
-                        at = end.map_or(chars.len(), |end| at + 3 + end + 3);
-                        state = State::Text;
-                        continue;
-                    }
-                    state = State::Bang;
-                }
-                '?' if at > 0 && chars[at - 1] == '<' => state = State::Php,
-                _ => {}
-            },
-            State::Bang => match c {
-                '>' if quote.is_none() => state = State::Text,
-                '"' | '\'' if quote.is_none() => quote = Some(c),
-                '"' | '\'' if quote == Some(c) => quote = None,
-                _ => {}
-            },
-            State::Php => {
-                if c == '>' && at > 0 && chars[at - 1] == '?' {
-                    state = State::Text;
-                }
-            }
-        }
-        at += 1;
-    }
-    out
 }

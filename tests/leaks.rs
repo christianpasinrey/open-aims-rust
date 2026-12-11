@@ -719,11 +719,8 @@ async fn leak_issues_index_corrupted_references(app: Application) -> laravel::Re
     assert_eq!(linked_row["project"], serde_json::Value::Null, "B's project");
     assert_eq!(linked_row["labels"], json!([]), "B's label");
     assert!(linked_row.get("cycle").is_none() && linked_row.get("parent").is_none());
-    // Users are not workspace-owned: PHP shows any assignee, and so does the port...
-    assert_eq!(
-        linked_row["assignee"],
-        json!({ "id": b.user.id, "name": "Ben Example", "email": "ben@example.test" })
-    );
+    // PHP shows any assignee; the port shows a user only while a member of A (deviation, close-out).
+    assert_eq!(linked_row["assignee"], serde_json::Value::Null, "B's user");
     let restated_row = &issues[1];
     assert_eq!(restated_row["state"], serde_json::Value::Null, "B's workflow state");
     assert_eq!(
@@ -741,6 +738,8 @@ async fn leak_issues_index_corrupted_references(app: Application) -> laravel::Re
         "Provision staging cluster",
         "Document runbooks",
         "Rotate API credentials",
+        "Ben Example",
+        "ben@example.test",
     ] {
         assert!(!text.contains(secret), "{secret} leaked into GET /issues");
     }
@@ -3485,3 +3484,87 @@ async fn leak_mcp_labels_ensure(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 // ---- end Phase 2 task 8 ----
+
+// ---- Phase 2 task 11 ----
+/// `GET /issues` and `issues-list` name an assignee only while they are a member of the current
+/// workspace, as `issues/Show` and the read tools do (deviation: PHP names any user row).
+#[laravel::test]
+async fn leak_issues_index_and_issues_list_name_assignees_only_while_members(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, payload};
+
+    let (a, b) = two_workspaces(&app).await?;
+    let leaver = User::factory().create().await?;
+    support::join(&a.workspace, &leaver, "member").await?;
+    let (kept, left, foreign) = (a.issues[0].id, a.issues[1].id, a.issues[2].id);
+    db::query!("UPDATE issues SET assignee_user_id = {a.user.id} WHERE id = {kept}")
+        .update()
+        .await?;
+    db::query!("UPDATE issues SET assignee_user_id = {leaver.id} WHERE id = {left}")
+        .update()
+        .await?;
+    db::query!("UPDATE issues SET assignee_user_id = {b.user.id} WHERE id = {foreign}")
+        .update()
+        .await?;
+    let assignees = |props: &serde_json::Value| {
+        let mut rows: Vec<(u64, serde_json::Value)> = props["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|issue| (issue["id"].as_u64().unwrap(), issue["assignee"].clone()))
+            .collect();
+        rows.sort_by_key(|(id, _)| *id);
+        rows
+    };
+    let listed = |answer: &serde_json::Value| {
+        let mut rows: Vec<(String, serde_json::Value)> = payload(answer)["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|issue| {
+                (
+                    issue["identifier"].as_str().unwrap().to_owned(),
+                    issue["assignee"].clone(),
+                )
+            })
+            .collect();
+        rows.sort_by(|left, right| left.0.cmp(&right.0));
+        rows
+    };
+    let page = props_without_filters(&app, &a.user, "").await;
+    let user_json = |user: &User| json!({ "id": user.id, "name": user.name, "email": user.email });
+    assert_eq!(
+        assignees(&page),
+        vec![
+            (kept, user_json(&a.user)),
+            (left, user_json(&leaver)),
+            (foreign, serde_json::Value::Null),
+        ],
+        "a member is named, B's user is not"
+    );
+    assert!(!page.to_string().contains(&b.user.email));
+    let tool = call_tool(&app, &a.user, "issues-list", json!({})).await;
+    assert_eq!(
+        listed(&tool),
+        vec![
+            ("AAA-1".to_owned(), json!(a.user.name)),
+            ("AAA-2".to_owned(), json!(leaver.name)),
+            ("AAA-3".to_owned(), serde_json::Value::Null),
+        ],
+        "{tool}"
+    );
+
+    db::query!("DELETE FROM workspace_members WHERE user_id = {leaver.id}")
+        .statement()
+        .await?;
+    let page = props_without_filters(&app, &a.user, "").await;
+    assert_eq!(assignees(&page)[1], (left, serde_json::Value::Null), "a user who left");
+    assert!(!page.to_string().contains(&leaver.email));
+    let tool = call_tool(&app, &a.user, "issues-list", json!({})).await;
+    assert_eq!(
+        listed(&tool)[1],
+        ("AAA-2".to_owned(), serde_json::Value::Null),
+        "{tool}"
+    );
+    Ok(())
+}
+// ---- end Phase 2 task 11 ----
