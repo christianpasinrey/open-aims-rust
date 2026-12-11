@@ -1,124 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { renderMarkdown, renderMarkdownSegments } from '@/lib/markdown';
-
-/** What MarkdownContent builds: each html segment assigned to its own span with v-html. */
-function mountSegments(source: string): HTMLElement {
-    const root = document.createElement('div');
-
-    for (const seg of renderMarkdownSegments(source)) {
-        if (seg.kind === 'html') {
-            const span = document.createElement('span');
-            span.innerHTML = seg.html;
-            root.appendChild(span);
-        } else {
-            const ref = document.createElement('issue-ref');
-            ref.setAttribute('data-identifier', seg.identifier);
-            ref.textContent = seg.identifier;
-            root.appendChild(ref);
-        }
-    }
-
-    return root;
-}
-
-function mountHtml(source: string): HTMLElement {
-    const root = document.createElement('div');
-    root.innerHTML = renderMarkdown(source);
-
-    return root;
-}
-
-const FORBIDDEN_TAGS = [
-    'script',
-    'iframe',
-    'object',
-    'embed',
-    'form',
-    'base',
-    'meta',
-    'link',
-    'style',
-    'frame',
-    'frameset',
-    'applet',
-    'svg',
-    'math',
-    'textarea',
-    'select',
-    'button',
-    'template',
-    'noscript',
-    'xmp',
-    'noembed',
-    'noframes',
-    'plaintext',
-    'mglyph',
-    'use',
-];
-const URL_ATTRS = [
-    'href',
-    'src',
-    'action',
-    'formaction',
-    'xlink:href',
-    'srcset',
-    'poster',
-    'background',
-    'data',
-];
-const BAD_SCHEME = /^(javascript|data|vbscript):/i;
-
-/** Every executable vector the task names, collected so a failure lists all of them. */
-function vectors(root: HTMLElement): string[] {
-    const found: string[] = [];
-
-    for (const el of Array.from(root.querySelectorAll('*'))) {
-        const tag = el.localName.toLowerCase();
-
-        if (FORBIDDEN_TAGS.includes(tag)) {
-            found.push(`<${tag}>`);
-        }
-
-        for (const attr of Array.from(el.attributes)) {
-            const name = attr.name.toLowerCase();
-
-            if (name.startsWith('on')) {
-                found.push(`${tag}[${name}]`);
-            }
-
-            if (name === 'style') {
-                found.push(`${tag}[style]`);
-            }
-
-            if (URL_ATTRS.includes(name) || name.endsWith(':href')) {
-                // Browsers strip ASCII whitespace and control characters before reading the scheme.
-                const normalized = attr.value.replace(
-                    /[\x00-\x20\x7F-\xA0]/g,
-                    '',
-                );
-
-                if (BAD_SCHEME.test(normalized)) {
-                    found.push(`${tag}[${name}=${attr.value}]`);
-                }
-
-                if (/^[/\\]{2}/.test(normalized)) {
-                    found.push(`${tag}[${name}] protocol-relative`);
-                }
-            }
-        }
-    }
-
-    return found;
-}
-
-/** A second parse of the serialized result catches markup that only turns hostile on re-parse. */
-function assertInert(root: HTMLElement): void {
-    expect(vectors(root)).toEqual([]);
-    const reparsed = document.createElement('div');
-    reparsed.innerHTML = root.innerHTML;
-    expect(vectors(reparsed)).toEqual([]);
-}
+import { assertInert, mountHtml, mountSegments } from '@/lib/markdown.testkit';
 
 const PAYLOADS: Record<string, string> = {
     'img onerror, unquoted': '<img src=x onerror=alert(1)>',
@@ -171,6 +54,22 @@ const PAYLOADS: Record<string, string> = {
         '<<ISSUE-REF:ENG-1>><img src=x onerror=alert(1)>',
     'table inside an attribute value':
         '<a title="<table></table>" href="https://ok.example">x</a><img src=x onerror=alert(1)>',
+    'other schemes (ftp, file, tel, smb, ms-settings)':
+        '<a href="ftp://e.example/">a</a><a href="file:///etc/passwd">b</a><a href="tel:+1">c</a><a href="smb://e.example/s">d</a><img src="ms-settings:display">',
+    'double backslash host': '<a href="\\\\evil.example/">x</a>',
+    'backslash-slash host': '<a href="\\/evil.example/">x</a>',
+    'slash-tab-slash host': '<a href="/\t/evil.example/">x</a>',
+    'leading control characters': '<a href="&#1;&#2;javascript:alert(1)">x</a>',
+    'id and name (DOM clobbering)':
+        '<a id="currentScript" name="x" href="https://ok.example">x</a><img name="body" src="https://ok.example/a.png">',
+    'checkbox with src and formaction':
+        '<input type="checkbox" src="javascript:alert(1)" formaction="javascript:alert(1)" name="q">',
+    'reference inside a list item':
+        '- [ ] fix ENG-1 <img src=x onerror=alert(1)> today',
+    'reference inside a table cell':
+        '| a | b |\n|---|---|\n| ENG-1 <img src=x onerror=alert(1)> | x |',
+    'reference inside link text':
+        '[see ENG-1 <img src=x onerror=alert(1)>](javascript:alert(1))',
 };
 
 describe('renderMarkdown output is inert', () => {
@@ -315,6 +214,39 @@ describe('ordinary GFM keeps its visible structure', () => {
             '<div class="fixed inset-0 z-50">overlay</div>\n\n<p class="overflow-x-auto">p</p>',
         );
         expect(root.querySelectorAll('[class]')).toHaveLength(0);
+    });
+
+    it('keeps references in list items, table cells and link text as refs', () => {
+        for (const source of [
+            '- [ ] fix ENG-1 today',
+            '| a |\n|---|\n| ENG-1 |',
+            '[see ENG-1](https://example.com)',
+        ]) {
+            expect(
+                renderMarkdownSegments(source).filter((s) => s.kind === 'ref'),
+            ).toEqual([{ kind: 'ref', identifier: 'ENG-1' }]);
+        }
+    });
+
+    it('keeps details/summary and raw-HTML start and align', () => {
+        const root = mountSegments(
+            '<details open><summary>More</summary>Body</details>\n\n<ol start="3"><li>c</li></ol>\n\n<table><tr><td align="right">r</td></tr></table>',
+        );
+        assertInert(root);
+        expect(root.querySelector('details')?.hasAttribute('open')).toBe(true);
+        expect(root.querySelector('summary')?.textContent).toBe('More');
+        expect(root.querySelector('ol')?.getAttribute('start')).toBe('3');
+        expect(root.querySelector('td')?.getAttribute('align')).toBe('right');
+    });
+
+    it('adds no target to raw-HTML links and drops a target the author wrote', () => {
+        const root = mountSegments(
+            '<a href="https://example.com" target="_top">x</a>',
+        );
+        expect(root.querySelector('a')?.hasAttribute('target')).toBe(false);
+        expect(root.querySelector('a')?.getAttribute('rel')).toBe(
+            'noopener noreferrer',
+        );
     });
 
     it('fails closed to empty output for empty input', () => {
