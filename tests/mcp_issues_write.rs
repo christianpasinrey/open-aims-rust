@@ -435,6 +435,10 @@ async fn the_write_tools_by_role_follow_php(app: Application) -> laravel::Result
 /// Two identical calls, and a `related` pair in opposite directions, at the same moment: one row.
 /// The lock on both issues, taken in id order, makes the second call wait and find the first's row;
 /// the unique key `(source, target, type)` would stop the same-direction pair even without it.
+///
+/// A test runs in one uncommitted transaction on one connection, so these joins are serialized by
+/// the connection and the test cannot show the lock missing (removing it leaves it green): it pins
+/// the outcome. The real-server race is task 2.9's.
 #[laravel::test]
 async fn concurrent_links_of_one_edge_create_one_row(app: Application) -> laravel::Result<()> {
     let data = php_dataset(&app).await?;
@@ -490,7 +494,8 @@ async fn concurrent_links_of_one_edge_create_one_row(app: Application) -> larave
     Ok(())
 }
 
-/// Two plans attached at once: one current plan, versions 1 and 2.
+/// Two plans attached at once: one current plan, versions 1 and 2 (serialized by the test's one
+/// connection, as above).
 #[laravel::test]
 async fn concurrent_plan_updates_leave_one_current_plan(app: Application) -> laravel::Result<()> {
     let data = php_dataset(&app).await?;
