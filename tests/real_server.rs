@@ -687,8 +687,10 @@ impl std::ops::Sub for LockErrors {
     }
 }
 
-/// What a `tools/call` came back with.
+/// What a `tools/call` came back with. The texts and codes are read through `Debug`, in the
+/// failure messages.
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 enum Answer {
     /// The tool's payload (decoded JSON, or the text as a string).
     Done(Value),
@@ -824,8 +826,8 @@ fn twenty_comments_on_one_issue_are_all_kept() {
     });
 }
 
-fn either<'a>(w: &'a World, n: usize) -> &'a Member {
-    if n % 2 == 0 { &w.ada } else { &w.ben }
+fn either(w: &World, n: usize) -> &Member {
+    if n.is_multiple_of(2) { &w.ada } else { &w.ben }
 }
 
 fn refused_with<'a>(answers: &'a [Answer], fragment: &str) -> Vec<&'a Answer> {
