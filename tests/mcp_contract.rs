@@ -257,6 +257,28 @@ const LENIENT: &[(&str, &str)] = &[
         "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
     ),
     // ---- end task 7 ----
+    // ---- Task 2.8 ----
+    (
+        "issues_unarchive_string_one",
+        "Laravel's boolean rule accepts the string '1' where the schema says boolean",
+    ),
+    (
+        "issues_archive_unarchive_zero_string",
+        "Laravel's boolean rule accepts the string '0' where the schema says boolean",
+    ),
+    (
+        "issues_delete_confirm_one",
+        "Laravel's boolean rule accepts the integer 1 where the schema says boolean, and the tool deletes",
+    ),
+    (
+        "issues_delete_confirm_string_one",
+        "Laravel's boolean rule accepts the string '1'; the tool's own strict check then answers 'confirm must be true to delete.'",
+    ),
+    (
+        "labels_ensure_null_colour",
+        "color is nullable: an explicit null passes the validator and means no colour",
+    ),
+    // ---- end Task 2.8 ----
 ];
 
 /// Cases Laravel's validation refused for a value rule (`regex`, `in`, `min`, `max`, a blank
@@ -297,6 +319,18 @@ const REFUSED_FOR_ITS_VALUE: &[&str] = &[
     "issues_link_unknown_type",
     "issues_link_malformed_identifiers",
     // ---- end task 7 ----
+    // ---- Task 2.8 ----
+    "issues_start_invalid_identifier",
+    "issues_delete_confirm_false",
+    "issues_comment_body_20001",
+    "issues_comment_empty_body",
+    "issues_comment_blank_body",
+    "issues_comment_validation_errors",
+    "labels_ensure_label_65",
+    "labels_ensure_empty_labels",
+    "labels_ensure_bad_colour",
+    "labels_ensure_colour_too_long",
+    // ---- end Task 2.8 ----
 ];
 
 /// Checks one `mcp-calls.json` case against its tool's `inputSchema`: arguments PHP accepted fit

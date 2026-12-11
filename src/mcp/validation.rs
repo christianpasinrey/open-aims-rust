@@ -216,7 +216,8 @@ impl<'a> Field<'a> {
         }
 
         for (name, parameters) in &self.rules {
-            if *name == "nullable" || *name == "sometimes" {
+            // `sometimes` only matters for an absent field, which is skipped above.
+            if matches!(*name, "nullable" | "sometimes") {
                 continue;
             }
             let implicit = IMPLICIT.contains(name);
@@ -640,6 +641,46 @@ mod tests {
         assert_eq!(
             message(&json!({ "priority": "x" }), RULES),
             "The priority field must be an integer."
+        );
+    }
+
+    /// `sometimes` changes nothing for a field that is absent and nothing for one that is given: the
+    /// rest of its rules run on a present value, an explicit `null` included (Laravel).
+    #[test]
+    fn sometimes_skips_an_absent_field_only() {
+        const RULES: Rules = &[("unarchive", "sometimes|boolean")];
+
+        assert!(validate_rules(&json!({}), RULES).is_ok());
+        assert!(validate_rules(&json!({ "unarchive": true }), RULES).is_ok());
+        assert!(validate_rules(&json!({ "unarchive": "0" }), RULES).is_ok());
+        for refused in [json!(null), json!("maybe"), json!(2)] {
+            assert_eq!(
+                message(&json!({ "unarchive": refused }), RULES),
+                "The unarchive field must be true or false.",
+                "{refused}"
+            );
+        }
+    }
+
+    /// `sometimes` with an implicit rule (`required`, `prohibited_unless`) is Laravel's own idiom: the
+    /// field is not validated at all when the request does not carry it, and fully when it does.
+    /// (The base refused the combination at boot; `issues-update`'s `title` needs it.)
+    #[test]
+    fn sometimes_with_an_implicit_rule_skips_an_absent_field_only() {
+        const RULES: Rules = &[
+            ("title", "sometimes|required|string"),
+            ("libs", "sometimes|nullable|array|prohibited_unless:format,html"),
+        ];
+
+        assert!(check_rules(RULES).is_ok());
+        assert!(validate_rules(&json!({}), RULES).is_ok());
+        assert_eq!(
+            message(&json!({ "title": null }), RULES),
+            "The title field is required."
+        );
+        assert_eq!(
+            message(&json!({ "libs": ["a"], "format": "md" }), RULES),
+            "The libs field is prohibited unless format is in html."
         );
     }
 

@@ -392,25 +392,36 @@ async fn set_archived(ws: &CurrentWorkspace, issue: &Issue, at: Option<Timestamp
     let archived = at.is_some();
     let user_id = ws.user_id();
     db::transaction(async |_| {
-        let issue = ws.lock(issue).await?;
-        let issue = ws
-            .update(
-                &issue,
-                Archiving {
-                    archived_at: Sometimes::Present(at),
-                },
-            )
-            .await?;
+        let issue = write_archived(ws, issue, at).await?;
         activity::archived(ws, &issue, Some(user_id), archived).await
     })
+    .await
+}
+
+/// The write of an archive or an unarchive, shared with the `issues-archive` MCP tool (which records
+/// no activity, as PHP's does not): `archived_at` set or cleared. `ws.update` locks the row and
+/// writes in its own transaction, which joins the caller's (a savepoint inside it), so nothing more
+/// is needed here.
+pub async fn write_archived(ws: &CurrentWorkspace, issue: &Issue, at: Option<Timestamp>) -> laravel::Result<Issue> {
+    ws.update(
+        issue,
+        Archiving {
+            archived_at: Sometimes::Present(at),
+        },
+    )
     .await
 }
 
 /// `DELETE /issues/{identifier}`: a soft delete, with no activity (as PHP).
 pub async fn destroy(ws: CurrentWorkspace, Params(identifier): Params<String>) -> laravel::Result<Redirect> {
     let (team, issue) = identifier::resolve(&ws, &identifier).await??;
-    ws.trash(&issue).await?;
+    trash_issue(&ws, &issue).await?;
     Ok(Redirect::to(format!("/issues?team={}", team.key)))
+}
+
+/// The soft delete of an issue, shared with the `issues-delete` MCP tool. Neither records activity (as PHP).
+pub async fn trash_issue(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Result<()> {
+    ws.trash(issue).await
 }
 
 /// The ids a request points at, which PHP checks with `exists:<table>,id` over the whole database

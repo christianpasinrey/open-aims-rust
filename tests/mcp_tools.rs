@@ -11,6 +11,7 @@ use app::modules::workspaces::models::Workspace;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
+use support::actions_world::{ISSUES_ACTIONS_FILE, issues_actions_world};
 use support::join;
 use support::mcp::{
     call, call_case_files, call_cases, call_cases_by_file, call_tool, error_text, keys, normalize, order_case_files,
@@ -33,13 +34,16 @@ async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
     // ---- end task 7 ----
     let mut data = if file == ISSUES_READ_FILE {
         issues_read_world(app).await?
+    } else if file == ISSUES_ACTIONS_FILE {
+        issues_actions_world(app).await?
     } else {
         php_dataset(app).await?
     };
     let position = cases.iter().position(|case| case["name"] == name).expect("found above");
     for earlier in &cases[..position] {
         prepare(&mut data, earlier).await?;
-        if WRITING_TOOLS.contains(&earlier["tool"].as_str().unwrap()) {
+        // Every case of the actions file writes: they all replay.
+        if WRITING_TOOLS.contains(&earlier["tool"].as_str().unwrap()) || file == ISSUES_ACTIONS_FILE {
             run(app, &data, earlier).await;
         }
     }
@@ -52,6 +56,16 @@ async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
     if let Some((_, answer)) = DEVIATIONS.iter().find(|(case, _)| *case == name) {
         assert_eq!(reply["result"]["isError"], true, "{name}: {reply}");
         assert_eq!(text(&reply["result"]), *answer, "{name}: the documented deviation");
+        return Ok(());
+    }
+
+    if let Some(answer) = actions_deviation(name) {
+        assert_eq!(reply["result"]["isError"], false, "{name}: {reply}");
+        assert_eq!(
+            normalize(&payload(&reply["result"]), "root"),
+            answer,
+            "{name}: the documented deviation"
+        );
         return Ok(());
     }
 
@@ -93,6 +107,18 @@ const DEVIATIONS: &[(&str, &str)] = &[
         "Team key 'TEAM' already exists in this workspace.",
     ),
 ];
+
+// ---- Task 2.8: cases of `mcp-calls-issues-actions.json` this port answers differently ----
+
+/// `labels-ensure` of `Café` then `Cafe`: the unique key (`utf8mb4_unicode_ci`) calls them the same
+/// label, which PHP's case-only matching does not, so PHP's second insert is a 500 (JSON-RPC
+/// `-32603`, after `Café` was already written: PHP has no transaction). The port finds the label the
+/// column's collation calls the same and reports it as existing.
+fn actions_deviation(case: &str) -> Option<Value> {
+    (case == "labels_ensure_accent_variant_is_a_500_in_php")
+        .then(|| json!({ "team_key": "ENG", "created": ["Café"], "existing": ["Café"] }))
+}
+// ---- end Task 2.8 ----
 
 /// Users are shown only while members of the workspace (the addendum's rule). In the read-tools
 /// fixture ENG-4 is assigned to a user who is not a member, which PHP shows by name; the port
@@ -295,6 +321,114 @@ fixture_cases![
     labels_list_foreign_workspace_slug,
     labels_list_missing_team_key,
     labels_list_team_key_too_long,
+    // ---- Task 2.8: mcp-calls-issues-actions.json ----
+    issues_start_backlog,
+    issues_start_twice,
+    issues_start_unstarted_as_member,
+    issues_start_triage,
+    issues_start_already_started,
+    issues_start_completed,
+    issues_start_archived,
+    issues_start_deleted,
+    issues_start_long_title_branch,
+    issues_start_stored_branch_kept,
+    issues_start_team_without_started_state,
+    issues_start_unknown_issue,
+    issues_start_unknown_team,
+    issues_start_foreign_identifier,
+    issues_start_foreign_workspace_slug,
+    issues_start_explicit_workspace,
+    issues_start_missing_identifier,
+    issues_start_invalid_identifier,
+    issues_archive_valid,
+    issues_archive_lowercase_identifier,
+    issues_archive_again,
+    issues_unarchive,
+    issues_unarchive_string_one,
+    issues_archive_unarchive_false,
+    issues_archive_unarchive_zero_string,
+    issues_archive_unarchive_not_boolean,
+    issues_archive_unarchive_null,
+    issues_archive_trashed_issue,
+    issues_archive_unknown_issue,
+    issues_archive_unknown_team,
+    issues_archive_foreign_identifier,
+    issues_archive_foreign_workspace_slug,
+    issues_archive_explicit_workspace,
+    issues_archive_validation_errors,
+    issues_archive_missing_identifier,
+    issues_delete_confirm_true,
+    issues_delete_again,
+    issues_delete_confirm_one,
+    issues_delete_echoes_the_identifier_as_given,
+    issues_delete_confirm_string_one,
+    issues_delete_confirm_string_true,
+    issues_delete_confirm_false,
+    issues_delete_confirm_zero,
+    issues_delete_confirm_missing,
+    issues_delete_confirm_null,
+    issues_delete_validation_errors,
+    issues_delete_trashed_issue,
+    issues_delete_unknown_issue,
+    issues_delete_unknown_team,
+    issues_delete_foreign_identifier,
+    issues_delete_foreign_workspace_slug,
+    issues_delete_explicit_workspace,
+    issues_delete_missing_identifier,
+    issues_comment_valid,
+    issues_comment_lowercase_identifier,
+    issues_comment_on_archived_issue,
+    issues_comment_body_20000,
+    issues_comment_body_20001,
+    issues_comment_empty_body,
+    issues_comment_blank_body,
+    issues_comment_missing_body,
+    issues_comment_non_string_body,
+    issues_comment_validation_errors,
+    issues_comment_trashed_issue,
+    issues_comment_unknown_issue,
+    issues_comment_unknown_team,
+    issues_comment_foreign_identifier,
+    issues_comment_foreign_workspace_slug,
+    issues_comment_explicit_workspace,
+    issues_comment_missing_identifier,
+    labels_ensure_new,
+    labels_ensure_twice,
+    labels_ensure_mixed_existing_with_different_case,
+    labels_ensure_default_colour,
+    labels_ensure_given_colour,
+    labels_ensure_short_colour,
+    labels_ensure_empty_colour,
+    labels_ensure_null_colour,
+    labels_ensure_trims_and_skips_blanks,
+    labels_ensure_duplicates_in_one_call,
+    labels_ensure_only_blanks,
+    labels_ensure_unicode_case,
+    labels_ensure_accent_variant_is_a_500_in_php,
+    labels_ensure_in_the_other_team_is_independent,
+    labels_ensure_label_of_the_name_64,
+    labels_ensure_label_65,
+    labels_ensure_unknown_team,
+    labels_ensure_foreign_team,
+    labels_ensure_foreign_workspace_slug,
+    labels_ensure_explicit_workspace,
+    labels_ensure_missing_team_key,
+    labels_ensure_missing_labels,
+    labels_ensure_empty_labels,
+    labels_ensure_labels_not_an_array,
+    labels_ensure_non_string_label,
+    labels_ensure_bad_colour,
+    labels_ensure_colour_too_long,
+    labels_ensure_validation_errors,
+    read_back_started_issue,
+    read_back_stored_branch,
+    read_back_completed_is_not_started,
+    read_back_comments,
+    read_back_archived_by_a_string_zero,
+    read_back_labels,
+    read_back_labels_of_the_other_team,
+    read_back_board,
+    // ---- end Task 2.8 ----
     search_issue_title,
     search_case_insensitive,
     search_description,
