@@ -689,7 +689,9 @@ async fn create_team_answers_a_duplicate_key_with_a_validation_error(app: Applic
 /// PHP's `firstOrCreate` when the pair is already there (a concurrent add, as far as one connection
 /// can show it): one row, the first role, and the same redirect.
 #[laravel::test]
-async fn adding_a_member_who_is_already_on_the_team_is_what_first_or_create_answers(app: Application) -> laravel::Result<()> {
+async fn adding_a_member_who_is_already_on_the_team_is_what_first_or_create_answers(
+    app: Application,
+) -> laravel::Result<()> {
     let world = World::new(&app).await?;
     create!(TeamMember::factory() {
         team_id: world.a.team.id,
