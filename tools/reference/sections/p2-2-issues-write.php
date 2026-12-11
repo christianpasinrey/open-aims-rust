@@ -341,4 +341,6 @@ write_fixture($outDir, 'issues-write.json', $p22_cases);
 
 DB::rollBack();
 app('auth')->forgetGuards();
+app('cache')->store()->flush();
+Carbon::setTestNow(Carbon::parse('2026-01-15 12:00:00', 'UTC'));
 app()->forgetInstance('current.workspace');
