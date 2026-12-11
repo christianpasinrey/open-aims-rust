@@ -8,9 +8,7 @@
 use laravel::prelude::*;
 
 use crate::core::workspace::CurrentWorkspace;
-use crate::modules::issues::models::Issue;
-use crate::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
-use crate::modules::projects::models::Project;
+use crate::modules::plans::models::Plan;
 
 /// Opaque origin, scripts and popups allowed: a plan may be an interactive document, but never the app.
 const CONTENT_SECURITY_POLICY: &str = "sandbox allow-scripts allow-popups";
@@ -22,13 +20,10 @@ pub async fn raw(ws: CurrentWorkspace, Params(plan): Params<String>) -> laravel:
     let Some(id) = numeric_id(&plan) else {
         return Err(laravel::abort(404));
     };
+    // The door hides a plan whose issue or project is trashed, or whose type it does not list.
     let Some(plan) = ws.query::<Plan>().filter(Plan::id.eq(id)).first().await? else {
         return Err(laravel::abort(404));
     };
-
-    if !planable_is_live(&ws, &plan).await? {
-        return Err(laravel::abort(404));
-    }
 
     let content_type = if plan.format == "html" {
         "text/html; charset=UTF-8"
@@ -42,27 +37,6 @@ pub async fn raw(ws: CurrentWorkspace, Params(plan): Params<String>) -> laravel:
         .with_header("x-content-type-options", "nosniff")
         .with_header("cache-control", "no-cache, private")
         .with_header("content-security-policy", CONTENT_SECURITY_POLICY))
-}
-
-/// PHP reads `$plan->planable` through the owner's scopes, which hide a trashed issue or project;
-/// the door's visibility for a plan only asks for the owner to be in the workspace, so the owner
-/// is read through the door too (which does hide trashed rows).
-async fn planable_is_live(ws: &CurrentWorkspace, plan: &Plan) -> laravel::Result<bool> {
-    Ok(match plan.planable_type.as_str() {
-        ISSUE_PLANABLE => ws
-            .query::<Issue>()
-            .filter(Issue::id.eq(plan.planable_id))
-            .first()
-            .await?
-            .is_some(),
-        PROJECT_PLANABLE => ws
-            .query::<Project>()
-            .filter(Project::id.eq(plan.planable_id))
-            .first()
-            .await?
-            .is_some(),
-        _ => false,
-    })
 }
 
 /// PHP's implicit binding looks the segment up as an id; only digits can name a row here.
