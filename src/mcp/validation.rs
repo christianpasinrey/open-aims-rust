@@ -608,6 +608,24 @@ mod tests {
         );
     }
 
+    /// `sometimes` changes nothing for a field that is absent and nothing for one that is given: the
+    /// rest of its rules run on a present value, an explicit `null` included (Laravel).
+    #[test]
+    fn sometimes_skips_an_absent_field_only() {
+        const RULES: Rules = &[("unarchive", "sometimes|boolean")];
+
+        assert!(validate_rules(&json!({}), RULES).is_ok());
+        assert!(validate_rules(&json!({ "unarchive": true }), RULES).is_ok());
+        assert!(validate_rules(&json!({ "unarchive": "0" }), RULES).is_ok());
+        for refused in [json!(null), json!("maybe"), json!(2)] {
+            assert_eq!(
+                message(&json!({ "unarchive": refused }), RULES),
+                "The unarchive field must be true or false.",
+                "{refused}"
+            );
+        }
+    }
+
     #[test]
     fn integer_follows_filter_var() {
         for valid in [json!(3), json!(3.0), json!("3"), json!(" 3 "), json!("-0"), json!(true)] {
