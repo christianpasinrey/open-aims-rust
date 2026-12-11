@@ -14,7 +14,8 @@
 -- `issue_relations` is owned through `source_issue_id`, so its one cross check (the target in another
 -- workspace) covers both ends: an incoming relation of an issue is the same row as the other issue's
 -- outgoing one. The polymorphic `media` and `plans` have no foreign key: part 3 counts the rows whose
--- owner is missing or of an unknown type (the door hides them). `github_links` is not covered.
+-- owner row is missing or whose type names no owner PHP has (the door hides them). `github_links` is
+-- not covered.
 
 SELECT 'attachments.comment_id -> comments' AS relation, COUNT(*) AS rows_checked,
        COALESCE(SUM((SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id) <> (SELECT p_iss.workspace_id FROM issues p_iss WHERE p_iss.id = p.issue_id)), 0) AS cross_workspace_rows
@@ -156,13 +157,18 @@ SELECT 'attachments.uploaded_by_user_id -> member of the row''s workspace' AS re
        COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.uploaded_by_user_id AND m.workspace_id = (SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id))), 0) AS not_a_member
   FROM attachments c WHERE c.uploaded_by_user_id IS NOT NULL;
 
--- Part 3 (Phase 2 close-out): the polymorphic owners. Rows whose owner row is missing, or whose type
--- names no model the door knows (`media` of `IssueResource`, `plans` of `Issue` or `Project`). The door
--- never shows such a row; a nonzero count is data to clean, not a leak.
+-- Part 3 (Phase 2 close-out): the polymorphic owners. An orphan is a row whose owner row is missing
+-- or whose type names no owner PHP has (`media` of `IssueResource`, `ProjectResource` or
+-- `CycleResource`; `plans` of `Issue` or `Project`). Project and cycle attachments are legitimate
+-- rows (the port serves them from Phase 3) and are not counted. The door never shows an orphan; a
+-- nonzero count is a row to look at before cleaning, not a leak.
 
-SELECT 'media.model_id -> issue_resources (IssueResource)' AS relation, COUNT(*) AS rows_checked,
-       COALESCE(SUM(c.model_type <> 'App\\Modules\\Issues\\Models\\IssueResource'
-           OR NOT EXISTS (SELECT 1 FROM issue_resources x WHERE x.id = c.model_id)), 0) AS orphan_rows
+SELECT 'media.model_id -> issue, project or cycle resources' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(CASE c.model_type
+           WHEN 'App\\Modules\\Issues\\Models\\IssueResource' THEN NOT EXISTS (SELECT 1 FROM issue_resources x WHERE x.id = c.model_id)
+           WHEN 'App\\Modules\\Projects\\Models\\ProjectResource' THEN NOT EXISTS (SELECT 1 FROM project_resources x WHERE x.id = c.model_id)
+           WHEN 'App\\Modules\\Cycles\\Models\\CycleResource' THEN NOT EXISTS (SELECT 1 FROM cycle_resources x WHERE x.id = c.model_id)
+           ELSE 1 END), 0) AS orphan_rows
   FROM media c
 UNION ALL
 SELECT 'plans.planable_id -> issues or projects' AS relation, COUNT(*) AS rows_checked,
