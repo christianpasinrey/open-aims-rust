@@ -218,8 +218,7 @@ impl CommentFactory {
 /// The values of `issue_relations.type` (PHP's `enum('blocks','related','duplicate')`).
 pub const RELATION_TYPES: [&str; 3] = ["blocks", "related", "duplicate"];
 
-/// A link between two issues (PHP's `IssueRelation`). Owned through its source issue; the target
-/// must be in the workspace too. Not a join row: the unique key spans source, target and type.
+/// A link between two issues (PHP's `IssueRelation`). Owned when both issues are in the workspace. Not a join row: the unique key spans source, target and type.
 #[model]
 pub struct IssueRelation {
     pub id: u64,
@@ -242,14 +241,18 @@ impl WorkspaceOwned for IssueRelation {
         Reference::parent::<Issue, _>(IssueRelation::target_issue_id),
         Reference::member(IssueRelation::created_by_user_id),
     ];
-    // PHP replaces a relation (delete, then create), never repoints one.
+    // PHP replaces a relation (delete, then create), never repoints one or changes its creator.
     const IMMUTABLE: &'static [&'static str] = &[
         IssueRelation::source_issue_id.name(),
         IssueRelation::target_issue_id.name(),
+        IssueRelation::created_by_user_id.name(),
     ];
 
+    /// Both ends in the workspace: a corrupt row whose other end is elsewhere is invisible from
+    /// either side (and still refuses `force_delete` of its issue, as a row outside).
     fn in_workspace(workspace_id: u64) -> Condition {
         owned_through::<Self, Issue>(IssueRelation::source_issue_id, workspace_id)
+            & owned_through::<Self, Issue>(IssueRelation::target_issue_id, workspace_id)
     }
 }
 
@@ -291,7 +294,8 @@ impl WorkspaceOwned for IssueResource {
         Reference::parent::<Issue, _>(IssueResource::issue_id),
         Reference::member(IssueResource::created_by_user_id),
     ];
-    const IMMUTABLE: &'static [&'static str] = &[IssueResource::issue_id.name()];
+    const IMMUTABLE: &'static [&'static str] =
+        &[IssueResource::issue_id.name(), IssueResource::created_by_user_id.name()];
 
     fn in_workspace(workspace_id: u64) -> Condition {
         owned_through::<Self, Issue>(IssueResource::issue_id, workspace_id)

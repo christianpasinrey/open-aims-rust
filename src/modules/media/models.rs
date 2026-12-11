@@ -41,6 +41,8 @@ pub struct Media {
 impl WorkspaceOwned for Media {
     const WORKSPACE_ID: Option<Column<Self, u64>> = None;
     const REFERENCES: &'static [Reference<Self>] = &[];
+    // A file never moves to another owner.
+    const IMMUTABLE: &'static [&'static str] = &[Media::model_type.name(), Media::model_id.name()];
 
     fn in_workspace(workspace_id: u64) -> Condition {
         Media::model_type.eq(ISSUE_RESOURCE_MEDIA) & owned_through::<Self, IssueResource>(Media::model_id, workspace_id)
@@ -74,9 +76,16 @@ impl MediaFactory {
 
 /// PHP's `$media->getFullUrl()` for a file on the `public` disk: `{APP_URL}/storage/{id}/{file_name}`,
 /// each path segment `rawurlencode`d (medialibrary's `DefaultPathGenerator` with no `MEDIA_PREFIX`,
-/// and its `DefaultUrlGenerator` on a local disk whose `url` is `APP_URL/storage`).
-pub fn url(media: &Media) -> String {
-    url_for(&laravel::config().app.url, media.id, &media.file_name)
+/// and its `DefaultUrlGenerator` on a local disk whose `url` is `APP_URL/storage`). A file on any
+/// other disk is an error: its URL is not this one (PHP stores every issue file on `public`).
+pub fn url(media: &Media) -> laravel::Result<String> {
+    if media.disk != "public" {
+        return Err(laravel::Error::msg(format!(
+            "media #{} is on the `{}` disk; only `public` has a URL here",
+            media.id, media.disk
+        )));
+    }
+    Ok(url_for(&laravel::config().app.url, media.id, &media.file_name))
 }
 
 /// [`url`] from its parts, for tests: `app_url`, the media's id and its `file_name`.

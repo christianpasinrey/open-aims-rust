@@ -29,8 +29,8 @@ use crate::modules::favourites::models::UserFavourite;
 use crate::modules::issues::models::{
     Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
-use crate::modules::media::models::Media;
-use crate::modules::plans::models::Plan;
+use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
+use crate::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use crate::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
 use crate::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
 use crate::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
@@ -247,6 +247,9 @@ pub enum WorkspaceViolation {
     #[error("{model} rows are written only through the door's named functions.")]
     #[status(403)]
     NamedPathsOnly { model: &'static str },
+    #[error("`{table}` rows still belong to this row; delete them (and their files) first.")]
+    #[status(403)]
+    PolymorphicDependants { table: &'static str },
 }
 
 /// A foreign-key failure on a declared reference column (an id that names no row) reads as the
@@ -516,6 +519,7 @@ impl CurrentWorkspace {
             if keys.is_empty() {
                 continue;
             }
+            refuse_polymorphic_dependants(table, &keys).await?;
             for inbound in inbound_foreign_keys(table).await? {
                 let Some(owned) = OWNED_TABLES.iter().find(|owned| owned.table == inbound.table) else {
                     if unclassified_rows_reference(&inbound, &keys).await? {
@@ -1806,6 +1810,44 @@ async fn inbound_foreign_keys(table: &str) -> laravel::Result<Vec<Inbound>> {
             cascades: rule == "CASCADE",
         })
         .collect())
+}
+
+/// `force_delete` would leave rows of a polymorphic table behind: `media` and `plans` have no
+/// foreign key, so no `ON DELETE` reaches them. A row (or a row the delete cascades into) that
+/// still owns media or plans refuses the delete, so the caller deletes those, and the media files,
+/// first (PHP's medialibrary deletes them with the model; PHP never hard-deletes an issue).
+async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Result<()> {
+    let refuse = |table: &'static str| -> laravel::Result<()> {
+        Err(WorkspaceViolation::PolymorphicDependants { table }.into())
+    };
+    if table == IssueResource::META.table {
+        let media = __query::<Media>()
+            .filter(Media::model_type.eq(ISSUE_RESOURCE_MEDIA) & Media::model_id.is_in(keys.to_vec()))
+            .shared_lock()
+            .count()
+            .await?;
+        if media > 0 {
+            return refuse(Media::META.table);
+        }
+    }
+    let planable = if table == Issue::META.table {
+        Some(ISSUE_PLANABLE)
+    } else if table == Project::META.table {
+        Some(PROJECT_PLANABLE)
+    } else {
+        None
+    };
+    if let Some(planable) = planable {
+        let plans = __query::<Plan>()
+            .filter(Plan::planable_type.eq(planable) & Plan::planable_id.is_in(keys.to_vec()))
+            .shared_lock()
+            .count()
+            .await?;
+        if plans > 0 {
+            return refuse(Plan::META.table);
+        }
+    }
+    Ok(())
 }
 
 /// Whether any row of a table with no classified model points at `keys`.
