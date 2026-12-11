@@ -4,6 +4,7 @@ pub mod confirmed_password_status;
 pub mod confirmed_two_factor_authentication;
 pub mod dashboard;
 pub mod email_verification;
+pub mod github_oauth;
 pub mod mcp;
 pub mod new_password;
 pub mod password_reset_link;
