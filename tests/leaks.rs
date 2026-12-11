@@ -1588,6 +1588,25 @@ mod issue_show_payloads {
                 "label_added",
                 json!({ "label_id": a_label.id, "label_name": "Alabel", "label_color": "#111111" }),
             ),
+            // An id that is a numeric string, one that is missing and one that is not a number: the
+            // name is shown only when its id was found in the workspace.
+            (
+                "assigned",
+                json!({ "user_id": b.user.id.to_string(), "user_name": "Bsecret person string" }),
+            ),
+            (
+                "project_set",
+                json!({ "project_name": "Bsecret missing id", "project_slug": "bsecret-missing" }),
+            ),
+            (
+                "label_added",
+                json!({ "label_id": "abc", "label_name": "Bsecret abc", "label_color": "#bbbbbb" }),
+            ),
+            // A numeric string that names A's own row is found, as a number would be.
+            (
+                "label_removed",
+                json!({ "label_id": a_label.id.to_string(), "label_name": "Alabel", "label_color": "#111111" }),
+            ),
         ];
         for (kind, payload) in rows {
             create!(IssueActivity::factory() { issue_id: issue.id, kind: kind, payload: payload }).await?;
@@ -1608,7 +1627,30 @@ mod issue_show_payloads {
             payloads[1],
             &json!({ "project_id": b_project.id, "project_name": null, "project_slug": null })
         );
-        assert_eq!(payloads[2]["cycle_name"], Value::Null);
+        assert_eq!(
+            payloads[2],
+            &json!({ "cycle_id": b_cycle.id, "cycle_name": null, "cycle_number": null }),
+            "every field but the id is hidden"
+        );
+        assert_eq!(
+            payloads[8],
+            &json!({ "user_id": b.user.id.to_string(), "user_name": null }),
+            "a string id"
+        );
+        assert_eq!(
+            payloads[9],
+            &json!({ "project_name": null, "project_slug": null }),
+            "a missing id"
+        );
+        assert_eq!(
+            payloads[10],
+            &json!({ "label_id": "abc", "label_name": null, "label_color": null }),
+            "an id that is not a number"
+        );
+        assert_eq!(
+            payloads[11]["label_name"], "Alabel",
+            "a string id found in the workspace"
+        );
         assert_eq!(payloads[3]["milestone_name"], Value::Null);
         assert_eq!(payloads[4]["label_name"], Value::Null);
         assert_eq!(payloads[4]["label_id"], b_label.id, "the id stays, as stored");

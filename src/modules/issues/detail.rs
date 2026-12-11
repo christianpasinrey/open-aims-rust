@@ -280,19 +280,28 @@ struct PayloadRefs {
     states: HashSet<u64>,
 }
 
+/// The id a payload names: a JSON number or a numeric string (what a copied row may hold).
+fn payload_id(value: &Value, key: &str) -> Option<u64> {
+    match value.get(key)? {
+        Value::Number(number) => number.as_u64(),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    }
+}
+
 fn payload_refs(activities: &[IssueActivity]) -> PayloadRefs {
-    let id = |value: &Value, key: &str| value.get(key).and_then(Value::as_u64);
     let mut refs = PayloadRefs::default();
     for activity in activities {
         let Some(payload) = &activity.payload else { continue };
         match activity.kind.as_str() {
-            "assigned" => refs.users.extend(id(payload, "user_id")),
-            "label_added" | "label_removed" => refs.labels.extend(id(payload, "label_id")),
-            "cycle_set" => refs.cycles.extend(id(payload, "cycle_id")),
-            "milestone_set" => refs.milestones.extend(id(payload, "milestone_id")),
+            "assigned" => refs.users.extend(payload_id(payload, "user_id")),
+            "label_added" | "label_removed" => refs.labels.extend(payload_id(payload, "label_id")),
+            "cycle_set" => refs.cycles.extend(payload_id(payload, "cycle_id")),
+            "milestone_set" => refs.milestones.extend(payload_id(payload, "milestone_id")),
             "status_changed" => {
                 for side in ["from", "to"] {
-                    refs.states.extend(payload.get(side).and_then(|state| id(state, "id")));
+                    refs.states
+                        .extend(payload.get(side).and_then(|state| payload_id(state, "id")));
                 }
             }
             _ => {}
@@ -336,30 +345,34 @@ struct Known {
 
 impl Known {
     fn blank_foreign_names(&self, kind: &str, payload: &mut Value) {
-        fn blank(payload: &mut Value, id_key: &str, found: &HashSet<u64>, names: &[&str]) {
-            let Some(id) = payload.get(id_key).and_then(Value::as_u64) else {
+        /// Keeps the reference only when its id is usable and was found in the workspace; otherwise
+        /// every field but the id is `null` (so a field added later is hidden by default), and a
+        /// reference that is not even an object is `null`.
+        fn only_if_found(reference: &mut Value, id_key: &str, found: &HashSet<u64>) {
+            if payload_id(reference, id_key).is_some_and(|id| found.contains(&id)) {
                 return;
-            };
-            if !found.contains(&id) {
-                for name in names {
-                    if payload.get(*name).is_some() {
-                        payload[*name] = Value::Null;
+            }
+            match reference.as_object_mut() {
+                Some(fields) => {
+                    for (key, value) in fields.iter_mut() {
+                        if key != id_key {
+                            *value = Value::Null;
+                        }
                     }
                 }
+                None => *reference = Value::Null,
             }
         }
         match kind {
-            "assigned" => blank(payload, "user_id", &self.users, &["user_name"]),
-            "project_set" => blank(payload, "project_id", &self.projects, &["project_name", "project_slug"]),
-            "cycle_set" => blank(payload, "cycle_id", &self.cycles, &["cycle_name"]),
-            "milestone_set" => blank(payload, "milestone_id", &self.milestones, &["milestone_name"]),
-            "label_added" | "label_removed" => {
-                blank(payload, "label_id", &self.labels, &["label_name", "label_color"]);
-            }
+            "assigned" => only_if_found(payload, "user_id", &self.users),
+            "project_set" => only_if_found(payload, "project_id", &self.projects),
+            "cycle_set" => only_if_found(payload, "cycle_id", &self.cycles),
+            "milestone_set" => only_if_found(payload, "milestone_id", &self.milestones),
+            "label_added" | "label_removed" => only_if_found(payload, "label_id", &self.labels),
             "status_changed" => {
                 for side in ["from", "to"] {
-                    if let Some(state) = payload.get_mut(side) {
-                        blank(state, "id", &self.states, &["name", "type", "color"]);
+                    if let Some(state) = payload.get_mut(side).filter(|state| !state.is_null()) {
+                        only_if_found(state, "id", &self.states);
                     }
                 }
             }
