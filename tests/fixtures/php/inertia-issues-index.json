@@ -1,0 +1,205 @@
+{
+    "component": "issues/Index",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": {
+                "id": "<id:user:1>",
+                "name": "Ada Example",
+                "email": "ada@example.test",
+                "telegram_username": null,
+                "email_verified_at": "2026-01-15T09:01:00.000000Z",
+                "github_id": null,
+                "github_login": null,
+                "github_avatar_url": null,
+                "two_factor_confirmed_at": null,
+                "created_at": "2026-01-15T09:01:00.000000Z",
+                "updated_at": "2026-01-15T09:01:00.000000Z"
+            }
+        },
+        "workspace": {
+            "id": "<id:workspace:1>",
+            "name": "Alpha Lab",
+            "slug": "alpha-lab",
+            "color": "#6366f1",
+            "logo_url": null,
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Engineering",
+                    "key": "ENG",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": 1,
+                    "upcoming_cycle_number": null
+                }
+            ],
+            "favourites": []
+        },
+        "user_workspaces": [
+            {
+                "id": "<id:user_workspace:1>",
+                "name": "Alpha Lab",
+                "slug": "alpha-lab",
+                "color": "#6366f1",
+                "logo_url": null,
+                "role": "owner"
+            }
+        ],
+        "sidebarOpen": true,
+        "team": {
+            "id": "<id:team:1>",
+            "name": "Engineering",
+            "key": "ENG",
+            "color": "#6366f1"
+        },
+        "states": [
+            {
+                "id": "<id:state:1>",
+                "name": "Triage",
+                "type": "triage",
+                "color": "#94a3b8",
+                "position": 0
+            },
+            {
+                "id": "<id:state:2>",
+                "name": "Backlog",
+                "type": "backlog",
+                "color": "#64748b",
+                "position": 1
+            },
+            {
+                "id": "<id:state:3>",
+                "name": "Todo",
+                "type": "unstarted",
+                "color": "#475569",
+                "position": 2
+            },
+            {
+                "id": "<id:state:4>",
+                "name": "In Progress",
+                "type": "started",
+                "color": "#facc15",
+                "position": 3
+            },
+            {
+                "id": "<id:state:5>",
+                "name": "Done",
+                "type": "completed",
+                "color": "#10b981",
+                "position": 4
+            },
+            {
+                "id": "<id:state:6>",
+                "name": "Canceled",
+                "type": "canceled",
+                "color": "#ef4444",
+                "position": 5
+            }
+        ],
+        "labels": [
+            {
+                "id": "<id:label:1>",
+                "name": "backend",
+                "color": "#22c55e"
+            }
+        ],
+        "projects": [
+            {
+                "id": "<id:project:1>",
+                "name": "Platform",
+                "slug": "platform",
+                "color": "#0ea5e9",
+                "icon": "rocket"
+            }
+        ],
+        "issues": [
+            {
+                "id": "<id:issue:1>",
+                "identifier": "ENG-1",
+                "number": 1,
+                "title": "Set up CI pipeline",
+                "priority": 1,
+                "state_id": "<id:state:4>",
+                "state": {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15"
+                },
+                "assignee": {
+                    "id": "<id:assignee:1>",
+                    "name": "Ada Example",
+                    "email": "ada@example.test"
+                },
+                "project": {
+                    "id": "<id:project:1>",
+                    "name": "Platform",
+                    "slug": "platform",
+                    "color": "#0ea5e9",
+                    "icon": "rocket"
+                },
+                "labels": [
+                    {
+                        "id": "<id:label:1>",
+                        "name": "backend",
+                        "color": "#22c55e"
+                    }
+                ],
+                "updated_at": "2026-01-15T09:02:00+00:00"
+            },
+            {
+                "id": "<id:issue:2>",
+                "identifier": "ENG-2",
+                "number": 2,
+                "title": "Write onboarding guide",
+                "priority": 3,
+                "state_id": "<id:state:3>",
+                "state": {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569"
+                },
+                "assignee": null,
+                "project": null,
+                "labels": [],
+                "updated_at": "2026-01-15T09:03:00+00:00"
+            },
+            {
+                "id": "<id:issue:3>",
+                "identifier": "ENG-3",
+                "number": 3,
+                "title": "Fix login redirect",
+                "priority": 0,
+                "state_id": "<id:state:2>",
+                "state": {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b"
+                },
+                "assignee": null,
+                "project": null,
+                "labels": [],
+                "updated_at": "2026-01-15T09:04:00+00:00"
+            }
+        ],
+        "priorities": [
+            "No priority",
+            "Urgent",
+            "High",
+            "Medium",
+            "Low"
+        ],
+        "filters": {
+            "team": "ENG",
+            "assignee": null,
+            "state": null,
+            "priority": null,
+            "project": null,
+            "labels": [],
+            "group": "status",
+            "sort": "priority"
+        }
+    },
+    "url": "/issues"
+}

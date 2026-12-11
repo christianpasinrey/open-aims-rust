@@ -1,0 +1,130 @@
+-- Cross-workspace reference audit of a database copied from the PHP app. COUNTS ONLY, no row contents.
+--
+-- Usage:  mysql -uroot <database> < tools/reference/audit-cross-workspace.sql
+-- Re-run it against the cutover copy (read-only: SELECT statements only, nothing is written).
+--
+-- Part 1: for every foreign key between two workspace-owned tables (derived from
+-- tests/fixtures/php/schema.json; the ownership path of each table follows the door's classification in
+-- src/core/workspace.rs: `workspace_id` directly, or through the parent row, or for `plans` through the
+-- polymorphic planable), the rows whose referenced row belongs to a different workspace than the
+-- referencing row. A nonzero `cross_workspace_rows` is a finding: the door (CurrentWorkspace) fails closed
+-- on such a row (500 or a nulled relation), it never shows the other workspace's row.
+-- Foreign keys that ARE a table's ownership path are not listed (they cannot differ by definition);
+-- soft-deleted rows are counted like any other row.
+-- Not covered (no foreign key): the polymorphic `github_links` and `media`.
+
+SELECT 'attachments.comment_id -> comments' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id) <> (SELECT p_iss.workspace_id FROM issues p_iss WHERE p_iss.id = p.issue_id)), 0) AS cross_workspace_rows
+  FROM attachments c JOIN comments p ON p.id = c.comment_id
+UNION ALL
+SELECT 'comments.parent_comment_id -> comments' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id) <> (SELECT p_iss.workspace_id FROM issues p_iss WHERE p_iss.id = p.issue_id)), 0) AS cross_workspace_rows
+  FROM comments c JOIN comments p ON p.id = c.parent_comment_id
+UNION ALL
+SELECT 'github_linked_pull_requests.issue_id -> issues' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT c_git.workspace_id FROM github_installations c_git WHERE c_git.id = c.installation_id) <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM github_linked_pull_requests c JOIN issues p ON p.id = c.issue_id
+UNION ALL
+SELECT 'github_pull_requests.head_branch_id -> github_branches' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT (SELECT c_git_git.workspace_id FROM github_installations c_git_git WHERE c_git_git.id = c_git.installation_id) FROM github_repos c_git WHERE c_git.id = c.repo_id) <> (SELECT (SELECT p_git_git.workspace_id FROM github_installations p_git_git WHERE p_git_git.id = p_git.installation_id) FROM github_repos p_git WHERE p_git.id = p.repo_id)), 0) AS cross_workspace_rows
+  FROM github_pull_requests c JOIN github_branches p ON p.id = c.head_branch_id
+UNION ALL
+SELECT 'graph_edges.source_node_id -> graph_nodes' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT c_gra.workspace_id FROM graphs c_gra WHERE c_gra.id = c.graph_id) <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM graph_edges c JOIN graph_nodes p ON p.id = c.source_node_id
+UNION ALL
+SELECT 'graph_edges.target_node_id -> graph_nodes' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT c_gra.workspace_id FROM graphs c_gra WHERE c_gra.id = c.graph_id) <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM graph_edges c JOIN graph_nodes p ON p.id = c.target_node_id
+UNION ALL
+SELECT 'graph_nodes.parent_node_id -> graph_nodes' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(c.workspace_id <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM graph_nodes c JOIN graph_nodes p ON p.id = c.parent_node_id
+UNION ALL
+SELECT 'graph_references.graph_node_id -> graph_nodes' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT c_gra.workspace_id FROM graphs c_gra WHERE c_gra.id = c.graph_id) <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM graph_references c JOIN graph_nodes p ON p.id = c.graph_node_id
+UNION ALL
+SELECT 'initiative_projects.project_id -> projects' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT c_ini.workspace_id FROM initiatives c_ini WHERE c_ini.id = c.initiative_id) <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM initiative_projects c JOIN projects p ON p.id = c.project_id
+UNION ALL
+SELECT 'initiatives.parent_initiative_id -> initiatives' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(c.workspace_id <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM initiatives c JOIN initiatives p ON p.id = c.parent_initiative_id
+UNION ALL
+SELECT 'issue_labels.label_id -> labels' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id) <> (SELECT p_tea.workspace_id FROM teams p_tea WHERE p_tea.id = p.team_id)), 0) AS cross_workspace_rows
+  FROM issue_labels c JOIN labels p ON p.id = c.label_id
+UNION ALL
+SELECT 'issue_relations.target_issue_id -> issues' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.source_issue_id) <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM issue_relations c JOIN issues p ON p.id = c.target_issue_id
+UNION ALL
+SELECT 'issue_views.team_id -> teams' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(c.workspace_id <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM issue_views c JOIN teams p ON p.id = c.team_id
+UNION ALL
+SELECT 'issues.cycle_id -> cycles' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(c.workspace_id <> (SELECT p_tea.workspace_id FROM teams p_tea WHERE p_tea.id = p.team_id)), 0) AS cross_workspace_rows
+  FROM issues c JOIN cycles p ON p.id = c.cycle_id
+UNION ALL
+SELECT 'issues.parent_issue_id -> issues' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(c.workspace_id <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM issues c JOIN issues p ON p.id = c.parent_issue_id
+UNION ALL
+SELECT 'issues.project_id -> projects' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(c.workspace_id <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM issues c JOIN projects p ON p.id = c.project_id
+UNION ALL
+SELECT 'issues.project_milestone_id -> project_milestones' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(c.workspace_id <> (SELECT p_pro.workspace_id FROM projects p_pro WHERE p_pro.id = p.project_id)), 0) AS cross_workspace_rows
+  FROM issues c JOIN project_milestones p ON p.id = c.project_milestone_id
+UNION ALL
+SELECT 'issues.team_id -> teams' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(c.workspace_id <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM issues c JOIN teams p ON p.id = c.team_id
+UNION ALL
+SELECT 'issues.workflow_state_id -> workflow_states' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(c.workspace_id <> (SELECT p_tea.workspace_id FROM teams p_tea WHERE p_tea.id = p.team_id)), 0) AS cross_workspace_rows
+  FROM issues c JOIN workflow_states p ON p.id = c.workflow_state_id
+UNION ALL
+SELECT 'project_labels.label_id -> labels' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT c_pro.workspace_id FROM projects c_pro WHERE c_pro.id = c.project_id) <> (SELECT p_tea.workspace_id FROM teams p_tea WHERE p_tea.id = p.team_id)), 0) AS cross_workspace_rows
+  FROM project_labels c JOIN labels p ON p.id = c.label_id
+UNION ALL
+SELECT 'project_teams.team_id -> teams' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT c_pro.workspace_id FROM projects c_pro WHERE c_pro.id = c.project_id) <> p.workspace_id), 0) AS cross_workspace_rows
+  FROM project_teams c JOIN teams p ON p.id = c.team_id;
+
+-- Part 2 (informational, not an isolation leak by itself): the door's `Reference::member` columns. Rows
+-- whose user is not (or no longer) a member of the row's workspace. PHP's web controllers accept any
+-- existing user; the door refuses such users on create/update. Legitimate history (a member who left) counts.
+
+SELECT 'issues.assignee_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.assignee_user_id AND m.workspace_id = c.workspace_id)), 0) AS not_a_member
+  FROM issues c WHERE c.assignee_user_id IS NOT NULL
+UNION ALL
+SELECT 'issues.creator_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.creator_user_id AND m.workspace_id = c.workspace_id)), 0) AS not_a_member
+  FROM issues c WHERE c.creator_user_id IS NOT NULL
+UNION ALL
+SELECT 'projects.lead_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.lead_user_id AND m.workspace_id = c.workspace_id)), 0) AS not_a_member
+  FROM projects c WHERE c.lead_user_id IS NOT NULL
+UNION ALL
+SELECT 'projects.creator_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.creator_user_id AND m.workspace_id = c.workspace_id)), 0) AS not_a_member
+  FROM projects c WHERE c.creator_user_id IS NOT NULL
+UNION ALL
+SELECT 'user_favourites.user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.user_id AND m.workspace_id = c.workspace_id)), 0) AS not_a_member
+  FROM user_favourites c WHERE c.user_id IS NOT NULL
+UNION ALL
+SELECT 'issue_activities.actor_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.actor_user_id AND m.workspace_id = (SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id))), 0) AS not_a_member
+  FROM issue_activities c WHERE c.actor_user_id IS NOT NULL
+UNION ALL
+SELECT 'plans.created_by_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.created_by_user_id AND m.workspace_id = (CASE c.planable_type WHEN 'App\\Modules\\Issues\\Models\\Issue' THEN (SELECT x.workspace_id FROM issues x WHERE x.id = c.planable_id) WHEN 'App\\Modules\\Projects\\Models\\Project' THEN (SELECT x.workspace_id FROM projects x WHERE x.id = c.planable_id) END))), 0) AS not_a_member
+  FROM plans c WHERE c.created_by_user_id IS NOT NULL;

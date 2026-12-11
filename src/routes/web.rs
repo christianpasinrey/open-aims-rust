@@ -1,0 +1,85 @@
+use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::http::middleware::{Throttle, ValidateSignature};
+use laravel::prelude::*;
+
+use crate::http::handlers::{
+    auth, confirmable_password, confirmed_password_status, confirmed_two_factor_authentication, dashboard,
+    email_verification, new_password, password_reset_link, recovery_codes, two_factor_authentication,
+    two_factor_challenge, two_factor_qr_code, two_factor_secret_key, welcome,
+};
+use crate::http::middleware::{require_password, resolve_workspace};
+use crate::modules::issues::routes as issues;
+use crate::oauth::handlers as oauth;
+
+/// One counter per client address for the four guest POSTs that cost a hash, a mail or a code check.
+/// PHP limits only per identity (the email, the pending login), which a client rotating those never
+/// meets; this is the stricter cap on top. Guests are keyed by the address behind the trusted proxies.
+fn per_address() -> Throttle {
+    Throttle::per_minute(30).bucket("guest-ip")
+}
+
+pub fn routes(route: &mut Router) {
+    route.get("/", welcome::show);
+
+    route.middleware(RedirectIfAuthenticated).group(|route| {
+        route.get("/login", auth::create);
+        route.post("/login", auth::store).middleware(per_address());
+        route.get("/forgot-password", password_reset_link::create);
+        route
+            .post("/forgot-password", password_reset_link::store)
+            .middleware(per_address());
+        route.get("/reset-password/{token}", new_password::create);
+        route
+            .post("/reset-password", new_password::store)
+            .middleware(per_address());
+        // PHP's `two-factor` limiter (5 a minute per pending login) is counted in the handler...
+        route.get("/two-factor-challenge", two_factor_challenge::create);
+        route
+            .post("/two-factor-challenge", two_factor_challenge::store)
+            .middleware(per_address());
+    });
+
+    // PHP also applies `verified` here; it never blocks, because PHP's `User` is not `MustVerifyEmail`.
+    route.middleware(Authenticate).group(|route| {
+        // PHP's `ResolveWorkspace` also answers 403 here; a user whose workspace was taken away
+        // must still be able to sign out, so logout skips it.
+        route
+            .post("/logout", auth::destroy)
+            .without_middleware::<resolve_workspace>();
+        route.get("/dashboard", dashboard::show);
+        issues::routes(route);
+        route.get("/oauth/authorize", oauth::show);
+        route.post("/oauth/authorize", oauth::store);
+
+        // PHP's `throttle:6,1` keeps one counter per user for every route with that limit, as an
+        // unnamed `Throttle` does; the signature is checked before the throttle, as in PHP...
+        route.get("/email/verify", email_verification::notice);
+        route
+            .get("/email/verify/{id}/{hash}", email_verification::verify)
+            .middleware(ValidateSignature)
+            .middleware(Throttle::per_minute(6));
+        route
+            .post("/email/verification-notification", email_verification::resend)
+            .middleware(Throttle::per_minute(6));
+
+        route.get("/user/confirm-password", confirmable_password::create);
+        route.post("/user/confirm-password", confirmable_password::store);
+        route.get("/user/confirmed-password-status", confirmed_password_status::show);
+
+        // Fortify's `confirmPassword` option puts every two-factor endpoint behind `password.confirm`.
+        route.middleware(require_password).group(|route| {
+            route.post("/user/two-factor-authentication", two_factor_authentication::store);
+            route.delete("/user/two-factor-authentication", two_factor_authentication::destroy);
+            route.post(
+                "/user/confirmed-two-factor-authentication",
+                confirmed_two_factor_authentication::store,
+            );
+            route.get("/user/two-factor-qr-code", two_factor_qr_code::show);
+            route.get("/user/two-factor-secret-key", two_factor_secret_key::show);
+            route.get("/user/two-factor-recovery-codes", recovery_codes::index);
+            route.post("/user/two-factor-recovery-codes", recovery_codes::store);
+        });
+    });
+
+    route.fallback(async || laravel::abort(404));
+}

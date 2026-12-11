@@ -1,0 +1,19 @@
+{
+    "protocolVersion": "2025-11-25",
+    "capabilities": {
+        "tools": {
+            "listChanged": false
+        },
+        "resources": {
+            "listChanged": false
+        },
+        "prompts": {
+            "listChanged": false
+        }
+    },
+    "serverInfo": {
+        "name": "Aims",
+        "version": "1.0.0"
+    },
+    "instructions": "Operate an AIMS issue tracker from natural language.\n\nORIENT BEFORE ANY WRITE: call `current` first. When it lists more than one workspace, pass `workspace_slug` on every call — omitting it uses the first membership by id, often the wrong board.\n\nTools are kebab-case, never dotted: current, workspaces-list, workspaces-create (makes a NEW board), issues-list, issues-create, issues-update, issues-get, issues-link, projects-list, projects-create, cycles-create, inbox-list, labels-ensure, search, graphs-schema, graphs-attach, graphs-map, graphs-impact.\n\nIdentifiers are TEAMKEY-N (LAM-275). Project slugs come from `projects-list`; cycles are (team_key, number); 'me' is the caller.\n\nClients drawing an interface use board-overview, board-issues, board-issue. Pick up an issue with issues-start (branch + brief).\n\nDOCUMENT EVERY PROJECT, MILESTONE AND ISSUE THE SAME WAY: HTML plan with Mermaid and Chart.js, labels, acceptance criteria and a code graph (stage planned before coding, implemented when done). Follow aims://guides/documentation; aims://guides/planning covers Scrum, aims://guides/diagrams plan markup, aims://guides/graphs and `graphs-schema` the graph model."
+}

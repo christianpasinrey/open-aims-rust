@@ -1,0 +1,32 @@
+{
+    "resources": [
+        {
+            "name": "documentation-guide",
+            "title": "AIMS documentation protocol",
+            "description": "The mandatory way to document every project, milestone and issue in AIMS: which fields to fill, the structure of the rich HTML plan (Mermaid diagrams, Chart.js charts), labels, acceptance criteria, and when to attach a code graph (planned before coding, implemented when done). Read this before creating or closing any work item.",
+            "mimeType": "text/markdown",
+            "uri": "aims://guides/documentation"
+        },
+        {
+            "name": "planning-guide",
+            "title": "AIMS planning guide",
+            "description": "How to plan work in AIMS: the object model as both a hierarchy (initiative → project → issue → sub-issue) and a dependency graph (blocks / blocked_by / related / duplicate_of), the Scrum mapping (project = epic, issue = user story, cycle = sprint, estimate = story points), the user story + Gherkin acceptance criteria template, and the sprint planning procedure. Read this before creating projects, issues or cycles.",
+            "mimeType": "text/markdown",
+            "uri": "aims://guides/planning"
+        },
+        {
+            "name": "diagrams-guide",
+            "title": "AIMS plan rendering contract",
+            "description": "The exact markup contract for plans attached to issues and projects: diagrams and charts REQUIRE plan_format=\"html\" (a markdown plan renders no diagram at all), plan_libs=[\"mermaid\"] is auto-initialised so you only write <pre class=\"mermaid\">, plan_libs=[\"chart\"] injects Chart.js with no init so your plan must supply its own <script>. Includes working mermaid dependency-graph, mermaid gantt and Chart.js burndown examples. Read this before writing any plan_content that contains a diagram or a chart.",
+            "mimeType": "text/markdown",
+            "uri": "aims://guides/diagrams"
+        },
+        {
+            "name": "graphs-guide",
+            "title": "AIMS code graphs",
+            "description": "What code graphs are, how they merge into the workspace map, the workflow to follow (graphs-schema → graphs-attach planned → graphs-impact → graphs-attach implemented) and how canonical keys are built. The full field and vocabulary reference is the graphs-schema tool.",
+            "mimeType": "text/markdown",
+            "uri": "aims://guides/graphs"
+        }
+    ]
+}

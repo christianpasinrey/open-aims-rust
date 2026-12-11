@@ -1,0 +1,871 @@
+# Laravel for Rust: framework notes
+
+Everything here was run on this machine on 2026-12-10 against the scaffold in this repository. Code examples come from a throwaway module (`src/fw_notes.rs`, `tests/fw_notes.rs`, one migration). It compiled, its 5 tests passed against MySQL, and then it was removed. Anything I only read and did not run is marked **(docs only)**.
+
+## Versions and environment
+
+| Item | Value |
+| --- | --- |
+| Rust | `rustc 1.100.1 (20ddd0171 2026-11-25)`, host `x86_64-pc-windows-msvc`, via rustup 1.29.3 |
+| MSVC | VS 2022 Build Tools, toolset 14.44.35207, Windows SDK 10.0.26100.0 (the MSVC host needs them to link; the GNU host failed with `dlltool.exe: program not found`) |
+| Laravel CLI | `Laravel CLI 0.5.2` at `~/.laravel/bin/laravel` (installed with `LARAVEL_CLI_NO_MODIFY_PATH=1`, so Composer's `laravel` stays first on PATH; always call the full path, abbreviated `lr` below) |
+| Framework crate | `laravel-rust 0.3.0` (`Cargo.toml`: `version = "0.3"`), `inertia-laravel-rust 0.1.2`, `laravel-vite-rust 0.1.1` |
+| Frontend | Scaffold shipped Inertia + React; since Task 4 it is Inertia 3 + Vue 3 + TS + Tailwind 4 + Vite Plus (`vp`) |
+| MySQL | Laragon MySQL 8.4.3, `root` with no password, port 3306 |
+
+Rust's own `cargo` must be on PATH for `lr` (it compiles the app). `~/.cargo/bin` is on the user PATH; in Git Bash run `export PATH="$HOME/.cargo/bin:$PATH"` if a shell predates the install.
+
+Start MySQL (not a service on this machine):
+
+```sh
+cd /c/laragon/bin/mysql/mysql-8.4.3-winx64 && ./bin/mysqld --defaults-file=C:/laragon/bin/mysql/mysql-8.4.3-winx64/my.ini --console
+```
+
+It takes about 45 s to print `ready for connections` (InnoDB recovery).
+
+## Database setup (MySQL)
+
+- `Cargo.toml`: `laravel-rust = { version = "0.3", features = ["database-mysql", "redis", "sqs"] }`. The driver is chosen from the URL scheme (`mysql://`).
+- `src/config/database.rs` registers a connection named `mysql` (the scaffold had `postgres`). `DB_CONNECTION` selects it, and `.apply_env(env)` lets `DATABASE_URL` override the URL.
+- `.env`: `DB_CONNECTION=mysql`, `DATABASE_URL=mysql://root@127.0.0.1:3306/open_aims_rust`. Sessions, cache and queue were already `database` in the scaffold, and `MAIL_MAILER=log`.
+- Tests: `.env.testing` (gitignored) is a copy of `.env` with `DATABASE_URL=mysql://root@127.0.0.1:3306/open_aims_rust_test`. When `.env.testing` exists, `for_testing` reads it instead of `.env`. `refresh_database()` (in `src/testing.rs`) creates numbered copies `open_aims_rust_test_1`, `_2`, … per parallel test, and I saw them appear in MySQL. The DB user therefore needs `CREATE DATABASE` rights.
+- **Without `.env.testing`** (checked in `laravel-rust-core-0.3.0/src/config/env.rs`, `Env::from_testing_dir`, and `laravel-rust-database-0.3.0/src/db/migrations/refresh.rs`): the harness silently reads `.env` instead (process variables still win over either file), so `DATABASE_URL` points at the dev database `open_aims_rust`. `refresh_database()` never rebuilds the configured database itself; it leases slots named `{database}_{n}` and runs `drop_all` on the slot. Without `.env.testing` that would be `open_aims_rust_1`, `open_aims_rust_2`… (an in-memory SQLite database is the only case with no slot, where it builds the configured database directly). To make this impossible to hit by accident, `src/testing.rs` registers a `with_config` callback (it runs after the config sections, before any provider registers services or the database is touched) that panics unless the default connection's database name starts with `open_aims_rust_test`. `.env.testing.example` is the committed template. Verified: with `.env.testing` moved away, `cargo test --test welcome` fails with `refusing to run tests against database "open_aims_rust"…` and no database is created.
+- **Collation:** the copies are created with the server default `utf8mb4_0900_ai_ci`. Task 3 resolved this for the app tables: every app migration's `CREATE TABLE` names `DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci` and each text column's `COLLATE`, so the result does not depend on the database default (verified on a scratch database created with `utf8mb4_0900_ai_ci`: the 48 app tables came out `utf8mb4_unicode_ci`). The framework tables (sessions, cache, jobs…) still follow the database default. `schema.json` does not record collations, so neither diff checks them.
+- **Time precision (Task 3, verified in source):** the schema builder **cannot** produce a MySQL `timestamp` column. `Blueprint::timestamp` is documented and compiled as `datetime` on MySQL (`laravel-rust-database-0.3.0/src/db/schema/compile.rs`: `Type::Timestamp { precision } => with_precision("datetime", ..)`), and there is no custom-type method on the blueprint; `.precision(0)` only gives `datetime`. Every one of the 48 PHP tables has a `timestamp` column, so all app migrations are raw SQL. `time_precision` on the connection controls the precision the framework *truncates values to before sending them* (docs `database.md#time-precision`) and the builder's default column precision; `src/config/database.rs` sets `.time_precision(0)` on the `mysql` connection so writes match whole-second PHP columns (`DB_TIME_PRECISION` still overrides it; `DATABASE_URL` only replaces the source, keeping the precision).
+- **Raw DDL in a migration (verified):** `tx.query(r#"CREATE TABLE ..."#).statement().await?;` inside `pub async fn migrate(tx: &mut Transaction<'_>)`. `migrate` ran all 51 migrations on MySQL.
+- **Rust-only framework tables:** `laravel::queue::tables!()` also creates `job_batch_jobs` (PHP has no such table), and each test slot holds a `refreshed_database` bookkeeping table. Both are excluded from the schema comparisons as framework plumbing.
+- Not seen in `route:list`: `/up`. It is registered via `.health("/up")` in `src/app.rs`, but it still answered `200`.
+
+## Commands I ran
+
+| Command | Result |
+| --- | --- |
+| `lr new open-aims-rust --rust` | Downloads the starter, runs `npm install`, compiles; prints a JSON line `{"success":true,...}` when non-interactive |
+| `lr migrate` | `Migrating 0001_01_01_000000_create_users_table`… `3 migrations ran.` Creates `users, sessions, cache, cache_locks, jobs, job_batches, job_batch_jobs, failed_jobs, migrations` |
+| `lr migrate:status` | Table with `Migration  Batch  Status` |
+| `lr route:list` | Method / URI / Handler table |
+| `cargo test` | Scaffold tests `the_api_reports_laravels_version` and `the_welcome_page_renders` pass on MySQL |
+| `lr dev` | Runs `npm run dev`: `concurrently` + `nodemon` running `cargo run` (server, port 8000), `cargo run -- queue:work`, and `vp dev` (Vite, port 5173). `GET /up` → `200`, `GET /` → `200` |
+| `npm ci` | **Failed** on the lockfile the CLI generated (`Missing: @emnapi/wasi-threads@1.2.3 from lock file`). `npm install` fixed the lockfile (the fixed one is committed) |
+
+Note: `lr dev` restarts on edits under `src/`. Stop it before you make scratch edits, or it keeps rebuilding.
+
+## Build times (pregunta 6)
+
+Measured on this machine, debug profile, MSVC host:
+
+- Clean build (`cargo build`, empty `target/`, 369 crates): **92 s** (`Finished … in 1m 31s`).
+- Incremental after `touch src/app.rs`: **6.1 s**. After editing a handler (`src/http/handlers/welcome.rs`): **6.2 s**.
+- `lr new` end to end (download + npm install + first compile): 123 s.
+
+## Soft deletes and global scopes (pregunta 5): no
+
+- `models.md` only documents **local** scopes: associated functions returning `db::Condition` passed to `filter`, or `fn(Builder<Self>) -> Builder<Self>` passed to `.scope(...)`. There are no global scopes, no `with_trashed`, no `restore`.
+- The crate source (`laravel-rust-database-0.3.0/src/db/schema/blueprint.rs`) has only the migration helper: "Add a nullable `deleted_at` timestamp column, for models that mark a row as deleted by setting the column instead of deleting the row." (`table.soft_deletes()`). Nothing filters `deleted_at` automatically. A grep of every `laravel-rust-*-0.3.0/src` for `global.?scope|with_trashed|SoftDelet` found nothing.
+- Consequence: every query must filter `deleted_at` by hand (or go through our own wrapper, as `CurrentWorkspace` does since Task 6).
+
+## CurrentWorkspace (Task 6, verified)
+
+- **Generic queries need the macro's plumbing.** `Post::query()` is an inherent function the `#[model]` macro generates as `::laravel::model::__query()`; the `Model` trait has no `query`. `CurrentWorkspace::query::<M>()` therefore calls `laravel::model::__query::<M>()` (public, `#[doc(hidden)]`, the exact expansion of `query()`), and `create` uses `IntoCreate::__into_create` and `CreateBuilder::set`. All three are confined to `src/core/workspace.rs`, and the architecture test rejects them anywhere else. An upgrade must re-check them.
+- **Filters only narrow.** `Builder::filter` adds each condition with `and` (`laravel-rust-database-0.3.0/src/db/builder.rs`), and no public method clears the filter; `truncate` refuses a filtered query.
+- **`CreateBuilder::set` after the draft overwrites the draft's value** (also a `#[belongs_to]` setter for the same column), so `workspace_id` always comes from the door.
+- **Middleware to extractor:** `request.extensions_mut().insert(..)` in a `#[middleware]`, read with `parts.extensions.get::<T>()` in a `FromRequestParts` impl. `request.route("workspace")` works in a `web`-group middleware, and `request.session()?.put(..)` writes the session there.
+- **Test-only routes:** `with_routing` registrations accumulate, so `app::testing::configure().with_routing(|r, _| { r.web(probe); })` adds routes for one test binary without touching `src/routes`.
+- **Errors with a status:** `laravel::Error` has a blanket `From<E: Error>`, so a hand-written `From` conflicts; `#[derive(laravel::errors::Status)]` with `#[status(403)]` gives `WorkspaceViolation` its status, and callers recover it with `error.downcast_ref::<WorkspaceViolation>()`.
+- **The door in `share`:** `inertia::Middleware::share` gets `&Request` and no extractors, and `resolve_workspace`'s extension type is private. `share_workspace` (a `web` middleware between the two) takes `Result<CurrentWorkspace, laravel::Error>` as an extractor argument (axum's `Result<T, T::Rejection>` impl works in `#[middleware]`) and inserts the door under its own private type, which `share` reads with `request.extension`.
+- **Reading a column generically:** `M::META.columns` holds each column's name and a `fn(&M) -> db::Value`; a `bigint unsigned` field reads as `Value::UnsignedInteger(Option<u64>)`. `Column::name` is a `const fn`, so `Reference::parent::<Team, _>(Issue::team_id)` is a constant.
+
+### Workspace isolation: rules for new code
+
+Rules. `tests/arch_workspace_scope.rs` parses every file under `src/` with `syn` and enforces the rules marked *.
+
+1. **Read** a `WorkspaceOwned` model only through `ws.query::<M>()` / `ws.query_with_trashed::<M>()`.*
+   - Rejected: any `Owned::<item>` path whose item is not one of the model's column constants (`Issue::query`, `Issue::find`, `Issue::search`, `Issue::META`, …).
+   - Rejected: `Self::<item>` with such an item in the model's own impls.
+   - Rejected: route model binding. A route registration is a call `get`/`post`/`put`/`patch`/`delete`/`options`/`any(uri, handler)`, `on(methods, uri, handler)` or `fallback(handler)`. It counts when made on a router, whatever the URI expression (a `const`, a `format!`), or on any receiver when the URI is a literal path (`"/x"`). A router is a parameter typed `Router` (or `&mut Router`), a closure parameter typed so, or any closure parameter, typed or not, of `group(..)`, `web(..)`, `api(..)` or `routes(..)` (method or `Router::web(..)` call). Every registration in `src/` has its handler resolved through the file's `use`s and the module tree, wherever the function lives (`src/modules/*/handlers.rs` included). Macro bodies are not parsed: a macro fails closed (flagged as unresolvable) when its tokens hold one of those calls with the right number of top-level arguments (a closure's `|a, b|` commas do not count) and either a handler that is a multi-segment path (`handlers::show`) or a closure, on any receiver, or any handler on a receiver named `route`/`router`/`routes`/`routing` or with a literal path URI. A bare identifier handler on another receiver inside a macro (`register!(r.get(PATH, show))`) passes, because it reads like `map.get(key, default)`. `the_binding_rule_sees_every_registration_in_the_routes_files` fails if the scanner collects fewer registrations from a `src/routes/` file than the file writes (`.get(`, `.on(`, … counted textually), or none from a file that names `Router`. A handler or route closure whose parameter type mentions an owned model at any generic depth (`Issue`, `Option<Issue>`, `Result<Issue, _>`) is flagged. So is a handler that cannot be resolved to a function, including any `resource!`. Unregistered helpers may take owned rows.
+   - Rejected: renaming an owned model (`use .. as ..`, `type X = ..`), any `__`-prefixed name, and the doc-hidden write builders `CreateBuilder`, `UpdateBuilder`, `MassUpdateBuilder` and `Updates` (the framework's plumbing).
+   - Rejected (`owned-reload`): `.fresh()`/`.refresh()` (or a path to them) unless the receiver is provably an unowned model. They reload by key without the workspace condition, so reload through `ws.query::<M>().find(..)`.
+   - Rejected (`owned-literal`): a struct literal of an owned model or a tenant root (`Issue { .. }`, in code and in macro bodies) outside factory impls in model files, and assigning or compound-assigning `x.id` (`=`, `+=`, …) unless `x` is provably an unowned model or `self` of a concrete type that is neither owned nor a tenant root. `Self { .. }` inside an owned model's impl and `self.id = ..` in a trait's default method are rejected too. Owned rows come only from the door.
+   - Tenant roots (`Workspace`) are classified separately (`tenant-root`). Outside the door, any `Workspace::<item>` that is not a column constant is rejected (`Workspace::find`, `query`, `first_where`, `all`, …), except `Workspace::factory()` in factory definitions. Writes to them are rejected like owned writes. The door's sanctioned lookups are `for_member(workspace, user_id)`, `for_member_by_slug(slug, user_id)` and `memberships_of(user_id)`. Loading the workspace through a relation of a row that is directly owned (`.with(ws.related(..))` on a model with a `workspace` relation) yields only the current workspace, so it is allowed.
+   - Column constants may appear anywhere. The test does not check that they are used in a condition or an ordering.
+2. **Insert** only through `ws.create(input)`.*
+   - Rejected: `create!` and `row!` (matched by the last path segment), unless the target is a plain type path (bare or path-qualified, no generics, no expression) naming an unowned model from `classification` (`User`, `Workspace`, the OAuth models). A list form passes only if every element is such a target.
+   - Even for an unowned target, the body is checked. A field whose value is `Path { .. }` or `[Path { .. }, ..]` (the macro creates a related row from it) must itself name an unowned model, and a body that names an owned model anywhere is refused. A many-to-many or morph field of the model is refused whatever its value, because it writes a join row.
+   - Exempt: factory `definition` bodies in files that declare a `#[model]`.
+   - Rejected: any `.create()` with no argument and any `.create_many(..)`, on any receiver.
+   - Rejected: any path to `create`/`create_many` unless it is a crate-rooted function path, meaning rooted at `crate`/`self`/`super` (directly, through a `use`, or as a function the file defines) with no segment before it that starts with an uppercase letter (that would be a type). So `Builder::create`, `<Builder<_>>::create`, `crate::x::Builder::create` and `crate::models::User::create` are all rejected.
+   - Not enforced: that the argument of `ws.create` is a Fill struct.
+3. **Load relationships** only through `ws.related(M::relation)`.* What is enforced: a relation path to an owned model (`Owner::relation`) is accepted only as an argument of a method call named `related`, on any receiver. The receiver is not checked to be a door; only the door has a `related` that compiles with such an argument.
+   - Rejected: `.with(M::relation)`, `model.relation()`, and a free function named `related`.
+   - The relation rule covers all 11 framework relation kinds. `RELATION_KINDS` is checked against `laravel-rust-model-macros`' own list (the version in `Cargo.lock`) by `relation_kinds_match_the_framework`. Many-to-many and morph relations of every model are treated as relations to owned rows.
+   - An unowned model (`User`, `Workspace`, the OAuth models) must not declare a relationship whose target is owned, any many-to-many kind (`belongs_to_many`, `morph_to_many`, `morphed_by_many`), or any morph kind (`morph_to`, `morph_one`, `morph_many`) (`unowned-relation`). It may with a reasoned allow-list entry, except in one case.
+   - The exception is a many-to-many whose target or join row is an owned model, or whose join table is a workspace table. The join table is the join row's table, the `table` option, or the framework's default of both snake-case names sorted; a morph many-to-many without a join row counts as unknown. That case is `unowned-pivot`, and the allow-list refuses entries for it.
+   - `memberships_of` in the door is the sanctioned way from a user to their workspaces.
+   - Join-row writes are rejected on any receiver and with any argument (`pivot-write`): `attach`, `detach`, `sync`, `toggle` and `update_join_row` (the framework's many-to-many writes, `laravel-rust-database` 0.3.0 `model/many_to_many.rs`), plus `sync_without_detaching`. There is no sanctioned pivot-write path yet: see "Phase 1, first".
+4. **Raw SQL.*** A database entry point is a violation when:
+   - its string literal names a workspace table (any table with `workspace_id`, or with a foreign key into one, transitively, per `schema.json`), or
+   - it gets an argument that is not a literal.
+
+   The entry points are:
+   - `db::query!` and `db::raw!` (and any `query!` or `raw!`);
+   - `table(..)` and `query(..)` as functions or methods with an argument: `db::table`, `Connection::table`, `Connection::query`, `Transaction::query`;
+   - the builder's source methods `join`, `left_join` and `right_join` with two or more arguments (the framework's take a table and a condition, so one-argument `Vec::join`/`Path::join` are not touched), and `cross_join` with any argument (every `impl Into<Source>` parameter in `laravel-rust-database` 0.3.0 besides `table`);
+   - `Builder::new`;
+   - any method ending in `_raw`;
+   - any `AssertSqlSafe`, and anything under `sqlx`.
+
+   A path to `table`/`query`/`raw` that is not called (`let f = db::table;`), or a rename of one, is also rejected.
+
+   These rules are keyed by method name on any receiver, so they will flag unrelated code that shares a name. A two-argument `join`, `.table(var)` and `.query(var)` are flagged only with a non-literal argument. A `*_raw` method and the pivot writes (`.sync(..)`, `.attach(..)`, …) are flagged whatever their arguments. The row writes of rule 7 are flagged with the arities listed there (`.update()`/`.delete()` with no argument, `.increment(..)` whose first argument is not a reference, `.update_values(..)` with any). The remedy is a one-line allow-list entry with the reason.
+
+   Joins on the door's own builder are rejected too (`ws.query::<Issue>().join("teams", ..)`), because a join pulls rows of another table without that table's workspace condition. Use `related` or a second door query instead. A join to a non-workspace table (`users`) is allowed.
+
+   Closures passed to a `query(..)` method (constrained eager loads) are not SQL. Prose literals elsewhere are not checked. Column-name strings such as `col("issues.title")` or `select(["issues.x"])` are not checked on their own either: they can only reach that table through a `table` or join, which is checked.
+5. **`workspace_id`** may be named only in `#[model]` struct fields, `impl WorkspaceOwned` blocks, and factory impls in files that declare a `#[model]`.*
+   - Rejected everywhere else: struct-literal fields, `.workspace_id(..)`, `Owned::workspace_id`, a field declaration, a string literal, an attribute literal such as `#[fill(column = "workspace_id")]`, and `workspace_id:` inside macro bodies.
+6. **No hidden sources.*** Rejected: `include!`, `include_str!`, `include_bytes!`, `#[path = ..]` and `#[cfg_attr(.., path = ..)]`. The seeders module is allow-listed. Token streams that `syn` keeps as `Verbatim` (expressions, items, impl, trait and foreign items, types, patterns) are walked with the macro-body rules. This has no synthetic test, because `syn` produces `Verbatim` only for syntax it does not model and no small input reliably yields one.
+7. **Update** an existing owned row only through `ws.update(&row, input)`, soft-delete it only through `ws.trash(&row)`, and bump a counter only through `ws.increment(&row, Model::column)`.*
+   - `ws.update` takes a fill struct (`#[laravel::input(fills = M)]`, or `#[derive(Fill)] #[fills(M)]` outside a request), never a builder.
+   - PATCH semantics come from the framework's `Sometimes<T>`: an absent field is untouched, and `Sometimes<Option<T>>` with an explicit `null` clears the column.
+   - In one transaction that joins the caller's, `ws.update`:
+     1. reads the row through the door with `FOR UPDATE` (a row of another workspace or a soft-deleted row is `OutsideWorkspace`);
+     2. writes the fill to that locked row with the model's own update (only changed columns; `updated_at` stamped only when something changed, as PHP's `save`; hooks and `Updated` events run);
+     3. reads the row back through the door.
+   - After the read-back:
+     - a row that left the workspace is `OutsideWorkspace`;
+     - a changed key, `workspace_id`, `deleted_at`, declared counter or `WorkspaceOwned::IMMUTABLE` column (`WorkspaceMember::user_id`) is `Immutable`;
+     - a reference whose value changed must pass the `create` check (`ForeignParent`/`NotAMember`). Unchanged references are not re-checked, so a row with a stale assignee or a trashed parent stays editable, as in PHP.
+     - An id that names no row is reported exactly like an id of another workspace, on create and update (the foreign-key failure is mapped).
+   - Any refusal rolls back, even when the caller ignores the error and commits.
+   - `ws.trash` (models with `DELETED_AT` only) reads the row through the door `FOR UPDATE` and sets `deleted_at` and `updated_at` to now, quietly. A row of another workspace (directly or through its parent) or one already trashed is `OutsideWorkspace`.
+   - `ws.increment` refuses any column not declared in `WorkspaceOwned::COUNTERS`, and the key, `workspace_id` or any declared reference even if declared (`NotACounter`; `Team::issue_counter` is the only counter: PHP increments nothing else). The arch test's classification also asserts that no declared counter is one of those. It is one scoped `SET c = c + 1` (the row lock is held until the caller's transaction ends) read back in the same transaction, and it touches `updated_at`. Call it inside the transaction that uses the value.
+   - Events follow PHP: `ws.update` dispatches `Updated` once (when something changed) and `ws.create` dispatches `Created` once. `ws.trash` dispatches nothing: a soft delete emits no `Updated`, because PHP fires `deleting`/`deleted`/`trashed` there, never `updated`. The framework's `.quietly()` still runs the model's `updating` hook. `ws.increment` dispatches nothing, like PHP's query `increment`. `the_door_emits_model_events_like_php` checks all four. Code PHP attaches to `deleted`/`trashed` observers, or to a counter, is called explicitly right after the door call:
+
+     ```rust
+     let number = ws.increment(&team, Team::issue_counter).await?;
+     ws.trash(&issue).await?;
+     issues::record_activity(&ws, &issue, "deleted").await?;   // what PHP's observer did
+     ```
+   - Rejected outside the door (`owned-update`, in code and macro bodies): `update!`, `.update()`, `.delete()` and `.fresh()`/`.refresh()` with no argument, `.update_values(..)`, `.delete_quietly()`, `.increment(..)`/`.decrement(..)` whose first argument is not a reference, and the path forms of all of these plus `save` (`Builder::update(&q)`, `<Builder<_>>::increment(..)`, `let f = Builder::delete`). These are all of the framework's writes to existing rows (the model macros' instance methods and `model/update.rs`).
+   - Accepted: those writes when the receiver (or the `update!` target) is provably an unowned model. That means an expression rooted at an unowned model's path (`AuthCode::query().filter(..)`), or a binding declared with an unowned type (`mut user: User`, `Authenticated(mut user): Authenticated<User>`, `auth: Auth<User>` then `let Some(mut user) = auth.user().await? else { .. }`) or initialised from such an expression, in the same or an enclosing block of the function. The scanner follows a value through method chains (`.clone()`, `.await?`, `.unwrap()`; the receiver's model first, else a turbofish's: `request.user::<User>()`), through a field of a struct that holds a model (`check.user` where `check: ResetCheck` and `ResetCheck.user: User`), and through a crate free function whose return type names a model or such a struct (`find_user(id).await?`). A struct or function name declared twice with different answers resolves to nothing.
+   - How to write an update of an unowned model: take it from a typed parameter or extractor, an annotated `let`, or one of the chains above. When the scanner cannot see the type (a `match` arm, a destructuring, a field of a value of unknown type), the write is flagged; annotate the binding (`let mut user: User = checked.user.clone();`) rather than allow-listing it. An annotation of an owned model is flagged like any other owned write, and an annotation that lies does not compile.
+   - A write on a raw statement chain (`db::query!("DELETE FROM password_reset_tokens WHERE ..").delete()`, or `raw!`) is the SQL rule's business, not this one's: the statement's literal is checked for workspace tables (`DELETE FROM issues ..` is `raw-sql`), and a statement with no literal is flagged.
+   - Bindings from for-loops, `if let`/`while let`, match arms, destructuring patterns and closure parameters are unknown, so they are never trusted. Each block has its own scope.
+   - There is no sanctioned restore or hard delete yet (Phase 2/3 adds `ws.restore`/`ws.delete` with their first user).
+
+   ```rust
+   #[laravel::input(fills = Issue)] #[validate(authenticated)]
+   pub struct EditIssue { pub title: Sometimes<String>, pub assignee_user_id: Sometimes<Option<u64>> }
+   let issue = ws.update(&issue, input).await?;               // input: EditIssue
+   ws.trash(&issue).await?;
+   let issue = db::transaction(async |_| {
+       let number = ws.increment(&team, Team::issue_counter).await?;
+       ws.create(NewIssue { number, ..input }).await
+   }).await?;
+   ```
+8. **Authenticated id only:** pass `for_member` and `memberships_of` only the authenticated user's id (the session user or the MCP token user), never an id from input.
+9. **Jobs and listeners** carry the workspace id and the acting user id, and re-enter through `for_member` and the door.
+   - Never reload an owned model by key alone.
+   - Never put an owned model in a job payload: the framework reloads it by key, unscoped.
+10. **Listeners on owned models stay after-commit,** which is the default. Never use `#[listener(at_dispatch)]`: `Created` and `Updated` are dispatched before the door's post-checks (references, frozen columns), and only an after-commit listener is skipped when a check rolls the write back.
+11. **New models.** A new `#[model]` is listed in `classification` (in the test) as owned, unowned or a tenant root, with a reason.* A counter the code increments is declared in `COUNTERS`, and a column PHP never changes may be declared in `IMMUTABLE`. When unsure, do not declare it.
+    - If its table has `workspace_id`, or a foreign key to an owned model's table, it implements `WorkspaceOwned`* and declares each foreign key to a workspace table in `REFERENCES`.*
+    - A model whose table is not in `schema.json` is a violation,* unless the table is both excluded by the schema tooling (`is_excluded` in `tests/schema.rs`, read by the test) and listed in the test's `KNOWN_NON_WORKSPACE_TABLES` (the four `oauth_*` tables).
+    - A model on such a table is still a violation if it has a `workspace_id` field, a `<owned model>_id` field, or a relationship to an owned model.*
+    - The user columns that must be members are declared by hand (not enforced).
+    - A model whose parent is polymorphic (`plans`: `planable_type`/`planable_id`, no `workspace_id`, no typed foreign key) is still owned. Its `in_workspace` lists each planable type with that type's ids in the workspace, and a row of any other type matches nothing. **Plan visibility lists the planable types explicitly; a new planable model must be added there** (`src/modules/plans/models.rs`; today `Issue` and `Project`, stored by PHP as their class names because there is no morph map). The parent cannot be declared in `REFERENCES`, so code that attaches a plan reads the planable through the door first (`plan_of_another_workspace_is_not_readable`, `plan_with_unknown_planable_type_is_invisible`).
+12. **Relationship leak tests.** When a model gains a `HasMany` or an optional `BelongsTo<Option<T>>` to an owned model, add a corrupted-row test for it to `tests/leaks.rs`:
+    - through `related`, the `HasMany` must return only same-workspace children;
+    - the optional `BelongsTo` must return `None`.
+
+    The models built so far only have required `BelongsTo`, which fails the query instead.
+13. **Keep `src/core/workspace.rs` minimal:** nothing in it is scanned.
+14. **Allow-list entries** match exactly one construct each: `path :: rule :: substring :: reason`. `unowned-pivot` cannot be allow-listed.
+
+Phase 1, first:
+
+- There is no sanctioned pivot-write path either. The first feature that attaches or syncs join rows (issue labels, `issue_labels`, is the obvious candidate) must add one to the door, for example `ws.attach(..)`/`ws.sync(..)`. It must check that both sides are in the workspace, inside one transaction.
+- Creating a workspace (onboarding) and editing the current workspace's own row (settings) need door methods: the tenant root cannot be written outside the door.
+- Restore and hard delete of owned rows (`ws.restore`, `ws.delete`) arrive with their first user (Phase 2/3).
+- `/oauth/authorize` is in the `web` group and so runs workspace resolution. A session pointing at a workspace the user has left gets `403` there too, as on every web route (PHP parity). Revisit this together with the left-workspace deviation.
+
+- Operator-level door functions, needed by `user:create` (`src/console/user_create.rs`, `attach_to_workspace` is where they plug in). A console command has no HTTP principal and no `CurrentWorkspace`; both functions are deliberate, narrow exceptions to rules 1 to 3.
+  - `async fn list_workspaces_for_operator() -> laravel::Result<Vec<(u64, String)>>`: a deliberate cross-tenant read; returns only `id` and `name`, ordered by `name` (PHP: `Workspace::orderBy('name')->pluck('name','id')`).
+  - `async fn add_member_as_operator(workspace_id: u64, user_id: u64, role: OperatorRole) -> laravel::Result<()>`, with `OperatorRole` limited to `admin | member | guest` (never `owner`). Idempotent like PHP's `firstOrCreate`: an existing membership is left untouched. The workspace and the user must exist, else an error. Inserts `workspace_members` with `joined_at = now()`. Runs inside the user-creation transaction (PHP wraps user and membership in one `DB::transaction`).
+  - Who may call them: console commands only. Enforce it with an arch rule: the two functions may be referenced only from `src/console/**`.
+  - `user:create` also prints PHP's `No hay workspaces todavía: ...` when the list is empty, and the workspace name with the role in its summary.
+- Password strength of `user:create` is the app's default `password` rule, the same one the HTTP forms use; production strictness comes from `password_defaults` in `src/app.rs` (`password_defaults(production: bool) -> PasswordRule`). `tests/user_create_password_rule.rs` installs `app::password_defaults(true)` and pins that the command picks it up with no command-side code.
+
+Holes the tests cannot catch:
+
+- Writes and reloads: the rules judge the receiver syntactically. A binding whose model the scanner cannot prove is treated as owned and flagged, which is the safe side. The remaining trust gap is an unowned binding reassigned with `=` (not `let`) to a value the scanner cannot see. `.fill(..)` is not flagged on its own: it only exists on create and update builders, which are reached through a flagged `.update()` or `.create()`, and `[T]::fill` makes a name rule impractical.
+- A forged row assembled without a struct literal or an `id` assignment (`serde_json::from_value::<Issue>(..)`, `Clone` of a row obtained elsewhere) is not flagged. It can only reach the database through the door (scoped) or through flagged writes and reloads.
+- Jobs and listeners that break rules 9 or 10.
+- A `for_member` or `memberships_of` call with a user id taken from input (rule 8).
+- Anything in `src/core/workspace.rs`. It now holds the update, trash and increment paths.
+- `database/seeders/` and every directory outside `src/`.
+- SQL reaching the database through an API the rule does not list. The listed entry points are `query!`, `raw!`, `query(..)`, `table(..)`, `join`/`left_join`/`right_join` (two or more arguments), `cross_join`, `Builder::new`, `*_raw` methods, `AssertSqlSafe` and `sqlx`. They flag a non-literal argument, so SQL assembled at runtime is caught only where it enters through them.
+- Inside macro bodies, only the token-level rules run: create macros, `.create()`, paths to `create`, owned associated paths, relations, plumbing, SQL entry points, `workspace_id`, and the macro form of route registration (rule 1: flagged as unresolvable, never resolved). Handler resolution, aliases, `Self::` paths, `Self { .. }` literals and the uncalled-path check of `table`/`query`/`raw` run only outside macros.
+- Route registrations the binding rule does not collect: a router parameter whose type is an alias (`type R = Router; fn routes(route: &mut R)`) or any other name than `Router`; a helper that receives something other than a router (`fn add(r: &mut Builder)`) and registers on it with a non-literal URI; and, inside a macro, a bare identifier handler on a receiver not named like a router with a non-literal URI.
+- A custom extractor struct that holds an owned model (`struct Loaded(Issue)` with its own `FromRequestParts`) is not seen through: the handler parameter's type is `Loaded`. Building the `Issue` inside that extractor still needs a flagged entry point or the door.
+- `.id` writes that are not an assignment to the field: `std::mem::replace(&mut issue.id, ..)`, `std::mem::swap`, or `*self = Issue { .. }`/`*row = other` (the struct literal is flagged; a whole-row assignment from another value is not).
+- The arity rule: `ws.create(input)` is told from the builder's `create()` by its single argument. `builder_create_takes_no_argument` stops compiling if the framework's `Builder::create` ever takes one.
+- Code the parser never sees: `build.rs` output and code generated by macros. A generated `impl WorkspaceOwned` fails the classification test (the compiler list names it, the scan does not find it). A generated `#[model]` that is in neither list goes unnoticed.
+- Two `#[model]` structs with the same name in different modules collapse into one entry of the classification; join rows and pivot fields are keyed by struct name too.
+- Path-form pivot writes (`BelongsToMany::attach(&relation, ids)`) are not matched by the method rule. Getting `relation` at all needs `model.relation()`, which the relation rule flags.
+- `User` is unowned and allowed anywhere; reading a user is not a workspace read. `Workspace` is a tenant root and is rejected outside the door.
+- `create!` of an unowned model whose struct shares its name with a type in another module. The check is by name, not by resolved path.
+- User foreign keys are not checked against the schema; only parents are.
+- A model on an excluded table (`oauth_*`) is checked for links to workspace data only by name: a `workspace_id` field, a `<owned model>_id` field, or a relation. A foreign key under another name (`ticket_id` pointing at `issues`) is not seen, because those tables are not in `schema.json`.
+- A required `BelongsTo` loaded through `related` from a row whose parent is in another workspace makes the query fail with a `500` instead of leaking. Copied PHP data with such rows would break pages until it is cleaned.
+- Read-without-lock on parent checks: `create` checks a parent with a plain read, so a concurrent write could change the parent between the check and the commit. The door's update reads and locks the row first (`FOR UPDATE`), and refuses a changed `workspace_id`. A parent row can still change between the check and the commit only if it is updated outside the door, which the rules reject. The worst case is a reference to a parent soft-deleted in the same instant, never a cross-workspace one.
+
+- **Soft deletes follow PHP's `SoftDeletes`, not the column:** `deleted_at` exists on `comments, github_branches, issues, project_milestones, projects, teams, workspaces`, but PHP filters only `Issue`, `Project`, `ProjectMilestone` and `GithubBranch`. `WorkspaceOwned::DELETED_AT` is set for those only.
+
+## Verified examples
+
+### Migration
+
+Migrations are Rust files in `database/migrations/` with one `pub async fn migrate`, compiled into the binary (`laravel::db::migrations!(fn migrations = "database/migrations")` in `src/app.rs`, `build.rs` reruns on changes). They are forward-only: no `down`, no rollback. On MySQL each DDL statement commits implicitly, so the docs advise one table change per migration file.
+
+```rust
+// database/migrations/2026_12_10_000000_create_fw_notes_table.rs
+use laravel::db::Transaction;
+
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
+    tx.schema()
+        .create("fw_notes", |table| {
+            table.id();
+            table.foreign_id("user_id").constrained().cascade_on_delete();
+            table.string("title");
+            table.timestamp("archived_at").nullable();
+            table.timestamps();
+        })
+        .await
+}
+```
+
+This produced on MySQL: `id bigint unsigned AUTO_INCREMENT`, `user_id bigint unsigned NOT NULL` + `fw_notes_user_id_foreign` FK `ON DELETE CASCADE`, `title varchar(255)`, `archived_at/created_at/updated_at datetime(6) NULL`. The scaffold migrations use `Transaction<'_>`; the skill text mentions `AnyTransaction<'_>`. I verified `Transaction`.
+
+### Model and query with a filter
+
+`#[model]` derives `Clone, Debug, Serialize`. The table name is the struct name in snake case, pluralized (`FwNote` → `fw_notes`); override it with `#[model(table = "...")]` **(docs only)**. Every field gets a typed column constant (`FwNote::user_id`). Nullable columns are `Option<T>`.
+
+```rust
+use laravel::model::{create, model};
+use laravel::time::Timestamp;
+
+#[model]
+pub struct FwNote {
+    pub id: u64,
+    pub user_id: u64,
+    pub title: String,
+    pub archived_at: Option<Timestamp>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
+impl FwNote {
+    pub fn is_active() -> laravel::db::Condition {   // local scope
+        FwNote::archived_at.is_null()
+    }
+}
+
+let notes = FwNote::query()
+    .filter(FwNote::user_id.eq(user.id) & FwNote::is_active())
+    .order_by(FwNote::id.asc())
+    .get()
+    .await?;
+
+let note = create!(FwNote { user_id: user.id, title: "queued" }).await?;  // omitted Option fields → NULL
+let mut note = FwNote::find_or_fail(id).await?;
+laravel::model::update!(note { archived_at: laravel::now() }).await?;    // update! needs a `mut` binding
+```
+
+### Middleware
+
+```rust
+use laravel::http::{Next, middleware};
+use laravel::prelude::*;
+
+#[middleware]
+pub async fn require_header(request: Request, next: Next) -> laravel::Result<Response> {
+    if request.header("x-fw") != Some("yes") {
+        laravel::abort!(403);
+    }
+    Ok(next.run(request).await)
+}
+
+// on a route:
+route.get("/fw-guarded", async || "ok").middleware(require_header);
+```
+
+Middleware may also take extractors before `request` (for example `auth: Auth<User>`) **(docs only)**. The scaffold appends web middleware in `src/app.rs` with `middleware.web(|web| web.append(...))`.
+
+### Custom extractor
+
+There is no Laravel-specific extractor trait. Handlers accept any Axum extractor, and the framework re-exports Axum as `laravel::axum`. Implement `FromRequestParts` with `Rejection = laravel::Error`, and build on the framework extractors with `?`. `laravel::abort(status)` returns a `laravel::Error` that renders as that status.
+
+```rust
+use laravel::auth::Authenticated;
+use laravel::axum::extract::FromRequestParts;
+use laravel::axum::http::request::Parts;
+
+pub struct CurrentOwner(pub User);
+
+impl<S: Send + Sync> FromRequestParts<S> for CurrentOwner {
+    type Rejection = laravel::Error;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> laravel::Result<Self> {
+        let Authenticated(user) = Authenticated::<User>::from_request_parts(parts, state).await?;
+        if user.email.ends_with("@blocked.test") {
+            return Err(laravel::abort(403));
+        }
+        Ok(CurrentOwner(user))
+    }
+}
+
+pub async fn index(CurrentOwner(user): CurrentOwner) -> laravel::Result<Page> { /* ... */ }
+```
+
+Verified behaviour: a guest gets **401** (not a redirect). `Authenticated` redirects to the login page only when the app defines one, and the scaffold had none. A blocked user gets 403. Since Task 5, `auth::create` is marked `#[laravel::auth::page(login)]`, so browser guests on `Authenticate` routes are redirected to `/login` (verified by `guest_is_sent_to_login`).
+
+### Inertia render
+
+```rust
+use laravel::inertia::{self, Page, props};
+
+Ok(inertia::render("Welcome", props! { notes => notes }))   // models serialize via #[model]'s Serialize
+```
+
+Shared props come from `HandleInertiaRequests::share` in `src/http/middleware/handle_inertia_requests.rs` (`name`, `auth`, `workspace`, `user_workspaces`, `sidebarOpen`; `errors` is added by the framework). `status` is not shared, as in PHP: the pages that show it (`auth/Login`, `auth/ForgotPassword`, `auth/VerifyEmail`) pass it as a page prop read from the session (`auth::flashed_status`), as PHP's Fortify views do (Task 1.1). `auth/ConfirmPassword` and `auth/TwoFactorChallenge` take no page props (Task 1.2).
+
+### HTTP test with a user
+
+```rust
+use app::models::User;
+use laravel::model::create;
+use laravel::queue;
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn owner_sees_only_their_active_notes(app: Application) -> laravel::Result<()> {
+    let me = User::factory().create().await?;
+    create!(FwNote { user_id: me.id, title: "mine" }).await?;
+    create!(FwNote { user_id: me.id, title: "archived", archived_at: laravel::now() }).await?;
+
+    app.get("/fw-notes")
+        .acting_as(&me)
+        .await
+        .assert_inertia()
+        .component("Welcome")          // also checks resources/js/pages/Welcome.tsx exists
+        .equals("notes.0.title", "mine")
+        .missing("notes.1");
+    Ok(())
+}
+
+#[laravel::test]
+async fn guests_get_401_and_blocked_users_get_403(app: Application) -> laravel::Result<()> {
+    app.get("/fw-notes").await.assert_status(401);
+    let blocked = create!(User::factory() { email: "x@blocked.test" }).await?;
+    app.get("/fw-notes").acting_as(&blocked).await.assert_status(403);
+    Ok(())
+}
+
+#[laravel::test]
+async fn middleware_rejects_without_header(app: Application) {
+    app.get("/fw-guarded").await.assert_status(403);
+    app.get("/fw-guarded").header("x-fw", "yes").await.assert_ok();
+}
+```
+
+- The library crate is always `app` (`use app::...` in tests).
+- `queue` is **not** in `laravel::testing::prelude`. Import it with `use laravel::queue;`.
+- `assert_redirect`, `assert_status(n)`, `assert_ok`, `assert_json(json!(..))` and `.header(k, v)` all exist on the request builder or response; I used each of them.
+
+### Job
+
+```rust
+use laravel::queue::{Queueable, job};
+
+#[derive(Queueable)]
+pub struct ArchiveNote {
+    pub note_id: u64,
+}
+
+#[job]
+impl ArchiveNote {
+    async fn handle(self) -> laravel::Result<()> {
+        let mut note = FwNote::find_or_fail(self.note_id).await?;
+        laravel::model::update!(note { archived_at: laravel::now() }).await?;
+        Ok(())
+    }
+}
+
+// dispatch (handler or test):
+ArchiveNote { note_id: note.id }.dispatch().await?;
+```
+
+Jobs are discovered automatically, with no registration. In tests `QUEUE_CONNECTION=sync` (set in `src/testing.rs`), so `dispatch().await` runs the job inline, and I verified that the row was archived. With `let queue = queue::fake();` the job is recorded instead and `queue.assert_pushed::<ArchiveNote>()` passes (verified).
+
+## Read, not run (docs only)
+
+- **Relationships:** `#[belongs_to]`, `#[has_many]`, `#[has_one]`, `#[belongs_to_many]`, through and filtered relationships; never lazy-loaded (eager load with `.with(...)`, count with `with_count`). Route model binding by parameter name, and `scope_bindings()` for nested routes.
+- **Authorization:** `#[policy]` structs kept in the model's file; checks via `Auth`/`Request`; abilities can be shared with Inertia.
+- **Stateless auth:** implement `laravel::auth::RequestGuard` on a service for bearer tokens; `acting_as` bypasses the guard in tests.
+- **Packages:** crates with a service provider that can add config, services, routes, middleware, views, assets, migrations and commands.
+
+## MCP transport: rmcp vs own protocol core (pregunta 3)
+
+Answer: **own protocol core** (`src/mcp/`). `rmcp` was not added as a dependency.
+
+What I checked (2026-12-10, `laravel-rust-http-0.3.0`):
+
+- `routing/router.rs`: the public `Router` registers routes only through `get/post/put/patch/delete/options/any/on(methods, uri, handler)` with `H: Handler<T>` (an async function of extractors), plus `resource`, `redirect`, `fallback` and groups. There is no `nest`, `nest_service`, `route_service` or `merge`, and nothing that accepts an `axum::Router` or a `tower::Service`. `docs/routing.md` documents none either.
+- `docs/middleware.md` ("Tower layers") accepts any Tower *layer* as middleware, which wraps requests but cannot serve a path.
+- The only way to put rmcp's `StreamableHttpService` behind `/mcp` would be a handler that takes the raw `axum::extract::Request` and forwards it with `oneshot`: undocumented plumbing, not a supported nesting API.
+- Even mounted, rmcp builds its own envelopes, error messages and session/SSE behaviour, while the contract here is `laravel/mcp`'s exact wording (`The method [x] was not found.`, `Tool [x] not found.`, `-32002` for resources, `202` with `Content-Type: application/json`, `isError: false` on every result, slash-escaped JSON). Reproducing those would mean fighting the library.
+
+Related findings while building the core:
+
+- **Raw body:** a handler may take `laravel::axum::body::Bytes` as its last argument. The framework does not parse or reject a malformed JSON body before the handler runs, so `/mcp` answers JSON-RPC `-32700` with `200`.
+- **`Authenticate` needs a session or a request guard.** On a route registered with `routing.routes(...)` (no `web` group), plain `Authenticate` makes every guest request a `500` ("this route has no request guard and no session"). `Authenticate::via::<G>()` with a `RequestGuard` gives the `401 {"message":"Unauthenticated."}` with `Content-Type: application/json`, and `acting_as` bypasses the guard in tests (verified).
+- **The framework's own `405` is JSON** (`{"message":"Method Not Allowed"}`, with a correct `Allow` header). PHP answers an empty `text/html; charset=utf-8` body, so `/mcp` registers its own `405` handler for `GET`, `PUT`, `PATCH` and `DELETE`.
+- **JSON key order:** `serde_json`'s `preserve_order` was already on transitively (via `minijinja`); `Cargo.toml` now asks for it explicitly, since `json!` key order is part of the MCP contract.
+
+## MCP tools (Task 10)
+
+Task 10 ported three tools: `current`, `issues-list` and `issues-create`. (`issues-get` is Phase 2/6 work; the merge commit `bd29ba2` and one early AIMS comment name it by mistake, and no other document does.)
+
+A tool is one file under `src/modules/<module>/mcp/`, a unit struct implementing `Tool`, listed in its module's `tools()` (re-exported as `modules::<module>::tools`), which `mcp_registry` in `src/app.rs` chains in PHP's listing order. The recipe:
+
+1. **Contract.** Copy the description from the PHP class into a `DESCRIPTION` constant, and write `input_schema` by hand as `json!` in PHP's key order (`description`, `items`, `type` per property; `properties`, `type`, `required` at the top). `tests/mcp_contract.rs` compares both with `mcp-tools-list.json`. No derived schema: `laravel/mcp` emits a shape (key order, `description` first) that no derive reproduces, and the contract test already pins the hand-written one.
+2. **Rules.** Copy PHP's `Validator::make` rules into `const RULES: Rules`, as the literal rule strings in PHP's order, and return them from `Tool::rules`. List in `Tool::unvalidated_properties` the properties PHP reads without a rule (`workspace_slug`).
+   - `Registry::new` refuses (and the app does not boot) when a rule is not ported, or when the rule fields plus the unvalidated properties are not exactly the schema's properties.
+   - Port a missing rule in `src/mcp/validation.rs` (`PORTED`, its check and its Laravel message) before using it.
+3. **Call.** `call` is `ToolError::output(tool_fn(ctx, &arguments).await)`, and `tool_fn` returns `Result<Value, ToolError>`.
+   - `ToolError::message(..)` is PHP's `Response::error(..)`.
+   - `?` on a `laravel::Error` (or `ToolError::failed(..)` where PHP would throw) is the JSON-RPC failure `-32603`, with nothing of the cause.
+4. **Resolve first,** as PHP does: `resolve_workspace(ctx, workspace_slug(arguments)?)` from `modules::workspaces::mcp::resolve`.
+5. **Validate:** `let args = validate(arguments, RULES)?;`. Read every argument through `args`: `get` (`$data[x] ?? null`), `filled` (`! empty(..)`), `present` (`$data[x]`) and `items`. Each panics on a name the rules do not declare, so a misspelled read fails its first test. Then cast as PHP does (`php_int`, `php_string`, `php_bool`, ...).
+6. **Data.** Read only through `ws.query::<M>()`, with one door query per related model for a list (no joins, no `with`). Write through `ws.create(<Fill struct>)`, and counters through `ws.increment`, inside one `db::transaction`.
+7. **Present** with `json!` in PHP's key order. Dates use `php_date::iso8601`, and a plan uses `plans::mcp::plan_summary`.
+8. **Tests:**
+   - Add the tool's `mcp-calls.json` case names to `fixture_cases!` in `tests/mcp_tools.rs` (`every_case_of_the_ported_tools_has_a_test` fails until you do). Add PHP cases for the tool to `tools/reference/dump-contract.php` (append only, so existing cases stay byte-identical), including multi-error validation and the inputs where PHP throws.
+   - `fixture_arguments_fit_the_input_schema` then checks those arguments against the schema with no further code.
+   - Add a `leak_mcp_<tool>` to `tests/leaks.rs` on `php_dataset`: B's values must answer like values that name nothing.
+
+### PHP quirks carried over
+
+- `issues-list` answers every workspace-resolution failure (foreign slug, no membership) with `No active workspace.`: its `handle()` returns that literal instead of `$this->workspaceError()`, as `current` and `issues-create` do. Each tool keeps its own text, as the fixtures show.
+- `issues-create`:
+  - An unknown `project_slug` or `cycle_number` is silently ignored (the issue is created without a project or cycle). Only an unknown `team_key`, state, assignee, parent or milestone is an error.
+  - Unknown labels are reported in `labels_unknown`.
+- Filters and fields use PHP's `empty()`: `team: "0"`, `milestone: "0"` and `cycle_number: 0` count as absent.
+- In `issues-list`, `priority` uses `isset`, so `priority: ""` filters on priority 0 (`(int) ""`).
+- In `issues-create`, a blank `priority` or `estimate` passes validation (blank values skip their rules) and then throws in PHP (`IssuePriority::from("")`; strict MySQL refusing `""` for a `double`). Both answer the JSON-RPC failure `-32603` (fixture `issues_create_blank_priority`).
+- A non-string `workspace_slug` is a type error in PHP (`?string` under strict types): `-32603` (fixture `issues_create_non_string_workspace_slug`).
+- Validation messages come plain fields first, then each wildcard's elements (Laravel's `explodeRules` appends the expanded `labels.0`, `labels.1`, …). An object key with a dot is an ordinary element, reported as `labels.a.b` (Laravel escapes dots in data keys). Fixtures `issues_create_validation_errors*`.
+- `issues-list` adds one subquery per requested label, as PHP adds one `whereHas` per label. PHP sets no limit on the list; the request body limit (2 MB) bounds it.
+
+## Typed routes for the frontend (pregunta 2)
+
+**What the framework offers on the JS side: nothing.** Verified by searching `docs/` and the sources of `laravel-rust-*` 0.3.0, `inertia-laravel-rust` 0.1.2 and `laravel-vite-rust` 0.1.1 for `wayfinder`, `ziggy`, `typescript`, `ts-rs`, `specta` and `.d.ts`: nothing about route generation. The Vite integration is the `laravel-vite-plugin` npm package (manifest and hot file) plus `{{ vite(...) }}` on the Rust side; `@inertiajs/vite` only resolves pages. Server-side URL helpers (`route!`, `{{ route("posts::show", post) }}`, `url::route`) exist, but only for Rust and templates; no route table is exposed to Inertia props.
+
+What does exist, and a generator can build on: `laravel route:list --json` prints `[{methods, uri, domain, handler, middleware}]` (verified; there is no route-name field, a route is identified by its handler path such as `auth::login`), with `{param}` placeholders in URIs.
+
+How the copied frontend uses routes: the PHP app's Laravel Wayfinder output (`resources/js/routes/`, `resources/js/actions/`, `resources/js/wayfinder/index.ts`) is committed here as static files, and the 19 files that import from `@/routes...` / `@/actions...` are unchanged. Nothing at build time needs Wayfinder (the Vite plugin was dropped and `npm run build` passes). The cost is that these files describe the PHP routes (including `@see \App\Modules\...` comments), not the Rust ones.
+
+**Proposal for Phase 1: a small generator, not hand-maintained files.**
+
+- A Node script (for example `tools/frontend/gen-routes.mjs`, no extra dependency) runs `laravel route:list --json` and writes `resources/js/routes/**` in the same shape as the committed files (same exports, `.url()`, `.definition`, `.form()`), so no Vue file changes. A CI step re-runs it and fails on a dirty `git diff`, which keeps the files honest.
+- Input gap: `route:list` has no route names and no controller grouping, while the PHP output groups by controller and names by action (`issues.index`). The generator would derive the group and name from the handler path (`issues::index` becomes `routes/issues/index`), so Rust handler modules must follow the PHP action names for the 19 call sites. That is a naming rule to keep during the port.
+- Parity check: a test compares the `(method, uri)` pairs the generator emits with those in the committed PHP Wayfinder files for every ported route, so a missing or renamed Rust route fails fast.
+
+| | Generator from `route:list --json` | Hand-maintained files |
+| --- | --- | --- |
+| Drift | Detected in CI (regenerate and diff) | Silent until a request 404s |
+| Cost | About 150 lines of Node plus one naming convention | Nothing up front; grows with every route (473 files in `resources/js` today) |
+| Fidelity | Methods, URIs and parameters exact; parameter types and form variants need conventions | Exact where someone remembered to edit |
+| Dependency | Needs a compiled app (`route:list` builds first, about 6 s incremental) | None |
+
+Recommendation: keep the committed static files untouched while routes are ported, and build the generator when the first Rust route needs a Wayfinder call that does not exist yet. If the naming rule proves too costly, fall back to hand-maintaining only the routes the Vue code actually calls (the 19 importing files), not the whole generated tree.
+
+## Inherited frontend debt
+
+Measured on 2026-12-10, in this repo and in the PHP project (`C:\laragon\www\dermolinear`, read-only commands only, nothing written there). The Vue code here is a verbatim copy; none of this was introduced by the move.
+
+| Command | This repo | PHP project |
+| --- | --- | --- |
+| `npm run types:check` (`vue-tsc --noEmit`), count of `error TS` | 16 | 15 |
+| `npm run lint:check` (`eslint .`) | 430 errors, 0 warnings | 430 errors, 0 warnings |
+| `npm run format:check` (`prettier --check resources/`) | 46 files | 41 files |
+
+`npm run check` (= `lint:check` + `format:check`) and `npm run types:check` are therefore red by inheritance. Gates that must stay green: `npm run build`, `cargo fmt --check`, `cargo clippy --all-targets`, `cargo test`. Do not fix this debt as a side effect of other work.
+
+### The extra `types:check` error and the Profile.vue difference (cause established)
+
+Both files fail identically in the 15 shared errors. The two differences:
+
+- This repo only: `resources/js/components/AppShell.vue(21,30): error TS2322: Type 'unknown' is not assignable to type 'boolean | undefined'.` (line 14 is `const isOpen = usePage().props.sidebarOpen;`).
+- `resources/js/pages/settings/Profile.vue`: here `(33,29): error TS18046: 'page.props.auth' is of type 'unknown'.`; in the PHP project `(91,22): error TS2322: Type '{}' is not assignable to type 'string | number | undefined'.`
+
+Cause: two copies of `@inertiajs/core`. `resources/js/types/index.d.ts` augments `InertiaConfig.sharedPageProps` with `declare module '@inertiajs/core'`, which only applies to the top-level `@inertiajs/core`. Here `@inertiajs/vue3` resolves to 3.11.0 and pins its own nested `@inertiajs/core@3.11.0`, while `@inertiajs/vite@3.8.0` pins `@inertiajs/core@3.8.0` at the top level (`npm ls @inertiajs/core`). `usePage()` therefore uses a core without the augmentation and shared props come back `unknown`. Demonstrated: `npm install --no-save @inertiajs/vue3@3.8.0` (single `core@3.8.0`) gives exactly 15 errors, no AppShell.vue error, and the PHP project's Profile.vue message; restoring with `npm install` returned to 16 and the committed lockfile was unchanged. This is a version misalignment (the PHP project resolves all three at 3.0.3), not a copy defect. Aligning the versions is deferred.
+
+### The 5 extra `format:check` files (cause established)
+
+Flagged here and not in the PHP project: `resources/js/components/repo/StatusIcon.vue`, `resources/js/components/repo/issues/IssueActivityRow.vue`, `resources/js/components/repo/projects/ProjectMilestonesTab.vue`, `resources/js/composables/useFavourites.ts`, `resources/js/pages/projects/milestones/Show.vue`. In every one, `prettier` here wants a union type collapsed onto one line (for example `'triage' | 'backlog' | ...` instead of the leading-`|` multi-line form), while the PHP project's prettier accepts the same bytes (`npx prettier --check` on StatusIcon.vue and useFavourites.ts there: all use Prettier code style). Installed versions: prettier 3.10.2 here, 3.8.3 there; `prettier-plugin-tailwindcss` is 0.6.14 in both, so this is the prettier upgrade changing union layout, not class sorting.
+
+### Installed versions that differ (`node_modules/<pkg>/package.json`)
+
+| Package | This repo | PHP project |
+| --- | --- | --- |
+| vue-tsc | 3.3.14 | 2.2.12 |
+| @inertiajs/vue3 | 3.11.0 | 3.0.3 |
+| @inertiajs/core | 3.8.0 top level, 3.11.0 nested under vue3 | 3.0.3 |
+| @inertiajs/vite | 3.8.0 | 3.0.3 |
+| vue | 3.5.47 | 3.5.33 |
+| prettier | 3.10.2 | 3.8.3 |
+| tailwindcss | 4.3.3 | 4.2.4 |
+
+Same in both: typescript 5.9.3, prettier-plugin-tailwindcss 0.6.14.
+
+### Why vue-tsc is ^3.3 here
+
+The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the scaffold's override). Its `peerDependencies` (from `node_modules/vite/package.json`) include `"vue-tsc": "~3.2.0 || ~3.3.0"` and `"@vue/language-core": "~3.2.0 || ~3.3.0"` (peer-optional). With the PHP project's `vue-tsc ^2.2.4`, `npm install` failed with `ERESOLVE ... peerOptional vue-tsc@"~3.2.0 || ~3.3.0" from vite@8.3.8001`.
+
+## Deliberate deviations from the PHP app
+
+- **`resources/js/pages/auth/TwoFactorChallenge.vue` is the first copied frontend file that is not byte-identical to PHP** (controller's ruling, Task 1.2 fix round, flagged to the owner). One line moved: `const showRecoveryInput = ref<boolean>(false);` now comes before the `authConfigContent` computed. In the original, `watchEffect` (which runs at once) reads that computed, which reads `showRecoveryInput` before its `const` line: the page threw `ReferenceError: Cannot access 'F' before initialization` (then `Cannot read properties of undefined (reading 'buttonText')`), the form never rendered, and no two-factor user could sign in through the browser. The PHP app has the same bug (its source is identical and its own build, `public/build/assets/TwoFactorChallenge-CEciUT0E.js`, has the same order). No other Vue file was changed; no test or script checks frontend byte-identity, so there is no exception list to update.
+- Appearance cookie values: PHP's `HandleAppearance` shares whatever the `appearance` cookie holds (Blade escapes it), so an unknown value renders no `dark` class and skips the media query. Here anything other than `light`/`dark`/`system` becomes `system`, so the value only ever selects a fixed string. `src/http/middleware/appearance.rs`
+- `user:create` workspace step: PHP lists the workspaces, asks for one and a role, and adds the `workspace_members` row. Here the step is replaced by a notice and the user is created without membership, until the workspace door has a console path (list workspaces, add a member who is not one yet). Failed rules print the framework's messages (`The email field must ...`). `src/console/user_create.rs`
+- `nonce`: `<script nonce="{{ csp_nonce() }}">` renders `nonce=""` while no CSP is configured. `resources/views/app.html`
+- `lang`: hard-coded `<html lang="en">` instead of PHP's `str_replace('_', '-', app()->getLocale())`. `resources/views/app.html`
+- Fonts: plain `<link>` tags in the root template instead of `laravel-vite-plugin`'s `fonts` option (the Rust `vite()` helper emits entry tags only). `resources/views/app.html`
+- Shared props (Task 7): `workspace` and `user_workspaces` follow PHP's `workspacePayload`/`userWorkspacesPayload` and are `inertia::lazy`, like PHP's closures (a partial reload that does not ask for them leaves them out). PHP runs two cycle queries per team; here two queries cover all teams (same rows, same first-by-`starts_at` pick). `sidebarOpen` reads the `sidebar_state` cookie, which is excluded from encryption together with `appearance`, as PHP's `encryptCookies(except: ..)`. `status` moved from the shared props to the login page's own props, where Fortify puts it (the issues page has no `status` in PHP). `src/http/middleware/handle_inertia_requests.rs`, `src/app.rs`
+- `issues/Index` (Task 7): PHP's `whereHas`/`orderByRaw` become door subqueries (`is_in(ws.query::<..>().select_column(..))`) and `in_order_of(priority, [1, 2, 3, 4, 0])`, which compiles to `CASE … THEN 0..4 ELSE 5 END`. For priorities 0–4 (the only ones `IssuePriority` can cast; PHP throws on any other) the order is exactly PHP's `CASE WHEN priority = 0 THEN 5 ELSE priority END`, and out-of-range values sort last in both. The only divergence is among out-of-range rows: PHP orders them by their value (and ties 5 with 0), the port ties them all after 0, then `updated_at desc`. The eager loads become one door query each, matched in memory: `workflowState`, `project` (from the page's own project list), `labels` (`issue_labels` rows, then labels, in `label_id` order within an issue: PHP's `belongsToMany` load has no `ORDER BY`), plus `assignee` from `users`.
+- Cross-workspace references in copied rows on `issues/Index` (Task 7, the leak exception): an issue whose project, label (through `issue_labels`) or workflow state is in another workspace is rendered with `project: null`, without that label, and with `state: null` (the page types `state` as nullable and groups by `state_id`, so in the status grouping such an issue sits in no group, exactly as PHP's own grouping would treat a state outside the team). PHP would show the other workspace's project, label and state names. `state_id` stays the row's own column value, as PHP outputs it. An issue whose `team_id` points at another workspace is not in the selected team, so it never appears. `cycle_id` and `parent_issue_id` are not output by this page. Assignees are not workspace data (`users` is unowned): any assignee is shown, as in PHP, even a non-member. The page never fails the list over one such row (it used to `500` through the required `BelongsTo` loaded with `related`). `leak_issues_index_corrupted_references`. `src/modules/issues/handlers.rs`
+- Query string on `issues/Index` (Task 7): the framework's `TrimStrings` trims query values (Unicode whitespace and NUL; Laravel's `TrimStrings` uses `Str::trim`, which also strips `Str::INVISIBLE_CHARACTERS` such as U+200B, U+200D, U+FEFF and U+3164: a value padded only with one of those invisible characters is trimmed by PHP and kept here), and a repeated key keeps the last value, as PHP does (`issues_index_honours_each_filter`). Each `labels` piece is then trimmed with PHP's `trim()` set (`" \t\n\r\0\x0B"`, not NBSP).
+- `verified` middleware: PHP puts `/dashboard` (and the rest of its `auth` group) behind `['auth', 'verified']`; here only `Authenticate`. Not a behaviour difference: PHP's `User` is not `MustVerifyEmail`, so `verified` never blocks there. `User` derives the framework's `MustVerifyEmail` (it gives the methods PHP's model inherits from Laravel's base class), and no route uses `RequireVerifiedEmail` (`unverified_users_are_not_blocked`). `src/routes/web.rs`
+- Password confirmation and two-factor (Task 1.2), in `src/actions/two_factor.rs`, `src/http/middleware/password_confirmation.rs`, `src/http/handlers/{confirmable_password,confirmed_password_status,two_factor_*,confirmed_two_factor_authentication,recovery_codes}.rs` and `auth::sign_in`:
+  - **Encryption format:** `two_factor_secret` and `two_factor_recovery_codes` are encrypted with the framework's encrypter (`crypt::encrypt_string`; the codes as a JSON list). Fortify uses Laravel's encrypter with PHP serialization. Neither app reads the other's values; `tools/copy-data.sh` nulls the three columns, so 2FA users re-enrol. A value this app cannot decrypt (a PHP row copied without nulling) makes the account "two-factor enabled but unusable": the login **fails closed** with "Two-factor authentication for this account must be set up again. Please contact an administrator." on `email` and no pending login (a wrong password still gets `auth.failed`, so this cannot probe which accounts use 2FA); the challenge refuses it too (JSON: 422 on the field used; a browser is sent straight to `/login` with the message on `email`, since the challenge page would only redirect there and lose the flash: `undecryptable_secret_at_the_challenge_reaches_the_login_page`). PHP would answer `500` (`DecryptException`) in both places. The management endpoints answer `500` on such a value, as PHP. `undecryptable_two_factor_secret_fails_closed`
+  - **Replay protection:** Fortify caches the last accepted timestamp under `fortify.2fa_codes.{md5(code)}` for 60 s, a key shared by every user (one user's accepted digits block the same digits for everyone for a minute) and read-then-written (two concurrent requests with one code can both pass). Here an accepted step is claimed with `cache::add("two-factor:used:{sha256(secret)}:{step}")` for 90 s (the whole window): per secret, atomic, and the key holds no secret. Like Fortify, a code of an *older* step that was never used is still accepted inside the window. `totp_code_cannot_be_replayed`
+  - **Recovery codes:** a code is used by an `UPDATE … WHERE two_factor_recovery_codes = <the ciphertext read>` whose affected-row count decides, so two concurrent requests with one code cannot both sign in; Fortify reads, replaces and saves without a check. Matching is constant-time, as Fortify's `hash_equals`. `recovery_code_is_single_use_and_replaced`
+  - **Rate limit on `POST /user/confirm-password`:** PHP has none. Added: 5 a minute per user, whatever the address (a user + IP key could be reset by rotating addresses), every attempt counted (as the login), so a signed-in session is not an oracle for unlimited password guesses. The `two-factor` limiter (5 a minute per `login.id`) is PHP's key and count, as a token bucket like the login's; a new session and a repeated password step keep the same key. `password_confirmation_is_rate_limited`, `challenge_is_rate_limited`, `challenge_limit_survives_a_new_session_and_password_step`
+  - **Stricter than Fortify (fix round 1, each with a test seen failing first):**
+    - The password step regenerates the session id before storing `login.id` (Fortify keeps the id until the code is accepted), so a session id planted before the login never holds the victim's pending login. `password_step_regenerates_the_session`
+    - Confirming two-factor, and a forced re-enable of an existing secret, rotate `remember_token` in the same `update!` that sets `two_factor_confirmed_at` (or the new secret), so no failure can leave two-factor enforced with old cookies still valid: the framework's recall compares the cookie's token with the stored one, so a "remember me" cookie issued before the second factor was required no longer signs the user in without the challenge (Fortify leaves remember cookies valid). **This includes the device that confirms:** it stays signed in for its current session, but is no longer remembered until its next sign-in (with the challenge). `confirming_two_factor_retires_old_remember_cookies`
+    - Two-factor turned off between the two steps: the challenge drops the pending login and redirects to `/login` with no message (Fortify answers `500`, decrypting a null secret). The "must be set up again" message is kept for values this app cannot decrypt. `disabling_two_factor_between_the_steps_drops_the_pending_login`
+    - Recovery codes this app cannot decrypt, with a `recovery_code` submitted: the same clear `422` (a browser: `/login` with the message on `email`) as an undecryptable secret, pending login dropped, instead of a `500`. `undecryptable_recovery_codes_fail_closed`
+    - Every sign-in that is not challenged forgets `login.id` and `login.remember` (Fortify leaves a stale pending login in the session). `ordinary_sign_in_forgets_a_pending_login`
+  - **Codes are trimmed:** the framework's default `TrimStrings` (as Laravel's) trims `code` and `recovery_code`, so a pasted code with surrounding whitespace is accepted, as in PHP. `whitespace_around_a_code_is_ignored`; neither is flashed as old input (`challenge_never_flashes_the_codes`).
+  - **Forced re-enable keeps `two_factor_confirmed_at`**, as Fortify: `POST /user/two-factor-authentication` with `force` replaces the secret of a confirmed user and the new, not yet scanned, secret is enforced at the next sign-in. Kept for parity; the copied Security page never sends `force`, so only a direct request uses it.
+  - **Atomicity, as tested:** two whole HTTP challenges joined in one test do not line up on the TOTP claim (the harness pins one connection and their awaits are offset), so `concurrent_challenges_with_one_totp_code_end_to_end` checks the outcome only and the claim's atomicity is pinned on `verify` with the `database` cache store (`concurrent_verifications_of_one_code_pass_once`, fails with a get-then-put claim); the recovery-code swap is pinned both end to end (`concurrent_challenges_with_one_recovery_code_sign_in_once`) and on a stale read (`recovery_code_swap_refuses_a_stale_read`), both failing with an unconditional update.
+  - **QR code:** the SVG comes from the `qrcode` crate (192 px, no quiet zone, `#2d3748` on white, error correction L, XML declaration trimmed), not BaconQrCode, so its markup differs; the encoded otpauth URL is google2fa's, byte for byte (`json_shapes_match_the_php_reference`, `the_otpauth_url_follows_google2fa`).
+  - **JSON escaping:** PHP's `JsonResponse` escapes `/` (`otpauth:\/\/…`, `<\/svg>`); here slashes are not escaped. Decoded values are equal.
+  - **Two-factor codes are never flashed as old input:** `code` and `recovery_code` are `Password` fields of the challenge and confirmation forms, which the framework never flashes (scoped to these forms, as Task 1.1 did for the reset token). Fortify's failed-challenge response flashes no input either; this also covers validation failures. `confirming_two_factor_needs_a_valid_code`
+- Logout over JSON: Fortify answers `204` to a JSON `POST /logout` (seen while capturing `two-factor-json.json`); `auth::destroy` always redirects. Not part of Task 1.2; noted for the `/logout` row.
+- Login redirect: a successful login goes to `/dashboard` (Fortify's `home`), which redirects to `/issues`. This is PHP parity; the plan's brief said `/issues` directly. `src/http/handlers/auth.rs`, `src/http/handlers/dashboard.rs`
+- Password reset and email verification (Task 1.1), in `src/actions/password_broker.rs`, `src/http/handlers/{password_reset_link,new_password,email_verification}.rs`, `src/mail.rs`:
+  - A reset ends the user's other sessions and "remember me" cookies. PHP keeps them (no `AuthenticateSession`; only the rotated `remember_token` stops old remember cookies). The framework's session guard binds every session to a fingerprint of the password hash, whoever writes the hash (`laravel-rust-http` 0.3.0 `auth/guard.rs`, `fingerprint`). `reset_ends_the_users_other_sessions`
+  - `password_defaults` keys on `is_production()`: only `APP_ENV=production` gets the strict rule (min 12, mixed case, letters, numbers, symbols); `APP_ENV=staging` (or any other name) gets the lax rule of 8 characters. Use `production` on every environment that holds real accounts. PHP's `Password::defaults` keys on `app()->isProduction()` too.
+  - The PHP fixtures in `tests/fixtures/php` carry the source deployment's `APP_NAME` string (in mail subjects, `name` props and the like); tests substitute the running app's name where it matters, but the raw fixture files are not neutral.
+  - `Password::defaults` in production omits PHP's `uncompromised()` (the haveibeenpwned range API): the framework's `PasswordRule` has no such rule and this task adds no HTTP call. The other production rules (min 12, mixed case, letters, numbers, symbols) and their messages are PHP's. `src/app.rs`
+  - Two concurrent resets with the same token: PHP lets both through (it deletes the token after saving the password); here the transaction that saves the password first deletes the row the token was checked against (`DELETE … WHERE email = ? AND token = <the checked hash>`), and only the request whose delete hit a row saves. A token replaced in between (a new link) is not consumed by the old one (`a_replaced_token_cannot_be_claimed`). As with the OAuth concurrency tests, the harness runs every query of a test on one connection, so the test shows the claim itself, not two live requests.
+  - Creating a token is one upsert on the `email` primary key (`INSERT … AS new ON DUPLICATE KEY UPDATE`, MySQL 8.0.19+), where PHP deletes then inserts: two first requests at once can neither deadlock nor collide on the key; the later token wins, as in PHP.
+  - The token never goes back to the session as old input of a failed form: the form declares it as a `Password` field, which the framework never flashes (scoped to this form; the earlier global `dont_flash(["token"])` is gone, so a future form field named `token`, such as an invitation's, flashes normally). PHP flashes only `email` when the broker refuses, but all input except passwords when the first validation fails, so the token could reach the session store there.
+  - Reset links are built from `APP_URL`, not from the request: PHP's `url(route(...))` uses the request's host, as `route!` does here. With the host check of `TrustHosts` off (see below), a forged `Host` or `X-Forwarded-Host` on `POST /forgot-password` would otherwise mail the victim a valid token on another site. `reset_link_ignores_the_request_host`, `src/http/handlers/password_reset_link.rs`
+  - Host checking is stricter than PHP: the framework's global `TrustHosts` answers `400` to any host other than `APP_URL`'s (and its subdomains) when `APP_ENV` is neither `local` nor `testing`; PHP never calls `trustHosts()`, so it answers every host.
+  - The verification link is still signed for the request's origin (`EmailVerification::url`; the framework has no public way to sign an absolute URL we choose). Outside `local`/`testing` `TrustHosts` rejects a forged host first. In `local`/`testing` a forged `Host` yields a link to that host (`verification_link_is_built_for_a_trusted_host_only`); only the logged-in user can trigger it, the mail goes to their own address, and the link verifies only their own address, so the residual risk is a user sending themself a link to another site.
+  - The reset page answers with `Referrer-Policy: same-origin`, so the token in its path never reaches another origin in a `Referer`. PHP sends no such header.
+  - `throttle:6,1` on the verification routes is the framework's token bucket, not PHP's fixed window (as the login throttle). One counter per user for both routes in both.
+  - The verification link is the framework's signed URL (`EmailVerification::url`: `/email/verify/{id}/{sha1(email)}?expires=…&signature=…`, 60 minutes, as PHP's). The signing scheme is Laravel's (HMAC-SHA256 of the URL with `APP_KEY`), so a link signed by one app verifies in the other only if both share `APP_KEY` and the host the link names.
+  - Reset tokens are compared after `created_at` is read from `password_reset_tokens`: both apps must store true UTC there. This database does (the driver's session zone is `+00:00`), and the PHP app's rows become UTC through `tools/copy-data.sh` (see "Timestamps and the MySQL session time zone"); the PHP app must never write into this database (see "Before production": cut over by copy, never share it). `a_php_issued_token_row_is_honoured` only proves that a row with a true-UTC `created_at`, however it got there, is honoured.
+  - Error bodies: a tampered, expired or foreign verification link is a `403` in both, rendered as the `Error` page here (see "Error pages"). PHP's `403` for an id/hash mismatch says "This action is unauthorized."; here "This verification link is invalid.".
+  - Mail HTML: the framework's mail layout (`laravel::mail.message`), not Laravel's Blade markdown theme. Subject, sender, recipient, text body, visible text and links equal the PHP mail (`reset_mail_matches_php_fixture`, `verification_mail_matches_php_fixture`); markup and styles differ.
+- Registration: not ported (PHP's Fortify `registration` feature is disabled too, and `canRegister` is `false` in both).
+- GitHub sign-in: not ported. The login page's "Continue with GitHub" link (`/gh/redirect?intent=login`) leads to the `Error` page (404) until Phase 1.
+- Password rehash on login: PHP (`hashing.rehash_on_login`) silently rehashes a hash whose cost differs from `BCRYPT_ROUNDS`. Phase 0 never rewrites a hash, so the PHP app keeps working on its own copy of the data and the framework's `attempt`/`validate` (which rehash) are not used. `src/http/handlers/auth.rs`
+- Login throttle algorithm: PHP's `throttle:login` is a fixed 60 s window (5 hits, then 429 until the window started by the first hit expires); the framework's limiter is a token bucket (5 at once, then one more every 12 s). The 6th request inside a minute is a 429 in both. `src/http/handlers/auth.rs`
+- Login throttle counting: PHP's route middleware runs before `LoginRequest` validation, so a request with an empty field also counts; here the handler counts after validation, so such requests are not counted. The key also skips `Str::transliterate` (lower-casing only), which differs only for non-ASCII emails.
+- No workspace: PHP's `RequireWorkspace` redirects an authenticated user with no membership to `/onboarding`; until Phase 1 ports onboarding, the `CurrentWorkspace` extractor answers `403`. `src/core/workspace.rs`
+- Left workspace in the session: a session whose `current_workspace_id` names a workspace the user has left gets `403` on every web route (identical to PHP's `ResolveWorkspace`; Phase 1 should revisit it), **except `POST /logout`**. PHP appends `ResolveWorkspace` to the `web` group, so its `403` also traps logout; here logout is registered `.without_middleware::<resolve_workspace>()` in `src/routes/web.rs`, so nobody is locked into a workspace they no longer belong to. `a_user_whose_workspace_answers_403_can_still_log_out`. `src/core/workspace.rs`
+- A sign-in forgets the previous identity's session keys (`current_workspace_id`, `auth.password_confirmed_at`), after the password and after the two-factor challenge (`forget_previous_identity` in `src/http/handlers/auth.rs`). Laravel's login regenerates the session id but keeps the data, so a second person on the same browser would inherit the first one's workspace and password confirmation. `signing_in_forgets_the_previous_identitys_session_keys`, `completing_the_challenge_forgets_the_previous_identitys_session_keys`
+- **OAuth grants end when a credential changes** (stricter than PHP/Passport, which never revokes on a reset or a two-factor change): the password reset, confirming two-factor and a forced re-enable call `oauth::tokens::revoke_all_for_user` in the transaction that changes the credential. It marks the user's unused authorization codes used, then revokes their refresh tokens and their access tokens (lock order: code, refresh, access, as `exchange_code` and `refresh` take them), and repeats the two token updates once, because a conditional `UPDATE` that waited for a concurrent rotation may have scanned past the rows that rotation inserted. An exchange or a refresh that claims its row after the revocation finds it used or revoked and is refused, so nothing is issued after the revocation commits; one that claimed first has committed before the statement that waited for it resumes, and the second pass sees what it issued. `resetting_the_password_revokes_the_users_grants`, `confirming_two_factor_revokes_the_users_grants`, `a_forced_two_factor_re_enable_revokes_the_users_grants`, `an_unused_code_does_not_survive_a_password_reset`, `an_unused_code_does_not_survive_confirming_two_factor`. Paths not ported yet (settings/password, account deletion) must call it too (list in the doc comment of `revoke_all_for_user`). The residual window is the harness's: the concurrent interleaving is argued from the lock order above, not exercised (the test harness pins one connection per test).
+- **Per-address limit on the unauthenticated costly endpoints** (stricter than PHP, whose limiters key on the email or the pending login, so a client that rotates them never meets one): `POST /login`, `/forgot-password`, `/reset-password` and `/two-factor-challenge` share one bucket of 30 a minute per client address (`Throttle::per_minute(30).bucket("guest-ip")`, the address behind the trusted proxies), on top of the existing per-identity limiters, whose behaviour and `429` shape are unchanged. `POST /oauth/revoke` is throttled like `/oauth/token` (600 a minute per address, bucket `oauth-revoke`). `rotating_emails_from_one_address_hit_the_ip_limit`, `the_per_identity_login_limit_still_answers_its_own_way`, `oauth_revoke_is_throttled_like_the_token_endpoint`
+- `Cache-Control: no-store` (PHP sends none) on the OAuth consent page, on the authorize redirects (the code is in their URL) and on the three two-factor JSON answers that carry secrets (QR code, setup key, recovery codes). The token endpoint already sent it. `consent_page_and_authorize_redirects_are_not_cacheable`, `two_factor_secrets_are_not_cacheable`
+- Scaffold leftovers removed: PHP has no `GET /api/version`, no `/api` group, no `example-channel` and no scheduled `inspire`, so none exists here (`POST /broadcasting/auth` stays: the framework registers it with the channel table).
+- Explicit `workspace_id` on create: PHP's `BelongsToWorkspace` keeps a `workspace_id` the caller sets; `CurrentWorkspace::create` overwrites it with its own (the leak exception in the global constraints). `src/core/workspace.rs`
+- Cross-workspace references on create: PHP's web controllers accept any existing user as `assignee_user_id`/`lead_user_id` (`exists:users,id`) and any parent id a controller happens to resolve; `CurrentWorkspace::create` refuses (`403`, `WorkspaceViolation`) parents outside the workspace or soft-deleted, and users who are not members (assignee, lead and creators), as PHP's MCP tools already do for assignee and lead. `src/core/workspace.rs`
+- OAuth (Task 9), all in `src/oauth/`, `src/http/guards.rs`, `src/routes/mcp.rs` unless noted:
+  - Tokens are opaque 32-byte random values stored as SHA-256; Passport issued RS256 JWT access tokens and encrypted refresh tokens. **No PHP-issued token or client works here: at cutover every MCP client registers and authorizes again.**
+  - Lifetimes: access token 1 hour and refresh token 30 days, per the brief; PHP set neither, so Passport's defaults applied (1 year each). The authorization code lives 10 minutes in both. Each rotation issues a refresh token with a fresh 30 days, so a family lives as long as the client keeps using it (no absolute cap).
+  - Registration rejects `http://` redirect URIs outside `localhost`, `127.0.0.1` and `[::1]`, any URI with a fragment (RFC 9700), and more than 10 redirect URIs (registration is unauthenticated; PHP has no cap). An empty list is `invalid_redirect_uri`, as in PHP (`required|array|min:1` on `redirect_uris`). It reads a JSON body only (PHP's `$request->all()` also took a form) and is limited to 10 per minute per IP (laravel/mcp has no limit).
+  - `/oauth/token` and `/oauth/revoke` accept only `application/x-www-form-urlencoded` bodies (RFC 6749 section 3.2; the media type is compared case-insensitively); Passport (PSR-7) also parsed JSON bodies.
+  - The pending consent expires after 10 minutes (then the approval is refused with the 400 page and the client must start again); Passport kept `authRequest` in the session without a lifetime of its own. The consent page is sent with `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'` instead of the global `SAMEORIGIN`.
+  - The guard also rejects tokens of a revoked client (`oauth_clients.revoked_at`; nothing sets it until Phase 6).
+  - Expired codes and tokens are never deleted yet; a scheduled prune belongs to a later phase (Passport offers `passport:purge`, which PHP never scheduled either).
+  - `/oauth/authorize` requires `redirect_uri` (league/oauth2-server lets a client with one registered URI omit it) and an explicit `code_challenge_method=S256`. It ignores `prompt` (Passport honours `none`, `login` and `consent`), and always shows the consent page: Passport approves silently when the user already holds a live token for the same client and scopes.
+  - **Authorization-request errors are shown, not redirected.** Passport (league) redirects a malformed authorization request (missing or invalid `code_challenge`, `response_type` other than `code`, unknown scope) back to the client's `redirect_uri` with `error=…`. Here every failure in `GET /oauth/authorize` renders the 400 `Error` page instead, naming the client, the OAuth error and the scheme + host it would have returned to, with no link onwards. Every client is self-registered and unverified, so an error redirect would make this origin an open redirector for phishing (RFC 9700 section 4.11): register `https://evil.example/landing`, send a victim a deliberately malformed AIMS authorize link, and they land on the attacker's site without seeing a page. Only Deny (`access_denied`) and Approve redirect, after the user has seen the consent page. Cost: clients lose machine-readable error reporting for malformed authorization requests (the user sees the error and retries from the application). `authorize_never_redirects_before_consent`
+  - The consent page is the Inertia page `resources/js/pages/oauth/Authorize.vue`, not laravel/mcp's Blade view `mcp::authorize`; Deny is `POST /oauth/authorize` with `decision=deny` instead of `DELETE /oauth/authorize`. Like Passport, the pending request lives in the session behind a one-time `auth_token`.
+  - Reusing an authorization code revokes the tokens issued from it, and presenting a rotated (or revoked) refresh token revokes its whole family; league only refuses the second use.
+  - Additions with no PHP counterpart: `POST /oauth/revoke` (RFC 7009), the keys `revocation_endpoint` and `authorization_response_iss_parameter_supported` in the authorization server metadata, `iss` on every authorization response (RFC 9207), and `WWW-Authenticate: Bearer resource_metadata="<app>/.well-known/oauth-protected-resource/mcp"` (the path-inserted document, whose `resource` is `<app>/mcp`, the URL the client called; plus `error="invalid_token"` when a token was sent) on the `/mcp` `401`, which the MCP authorization spec requires and PHP never sent. A `POST /mcp` without a JSON `Accept` header also gets that `401`: PHP's `auth:api`, like the framework's guard, would redirect such a guest to `/login` (`mcp_challenge` sets `Accept: application/json` before the guard runs).
+  - User-Agent and IP are columns of `oauth_access_tokens`, one pair per token, instead of PHP's `oauth_client_metadata` row per user and client; the platform/browser labels that table also held belong to the Settings → Developer screens (Phase 6).
+  - After login, the intended URL is honoured only when it is a path on this origin (`Redirect::intended` would follow any stored URL). `src/http/handlers/auth.rs`
+- MCP tools (Task 10):
+  - **Side effects not ported (Phase 5):**
+    - `App\Modules\Issues\Observers\IssueObserver::created` sends `IssueAssignedNotification` to an assignee other than the actor; `issues-create` sends nothing.
+    - `App\Modules\Issues\Observers\IssueActivityTelegramObserver::created` queues the activity on `App\Support\Telegram\TelegramBatcher` for the workspace's Telegram chat; nothing is queued.
+  - **One transaction:** `issues-create` writes the counter, issue, labels, `created` activity and plan in one transaction. PHP commits the counter and the issue together, then writes labels, activity and plan separately. A failure therefore leaves nothing here, where PHP could leave an issue without its plan. `issues_create_is_atomic`
+  - **Numbering:** PHP refreshes the team without a lock, so two concurrent creates could read the same counter and the second hit the unique index (a `500`). `ws.increment` locks the team row until commit. `concurrent_issue_creates_get_distinct_numbers`
+  - **A `WorkspaceViolation` during a write** (reachable only in a race, since every reference is first resolved through the door) is answered with the generic JSON-RPC failure `-32603`, as PHP answers any exception. It reveals nothing about the other workspace. `src/mcp/tool_error.rs`
+  - **Workspace ordering:** the explicit slug is looked up in MySQL, as in PHP (`for_member_by_slug`). The "Available: …" list and `current`'s `available_workspaces` come from the caller's memberships, sorted by lower-cased name in Rust instead of MySQL's `utf8mb4_unicode_ci` order (accents and ties can order differently). `src/modules/workspaces/mcp/resolve.rs`
+  - **Label order:** `issues-list` lists an issue's labels by label id. PHP's eager load has no `ORDER BY`, so it follows MySQL's plan, which on these indexes is also label id.
+  - **Validation:** `src/mcp/validation.rs` ports only the rules the tools use, with Laravel's English messages and `laravel/mcp`'s joining. Floats in `in`/size messages use a simplified PHP float-to-string.
+- Error pages: PHP renders HTTP errors (404, 429, …) with Laravel's Blade/HTML error views; the framework renders them for web routes as the Inertia component named by `HandleInertiaRequests::error_page` (`Error`), with an `error` prop `{status, message}` plus the shared props. `resources/js/pages/Error.vue` is new, framework-required glue (the PHP frontend never needed it): status, message and a link home, with no app shell (a two-argument render-function `layout`, because Inertia 3 falls back to the default `AppLayout` for `layout: null`). Same statuses as PHP, different bodies. `resources/js/pages/Error.vue`
+
+## PHP quirks carried over
+
+Behaviour kept for parity that the owner may want to change:
+
+- **`POST /forgot-password` reveals whether an account exists.** Fortify answers an unknown address with a validation error on `email`, "We can't find a user with that email address." (Laravel's `passwords.user`), and a known one with the flashed status "We have emailed your password reset link."; `auth/ForgotPassword.vue` shows either. A second request within 60 seconds for a known address gets "Please wait before retrying." on `email`, which also reveals the account. `POST /reset-password` with an unknown address answers the same `passwords.user` error. Ported as is (`unknown_email_gets_the_php_validation_error`). The framework's own broker answers both cases identically; switching is a one-line change in `password_reset_link::store` plus the Vue copy staying as it is.
+- **No route throttle on `/forgot-password` and `/reset-password`.** PHP limits only resends per account (one link a minute) and keeps a 200 ms minimum duration per broker call (`Timebox`); both are ported. Guessing tokens is bounded by bcrypt and the 64-hex-character token, not by a rate limit.
+- **OAuth/MCP contract quirks of PHP (laravel/mcp + Passport), kept because Claude clients work against them today** (checked end to end in Task 11):
+  - Dynamic client registration (`POST /oauth/register`) answers `200`; RFC 7591 says `201`. The response does not echo `client_name`.
+  - The authorization server metadata has no `token_endpoint_auth_methods_supported`.
+  - The token response carries `scope` `mcp` (the fixture token), while the metadata advertises `mcp:use`.
+  - A `redirect_uri` that does not match the client, or an unknown client, answers a generic Bad Request page (here the `Error`/oauth error page with status 400, never a redirect).
+  - A strict client may notice these; changing one is a contract change, so decide it with the cutover and a real client.
+
+## Mail (Task 1.1)
+
+- **Transports:** the framework's `Mail::from_env` (`laravel-rust-core` 0.3.0 `config/mail.rs`) already defines `log` (the default, `MAIL_MAILER=log`), `resend` (key from `RESEND_API_KEY`), `ses` and `failover`, and reads `MAIL_FROM_ADDRESS`/`MAIL_FROM_NAME` (name defaults to `APP_NAME`). Nothing in `src/config` was needed: `MAIL_MAILER=resend` plus `RESEND_API_KEY` selects Resend.
+- **Verified by running:** the `log` mailer (the browser check of Task 1.1 read the reset link from the server log) and `mail::fake()` (every test in `tests/password_reset.rs` and `tests/email_verification.rs`). **Resend is configured but was not exercised**: no key was used and no mail left this machine.
+- **Sync, as PHP:** Laravel's `ResetPassword` and `VerifyEmail` notifications are not `ShouldQueue`, so PHP sends them during the request. The handlers call `mail::to(..).send(..)`, not `queue`; a slow provider slows the request in both apps.
+- **Recipient:** PHP's notifications address the bare email (`routeNotificationForMail`), so `to` has no name; the handlers pass `user.email`, not `&User`.
+- **Content:** `src/mail.rs` writes the text body byte for byte as Laravel's markdown mail renders it (greeting, lines, `Action: url`, salutation, the "having trouble clicking" fine print, `© {year} {APP_NAME}`), and `resources/views/mail/notification.html` gives the HTML body the same visible text and links on the framework's layout. English, as PHP (`APP_LOCALE=en`, no `lang/` overrides, no `toMailUsing`). The Spanish `emails.notification` view is for the app's own module notifications (Phase 5), not for these.
+- **The log mailer writes the whole mail, reset token included, to the log at `info`/`debug`.** So does PHP's `log` mailer. Use it only in development.
+
+## Password confirmation and two-factor (Task 1.2)
+
+Verified while building it (tests in `tests/two_factor.rs`, `tests/password_confirmation.rs`):
+
+- **Encrypter:** `laravel::crypt::{encrypt_string, decrypt_string}` (AES-256-CBC + MAC, `APP_KEY`, previous keys on decrypt). `Encrypted<T>` model fields were not used: loading a row whose value no key decrypts fails the whole query, so one copied PHP value would break every `User` load (the session guard included) instead of failing only the two-factor sign-in. The columns stay `Option<String>` and are decrypted where needed (`two_factor::secret`, `two_factor::recovery_codes`).
+- **Cache:** `cache::add` is atomic ("stores only if the key does not exist") and is what makes the replay claim race-free. Tests use `CACHE_STORE=memory`.
+- **TOTP primitives:** no framework support; `hmac` 0.13 + `sha1` 0.11 (both already in `Cargo.lock` through the framework, added as direct dependencies), base32 by hand (RFC 4648 alphabet, google2fa's 16-character secrets drawn uniformly with `getrandom`). RFC 6238 appendix B vectors pass (`codes_match_the_rfc_6238_vectors`). The one new package is `qrcode` 0.15 with `default-features = false, features = ["std", "svg"]` (no transitive dependency).
+- **The step uses `laravel::now()`**, so `app.travel_to(..)` moves the TOTP clock in tests (`totp_code_outside_the_window_is_refused`).
+- **Error bags:** `InvalidInput::new().with(..).for_form("confirmTwoFactorAuthentication")` flashes the errors under that name; Inertia's `errors` prop is then `{confirmTwoFactorAuthentication: {code}}`, which is what `TwoFactorSetupModal.vue`'s `error-bag` reads (`confirmation_errors_reach_the_page_in_their_error_bag`). JSON requests get the plain `{message, errors}` 422.
+- **`Request::expects_json`** excludes Inertia visits (`X-Inertia`), which matches PHP's `expectsJson` for Inertia's `Accept: text/html`: Inertia form posts get the redirect, `useHttp` calls (`Accept: application/json`) get JSON.
+- **Middleware with configuration:** a `#[middleware]` may take `Section<T>` before `request`. Naming the module after the function (`require_password::require_password`) does not compile (`E0255`): the macro defines a type of the same name, so the module is `password_confirmation`.
+- **Test client:** `acting_as(&user)` signs in exactly the value passed, without reloading it, so a test must re-read the user after an endpoint changes it. `assert_session_has("a.b", ..)` reads dotted keys.
+- **Logs in tests:** only `Application::run` installs the framework's logger, so a test binary may install its own process-wide `tracing` subscriber; `secrets_never_reach_inertia_props_or_logs` does that to capture every span and event field. A thread-local `set_default` captured nothing (requests run on other threads). Verified that the test fails when `verify` logs the secret.
+
+## PHP password hashes (pregunta 1): yes, `$2y$` verifies
+
+Answer: **the framework's hasher verifies PHP `$2y$` bcrypt hashes as they are.** No plug-in or extra crate is needed.
+
+- Source (`laravel-rust-core-0.3.0/src/hash/mod.rs`): `hash::check` accepts any hash starting with `$2y$`, `$2b$` or `$2a$` and calls `bcrypt::verify` (crate `bcrypt` 0.19.3), and `hash::make` itself emits `$2y$`. The crate's own tests use a hash from PHP 8.2's `password_hash`.
+- Run here: `php_bcrypt_hash_authenticates` (tests/auth.rs) stores the `$2y$12$` hash from `tests/fixtures/php/password-hash.json` (made by the PHP app's `Hash::make`) and logs in with `password` through `POST /login`: redirect to `/dashboard`, authenticated as that user. Browser check: same hash inserted for a throwaway user in `open_aims_rust`, login through the real page worked.
+- **Rehash:** `Auth::attempt` and `Auth::validate` (`laravel-rust-http-0.3.0/src/auth/guard.rs`) store a new hash whenever `hash::needs_rehash` is true, which is the case for any hash whose cost differs from `BCRYPT_ROUNDS` (tests run with 4, PHP's hashes are 12; any `$2a$`/`$2b$` hash too). Phase 0 must not rewrite hashes, so the login handler does what `validate` does without the rehash: `User::first_where(email)`, `hash::check`, then `auth.login(&user)`. A missing account spends one `hash::make` so it fails as slowly as a wrong password. Verified: swapping in `auth.attempt` makes the test fail with the stored hash rewritten to `$2y$04$...`.
+
+## Timestamps and the MySQL session time zone (Task 5)
+
+- **PHP:** the app's timezone is UTC (`config/app.php`), and `config/database.php` sets no MySQL `timezone`, so its connections run under the server default (`@@session.time_zone` = `SYSTEM`; checked read-only with `php artisan tinker`; this machine is Windows "Romance Standard Time", UTC+1/UTC+2). Laravel sends UTC wall-clock text, and MySQL reads it as local time. **The instants stored in PHP's `timestamp` columns are therefore shifted by the server's UTC offset.** PHP reads them back the same way, so the app itself never notices.
+- **Rust:** the MySQL driver runs `SET time_zone = '+00:00'` on every connection (`laravel-rust-database-0.3.0/src/db/driver/mysql.rs:69`) and binds a `Timestamp` as UTC text. `src/config/database.rs` relies on that framework default and does not set it again. **Instants are stored as true UTC.** `timestamps_round_trip_in_utc` proves the session zone it runs under is `+00:00`, and that `UNIX_TIMESTAMP(col)` equals the Unix time of the instant written through the model.
+- **The conversion happens once, in `tools/copy-data.sh`:** it runs `mysqldump --skip-tz-utc`, which renders each `timestamp` in the dump session's zone. That is the server default, the same zone the PHP app's connections use, so the dump holds the UTC text PHP wrote. It then imports under `SET time_zone = '+00:00'`. The dump carries no `TIME_ZONE` statement of its own (checked). `datetime` columns are copied unchanged. Proved on scratch databases: a row inserted as `'2026-01-15 09:01:00'` under `SYSTEM` had a source `UNIX_TIMESTAMP` 3600 s off (7200 s for a July date) and a target `UNIX_TIMESTAMP` equal to the UTC text's Unix time.
+- Cross-check on the real copy: for one issue, the PHP app's `toArray()['created_at']` and the Rust connection's reading of the copied row give the same `…Z` string.
+- **For the cutover phase: the production copy must use the same `--skip-tz-utc` + `+00:00` import, run against a source server whose session zone equals the one the PHP app runs under.**
+- PHP's own storage cannot represent a UTC time that falls in the server's spring-forward gap (MySQL shifts it on write), and it is ambiguous in the fall-back hour. Rows written by PHP in those windows carry that error into the copy.
+
+## CSRF with the copied Inertia frontend (Task 5)
+
+- `PreventRequestForgery` is in the `web` group (`laravel-rust-http-0.3.0/src/session/forgery.rs`). A non-`GET` request passes when `Sec-Fetch-Site: same-origin`; otherwise it must carry the session token as `_token`, `X-CSRF-TOKEN`, or `X-XSRF-TOKEN` (the encrypted `XSRF-TOKEN` cookie value, decrypted by the middleware). Failure: `403` with `X-CSRF-Error: token-mismatch`.
+- The middleware sets the non-HttpOnly, encrypted `XSRF-TOKEN` cookie on every web response, which is the same contract as PHP's `VerifyCsrfToken`. Inertia's client echoes it in `X-XSRF-TOKEN`, so the copied Vue code needs no change.
+- Verified against `laravel dev`: with curl (no `Sec-Fetch-Site`), `POST /login` without a token gave `403 token-mismatch`, and with `X-XSRF-TOKEN` taken from the `GET /login` cookie it gave `302`. In Chromium (Playwright) the real form logged in, and `POST /logout` with `X-XSRF-TOKEN` from `document.cookie` logged out.
+- The test client marks its requests `Sec-Fetch-Site: same-origin` (`laravel-rust-0.3.0/src/testing/request.rs`), so feature tests never send tokens.
+- `auth.login` regenerates the session ID and `auth.logout` clears the session and regenerates the CSRF token, matching Fortify's `PrepareAuthenticatedSession` and `destroy`.
+
+## OAuth server: crate vs own implementation (pregunta 4)
+
+Answer: **own narrow implementation** (`src/oauth/`, about 970 lines including its unit tests; `tests/oauth.rs` adds 1000). No OAuth server crate was added; the primitives come from crates the framework already compiles (`sha2` 0.11, `subtle` 2.6, `base64` 0.23, `getrandom` 0.4, `hex`, `url`, `serde_urlencoded`), so `Cargo.lock` gained no package.
+
+Criteria: maintained in 2026; PKCE-required public clients, dynamic registration and refresh rotation; our tables with hashed tokens; our consent page; usable from a handler without owning the router. Evidence from crates.io on 2026-12-10 (`cargo search`, the crates.io API, and for `oauth-as` its published source):
+
+| Crate | Version, last release | Fits | Does not fit |
+| --- | --- | --- | --- |
+| `oxide-auth` (+ `oxide-auth-axum`) | 0.6.1, 2024-06-02 (axum adapter 0.6.0, 2025-01-09) | Pluggable registrar/authorizer/issuer, PKCE | No release of the core in 2025-2026; no dynamic registration; no refresh reuse detection; the axum adapter wants its own extractors and endpoint types |
+| `oauth-as` | 1.2.0, 2026-12-01 (first release 2026-08-08, one maintainer) | Everything on the list: S256-only PKCE, exact redirect matching, rotation with family revocation, RFC 7591, RFC 7009, RFC 9207, host-owned storage and consent | 39 k lines of source; its `Storage` trait has some 25 methods with compare-and-swap contracts (device grants, PAR, consents, replay ids, revocation barriers) that we would implement for MySQL ourselves, and that is where single-use and race safety live; it emits RFC wire shapes, while the contract here is laravel/mcp's (`200` and its exact key set on registration, `invalid_redirect_uri`, the metadata keys), so its output would be rewritten anyway |
+| `oauth-provider` (+ `-axum`) | 0.1.4, 2026-12-03 (first release 2026-12-01) | Built for MCP: PKCE, DCR, rotation, reuse revokes the connection, WWW-Authenticate | Two weeks old, 0.1; storage only for PostgreSQL and SQLite; its axum crate mounts its own routes |
+| `oauth21-server` | 0.1.2, 2022-01-19 | | Abandoned |
+| `axum-oauth`, `rustbasic-passport` | 0.2.0 (2026-11-15), 0.1.1 (2026-08-11) | | Tens of downloads, no track record |
+
+`oauth-as` meets every functional criterion, but it does not reduce the security-critical code we own: the atomic consumption of codes and refresh tokens would still be ours, inside a storage adapter bound to a much larger contract, plus an adapter to reshape its responses. The hand-written server is small enough to review whole: each single-use step is one conditional `UPDATE … WHERE used_at IS NULL` (or `revoked_at IS NULL`) whose affected-row count decides, inside a transaction. Revisit if the scope grows (device flow, DPoP, JWT access tokens).
+
+## OAuth endpoints (Task 9)
+
+- **CSRF exemption:** `/oauth/register`, `/oauth/token`, `/oauth/revoke` and the two `.well-known` documents are registered in `src/routes/mcp.rs`, which `src/app.rs` mounts with `routing.routes(...)`: no `web` group, so no session, cookies or `PreventRequestForgery` (the framework's documented home for session-less callers is outside the `web` group; `PreventRequestForgery::new().except([...])` would also work but would keep a session no client uses). `/oauth/authorize` (GET and POST) is in the `web` group behind `Authenticate`, with CSRF. `oauth_endpoints_are_csrf_exempt_but_authorize_is_not` sends `Sec-Fetch-Site: cross-site` to prove both sides.
+- **Form bodies without a session:** a handler's last argument `request: Request` has its body read already; `request.content()` returns the raw bytes, parsed with `url::form_urlencoded` so a repeated parameter is refused (RFC 6749 section 3.1).
+- **`WWW-Authenticate` on the guard's `401`:** `Authenticate::via::<McpTokens>()` answers a guest with its own `401 {"message":"Unauthenticated."}` and offers no hook for headers. A `#[middleware]` (`mcp_challenge`, in `src/http/guards.rs`) listed before it in the same tuple wraps it and adds the header on the way out (tuple middleware run in the order listed, so the first is outermost).
+- **Test clock:** `app.travel(11.minutes())` moves `laravel::now()`; every expiry is computed and compared with `laravel::now()` in Rust (never SQL `NOW()`), so `expired_code_is_rejected` and `expired_access_token_gets_401_with_www_authenticate` see it.
+- **Intended URL:** `Authenticate` stores `request.full_url()` (absolute, built from the `Host` header) under `url.intended`, and `Redirect::intended` follows whatever is there. The login handler now pulls it itself and keeps only a path on the current origin.
+- **No redirect before consent:** `GET /oauth/authorize` never sends the browser to a client. A guest is sent to `/login` and back to the same URL; every validation failure, before or after the client and redirect URI are known, renders the framework's `Error` component with status 400 (`inertia::render("Error", …).with_status(400)`, with an extra `oauth_error` prop `{error, error_description, client, redirect_origin}`); only `POST /oauth/authorize` (Deny or Approve, from the consent page) redirects. The consent page shows the redirect's scheme + host in full (the parser's ASCII form, so an internationalised look-alike host appears as `xn--…`) above the full URI, which may be truncated.
+- **External redirects from Inertia:** approving or denying redirects to the client's URI (another origin, or `cursor://…`). `inertia::location` answers an Inertia visit with `409` + `X-Inertia-Location` and a plain request with a redirect.
+- **Clickjacking:** the global `SecurityHeaders` middleware sends `X-Frame-Options: SAMEORIGIN` on every response and keeps a value the response already has, so the consent handler sets `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'` itself (asserted in `denying_consent_redirects_with_access_denied`).
+- **Rate limits:** `Throttle::per_minute(10).bucket("oauth-register")` on registration (the brief), per IP. The token endpoint limits each client per address in the handler with `rate_limit::attempt("oauth-token:{client_id}|{ip}", 60 a minute)`, after the client is identified, so one noisy client can't exhaust another's exchanges; the route keeps a coarse `Throttle::per_minute(600)` per IP against floods of unknown clients. The `429` bodies are the framework's `{"message":"Too Many Attempts."}`, not RFC 6749 errors.
+- **Path-inserted metadata (RFC 9728 section 3.1 / RFC 8414 section 3):** laravel/mcp also registers `/.well-known/oauth-protected-resource/{path}` (`resource` = `<app>/<path>`) and `/.well-known/oauth-authorization-server/{path}` (the root document), with `path` matching slashes. Ported with `{*path}` wildcard routes. Clients that build the metadata URL from the resource URL found PHP at `/.well-known/oauth-protected-resource/mcp`, so the `/mcp` challenge points there too.
+- **Redirect URI matching:** exact string comparison, except that a loopback **IP literal** (`http://127.0.0.1`, `http://[::1]`) may arrive on any port (RFC 8252 section 7.3); `http://localhost` must match exactly, port included. This is what PHP does (league/oauth2-server's `RedirectUriValidator`), and RFC 8252 recommends the IP literals. A presented loopback URI must also be canonical (unchanged by URL parsing), so `/x/../cb`, `0x7f.0.0.1`, backslashes and upper-case schemes never get the port exception; an authority-only URI (`http://127.0.0.1:5000`, which the parser completes with `/`) still counts as canonical.
+- **Lock order:** every write path takes the refresh-token row before access-token rows (rotation updates the refresh token, then its access token; `revoke_family` updates refresh tokens, then access tokens), and both grant transactions run under `db::transaction_with_attempts(3, …)`, which retries a deadlock or lock-wait timeout instead of surfacing a `500`.
+- **Concurrency tests and the harness:** `refresh_database` pins every query of a test to one connection inside the test's transaction, so two requests joined in one test interleave on that connection but can't hold row locks against each other. `concurrent_code_exchange_issues_at_most_one_live_pair` and `concurrent_refresh_leaves_at_most_one_live_pair` pin the invariants that hold in any interleaving (at most one `200`, no live token left in the family); disabling the reuse revocation makes the first one fail with "2 exchanges of one code succeeded" (checked).
+- **Growth and trust limits of the registration flow (known, not fixed):**
+  - **Clients are never pruned.** `POST /oauth/register` is unauthenticated, each registration is size-bounded (at most 10 redirect URIs, and the field lengths the validation checks) and rate limited (10 a minute per address), but a registered client is never deleted or expired, so the table only grows. A cleanup command (for example, remove clients with no unrevoked token and no activity for N days) is future work, together with the pruning of expired codes and tokens.
+  - **The client name on the consent screen is chosen by the client.** Anyone can register a client called anything. That is why the consent page also shows the redirect origin (`redirect_origin`) next to the name: the origin, not the name, is what identifies where the code is sent.
+  - **One pending consent per session.** The pending authorization is one session value (`oauth_authorization`); opening a second `/oauth/authorize` in the same session replaces the first, and the first page's `auth_token` stops working (the approval is refused with the 400 page).
+- **Logging:** the framework's request span records method, path and route only (`laravel-rust-0.3.0/src/foundation/kernel.rs`, `request_span`): no query string, header or body, so codes, tokens and verifiers in POST bodies are not logged. Nothing in `src/oauth/` logs.
+
+## Connecting a real MCP client (Claude Code)
+
+Verified end-to-end on 2026-12-10 against the real binary over real HTTP (curl with a cookie jar for the whole protocol, and Chromium via Playwright for login, consent and the pages), on a scratch database. Not verified: Claude Code itself (the owner connects it with the steps below).
+
+### Start the server
+
+1. MySQL up (see "Database setup"), `.env` pointing `DATABASE_URL` at the database with your user and workspace, and a user who is a member of a workspace (`~/.laravel/bin/laravel user:create` asks its questions interactively).
+2. Assets built: `npm run build`. `public/build` is gitignored. A stale build breaks the consent page: after login the browser logged `Page not found: oauth/Authorize` and stayed on `/login`, because the old bundle predated `resources/js/pages/oauth/Authorize.vue`. Rebuild after pulling.
+3. Start on the exact origin the client will use:
+
+   ```sh
+   export PATH="$HOME/.cargo/bin:$PATH"
+   APP_URL=http://127.0.0.1:8000 ~/.laravel/bin/laravel serve --host 127.0.0.1 --port 8000
+   ```
+
+   **`APP_URL` must equal the origin in the `claude mcp add` URL.** Every URL in the metadata documents and in the `WWW-Authenticate` challenge is built from `APP_URL`, not from the `Host` header (checked: a request with `Host: localhost:8011` still got `127.0.0.1:8011` URLs). `.env.example` has `http://localhost:8000`; with that value and a `127.0.0.1` client URL the client would be sent to a different origin than the one it configured. Do not use `laravel dev` for this: it also starts Vite and can leave a `public/hot` file, which makes the app load assets from the dev server. (The check used `target/debug/open-aims-rust.exe serve --host 127.0.0.1 --port 8011`, which is what `laravel serve` runs.)
+
+### Connect
+
+```sh
+claude mcp add --transport http aims-rust http://127.0.0.1:8000/mcp
+```
+
+Then, in Claude Code, run `/mcp`, pick `aims-rust` and choose Authenticate. A browser tab opens:
+
+1. If you are not logged in you land on `/login` (the AIMS sign-in page). Log in; you come back to the authorization URL by itself.
+2. The consent page "Authorize application" shows the client name ("Claude Code"), where it will send you back to (`http://localhost:<port>` or `http://127.0.0.1:<port>` and the full callback URI) and the permission `mcp`. Press Approve.
+3. The browser goes to the client's loopback callback, which Claude Code is listening on; it shows its own "authenticated" message and the tab can be closed. (In the check nothing listened there and the navigation failed with `ERR_CONNECTION_REFUSED`; the URL was `…/callback?code=…&state=…&iss=http%3A%2F%2F127.0.0.1%3A8011`.)
+
+What works today: `initialize`, `tools/list` (3 tools: `current`, `issues-list`, `issues-create`; the PHP fixture has 40, the other 37 are not ported yet), `resources/list` and `prompts/list` (both empty), `ping`. `issues-create` needs `skip_plan: true` and `skip_scrum: true` (or a plan and acceptance criteria), as in PHP.
+
+Access tokens last 1 hour; the client refreshes them with the refresh token, which rotates on every use. Replaying an old refresh token or an already used authorization code revokes the whole token family, and the client must authorize again.
+
+### Remove it afterwards
+
+```sh
+claude mcp remove aims-rust
+```
+
+This only removes the client's entry. To revoke the server-side grant as well, call `POST /oauth/revoke` with the token (the developer settings page, `/settings/developer`, is not ported yet and answers `404`).
+
+### What was verified, step by step
+
+| Step | Result |
+| --- | --- |
+| `POST /mcp` without a token | `401`, `WWW-Authenticate: Bearer resource_metadata="<APP_URL>/.well-known/oauth-protected-resource/mcp"` |
+| Metadata | Both documents `200`; `code_challenge_methods_supported: ["S256"]`, `registration_endpoint` present |
+| `POST /oauth/register` (`Claude Code`, `http://localhost:53682/callback` and `http://127.0.0.1:53682/callback`, `token_endpoint_auth_method: none`) | `200` with a `client_id` for each |
+| Authorization in the browser | guest → `/login` → back to the consent page → Approve → callback with `code`, `state` and `iss` |
+| Port flexibility | the `127.0.0.1` client authorized and exchanged on port 61111 though registered on 53682; the `localhost` client on another port is refused (`400` Error page), as documented |
+| Token exchange, `initialize`, `notifications/initialized` (`202`), `tools/list`, `issues-list`, `issues-create` (new issue `ENG-4`, a second list shows 4) | pass |
+| Refresh | new pair; the old access token stops working at once; the old refresh token is refused (`invalid_grant`); replaying it revokes the family (the new access token gets `401`, the new refresh token is refused) |
+| Negative | wrong PKCE verifier `invalid_grant` (the code stays usable for the right verifier); code reuse `invalid_grant` and the tokens it issued are revoked; missing or `plain` PKCE refused; membership removed: `issues-list` and `issues-create` answer an `isError` result ("No active workspace." / "You do not belong to any workspace."), nothing is created, and the browser pages answer `403` |
+| Pages | `/`, `/login`, `/issues` load; the only console error is `GET /invitations/pending` → `404` (route not ported yet) |
+
+## Before production
+
+- **`APP_DEBUG=false`.** With debug on, the framework answers errors with debug pages and JSON `500`s that carry the file, the line and the whole cause chain, SQL included. `.env.example` keeps `APP_DEBUG=true` (developer-friendly, as the framework scaffolds it) with a comment above it, and the app **refuses to boot** with `APP_ENV=production` and `APP_DEBUG=true` (`refuse_debug_in_production` in `src/app.rs`, a panic with a clear message like the `TRUSTED_PROXIES` check; `tests/boot_guard.rs`). The check keys on `production` only: `APP_ENV=staging` with debug on still boots.
+- **Never point the PHP app and this app at the same database; cut over by copy (`tools/copy-data.sh`).** Four things break if both write to one database: (1) the two-factor columns are unreadable across the apps (different encrypters; the copy nulls them and every user sets two-factor up again); (2) timestamp instants are shifted in PHP's rows by the server's UTC offset (PHP writes UTC wall-clock text into `timestamp` columns under MySQL's `SYSTEM` zone), where this app reads true UTC, so the same row means two different instants; (3) the `oauth_*` tables have a different schema from Passport's (opaque hashed tokens here, JWTs there); (4) the reset-token expiry compares `created_at` as true UTC, so a token PHP wrote is judged against the wrong instant. Keep PHP running against its own database until the cutover, then stop it and run the copy once.
+- **`APP_ENV` must be `production` (or any value other than `local` and `testing`).** The framework's `TrustHosts` is off in `local` and `testing`; elsewhere it answers `400` to requests for any host other than `APP_URL`'s. `.env.example` ships `APP_ENV=local`.
+- **`APP_URL` must be the exact public origin** (scheme, host, port). Reset links and every mail's header link are built from it, and it is the host `TrustHosts` accepts.
+- **Never configure `trust_hosts(["*"])`** (it turns the host check off). If more hosts are served, list them; the list replaces the `APP_URL` default.
+- **Trusted proxies MUST be configured (`TRUSTED_PROXIES`, see `.env.example`), or every rate limit is global.** Without it, `request.ip()` is the proxy's address: the login throttle, the registration limit and the token limits then count every user as one client, and the IP stored with each access token is the proxy's. `X-Forwarded-For` is honoured only from a listed proxy (`forwarded_ip_is_used_behind_a_trusted_proxy`, `forwarded_ip_is_ignored_without_a_trusted_proxy`). **Use `*` only when the app port accepts connections from the proxy alone:** `*` trusts any peer, so a client that can reach the port directly sends its own `X-Forwarded-For`, becomes a new address on every request (bypassing the login, registration and token limits) and forges the stored IP; otherwise list the proxy's addresses or networks. A malformed value stops the app from booting (`trust_proxies` panics on an entry that isn't an address, a network or `*`). `src/config/proxies.rs`, `src/app.rs`
+- **MySQL 8.0.19 or later.** The password-reset token upsert (`INSERT … AS new ON DUPLICATE KEY UPDATE`) is not valid on older servers; development and CI run 8.4.
+- **Run `npm run build` before serving** (no Vite dev server in production): the OAuth consent page and every Inertia page need the built assets in `public/build`, so a fresh checkout cannot complete the MCP connection without it. Build in the deploy step.
+- **Request origin and `X-Forwarded-Host` (settled by reading the installed framework, `laravel-rust-http 0.3.0` `http/request.rs` `lazy_origin` and `http/middleware/proxies.rs`, `laravel-rust 0.3.0` `foundation/kernel.rs`).** The request's origin is built from `X-Forwarded-Host` and `X-Forwarded-Proto` when they are present and valid, else from `Host`: the function itself does not look at who sent them. What protects it is the kernel, which runs `TrustProxies::apply` on every request before any middleware: unless the connecting peer is in `TRUSTED_PROXIES`, it removes `Forwarded` and every `X-Forwarded-*` header. So the header is honoured **only from trusted proxies**, and with `TRUSTED_PROXIES` empty (the default) never **on a host that is not Laravel Cloud**: `src/app.rs` calls `trust_proxies` only when the list is non-empty, and the framework documents that "an application that never calls `trust_proxies` trusts no proxies, except on Laravel Cloud, where it trusts the proxy that calls it, as `*` does" (`laravel-rust-http 0.3.0`, `http/middleware/pipeline.rs` `MiddlewareConfig::trust_proxies`, and `TrustProxies::on_laravel_cloud` in `proxies.rs`). So with an empty value the headers are never trusted anywhere except on Laravel Cloud, where every caller that reaches the app through its load balancer is trusted like `*`; this app does not call `trust_proxies` when the value is empty, so it does not override that. Set `TRUSTED_PROXIES` explicitly on Laravel Cloud too if the app port can be reached by anything but the platform's proxy. Consequences: (1) with `TRUSTED_PROXIES=*` any peer that can reach the port is trusted, and a client sets its own forwarded host, scheme and IP (see above: list the proxy addresses instead); (2) a plain `Host` header is never stripped, so a forged `Host` is the request origin everywhere `route!`/`origin()` is used; the only check is `TrustHosts` (off in `local` and `testing`, so keep `APP_ENV` production and `APP_URL` exact); (3) links in mail are built from `APP_URL` (reset) or from the request origin (email verification, signed with `APP_KEY`), so (2) matters for the verification link. An earlier review that read `origin()` as unconditional looked only at that function; one that read it as proxy-gated looked at the kernel; both are right about their half.
+- Expired OAuth codes and tokens accumulate until a prune job exists.
+- **Mail:** set `MAIL_MAILER=resend`, `RESEND_API_KEY` (never commit it), and a `MAIL_FROM_ADDRESS` on a domain verified in Resend (and `MAIL_FROM_NAME`). With the default `log` mailer, reset and verification links (with their tokens) only reach the log. Set `APP_URL` too: the header link of every mail uses it.
+- Expired rows of `password_reset_tokens` accumulate (PHP's `auth:clear-resets` was never scheduled either).
+- **Two-factor columns at cutover:** the production copy MUST null `two_factor_secret`, `two_factor_recovery_codes` and `two_factor_confirmed_at` together (as `tools/copy-data.sh` does), or re-key them with the framework's encrypter. A PHP-encrypted secret left in place locks its user out (fail closed); a nulled secret with `two_factor_confirmed_at` kept signs the user in with the password alone (Fortify's rule: no secret, no challenge). Tell 2FA users they must enrol again.
+- **The cache must be shared by every app process (`CACHE_STORE=database` or `redis`, never `memory`)**: the TOTP replay claim and every rate limit live there; with a per-process store, a code accepted by one process can be replayed against another.
+- `AUTH_PASSWORD_TIMEOUT` (seconds, default 10800 as PHP) sets how long a password confirmation lasts.
+
+## Phase 0 close-out
+
+Run on 2026-12-11 in a fresh worktree of `feat/phase-0-vertical-slice` (branch `feat/phase-0-task-13`, base `2217623`): empty `target/`, `npm ci`, MySQL 8.4.3, databases created for the run (`open_aims_rust_t13`, `open_aims_rust_test_t13*`).
+
+### Results from clean
+
+| Command | Result |
+| --- | --- |
+| `cargo test` (first build of all test binaries from an empty `target/`: 1 m 52 s) | **357 passed, 0 failed**, over 19 binaries (below) |
+| `cargo fmt --check` | clean |
+| `cargo clippy --all-targets` | 0 warnings (CI adds `-D warnings`) |
+| `npm run build` | passes (built in 2.4 s; Vite warns that `3d-force-graph` is over 500 kB, inherited) |
+| `~/.laravel/bin/laravel migrate` on an empty database, then `php tools/reference/schema-diff.php open_aims_rust_t13` | 55 migrations ran; "schema matches schema.json (48 tables)" |
+| Incremental build after `touch src/app.rs` / `src/http/handlers/welcome.rs` | 4.7 s / 4.7 s |
+
+`cargo test` per binary: unit tests of the library 17; `api` 1; `appearance` 7; `arch_workspace_scope` 74; `auth` 12; `email_verification` 18; `issues_index` 6; `leaks` 12; `mcp_contract` 6; `mcp_protocol` 21; `mcp_tools` 49; `oauth` 43; `password_reset` 29; `schema` 1; `user_create` 11; `user_create_password_rule` 1; `welcome` 1; `workspace_scope` 48; the binary and doc-tests run 0. Total 357, equal to `tools/reference/parity-check.sh` (attributes plus the 31 extra tests `fixture_cases!` generates).
+
+`tests/schema.rs` finishes in 0.08 s because it reads `information_schema` of the already migrated test database slot and compares it with `schema.json` (a missing column, index or foreign key fails it); it does not migrate by itself.
+
+### The six questions of Phase 0
+
+| # | Question | Answer | Evidence |
+| --- | --- | --- | --- |
+| 1 | Do PHP password hashes validate? | **Yes**, `$2y$` as they are. The login handler avoids `attempt()` so a hash is never rewritten. | "PHP password hashes (pregunta 1)"; `php_bcrypt_hash_authenticates` in `tests/auth.rs` (hash made by PHP's `Hash::make`, `tests/fixtures/php/password-hash.json`) |
+| 2 | How are typed routes generated for the frontend without Wayfinder? | The framework offers nothing on the JS side. The PHP Wayfinder output is committed unchanged and `npm run build` passes. Proposal: a Node generator over `route:list --json`, **not built in Phase 0**; build it when the first Rust route needs a Wayfinder call that does not exist. | "Typed routes for the frontend (pregunta 2)" |
+| 3 | rmcp or own protocol? | **Own protocol core** (`src/mcp/`): the router cannot nest a foreign service, so rmcp's HTTP service cannot be mounted. | "MCP transport (pregunta 3)"; `tests/mcp_protocol.rs` (21 cases against PHP fixtures), `tests/mcp_contract.rs`, `tests/mcp_tools.rs` (49) |
+| 4 | OAuth server crate or the narrow flow? | **Own narrow implementation** (`src/oauth/`, no new dependency in `Cargo.lock`): `oauth-as` would still need our ~25-method storage layer, `oxide-auth` is stale and has no dynamic registration. Verified end to end against the running binary by an agent acting as MCP client (T11: 401, metadata, registration, PKCE authorize in a browser, token, `initialize`/tools, refresh rotation, negatives). **Not yet done: a connection from the real Claude Code**, which edits the owner's configuration: the steps are in "Connecting a real MCP client (Claude Code)". | "OAuth server (pregunta 4)", "OAuth endpoints (Task 9)"; `tests/oauth.rs` (43) |
+| 5 | Soft deletes or global scopes in the framework? | **No**: only the `deleted_at` migration helper. Every query filters by hand, which `CurrentWorkspace` (`src/core/workspace.rs`) does for the whole app; the architecture test rejects any other query path to a workspace-owned model. | "Soft deletes and global scopes (pregunta 5)", "Workspace isolation: rules for new code"; `tests/arch_workspace_scope.rs` (74), `tests/workspace_scope.rs` (48), `tests/leaks.rs` (12) |
+| 6 | How long does the incremental build take? | Clean `cargo build` 92 s (Task 1; 1 m 52 s for all test binaries), **incremental about 5 s** (4.7 s measured at close-out). | "Build times (pregunta 6)" |
+
+Result: no answer is a blocker. Questions 2 and 4 leave work for later phases (the route generator; the real-client connection).
+
+### Leaks found and fixed during the phase
+
+Per the design's rule, a leak found in the PHP behaviour is fixed in Rust and noted for PHP.
+
+- **Existing in PHP, fixed here (for the owner to fix in PHP too):**
+  - `GithubAppService` reads installations and maps a team key to `github_repo_full_name` across all workspaces (`docs/parity.md` 7.6, sites 14 and 15; Phase 5 ports it through the door).
+  - Web controllers accept any existing user as assignee or lead (`exists:users,id`): the door requires membership (deviation "Cross-workspace references on create").
+  - `BelongsToWorkspace` keeps a `workspace_id` the caller sets: the door overwrites it.
+  - `GET /gh/callback` signs a user in without the two-factor challenge (Phase 1 ruling: GitHub sign-in must pass it).
+- **Introduced and caught in Phase 0 reviews, fixed before merge:**
+  - `Builder::create()/create_many()` on the door's builder inserted without the workspace (Task 6): replaced by a `syn`-based scanner that denies by default every insert form outside the door.
+  - `CurrentWorkspace::create` did not validate parent foreign keys (automated scan on Task 6): `REFERENCES` are checked on create and, for changed columns, on update.
+  - `ws.increment` accepted any column and `ws.update` executed any builder (door-update review): counters are declared per model (`COUNTERS`), updates take a `Fill`, immutable columns are frozen.
+  - Login failed open for users with two-factor enabled (Task 5 review): such accounts are refused until the challenge is ported.
+  - `/oauth/authorize` redirected validation errors to an unverified registered `redirect_uri`, an open redirector (RFC 9700 4.11): errors are shown on an AIMS page, never redirected.
+  - Password-reset links took their host from the request (Phase 1.1): built from `APP_URL`.
+- **Corrupted data, not a leak:** a copied row whose required relation points at another workspace makes the door fail closed (`500`) or, on `issues/Index`, renders with the relation nulled (deviation "Cross-workspace references in copied rows"). The audit below counts such rows in the copied data: none.
+
+### Decision audit (step 6 of the patterns skill)
+
+| Check | Result | Why the direct version would still be worse |
+| --- | --- | --- |
+| `Tool` has at least three implementations | **Yes, exactly three**: `Current`, `IssuesList`, `IssuesCreate` (`src/modules/**/mcp/`), listed per module in `tools()`; 37 more follow in Phases 2 to 6 | A `match` on the tool name in the protocol core would make `src/mcp` import every module (the architecture test forbids it) and `Registry::new` could not check each tool's rules against its schema. |
+| No generic type with a single consumer in `src/mcp`, `src/oauth`, `src/core` | **No generic type has one consumer.** `Reference<M>` and `WorkspaceOwned` have 12 consumers (every owned model), `owned_through<M, P>` one per model owned through a parent, `Validated`/`Rules` are not generic. **Candidates to watch, not changed:** (1) `Resource` and `Prompt` have no implementation in `src/` (only test doubles in `tests/mcp_protocol.rs`) until Phase 6 ports PHP's 4 resources and 3 prompts; (2) `IdColumn` (2 impls, used by two `Reference` constructors) could be two plain constructors, but it is the compile-time check that a reference column holds an id. | Resources and prompts are part of the MCP contract the fixtures pin (`resources/list`, `prompts/get` answers), and the traits are the shape the 7 PHP items need; the protocol tests need them now. Inlining the 7 items into the handler would put content in the protocol core. |
+| The isolation allow-list (`tests/arch/unscoped-allowlist.txt`) is short and justified | **3 entries**, each with its reason in the file: `src/app.rs` and `src/testing.rs` (`configure().create()` is the application builder, not a model), `src/lib.rs` (`#[path = "../database/seeders/mod.rs"]`: seeders are outside the scan by framework convention, a listed hole). An entry must match exactly one violation or the test fails (no stale entries). | Without an allow-list the two builder calls would need the rule to understand types the syntax does not give; an allow-list that fails on stale entries costs three lines. Skipping the rule for whole files would hide the next violation. |
+| The direct version (a query anywhere, a `workspace_id` filter by hand) is still worse | **Yes.** Phase 0 reviews found 3 Critical findings and automated scans 2 more, all in the door, its scanner or the OAuth redirect; each was a class (insert forms, update builders, relations), closed once for the whole app. | A filter written per handler has to be right at every call site forever; the PHP app has 2 unfiltered cross-workspace reads (7.6) after relying on a global scope. |
+
+### SQL audit of the copied data
+
+`tools/reference/audit-cross-workspace.sql` (read-only, counts only; run `mysql -uroot <database> < tools/reference/audit-cross-workspace.sql`, re-run it on the cutover copy). Part 1 joins every foreign key between two workspace-owned tables through each table's workspace path (21 relations); part 2 counts the door's `Reference::member` columns whose user is not a member of the row's workspace (7 relations). The query was validated on a scratch database with one deliberately crossed `issues.workflow_state_id` (reported as 1).
+
+Run on the dev copy `open_aims_rust` (`rows_checked` / `cross_workspace_rows`): `issues.team_id -> teams` 279 / 0, `issues.workflow_state_id -> workflow_states` 279 / 0, `issues.project_id -> projects` 149 / 0, `issues.cycle_id -> cycles` 113 / 0, `issues.parent_issue_id -> issues` 7 / 0, `issue_labels.label_id -> labels` 411 / 0, `issue_relations.target_issue_id -> issues` 309 / 0, `project_teams.team_id -> teams` 16 / 0; the other 13 relations have no rows in the copy. Members: `issues.assignee_user_id` 194 / 0, `issues.creator_user_id` 279 / 0, `projects.lead_user_id` 13 / 0, `issue_activities.actor_user_id` 275 / 0, the rest 0 rows. **No relation has a cross-workspace row.** The copy is small (2 workspaces, 279 issues, graph and initiative tables empty), so the cutover copy must be audited again.
+
+### PHP bugs and quirks found and carried over as is
+
+Detailed lists, not repeated here: "PHP quirks carried over" (account enumeration on forgot-password, no throttle on reset routes, the OAuth/MCP contract quirks) and "PHP quirks carried over" under "MCP tools (Task 10)" (per-tool "No active workspace" texts, `empty()`/`isset()` filters, silently ignored unknown project/cycle, blank priority throwing `-32603`). Also kept: the left-workspace session answers 403 on every route like PHP's `ResolveWorkspace`; guest-role members may write (flagged for the owner).
+
+PHP defects **not** carried over (recorded as deviations): `LabelPreviewController` queries the non-existent table `issue_label` (500; the port works); wrong-type JSON-RPC ids answer HTTP 500 (here `-32600`); two-factor challenge page `TwoFactorChallenge.vue` throws a temporal-dead-zone error in the browser (one-line fix here; **the upstream file has the same bug**); PHP stores instants shifted by the server's UTC offset because MySQL's session time zone is `SYSTEM` (here true UTC, and `tools/copy-data.sh` converts once).
+
+### Deliberate deviations
+
+The full list is "Deliberate deviations from the PHP app". The ones a reader should know: Inertia `Error` page instead of Blade error views; registration, GitHub sign-in and `verified` not ported yet (two-factor is ported, Task 1.2: a login with confirmed two-factor goes through the challenge, and an account whose PHP-encrypted secret this app cannot read fails closed until it is set up again); login throttle is a token bucket; stricter host checking outside `local`/`testing`; no workspace answers 403 until Phase 1 ports onboarding; OAuth tokens are opaque and hashed (no PHP-issued token works after cutover: every MCP client registers again), lifetimes 1 h / 30 days, authorization errors shown instead of redirected, consent as an Inertia page, extra `WWW-Authenticate` on the `/mcp` 401; issue-creation notifications (mail, Telegram, GitHub) are not sent until Phase 5.

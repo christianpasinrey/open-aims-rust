@@ -1,0 +1,264 @@
+//! The published MCP contract: every tool the production registry lists must equal its entry in
+//! `tests/fixtures/php/mcp-tools-list.json` (name, title, description, input schema, annotations),
+//! and keep PHP's relative order. Its schema, its rules and the fixture's arguments must agree.
+
+mod support;
+
+use std::panic::catch_unwind;
+
+use app::mcp::validation::{Rules, validate};
+use app::mcp::{McpContext, Registry, Tool, ToolError, ToolOutput};
+use app::models::User;
+use async_trait::async_trait;
+use laravel::testing::prelude::*;
+use serde_json::Value;
+use support::mcp::{call_cases, fixture, keys};
+
+async fn listed_tools(app: &Application) -> laravel::Result<Vec<Value>> {
+    let user = User::factory().create().await?;
+    let response = app
+        .post("/mcp")
+        .acting_as(&user)
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .body(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)
+        .await;
+    response.assert_status(200);
+
+    Ok(response.json()["result"]["tools"]
+        .as_array()
+        .expect("a tool list")
+        .clone())
+}
+
+fn php_tools() -> Vec<Value> {
+    fixture("mcp-tools-list.json")["tools"]
+        .as_array()
+        .expect("the PHP tool list")
+        .clone()
+}
+
+fn name(tool: &Value) -> &str {
+    tool["name"].as_str().expect("a tool name")
+}
+
+#[laravel::test]
+async fn ported_tools_match_the_php_contract(app: Application) -> laravel::Result<()> {
+    let php = php_tools();
+    let ported = listed_tools(&app).await?;
+
+    for tool in &ported {
+        let Some(expected) = php.iter().find(|entry| name(entry) == name(tool)) else {
+            panic!(
+                "`{}` is not a PHP tool: the registry may only publish the PHP contract",
+                name(tool)
+            );
+        };
+        assert_eq!(tool, expected, "`{}` differs from the PHP contract", name(tool));
+        assert_eq!(keys(tool), keys(expected), "`{}`: key order", name(tool));
+        assert_eq!(
+            keys(&tool["inputSchema"]),
+            keys(&expected["inputSchema"]),
+            "`{}`: inputSchema key order",
+            name(tool)
+        );
+        assert_eq!(
+            keys(&tool["inputSchema"]["properties"]),
+            keys(&expected["inputSchema"]["properties"]),
+            "`{}`: property order",
+            name(tool)
+        );
+    }
+
+    let missing: Vec<&str> = php
+        .iter()
+        .map(name)
+        .filter(|php_name| !ported.iter().any(|tool| name(tool) == *php_name))
+        .collect();
+    println!(
+        "MCP contract: {} of {} PHP tools ported; {} still missing: {}",
+        ported.len(),
+        php.len(),
+        missing.len(),
+        missing.join(", ")
+    );
+    Ok(())
+}
+
+/// Clients show tools in the order they are listed.
+#[laravel::test]
+async fn tools_list_order_matches_php_for_ported_tools(app: Application) -> laravel::Result<()> {
+    let ported: Vec<String> = listed_tools(&app)
+        .await?
+        .iter()
+        .map(|tool| name(tool).to_owned())
+        .collect();
+    let php_order: Vec<String> = php_tools()
+        .iter()
+        .map(|tool| name(tool).to_owned())
+        .filter(|php_name| ported.contains(php_name))
+        .collect();
+
+    assert!(!ported.is_empty(), "the production registry lists tools");
+    assert_eq!(ported, php_order);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Schema, rules and fixture arguments agree, for every registered tool.
+
+/// A tool for the registry's own checks: its schema has the properties `title` and `slug`.
+struct Probe {
+    rules: Rules,
+    unvalidated: &'static [&'static str],
+}
+
+#[async_trait]
+impl Tool for Probe {
+    fn name(&self) -> &'static str {
+        "probe"
+    }
+
+    fn description(&self) -> &'static str {
+        "A probe."
+    }
+
+    fn input_schema(&self) -> Value {
+        json!({
+            "properties": { "title": { "type": "string" }, "slug": { "type": "string" } },
+            "type": "object",
+        })
+    }
+
+    fn rules(&self) -> Rules {
+        self.rules
+    }
+
+    fn unvalidated_properties(&self) -> &'static [&'static str] {
+        self.unvalidated
+    }
+
+    async fn call(&self, _ctx: &McpContext, arguments: Value) -> ToolOutput {
+        ToolError::output(validate(self, &arguments).map(|_| json!({})))
+    }
+}
+
+fn registry_with(probe: Probe) -> std::thread::Result<Registry> {
+    catch_unwind(move || Registry::new(vec![Box::new(probe)], Vec::new(), Vec::new()))
+}
+
+/// An unported rule stops the registry (so the application) from being built, before any request
+/// could send the field.
+#[test]
+fn registry_refuses_a_tool_with_an_unported_rule() {
+    let refused = registry_with(Probe {
+        rules: &[("title", "required|string"), ("slug", "nullable|date")],
+        unvalidated: &[],
+    });
+    assert!(refused.is_err());
+
+    let accepted = registry_with(Probe {
+        rules: &[("title", "required|string")],
+        unvalidated: &["slug"],
+    });
+    assert!(accepted.is_ok());
+}
+
+/// A rule field the schema does not publish, or a property no rule or declaration covers, is a
+/// misspelling somewhere: the registry refuses it.
+#[test]
+fn registry_refuses_rules_that_differ_from_the_schema() {
+    for (rules, unvalidated) in [
+        (&[("titel", "required|string")][..], &["slug"][..]),
+        (&[("title", "required|string")][..], &[][..]),
+        (
+            &[("title", "required|string"), ("extra", "nullable|string")][..],
+            &["slug"][..],
+        ),
+    ] {
+        let refused = registry_with(Probe { rules, unvalidated });
+        assert!(refused.is_err(), "{rules:?} + {unvalidated:?}");
+    }
+}
+
+/// The production registry passes the same checks (it is built when the application boots).
+#[test]
+fn production_tools_declare_exactly_their_schema_properties() {
+    let registry = app::mcp_registry();
+    assert!(!registry.list_tools().is_empty());
+}
+
+/// Every `mcp-calls.json` case of a registered tool fits its `inputSchema` unless PHP refused the
+/// arguments themselves: a validation error, or the JSON-RPC failure PHP gives on a type error.
+#[test]
+fn fixture_arguments_fit_the_input_schema() {
+    let registry = app::mcp_registry();
+    let mut checked = 0;
+    for case in call_cases() {
+        let Some(tool) = registry.find(case["tool"].as_str().unwrap()) else {
+            continue;
+        };
+        let arguments = &case["arguments"];
+        let schema_problem = schema_problem(arguments, &tool.input_schema());
+        let refused_by_php =
+            case["response"].get("error").is_some() || matches!(validate(tool, arguments), Err(ToolError::Message(_)));
+
+        if refused_by_php {
+            assert!(
+                schema_problem.is_some(),
+                "{}: PHP refused these arguments, the schema should too",
+                case["name"]
+            );
+        } else {
+            assert_eq!(schema_problem, None, "{}", case["name"]);
+        }
+        checked += 1;
+    }
+    assert!(checked > 0);
+}
+
+/// The JSON Schema subset the tools use: `type`, `required`, `items` and `enum`.
+fn schema_problem(value: &Value, schema: &Value) -> Option<String> {
+    let fits_type = match schema["type"].as_str() {
+        None => true,
+        Some("object") => value.is_object(),
+        Some("array") => value.is_array(),
+        Some("string") => value.is_string(),
+        Some("boolean") => value.is_boolean(),
+        Some("number") => value.is_number(),
+        Some("integer") => value.is_i64() || value.is_u64() || value.as_f64().is_some_and(|float| float.fract() == 0.0),
+        Some(other) => return Some(format!("type `{other}` is not checked")),
+    };
+    if !fits_type {
+        return Some(format!("{value} is not of type {}", schema["type"]));
+    }
+    if let Some(allowed) = schema["enum"].as_array()
+        && !allowed.contains(value)
+    {
+        return Some(format!("{value} is not one of {allowed:?}"));
+    }
+    if let Some(required) = schema["required"].as_array() {
+        for field in required {
+            if value.get(field.as_str().unwrap()).is_none() {
+                return Some(format!("{field} is required"));
+            }
+        }
+    }
+    if let (Some(fields), Some(properties)) = (value.as_object(), schema["properties"].as_object()) {
+        for (name, item) in fields {
+            if let Some(property) = properties.get(name)
+                && let Some(problem) = schema_problem(item, property)
+            {
+                return Some(format!("{name}: {problem}"));
+            }
+        }
+    }
+    if let (Some(items), Some(item_schema)) = (value.as_array(), schema.get("items")) {
+        for (index, item) in items.iter().enumerate() {
+            if let Some(problem) = schema_problem(item, item_schema) {
+                return Some(format!("[{index}]: {problem}"));
+            }
+        }
+    }
+    None
+}

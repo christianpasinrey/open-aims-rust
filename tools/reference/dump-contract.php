@@ -1,0 +1,931 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Dumps the reference fixtures of the PHP app (the contract the Rust port must match).
+ *
+ * Usage: php tools/reference/dump-contract.php [path-to-php-app] [output-dir]
+ *
+ *   path-to-php-app  defaults to ../dermolinear relative to this repository
+ *   output-dir       defaults to tests/fixtures/php in this repository
+ *
+ * The database is chosen ONLY through the process environment (DB_DATABASE must be
+ * `aims_reference`, or `aims_reference_<suffix>` so that parallel runs don't share one; the
+ * script refuses anything else because it runs migrate:fresh).
+ * DB_HOST / DB_PORT / DB_USERNAME / DB_PASSWORD are read from the environment and,
+ * when absent, from the PHP app's own .env (read-only). Nothing is written inside
+ * the PHP app: its storage path is redirected to a temporary directory.
+ *
+ * Everything is driven in-process: the HTTP kernel of the PHP app handles real
+ * requests (POST /mcp with a Passport-authenticated user, GET /issues and GET /login
+ * with X-Inertia, the OAuth discovery documents and dynamic registration).
+ */
+
+use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Hash;
+use Symfony\Component\HttpFoundation\Response as HttpResponse;
+
+$repoRoot = dirname(__DIR__, 2);
+$appPath = realpath($argv[1] ?? $repoRoot.'/../dermolinear');
+$outDir = $argv[2] ?? $repoRoot.'/tests/fixtures/php';
+
+if ($appPath === false || ! is_file($appPath.'/bootstrap/app.php')) {
+    fwrite(STDERR, "PHP app not found. Usage: php dump-contract.php [path-to-php-app] [output-dir]\n");
+    exit(1);
+}
+if (! is_dir($outDir) && ! mkdir($outDir, 0777, true)) {
+    fwrite(STDERR, "Cannot create output dir {$outDir}\n");
+    exit(1);
+}
+
+const BASE_URL = 'http://localhost';
+
+// ---------------------------------------------------------------------------
+// Environment: real process env vars override the app's .env.
+// ---------------------------------------------------------------------------
+$setEnv = static function (string $key, string $value): void {
+    putenv("{$key}={$value}");
+    $_ENV[$key] = $value;
+    $_SERVER[$key] = $value;
+};
+
+$referenceDatabase = getenv('DB_DATABASE') ?: '';
+if (preg_match('/^aims_reference(_[a-z0-9]+)?$/', $referenceDatabase) !== 1) {
+    fwrite(STDERR, "Refusing to run: DB_DATABASE must be set to aims_reference (or aims_reference_<suffix>) in the process environment.\n");
+    exit(1);
+}
+
+$storage = sys_get_temp_dir().DIRECTORY_SEPARATOR.'aims-reference-storage';
+foreach (['framework/views', 'framework/cache', 'framework/sessions', 'logs', 'app'] as $dir) {
+    if (! is_dir("{$storage}/{$dir}")) {
+        mkdir("{$storage}/{$dir}", 0777, true);
+    }
+}
+
+foreach ([
+    'APP_ENV' => 'testing',
+    'APP_DEBUG' => 'false',
+    'APP_URL' => BASE_URL,
+    'DB_CONNECTION' => 'mysql',
+    'MAIL_MAILER' => 'array',
+    'QUEUE_CONNECTION' => 'sync',
+    'CACHE_STORE' => 'array',
+    'SESSION_DRIVER' => 'array',
+    'BROADCAST_CONNECTION' => 'null',
+    'LOG_CHANNEL' => 'null',
+    'VIEW_COMPILED_PATH' => "{$storage}/framework/views",
+] as $key => $value) {
+    $setEnv($key, $value);
+}
+
+// Passport needs an RSA pair to build its resource server. A throwaway pair is generated in
+// memory (never written anywhere) unless the caller supplies PASSPORT_PRIVATE_KEY/PUBLIC_KEY.
+// On Windows PHP may need OPENSSL_CONF pointing at an openssl.cnf for this to work.
+if (getenv('PASSPORT_PRIVATE_KEY') === false || getenv('PASSPORT_PUBLIC_KEY') === false) {
+    $pair = openssl_pkey_new(["private_key_bits" => 2048, "private_key_type" => OPENSSL_KEYTYPE_RSA]);
+    if ($pair === false || ! openssl_pkey_export($pair, $privateKey)) {
+        fwrite(STDERR, "Cannot generate a throwaway RSA key pair (set OPENSSL_CONF or PASSPORT_PRIVATE_KEY/PASSPORT_PUBLIC_KEY).\n");
+        exit(1);
+    }
+    $setEnv('PASSPORT_PRIVATE_KEY', $privateKey);
+    $setEnv('PASSPORT_PUBLIC_KEY', openssl_pkey_get_details($pair)["key"]);
+}
+// Connection settings: process env first, then the PHP app's .env (read-only).
+$dotenv = [];
+if (is_file($appPath.'/.env')) {
+    foreach (file($appPath.'/.env', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+        if (preg_match('/^\s*([A-Z0-9_]+)\s*=\s*(.*)$/', $line, $m) === 1) {
+            $dotenv[$m[1]] = trim($m[2], " \t\"'");
+        }
+    }
+}
+foreach (['DB_HOST', 'DB_PORT', 'DB_USERNAME', 'DB_PASSWORD'] as $key) {
+    if (getenv($key) === false && isset($dotenv[$key])) {
+        $setEnv($key, $dotenv[$key]);
+    }
+}
+
+require $appPath.'/vendor/autoload.php';
+
+/** @var Illuminate\Foundation\Application $app */
+$app = require $appPath.'/bootstrap/app.php';
+$app->useStoragePath($storage);
+$app->make(ConsoleKernel::class)->bootstrap();
+
+if (config('database.connections.mysql.database') !== $referenceDatabase) {
+    fwrite(STDERR, "Refusing to run: the app resolved a database other than {$referenceDatabase}.\n");
+    exit(1);
+}
+if (! in_array(config('database.connections.mysql.host'), ['127.0.0.1', 'localhost'], true)) {
+    fwrite(STDERR, "Refusing to run: the database host must be 127.0.0.1 or localhost (the script runs migrate:fresh).\n");
+    exit(1);
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+/** Writes a fixture: pretty-printed, UTF-8 unescaped, trailing newline. */
+function write_fixture(string $dir, string $name, mixed $data): void
+{
+    $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    file_put_contents($dir.'/'.$name, $json."\n");
+    fwrite(STDERR, sprintf("  %-28s %6d bytes\n", $name, strlen($json) + 1));
+}
+
+function singular(string $word): string
+{
+    if (str_ends_with($word, 'ies')) {
+        return substr($word, 0, -3).'y';
+    }
+
+    return str_ends_with($word, 's') && ! str_ends_with($word, 'ss') ? substr($word, 0, -1) : $word;
+}
+
+/**
+ * Replaces volatile values with stable placeholders (see tools/reference/README.md):
+ *   - integer `id` / `*_id` values -> "<id:{kind}:{n}>"
+ *   - client ids                   -> "<client_id>", tokens/codes -> "<token>"
+ *   - the host of absolute URLs    -> "<host>"
+ * `$rootKind` is the kind used for a bare `id` found at the root of the document.
+ */
+function normalize_document(mixed $value, string $rootKind): mixed
+{
+    $ids = [];
+
+    return walk($value, $rootKind, $ids, null, $rootKind);
+}
+
+/** @param array<string, array<int, int>> $ids */
+function walk(mixed $value, string $rootKind, array &$ids, ?string $key, string $parentName): mixed
+{
+    if (is_array($value) || $value instanceof stdClass) {
+        $isObject = $value instanceof stdClass;
+        $items = $isObject ? get_object_vars($value) : $value;
+        $out = [];
+        foreach ($items as $k => $v) {
+            // `$parentName` of a container is the name of the key that holds it (list items inherit
+            // the name of their list); a scalar receives the name of the container it sits in, so a
+            // bare `id` is typed after its owner (issues[].id -> issue).
+            $isContainer = is_array($v) || $v instanceof stdClass;
+            $out[$k] = walk($v, $rootKind, $ids, is_string($k) ? $k : null, $isContainer && is_string($k) ? $k : $parentName);
+        }
+
+        return $isObject ? (object) $out : $out;
+    }
+
+    if ($key !== null && is_int($value) && ($key === 'id' || str_ends_with($key, '_id'))) {
+        $kind = singular($key === 'id' ? $parentName : substr($key, 0, -3));
+        $ids[$kind] ??= [];
+        $ids[$kind][$value] ??= count($ids[$kind]) + 1;
+
+        return '<id:'.$kind.':'.$ids[$kind][$value].'>';
+    }
+
+    if (is_string($value)) {
+        if ($key === 'client_id') {
+            return '<client_id>';
+        }
+        if (in_array($key, ['access_token', 'refresh_token', 'token', 'code'], true)) {
+            return '<token>';
+        }
+
+        return str_replace('//'.parse_url(BASE_URL, PHP_URL_HOST), '//<host>', $value);
+    }
+
+    return $value;
+}
+
+/**
+ * Normalizes an MCP tools/call result. The tool payload travels as a JSON *string* inside
+ * content[].text, so it is decoded, normalized and re-encoded with the flags the app uses.
+ */
+function normalize_mcp_result(mixed $result, string $rootKind): mixed
+{
+    $result = json_decode(json_encode($result));
+    if (is_object($result) && isset($result->content) && is_array($result->content)) {
+        foreach ($result->content as $item) {
+            if (isset($item->type, $item->text) && $item->type === 'text' && is_string($item->text)) {
+                $decoded = json_decode($item->text);
+                if (json_last_error() === JSON_ERROR_NONE && (is_object($decoded) || is_array($decoded))) {
+                    $item->text = json_encode(
+                        normalize_document($decoded, $rootKind),
+                        JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
+                    );
+                } else {
+                    $item->text = str_replace('//'.parse_url(BASE_URL, PHP_URL_HOST), '//<host>', $item->text);
+                }
+            }
+        }
+    }
+
+    return normalize_document($result, $rootKind);
+}
+
+function http(HttpKernel $kernel, string $method, string $uri, array $server = [], ?string $body = null): HttpResponse
+{
+    app()->forgetInstance('current.workspace');
+    $request = Request::create(BASE_URL.$uri, $method, [], [], [], $server, $body);
+    $response = $kernel->handle($request);
+
+    return $response;
+}
+
+/** POSTs a JSON-RPC message to /mcp as the given user and returns the decoded JSON-RPC response. */
+function mcp(HttpKernel $kernel, ?App\Models\User $user, string $method, array $params = [], int $id = 1): stdClass
+{
+    if ($user !== null) {
+        Laravel\Passport\Passport::actingAs(App\Models\User::findOrFail($user->id), ['mcp']);
+    }
+    $payload = ['jsonrpc' => '2.0', 'id' => $id, 'method' => $method, 'params' => (object) $params];
+    $response = http($kernel, 'POST', '/mcp', [
+        'CONTENT_TYPE' => 'application/json',
+        'HTTP_ACCEPT' => 'application/json, text/event-stream',
+        'HTTP_MCP_SESSION_ID' => 'fixture-session',
+    ], json_encode($payload, JSON_THROW_ON_ERROR));
+    if ($response->getStatusCode() !== 200) {
+        throw new RuntimeException("POST /mcp {$method} returned HTTP {$response->getStatusCode()}: ".$response->getContent());
+    }
+    $decoded = json_decode((string) $response->getContent());
+    if (! $decoded instanceof stdClass) {
+        throw new RuntimeException("POST /mcp {$method} returned a non JSON-RPC body: ".$response->getContent());
+    }
+
+    return $decoded;
+}
+
+function get_json(HttpKernel $kernel, string $uri, array $headers = []): stdClass
+{
+    $response = http($kernel, 'GET', $uri, $headers + ['HTTP_ACCEPT' => 'application/json']);
+    if ($response->getStatusCode() !== 200) {
+        throw new RuntimeException("GET {$uri} returned HTTP {$response->getStatusCode()}");
+    }
+
+    return json_decode((string) $response->getContent());
+}
+
+// ---------------------------------------------------------------------------
+// 1. Fresh database + deterministic dataset
+// ---------------------------------------------------------------------------
+fwrite(STDERR, "Migrating {$referenceDatabase} (migrate:fresh)...\n");
+Carbon::setTestNow(Carbon::parse('2026-01-15 09:00:00', 'UTC'));
+$console = $app->make(ConsoleKernel::class);
+$status = $console->call('migrate:fresh', ['--force' => true]);
+if ($status !== 0) {
+    fwrite(STDERR, $console->output());
+    exit(1);
+}
+
+$tick = 0;
+$advance = static function () use (&$tick): void {
+    Carbon::setTestNow(Carbon::parse('2026-01-15 09:00:00', 'UTC')->addMinutes(++$tick));
+};
+
+/**
+ * @return array{user: App\Models\User, workspace: App\Modules\Workspaces\Models\Workspace, team: App\Modules\Teams\Models\Team}
+ */
+$seedWorkspace = static function (string $userName, string $email, string $wsName, string $wsSlug, string $teamName, string $teamKey, string $labelName, string $projectName, string $projectSlug, array $issueTitles) use ($advance): array {
+    $advance();
+    $user = new App\Models\User(['name' => $userName, 'email' => $email, 'password' => 'password']);
+    $user->forceFill(['email_verified_at' => Carbon::now()])->save();
+
+    $workspace = App\Modules\Workspaces\Models\Workspace::create([
+        'name' => $wsName,
+        'slug' => $wsSlug,
+        'owner_user_id' => $user->id,
+        'join_policy' => 'request',
+    ]);
+    App\Modules\Workspaces\Models\WorkspaceMember::create([
+        'workspace_id' => $workspace->id,
+        'user_id' => $user->id,
+        'role' => 'owner',
+        'joined_at' => Carbon::now(),
+    ]);
+    app()->instance('current.workspace', $workspace);
+
+    $team = app(App\Modules\Teams\Support\TeamProvisioner::class)->create($workspace, $teamName, $teamKey);
+    $states = App\Modules\Teams\Models\WorkflowState::query()->where('team_id', $team->id)->get()->keyBy('name');
+    $label = App\Modules\Teams\Models\Label::create(['team_id' => $team->id, 'name' => $labelName, 'color' => '#22c55e']);
+
+    $project = App\Modules\Projects\Models\Project::create([
+        'workspace_id' => $workspace->id,
+        'name' => $projectName,
+        'slug' => $projectSlug,
+        'creator_user_id' => $user->id,
+        'color' => '#0ea5e9',
+        'icon' => 'rocket',
+    ]);
+    $project->teams()->attach($team->id);
+    $milestone = App\Modules\Projects\Models\ProjectMilestone::create([
+        'project_id' => $project->id,
+        'name' => 'Alpha',
+        'sort_order' => 0,
+    ]);
+    $cycle = App\Modules\Cycles\Models\Cycle::create([
+        'team_id' => $team->id,
+        'name' => 'Cycle 1',
+        'number' => 1,
+        'starts_at' => Carbon::parse('2026-01-12 00:00:00', 'UTC'),
+        'ends_at' => Carbon::parse('2026-01-26 00:00:00', 'UTC'),
+    ]);
+
+    $defs = [
+        ['title' => $issueTitles[0], 'priority' => 1, 'state' => 'In Progress', 'assignee' => $user->id, 'rich' => true],
+        ['title' => $issueTitles[1], 'priority' => 3, 'state' => 'Todo', 'assignee' => null, 'rich' => false],
+        ['title' => $issueTitles[2], 'priority' => 0, 'state' => 'Backlog', 'assignee' => null, 'rich' => false],
+    ];
+    foreach ($defs as $i => $def) {
+        $advance();
+        $issue = App\Modules\Issues\Models\Issue::create([
+            'workspace_id' => $workspace->id,
+            'team_id' => $team->id,
+            'number' => $i + 1,
+            'title' => $def['title'],
+            'workflow_state_id' => $states[$def['state']]->id,
+            'priority' => $def['priority'],
+            'assignee_user_id' => $def['assignee'],
+            'creator_user_id' => $user->id,
+            'project_id' => $def['rich'] ? $project->id : null,
+            'project_milestone_id' => $def['rich'] ? $milestone->id : null,
+            'cycle_id' => $def['rich'] ? $cycle->id : null,
+        ]);
+        if ($def['rich']) {
+            $issue->labels()->sync([$label->id]);
+        }
+    }
+    $team->update(['issue_counter' => count($defs)]);
+
+    return compact('user', 'workspace', 'team');
+};
+
+fwrite(STDERR, "Seeding two workspaces...\n");
+$a = $seedWorkspace('Ada Example', 'ada@example.test', 'Alpha Lab', 'alpha-lab', 'Engineering', 'ENG', 'backend', 'Platform', 'platform', [
+    'Set up CI pipeline', 'Write onboarding guide', 'Fix login redirect',
+]);
+$b = $seedWorkspace('Ben Example', 'ben@example.test', 'Beta Works', 'beta-works', 'Operations', 'OPS', 'infra', 'Rollout', 'rollout', [
+    'Provision staging cluster', 'Document runbooks', 'Rotate API credentials',
+]);
+app()->forgetInstance('current.workspace');
+Carbon::setTestNow(Carbon::parse('2026-01-15 12:00:00', 'UTC'));
+
+$users = ['user_a' => $a['user'], 'user_b' => $b['user']];
+
+/** @var HttpKernel $kernel */
+$kernel = $app->make(HttpKernel::class);
+
+// ---------------------------------------------------------------------------
+// 2. password-hash.json (bcrypt salts are random: keep the existing hash while it verifies)
+// ---------------------------------------------------------------------------
+$hashFile = $outDir.'/password-hash.json';
+$hash = null;
+if (is_file($hashFile)) {
+    $existing = json_decode((string) file_get_contents($hashFile), true);
+    if (($existing['plain'] ?? null) === 'password' && Hash::check('password', (string) ($existing['hash'] ?? ''))) {
+        $hash = $existing['hash'];
+    }
+}
+fwrite(STDERR, "Writing fixtures to {$outDir}\n");
+write_fixture($outDir, 'password-hash.json', ['plain' => 'password', 'hash' => $hash ?? Hash::make('password')]);
+
+// ---------------------------------------------------------------------------
+// 3. MCP: initialize and listings
+// ---------------------------------------------------------------------------
+$init = mcp($kernel, $users['user_a'], 'initialize', [
+    'protocolVersion' => '2025-11-25',
+    'capabilities' => new stdClass,
+    'clientInfo' => ['name' => 'fixture-client', 'version' => '1.0.0'],
+]);
+write_fixture($outDir, 'mcp-initialize.json', normalize_document($init->result, 'root'));
+
+$toolsList = mcp($kernel, $users['user_a'], 'tools/list');
+write_fixture($outDir, 'mcp-tools-list.json', normalize_document($toolsList->result, 'root'));
+write_fixture($outDir, 'mcp-resources-list.json', normalize_document(mcp($kernel, $users['user_a'], 'resources/list')->result, 'root'));
+write_fixture($outDir, 'mcp-prompts-list.json', normalize_document(mcp($kernel, $users['user_a'], 'prompts/list')->result, 'root'));
+
+// ---------------------------------------------------------------------------
+// 4. Inertia pages (login first: it needs a guest)
+// ---------------------------------------------------------------------------
+$inertiaVersion = (string) app(App\Http\Middleware\HandleInertiaRequests::class)->version(Request::create(BASE_URL.'/'));
+$inertia = static function (string $uri, ?App\Models\User $user) use ($kernel, $inertiaVersion): stdClass {
+    $auth = app('auth');
+    if ($user !== null) {
+        $auth->shouldUse('web');
+        $auth->guard('web')->setUser(App\Models\User::findOrFail($user->id));
+    } else {
+        $auth->shouldUse('web');
+        $auth->guard('web')->forgetUser();
+    }
+    $response = http($kernel, 'GET', $uri, [
+        'HTTP_ACCEPT' => 'text/html, application/xhtml+xml',
+        'HTTP_X_INERTIA' => 'true',
+        'HTTP_X_INERTIA_VERSION' => $inertiaVersion,
+        'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+    ]);
+    if ($response->getStatusCode() !== 200 || ! str_contains((string) $response->headers->get('X-Inertia'), 'true')) {
+        throw new RuntimeException("GET {$uri} was not an Inertia 200 response (HTTP {$response->getStatusCode()})");
+    }
+    $page = json_decode((string) $response->getContent());
+
+    return (object) ['component' => $page->component, 'props' => $page->props, 'url' => $page->url];
+};
+
+write_fixture($outDir, 'inertia-login.json', normalize_document($inertia('/login', null), 'root'));
+write_fixture($outDir, 'inertia-issues-index.json', normalize_document($inertia('/issues', $users['user_a']), 'root'));
+
+// ---------------------------------------------------------------------------
+// 5. OAuth discovery + dynamic client registration
+// ---------------------------------------------------------------------------
+$registerRequest = [
+    'client_name' => 'Fixture Client',
+    'redirect_uris' => ['https://client.example.test/callback'],
+];
+$registerResponse = http($kernel, 'POST', '/oauth/register', [
+    'CONTENT_TYPE' => 'application/json',
+    'HTTP_ACCEPT' => 'application/json',
+], json_encode($registerRequest, JSON_THROW_ON_ERROR));
+if ($registerResponse->getStatusCode() !== 200) {
+    throw new RuntimeException('POST /oauth/register returned HTTP '.$registerResponse->getStatusCode().': '.$registerResponse->getContent());
+}
+write_fixture($outDir, 'oauth-metadata.json', normalize_document((object) [
+    'protected_resource' => get_json($kernel, '/.well-known/oauth-protected-resource'),
+    'authorization_server' => get_json($kernel, '/.well-known/oauth-authorization-server'),
+    'register_request' => (object) $registerRequest,
+    'register_response' => json_decode((string) $registerResponse->getContent()),
+], 'root'));
+
+// ---------------------------------------------------------------------------
+// 5b. HTTP-level behaviour of POST/GET/DELETE /mcp (mcp-transport.json)
+// ---------------------------------------------------------------------------
+$transportCases = [];
+$transport = static function (string $name, string $method, array $headers, ?string $body, bool $asUser) use (&$transportCases, $kernel, $users): void {
+    $auth = app('auth');
+    $auth->forgetGuards(); // drop any user cached on a guard by earlier cases
+    if ($asUser) {
+        // Authenticated cases skip token minting: Passport::actingAs puts the user on the api guard
+        // carrying an access token with the single scope `mcp`; auth:api still runs.
+        Laravel\Passport\Passport::actingAs(App\Models\User::findOrFail($users['user_a']->id), ['mcp']);
+    }
+    $server = [];
+    foreach ($headers as $header => $value) {
+        $upper = strtoupper(str_replace('-', '_', $header));
+        $server[in_array($upper, ['CONTENT_TYPE', 'CONTENT_LENGTH'], true) ? $upper : 'HTTP_'.$upper] = $value;
+    }
+    $response = http($kernel, $method, '/mcp', $server, $body);
+
+    $decode = static function (?string $raw): mixed {
+        if ($raw === null || $raw === '') {
+            return '';
+        }
+        $decoded = json_decode($raw);
+
+        return json_last_error() === JSON_ERROR_NONE ? $decoded : $raw;
+    };
+    $keep = ['content-type', 'www-authenticate', 'mcp-session-id', 'allow'];
+    $responseHeaders = [];
+    foreach ($keep as $h) {
+        if ($response->headers->has($h)) {
+            $responseHeaders[$h] = $response->headers->get($h);
+        }
+    }
+    $requestHeaders = [];
+    foreach ($headers as $header => $value) {
+        $requestHeaders[strtolower($header)] = $value;
+    }
+    $cleanHeaders = static function (array $hs): array {
+        foreach ($hs as $h => $v) {
+            if ($h === 'mcp-session-id' && $v !== 'fixture-session') {
+                $hs[$h] = '<session_id>';
+            }
+            $hs[$h] = str_replace('//'.parse_url(BASE_URL, PHP_URL_HOST), '//<host>', (string) $hs[$h]);
+        }
+
+        return $hs;
+    };
+
+    $transportCases[] = [
+        'name' => $name,
+        'request' => [
+            'method' => $method,
+            'headers' => $cleanHeaders($requestHeaders),
+            'body' => $decode($body),
+        ],
+        'response' => [
+            'status' => $response->getStatusCode(),
+            'headers' => $cleanHeaders($responseHeaders),
+            'body' => $decode((string) $response->getContent()),
+        ],
+    ];
+};
+
+$json = ['Content-Type' => 'application/json', 'Accept' => 'application/json, text/event-stream'];
+$ping = json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'ping'], JSON_THROW_ON_ERROR);
+$bearer = ['Authorization' => 'Bearer <token>'];
+
+$transport('post_without_authorization', 'POST', $json, $ping, false);
+$transport('post_invalid_bearer_token', 'POST', $json + ['Authorization' => 'Bearer not-a-valid-token'], $ping, false);
+$transport('get', 'GET', ['Accept' => 'application/json, text/event-stream'], null, false);
+$transport('delete', 'DELETE', ['Accept' => 'application/json'], null, false);
+$transport('initialize', 'POST', $json + $bearer, json_encode([
+    'jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize',
+    'params' => ['protocolVersion' => '2025-11-25', 'capabilities' => new stdClass, 'clientInfo' => ['name' => 'fixture-client', 'version' => '1.0.0']],
+], JSON_THROW_ON_ERROR), true);
+$session = ['MCP-Session-Id' => 'fixture-session'];
+$transport('notification_initialized', 'POST', $json + $bearer + $session, json_encode([
+    'jsonrpc' => '2.0', 'method' => 'notifications/initialized',
+], JSON_THROW_ON_ERROR), true);
+$transport('malformed_json_body', 'POST', $json + $bearer + $session, '{"jsonrpc": "2.0", "id": 1, "method": ', true);
+$transport('unknown_method', 'POST', $json + $bearer + $session, json_encode([
+    'jsonrpc' => '2.0', 'id' => 7, 'method' => 'does/not-exist',
+], JSON_THROW_ON_ERROR), true);
+$transport('tools_call_unknown_tool', 'POST', $json + $bearer + $session, json_encode([
+    'jsonrpc' => '2.0', 'id' => 8, 'method' => 'tools/call',
+    'params' => ['name' => 'no-such-tool', 'arguments' => new stdClass],
+], JSON_THROW_ON_ERROR), true);
+app('auth')->forgetGuards();
+write_fixture($outDir, 'mcp-transport.json', $transportCases);
+
+// ---------------------------------------------------------------------------
+// 6. MCP tool calls over the seeded data
+// ---------------------------------------------------------------------------
+$gherkin = 'Dado un revisor autenticado, Cuando abre una issue cerrada, Entonces ve el botón de reabrir.';
+$plan = ['plan_content' => '# Plan'."\n\n".'Steps to deliver the work.', 'plan_format' => 'md'];
+
+$cases = [];
+$add = static function (string $name, string $tool, string $as, array $arguments) use (&$cases): void {
+    $cases[] = ['name' => $name, 'tool' => $tool, 'as' => $as, 'arguments' => $arguments];
+};
+
+$add('current_default', 'current', 'user_a', []);
+$add('current_user_b', 'current', 'user_b', []);
+$add('current_explicit_workspace', 'current', 'user_a', ['workspace_slug' => 'alpha-lab']);
+$add('current_foreign_workspace_slug', 'current', 'user_a', ['workspace_slug' => 'beta-works']);
+
+$add('issues_list_no_filters', 'issues-list', 'user_a', []);
+$add('issues_list_no_filters_user_b', 'issues-list', 'user_b', []);
+
+// One case per input-schema property of issues-list, discovered from tools/list.
+$listFilters = [
+    'team' => ['issues_list_filter_team' => ['team' => 'ENG']],
+    'state' => [
+        'issues_list_filter_state_started' => ['state' => 'started'],
+        'issues_list_filter_state_backlog' => ['state' => 'backlog'],
+    ],
+    'assignee' => [
+        'issues_list_filter_assignee_me' => ['assignee' => 'me'],
+        'issues_list_filter_assignee_unassigned' => ['assignee' => 'unassigned'],
+        'issues_list_filter_assignee_email' => ['assignee' => 'ada@example.test'],
+    ],
+    'priority' => ['issues_list_filter_priority' => ['priority' => 1]],
+    'labels' => ['issues_list_filter_labels' => ['labels' => ['backend']]],
+    'project' => ['issues_list_filter_project' => ['project' => 'platform']],
+    'milestone' => ['issues_list_filter_milestone' => ['project' => 'platform', 'milestone' => 'alpha']],
+    'cycle_number' => ['issues_list_filter_cycle_number' => ['cycle_number' => 1]],
+    'limit' => ['issues_list_filter_limit' => ['limit' => 2]],
+    'workspace_slug' => [
+        'issues_list_filter_workspace_slug' => ['workspace_slug' => 'alpha-lab'],
+        'issues_list_foreign_workspace_slug' => ['workspace_slug' => 'beta-works'],
+    ],
+];
+$issuesListSchema = null;
+foreach ($toolsList->result->tools as $tool) {
+    if ($tool->name === 'issues-list') {
+        $issuesListSchema = $tool->inputSchema;
+    }
+}
+if ($issuesListSchema === null) {
+    throw new RuntimeException('issues-list not found in tools/list');
+}
+foreach (array_keys(get_object_vars($issuesListSchema->properties)) as $property) {
+    if (! isset($listFilters[$property])) {
+        throw new RuntimeException("issues-list gained the filter [{$property}]; add a case for it in dump-contract.php");
+    }
+}
+foreach ($listFilters as $property => $variants) {
+    if (! property_exists($issuesListSchema->properties, $property)) {
+        throw new RuntimeException("issues-list no longer has the filter [{$property}]");
+    }
+    foreach ($variants as $name => $arguments) {
+        $add($name, 'issues-list', 'user_a', $arguments);
+    }
+}
+
+$add('issues_create_valid', 'issues-create', 'user_a', [
+    'team_key' => 'ENG',
+    'title' => 'Add audit log export',
+    'description' => 'Export the audit log as CSV.',
+    'priority' => 2,
+    'state' => 'Todo',
+    'assignee' => 'me',
+    'labels' => ['backend', 'missing-label'],
+    'acceptance_criteria' => [$gherkin],
+] + $plan);
+$add('issues_create_missing_plan', 'issues-create', 'user_a', [
+    'team_key' => 'ENG',
+    'title' => 'No plan attached',
+    'acceptance_criteria' => [$gherkin],
+]);
+$add('issues_create_missing_criteria', 'issues-create', 'user_a', [
+    'team_key' => 'ENG',
+    'title' => 'No acceptance criteria',
+] + $plan);
+$add('issues_create_non_gherkin_criterion', 'issues-create', 'user_a', [
+    'team_key' => 'ENG',
+    'title' => 'Criterion without Gherkin',
+    'acceptance_criteria' => ['The button must be visible.'],
+] + $plan);
+$add('issues_create_foreign_workspace_slug', 'issues-create', 'user_a', [
+    'workspace_slug' => 'beta-works',
+    'team_key' => 'OPS',
+    'title' => 'Cross workspace write',
+    'acceptance_criteria' => [$gherkin],
+] + $plan);
+$add('issues_create_unknown_team', 'issues-create', 'user_a', [
+    'team_key' => 'NOPE',
+    'title' => 'Team does not exist',
+    'acceptance_criteria' => [$gherkin],
+] + $plan);
+$add('issues_list_after_create', 'issues-list', 'user_a', []);
+
+// Validation with several failures: Laravel reports plain fields first, then wildcard elements.
+// None of these writes anything, so the cases above are unaffected.
+$add('issues_create_validation_errors', 'issues-create', 'user_a', [
+    'title' => 'Bad',
+    'priority' => 9,
+    'parent' => 'not an id',
+    'labels' => ['ok', 7],
+    'plan_libs' => ['mermaid'],
+]);
+$add('issues_create_validation_errors_wildcards', 'issues-create', 'user_a', [
+    'team_key' => 'ENG',
+    'title' => 'Wildcards',
+    'skip_plan' => 'maybe',
+    'labels' => [5],
+    'acceptance_criteria' => [7, $gherkin],
+    'plan_format' => 'html',
+    'plan_libs' => ['d3'],
+]);
+$add('issues_create_validation_errors_dotted_key', 'issues-create', 'user_a', [
+    'team_key' => 'ENG',
+    'title' => 'Dotted label key',
+    'labels' => ['a.b' => 5, 'ok' => 'fine'],
+    'skip_plan' => true,
+    'skip_scrum' => true,
+]);
+// Inputs the tool does not catch: PHP answers JSON-RPC -32603 (the transaction rolls back).
+$add('issues_create_non_string_workspace_slug', 'issues-create', 'user_a', [
+    'workspace_slug' => 5,
+    'team_key' => 'ENG',
+    'title' => 'Numeric slug',
+    'skip_plan' => true,
+    'skip_scrum' => true,
+]);
+$add('issues_create_blank_priority', 'issues-create', 'user_a', [
+    'team_key' => 'ENG',
+    'title' => 'Blank priority',
+    'priority' => '',
+    'skip_plan' => true,
+    'skip_scrum' => true,
+]);
+
+$calls = [];
+foreach ($cases as $i => $case) {
+    $reply = mcp($kernel, $users[$case['as']], 'tools/call', [
+        'name' => $case['tool'],
+        'arguments' => (object) $case['arguments'],
+    ], 100 + $i);
+    if (isset($reply->result)) {
+        $response = normalize_mcp_result($reply->result, $case['tool'] === 'current' ? 'workspace' : 'root');
+    } else {
+        $response = (object) ['error' => normalize_document($reply->error, 'root')];
+    }
+    $calls[] = [
+        'name' => $case['name'],
+        'tool' => $case['tool'],
+        'as' => $case['as'],
+        'arguments' => $case['arguments'] === [] ? new stdClass : $case['arguments'],
+        'response' => $response,
+    ];
+}
+write_fixture($outDir, 'mcp-calls.json', $calls);
+
+// ---------------------------------------------------------------------------
+// 7. Fortify pages: forgot password, reset password, verify email
+// ---------------------------------------------------------------------------
+// Runs after every earlier fixture, so nothing above sees the changes made here.
+write_fixture($outDir, 'inertia-forgot-password.json', normalize_document($inertia('/forgot-password', null), 'root'));
+write_fixture($outDir, 'inertia-reset-password.json', normalize_document(
+    $inertia('/reset-password/fixture-reset-token?email=ada%40example.test', null),
+    'root',
+));
+
+// The notice page redirects a verified user, so user_a is unverified for this one request.
+$verifiedAt = Illuminate\Support\Facades\DB::table('users')->where('id', $users['user_a']->id)->value('email_verified_at');
+Illuminate\Support\Facades\DB::table('users')->where('id', $users['user_a']->id)->update(['email_verified_at' => null]);
+write_fixture($outDir, 'inertia-verify-email.json', normalize_document($inertia('/email/verify', $users['user_a']), 'root'));
+Illuminate\Support\Facades\DB::table('users')->where('id', $users['user_a']->id)->update(['email_verified_at' => $verifiedAt]);
+app('auth')->forgetGuards();
+
+// ---------------------------------------------------------------------------
+// 8. Fortify mails: password reset and email verification for user_a
+// ---------------------------------------------------------------------------
+// The sender is pinned to `.env.example`'s defaults so the PHP app's local .env cannot leak into
+// a fixture; the rest is what Laravel renders (vendor ResetPassword / VerifyEmail notifications).
+config(['mail.from.address' => 'hello@example.com', 'mail.from.name' => config('app.name')]);
+app('mail.manager')->forgetMailers(); // mailers resolved earlier keep the old sender
+app()->forgetInstance('mailer');
+
+/**
+ * Renders the mails the array transport holds, with volatile values replaced (see README):
+ * the reset token, the signature and expiry of the signed link, the user id in the link, the
+ * app name, the current year of the footer and the host.
+ */
+$capturedMails = static function (): array {
+    $transport = app('mailer')->getSymfonyTransport();
+    $mails = [];
+    foreach ($transport->messages() as $sent) {
+        $email = $sent->getOriginalMessage();
+        $addresses = static fn (array $list): array => array_map(
+            static fn (Symfony\Component\Mime\Address $a): array => ['address' => $a->getAddress(), 'name' => $a->getName()],
+            $list,
+        );
+        $mails[] = [
+            'subject' => $email->getSubject(),
+            'from' => $addresses($email->getFrom()),
+            'to' => $addresses($email->getTo()),
+            'text' => (string) $email->getTextBody(),
+            'html' => (string) $email->getHtmlBody(),
+        ];
+    }
+    $transport->flush();
+
+    return $mails;
+};
+$mailPlaceholders = static function (array $mail, int $userId): array {
+    $appName = (string) config('app.name');
+    $replace = static function (string $value) use ($appName, $userId): string {
+        $value = preg_replace('#/reset-password/[0-9a-f]{64}#', '/reset-password/<token>', $value);
+        $value = preg_replace('#/email/verify/'.$userId.'/#', '/email/verify/<id:user:1>/', $value);
+        $value = preg_replace('#expires=\d+#', 'expires=<expires>', $value);
+        $value = preg_replace('#signature=[0-9a-f]{64}#', 'signature=<signature>', $value);
+        $value = str_replace('© '.date('Y'), '© <year>', $value);
+        $value = str_replace($appName, '<app_name>', $value);
+
+        return str_replace('//'.parse_url(BASE_URL, PHP_URL_HOST), '//<host>', $value);
+    };
+    array_walk_recursive($mail, static function (mixed &$value) use ($replace): void {
+        if (is_string($value)) {
+            $value = $replace($value);
+        }
+    });
+
+    return $mail;
+};
+
+$capturedMails();
+$userA = App\Models\User::findOrFail($users['user_a']->id);
+$status = Illuminate\Support\Facades\Password::broker()->sendResetLink(['email' => $userA->email]);
+if ($status !== Illuminate\Support\Facades\Password::RESET_LINK_SENT) {
+    throw new RuntimeException("sendResetLink returned {$status}");
+}
+$resetMails = $capturedMails();
+if (count($resetMails) !== 1) {
+    throw new RuntimeException('expected one password reset mail, got '.count($resetMails));
+}
+write_fixture($outDir, 'mail-password-reset.json', $mailPlaceholders($resetMails[0], $userA->id));
+
+$userA->sendEmailVerificationNotification();
+$verifyMails = $capturedMails();
+if (count($verifyMails) !== 1) {
+    throw new RuntimeException('expected one verification mail, got '.count($verifyMails));
+}
+write_fixture($outDir, 'mail-verify-email.json', $mailPlaceholders($verifyMails[0], $userA->id));
+
+// ---------------------------------------------------------------------------
+// 9. Fortify password confirmation and two-factor: pages and JSON answers (user_a)
+// ---------------------------------------------------------------------------
+// Runs last: it turns two-factor on for user_a, which no earlier fixture may see. Requests go
+// through the HTTP kernel with a cookie jar, so the session (login, password confirmation, pending
+// two-factor login) carries from one request to the next as in a browser.
+write_fixture($outDir, 'inertia-confirm-password.json', normalize_document($inertia('/user/confirm-password', $users['user_a']), 'root'));
+app('auth')->forgetGuards();
+
+$jar = [];
+$browser = static function (string $method, string $uri, array $headers = [], ?array $json = null) use ($kernel, &$jar): HttpResponse {
+    app('auth')->forgetGuards();
+    app()->forgetInstance('current.workspace');
+    $server = $headers + ['HTTP_ACCEPT' => 'application/json'];
+    $body = null;
+    if ($json !== null) {
+        $server['CONTENT_TYPE'] = 'application/json';
+        $body = json_encode($json, JSON_THROW_ON_ERROR);
+    }
+    $request = Request::create(BASE_URL.$uri, $method, [], $jar, [], $server, $body);
+    $response = $kernel->handle($request);
+    foreach ($response->headers->getCookies() as $cookie) {
+        $jar[$cookie->getName()] = $cookie->getValue();
+    }
+
+    return $response;
+};
+
+$userA = App\Models\User::findOrFail($users['user_a']->id);
+$cases = [];
+$secret = null;
+$codes = [];
+/** `{name, request, status, body}`, with the secret, the recovery codes and the SVG replaced. */
+$case = static function (string $name, string $method, string $uri, ?array $json, HttpResponse $response) use (&$cases, &$secret, &$codes): void {
+    $raw = (string) $response->getContent();
+    $body = $raw === '' ? '' : json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
+    $replace = static function (mixed $value) use (&$replace, &$secret, &$codes): mixed {
+        if (is_array($value)) {
+            return array_map($replace, $value);
+        }
+        if (! is_string($value)) {
+            return $value;
+        }
+        if (str_starts_with($value, '<svg')) {
+            return '<svg>';
+        }
+        if (in_array($value, $codes, true)) {
+            return '<recovery_code>';
+        }
+        if ($secret !== null) {
+            $value = str_replace($secret, '<secret>', $value);
+        }
+
+        return str_replace(rawurlencode((string) config('app.name')), '<app_name>', $value);
+    };
+    // A valid TOTP code changes every 30 seconds; the refused one is fixed (`000000` unless valid).
+    if ($name === 'confirm') {
+        $json['code'] = '<code>';
+    }
+    $cases[] = [
+        'name' => $name,
+        'request' => ['method' => $method, 'uri' => $uri, 'body' => $replace($json)],
+        'status' => $response->getStatusCode(),
+        'body' => $replace($body),
+    ];
+};
+$call = static function (string $name, string $method, string $uri, ?array $json = null) use ($browser, $case): HttpResponse {
+    $response = $browser($method, $uri, [], $json);
+    $case($name, $method, $uri, $json, $response);
+
+    return $response;
+};
+$readSecrets = static function () use ($userA, &$secret, &$codes): void {
+    $userA->refresh();
+    $secret = Laravel\Fortify\Fortify::currentEncrypter()->decrypt($userA->two_factor_secret);
+    $codes = $userA->recoveryCodes();
+};
+
+$call('login', 'POST', '/login', ['email' => $userA->email, 'password' => 'password']);
+$call('password_confirmation_required', 'GET', '/user/two-factor-qr-code');
+$call('confirmed_password_status_unconfirmed', 'GET', '/user/confirmed-password-status');
+$call('confirm_password_wrong', 'POST', '/user/confirm-password', ['password' => 'wrong']);
+$call('confirm_password', 'POST', '/user/confirm-password', ['password' => 'password']);
+$call('qr_code_disabled', 'GET', '/user/two-factor-qr-code');
+$call('secret_key_disabled', 'GET', '/user/two-factor-secret-key');
+$call('recovery_codes_disabled', 'GET', '/user/two-factor-recovery-codes');
+$call('enable', 'POST', '/user/two-factor-authentication');
+$readSecrets();
+$call('qr_code', 'GET', '/user/two-factor-qr-code');
+$call('secret_key', 'GET', '/user/two-factor-secret-key');
+$call('recovery_codes', 'GET', '/user/two-factor-recovery-codes');
+$call('regenerate_recovery_codes', 'POST', '/user/two-factor-recovery-codes');
+$readSecrets();
+$google2fa = app(PragmaRX\Google2FA\Google2FA::class);
+$wrong = '000000';
+while ($google2fa->verifyKey($secret, $wrong)) {
+    $wrong = sprintf('%06d', random_int(0, 999999));
+}
+$call('confirm_wrong_code', 'POST', '/user/confirmed-two-factor-authentication', ['code' => $wrong]);
+$call('confirm', 'POST', '/user/confirmed-two-factor-authentication', ['code' => $google2fa->getCurrentOtp($secret)]);
+$call('logout', 'POST', '/logout');
+$call('login_two_factor', 'POST', '/login', ['email' => $userA->email, 'password' => 'password']);
+$call('challenge_wrong_code', 'POST', '/two-factor-challenge', ['code' => $wrong]);
+
+$challengePage = $browser('GET', '/two-factor-challenge', [
+    'HTTP_ACCEPT' => 'text/html, application/xhtml+xml',
+    'HTTP_X_INERTIA' => 'true',
+    'HTTP_X_INERTIA_VERSION' => $inertiaVersion,
+    'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+]);
+if ($challengePage->getStatusCode() !== 200 || ! str_contains((string) $challengePage->headers->get('X-Inertia'), 'true')) {
+    throw new RuntimeException("GET /two-factor-challenge was not an Inertia 200 response (HTTP {$challengePage->getStatusCode()})");
+}
+$page = json_decode((string) $challengePage->getContent());
+write_fixture($outDir, 'inertia-two-factor-challenge.json', normalize_document(
+    (object) ['component' => $page->component, 'props' => $page->props, 'url' => $page->url],
+    'root',
+));
+
+$call('challenge_recovery_code', 'POST', '/two-factor-challenge', ['recovery_code' => $codes[0]]);
+$call('confirm_password_again', 'POST', '/user/confirm-password', ['password' => 'password']);
+$call('disable', 'DELETE', '/user/two-factor-authentication');
+write_fixture($outDir, 'two-factor-json.json', $cases);
+app('auth')->forgetGuards();
+
+fwrite(STDERR, sprintf("Done: %d tools, %d calls.\n", count($toolsList->result->tools), count($calls)));

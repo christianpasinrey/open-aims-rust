@@ -1,0 +1,610 @@
+[
+    {
+        "name": "current_default",
+        "tool": "current",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:workspace:1>\",\"name\":\"Alpha Lab\",\"slug\":\"alpha-lab\",\"member_count\":1,\"teams\":[{\"key\":\"ENG\",\"name\":\"Engineering\",\"icon\":null,\"color\":\"#6366f1\",\"description\":null}],\"available_workspaces\":[{\"slug\":\"alpha-lab\",\"name\":\"Alpha Lab\",\"is_active\":true}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "current_user_b",
+        "tool": "current",
+        "as": "user_b",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:workspace:1>\",\"name\":\"Beta Works\",\"slug\":\"beta-works\",\"member_count\":1,\"teams\":[{\"key\":\"OPS\",\"name\":\"Operations\",\"icon\":null,\"color\":\"#6366f1\",\"description\":null}],\"available_workspaces\":[{\"slug\":\"beta-works\",\"name\":\"Beta Works\",\"is_active\":true}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "current_explicit_workspace",
+        "tool": "current",
+        "as": "user_a",
+        "arguments": {
+            "workspace_slug": "alpha-lab"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:workspace:1>\",\"name\":\"Alpha Lab\",\"slug\":\"alpha-lab\",\"member_count\":1,\"teams\":[{\"key\":\"ENG\",\"name\":\"Engineering\",\"icon\":null,\"color\":\"#6366f1\",\"description\":null}],\"available_workspaces\":[{\"slug\":\"alpha-lab\",\"name\":\"Alpha Lab\",\"is_active\":true}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "current_foreign_workspace_slug",
+        "tool": "current",
+        "as": "user_a",
+        "arguments": {
+            "workspace_slug": "beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Workspace 'beta-works' not found or you are not a member. Available: alpha-lab."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_list_no_filters",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:03:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_no_filters_user_b",
+        "tool": "issues-list",
+        "as": "user_b",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"OPS-1\",\"title\":\"Provision staging cluster\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ben Example\",\"project\":\"Rollout\",\"milestone\":\"Alpha\",\"labels\":[\"infra\"],\"updated_at\":\"2026-01-15T09:06:00+00:00\",\"plan\":null,\"url\":\"/issues/OPS-1\"},{\"identifier\":\"OPS-2\",\"title\":\"Document runbooks\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:07:00+00:00\",\"plan\":null,\"url\":\"/issues/OPS-2\"},{\"identifier\":\"OPS-3\",\"title\":\"Rotate API credentials\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:08:00+00:00\",\"plan\":null,\"url\":\"/issues/OPS-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_team",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "team": "ENG"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:03:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_state_started",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "state": "started"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_state_backlog",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "state": "backlog"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_assignee_me",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "assignee": "me"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_assignee_unassigned",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "assignee": "unassigned"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":2,\"issues\":[{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:03:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_assignee_email",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "assignee": "ada@example.test"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_priority",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "priority": 1
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_labels",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "labels": [
+                "backend"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_project",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "project": "platform"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_milestone",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "project": "platform",
+            "milestone": "alpha"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_cycle_number",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "cycle_number": 1
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_limit",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "limit": 2
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":2,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:03:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-2\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_filter_workspace_slug",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "workspace_slug": "alpha-lab"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:03:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_list_foreign_workspace_slug",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {
+            "workspace_slug": "beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "No active workspace."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_create_valid",
+        "tool": "issues-create",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "title": "Add audit log export",
+            "description": "Export the audit log as CSV.",
+            "priority": 2,
+            "state": "Todo",
+            "assignee": "me",
+            "labels": [
+                "backend",
+                "missing-label"
+            ],
+            "acceptance_criteria": [
+                "Dado un revisor autenticado, Cuando abre una issue cerrada, Entonces ve el botón de reabrir."
+            ],
+            "plan_content": "# Plan\n\nSteps to deliver the work.",
+            "plan_format": "md"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-4\",\"title\":\"Add audit log export\",\"estimate\":null,\"parent\":null,\"acceptance_criteria\":[\"Dado un revisor autenticado, Cuando abre una issue cerrada, Entonces ve el botón de reabrir.\"],\"labels_applied\":[\"backend\"],\"labels_unknown\":[\"missing-label\"],\"url\":\"/issues/ENG-4\",\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\\n\\nSteps to deliver the work.\",\"url\":\"http://<host>/plans/1/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"}}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_create_missing_plan",
+        "tool": "issues-create",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "title": "No plan attached",
+            "acceptance_criteria": [
+                "Dado un revisor autenticado, Cuando abre una issue cerrada, Entonces ve el botón de reabrir."
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Plan is required. Pass plan_content (markdown or HTML) or skip_plan=true."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_create_missing_criteria",
+        "tool": "issues-create",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "title": "No acceptance criteria",
+            "plan_content": "# Plan\n\nSteps to deliver the work.",
+            "plan_format": "md"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "acceptance_criteria is required. Every issue must state how it will be verified, as one or more Gherkin lines. Example: \"Given a logged-in reviewer, When they open a closed issue, Then the reopen button is visible.\" Pass skip_scrum=true only for throwaway or purely administrative issues."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_create_non_gherkin_criterion",
+        "tool": "issues-create",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "title": "Criterion without Gherkin",
+            "acceptance_criteria": [
+                "The button must be visible."
+            ],
+            "plan_content": "# Plan\n\nSteps to deliver the work.",
+            "plan_format": "md"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Each acceptance_criteria entry must be a Gherkin line containing Given, When and Then in that order (Spanish \"Dado / Cuando / Entonces\" is accepted too). Offending line: \"The button must be visible.\". Example: \"Given a logged-in reviewer, When they open a closed issue, Then the reopen button is visible.\""
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_create_foreign_workspace_slug",
+        "tool": "issues-create",
+        "as": "user_a",
+        "arguments": {
+            "workspace_slug": "beta-works",
+            "team_key": "OPS",
+            "title": "Cross workspace write",
+            "acceptance_criteria": [
+                "Dado un revisor autenticado, Cuando abre una issue cerrada, Entonces ve el botón de reabrir."
+            ],
+            "plan_content": "# Plan\n\nSteps to deliver the work.",
+            "plan_format": "md"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Workspace 'beta-works' not found or you are not a member. Available: alpha-lab."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_create_unknown_team",
+        "tool": "issues-create",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "NOPE",
+            "title": "Team does not exist",
+            "acceptance_criteria": [
+                "Dado un revisor autenticado, Cuando abre una issue cerrada, Entonces ve el botón de reabrir."
+            ],
+            "plan_content": "# Plan\n\nSteps to deliver the work.",
+            "plan_format": "md"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'NOPE' not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_list_after_create",
+        "tool": "issues-list",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":4,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"assignee\":\"Ada Example\",\"project\":\"Platform\",\"milestone\":\"Alpha\",\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T09:02:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-1\"},{\"identifier\":\"ENG-4\",\"title\":\"Add audit log export\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"High\",\"assignee\":\"Ada Example\",\"project\":null,\"milestone\":null,\"labels\":[\"backend\"],\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\\n\\nSteps to deliver the work.\",\"url\":\"http://<host>/plans/1/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/issues/ENG-4\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:03:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"assignee\":null,\"project\":null,\"milestone\":null,\"labels\":[],\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"url\":\"/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_create_validation_errors",
+        "tool": "issues-create",
+        "as": "user_a",
+        "arguments": {
+            "title": "Bad",
+            "priority": 9,
+            "parent": "not an id",
+            "labels": [
+                "ok",
+                7
+            ],
+            "plan_libs": [
+                "mermaid"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The team key field is required. The priority field must not be greater than 4. The parent field format is invalid. The plan libs field is prohibited unless plan format is in html. The labels.1 field must be a string."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_create_validation_errors_wildcards",
+        "tool": "issues-create",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "title": "Wildcards",
+            "skip_plan": "maybe",
+            "labels": [
+                5
+            ],
+            "acceptance_criteria": [
+                7,
+                "Dado un revisor autenticado, Cuando abre una issue cerrada, Entonces ve el botón de reabrir."
+            ],
+            "plan_format": "html",
+            "plan_libs": [
+                "d3"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The skip plan field must be true or false. The labels.0 field must be a string. The acceptance_criteria.0 field must be a string. The selected plan_libs.0 is invalid."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_create_validation_errors_dotted_key",
+        "tool": "issues-create",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "title": "Dotted label key",
+            "labels": {
+                "a.b": 5,
+                "ok": "fine"
+            },
+            "skip_plan": true,
+            "skip_scrum": true
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The labels.a.b field must be a string."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_create_non_string_workspace_slug",
+        "tool": "issues-create",
+        "as": "user_a",
+        "arguments": {
+            "workspace_slug": 5,
+            "team_key": "ENG",
+            "title": "Numeric slug",
+            "skip_plan": true,
+            "skip_scrum": true
+        },
+        "response": {
+            "error": {
+                "code": -32603,
+                "message": "Something went wrong while processing the request."
+            }
+        }
+    },
+    {
+        "name": "issues_create_blank_priority",
+        "tool": "issues-create",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "title": "Blank priority",
+            "priority": "",
+            "skip_plan": true,
+            "skip_scrum": true
+        },
+        "response": {
+            "error": {
+                "code": -32603,
+                "message": "Something went wrong while processing the request."
+            }
+        }
+    }
+]

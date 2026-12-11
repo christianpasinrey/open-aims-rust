@@ -1,0 +1,105 @@
+{
+    "prompts": [
+        {
+            "name": "plan-sprint",
+            "title": "Plan a sprint",
+            "description": "Given a team key and a sprint goal, produce a cycle plus estimated, dependency-ordered user stories: creates the cycle, selects and sizes the backlog stories that serve the goal, wires the blocks graph and checks the committed points against capacity.",
+            "arguments": [
+                {
+                    "name": "team_key",
+                    "description": "Team key that owns the sprint, e.g. \"LAM\". From `current` or `teams-list`.",
+                    "required": true
+                },
+                {
+                    "name": "goal",
+                    "description": "The sprint goal: one outcome-shaped sentence, not a task list.",
+                    "required": true
+                },
+                {
+                    "name": "starts_at",
+                    "description": "Sprint start date, YYYY-MM-DD. Ask the user if unknown.",
+                    "required": false
+                },
+                {
+                    "name": "ends_at",
+                    "description": "Sprint end date, YYYY-MM-DD. Ask the user if unknown.",
+                    "required": false
+                },
+                {
+                    "name": "capacity",
+                    "description": "Capacity in story points for this sprint. Defaults to the completed points of the previous cycle (velocity).",
+                    "required": false
+                },
+                {
+                    "name": "project_slug",
+                    "description": "Restrict candidate stories to this project (epic). From `projects-list`.",
+                    "required": false
+                },
+                {
+                    "name": "workspace_slug",
+                    "description": "Workspace to operate in. Required when `current` reports more than one workspace.",
+                    "required": false
+                }
+            ]
+        },
+        {
+            "name": "breakdown-epic",
+            "title": "Break down an epic",
+            "description": "Given a project slug (the epic), break it into user stories and sub-issues with Gherkin acceptance criteria, estimates, parent links and the `blocks` dependency edges between them.",
+            "arguments": [
+                {
+                    "name": "project_slug",
+                    "description": "Slug of the project (epic) to break down. From `projects-list`.",
+                    "required": true
+                },
+                {
+                    "name": "team_key",
+                    "description": "Team key to create the issues under, e.g. \"LAM\". Defaults to the project's first team.",
+                    "required": false
+                },
+                {
+                    "name": "focus",
+                    "description": "Optional slice of the epic to break down, when the whole epic is too large for one pass.",
+                    "required": false
+                },
+                {
+                    "name": "workspace_slug",
+                    "description": "Workspace to operate in. Required when `current` reports more than one workspace.",
+                    "required": false
+                }
+            ]
+        },
+        {
+            "name": "write-issue",
+            "title": "Write a user story",
+            "description": "Turn a one-line request into a full user story: role/capability/benefit statement, Gherkin acceptance criteria, out-of-scope list, definition of done and an estimate, ready to create with `issues-create`.",
+            "arguments": [
+                {
+                    "name": "request",
+                    "description": "The one-line request, in the user's own words. E.g. \"let people reset their password\".",
+                    "required": true
+                },
+                {
+                    "name": "team_key",
+                    "description": "Team key to create the issue under, e.g. \"LAM\". From `current` or `teams-list`.",
+                    "required": false
+                },
+                {
+                    "name": "project_slug",
+                    "description": "Project (epic) the story belongs to. From `projects-list`.",
+                    "required": false
+                },
+                {
+                    "name": "parent",
+                    "description": "Parent issue identifier (TEAMKEY-N) if this is a sub-issue of an existing story.",
+                    "required": false
+                },
+                {
+                    "name": "workspace_slug",
+                    "description": "Workspace to operate in. Required when `current` reports more than one workspace.",
+                    "required": false
+                }
+            ]
+        }
+    ]
+}

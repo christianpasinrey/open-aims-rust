@@ -1,0 +1,102 @@
+name: Tests
+
+on:
+    push:
+        branches:
+            - master
+            - 'feat/**'
+    pull_request:
+        branches:
+            - master
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+env:
+    CARGO_TERM_COLOR: always
+    CARGO_INCREMENTAL: 0
+    # Overrides .cargo/config.toml's shared local build-dir so rust-cache finds target/.
+    CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+    # Throwaway password for the MySQL service container that only lives for this job.
+    # It protects nothing and is not a secret.
+    MYSQL_ROOT_PASSWORD: ci-only-password
+
+jobs:
+    tests:
+        name: Build and test
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        services:
+            mysql:
+                image: mysql:8.4
+                env:
+                    MYSQL_ROOT_PASSWORD: ${{ env.MYSQL_ROOT_PASSWORD }}
+                ports:
+                    - 3306:3306
+                options: >-
+                    --health-cmd "mysqladmin ping -h 127.0.0.1 -p$MYSQL_ROOT_PASSWORD"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 20
+        steps:
+            - uses: actions/checkout@v7
+
+            # The toolchain, components included, comes from rust-toolchain.toml.
+            - name: Install the pinned Rust toolchain
+              run: rustup toolchain install
+
+            - uses: Swatinem/rust-cache@v2
+              with:
+                  cache-on-failure: true
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+                  cache: npm
+
+            # Not `npm ci`: tried on this runner with the committed lockfile and it fails with
+            # `Missing: @emnapi/core@1.11.3 from lock file` (and `@emnapi/runtime`): the lockfile was
+            # generated on Windows and omits optional dependencies other platforms resolve. It passes
+            # on Windows, so only the Linux runner shows it. Fixing it means regenerating the lockfile
+            # in a way that can only be verified here, so this stays `npm install` until then.
+            - name: Install frontend dependencies
+              run: npm install
+
+            - name: Build frontend assets
+              run: npm run build
+
+            - name: Prepare environment files and databases
+              run: |
+                  APP_KEY="base64:$(openssl rand -base64 32)"
+                  cp .env.example .env
+                  cp .env.testing.example .env.testing
+                  for file in .env .env.testing; do
+                      sed -i "s|^APP_KEY=.*|APP_KEY=${APP_KEY}|" "$file"
+                  done
+                  sed -i "s|^DATABASE_URL=.*|DATABASE_URL=mysql://root:${MYSQL_ROOT_PASSWORD}@127.0.0.1:3306/open_aims_rust|" .env
+                  sed -i "s|^DATABASE_URL=.*|DATABASE_URL=mysql://root:${MYSQL_ROOT_PASSWORD}@127.0.0.1:3306/open_aims_rust_test|" .env.testing
+                  for database in open_aims_rust open_aims_rust_test; do
+                      mysql --protocol=tcp -h 127.0.0.1 -u root -p"${MYSQL_ROOT_PASSWORD}" \
+                          -e "CREATE DATABASE IF NOT EXISTS ${database} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+                  done
+
+            - name: Check Rust formatting
+              run: cargo fmt --check
+
+            - name: Lint Rust
+              run: cargo clippy --all-targets -- -D warnings
+
+            - name: Test
+              run: cargo test
+
+            - name: Typecheck frontend (known red, inherited debt)
+              continue-on-error: true
+              run: npm run types:check
+
+            - name: Lint and format frontend (known red, inherited debt)
+              continue-on-error: true
+              run: npm run check

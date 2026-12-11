@@ -1,0 +1,51 @@
+{
+    "protected_resource": {
+        "resource": "http://<host>",
+        "authorization_servers": [
+            "http://<host>"
+        ],
+        "scopes_supported": [
+            "mcp:use"
+        ]
+    },
+    "authorization_server": {
+        "issuer": "http://<host>",
+        "authorization_endpoint": "http://<host>/oauth/authorize",
+        "token_endpoint": "http://<host>/oauth/token",
+        "registration_endpoint": "http://<host>/oauth/register",
+        "response_types_supported": [
+            "code"
+        ],
+        "code_challenge_methods_supported": [
+            "S256"
+        ],
+        "scopes_supported": [
+            "mcp:use"
+        ],
+        "grant_types_supported": [
+            "authorization_code",
+            "refresh_token"
+        ]
+    },
+    "register_request": {
+        "client_name": "Fixture Client",
+        "redirect_uris": [
+            "https://client.example.test/callback"
+        ]
+    },
+    "register_response": {
+        "client_id": "<client_id>",
+        "grant_types": [
+            "authorization_code",
+            "refresh_token"
+        ],
+        "response_types": [
+            "code"
+        ],
+        "redirect_uris": [
+            "https://client.example.test/callback"
+        ],
+        "scope": "mcp:use",
+        "token_endpoint_auth_method": "none"
+    }
+}
