@@ -333,19 +333,16 @@ async fn set_archived(ws: &CurrentWorkspace, issue: &Issue, at: Option<Timestamp
 }
 
 /// The write of an archive or an unarchive, shared with the `issues-archive` MCP tool (which records
-/// no activity, as PHP's does not): the issue locked, then `archived_at` set or cleared. Joins the
-/// caller's transaction.
+/// no activity, as PHP's does not): `archived_at` set or cleared. `ws.update` locks the row and
+/// writes in its own transaction, which joins the caller's (a savepoint inside it), so nothing more
+/// is needed here.
 pub async fn write_archived(ws: &CurrentWorkspace, issue: &Issue, at: Option<Timestamp>) -> laravel::Result<Issue> {
-    db::transaction(async |_| {
-        let issue = ws.lock(issue).await?;
-        ws.update(
-            &issue,
-            Archiving {
-                archived_at: Sometimes::Present(at),
-            },
-        )
-        .await
-    })
+    ws.update(
+        issue,
+        Archiving {
+            archived_at: Sometimes::Present(at),
+        },
+    )
     .await
 }
 
