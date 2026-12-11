@@ -824,8 +824,6 @@ fn twenty_comments_on_one_issue_are_all_kept() {
     });
 }
 
-const IGNORED: &str = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1";
-
 fn either<'a>(w: &'a World, n: usize) -> &'a Member {
     if n % 2 == 0 { &w.ada } else { &w.ben }
 }
@@ -846,7 +844,6 @@ fn refused_with<'a>(answers: &'a [Answer], fragment: &str) -> Vec<&'a Answer> {
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn numbering_from_web_and_mcp_has_no_gap_or_duplicate() {
-    let _ = IGNORED;
     real_test("numbering", async |w| {
         let web = w.web_session(&w.ada.user).await;
         for round in 0..3 {
