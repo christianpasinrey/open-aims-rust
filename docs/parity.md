@@ -29,7 +29,7 @@ Two numbers must reconcile with `route:list`:
 | GET | `/email/verify` | verification.notice | `Laravel\Fortify\EmailVerificationPromptController@__invoke` | web,auth:web | Inertia `auth/VerifyEmail` | P1 | done | `email_verification::notice`; a verified user goes to the intended URL or `/dashboard`. `verify_email_page_matches_php_fixture`. |
 | GET | `/forgot-password` | password.request | `Laravel\Fortify\PasswordResetLinkController@create` | web,guest:web | Inertia `auth/ForgotPassword` | P1 | done | `password_reset_link::create`. `forgot_password_page_matches_php_fixture`. |
 | POST | `/forgot-password` | password.email | `Laravel\Fortify\PasswordResetLinkController@store` | web,guest:web | redirect (Fortify) | P1 | done | `password_reset_link::store`. ⚠ As PHP, an unknown email gets the `email` error "We can't find a user with that email address." (reveals accounts; framework-notes "PHP quirks carried over"). One link a minute per account, 200 ms timebox, mail sent synchronously. `unknown_email_gets_the_php_validation_error`, `reset_link_requests_are_throttled_for_60_seconds`. |
-| GET | `/gh/callback` | oauth.github.callback | `Http\Controllers\Auth\GithubOAuthController@callback` | web | redirect | P1 | done | `github_oauth::callback` -> `auth::sign_in` (the one session-establishing function). ⚠ Deviations: confirmed two-factor now passes the challenge on GitHub sign-in (PHP skipped it); connect needs a recent password confirmation (start and callback; PHP asks nothing); `state` checked per attempt, single use, constant time, before any `error=` text is shown; email adoption only for an account with no GitHub link yet. PHP already requires the verified primary email. Never creates users. `tests/github_oauth.rs`, framework-notes "GitHub sign-in (Task 1.3)". |
+| GET | `/gh/callback` | oauth.github.callback | `Http\Controllers\Auth\GithubOAuthController@callback` | web | redirect | P1 | done | `github_oauth::callback` -> `auth::sign_in` (the one session-establishing function). ⚠ Deviations: confirmed two-factor now passes the challenge on GitHub sign-in (PHP skipped it); connect needs a recent password confirmation (start and callback; PHP asks nothing); adoption of a 2FA account is written only after the challenge passes; `Login.vue` never shows `errors.github` (inherited), so failures are silent in the browser; `state` checked per attempt, single use, constant time, before any `error=` text is shown; email adoption only for an account with no GitHub link yet. PHP already requires the verified primary email. Never creates users. `tests/github_oauth.rs`, framework-notes "GitHub sign-in (Task 1.3)". |
 | DELETE | `/gh/disconnect` | oauth.github.disconnect | `Http\Controllers\Auth\GithubOAuthController@disconnect` | web,auth | redirect | P1 | done | `github_oauth::disconnect`, behind `Authenticate`; nulls the three columns, `status=github-unlinked`, lands on `/settings/profile` (Phase 6: a 404 page until then). `disconnect_*` tests. |
 | GET | `/gh/redirect` | oauth.github.redirect | `Http\Controllers\Auth\GithubOAuthController@redirect` | web | redirect | P1 | done | `github_oauth::redirect`; connect intent needs a recent password confirmation (deviation); stores `gh_intent` and a fresh `gh_state`; authorize URL on `APP_URL` (never the request host). Fixture `github-oauth-redirect.json`. |
 | GET | `/login` | login | `Laravel\Fortify\AuthenticatedSessionController@create` | web,guest:web | Inertia `auth/Login` | - | done | `auth::create`; `login_page_renders_the_vue_login_component`. |
@@ -774,7 +774,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/modules/issues/handlers.rs` | 1 | PHP `is_numeric` + `(int)` coercion of query values |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 416 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 460 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
@@ -786,15 +786,15 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 <!-- parity-summary:start -->
 | Section | Total | done | partial | todo | n/a |
 |---|---|---|---|---|---|
-| 1. Routes | 157 | 32 | 4 | 111 | 10 |
+| 1. Routes | 157 | 35 | 4 | 108 | 10 |
 | 2. Inertia pages | 35 | 8 | 0 | 25 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 3 | 0 | 44 | 0 |
 | 4. Models and tables | 53 | 7 | 12 | 30 | 4 |
 | 5. Background work | 23 | 0 | 1 | 17 | 5 |
-| 6. Integrations | 29 | 2 | 0 | 23 | 4 |
+| 6. Integrations | 29 | 7 | 0 | 18 | 4 |
 | 7. Middleware and cross-cutting | 40 | 13 | 8 | 13 | 6 |
 | 8. PHP tests (files) | 94 | 8 | 12 | 74 | 0 |
-| **Total** | **478** | **73** | **37** | **337** | **31** |
+| **Total** | **478** | **81** | **37** | **329** | **31** |
 <!-- parity-summary:end -->
 
 ### Suggested port order
