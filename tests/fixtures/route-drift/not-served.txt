@@ -26,8 +26,6 @@ GET /graphs/{graph}/impact
 GET /inbox
 GET /initiatives
 GET /initiatives/{slug}
-GET /invitations/pending
-GET /invite/{token}
 GET /issues/{identifier}
 GET /issues/{identifier}/preview
 GET /map
@@ -47,9 +45,6 @@ GET /trash
 GET /views
 GET /views/{view}
 GET /workspace/github
-GET /workspace/requests
-GET /workspace/users/search
-GET /workspaces/search
 HEAD /cycles
 HEAD /cycles/{number}
 HEAD /gh/install
@@ -61,8 +56,6 @@ HEAD /graphs/{graph}/impact
 HEAD /inbox
 HEAD /initiatives
 HEAD /initiatives/{slug}
-HEAD /invitations/pending
-HEAD /invite/{token}
 HEAD /issues/{identifier}
 HEAD /issues/{identifier}/preview
 HEAD /map
@@ -82,9 +75,6 @@ HEAD /trash
 HEAD /views
 HEAD /views/{view}
 HEAD /workspace/github
-HEAD /workspace/requests
-HEAD /workspace/users/search
-HEAD /workspaces/search
 OPTIONS /settings
 OPTIONS /settings/github
 PATCH /cycles/{number}
@@ -106,9 +96,6 @@ POST /gh/webhook
 POST /github-links
 POST /initiatives
 POST /initiatives/{slug}/projects
-POST /invitations/{id}/accept
-POST /invitations/{id}/decline
-POST /invite/{token}
 POST /issues
 POST /issues/{identifier}/archive
 POST /issues/{identifier}/resources
@@ -126,10 +113,6 @@ POST /settings/developer/tokens
 POST /settings/github
 POST /views
 POST /views/{view}/favorite
-POST /workspace/invitations
-POST /workspace/requests/{id}/approve
-POST /workspace/requests/{id}/reject
-POST /workspaces/{slug}/join
 PUT /settings
 PUT /settings/github
 PUT /settings/password

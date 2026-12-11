@@ -414,6 +414,48 @@ $users = ['user_a' => $a['user'], 'user_b' => $b['user']];
 /** @var HttpKernel $kernel */
 $kernel = $app->make(HttpKernel::class);
 
+// Hygiene guard. Every section must leave the reference dataset as it found it (so a fixture never
+// depends on what an earlier section wrote, and a section can be re-ordered or skipped). The dataset
+// is checksummed table by table right after it is seeded; `$checkpoint` runs at each section boundary
+// and stops the dump naming the tables that changed, the cache if it still holds limiter or claim keys
+// and the clock if it is not the frozen one. A section that writes runs inside a transaction it rolls
+// back (`DB::beginTransaction()` ... `DB::rollBack()`) and flushes the cache it filled.
+$datasetChecksums = static function (): array {
+    $tables = array_map(static fn (object $row): string => (string) array_values((array) $row)[0], Illuminate\Support\Facades\DB::select('SHOW TABLES'));
+    $sums = [];
+    foreach ($tables as $table) {
+        $row = Illuminate\Support\Facades\DB::selectOne('CHECKSUM TABLE `'.$table.'`');
+        $sums[$table] = (string) ($row->Checksum ?? '');
+    }
+
+    return $sums;
+};
+$datasetBaseline = $datasetChecksums();
+$checkpoint = static function (string $reachedSection) use ($datasetChecksums, $datasetBaseline): void {
+    $problems = [];
+    if (Illuminate\Support\Facades\DB::transactionLevel() !== 0) {
+        $problems[] = 'a transaction is still open';
+    }
+    $now = Carbon::getTestNow();
+    if ($now === null || $now->format('Y-m-d H:i:s') !== '2026-01-15 12:00:00') {
+        $problems[] = 'the frozen clock is '.($now?->toDateTimeString() ?? 'not set').', not 2026-01-15 12:00:00';
+    }
+    // The array cache holds the rate limiters and the replay claims of the requests made so far.
+    $store = app('cache')->store()->getStore();
+    $held = $store instanceof Illuminate\Cache\ArrayStore ? array_keys((new ReflectionProperty($store, 'storage'))->getValue($store)) : [];
+    if ($held !== []) {
+        $problems[] = 'the cache still holds '.implode(', ', array_slice($held, 0, 5));
+    }
+    $changed = array_keys(array_diff_assoc($datasetChecksums(), $datasetBaseline));
+    if ($changed !== []) {
+        $problems[] = 'tables changed: '.implode(', ', $changed);
+    }
+    if ($problems !== []) {
+        throw new RuntimeException("The section before \"{$reachedSection}\" left the dataset dirty: ".implode('; ', $problems));
+    }
+};
+
+$checkpoint('2. password-hash.json (bcrypt salts are random: keep the existing hash while it verifies)');
 // ---------------------------------------------------------------------------
 // 2. password-hash.json (bcrypt salts are random: keep the existing hash while it verifies)
 // ---------------------------------------------------------------------------
@@ -428,6 +470,7 @@ if (is_file($hashFile)) {
 fwrite(STDERR, "Writing fixtures to {$outDir}\n");
 write_fixture($outDir, 'password-hash.json', ['plain' => 'password', 'hash' => $hash ?? Hash::make('password')]);
 
+$checkpoint('3. MCP: initialize and listings');
 // ---------------------------------------------------------------------------
 // 3. MCP: initialize and listings
 // ---------------------------------------------------------------------------
@@ -443,6 +486,7 @@ write_fixture($outDir, 'mcp-tools-list.json', normalize_document($toolsList->res
 write_fixture($outDir, 'mcp-resources-list.json', normalize_document(mcp($kernel, $users['user_a'], 'resources/list')->result, 'root'));
 write_fixture($outDir, 'mcp-prompts-list.json', normalize_document(mcp($kernel, $users['user_a'], 'prompts/list')->result, 'root'));
 
+$checkpoint('4. Inertia pages (login first: it needs a guest)');
 // ---------------------------------------------------------------------------
 // 4. Inertia pages (login first: it needs a guest)
 // ---------------------------------------------------------------------------
@@ -473,9 +517,11 @@ $inertia = static function (string $uri, ?App\Models\User $user) use ($kernel, $
 write_fixture($outDir, 'inertia-login.json', normalize_document($inertia('/login', null), 'root'));
 write_fixture($outDir, 'inertia-issues-index.json', normalize_document($inertia('/issues', $users['user_a']), 'root'));
 
+$checkpoint('5. OAuth discovery + dynamic client registration');
 // ---------------------------------------------------------------------------
 // 5. OAuth discovery + dynamic client registration
 // ---------------------------------------------------------------------------
+DB::beginTransaction(); // registers an OAuth client
 $registerRequest = [
     'client_name' => 'Fixture Client',
     'redirect_uris' => ['https://client.example.test/callback'],
@@ -494,6 +540,8 @@ write_fixture($outDir, 'oauth-metadata.json', normalize_document((object) [
     'register_response' => json_decode((string) $registerResponse->getContent()),
 ], 'root'));
 
+DB::rollBack();
+$checkpoint('5b. HTTP-level behaviour of POST/GET/DELETE /mcp (mcp-transport.json)');
 // ---------------------------------------------------------------------------
 // 5b. HTTP-level behaviour of POST/GET/DELETE /mcp (mcp-transport.json)
 // ---------------------------------------------------------------------------
@@ -585,6 +633,7 @@ $transport('tools_call_unknown_tool', 'POST', $json + $bearer + $session, json_e
 app('auth')->forgetGuards();
 write_fixture($outDir, 'mcp-transport.json', $transportCases);
 
+$checkpoint('6. MCP tool calls over the seeded data');
 // ---------------------------------------------------------------------------
 // 6. MCP tool calls over the seeded data
 // ---------------------------------------------------------------------------
@@ -728,10 +777,10 @@ $add('issues_create_blank_priority', 'issues-create', 'user_a', [
     'skip_scrum' => true,
 ]);
 
-// Teams tools (Phase 1, Task 1.7b). They create teams and a third user, so they run inside a
-// transaction that is rolled back after the last of them: the later fixtures see the dataset as
-// before. Cases run in order on one dataset, like the ones above.
-$rolledBackFrom = count($cases);
+// Teams tools (Phase 1, Task 1.7b). They create teams and a third user. Every case of this section
+// runs inside one transaction rolled back after the last of them (the valid `issues-create` above
+// and the teams tools write): the later fixtures see the dataset as before. Cases run in order on
+// one dataset, like the ones above.
 $add('teams_list_single', 'teams-list', 'user_a', []);
 $add('teams_create_minimal', 'teams-create', 'user_a', ['name' => 'Design Systems']);
 $add('teams_create_with_key', 'teams-create', 'user_a', ['name' => ' Zeta Ops ', 'key' => 'zz-9']);
@@ -776,10 +825,8 @@ $add('teams_create_key_without_letters', 'teams-create', 'user_a', ['name' => 'B
 $add('teams_create_long_name', 'teams-create', 'user_a', ['name' => str_repeat('n', 256)]);
 
 $calls = [];
+DB::beginTransaction();
 foreach ($cases as $i => $case) {
-    if ($i === $rolledBackFrom) {
-        Illuminate\Support\Facades\DB::beginTransaction();
-    }
     if ($case['before'] !== null) {
         ($case['before'])();
     }
@@ -800,11 +847,11 @@ foreach ($cases as $i => $case) {
         'response' => $response,
     ];
 }
-if (Illuminate\Support\Facades\DB::transactionLevel() > 0) {
-    Illuminate\Support\Facades\DB::rollBack();
-}
+DB::rollBack();
+unset($users['user_c']); // the user the teams cases made is gone
 write_fixture($outDir, 'mcp-calls.json', $calls);
 
+$checkpoint('7. Fortify pages: forgot password, reset password, verify email');
 // ---------------------------------------------------------------------------
 // 7. Fortify pages: forgot password, reset password, verify email
 // ---------------------------------------------------------------------------
@@ -822,10 +869,12 @@ write_fixture($outDir, 'inertia-verify-email.json', normalize_document($inertia(
 Illuminate\Support\Facades\DB::table('users')->where('id', $users['user_a']->id)->update(['email_verified_at' => $verifiedAt]);
 app('auth')->forgetGuards();
 
+$checkpoint('7b. Workspace pages: onboarding (a user with no workspace), settings and members');
 // ---------------------------------------------------------------------------
 // 7b. Workspace pages: onboarding (a user with no workspace), settings and members
 // ---------------------------------------------------------------------------
-// user_c belongs to no workspace; for the members page they join Alpha Lab for a moment.
+// user_c belongs to no workspace; for the members page they join Alpha Lab for a moment (rolled back).
+DB::beginTransaction(); // creates user_c and a membership
 $userC = new App\Models\User(['name' => 'Cy Example', 'email' => 'cy@example.test', 'password' => 'password']);
 $userC->forceFill(['email_verified_at' => Carbon::now()])->save();
 $users['user_c'] = $userC;
@@ -835,7 +884,7 @@ write_fixture($outDir, 'inertia-onboarding.json', normalize_document($inertia('/
 app('session')->driver()->flush();
 write_fixture($outDir, 'inertia-workspace-settings.json', normalize_document($inertia('/workspace/settings', $users['user_a']), 'root'));
 
-$cyMembership = App\Modules\Workspaces\Models\WorkspaceMember::create([
+App\Modules\Workspaces\Models\WorkspaceMember::create([
     'workspace_id' => $a['workspace']->id,
     'user_id' => $userC->id,
     'role' => 'member',
@@ -859,9 +908,11 @@ write_fixture($outDir, 'workspace-members-json.json', [
     'query_json' => normalize_document($membersJson('/workspace/members?json=1'), 'root'),
     'accept_json' => normalize_document($membersJson('/workspace/members'), 'root'),
 ]);
-$cyMembership->delete();
+DB::rollBack();
+unset($users['user_c']);
 app('auth')->forgetGuards();
 
+$checkpoint('8. Fortify mails: password reset and email verification for user_a');
 // ---------------------------------------------------------------------------
 // 8. Fortify mails: password reset and email verification for user_a
 // ---------------------------------------------------------------------------
@@ -918,6 +969,7 @@ $mailPlaceholders = static function (array $mail, int $userId): array {
     return $mail;
 };
 
+DB::beginTransaction(); // the reset link writes a password_reset_tokens row
 $capturedMails();
 $userA = App\Models\User::findOrFail($users['user_a']->id);
 $status = Illuminate\Support\Facades\Password::broker()->sendResetLink(['email' => $userA->email]);
@@ -936,13 +988,16 @@ if (count($verifyMails) !== 1) {
     throw new RuntimeException('expected one verification mail, got '.count($verifyMails));
 }
 write_fixture($outDir, 'mail-verify-email.json', $mailPlaceholders($verifyMails[0], $userA->id));
+DB::rollBack();
 
+$checkpoint('9. Fortify password confirmation and two-factor: pages and JSON answers (user_a)');
 // ---------------------------------------------------------------------------
 // 9. Fortify password confirmation and two-factor: pages and JSON answers (user_a)
 // ---------------------------------------------------------------------------
 // Runs last: it turns two-factor on for user_a, which no earlier fixture may see. Requests go
 // through the HTTP kernel with a cookie jar, so the session (login, password confirmation, pending
 // two-factor login) carries from one request to the next as in a browser.
+DB::beginTransaction(); // two-factor is turned on and off again for user_a
 write_fixture($outDir, 'inertia-confirm-password.json', normalize_document($inertia('/user/confirm-password', $users['user_a']), 'root'));
 app('auth')->forgetGuards();
 
@@ -1060,14 +1115,18 @@ $call('challenge_recovery_code', 'POST', '/two-factor-challenge', ['recovery_cod
 $call('confirm_password_again', 'POST', '/user/confirm-password', ['password' => 'password']);
 $call('disable', 'DELETE', '/user/two-factor-authentication');
 write_fixture($outDir, 'two-factor-json.json', $cases);
+DB::rollBack();
+app('cache')->flush(); // the login and two-factor limiters
 app('auth')->forgetGuards();
 
+$checkpoint('9b. Team labels: the management page and the write/preview endpoints (user_a)');
 // ---------------------------------------------------------------------------
 // 9b. Team labels: the management page and the write/preview endpoints (user_a)
 // ---------------------------------------------------------------------------
 // Runs before the teams section, which adds teams to Alpha Lab (the sidebar of this page would list
 // them) and after the two-factor section. It adds labels and soft-deletes an issue of Alpha Lab, which
 // no earlier fixture may see. Requests go through the kernel as user_a (guard set directly).
+DB::beginTransaction(); // labels are created, edited and deleted, an issue is trashed
 app('auth')->forgetGuards();
 app()->forgetInstance('current.workspace');
 app('session.store')->flush(); // `back()` without a Referer falls back to the session's previous URL
@@ -1189,20 +1248,21 @@ $labelCalls[] = [
     'body' => ['rows' => DB::table('issue_labels')->where('label_id', $labelBug->id)->count()],
 ];
 write_fixture($outDir, 'labels-calls.json', $labelCalls);
-$issuesA[2]->restore(); // the sections after this one count issues
+DB::rollBack(); // the sections after this one count issues and labels
 Carbon::setTestNow(Carbon::parse('2026-01-15 12:00:00', 'UTC'));
 app('auth')->forgetGuards();
 
+$checkpoint('9c. Workspace routes: what each answers (status, redirect, JSON, session, rows written)');
 // ---------------------------------------------------------------------------
 // 9c. Workspace routes: what each answers (status, redirect, JSON, session, rows written)
 // ---------------------------------------------------------------------------
-// Runs after everything else because the cases write: user_c (no workspace) creates workspaces,
-// user_a edits Alpha Lab. Each case is one request as a signed-in user with a fresh array session.
+// The cases write: user_c (no workspace) creates workspaces, user_a edits Alpha Lab; all of it is
+// rolled back at the end. Each case is one request as a signed-in user with a fresh array session.
+DB::beginTransaction(); // user_c, the workspaces the cases create and the edits of Alpha Lab are rolled back
+$userC = new App\Models\User(['name' => 'Cy Example', 'email' => 'cy@example.test', 'password' => 'password']);
+$userC->forceFill(['email_verified_at' => Carbon::now()])->save();
+$users['user_c'] = $userC;
 $wsCases = [];
-$wsBaseline = [
-    'alpha' => Illuminate\Support\Facades\DB::table('workspaces')->where('id', $a['workspace']->id)->first(),
-    'keep' => [$a['workspace']->id, $b['workspace']->id],
-];
 $wsSeen = [];
 $wsState = static function (): array {
     $rows = [];
@@ -1358,21 +1418,11 @@ foreach ($wsCases as $i => $case) {
 }
 write_fixture($outDir, 'workspaces-http.json', $wsFixture);
 
-// Put the dataset back as it was, so the sections after this one produce what they did before it.
-$wsDb = Illuminate\Support\Facades\DB::connection();
-$wsDb->table('workspace_members')->where('user_id', $userC->id)->delete();
-$wsExtra = $wsDb->table('workspaces')->whereNotIn('id', $wsBaseline['keep'])->pluck('id')->all();
-$wsDb->table('workflow_states')->whereIn('team_id', $wsDb->table('teams')->whereIn('workspace_id', $wsExtra)->select('id'))->delete();
-$wsDb->table('teams')->whereIn('workspace_id', $wsExtra)->delete();
-$wsDb->table('workspace_members')->whereIn('workspace_id', $wsExtra)->delete();
-$wsDb->table('workspaces')->whereIn('id', $wsExtra)->delete();
-$wsDb->table('workspaces')->where('id', $wsBaseline['alpha']->id)->update([
-    'name' => $wsBaseline['alpha']->name,
-    'settings' => $wsBaseline['alpha']->settings,
-    'updated_at' => $wsBaseline['alpha']->updated_at,
-]);
+DB::rollBack();
+unset($users['user_c']);
 app('auth')->forgetGuards();
 
+$checkpoint('10. Teams (Task 1.6): the write routes, the member routes and their pages');
 // ---------------------------------------------------------------------------
 // 10. Teams (Task 1.6): the write routes, the member routes and their pages
 // ---------------------------------------------------------------------------
@@ -1388,18 +1438,25 @@ $makeUser = static function (string $name, string $email): App\Models\User {
 
     return $user;
 };
-$cleo = $makeUser('Cleo Example', 'cleo@example.test');
-$dan = $makeUser('Dan Example', 'dan@example.test');
-$eve = $makeUser('Eve Example', 'eve@example.test');
-$gus = $makeUser('Gus Example', 'gus@example.test');
-foreach ([[$cleo, 'member'], [$dan, 'admin'], [$gus, 'guest']] as [$member, $role]) {
-    App\Modules\Workspaces\Models\WorkspaceMember::create([
-        'workspace_id' => $a['workspace']->id,
-        'user_id' => $member->id,
-        'role' => $role,
-        'joined_at' => Carbon::now(),
-    ]);
-}
+/** Four more users: cleo (member of Alpha Lab), dan (admin), eve (no workspace) and gus (guest). The invitations section builds the same cast. */
+$seedAlphaCast = static function () use ($makeUser, $a): array {
+    $cleo = $makeUser('Cleo Example', 'cleo@example.test');
+    $dan = $makeUser('Dan Example', 'dan@example.test');
+    $eve = $makeUser('Eve Example', 'eve@example.test');
+    $gus = $makeUser('Gus Example', 'gus@example.test');
+    foreach ([[$cleo, 'member'], [$dan, 'admin'], [$gus, 'guest']] as [$member, $role]) {
+        App\Modules\Workspaces\Models\WorkspaceMember::create([
+            'workspace_id' => $a['workspace']->id,
+            'user_id' => $member->id,
+            'role' => $role,
+            'joined_at' => Carbon::now(),
+        ]);
+    }
+
+    return [$cleo, $dan, $eve, $gus];
+};
+DB::beginTransaction(); // the cast, the teams and the memberships are rolled back
+[$cleo, $dan, $eve, $gus] = $seedAlphaCast();
 $teamUsers = ['ada' => $a['user'], 'ben' => $b['user'], 'cleo' => $cleo, 'dan' => $dan, 'eve' => $eve, 'gus' => $gus];
 
 // The in-process session store keeps its attributes from one request to the next (a new id does not
@@ -1561,8 +1618,343 @@ foreach ([
     app('session.store')->flush();
     write_fixture($outDir, $file, normalize_document($inertia($uri, $teamUsers[$who]), 'root'));
 }
+DB::rollBack();
+app('cache')->flush();
 app('auth')->forgetGuards();
 
+$checkpoint('10b. Invitations, join requests, discovery and user search (Task 1.5)');
+// ---------------------------------------------------------------------------
+// 10b. Invitations, join requests, discovery and user search (Task 1.5)
+// ---------------------------------------------------------------------------
+// Runs after the teams section and before GitHub sign-in: it adds users, workspaces and memberships,
+// which the shared props of earlier pages would show. One stateful run of cases on a cast built here
+// (the Rust replay builds the same cast and runs the cases in order). Every request is JSON
+// (`Accept: application/json`, Referer `/workspace/members`): a failed validation is a 422 with its
+// messages, a redirect is recorded as its `location` and the errors it flashed. After each case the
+// relevant state is read back (`state`), with the mails the request sent and what the session holds.
+fwrite(STDERR, "Workspace invitations, join requests, discovery...\n");
+DB::beginTransaction(); // everything below, including the cast, is rolled back
+[$cleo, $dan, $eve, $gus] = $seedAlphaCast();
+Carbon::setTestNow(Carbon::parse('2026-01-15 14:00:00', 'UTC'));
+$InvWorkspace = App\Modules\Workspaces\Models\Workspace::class;
+$InvMember = App\Modules\Workspaces\Models\WorkspaceMember::class;
+$InvInvitation = App\Modules\Workspaces\Models\WorkspaceInvitation::class;
+$InvRequest = App\Modules\Workspaces\Models\WorkspaceJoinRequest::class;
+
+$cast = ['ada' => $a['user'], 'ben' => $b['user'], 'cleo' => $cleo, 'dan' => $dan, 'eve' => $eve, 'gus' => $gus];
+$newCast = static function (string $key, bool $verified = true) use (&$cast): App\Models\User {
+    $user = new App\Models\User(['name' => ucfirst($key).' Example', 'email' => $key.'@example.test', 'password' => 'password']);
+    if ($verified) {
+        $user->forceFill(['email_verified_at' => Carbon::now()]);
+    }
+    $user->save();
+
+    return $cast[$key] = $user;
+};
+$newWorkspace = static function (string $name, string $slug, string $policy, string $ownerKey) use ($newCast, $InvWorkspace, $InvMember): App\Modules\Workspaces\Models\Workspace {
+    $owner = $newCast($ownerKey);
+    $workspace = $InvWorkspace::create(['name' => $name, 'slug' => $slug, 'owner_user_id' => $owner->id, 'join_policy' => $policy]);
+    $InvMember::create(['workspace_id' => $workspace->id, 'user_id' => $owner->id, 'role' => 'owner', 'joined_at' => Carbon::now()]);
+
+    return $workspace;
+};
+$wsOpen = $newWorkspace('Door Open', 'door-open', 'open', 'omar');
+$wsRequest = $newWorkspace('Door Request', 'door-request', 'request', 'olga');
+$wsPrivate = $newWorkspace('Door Private', 'door-private', 'private', 'pia');
+foreach ([['ned', 'admin'], ['rae', 'member']] as [$key, $role]) {
+    $InvMember::create(['workspace_id' => $wsRequest->id, 'user_id' => $newCast($key)->id, 'role' => $role, 'joined_at' => Carbon::now()]);
+}
+foreach (['fay', 'gil', 'hal', 'jon', 'kay', 'lou', 'mia'] as $key) {
+    $newCast($key);
+}
+$newCast('ivy', false); // an unverified address
+
+// A rejected request that lou will make again.
+$InvRequest::create(['workspace_id' => $wsRequest->id, 'user_id' => $cast['lou']->id, 'status' => 'rejected', 'responded_by_user_id' => $cast['ned']->id, 'responded_at' => Carbon::now()]);
+
+// Invitations with known tokens (the one `invite` writes gets a random one).
+$invIds = [];
+$mkInvite = static function (string $key, App\Modules\Workspaces\Models\Workspace $workspace, string $email, string $role, string $char, string $by, array $over = []) use (&$invIds, $InvInvitation, &$cast): void {
+    $invIds[$key] = $InvInvitation::create(array_merge([
+        'workspace_id' => $workspace->id,
+        'email' => $email,
+        'role' => $role,
+        'token' => str_repeat($char, 64),
+        'invited_by_user_id' => $cast[$by]->id,
+        'expires_at' => Carbon::now()->addDays(3),
+    ], $over))->id;
+};
+$mkInvite('tok_a', $a['workspace'], 'newbie@example.test', 'member', 'a', 'ada');
+$mkInvite('tok_b', $a['workspace'], 'newbie2@example.test', 'admin', 'b', 'ada');
+$mkInvite('tok_c', $a['workspace'], 'newbie3@example.test', 'member', 'c', 'ada', ['accepted_at' => Carbon::now()]);
+$mkInvite('tok_d', $a['workspace'], 'newbie4@example.test', 'member', 'd', 'ada', ['expires_at' => Carbon::now()->subDay()]);
+$mkInvite('tok_e', $a['workspace'], 'newbie5@example.test', 'member', 'e', 'ada', ['declined_at' => Carbon::now()]);
+$mkInvite('fay', $a['workspace'], 'fay@example.test', 'admin', 'f', 'ada');
+$mkInvite('gil_a', $a['workspace'], 'gil@example.test', 'admin', 'g', 'ada');
+$mkInvite('gil_b', $b['workspace'], 'gil@example.test', 'member', 'h', 'ben');
+$mkInvite('gil_open', $wsOpen, 'gil@example.test', 'member', 'i', 'omar', ['declined_at' => Carbon::now()]);
+$mkInvite('gil_private', $wsPrivate, 'gil@example.test', 'member', 'j', 'pia', ['expires_at' => Carbon::now()->subDay()]);
+$mkInvite('gil_request', $wsRequest, 'gil@example.test', 'member', 'k', 'olga', ['accepted_at' => Carbon::now()]);
+$mkInvite('ivy_b', $b['workspace'], 'ivy@example.test', 'member', 'l', 'ben');
+$mkInvite('lou_declined', $a['workspace'], 'lou@example.test', 'member', 'm', 'ada', ['declined_at' => Carbon::now()]);
+
+$invMailsPlaceholders = static function (array $mail) use ($mailPlaceholders): array {
+    $mail = $mailPlaceholders($mail, 0);
+    array_walk_recursive($mail, static function (mixed &$value): void {
+        if (is_string($value)) {
+            $value = preg_replace('#/invite/[A-Za-z0-9]{64}#', '/invite/<token>', $value);
+        }
+    });
+
+    return $mail;
+};
+
+/** What the cases are about, read back from the database: sorted, with emails and slugs instead of ids. */
+$invState = static function () use ($InvWorkspace, $InvMember, $InvInvitation, $InvRequest): array {
+    $email = static fn (?int $id): ?string => $id === null ? null : App\Models\User::query()->find($id)?->email;
+    $slug = static fn (int $id): string => $InvWorkspace::query()->findOrFail($id)->slug;
+    $members = $InvMember::query()->get()->map(fn ($m): string => $slug($m->workspace_id).': '.$email($m->user_id).':'.$m->role)->all();
+    sort($members);
+    $invitations = $InvInvitation::query()->get()->map(fn ($i): array => [
+        'workspace' => $slug($i->workspace_id),
+        'email' => $i->email,
+        'role' => $i->role,
+        'invited_by' => $email($i->invited_by_user_id),
+        'expires_at' => $i->expires_at->format('Y-m-d H:i:s'),
+        'accepted' => $i->accepted_at !== null,
+        'declined' => $i->declined_at !== null,
+    ])->all();
+    usort($invitations, static fn (array $x, array $y): int => [$x['workspace'], $x['email']] <=> [$y['workspace'], $y['email']]);
+    $requests = $InvRequest::query()->get()->map(fn ($r): array => [
+        'workspace' => $slug($r->workspace_id),
+        'email' => $email($r->user_id),
+        'status' => $r->status,
+        'responded_by' => $email($r->responded_by_user_id),
+        'responded' => $r->responded_at !== null,
+    ])->all();
+    usort($requests, static fn (array $x, array $y): int => [$x['workspace'], $x['email']] <=> [$y['workspace'], $y['email']]);
+    $users = App\Models\User::query()->get()->map(fn ($u): array => [
+        'email' => $u->email,
+        'name' => $u->name,
+        'verified' => $u->email_verified_at !== null,
+    ])->all();
+    usort($users, static fn (array $x, array $y): int => $x['email'] <=> $y['email']);
+
+    return compact('members', 'invitations', 'requests', 'users');
+};
+
+$invResolve = static function (string $uri) use (&$invIds, $cast, $InvRequest): string {
+    return preg_replace_callback('/\{(inv|req):(\w+)\}/', static function (array $m) use (&$invIds, $cast, $InvRequest): string {
+        if ($m[1] === 'inv') {
+            return (string) $invIds[$m[2]];
+        }
+
+        return (string) $InvRequest::query()->where('user_id', $cast[$m[2]]->id)->firstOrFail()->id;
+    }, $uri);
+};
+
+$invCases = [];
+$capturedMails();
+$invFirstMails = [];
+$invPrevious = $invState();
+$invCase = static function (string $name, ?string $who, string $method, string $uri, ?array $json = null, ?string $mailFixture = null) use (&$invCases, &$invFirstMails, &$invPrevious, $kernel, $cast, $invResolve, $invState, $flashErrors, $capturedMails, $invMailsPlaceholders, $InvWorkspace): HttpResponse {
+    app('session.store')->flush();
+    app('cache')->flush(); // the guest routes' `throttle:10,1` counts under the frozen clock
+    $auth = app('auth');
+    $auth->forgetGuards();
+    $auth->shouldUse('web');
+    if ($who !== null) {
+        $auth->guard('web')->setUser(App\Models\User::findOrFail($cast[$who]->id));
+    }
+    $server = ['HTTP_ACCEPT' => 'application/json', 'HTTP_REFERER' => BASE_URL.'/workspace/members'];
+    $body = null;
+    if ($json !== null) {
+        $server['CONTENT_TYPE'] = 'application/json';
+        $body = json_encode($json, JSON_THROW_ON_ERROR);
+    }
+    $capturedMails();
+    $response = http($kernel, $method, $invResolve($uri), $server, $body);
+    $raw = (string) $response->getContent();
+    $decoded = json_decode($raw, true);
+    $flashed = app('session.store')->get('errors');
+    $sessionWorkspace = app('session.store')->get('current_workspace_id');
+    $mails = $capturedMails();
+    $entry = [
+        'name' => $name,
+        'as' => $who,
+        'method' => $method,
+        'uri' => $uri,
+        'body' => $json,
+        'status' => $response->getStatusCode(),
+    ];
+    if ($response->isRedirection()) {
+        $entry['location'] = $response->headers->get('Location');
+        $entry['errors'] = $flashed !== null ? $flashErrors($flashed) : null;
+    } else {
+        $entry['response'] = $raw === '' ? '' : normalize_document($decoded ?? $raw, 'invitation');
+    }
+    $entry['session_workspace'] = $sessionWorkspace === null ? null : $InvWorkspace::query()->find($sessionWorkspace)?->slug;
+    $entry['authenticated_as'] = $auth->guard('web')->user()?->email;
+    $entry['mails'] = array_map(static fn (array $m): array => [
+        'to' => array_column($m['to'], 'address'),
+        'subject' => str_replace((string) config('app.name'), '<app_name>', $m['subject']),
+    ], $mails);
+    if ($mailFixture !== null && $mails !== []) {
+        $invFirstMails[$mailFixture] = $invMailsPlaceholders($mails[0]);
+    }
+    // What the request changed: the rows that appeared and the ones that are gone, per kind.
+    $now = $invState();
+    $changes = [];
+    foreach ($now as $kind => $items) {
+        $added = array_values(array_filter($items, static fn (mixed $item): bool => ! in_array($item, $invPrevious[$kind], true)));
+        $removed = array_values(array_filter($invPrevious[$kind], static fn (mixed $item): bool => ! in_array($item, $items, true)));
+        if ($added !== [] || $removed !== []) {
+            $changes[$kind] = ['added' => $added, 'removed' => $removed];
+        }
+    }
+    $invPrevious = $now;
+    $entry['changes'] = (object) $changes;
+    $invCases[] = $entry;
+
+    return $response;
+};
+$ok = 'Sup3r-secret-pw!';
+
+// --- Sending an invitation (and who may search users to invite) -----------------------------------
+$invCase('invite_as_owner', 'ada', 'POST', '/workspace/invitations', ['email' => '  Newbie.Mixed@Example.TEST ', 'role' => 'member'], 'workspace-invitation');
+$invCase('invite_as_admin', 'dan', 'POST', '/workspace/invitations', ['email' => 'second@example.test', 'role' => 'admin']);
+$invCase('invite_again_reissues', 'ada', 'POST', '/workspace/invitations', ['email' => 'second@example.test', 'role' => 'guest']);
+$invCase('invite_again_after_decline', 'ada', 'POST', '/workspace/invitations', ['email' => 'lou@example.test', 'role' => 'member']);
+$invCase('invite_an_existing_member', 'ada', 'POST', '/workspace/invitations', ['email' => 'cleo@example.test', 'role' => 'member']);
+$invCase('invite_as_member', 'cleo', 'POST', '/workspace/invitations', ['email' => 'x@example.test', 'role' => 'member']);
+$invCase('invite_as_guest', 'gus', 'POST', '/workspace/invitations', ['email' => 'x@example.test', 'role' => 'member']);
+$invCase('invite_as_member_with_an_invalid_body_is_still_forbidden', 'cleo', 'POST', '/workspace/invitations', []);
+$invCase('invite_without_a_workspace', 'eve', 'POST', '/workspace/invitations', ['email' => 'x@example.test', 'role' => 'member']);
+$invCase('invite_missing_fields', 'ada', 'POST', '/workspace/invitations', []);
+$invCase('invite_invalid_email', 'ada', 'POST', '/workspace/invitations', ['email' => 'not-an-email', 'role' => 'member']);
+$invCase('invite_role_owner', 'ada', 'POST', '/workspace/invitations', ['email' => 'x@example.test', 'role' => 'owner']);
+$invCase('invite_email_too_long', 'ada', 'POST', '/workspace/invitations', ['email' => str_repeat('a', 64).'@'.str_repeat(str_repeat('b', 60).'.', 3).'example.test', 'role' => 'member']);
+
+$invCase('users_search_finds_an_invited_user', 'ada', 'GET', '/workspace/users/search?q=gil');
+$invCase('users_search_other_workspace_sees_its_own_invitations', 'ben', 'GET', '/workspace/users/search?q=gil');
+$invCase('users_search_not_invited', 'ada', 'GET', '/workspace/users/search?q=hal');
+$invCase('users_search_excludes_members', 'ada', 'GET', '/workspace/users/search?q=cleo');
+$invCase('users_search_limits_to_ten_by_name', 'dan', 'GET', '/workspace/users/search?q=exa');
+$invCase('users_search_wildcards_are_not_escaped', 'ada', 'GET', '/workspace/users/search?q=%25%25');
+$invCase('users_search_short_query', 'ada', 'GET', '/workspace/users/search?q=a');
+$invCase('users_search_trimmed_short_query', 'ada', 'GET', '/workspace/users/search?q=%20g%20');
+$invCase('users_search_no_query', 'ada', 'GET', '/workspace/users/search');
+$invCase('users_search_as_member', 'cleo', 'GET', '/workspace/users/search?q=gil');
+$invCase('users_search_as_guest', 'gus', 'GET', '/workspace/users/search?q=gil');
+$invCase('users_search_without_a_workspace', 'eve', 'GET', '/workspace/users/search?q=gil');
+
+// --- Accepting through the link (guests and signed-in users) ---------------------------------------
+$tokA = str_repeat('a', 64);
+$tokB = str_repeat('b', 64);
+$invCase('accept_new_account_empty_body', null, 'POST', '/invite/'.$tokB, []);
+$invCase('accept_new_account_weak_password', null, 'POST', '/invite/'.$tokB, ['name' => 'N', 'password' => 'short', 'password_confirmation' => 'short']);
+$invCase('accept_new_account_password_mismatch', null, 'POST', '/invite/'.$tokB, ['name' => 'N', 'password' => $ok, 'password_confirmation' => $ok.'x']);
+$invCase('accept_new_account_name_too_long', null, 'POST', '/invite/'.$tokB, ['name' => str_repeat('n', 256), 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_new_account_ignores_a_posted_email', null, 'POST', '/invite/'.$tokB, ['name' => 'Newbie Two', 'email' => 'attacker@example.test', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_new_account', null, 'POST', '/invite/'.$tokA, ['name' => 'Newbie One', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_a_used_token', null, 'POST', '/invite/'.$tokB, ['name' => 'Again', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_an_already_accepted_token', null, 'POST', '/invite/'.str_repeat('c', 64), ['name' => 'X', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_an_expired_token', null, 'POST', '/invite/'.str_repeat('d', 64), ['name' => 'X', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_a_declined_token', null, 'POST', '/invite/'.str_repeat('e', 64), ['name' => 'X', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_an_unknown_token', null, 'POST', '/invite/'.str_repeat('z', 64), ['name' => 'X', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_a_short_token_is_no_route', null, 'POST', '/invite/short', ['name' => 'X']);
+$invCase('accept_an_existing_account_as_a_guest', null, 'POST', '/invite/'.str_repeat('f', 64), ['name' => 'Fay', 'password' => 'Hijack-attempt-1!', 'password_confirmation' => 'Hijack-attempt-1!']);
+$invCase('accept_an_existing_account_as_another_user', 'hal', 'POST', '/invite/'.str_repeat('f', 64));
+$invCase('accept_as_the_invited_user', 'fay', 'POST', '/invite/'.str_repeat('f', 64));
+$invCase('accept_as_the_invited_user_twice', 'fay', 'POST', '/invite/'.str_repeat('f', 64));
+
+// --- The inbox ------------------------------------------------------------------------------------
+$invCase('inbox_lists_my_pending_invitations_newest_first', 'gil', 'GET', '/invitations/pending');
+$invCase('inbox_of_a_user_with_none', 'eve', 'GET', '/invitations/pending');
+$invCase('inbox_of_an_unverified_user_in_php', 'ivy', 'GET', '/invitations/pending');
+$invCase('inbox_decline', 'gil', 'POST', '/invitations/{inv:gil_b}/decline');
+$invCase('inbox_after_declining', 'gil', 'GET', '/invitations/pending');
+$invCase('inbox_accept_addressed_to_someone_else', 'hal', 'POST', '/invitations/{inv:gil_a}/accept');
+$invCase('inbox_decline_addressed_to_someone_else', 'hal', 'POST', '/invitations/{inv:gil_a}/decline');
+$invCase('inbox_accept', 'gil', 'POST', '/invitations/{inv:gil_a}/accept');
+$invCase('inbox_accept_twice', 'gil', 'POST', '/invitations/{inv:gil_a}/accept');
+$invCase('inbox_accept_an_expired_one', 'gil', 'POST', '/invitations/{inv:gil_private}/accept');
+$invCase('inbox_accept_a_declined_one', 'gil', 'POST', '/invitations/{inv:gil_open}/accept');
+$invCase('inbox_accept_an_unknown_id', 'gil', 'POST', '/invitations/999999/accept');
+$invCase('inbox_accept_a_non_numeric_id', 'gil', 'POST', '/invitations/abc/accept');
+$invCase('inbox_decline_a_non_numeric_id', 'gil', 'POST', '/invitations/abc/decline');
+
+// --- Discovery and joining --------------------------------------------------------------------------
+$invCase('search_open_and_request_workspaces', 'hal', 'GET', '/workspaces/search?q=door');
+$invCase('search_by_slug', 'hal', 'GET', '/workspaces/search?q=door-req');
+$invCase('search_blank', 'hal', 'GET', '/workspaces/search?q=');
+$invCase('search_whitespace_only', 'hal', 'GET', '/workspaces/search?q=%20%20');
+$invCase('search_without_a_query', 'hal', 'GET', '/workspaces/search');
+$invCase('search_wildcards_are_not_escaped', 'hal', 'GET', '/workspaces/search?q=%25');
+$invCase('search_marks_my_workspace', 'ada', 'GET', '/workspaces/search?q=alpha');
+$invCase('join_an_open_workspace', 'mia', 'POST', '/workspaces/door-open/join');
+$invCase('join_an_open_workspace_again', 'mia', 'POST', '/workspaces/door-open/join');
+$invCase('join_a_request_workspace', 'jon', 'POST', '/workspaces/door-request/join', null, 'workspace-join-request');
+$invCase('search_marks_a_pending_request', 'jon', 'GET', '/workspaces/search?q=door');
+$invCase('join_a_request_workspace_again', 'jon', 'POST', '/workspaces/door-request/join');
+$invCase('join_a_request_workspace_as_kay', 'kay', 'POST', '/workspaces/door-request/join');
+$invCase('join_again_after_a_rejection', 'lou', 'POST', '/workspaces/door-request/join');
+$invCase('join_a_private_workspace', 'hal', 'POST', '/workspaces/door-private/join');
+$invCase('join_an_unknown_workspace', 'hal', 'POST', '/workspaces/nowhere/join');
+$invCase('join_a_slug_with_other_characters_is_no_route', 'hal', 'POST', '/workspaces/bad_slug/join');
+$invCase('join_as_a_member', 'olga', 'POST', '/workspaces/door-request/join');
+
+// --- Join requests ----------------------------------------------------------------------------------
+$invCase('requests_as_owner', 'olga', 'GET', '/workspace/requests');
+$invCase('requests_as_admin', 'ned', 'GET', '/workspace/requests');
+$invCase('requests_as_member', 'rae', 'GET', '/workspace/requests');
+$invCase('requests_without_a_workspace', 'eve', 'GET', '/workspace/requests');
+$invCase('requests_of_another_workspace', 'ada', 'GET', '/workspace/requests');
+$invCase('approve_as_member', 'rae', 'POST', '/workspace/requests/{req:jon}/approve');
+$invCase('approve_as_the_owner_of_another_workspace', 'ben', 'POST', '/workspace/requests/{req:jon}/approve');
+$invCase('approve', 'olga', 'POST', '/workspace/requests/{req:jon}/approve', null, 'workspace-join-approved');
+$invCase('approve_again', 'olga', 'POST', '/workspace/requests/{req:jon}/approve');
+$invCase('reject_as_admin', 'ned', 'POST', '/workspace/requests/{req:kay}/reject', null, 'workspace-join-rejected');
+$invCase('approve_after_rejecting', 'olga', 'POST', '/workspace/requests/{req:kay}/approve');
+$invCase('approve_a_reset_request', 'olga', 'POST', '/workspace/requests/{req:lou}/approve');
+$invCase('approve_an_unknown_id', 'olga', 'POST', '/workspace/requests/999999/approve');
+$invCase('approve_a_non_numeric_id', 'olga', 'POST', '/workspace/requests/abc/approve');
+$invCase('reject_a_non_numeric_id', 'olga', 'POST', '/workspace/requests/abc/reject');
+$invCase('requests_once_decided', 'olga', 'GET', '/workspace/requests');
+
+// Last: PHP lets an unverified user use the inbox (the Rust door does not), so its effect on later
+// cases would differ.
+$invCase('inbox_accept_as_an_unverified_user_in_php', 'ivy', 'POST', '/invitations/{inv:ivy_b}/accept');
+
+// The limiter of the link routes: `throttle:10,1` per address.
+app('cache')->flush();
+$throttle = [];
+for ($i = 1; $i <= 11; $i++) {
+    app('session.store')->flush();
+    app('auth')->forgetGuards();
+    $throttle[] = http($kernel, 'GET', '/invite/'.str_repeat('z', 64), ['HTTP_ACCEPT' => 'text/html'])->getStatusCode();
+}
+$invCases[] = ['name' => 'link_routes_are_throttled_after_ten_requests', 'statuses' => $throttle];
+write_fixture($outDir, 'invitations-calls.json', $invCases);
+foreach ($invFirstMails as $name => $mail) {
+    write_fixture($outDir, 'mail-'.$name.'.json', $mail);
+}
+
+// The guest page, as an Inertia visit (the fixtures never see the state the cases changed: the
+// invitations used here are made now).
+app('cache')->flush();
+$mkInvite('page_new', $a['workspace'], 'pagenew@example.test', 'member', 'p', 'ada');
+$mkInvite('page_existing', $a['workspace'], 'cleo@example.test', 'member', 'q', 'ada', ['email' => 'Dan@Example.test']);
+write_fixture($outDir, 'inertia-accept-invitation.json', normalize_document($inertia('/invite/'.str_repeat('p', 64), null), 'root'));
+write_fixture($outDir, 'inertia-accept-invitation-existing-account.json', normalize_document($inertia('/invite/'.str_repeat('q', 64), null), 'root'));
+write_fixture($outDir, 'inertia-accept-invitation-invalid.json', normalize_document($inertia('/invite/'.str_repeat('d', 64), null), 'root'));
+DB::rollBack();
+app('cache')->flush();
+app('auth')->forgetGuards();
+Carbon::setTestNow(Carbon::parse('2026-01-15 12:00:00', 'UTC'));
+
+
+$checkpoint('11. GitHub sign-in (Socialite): the authorize redirect and the failure page');
 // ---------------------------------------------------------------------------
 // 11. GitHub sign-in (Socialite): the authorize redirect and the failure page
 // ---------------------------------------------------------------------------
@@ -1624,7 +2016,11 @@ foreach ($__sections as $__section) {
             throw new RuntimeException(basename($__section)." changed the core fixture {$__name}: a section writes only its own files.");
         }
     }
+    // Phase 1's hygiene guard: no table changed (the section rolled its writes back), the cache holds
+    // no limiter or claim keys and the clock is the core's frozen instant again.
+    $checkpoint('the section after '.basename($__section));
 }
 unset($__coreFixtures, $__sections, $__section, $__name, $__hash, $__level);
 
+$checkpoint('the end of the script (after the sections: each one rolls its writes back)');
 fwrite(STDERR, sprintf("Done: %d tools, %d calls.\n", count($toolsList->result->tools), count($calls)));

@@ -47,6 +47,9 @@ pub fn routes(route: &mut Router) {
     route.get("/gh/redirect", github_oauth::redirect);
     route.get(CALLBACK_PATH, github_oauth::callback);
 
+    // PHP's `['web', 'throttle:10,1']` invitation links: open to guests and to signed-in users alike.
+    workspaces::guest_routes(route, per_address());
+
     // PHP also applies `verified` here; it never blocks, because PHP's `User` is not `MustVerifyEmail`.
     route.middleware(Authenticate).group(|route| {
         // PHP's `ResolveWorkspace` also answers 403 here; a user whose workspace was taken away
@@ -58,9 +61,9 @@ pub fn routes(route: &mut Router) {
         // PHP's `Route::redirect` answers every verb.
         route.any("/dashboard", dashboard::show);
         issues::routes(route);
-        workspaces::routes(route);
         labels::routes(route);
         teams::routes(route);
+        workspaces::routes(route);
         route.get("/oauth/authorize", oauth::show);
         route.post("/oauth/authorize", oauth::store);
 

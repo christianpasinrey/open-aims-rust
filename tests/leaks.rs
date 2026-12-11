@@ -1333,3 +1333,244 @@ async fn leak_issue_activity_never_copies_names_of_another_workspace(app: Applic
     );
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// Task 1.5: invitations, join requests, discovery, user search
+
+use app::core::workspace::InviteRole;
+use app::modules::workspaces::models::{WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
+use laravel::model::update;
+
+/// B's workspace with an `invitee` it invited, and an A that has nothing to do with either.
+async fn b_invites(b: &support::WsFixture, email: &str) -> laravel::Result<WorkspaceInvitation> {
+    Ok(b.door().await?.invite(email, InviteRole::Admin).await?.invitation)
+}
+
+async fn member_of(ws: &CurrentWorkspace, user: &User) -> laravel::Result<bool> {
+    ws.query::<WorkspaceMember>()
+        .filter(WorkspaceMember::user_id.eq(user.id))
+        .exists()
+        .await
+}
+
+#[laravel::test]
+async fn leak_inbox_by_id_answers_another_workspaces_invitation_as_missing(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let own = a.door().await?.invite(&a.user.email, InviteRole::Member).await?;
+    let foreign = b_invites(&b, "someone@example.test").await?;
+    let ws_b = b.door().await?;
+
+    for action in ["accept", "decline"] {
+        let missing = app
+            .post(format!("/invitations/999999/{action}"))
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        let leaked = app
+            .post(format!("/invitations/{}/{action}", foreign.id))
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        assert_eq!(leaked.status(), missing.status(), "{action}");
+        assert_eq!(
+            leaked.json(),
+            missing.json(),
+            "{action}: same body as an id that does not exist"
+        );
+    }
+
+    let untouched = ws_b.query::<WorkspaceInvitation>().find(foreign.id).await?.unwrap();
+    assert!(untouched.accepted_at.is_none() && untouched.declined_at.is_none());
+    assert!(!member_of(&ws_b, &a.user).await?);
+
+    let inbox = app.get("/invitations/pending").acting_as(&a.user).await.json();
+    let listed: Vec<_> = inbox["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(listed, vec![own.invitation.id], "only what is addressed to A's user");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_join_request_decisions_answer_another_workspaces_request_as_missing(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let (mut ws_a, mut ws_b) = (a.workspace.clone(), b.workspace.clone());
+    update!(ws_a { join_policy: "request" }).await?;
+    update!(ws_b { join_policy: "request" }).await?;
+    let in_a = User::factory().create().await?;
+    let in_b = User::factory().create().await?;
+    app.post(format!("/workspaces/{}/join", a.workspace.slug))
+        .acting_as(&in_a)
+        .await
+        .assert_redirect();
+    app.post(format!("/workspaces/{}/join", b.workspace.slug))
+        .acting_as(&in_b)
+        .await
+        .assert_redirect();
+    let door_a = a.door().await?;
+    let door_b = b.door().await?;
+    let own = door_a.query::<WorkspaceJoinRequest>().first().await?.unwrap();
+    let foreign = door_b.query::<WorkspaceJoinRequest>().first().await?.unwrap();
+
+    for action in ["approve", "reject"] {
+        let missing = app
+            .post(format!("/workspace/requests/999999/{action}"))
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        let leaked = app
+            .post(format!("/workspace/requests/{}/{action}", foreign.id))
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        assert_eq!(leaked.status(), missing.status(), "{action}");
+        assert_eq!(
+            leaked.json(),
+            missing.json(),
+            "{action}: same body as an id that does not exist"
+        );
+    }
+
+    let untouched = door_b.query::<WorkspaceJoinRequest>().find(foreign.id).await?.unwrap();
+    assert_eq!(untouched.status, "pending");
+    assert!(untouched.responded_by_user_id.is_none());
+    assert!(!member_of(&door_b, &in_b).await?);
+
+    let listed = app.get("/workspace/requests").acting_as(&a.user).await.json();
+    let ids: Vec<_> = listed["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![own.id], "only A's own request is listed");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_user_search_flags_only_this_workspaces_invitations(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let target = create!(User {
+        name: "Targeted Person",
+        email: "targeted@example.test",
+        password: "password"
+    })
+    .await?;
+    b_invites(&b, "targeted@example.test").await?;
+
+    let found = app
+        .get("/workspace/users/search?q=targeted")
+        .acting_as(&a.user)
+        .await
+        .json();
+    assert_eq!(found["data"][0]["email"], target.email);
+    assert_eq!(found["data"][0]["invited"], false, "B's invitation is not A's");
+
+    a.door()
+        .await?
+        .invite("targeted@example.test", InviteRole::Member)
+        .await?;
+    let found = app
+        .get("/workspace/users/search?q=targeted")
+        .acting_as(&a.user)
+        .await
+        .json();
+    assert_eq!(found["data"][0]["invited"], true);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_inviting_an_address_another_workspace_invited_leaves_that_invitation_alone(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let foreign = b_invites(&b, "both@example.test").await?;
+    app.post("/workspace/invitations")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .json(json!({ "email": "both@example.test", "role": "guest" }))
+        .await
+        .assert_redirect();
+
+    let untouched = b
+        .door()
+        .await?
+        .query::<WorkspaceInvitation>()
+        .find(foreign.id)
+        .await?
+        .unwrap();
+    assert_eq!(
+        untouched.token.as_str(),
+        foreign.token.as_str(),
+        "B's token still works"
+    );
+    assert_eq!(untouched.role, "admin");
+    assert_eq!(untouched.invited_by_user_id, b.user.id);
+    assert_eq!(a.door().await?.query::<WorkspaceInvitation>().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_a_link_of_another_workspace_is_not_taken_by_someone_it_was_not_sent_to(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let foreign = b_invites(&b, "someone@example.test").await?;
+    create!(User {
+        name: "Someone",
+        email: "someone@example.test",
+        password: "password"
+    })
+    .await?;
+    let token = "t".repeat(64);
+    laravel::db::query!("UPDATE workspace_invitations SET token = {token} WHERE id = {foreign.id}")
+        .statement()
+        .await?;
+
+    app.post(format!("/invite/{token}"))
+        .acting_as(&a.user)
+        .await
+        .assert_redirect_to("/login");
+
+    let ws_b = b.door().await?;
+    assert!(!member_of(&ws_b, &a.user).await?);
+    let untouched = ws_b.query::<WorkspaceInvitation>().find(foreign.id).await?.unwrap();
+    assert!(untouched.accepted_at.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_joining_a_private_or_unknown_slug_changes_nothing(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let mut private = b.workspace.clone();
+    update!(private { join_policy: "private" }).await?;
+
+    app.post(format!("/workspaces/{}/join", b.workspace.slug))
+        .acting_as(&a.user)
+        .await
+        .assert_forbidden();
+    app.post("/workspaces/nowhere/join")
+        .acting_as(&a.user)
+        .await
+        .assert_not_found();
+
+    let ws_b = b.door().await?;
+    assert!(!member_of(&ws_b, &a.user).await?);
+    assert_eq!(ws_b.query::<WorkspaceJoinRequest>().count().await?, 0);
+    assert!(
+        member_of(&a.door().await?, &a.user).await?,
+        "A's own membership is there"
+    );
+
+    Ok(())
+}
