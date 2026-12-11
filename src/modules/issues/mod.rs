@@ -1,6 +1,7 @@
 pub mod activity;
 pub mod handlers;
 pub mod identifier;
+pub mod inbox;
 pub mod mcp;
 pub mod milestone;
 pub mod models;

@@ -22,13 +22,11 @@ GET /graphs/map
 GET /graphs/owners/{type}/{id}
 GET /graphs/{graph}
 GET /graphs/{graph}/impact
-GET /inbox
 GET /initiatives
 GET /initiatives/{slug}
 GET /issues/{identifier}
 GET /issues/{identifier}/preview
 GET /map
-GET /plans/{plan}/raw
 GET /projects
 GET /projects/{slug}
 GET /projects/{slug}/milestones/{milestone}
@@ -52,13 +50,11 @@ HEAD /graphs/map
 HEAD /graphs/owners/{type}/{id}
 HEAD /graphs/{graph}
 HEAD /graphs/{graph}/impact
-HEAD /inbox
 HEAD /initiatives
 HEAD /initiatives/{slug}
 HEAD /issues/{identifier}
 HEAD /issues/{identifier}/preview
 HEAD /map
-HEAD /plans/{plan}/raw
 HEAD /projects
 HEAD /projects/{slug}
 HEAD /projects/{slug}/milestones/{milestone}

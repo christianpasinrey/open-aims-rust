@@ -211,7 +211,10 @@ async fn issue_rows(
 
 /// Each issue's labels, in `label_id` order within the issue (the order MySQL returns PHP's
 /// unordered `belongsToMany` load in, through the `(issue_id, label_id)` unique index).
-async fn labels_by_issue(ws: &CurrentWorkspace, issues: &[Issue]) -> laravel::Result<HashMap<u64, Vec<Label>>> {
+pub(crate) async fn labels_by_issue(
+    ws: &CurrentWorkspace,
+    issues: &[Issue],
+) -> laravel::Result<HashMap<u64, Vec<Label>>> {
     if issues.is_empty() {
         return Ok(HashMap::new());
     }
@@ -245,7 +248,7 @@ async fn labels_by_issue(ws: &CurrentWorkspace, issues: &[Issue]) -> laravel::Re
     Ok(by_issue)
 }
 
-fn label_json(label: &Label) -> Value {
+pub(crate) fn label_json(label: &Label) -> Value {
     json!({ "id": label.id, "name": label.name, "color": label.color })
 }
 

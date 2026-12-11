@@ -1,0 +1,86 @@
+[
+    {
+        "name": "html_plan_of_an_issue",
+        "as": "ada",
+        "uri": "/plans/@plan.html/raw",
+        "status": 200,
+        "headers": {
+            "content-type": "text/html; charset=UTF-8",
+            "x-content-type-options": "nosniff",
+            "cache-control": "no-cache, private"
+        },
+        "body": "<h1>Plan</h1><script>window.planRan = 1</script> é"
+    },
+    {
+        "name": "md_plan_of_an_issue",
+        "as": "ada",
+        "uri": "/plans/@plan.md/raw",
+        "status": 200,
+        "headers": {
+            "content-type": "text/plain; charset=UTF-8",
+            "x-content-type-options": "nosniff",
+            "cache-control": "no-cache, private"
+        },
+        "body": "# Title\n\n<b>raw</b> text"
+    },
+    {
+        "name": "html_plan_of_a_project",
+        "as": "ada",
+        "uri": "/plans/@plan.project/raw",
+        "status": 200,
+        "headers": {
+            "content-type": "text/html; charset=UTF-8",
+            "x-content-type-options": "nosniff",
+            "cache-control": "no-cache, private"
+        },
+        "body": "<p>project plan</p>"
+    },
+    {
+        "name": "plan_of_a_trashed_issue",
+        "as": "ada",
+        "uri": "/plans/@plan.trashed/raw",
+        "status": 404
+    },
+    {
+        "name": "plan_of_another_workspace",
+        "as": "ada",
+        "uri": "/plans/@plan.other/raw",
+        "status": 404
+    },
+    {
+        "name": "plan_of_this_workspace_as_a_member_of_another",
+        "as": "ben",
+        "uri": "/plans/@plan.html/raw",
+        "status": 404
+    },
+    {
+        "name": "unknown_id",
+        "as": "ada",
+        "uri": "/plans/999999999/raw",
+        "status": 404
+    },
+    {
+        "name": "not_numeric",
+        "as": "ada",
+        "uri": "/plans/abc/raw",
+        "status": 404
+    },
+    {
+        "name": "zero",
+        "as": "ada",
+        "uri": "/plans/0/raw",
+        "status": 404
+    },
+    {
+        "name": "member_reads_a_plan_of_the_workspace",
+        "as": "cleo",
+        "uri": "/plans/@plan.md/raw",
+        "status": 200,
+        "headers": {
+            "content-type": "text/plain; charset=UTF-8",
+            "x-content-type-options": "nosniff",
+            "cache-control": "no-cache, private"
+        },
+        "body": "# Title\n\n<b>raw</b> text"
+    }
+]
