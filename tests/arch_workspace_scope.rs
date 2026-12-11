@@ -23,7 +23,7 @@ use app::modules::favourites::models::UserFavourite;
 use app::modules::issues::models::{Issue, IssueActivity};
 use app::modules::plans::models::Plan;
 use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
-use app::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
+use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
 use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 use app::oauth::models::{AccessToken, AuthCode, Client, RefreshToken};
 use laravel::model::Model;
@@ -250,6 +250,7 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<ProjectTeam>(),
             owned::<Label>(),
             owned::<IssueLabel>(),
+            owned::<TeamMember>(),
             owned::<Cycle>(),
             owned::<UserFavourite>(),
             owned::<IssueActivity>(),

@@ -10,10 +10,11 @@ use app::modules::favourites::models::UserFavourite;
 use app::modules::issues::models::Issue;
 use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use app::modules::projects::models::{Project, ProjectMilestone};
-use app::modules::teams::models::{Label, Team, WorkflowState};
+use app::modules::teams::models::{Label, Team, TeamMember, WorkflowState};
 use laravel::db;
 use laravel::model::{Fill, create};
 use laravel::testing::prelude::*;
+use serde_json::json;
 use support::two_workspaces;
 
 #[laravel::test]
@@ -754,4 +755,179 @@ async fn props_without_filters(app: &Application, user: &User, query: &str) -> s
     props.shift_remove("filters");
     props.shift_remove("head");
     serde_json::Value::Object(props)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Teams (Task 1.6): the key in the URL is a key of the current workspace or nothing.
+
+async fn b_member(b: &support::php_dump::DumpWorkspace) -> laravel::Result<()> {
+    create!(TeamMember::factory() { team_id: b.team.id, user_id: b.user.id, role: "lead" }).await?;
+    Ok(())
+}
+
+async fn b_team_is_untouched(b: &support::php_dump::DumpWorkspace) -> laravel::Result<()> {
+    let team = Team::find_or_fail(b.team.id).await?;
+    assert_eq!(team.name, "Operations");
+    assert_eq!(team.color, b.team.color);
+    assert_eq!(team.icon, None);
+    assert_eq!(team.updated_at, b.team.updated_at);
+    let members = TeamMember::query()
+        .filter(TeamMember::team_id.eq(b.team.id))
+        .get()
+        .await?;
+    assert_eq!(members.len(), 1, "B's membership row is still there");
+    assert_eq!(members[0].role, "lead");
+    Ok(())
+}
+
+async fn team_answer(
+    app: &Application,
+    user: &User,
+    method: &str,
+    key: &str,
+    member: u64,
+) -> (laravel::http::StatusCode, String) {
+    let uri = match method {
+        "DELETE" => format!("/teams/{key}/members/{member}"),
+        "MEMBERS" | "SETTINGS" => format!("/teams/{key}/{}", method.to_lowercase()),
+        "POST" => format!("/teams/{key}/members"),
+        _ => format!("/teams/{key}"),
+    };
+    let request = match method {
+        "SETTINGS" | "MEMBERS" => app.get(&uri),
+        "PATCH" => app.patch(&uri).json(json!({ "name": "Hijacked", "icon": "x" })),
+        "DELETE" => app.delete(&uri),
+        _ => app.post(&uri).json(json!({ "user_id": member, "role": "lead" })),
+    };
+    let response = request.acting_as(user).header("accept", "application/json").await;
+    (response.status(), response.text().replace(key, "<key>"))
+}
+
+#[laravel::test]
+async fn leak_team_routes_answer_a_key_of_another_workspace_like_a_missing_one(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, b) = support::php_dump::php_dump_dataset(&app).await?;
+    b_member(&b).await?;
+    let colleague = User::factory().create().await?;
+    support::join(&a.workspace, &colleague, "member").await?;
+
+    for method in ["SETTINGS", "MEMBERS", "PATCH", "POST", "DELETE"] {
+        let member = if method == "DELETE" { b.user.id } else { colleague.id };
+        let foreign = team_answer(&app, &a.user, method, &b.team.key, member).await;
+        let missing = team_answer(&app, &a.user, method, "ZZZ", member).await;
+        assert_eq!(foreign.0.as_u16(), 404, "{method} with B's key");
+        assert_eq!(
+            foreign, missing,
+            "{method}: B's key answers differently from a missing one"
+        );
+        for secret in ["Operations", "Ben Example", "ben@example.test", "Beta Works"] {
+            assert!(!foreign.1.contains(secret), "{secret} leaked ({method})");
+        }
+    }
+    b_team_is_untouched(&b).await?;
+    assert_eq!(
+        TeamMember::query()
+            .filter(TeamMember::user_id.eq(colleague.id))
+            .count()
+            .await?,
+        0,
+        "nothing was added to either team"
+    );
+
+    // A's own key still works.
+    app.get("/teams/ENG/settings").acting_as(&a.user).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_teams_store_checks_the_key_in_this_workspace_only(app: Application) -> laravel::Result<()> {
+    let (a, b) = support::php_dump::php_dump_dataset(&app).await?;
+    b_member(&b).await?;
+    let ws_a = a.door().await?;
+
+    // B's key is free in A: the team is created, in A.
+    app.post("/teams")
+        .acting_as(&a.user)
+        .json(json!({ "name": "Operations Too", "key": "ops" }))
+        .await
+        .assert_redirect();
+    assert_eq!(ws_a.query::<Team>().filter(Team::key.eq("OPS")).count().await?, 1);
+    // A's own key is taken.
+    app.post("/teams")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .json(json!({ "name": "Again", "key": "eng" }))
+        .await
+        .assert_status(422)
+        .assert_json_path("errors.key.0", "The key has already been taken.");
+    assert_eq!(ws_a.query::<Team>().count().await?, 2);
+
+    // B has its one team, unchanged.
+    let b_teams = Team::query()
+        .filter(Team::workspace_id.eq(b.workspace.id))
+        .get()
+        .await?;
+    assert_eq!(b_teams.len(), 1);
+    b_team_is_untouched(&b).await?;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_team_members_cannot_be_users_of_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = support::php_dump::php_dump_dataset(&app).await?;
+
+    app.post("/teams/ENG/members")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .json(json!({ "user_id": b.user.id, "role": "member" }))
+        .await
+        .assert_status(422)
+        .assert_json_path("errors.user_id.0", "That user is not a member of this workspace.");
+    assert_eq!(TeamMember::query().count().await?, 0);
+
+    // The door says the same when a handler does not check first.
+    let error = a
+        .door()
+        .await?
+        .pivot(TeamMember::team_id, a.team.id, TeamMember::user_id)
+        .attach(&[b.user.id])
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<WorkspaceViolation>(),
+        Some(&WorkspaceViolation::NotAMember { column: "user_id" })
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_workspace_teams_lists_this_workspace_only(app: Application) -> laravel::Result<()> {
+    let (a, b) = support::php_dump::php_dump_dataset(&app).await?;
+    b_member(&b).await?;
+
+    let listed = app
+        .get("/workspace/teams?json=1")
+        .acting_as(&a.user)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(
+        listed,
+        json!({ "data": [{
+            "key": "ENG", "name": "Engineering", "color": "#6366f1", "icon": null,
+            "issue_count": 3, "member_count": 0,
+        }] })
+    );
+    let page = app.get("/workspace/teams").acting_as(&a.user).await;
+    page.assert_ok();
+    let text = serde_json::Value::Object(page.assert_inertia().page().props.clone()).to_string();
+    for secret in ["Operations", "\"OPS\"", "Ben Example", "Beta Works"] {
+        assert!(!text.contains(secret), "{secret} leaked into /workspace/teams");
+    }
+
+    Ok(())
 }

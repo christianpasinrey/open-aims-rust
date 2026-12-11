@@ -585,6 +585,8 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 
 ## Deliberate deviations from the PHP app
 
+- **Two PHP 500s of the team routes are validation errors here** (owner's ruling, Task 1.6; `a_null_color_is_a_validation_error_not_a_500`, `a_key_that_normalises_onto_an_existing_one_is_a_validation_error`, `create_team_answers_a_duplicate_key_with_a_validation_error`). (1) `PATCH /teams/{key}` with `color: null` passes PHP's `nullable` rule and then fails on the NOT NULL column (500, nothing saved); here it is a `422` on `color` ("The color field is required.") and nothing is saved. (2) `POST /teams` checks uniqueness on the typed key but stores the normalised one, so `my-key!` could pass the form and hit the unique index (500); here the normalised key is checked and answers `422` "The key has already been taken." on `key`, and `create_team` maps the unique index's refusal to the same error. The PHP cases stay in `teams-write.json`; the replay overrides `update_null_color_fails` with a comment.
+
 - Workspace slugs transliterate with `deunicode` where Laravel's `Str::slug` uses `voku/portable-ascii`. Latin text agrees (`Café Ñandú` gives `cafe-nandu`); symbols differ: `deunicode` spells many emoji and signs as ASCII words, where Laravel drops them. Only the slug's readable part changes; uniqueness does not depend on it.
 
 - **`resources/js/pages/auth/TwoFactorChallenge.vue` is the first copied frontend file that is not byte-identical to PHP** (controller's ruling, Task 1.2 fix round, flagged to the owner). One line moved: `const showRecoveryInput = ref<boolean>(false);` now comes before the `authConfigContent` computed. In the original, `watchEffect` (which runs at once) reads that computed, which reads `showRecoveryInput` before its `const` line: the page threw `ReferenceError: Cannot access 'F' before initialization` (then `Cannot read properties of undefined (reading 'buttonText')`), the form never rendered, and no two-factor user could sign in through the browser. The PHP app has the same bug (its source is identical and its own build, `public/build/assets/TwoFactorChallenge-CEciUT0E.js`, has the same order). No other Vue file was changed; no test or script checks frontend byte-identity, so there is no exception list to update.
@@ -690,6 +692,35 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
   - **Label order:** `issues-list` lists an issue's labels by label id. PHP's eager load has no `ORDER BY`, so it follows MySQL's plan, which on these indexes is also label id.
   - **Validation:** `src/mcp/validation.rs` ports only the rules the tools use, with Laravel's English messages and `laravel/mcp`'s joining. Floats in `in`/size messages use a simplified PHP float-to-string.
 - Error pages: PHP renders HTTP errors (404, 429, …) with Laravel's Blade/HTML error views; the framework renders them for web routes as the Inertia component named by `HandleInertiaRequests::error_page` (`Error`), with an `error` prop `{status, message}` plus the shared props. `resources/js/pages/Error.vue` is new, framework-required glue (the PHP frontend never needed it): status, message and a link home, with no app shell (a two-argument render-function `layout`, because Inertia 3 falls back to the default `AppLayout` for `layout: null`). Same statuses as PHP, different bodies. `resources/js/pages/Error.vue`
+
+## Teams (Task 1.6)
+
+`src/modules/teams/{provisioner.rs,handlers/,routes.rs}`; replayed against PHP in `tests/teams.rs` from `teams-write.json`, `teams-json.json` and `inertia-teams-*.json` / `inertia-workspace-teams*.json`.
+
+- **Creating a team from other code** (workspace creation, the future `teams-create` tool): `teams::create_team(ws: &CurrentWorkspace, input: NewTeam) -> laravel::Result<Team>` with `NewTeam { name: String, key: Option<String>, color: Option<String>, icon: Option<String> }`. In one transaction (joining the caller's) it creates the team through the door and PHP's six default workflow states (`DEFAULT_STATES`: Triage/triage `#94a3b8`, Backlog/backlog `#64748b`, Todo/unstarted `#475569`, In Progress/started `#facc15`, Done/completed `#10b981`, Canceled/canceled `#ef4444`; `position` is the index), so a failure while provisioning leaves no team. No key (or an empty one) is generated from the name and made unique (`ENG`, `ENG2`, ..., PHP's `generateKey`/`uniqueKey`, including `"0"` becoming `TEAM`); an explicit key is normalised (upper case, letters and digits, 8 at most, `TEAM` if nothing is left) and not checked: a duplicate hits the unique index and fails (PHP: a 500). The caller authorises (PHP: owner/admin) and, for a friendly error, checks `provisioner::key_exists` first (the form does). `provision(ws, &team)` creates the states alone, `suggest_key(ws, name)` is PHP's `suggestKey`, `create_team_with(ws, input, states)` is the seam the rollback test uses.
+- **Authorization, route by route** (PHP: `app/Modules/Teams/routes.php` puts every route behind `web, auth, verified` only; no policy or gate exists in the PHP app, and the controllers check the role by hand):
+
+  | Route | PHP | This port |
+  | --- | --- | --- |
+  | `POST /teams` | owner/admin, `TeamWriteController.php:36` | same |
+  | `PATCH /teams/{key}` | **any member, no check** (`TeamWriteController.php:59-96`) | same |
+  | `GET /teams/{key}/settings` | any member (`TeamSettingsController.php`) | same |
+  | `GET /teams/{key}/members` | any member (`TeamMemberListController.php`) | same |
+  | `POST /teams/{key}/members` | owner/admin, `TeamMemberWriteController.php:73` | same |
+  | `DELETE /teams/{key}/members/{userId}` | owner/admin, same line | same |
+  | `GET /workspace/teams` | any member (page, or JSON) | same |
+
+  `the_write_routes_by_role_follow_php` runs owner, admin, member and guest through every write route.
+- `{key}` resolves inside the current workspace only (`team_by_key`): a key of another workspace answers `404 Team not found.`, like an unknown one (`leak_team_routes_answer_a_key_of_another_workspace_like_a_missing_one`). The route constraint `[A-Za-z0-9]+` is a handler check (`404`); the URL key is upper-cased.
+- `team_members.role` is payload, which `attach` cannot set: a member is added with `ws.create(NewMember)` after PHP's `firstOrCreate` existence check (the door checks the team and that the user is a workspace member), and removed with `ws.pivot(..).detach`. If a concurrent request adds the same pair between the check and the insert, the unique-key failure is read as "already a member". That branch is not exercised by a test (the harness uses one connection).
+
+### PHP quirks carried over (Task 1.6)
+
+- **`PATCH /teams/{key}` has no role check**: any member of the workspace, a `guest` included, can rename a team, change its colour, icon and description, and **repoint `github_repo_full_name`** (the repository the GitHub integration maps the team to). The settings and members pages and `workspace/teams` are open to every member too. Kept as PHP; the owner may want an owner/admin gate.
+- `color` is stored as typed on create (`abc`, no `#`) but gets a `#` on `PATCH`.
+- Removing a team member has no guard: the last member (or lead), or yourself, can be removed. Removing a user who is not on the team does nothing.
+- The members page lists rows in `user_id` order (PHP has no `ORDER BY`; MySQL reads the unique `(team_id, user_id)` index).
+- `workspace/teams` counts a team's issues without soft-deleted ones (PHP's `withCount('issues')` carries `Issue`'s global scopes); archived issues count.
 
 ## PHP quirks carried over
 
