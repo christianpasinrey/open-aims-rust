@@ -95,11 +95,7 @@ pub async fn create_team(ws: &CurrentWorkspace, input: NewTeam) -> laravel::Resu
 }
 
 /// [`create_team`] with the states to provision spelled out; the seam the rollback test uses.
-pub async fn create_team_with(
-    ws: &CurrentWorkspace,
-    input: NewTeam,
-    states: &[DefaultState],
-) -> laravel::Result<Team> {
+pub async fn create_team_with(ws: &CurrentWorkspace, input: NewTeam, states: &[DefaultState]) -> laravel::Result<Team> {
     db::transaction(async |_| {
         let name = php_trim(&input.name);
         let name = if name.is_empty() { "Team" } else { name };
@@ -186,7 +182,10 @@ fn generate_key(name: &str) -> String {
         }
         base
     } else {
-        words.first().map(|word| word.chars().take(3).collect()).unwrap_or_default()
+        words
+            .first()
+            .map(|word| word.chars().take(3).collect())
+            .unwrap_or_default()
     };
 
     if base.is_empty() || base == "0" {

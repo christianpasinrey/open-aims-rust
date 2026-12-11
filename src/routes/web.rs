@@ -2,9 +2,10 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::{Throttle, ValidateSignature};
 use laravel::prelude::*;
 
+use crate::actions::github_oauth::CALLBACK_PATH;
 use crate::http::handlers::{
     auth, confirmable_password, confirmed_password_status, confirmed_two_factor_authentication, dashboard,
-    email_verification, new_password, password_reset_link, recovery_codes, two_factor_authentication,
+    email_verification, github_oauth, new_password, password_reset_link, recovery_codes, two_factor_authentication,
     two_factor_challenge, two_factor_qr_code, two_factor_secret_key, welcome,
 };
 use crate::http::middleware::{require_password, resolve_workspace};
@@ -40,6 +41,10 @@ pub fn routes(route: &mut Router) {
             .middleware(per_address());
     });
 
+    // Open to guests and to signed-in users alike, as PHP's `web`-only routes: sign-in starts here.
+    route.get("/gh/redirect", github_oauth::redirect);
+    route.get(CALLBACK_PATH, github_oauth::callback);
+
     // PHP also applies `verified` here; it never blocks, because PHP's `User` is not `MustVerifyEmail`.
     route.middleware(Authenticate).group(|route| {
         // PHP's `ResolveWorkspace` also answers 403 here; a user whose workspace was taken away
@@ -47,6 +52,7 @@ pub fn routes(route: &mut Router) {
         route
             .post("/logout", auth::destroy)
             .without_middleware::<resolve_workspace>();
+        route.delete("/gh/disconnect", github_oauth::disconnect);
         route.get("/dashboard", dashboard::show);
         issues::routes(route);
         teams::routes(route);

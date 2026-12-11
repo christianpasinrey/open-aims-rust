@@ -105,7 +105,9 @@ async fn send(app: &Application, world: &World, case: &Value) -> TestResponse {
         Value::Null => None,
         Value::Array(items) if items.is_empty() => Some(json!({})),
         Value::Object(map) => Some(Value::Object(
-            map.iter().map(|(k, v)| (k.clone(), world.resolve(v))).collect::<Map<_, _>>(),
+            map.iter()
+                .map(|(k, v)| (k.clone(), world.resolve(v)))
+                .collect::<Map<_, _>>(),
         )),
         other => Some(other.clone()),
     };
@@ -172,7 +174,10 @@ fn assert_same_answer(name: &str, response: &TestResponse, case: &Value) {
     assert_eq!(u64::from(response.status().as_u16()), status, "{name}: status");
     if status == 302 {
         let location = response.header("location").unwrap_or_default();
-        assert!(location.ends_with("/workspace/teams"), "{name}: redirects back, not to {location}");
+        assert!(
+            location.ends_with("/workspace/teams"),
+            "{name}: redirects back, not to {location}"
+        );
         return;
     }
     if status == 500 || name.ends_with("_is_no_route") || name.ends_with("non_numeric_user") {
@@ -331,7 +336,11 @@ fn walk(value: &Value, key: Option<&str>, parent_name: &str, ids: &mut HashMap<S
         Value::Array(items) => Value::Array(items.iter().map(|v| walk(v, None, parent_name, ids)).collect()),
         Value::Number(number) if number.is_i64() || number.is_u64() => match key {
             Some(key) if key == "id" || key.ends_with("_id") => {
-                let kind = singular(if key == "id" { parent_name } else { &key[..key.len() - 3] });
+                let kind = singular(if key == "id" {
+                    parent_name
+                } else {
+                    &key[..key.len() - 3]
+                });
                 let raw = number.as_i64().unwrap();
                 let seen = ids.entry(kind.clone()).or_default();
                 let ordinal = match seen.iter().position(|id| *id == raw) {
@@ -494,7 +503,9 @@ async fn the_same_key_is_free_in_another_workspace_but_not_in_the_same_one(app: 
 }
 
 #[laravel::test]
-async fn adding_a_member_who_is_not_in_the_workspace_is_refused_by_the_door_too(app: Application) -> laravel::Result<()> {
+async fn adding_a_member_who_is_not_in_the_workspace_is_refused_by_the_door_too(
+    app: Application,
+) -> laravel::Result<()> {
     let world = World::new(&app).await?;
     let ws = world.a.door().await?;
 
@@ -507,6 +518,81 @@ async fn adding_a_member_who_is_not_in_the_workspace_is_refused_by_the_door_too(
         attach.downcast_ref::<WorkspaceViolation>(),
         Some(&WorkspaceViolation::NotAMember { column: "user_id" })
     );
+
+    Ok(())
+}
+
+/// Who may do what, per role, as PHP's controllers decide it: create a team and manage its members
+/// are owner/admin only; editing a team has no role check at all (any member of the workspace, a
+/// guest too), which is a PHP quirk kept as is.
+#[laravel::test]
+async fn the_write_routes_by_role_follow_php(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    let target = create!(User::factory() { email_verified_at: laravel::now() }).await?;
+    join(&world.a.workspace, &target, "member").await?;
+
+    // (role, who, may create a team, may manage members)
+    for (role, who, manages) in [
+        ("owner", "ada", true),
+        ("admin", "dan", true),
+        ("member", "cleo", false),
+        ("guest", "gus", false),
+    ] {
+        let user = world.user(who);
+        let expect = |allowed: bool| if allowed { 302 } else { 403 };
+        let key = format!("R{role}").to_uppercase();
+
+        app.post("/teams")
+            .acting_as(user)
+            .json(json!({ "name": format!("Team of {role}"), "key": key }))
+            .await
+            .assert_status(expect(manages));
+        assert_eq!(
+            snapshot(&world, "a", &key).await? != Value::Null,
+            manages,
+            "{role}: team created"
+        );
+
+        app.post("/teams/ENG/members")
+            .acting_as(user)
+            .json(json!({ "user_id": target.id, "role": "member" }))
+            .await
+            .assert_status(expect(manages));
+        let joined = TeamMember::query()
+            .filter(TeamMember::team_id.eq(world.a.team.id) & TeamMember::user_id.eq(target.id))
+            .exists()
+            .await?;
+        assert_eq!(joined, manages, "{role}: member added");
+
+        if !joined {
+            create!(TeamMember::factory() { team_id: world.a.team.id, user_id: target.id, role: "member" }).await?;
+        }
+        app.delete(format!("/teams/ENG/members/{}", target.id))
+            .acting_as(user)
+            .await
+            .assert_status(expect(manages));
+        let still_joined = TeamMember::query()
+            .filter(TeamMember::team_id.eq(world.a.team.id) & TeamMember::user_id.eq(target.id))
+            .exists()
+            .await?;
+        assert_eq!(still_joined, !manages, "{role}: member removed");
+        if still_joined {
+            TeamMember::query()
+                .filter(TeamMember::user_id.eq(target.id))
+                .delete()
+                .await?;
+        }
+
+        // No gate in PHP: every role edits the team, including the GitHub repository it points at.
+        app.patch("/teams/ENG")
+            .acting_as(user)
+            .json(json!({ "name": format!("Edited by {role}"), "github_repo_full_name": format!("acme/{role}") }))
+            .await
+            .assert_status(302);
+        let team = Team::find_or_fail(world.a.team.id).await?;
+        assert_eq!(team.name, format!("Edited by {role}"));
+        assert_eq!(team.github_repo_full_name, Some(format!("acme/{role}")));
+    }
 
     Ok(())
 }
@@ -531,4 +617,3 @@ async fn adding_a_member_twice_keeps_one_row_and_the_first_role(app: Application
 
     Ok(())
 }
-

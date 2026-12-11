@@ -19,8 +19,13 @@ pub struct ListQuery {
 
 /// `GET /workspace/teams`: the Inertia page, or the list as JSON for `?json=1` or a request that
 /// prefers JSON (an Inertia visit never does).
-pub async fn index(ws: CurrentWorkspace, Query(query): Query<ListQuery>, request: Request) -> laravel::Result<Response> {
-    let wants_json = query.json.as_deref() == Some("1") || (request.wants_json() && request.header("x-inertia").is_none());
+pub async fn index(
+    ws: CurrentWorkspace,
+    Query(query): Query<ListQuery>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let wants_json =
+        query.json.as_deref() == Some("1") || (request.wants_json() && request.header("x-inertia").is_none());
     if !wants_json {
         return Ok(inertia::render("workspace/Teams", props! { currentRole => ws.role().to_owned() }).into_response());
     }
@@ -29,7 +34,11 @@ pub async fn index(ws: CurrentWorkspace, Query(query): Query<ListQuery>, request
     let mut data = Vec::new();
     for team in &teams {
         let issues = ws.query::<Issue>().filter(Issue::team_id.eq(team.id)).count().await?;
-        let members = ws.query::<TeamMember>().filter(TeamMember::team_id.eq(team.id)).count().await?;
+        let members = ws
+            .query::<TeamMember>()
+            .filter(TeamMember::team_id.eq(team.id))
+            .count()
+            .await?;
         data.push(json!({
             "key": team.key,
             "name": team.name,
@@ -61,7 +70,6 @@ pub async fn settings(ws: CurrentWorkspace, Params(key): Params<String>) -> lara
         },
     ))
 }
-
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -188,4 +196,3 @@ pub async fn update(ws: CurrentWorkspace, Params(key): Params<String>, request: 
     .await?;
     Ok(Redirect::back())
 }
-

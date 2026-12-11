@@ -29,9 +29,9 @@ Two numbers must reconcile with `route:list`:
 | GET | `/email/verify` | verification.notice | `Laravel\Fortify\EmailVerificationPromptController@__invoke` | web,auth:web | Inertia `auth/VerifyEmail` | P1 | done | `email_verification::notice`; a verified user goes to the intended URL or `/dashboard`. `verify_email_page_matches_php_fixture`. |
 | GET | `/forgot-password` | password.request | `Laravel\Fortify\PasswordResetLinkController@create` | web,guest:web | Inertia `auth/ForgotPassword` | P1 | done | `password_reset_link::create`. `forgot_password_page_matches_php_fixture`. |
 | POST | `/forgot-password` | password.email | `Laravel\Fortify\PasswordResetLinkController@store` | web,guest:web | redirect (Fortify) | P1 | done | `password_reset_link::store`. ⚠ As PHP, an unknown email gets the `email` error "We can't find a user with that email address." (reveals accounts; framework-notes "PHP quirks carried over"). One link a minute per account, 200 ms timebox, mail sent synchronously. `unknown_email_gets_the_php_validation_error`, `reset_link_requests_are_throttled_for_60_seconds`. |
-| GET | `/gh/callback` | oauth.github.callback | `Http\Controllers\Auth\GithubOAuthController@callback` | web | redirect | P1 | todo | ⚠ Guest-reachable. Adopts an existing account by GitHub email (GithubOAuthController.php:112) and logs in with `Auth::login` (line 128) without any two-factor challenge: GitHub sign-in bypasses 2FA. Never creates users. |
-| DELETE | `/gh/disconnect` | oauth.github.disconnect | `Http\Controllers\Auth\GithubOAuthController@disconnect` | web,auth | redirect | P1 | todo |  |
-| GET | `/gh/redirect` | oauth.github.redirect | `Http\Controllers\Auth\GithubOAuthController@redirect` | web | redirect | P1 | todo | ⚠ `web` only: reachable by guests on purpose (sign-in). Scopes read:user, user:email, read:org. |
+| GET | `/gh/callback` | oauth.github.callback | `Http\Controllers\Auth\GithubOAuthController@callback` | web | redirect | P1 | done | `github_oauth::callback` -> `auth::sign_in` (the one session-establishing function). ⚠ Deviations: confirmed two-factor now passes the challenge on GitHub sign-in (PHP skipped it); connect needs a recent password confirmation (start and callback; PHP asks nothing); adoption of a 2FA account is written only after the challenge passes; `Login.vue` never shows `errors.github` (inherited), so failures are silent in the browser; `state` checked per attempt, single use, constant time, before any `error=` text is shown; email adoption only for an account with no GitHub link yet. PHP already requires the verified primary email. Never creates users. `tests/github_oauth.rs`, framework-notes "GitHub sign-in (Task 1.3)". |
+| DELETE | `/gh/disconnect` | oauth.github.disconnect | `Http\Controllers\Auth\GithubOAuthController@disconnect` | web,auth | redirect | P1 | done | `github_oauth::disconnect`, behind `Authenticate`; nulls the three columns, `status=github-unlinked`, lands on `/settings/profile` (Phase 6: a 404 page until then). `disconnect_*` tests. |
+| GET | `/gh/redirect` | oauth.github.redirect | `Http\Controllers\Auth\GithubOAuthController@redirect` | web | redirect | P1 | done | `github_oauth::redirect`; connect intent needs a recent password confirmation (deviation); stores `gh_intent` and a fresh `gh_state`; authorize URL on `APP_URL` (never the request host). Fixture `github-oauth-redirect.json`. |
 | GET | `/login` | login | `Laravel\Fortify\AuthenticatedSessionController@create` | web,guest:web | Inertia `auth/Login` | - | done | `auth::create`; `login_page_renders_the_vue_login_component`. |
 | POST | `/login` | login.store | `Laravel\Fortify\AuthenticatedSessionController@store` | web,guest:web,throttle:login | redirect (Fortify) | P1 | partial | `auth::store` + `auth::sign_in` (the one place that logs a verified user in or starts the two-factor challenge). Two-factor branch done: a confirmed-2FA user gets `login.id`/`login.remember` in the session and `/two-factor-challenge` (JSON `{"two_factor": true}`, else `{"two_factor": false}`), an undecryptable secret fails closed. Still differs: throttle is token-bucket not fixed window, empty-field requests not counted, no password rehash (all in framework-notes). `users_with_two_factor_enabled_are_redirected_to_two_factor_challenge`, `two_factor_login_requires_the_code`, `unconfirmed_two_factor_does_not_challenge`, `undecryptable_two_factor_secret_fails_closed`. |
 | POST | `/logout` | logout | `Laravel\Fortify\AuthenticatedSessionController@destroy` | web,auth:web | redirect (Fortify) | - | done | `auth::destroy`; `logout_ends_the_session`. |
@@ -102,13 +102,13 @@ Two numbers must reconcile with `route:list`:
 | PATCH | `/labels/{id}` | labels.update | `Teams\LabelWriteController@update` | web,auth,verified | redirect | P1 | todo |  |
 | GET | `/teams/{key}/labels` | teams.labels.index | `Teams\LabelWriteController@index` | web,auth,verified | Inertia `teams/Labels` | P1 | todo |  |
 | POST | `/teams/{key}/labels` | teams.labels.store | `Teams\LabelWriteController@store` | web,auth,verified | JSON / redirect | P1 | todo |  |
-| DELETE | `/teams/{key}/members/{userId}` | teams.members.destroy | `Teams\TeamMemberWriteController@destroy` | web,auth,verified | redirect | P1 | todo |  |
-| GET | `/teams/{key}/members` | teams.members | `Teams\TeamMemberListController@index` | web,auth,verified | Inertia `teams/Members` | P1 | todo |  |
-| POST | `/teams/{key}/members` | teams.members.store | `Teams\TeamMemberWriteController@store` | web,auth,verified | redirect | P1 | todo |  |
-| GET | `/teams/{key}/settings` | teams.settings | `Teams\TeamSettingsController@index` | web,auth,verified | Inertia `teams/Settings` | P1 | todo |  |
-| PATCH | `/teams/{key}` | teams.update | `Teams\TeamWriteController@update` | web,auth,verified | redirect | P1 | todo |  |
-| POST | `/teams` | teams.store | `Teams\TeamWriteController@store` | web,auth,verified | redirect | P1 | todo |  |
-| GET | `/workspace/teams` | workspace.teams | `Teams\TeamListController@index` | web,auth,verified | Inertia `workspace/Teams` / JSON | P1 | todo | Returns Inertia `workspace/Teams` (`currentRole` only) or JSON when `?json=1` / `wantsJson` (TeamListController.php:~25-60). |
+| DELETE | `/teams/{key}/members/{userId}` | teams.members.destroy | `Teams\TeamMemberWriteController@destroy` | web,auth,verified | redirect | P1 | done | Owner/admin only; removing a non-member, the last member or yourself is a no-op, as PHP. Replayed against PHP in `tests/teams.rs` (`the_write_routes_answer_like_php`, `the_write_routes_by_role_follow_php`), leak tests in `tests/leaks.rs`. |
+| GET | `/teams/{key}/members` | teams.members | `Teams\TeamMemberListController@index` | web,auth,verified | Inertia `teams/Members` | P1 | done | No role check (as PHP); rows in `user_id` order. Fixtures `inertia-teams-members*.json`. |
+| POST | `/teams/{key}/members` | teams.members.store | `Teams\TeamMemberWriteController@store` | web,auth,verified | redirect | P1 | done | Owner/admin only; `firstOrCreate` keeps the first role; user must be in the workspace (422 on `user_id`). Replayed against PHP in `tests/teams.rs` (`the_write_routes_answer_like_php`, `the_write_routes_by_role_follow_php`), leak tests in `tests/leaks.rs`. |
+| GET | `/teams/{key}/settings` | teams.settings | `Teams\TeamSettingsController@index` | web,auth,verified | Inertia `teams/Settings` | P1 | done | No role check (as PHP). Fixture `inertia-teams-settings.json`. |
+| PATCH | `/teams/{key}` | teams.update | `Teams\TeamWriteController@update` | web,auth,verified | redirect | P1 | done | ⚠ PHP quirk kept: no role check, any member (a guest too) edits the team, GitHub repo included; `color: null` is a 500; the key never changes. Replayed against PHP in `tests/teams.rs` (`the_write_routes_answer_like_php`, `the_write_routes_by_role_follow_php`), leak tests in `tests/leaks.rs`. |
+| POST | `/teams` | teams.store | `Teams\TeamWriteController@store` | web,auth,verified | redirect | P1 | done | Owner/admin only; key normalised, unique per workspace; team + 6 states in one transaction (`create_team`). Replayed against PHP in `tests/teams.rs` (`the_write_routes_answer_like_php`, `the_write_routes_by_role_follow_php`), leak tests in `tests/leaks.rs`. |
+| GET | `/workspace/teams` | workspace.teams | `Teams\TeamListController@index` | web,auth,verified | Inertia `workspace/Teams` / JSON | P1 | done | Returns Inertia `workspace/Teams` (`currentRole` only) or JSON when `?json=1` / `wantsJson` (TeamListController.php:~25-60).  Fixtures `inertia-workspace-teams*.json`, `teams-json.json`. |
 
 ### 1.5 Issues (11)
 
@@ -286,8 +286,8 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/settings/Profile.vue` | `GET /settings/profile` | mustVerifyEmail, status | no | todo |  |
 | `resources/js/pages/settings/Security.vue` | `GET /settings/security` | canManageTwoFactor, twoFactorEnabled, requiresConfirmation (last two only when 2FA feature on); built in `$props` (SecurityController.php:~33-44) | no | todo |  |
 | `resources/js/pages/teams/Labels.vue` | `GET /teams/{key}/labels` | team, labels | no | todo |  |
-| `resources/js/pages/teams/Members.vue` | `GET /teams/{key}/members` | team, currentRole, members | no | todo |  |
-| `resources/js/pages/teams/Settings.vue` | `GET /teams/{key}/settings` | team | no | todo |  |
+| `resources/js/pages/teams/Members.vue` | `GET /teams/{key}/members` | team, currentRole, members | yes | done |  |
+| `resources/js/pages/teams/Settings.vue` | `GET /teams/{key}/settings` | team | yes | done |  |
 | `resources/js/pages/teams/partials/AddMemberDialog.vue` |  |  | no | n/a | Vue partial component, not an Inertia page. |
 | `resources/js/pages/trash/Index.vue` | `GET /trash` | projects | no | todo |  |
 | `resources/js/pages/views/Index.vue` | `GET /views` | views, teams, filters ; views, teams, filters, scopes | no | todo |  |
@@ -295,7 +295,7 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/workspace/Members.vue` | `GET /workspace/members` | members, count ; members, count, currentRole | no | todo |  |
 | `resources/js/pages/workspace/Onboarding.vue` | `GET /onboarding` | (none) | no | todo |  |
 | `resources/js/pages/workspace/Settings.vue` | `GET /workspace/settings` | ws (workspace payload incl. telegram settings), rendered at WorkspaceSettingsController.php:23 and :28 | no | todo |  |
-| `resources/js/pages/workspace/Teams.vue` | `GET /workspace/teams` | currentRole (page); team list is fetched as JSON from the same route (`?json=1`) | no | todo |  |
+| `resources/js/pages/workspace/Teams.vue` | `GET /workspace/teams` | currentRole (page); team list is fetched as JSON from the same route (`?json=1`) | yes | done |  |
 
 ## 3. MCP surface
 
@@ -401,9 +401,9 @@ Tables: all 48 tables of the PHP schema (`tests/fixtures/php/schema.json`) are m
 | ProjectMilestone | Projects | `project_milestones` | SoftDeletes | deleting | target_date:date, completed_at:datetime, sort_order:integer | `src/modules/projects/models.rs` | partial | struct + factory + soft-delete flag; `deleting` hook (null `project_milestone_id` on issues) not ported. `deleting` hook uses `withoutGlobalScopes` (ProjectMilestone.php:39). No workspace trait: scoped through `project`. |
 | ProjectResource | Projects | `project_resources` | InteractsWithMedia |  | is_plan:bool | - | todo | medialibrary collection `attachment` (disk `public`); upload via ProjectResourceController.php:53. |
 | Label | Teams | `labels` | HasFactory |  |  | `src/modules/teams/models.rs` | partial | Owned through its team (Task 7); read on `issues/Index` (`issues_index_honours_each_filter`, `leak_issues_index_corrupted_references`). `Label::issues()` (belongsToMany) is replaced by `IssueLabel` door queries. |
-| Team | Teams | `teams` | BelongsToWorkspace, HasFactory |  | private:boolean, issue_counter:integer | `src/modules/teams/models.rs` | partial | struct + factory; `issue_counter` allocation, TeamProvisioner not ported. Scoped by `workspace_id` trait; `GithubAppService` reads teams across all workspaces (see 7.6). |
-| TeamMember | Teams | `team_members` |  |  |  | - | todo |  |
-| WorkflowState | Teams | `workflow_states` | HasFactory |  | position:integer | `src/modules/teams/models.rs` | partial | struct + factory only. |
+| Team | Teams | `teams` | BelongsToWorkspace, HasFactory |  | private:boolean, issue_counter:integer | `src/modules/teams/models.rs` | partial | struct + factory; `issue_counter` allocation, TeamProvisioner is `create_team` in `src/modules/teams/provisioner.rs`. Scoped by `workspace_id` trait; `GithubAppService` reads teams across all workspaces (see 7.6). |
+| TeamMember | Teams | `team_members` |  |  |  | `src/modules/teams/models.rs` | done | Join row owned through its team; `JoinRow`, removed with `ws.pivot(..).detach`, created with `ws.create` (carries `role`). |
+| WorkflowState | Teams | `workflow_states` | HasFactory |  | position:integer | `src/modules/teams/models.rs` | partial | struct + factory; the six default states come from `create_team`/`provision`. |
 | IssueView | Views | `issue_views` | BelongsToWorkspace |  | scope:ViewScope::class, filters:array, is_favorite:boolean, sort_order:integer | - | todo | Trait `BelongsToWorkspace`; enum cast `ViewScope`; `filters` JSON. |
 | Workspace | Workspaces | `workspaces` | HasFactory |  | settings:array | `src/modules/workspaces/models.rs` | partial | struct + factory + `owner` belongs_to; `settings` JSON cast not interpreted; no join-policy logic. `settings` JSON holds `telegram.{enabled,chat_id}`; `join_policy` (open/request/private). No workspace trait (it is the tenant). |
 | WorkspaceInvitation | Workspaces | `workspace_invitations` |  |  | expires_at:datetime, accepted_at:datetime, declined_at:datetime | - | todo |  |
@@ -486,11 +486,11 @@ Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases
 
 | Item | PHP source | Behaviour | Rust | Status | Notes |
 |---|---|---|---|---|---|
-| Redirect | `GithubOAuthController@redirect` (`gh/redirect`) | Needs `services.github.client_id`; `?intent=connect` requires a session, otherwise `login`; stores `gh_intent` in session; scopes `read:user`, `user:email`, `read:org`. | - | todo | Login page link `/gh/redirect?intent=login` currently leads to the Error page in Rust (deviation list). |
-| Callback, sign-in | `GithubOAuthController@callback` | Finds user by `github_id`; else adopts an existing user with the same email (line 112); never creates users; `Auth::login(remember: true)` then `intended('/issues')` (line 128). | - | todo | ⚠ Bypasses the two-factor challenge (no Fortify pipeline). ⚠ Email adoption trusts the email GitHub returns. Port decision needed. PHP test: `tests/Feature/Auth/GithubOAuthTest.php` (7 cases). |
-| Callback, connect | same | Links `github_id`, `github_login`, `github_avatar_url` to the session user unless that GitHub id belongs to another user. | - | todo | Redirects to `/settings/profile` with `status=github-linked`. |
-| Disconnect | `@disconnect` (`DELETE gh/disconnect`) | Nulls the three columns. | - | todo | `tests/Feature/Settings/ProfileGithubLinkTest.php` (2 cases). |
-| Config | `config/services.php` `github` | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / redirect. | (no `services` config exists yet; the scaffold's Sentry block was removed) | todo | Rust needs an OAuth client for GitHub (no Socialite equivalent). |
+| Redirect | `GithubOAuthController@redirect` (`gh/redirect`) | Needs `services.github.client_id`; `?intent=connect` requires a session, otherwise `login`; stores `gh_intent` in session; scopes `read:user`, `user:email`, `read:org`. | `src/http/handlers/github_oauth.rs` | done | Plus a per-attempt `state`. Login page link now works. |
+| Callback, sign-in | `GithubOAuthController@callback` | Finds user by `github_id`; else adopts an existing user with the same email (line 112); never creates users; `Auth::login(remember: true)` then `intended('/issues')` (line 128). | `github_oauth::callback` | done | 2FA challenge enforced (deviation); PHP already requires the verified primary email (Socialite `getEmailByToken`); adoption refused for accounts linked to another GitHub id. Tests in `tests/github_oauth.rs`. |
+| Callback, connect | same | Links `github_id`, `github_login`, `github_avatar_url` to the session user unless that GitHub id belongs to another user. | `github_oauth::connect` | done | Mirrors PHP; a failure goes to `/settings/profile` (404 until Phase 6). |
+| Disconnect | `@disconnect` (`DELETE gh/disconnect`) | Nulls the three columns. | `github_oauth::disconnect` | done | `tests/Feature/Settings/ProfileGithubLinkTest.php` (2 cases) ported. |
+| Config | `config/services.php` `github` | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / redirect. | `src/config/services.rs` `Github`, `src/actions/github_oauth.rs` | done | Framework HTTP client, faked in tests; callback is `APP_URL/gh/callback` (`GITHUB_REDIRECT` not read). |
 
 ### 6.2 GitHub App (installation, webhook, sync)
 
@@ -716,12 +716,12 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Settings/ProfileTelegramUsernameTest.php` | 4 | Settings | - | todo |
 | `tests/Feature/Settings/ProfileUpdateTest.php` | 5 | Settings | - | todo |
 | `tests/Feature/Settings/SecurityTest.php` | 6 | Settings | - | todo |
-| `tests/Feature/Teams/TeamCreateTest.php` | 4 | Teams | - | todo |
-| `tests/Feature/Teams/TeamListControllerTest.php` | 2 | Teams | - | todo |
-| `tests/Feature/Teams/TeamMembershipTest.php` | 6 | Teams | - | todo |
-| `tests/Feature/Teams/TeamProvisionerTest.php` | 5 | Teams | - | todo |
-| `tests/Feature/Teams/TeamSettingsControllerTest.php` | 4 | Settings | - | todo |
-| `tests/Feature/Teams/TeamWriteControllerTest.php` | 5 | Teams | - | todo |
+| `tests/Feature/Teams/TeamCreateTest.php` | 4 | Teams | `tests/teams.rs` | done |
+| `tests/Feature/Teams/TeamListControllerTest.php` | 2 | Teams | `tests/teams.rs` | done |
+| `tests/Feature/Teams/TeamMembershipTest.php` | 6 | Teams | `tests/teams.rs` | done |
+| `tests/Feature/Teams/TeamProvisionerTest.php` | 5 | Teams | `tests/teams.rs` | done |
+| `tests/Feature/Teams/TeamSettingsControllerTest.php` | 4 | Settings | `tests/teams.rs` | done |
+| `tests/Feature/Teams/TeamWriteControllerTest.php` | 5 | Teams | `tests/teams.rs` | done |
 | `tests/Feature/Telegram/FlushTelegramBatchJobTest.php` | 5 | Telegram | - | todo |
 | `tests/Feature/Telegram/IssueMentionResolverTest.php` | 7 | Telegram | - | todo |
 | `tests/Feature/Telegram/TelegramBatcherTest.php` | 4 | Telegram | - | todo |
@@ -776,7 +776,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/modules/issues/handlers.rs` | 1 | PHP `is_numeric` + `(int)` coercion of query values |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 460 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 511 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
@@ -788,15 +788,15 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 <!-- parity-summary:start -->
 | Section | Total | done | partial | todo | n/a |
 |---|---|---|---|---|---|
-| 1. Routes | 157 | 32 | 4 | 111 | 10 |
+| 1. Routes | 157 | 35 | 4 | 108 | 10 |
 | 2. Inertia pages | 35 | 8 | 0 | 25 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 3 | 0 | 44 | 0 |
 | 4. Models and tables | 53 | 7 | 12 | 30 | 4 |
 | 5. Background work | 23 | 1 | 0 | 17 | 5 |
-| 6. Integrations | 29 | 2 | 0 | 23 | 4 |
+| 6. Integrations | 29 | 7 | 0 | 18 | 4 |
 | 7. Middleware and cross-cutting | 40 | 13 | 8 | 13 | 6 |
 | 8. PHP tests (files) | 94 | 8 | 12 | 74 | 0 |
-| **Total** | **478** | **74** | **36** | **337** | **31** |
+| **Total** | **478** | **82** | **36** | **329** | **31** |
 <!-- parity-summary:end -->
 
 ### Suggested port order
