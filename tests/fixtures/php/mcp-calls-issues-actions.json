@@ -1,0 +1,1946 @@
+[
+    {
+        "name": "issues_start_backlog",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-3"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-3\",\"changed\":true,\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"branch\":\"eng-3-fix-login-redirect\",\"url\":\"http://<host>/issues/ENG-3\",\"brief\":\"# ENG-3: Fix login redirect\\n\\nBranch: eng-3-fix-login-redirect\\nIssue: http://<host>/issues/ENG-3\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_start_twice",
+        "tool": "issues-start",
+        "as": "user_c",
+        "arguments": {
+            "identifier": "ENG-3"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-3\",\"changed\":false,\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"branch\":\"eng-3-fix-login-redirect\",\"url\":\"http://<host>/issues/ENG-3\",\"brief\":\"# ENG-3: Fix login redirect\\n\\nBranch: eng-3-fix-login-redirect\\nIssue: http://<host>/issues/ENG-3\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_start_unstarted_as_member",
+        "tool": "issues-start",
+        "as": "user_c",
+        "arguments": {
+            "identifier": "ENG-2"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-2\",\"changed\":true,\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Cleo Example\"},\"branch\":\"eng-2-write-onboarding-guide\",\"url\":\"http://<host>/issues/ENG-2\",\"brief\":\"# ENG-2: Write onboarding guide\\n\\nBranch: eng-2-write-onboarding-guide\\nIssue: http://<host>/issues/ENG-2\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_start_triage",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-4"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-4\",\"changed\":true,\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"branch\":\"eng-4-triage-me\",\"url\":\"http://<host>/issues/ENG-4\",\"brief\":\"# ENG-4: Triage me\\n\\nBranch: eng-4-triage-me\\nIssue: http://<host>/issues/ENG-4\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_start_already_started",
+        "tool": "issues-start",
+        "as": "user_c",
+        "arguments": {
+            "identifier": "ENG-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-1\",\"changed\":false,\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"branch\":\"eng-1-set-up-ci-pipeline\",\"url\":\"http://<host>/issues/ENG-1\",\"brief\":\"# ENG-1: Set up CI pipeline\\n\\nBranch: eng-1-set-up-ci-pipeline\\nIssue: http://<host>/issues/ENG-1\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_start_completed",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-5"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-5\",\"changed\":false,\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Done\",\"type\":\"completed\",\"color\":\"#10b981\"},\"assignee\":null,\"branch\":\"eng-5-already-done\",\"url\":\"http://<host>/issues/ENG-5\",\"brief\":\"# ENG-5: Already done\\n\\nBranch: eng-5-already-done\\nIssue: http://<host>/issues/ENG-5\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_start_archived",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-6"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "ENG-6 is archived. Unarchive it before starting work."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_start_deleted",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-7"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "ENG-7 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_start_long_title_branch",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "eng-8"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-8\",\"changed\":true,\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"branch\":\"eng-8-refactor-the-naming-across-every-ui-service-module-and\",\"url\":\"http://<host>/issues/ENG-8\",\"brief\":\"# ENG-8: Refactor the naming across every UI service module and keep going well past the cut\\n\\nBranch: eng-8-refactor-the-naming-across-every-ui-service-module-and\\nIssue: http://<host>/issues/ENG-8\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_start_stored_branch_kept",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-9"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-9\",\"changed\":true,\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"branch\":\"custom/keep-me\",\"url\":\"http://<host>/issues/ENG-9\",\"brief\":\"# ENG-9: Stored branch\\n\\nBranch: custom/keep-me\\nIssue: http://<host>/issues/ENG-9\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_start_team_without_started_state",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "NOS-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'NOS' has no started state."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_start_unknown_issue",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-99"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "ENG-99 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_start_unknown_team",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ZZZ-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'ZZZ' not found in workspace 'p28-alpha-lab'."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_start_foreign_identifier",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "OPS-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'OPS' not found in workspace 'p28-alpha-lab'."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_start_foreign_workspace_slug",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "OPS-1",
+            "workspace_slug": "p28-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Workspace 'p28-beta-works' not found or you are not a member. Available: p28-alpha-lab."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_start_explicit_workspace",
+        "tool": "issues-start",
+        "as": "user_b",
+        "arguments": {
+            "identifier": "OPS-3",
+            "workspace_slug": "p28-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"OPS-3\",\"changed\":true,\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ben Example\"},\"branch\":\"ops-3-rotate-api-credentials\",\"url\":\"http://<host>/issues/OPS-3\",\"brief\":\"# OPS-3: Rotate API credentials\\n\\nBranch: ops-3-rotate-api-credentials\\nIssue: http://<host>/issues/OPS-3\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_start_missing_identifier",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The identifier field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_start_invalid_identifier",
+        "tool": "issues-start",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The identifier field format is invalid."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_archive_valid",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-10"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-10\",\"archived\":true}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_archive_lowercase_identifier",
+        "tool": "issues-archive",
+        "as": "user_c",
+        "arguments": {
+            "identifier": "eng-11"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-11\",\"archived\":true}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_archive_again",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-10"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-10\",\"archived\":true}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_unarchive",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-10",
+            "unarchive": true
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-10\",\"archived\":false}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_unarchive_string_one",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-11",
+            "unarchive": "1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-11\",\"archived\":false}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_archive_unarchive_false",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-10",
+            "unarchive": false
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-10\",\"archived\":true}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_archive_unarchive_zero_string",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-11",
+            "unarchive": "0"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-11\",\"archived\":true}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_archive_unarchive_not_boolean",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-11",
+            "unarchive": "yes"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The unarchive field must be true or false."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_archive_unarchive_null",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-11",
+            "unarchive": null
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The unarchive field must be true or false."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_archive_trashed_issue",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-7"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Issue ENG-7 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_archive_unknown_issue",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-99"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Issue ENG-99 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_archive_unknown_team",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ZZZ-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'ZZZ' not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_archive_foreign_identifier",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "OPS-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'OPS' not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_archive_foreign_workspace_slug",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "OPS-1",
+            "workspace_slug": "p28-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "No active workspace."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_archive_explicit_workspace",
+        "tool": "issues-archive",
+        "as": "user_b",
+        "arguments": {
+            "identifier": "OPS-2",
+            "workspace_slug": "p28-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"OPS-2\",\"archived\":true}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_archive_validation_errors",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "nope",
+            "unarchive": "maybe"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The identifier field format is invalid. The unarchive field must be true or false."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_archive_missing_identifier",
+        "tool": "issues-archive",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The identifier field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_confirm_true",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-12",
+            "confirm": true
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-12\",\"deleted\":true}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_delete_again",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-12",
+            "confirm": true
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Issue ENG-12 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_confirm_one",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-13",
+            "confirm": 1
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-13\",\"deleted\":true}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_delete_echoes_the_identifier_as_given",
+        "tool": "issues-delete",
+        "as": "user_c",
+        "arguments": {
+            "identifier": "eng-14",
+            "confirm": true
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"eng-14\",\"deleted\":true}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_delete_confirm_string_one",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-15",
+            "confirm": "1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "confirm must be true to delete."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_confirm_string_true",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-15",
+            "confirm": "true"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The confirm field must be true or false."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_confirm_false",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-15",
+            "confirm": false
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The selected confirm is invalid."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_confirm_zero",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-15",
+            "confirm": 0
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The selected confirm is invalid."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_confirm_missing",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-15"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The confirm field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_confirm_null",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-15",
+            "confirm": null
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The confirm field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_validation_errors",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "nope",
+            "confirm": "maybe"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The identifier field format is invalid. The confirm field must be true or false. The selected confirm is invalid."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_trashed_issue",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-7",
+            "confirm": true
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Issue ENG-7 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_unknown_issue",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-99",
+            "confirm": true
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Issue ENG-99 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_unknown_team",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ZZZ-1",
+            "confirm": true
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'ZZZ' not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_foreign_identifier",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "OPS-1",
+            "confirm": true
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'OPS' not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_foreign_workspace_slug",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "OPS-1",
+            "confirm": true,
+            "workspace_slug": "p28-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "No active workspace."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_delete_explicit_workspace",
+        "tool": "issues-delete",
+        "as": "user_b",
+        "arguments": {
+            "identifier": "OPS-3",
+            "confirm": true,
+            "workspace_slug": "p28-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"OPS-3\",\"deleted\":true}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_delete_missing_identifier",
+        "tool": "issues-delete",
+        "as": "user_a",
+        "arguments": {
+            "confirm": true
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The identifier field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_comment_valid",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-1",
+            "body": "Looks **good**\n\n<b>raw</b> <script>alert(1)</script> @cleo"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"comment_id\":\"<id:comment:1>\",\"identifier\":\"ENG-1\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_comment_lowercase_identifier",
+        "tool": "issues-comment",
+        "as": "user_c",
+        "arguments": {
+            "identifier": "eng-2",
+            "body": "From a member"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"comment_id\":\"<id:comment:1>\",\"identifier\":\"ENG-2\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_comment_on_archived_issue",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-6",
+            "body": "Still commentable"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"comment_id\":\"<id:comment:1>\",\"identifier\":\"ENG-6\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_comment_body_20000",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-1",
+            "body": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"comment_id\":\"<id:comment:1>\",\"identifier\":\"ENG-1\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_comment_body_20001",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-1",
+            "body": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The body field must not be greater than 20000 characters."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_comment_empty_body",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-1",
+            "body": ""
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The body field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_comment_blank_body",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-1",
+            "body": "  \n "
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The body field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_comment_missing_body",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The body field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_comment_non_string_body",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-1",
+            "body": 5
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The body field must be a string."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_comment_validation_errors",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "nope",
+            "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The identifier field format is invalid. The body field must not be greater than 20000 characters."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_comment_trashed_issue",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-7",
+            "body": "hi"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Issue ENG-7 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_comment_unknown_issue",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-99",
+            "body": "hi"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Issue ENG-99 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_comment_unknown_team",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ZZZ-1",
+            "body": "hi"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'ZZZ' not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_comment_foreign_identifier",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "OPS-1",
+            "body": "hi"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'OPS' not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_comment_foreign_workspace_slug",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "OPS-1",
+            "body": "hi",
+            "workspace_slug": "p28-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "No active workspace."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_comment_explicit_workspace",
+        "tool": "issues-comment",
+        "as": "user_b",
+        "arguments": {
+            "identifier": "OPS-1",
+            "body": "hi",
+            "workspace_slug": "p28-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"comment_id\":\"<id:comment:1>\",\"identifier\":\"OPS-1\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_comment_missing_identifier",
+        "tool": "issues-comment",
+        "as": "user_a",
+        "arguments": {
+            "body": "hi"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The identifier field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_ensure_new",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "Design",
+                "QA"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[\"Design\",\"QA\"],\"existing\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_twice",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "Design",
+                "QA"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[],\"existing\":[\"Design\",\"QA\"]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_mixed_existing_with_different_case",
+        "tool": "labels-ensure",
+        "as": "user_c",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "BUG",
+                "Fresh",
+                "BACKEND",
+                "design"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[\"Fresh\"],\"existing\":[\"Bug\",\"backend\",\"Design\"]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_default_colour",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "plain"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[\"plain\"],\"existing\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_given_colour",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "colourful",
+                "Bug"
+            ],
+            "color": "#22c55e"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[\"colourful\"],\"existing\":[\"Bug\"]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_short_colour",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "eng",
+            "labels": [
+                "tiny"
+            ],
+            "color": "#abc"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[\"tiny\"],\"existing\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_empty_colour",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "nocolour"
+            ],
+            "color": ""
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[\"nocolour\"],\"existing\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_null_colour",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "nullcolour"
+            ],
+            "color": null
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[\"nullcolour\"],\"existing\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_trims_and_skips_blanks",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "  Padded  ",
+                "",
+                "   ",
+                "\t"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[\"Padded\"],\"existing\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_duplicates_in_one_call",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "dup",
+                "DUP",
+                " dup "
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[\"dup\"],\"existing\":[\"dup\"]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_only_blanks",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "  "
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[],\"existing\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_unicode_case",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "ÁRBOL",
+                "árbol"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[\"ÁRBOL\"],\"existing\":[\"ÁRBOL\"]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_accent_variant_is_a_500_in_php",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "Café",
+                "Cafe"
+            ]
+        },
+        "response": {
+            "error": {
+                "code": -32603,
+                "message": "Something went wrong while processing the request."
+            }
+        }
+    },
+    {
+        "name": "labels_ensure_in_the_other_team_is_independent",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "NOS",
+            "labels": [
+                "Design"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"NOS\",\"created\":[\"Design\"],\"existing\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_label_of_the_name_64",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"created\":[\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"],\"existing\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_label_65",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The labels.0 field must not be greater than 64 characters."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_ensure_unknown_team",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ZZZ",
+            "labels": [
+                "x"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'ZZZ' not found in workspace 'p28-alpha-lab'."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_ensure_foreign_team",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "OPS",
+            "labels": [
+                "x"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'OPS' not found in workspace 'p28-alpha-lab'."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_ensure_foreign_workspace_slug",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "OPS",
+            "labels": [
+                "x"
+            ],
+            "workspace_slug": "p28-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Workspace 'p28-beta-works' not found or you are not a member. Available: p28-alpha-lab."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_ensure_explicit_workspace",
+        "tool": "labels-ensure",
+        "as": "user_b",
+        "arguments": {
+            "team_key": "OPS",
+            "labels": [
+                "infra",
+                "new"
+            ],
+            "workspace_slug": "p28-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"OPS\",\"created\":[\"new\"],\"existing\":[\"infra\"]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_ensure_missing_team_key",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "labels": [
+                "x"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The team key field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_ensure_missing_labels",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The labels field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_ensure_empty_labels",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": []
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The labels field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_ensure_labels_not_an_array",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": "x"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The labels field must be an array."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_ensure_non_string_label",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                5,
+                "ok"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The labels.0 field must be a string."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_ensure_bad_colour",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "x"
+            ],
+            "color": "red"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The color field format is invalid."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_ensure_colour_too_long",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "labels": [
+                "x"
+            ],
+            "color": "#1234567890"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The color field must not be greater than 9 characters. The color field format is invalid."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_ensure_validation_errors",
+        "tool": "labels-ensure",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "kkkkkkkkkkkkkkkkk",
+            "labels": [
+                "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+                7
+            ],
+            "color": "nope"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The team key field must not be greater than 16 characters. The color field format is invalid. The labels.0 field must not be greater than 64 characters. The labels.1 field must be a string."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "read_back_started_issue",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-3"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"description\":null,\"description_truncated\":false,\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"No priority\",\"priority_value\":0,\"estimate\":null,\"due_date\":null,\"started_at\":\"2026-01-15T12:00:00+00:00\",\"completed_at\":null,\"canceled_at\":null,\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\",\"email\":\"p28-ada@example.test\"},\"creator\":{\"id\":\"<id:creator:1>\",\"name\":\"Ada Example\",\"email\":\"p28-ada@example.test\"},\"project\":null,\"milestone\":null,\"cycle\":null,\"labels\":[],\"parent\":null,\"children\":[],\"blocks\":[],\"blocked_by\":[],\"related\":[],\"duplicate_of\":[],\"git_branch_name\":\"eng-3-fix-login-redirect\",\"comments\":[],\"created_at\":\"2026-01-15T09:04:00+00:00\",\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"plan\":null,\"plan_full_content\":null,\"url\":\"/issues/ENG-3\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "read_back_stored_branch",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-9"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-9\",\"title\":\"Stored branch\",\"description\":null,\"description_truncated\":false,\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"No priority\",\"priority_value\":0,\"estimate\":null,\"due_date\":null,\"started_at\":\"2026-01-15T12:00:00+00:00\",\"completed_at\":null,\"canceled_at\":null,\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\",\"email\":\"p28-ada@example.test\"},\"creator\":{\"id\":\"<id:creator:1>\",\"name\":\"Ada Example\",\"email\":\"p28-ada@example.test\"},\"project\":null,\"milestone\":null,\"cycle\":null,\"labels\":[],\"parent\":null,\"children\":[],\"blocks\":[],\"blocked_by\":[],\"related\":[],\"duplicate_of\":[],\"git_branch_name\":\"custom/keep-me\",\"comments\":[],\"created_at\":\"2026-01-15T10:03:00+00:00\",\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"plan\":null,\"plan_full_content\":null,\"url\":\"/issues/ENG-9\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "read_back_completed_is_not_started",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-5"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-5\",\"title\":\"Already done\",\"description\":null,\"description_truncated\":false,\"state\":\"Done\",\"state_type\":\"completed\",\"priority\":\"No priority\",\"priority_value\":0,\"estimate\":null,\"due_date\":null,\"started_at\":null,\"completed_at\":\"2026-01-15T10:03:00+00:00\",\"canceled_at\":null,\"assignee\":null,\"creator\":{\"id\":\"<id:creator:1>\",\"name\":\"Ada Example\",\"email\":\"p28-ada@example.test\"},\"project\":null,\"milestone\":null,\"cycle\":null,\"labels\":[],\"parent\":null,\"children\":[],\"blocks\":[],\"blocked_by\":[],\"related\":[],\"duplicate_of\":[],\"git_branch_name\":\"eng-5-already-done\",\"comments\":[],\"created_at\":\"2026-01-15T10:03:00+00:00\",\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"plan\":null,\"plan_full_content\":null,\"url\":\"/issues/ENG-5\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "read_back_comments",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"description\":null,\"description_truncated\":false,\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"priority_value\":1,\"estimate\":null,\"due_date\":null,\"started_at\":null,\"completed_at\":null,\"canceled_at\":null,\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\",\"email\":\"p28-ada@example.test\"},\"creator\":{\"id\":\"<id:creator:1>\",\"name\":\"Ada Example\",\"email\":\"p28-ada@example.test\"},\"project\":{\"name\":\"Platform\",\"slug\":\"platform\"},\"milestone\":{\"id\":\"<id:milestone:1>\",\"name\":\"Alpha\",\"target_date\":null},\"cycle\":{\"number\":1,\"name\":\"Cycle 1\"},\"labels\":[\"backend\"],\"parent\":null,\"children\":[],\"blocks\":[],\"blocked_by\":[],\"related\":[],\"duplicate_of\":[],\"git_branch_name\":\"eng-1-set-up-ci-pipeline\",\"comments\":[{\"user\":\"Ada Example\",\"body\":\"Looks **good**\\n\\n<b>raw</b> <script>alert(1)</script> @cleo\",\"created_at\":\"2026-01-15T12:00:00+00:00\"},{\"user\":\"Ada Example\",\"body\":\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\",\"created_at\":\"2026-01-15T12:00:00+00:00\"}],\"created_at\":\"2026-01-15T09:02:00+00:00\",\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"plan\":null,\"plan_full_content\":null,\"url\":\"/issues/ENG-1\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "read_back_archived_by_a_string_zero",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-11"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-11\",\"title\":\"Spare 11\",\"description\":null,\"description_truncated\":false,\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"No priority\",\"priority_value\":0,\"estimate\":null,\"due_date\":null,\"started_at\":null,\"completed_at\":null,\"canceled_at\":null,\"assignee\":null,\"creator\":{\"id\":\"<id:creator:1>\",\"name\":\"Ada Example\",\"email\":\"p28-ada@example.test\"},\"project\":null,\"milestone\":null,\"cycle\":null,\"labels\":[],\"parent\":null,\"children\":[],\"blocks\":[],\"blocked_by\":[],\"related\":[],\"duplicate_of\":[],\"git_branch_name\":null,\"comments\":[],\"created_at\":\"2026-01-15T10:03:00+00:00\",\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"plan\":null,\"plan_full_content\":null,\"url\":\"/issues/ENG-11\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "read_back_labels",
+        "tool": "labels-list",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"count\":15,\"labels\":[{\"name\":\"ÁRBOL\",\"color\":\"#64748b\",\"description\":null},{\"name\":\"backend\",\"color\":\"#22c55e\",\"description\":null},{\"name\":\"Bug\",\"color\":\"#ef4444\",\"description\":\"Broken things\"},{\"name\":\"Café\",\"color\":\"#64748b\",\"description\":null},{\"name\":\"colourful\",\"color\":\"#22c55e\",\"description\":null},{\"name\":\"Design\",\"color\":\"#64748b\",\"description\":null},{\"name\":\"dup\",\"color\":\"#64748b\",\"description\":null},{\"name\":\"Fresh\",\"color\":\"#64748b\",\"description\":null},{\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"color\":\"#64748b\",\"description\":null},{\"name\":\"nocolour\",\"color\":\"\",\"description\":null},{\"name\":\"nullcolour\",\"color\":\"#64748b\",\"description\":null},{\"name\":\"Padded\",\"color\":\"#64748b\",\"description\":null},{\"name\":\"plain\",\"color\":\"#64748b\",\"description\":null},{\"name\":\"QA\",\"color\":\"#64748b\",\"description\":null},{\"name\":\"tiny\",\"color\":\"#abc\",\"description\":null}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "read_back_labels_of_the_other_team",
+        "tool": "labels-list",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "NOS"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"NOS\",\"count\":1,\"labels\":[{\"name\":\"Design\",\"color\":\"#64748b\",\"description\":null}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "read_back_board",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "team": "ENG",
+            "view": "all",
+            "limit": 200
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":9,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":3,\"label\":\"Medium\"},\"assignee\":{\"id\":\"<id:assignee:2>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"url\":\"http://<host>/issues/ENG-2\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"url\":\"http://<host>/issues/ENG-3\"},{\"identifier\":\"ENG-4\",\"title\":\"Triage me\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"url\":\"http://<host>/issues/ENG-4\"},{\"identifier\":\"ENG-5\",\"title\":\"Already done\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Done\",\"type\":\"completed\",\"color\":\"#10b981\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"},{\"identifier\":\"ENG-8\",\"title\":\"Refactor the naming across every UI service module and keep going well past the cut\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"url\":\"http://<host>/issues/ENG-8\"},{\"identifier\":\"ENG-9\",\"title\":\"Stored branch\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"url\":\"http://<host>/issues/ENG-9\"},{\"identifier\":\"ENG-15\",\"title\":\"Spare 15\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:03:00+00:00\",\"url\":\"http://<host>/issues/ENG-15\"},{\"identifier\":\"ENG-16\",\"title\":\"Spare 16\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:03:00+00:00\",\"url\":\"http://<host>/issues/ENG-16\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    }
+]
