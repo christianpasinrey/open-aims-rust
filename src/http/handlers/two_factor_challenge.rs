@@ -75,10 +75,11 @@ pub async fn store(auth: Auth<User>, challenge: ValidRequest<Challenge>) -> lara
     let session = request.session()?;
     session.forget(PENDING_USER);
     let remember = session.pull::<bool>(PENDING_REMEMBER).unwrap_or(false);
+    // A GitHub adoption waited for this: the second factor has passed, so it is written now, before
+    // the session is signed in, so a failure here leaves a guest rather than a user behind an error.
+    github_link::apply_held(session, user.id).await?;
     auth::forget_previous_identity(session);
     auth.login(&user).remember(remember).await?;
-    // A GitHub adoption waited for this: the second factor has passed, so it is written now.
-    github_link::apply_held(session, user.id).await?;
 
     if request.wants_json() {
         return Ok(StatusCode::NO_CONTENT.into_response());
