@@ -523,6 +523,11 @@ async fn a_client_file_name_never_reaches_the_stored_path(app: Application) -> l
             row.file_name
         );
         assert!(!name.contains(stem), "{name:?}");
+        assert!(
+            !row.name.contains(['/', '\\']),
+            "{name:?}: the display name is only the last part: {}",
+            row.name
+        );
         world.disk.assert_exists(&format!("{}/{}", row.id, row.file_name)).await;
     }
 
