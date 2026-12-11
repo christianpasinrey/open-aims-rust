@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::issues::models::Issue;
+use crate::modules::teams::handlers::team_by_key;
 use crate::modules::teams::models::{IssueLabel, Label, Team};
 
 /// The column default of `labels.color`, which PHP's `store` writes explicitly.
@@ -51,7 +52,7 @@ struct NewLabel {
 }
 
 pub async fn index(ws: CurrentWorkspace, Params(key): Params<String>) -> laravel::Result<Page> {
-    let team = resolve_team(&ws, &key).await?;
+    let team = team_by_key(&ws, &key).await?;
     let labels = ws
         .query::<Label>()
         .filter(Label::team_id.eq(team.id))
@@ -78,7 +79,7 @@ pub async fn index(ws: CurrentWorkspace, Params(key): Params<String>) -> laravel
 /// The team is resolved before the body is validated, as PHP does: a missing team is a `404`
 /// whatever the body holds.
 pub async fn store(ws: CurrentWorkspace, Params(key): Params<String>, request: Request) -> laravel::Result<Response> {
-    let team = resolve_team(&ws, &key).await?;
+    let team = team_by_key(&ws, &key).await?;
     let form: StoreLabel = request.validate().await?;
 
     // PHP's `firstOrCreate` on (team_id, name): the column's collation makes the match case-insensitive.
@@ -160,14 +161,6 @@ pub async fn preview(ws: CurrentWorkspace, Params(id): Params<u64>) -> laravel::
         "team": team.map(|team| json!({ "id": team.id, "name": team.name, "key": team.key })),
         "issues": { "total": total },
     })))
-}
-
-async fn resolve_team(ws: &CurrentWorkspace, key: &str) -> laravel::Result<Team> {
-    ws.query::<Team>()
-        .filter(Team::key.eq(key.to_ascii_uppercase()))
-        .first()
-        .await?
-        .ok_or_else(|| laravel::abort_with(404, "Team not found."))
 }
 
 async fn resolve_label(ws: &CurrentWorkspace, id: u64) -> laravel::Result<Label> {

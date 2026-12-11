@@ -929,46 +929,11 @@ write_fixture($outDir, 'two-factor-json.json', $cases);
 app('auth')->forgetGuards();
 
 // ---------------------------------------------------------------------------
-// 10. GitHub sign-in (Socialite): the authorize redirect and the failure page
+// 9b. Team labels: the management page and the write/preview endpoints (user_a)
 // ---------------------------------------------------------------------------
-// Appended last. A fresh cookie jar; the OAuth App credentials are fake (nothing leaves the
-// machine: the redirect only builds a URL, and an error callback never reaches GitHub).
-config(['services.github.client_id' => 'fake-client-id', 'services.github.client_secret' => 'fake-secret', 'services.github.redirect' => '/gh/callback']);
-$jar = [];
-app('session.store')->flush(); // the array driver keeps the earlier requests' attributes on the shared store
-$htmlHeaders = ['HTTP_ACCEPT' => 'text/html, application/xhtml+xml'];
-$authorize = $browser('GET', '/gh/redirect?intent=login', $htmlHeaders);
-parse_str((string) parse_url((string) $authorize->headers->get('Location'), PHP_URL_QUERY), $authorizeQuery);
-$authorizeUrl = parse_url((string) $authorize->headers->get('Location'));
-$authorizeQuery['state'] = strlen((string) ($authorizeQuery['state'] ?? '')) === 40 ? '<state:40>' : (string) ($authorizeQuery['state'] ?? '');
-$authorizeQuery['redirect_uri'] = str_replace(BASE_URL, '<app_url>', (string) $authorizeQuery['redirect_uri']);
-write_fixture($outDir, 'github-oauth-redirect.json', [
-    'status' => $authorize->getStatusCode(),
-    'location' => ($authorizeUrl['scheme'] ?? '').'://'.($authorizeUrl['host'] ?? '').($authorizeUrl['path'] ?? ''),
-    'query' => $authorizeQuery,
-]);
-
-$callback = $browser('GET', '/gh/callback?error=access_denied&error_description='.rawurlencode('User canceled.'), $htmlHeaders);
-$loginAfterError = $browser('GET', '/login', $htmlHeaders + [
-    'HTTP_X_INERTIA' => 'true',
-    'HTTP_X_INERTIA_VERSION' => $inertiaVersion,
-    'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
-]);
-if ($callback->getStatusCode() !== 302 || $loginAfterError->getStatusCode() !== 200) {
-    throw new RuntimeException(sprintf('GitHub failure flow: callback HTTP %d (%s), login HTTP %d (%s)', $callback->getStatusCode(), $callback->headers->get('Location'), $loginAfterError->getStatusCode(), $loginAfterError->headers->get('Location')));
-}
-$page = json_decode((string) $loginAfterError->getContent());
-write_fixture($outDir, 'inertia-login-github-error.json', normalize_document(
-    (object) ['component' => $page->component, 'props' => $page->props, 'url' => $page->url],
-    'root',
-));
-app('auth')->forgetGuards();
-
-// ---------------------------------------------------------------------------
-// 11. Team labels: the management page and the write/preview endpoints (user_a)
-// ---------------------------------------------------------------------------
-// Runs after everything else: it adds labels and soft-deletes an issue of Alpha Lab, which no
-// earlier fixture may see. Requests go through the kernel as user_a (guard set directly).
+// Runs before the teams section, which adds teams to Alpha Lab (the sidebar of this page would list
+// them) and after the two-factor section. It adds labels and soft-deletes an issue of Alpha Lab, which
+// no earlier fixture may see. Requests go through the kernel as user_a (guard set directly).
 app('auth')->forgetGuards();
 app()->forgetInstance('current.workspace');
 app('session.store')->flush(); // `back()` without a Referer falls back to the session's previous URL
@@ -1090,6 +1055,234 @@ $labelCalls[] = [
     'body' => ['rows' => DB::table('issue_labels')->where('label_id', $labelBug->id)->count()],
 ];
 write_fixture($outDir, 'labels-calls.json', $labelCalls);
+$issuesA[2]->restore(); // the sections after this one count issues
+Carbon::setTestNow(Carbon::parse('2026-01-15 12:00:00', 'UTC'));
+app('auth')->forgetGuards();
+
+// ---------------------------------------------------------------------------
+// 10. Teams (Task 1.6): the write routes, the member routes and their pages
+// ---------------------------------------------------------------------------
+// Runs after everything else because it creates teams and workspace members, which the shared
+// `workspace` prop of every user_a page would show. Requests are JSON (`Accept: application/json`)
+// so a failed validation is a 422 with its messages instead of a flash; a redirect is recorded as
+// its status and `location` (the request's Referer). `snapshot` is the team the case is about, read
+// back from the database after the request: its columns, its states and its members.
+fwrite(STDERR, "Teams...\n");
+$makeUser = static function (string $name, string $email): App\Models\User {
+    $user = new App\Models\User(['name' => $name, 'email' => $email, 'password' => 'password']);
+    $user->forceFill(['email_verified_at' => Carbon::now()])->save();
+
+    return $user;
+};
+$cleo = $makeUser('Cleo Example', 'cleo@example.test');
+$dan = $makeUser('Dan Example', 'dan@example.test');
+$eve = $makeUser('Eve Example', 'eve@example.test');
+$gus = $makeUser('Gus Example', 'gus@example.test');
+foreach ([[$cleo, 'member'], [$dan, 'admin'], [$gus, 'guest']] as [$member, $role]) {
+    App\Modules\Workspaces\Models\WorkspaceMember::create([
+        'workspace_id' => $a['workspace']->id,
+        'user_id' => $member->id,
+        'role' => $role,
+        'joined_at' => Carbon::now(),
+    ]);
+}
+$teamUsers = ['ada' => $a['user'], 'ben' => $b['user'], 'cleo' => $cleo, 'dan' => $dan, 'eve' => $eve, 'gus' => $gus];
+
+// The in-process session store keeps its attributes from one request to the next (a new id does not
+// empty it), so the workspace one user resolved would stick to the next user: empty it first.
+$teamsAs = static function (string $who, string $method, string $uri, ?array $json) use ($kernel, $teamUsers): HttpResponse {
+    app('session.store')->flush();
+    $auth = app('auth');
+    $auth->shouldUse('web');
+    $auth->guard('web')->setUser(App\Models\User::findOrFail($teamUsers[$who]->id));
+    $server = ['HTTP_ACCEPT' => 'application/json', 'HTTP_REFERER' => BASE_URL.'/workspace/teams'];
+    $body = null;
+    if ($json !== null) {
+        $server['CONTENT_TYPE'] = 'application/json';
+        $body = json_encode($json, JSON_THROW_ON_ERROR);
+    }
+
+    return http($kernel, $method, $uri, $server, $body);
+};
+
+$snapTeam = static function (int $workspaceId, string $key): ?array {
+    $team = App\Modules\Teams\Models\Team::query()->withoutGlobalScopes()
+        ->where('workspace_id', $workspaceId)->where('key', $key)->first();
+    if ($team === null) {
+        return null;
+    }
+
+    return [
+        'name' => $team->name,
+        'key' => $team->key,
+        'description' => $team->description,
+        'icon' => $team->icon,
+        'color' => $team->color,
+        'private' => (bool) $team->private,
+        'github_repo_full_name' => $team->github_repo_full_name,
+        'issue_counter' => (int) $team->issue_counter,
+        'states' => App\Modules\Teams\Models\WorkflowState::query()->where('team_id', $team->id)
+            ->orderBy('position')->orderBy('id')->get()
+            ->map(fn ($s): array => ['name' => $s->name, 'type' => $s->type, 'color' => $s->color, 'position' => (int) $s->position, 'description' => $s->description])->all(),
+        'members' => App\Modules\Teams\Models\TeamMember::query()->where('team_id', $team->id)
+            ->orderBy('user_id')->get()
+            ->map(fn ($m): array => ['email' => App\Models\User::find($m->user_id)->email, 'role' => $m->role])->all(),
+    ];
+};
+
+$teamCases = [];
+$teamCase = static function (string $name, string $who, string $method, string $uri, ?array $json, ?array $snapshot = null) use (&$teamCases, $teamsAs, $snapTeam, $a, $b, $teamUsers): void {
+    $response = $teamsAs($who, $method, $uri, $json);
+    $raw = (string) $response->getContent();
+    // Users are recorded by name (`@cleo`): their ids differ from one database to the next.
+    $label = static function (mixed $id) use ($teamUsers): mixed {
+        foreach ($teamUsers as $key => $user) {
+            if ($user->id === $id) {
+                return '@'.$key;
+            }
+        }
+
+        return $id;
+    };
+    $recordedUri = preg_replace_callback('#/members/(\d+)$#', static fn (array $m): string => '/members/'.$label((int) $m[1]), $uri);
+    $recordedBody = $json;
+    if (is_array($recordedBody) && array_key_exists('user_id', $recordedBody)) {
+        $recordedBody['user_id'] = $label($recordedBody['user_id']);
+    }
+    $entry = ['name' => $name, 'as' => $who, 'method' => $method, 'uri' => $recordedUri, 'body' => $recordedBody, 'status' => $response->getStatusCode()];
+    if ($response->isRedirection()) {
+        $entry['location'] = $response->headers->get('Location');
+    } else {
+        $entry['response'] = $raw === '' ? '' : json_decode($raw, true);
+    }
+    if ($snapshot !== null) {
+        $entry['snapshot_of'] = $snapshot;
+        $entry['snapshot'] = $snapTeam(($snapshot[0] === 'a' ? $a['workspace'] : $b['workspace'])->id, $snapshot[1]);
+    }
+    $teamCases[] = $entry;
+};
+
+$teamCase('store_name_only', 'ada', 'POST', '/teams', ['name' => 'Design'], ['a', 'DES']);
+$teamCase('store_multiword_name', 'ada', 'POST', '/teams', ['name' => 'Patient Care Platform'], ['a', 'PCP']);
+$teamCase('store_colliding_generated_key', 'ada', 'POST', '/teams', ['name' => 'Engineering'], ['a', 'ENG2']);
+$teamCase('store_explicit_key_is_normalized', 'ada', 'POST', '/teams', ['name' => 'Whatever', 'key' => 'my-key!'], ['a', 'MYKEY']);
+$teamCase('store_symbols_only_name', 'ada', 'POST', '/teams', ['name' => '!!!'], ['a', 'TEAM']);
+$teamCase('store_name_zero', 'ada', 'POST', '/teams', ['name' => '0'], ['a', 'TEAM2']);
+$teamCase('store_color_and_icon', 'ada', 'POST', '/teams', ['name' => 'Zed', 'color' => 'abc', 'icon' => 'rocket'], ['a', 'ZED']);
+$teamCase('store_lowercase_key', 'ada', 'POST', '/teams', ['name' => 'Lower', 'key' => 'low'], ['a', 'LOW']);
+$teamCase('store_blank_key_is_generated', 'ada', 'POST', '/teams', ['name' => 'Blank Key', 'key' => ''], ['a', 'BK']);
+$teamCase('store_duplicate_key', 'ada', 'POST', '/teams', ['name' => 'Another', 'key' => 'eng'], ['a', 'ENG']);
+$teamCase('store_same_key_in_another_workspace', 'ben', 'POST', '/teams', ['name' => 'Engineering', 'key' => 'ENG'], ['b', 'ENG']);
+$teamCase('store_every_field_invalid', 'ada', 'POST', '/teams', ['name' => '', 'key' => 'TOOLONGKEY', 'color' => 'nothex!', 'icon' => str_repeat('x', 33)]);
+$teamCase('store_name_too_long', 'ada', 'POST', '/teams', ['name' => str_repeat('n', 81)]);
+$teamCase('store_missing_name', 'ada', 'POST', '/teams', []);
+$teamCase('store_as_admin', 'dan', 'POST', '/teams', ['name' => 'Quality'], ['a', 'QUA']);
+$teamCase('store_as_member_forbidden', 'cleo', 'POST', '/teams', ['name' => 'Nope']);
+$teamCase('store_as_guest_forbidden', 'gus', 'POST', '/teams', ['name' => 'Nope']);
+
+$teamCase('update_name', 'ada', 'PATCH', '/teams/ENG', ['name' => 'Engineering Renamed'], ['a', 'ENG']);
+$teamCase('update_color_gets_a_hash', 'ada', 'PATCH', '/teams/ENG', ['color' => 'ff0000'], ['a', 'ENG']);
+$teamCase('update_icon', 'ada', 'PATCH', '/teams/ENG', ['icon' => 'rocket'], ['a', 'ENG']);
+$teamCase('update_key_is_ignored', 'ada', 'PATCH', '/teams/ENG', ['key' => 'NEW', 'name' => 'still works'], ['a', 'ENG']);
+$teamCase('update_description_and_repo', 'ada', 'PATCH', '/teams/ENG', ['description' => 'The platform team', 'github_repo_full_name' => 'acme/platform'], ['a', 'ENG']);
+$teamCase('update_blank_repo_clears_it', 'ada', 'PATCH', '/teams/ENG', ['github_repo_full_name' => ''], ['a', 'ENG']);
+$teamCase('update_bad_repo', 'ada', 'PATCH', '/teams/ENG', ['github_repo_full_name' => 'not a repo'], ['a', 'ENG']);
+$teamCase('update_description_too_long', 'ada', 'PATCH', '/teams/ENG', ['description' => str_repeat('d', 501)], ['a', 'ENG']);
+$teamCase('update_every_field_invalid', 'ada', 'PATCH', '/teams/ENG', ['name' => str_repeat('n', 81), 'color' => 'zz', 'icon' => str_repeat('x', 33)], ['a', 'ENG']);
+$teamCase('update_blank_name', 'ada', 'PATCH', '/teams/ENG', ['name' => ''], ['a', 'ENG']);
+$teamCase('update_null_color_fails', 'ada', 'PATCH', '/teams/ENG', ['color' => null], ['a', 'ENG']);
+$teamCase('update_empty_body', 'ada', 'PATCH', '/teams/ENG', [], ['a', 'ENG']);
+$teamCase('update_lowercase_url_key', 'ada', 'PATCH', '/teams/eng', ['icon' => 'bolt'], ['a', 'ENG']);
+$teamCase('update_as_plain_member', 'cleo', 'PATCH', '/teams/ENG', ['name' => 'Renamed By Member'], ['a', 'ENG']);
+$teamCase('update_unknown_team', 'ada', 'PATCH', '/teams/XXX', ['name' => 'doomed']);
+$teamCase('update_team_of_another_workspace', 'ada', 'PATCH', '/teams/OPS', ['name' => 'doomed'], ['b', 'OPS']);
+$teamCase('update_key_with_a_dash_is_no_route', 'ada', 'PATCH', '/teams/E-NG', ['name' => 'doomed']);
+
+$teamCase('members_add_lead', 'ada', 'POST', '/teams/ENG/members', ['user_id' => $cleo->id, 'role' => 'lead'], ['a', 'ENG']);
+$teamCase('members_add_again_keeps_the_first_role', 'ada', 'POST', '/teams/ENG/members', ['user_id' => $cleo->id, 'role' => 'member'], ['a', 'ENG']);
+$teamCase('members_add_as_admin', 'dan', 'POST', '/teams/eng/members', ['user_id' => $dan->id, 'role' => 'member'], ['a', 'ENG']);
+$teamCase('members_add_user_outside_the_workspace', 'ada', 'POST', '/teams/ENG/members', ['user_id' => $eve->id, 'role' => 'member'], ['a', 'ENG']);
+$teamCase('members_add_user_of_another_workspace', 'ada', 'POST', '/teams/ENG/members', ['user_id' => $b['user']->id, 'role' => 'member'], ['a', 'ENG']);
+$teamCase('members_add_unknown_user', 'ada', 'POST', '/teams/ENG/members', ['user_id' => 999999, 'role' => 'member']);
+$teamCase('members_add_bad_role', 'ada', 'POST', '/teams/ENG/members', ['user_id' => $gus->id, 'role' => 'owner']);
+$teamCase('members_add_nothing', 'ada', 'POST', '/teams/ENG/members', []);
+$teamCase('members_add_zero_user', 'ada', 'POST', '/teams/ENG/members', ['user_id' => 0, 'role' => 'member']);
+$teamCase('members_add_text_user', 'ada', 'POST', '/teams/ENG/members', ['user_id' => 'abc', 'role' => 'member']);
+$teamCase('members_add_as_plain_member', 'cleo', 'POST', '/teams/ENG/members', ['user_id' => $gus->id, 'role' => 'member']);
+$teamCase('members_add_as_guest', 'gus', 'POST', '/teams/ENG/members', ['user_id' => $gus->id, 'role' => 'member']);
+$teamCase('members_add_unknown_team', 'ada', 'POST', '/teams/XXX/members', ['user_id' => $gus->id, 'role' => 'member']);
+$teamCase('members_add_to_team_of_another_workspace', 'ada', 'POST', '/teams/OPS/members', ['user_id' => $gus->id, 'role' => 'member'], ['b', 'OPS']);
+$teamCase('members_add_unknown_team_as_plain_member', 'cleo', 'POST', '/teams/XXX/members', ['user_id' => $gus->id, 'role' => 'member']);
+$teamCase('members_remove', 'ada', 'DELETE', '/teams/ENG/members/'.$dan->id, null, ['a', 'ENG']);
+$teamCase('members_remove_someone_who_is_not_a_member', 'ada', 'DELETE', '/teams/ENG/members/'.$gus->id, null, ['a', 'ENG']);
+$teamCase('members_remove_the_last_lead', 'ada', 'DELETE', '/teams/ENG/members/'.$cleo->id, null, ['a', 'ENG']);
+$teamCase('members_remove_as_plain_member', 'cleo', 'DELETE', '/teams/ENG/members/'.$dan->id, null);
+$teamCase('members_remove_non_numeric_user', 'ada', 'DELETE', '/teams/ENG/members/abc', null);
+$teamCase('members_remove_from_team_of_another_workspace', 'ada', 'DELETE', '/teams/OPS/members/'.$b['user']->id, null, ['b', 'OPS']);
+$teamCase('members_remove_unknown_team', 'ada', 'DELETE', '/teams/XXX/members/'.$cleo->id, null);
+
+write_fixture($outDir, 'teams-write.json', $teamCases);
+
+// The pages, once more members exist: ENG gets Cleo as lead, Dan as member and Ada as member, and
+// is marked private (no route sets that); workspace B's OPS stays as seeded.
+$teamCases = [];
+$teamCase('members_add_lead_again', 'ada', 'POST', '/teams/ENG/members', ['user_id' => $cleo->id, 'role' => 'lead']);
+$teamCase('members_add_dan', 'ada', 'POST', '/teams/ENG/members', ['user_id' => $dan->id, 'role' => 'member']);
+$teamCase('members_add_ada', 'ada', 'POST', '/teams/ENG/members', ['user_id' => $a['user']->id, 'role' => 'member']);
+App\Modules\Teams\Models\Team::query()->withoutGlobalScopes()
+    ->where('workspace_id', $a['workspace']->id)->where('key', 'ENG')->update(['private' => true]);
+$teamCases = [];
+$teamCase('workspace_teams_json_as_owner', 'ada', 'GET', '/workspace/teams?json=1', null);
+$teamCase('workspace_teams_json_by_accept_header', 'cleo', 'GET', '/workspace/teams', null);
+$teamCase('workspace_teams_json_of_workspace_b', 'ben', 'GET', '/workspace/teams?json=1', null);
+write_fixture($outDir, 'teams-json.json', $teamCases);
+
+foreach ([
+    'inertia-teams-settings.json' => ['/teams/ENG/settings', 'ada'],
+    'inertia-teams-members.json' => ['/teams/ENG/members', 'ada'],
+    'inertia-teams-members-as-member.json' => ['/teams/ENG/members', 'cleo'],
+    'inertia-workspace-teams.json' => ['/workspace/teams', 'ada'],
+    'inertia-workspace-teams-as-guest.json' => ['/workspace/teams', 'gus'],
+] as $file => [$uri, $who]) {
+    app('session.store')->flush();
+    write_fixture($outDir, $file, normalize_document($inertia($uri, $teamUsers[$who]), 'root'));
+}
+app('auth')->forgetGuards();
+
+// ---------------------------------------------------------------------------
+// 11. GitHub sign-in (Socialite): the authorize redirect and the failure page
+// ---------------------------------------------------------------------------
+// Appended last. A fresh cookie jar; the OAuth App credentials are fake (nothing leaves the
+// machine: the redirect only builds a URL, and an error callback never reaches GitHub).
+config(['services.github.client_id' => 'fake-client-id', 'services.github.client_secret' => 'fake-secret', 'services.github.redirect' => '/gh/callback']);
+$jar = [];
+app('session.store')->flush(); // the array driver keeps the earlier requests' attributes on the shared store
+$htmlHeaders = ['HTTP_ACCEPT' => 'text/html, application/xhtml+xml'];
+$authorize = $browser('GET', '/gh/redirect?intent=login', $htmlHeaders);
+parse_str((string) parse_url((string) $authorize->headers->get('Location'), PHP_URL_QUERY), $authorizeQuery);
+$authorizeUrl = parse_url((string) $authorize->headers->get('Location'));
+$authorizeQuery['state'] = strlen((string) ($authorizeQuery['state'] ?? '')) === 40 ? '<state:40>' : (string) ($authorizeQuery['state'] ?? '');
+$authorizeQuery['redirect_uri'] = str_replace(BASE_URL, '<app_url>', (string) $authorizeQuery['redirect_uri']);
+write_fixture($outDir, 'github-oauth-redirect.json', [
+    'status' => $authorize->getStatusCode(),
+    'location' => ($authorizeUrl['scheme'] ?? '').'://'.($authorizeUrl['host'] ?? '').($authorizeUrl['path'] ?? ''),
+    'query' => $authorizeQuery,
+]);
+
+$callback = $browser('GET', '/gh/callback?error=access_denied&error_description='.rawurlencode('User canceled.'), $htmlHeaders);
+$loginAfterError = $browser('GET', '/login', $htmlHeaders + [
+    'HTTP_X_INERTIA' => 'true',
+    'HTTP_X_INERTIA_VERSION' => $inertiaVersion,
+    'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+]);
+if ($callback->getStatusCode() !== 302 || $loginAfterError->getStatusCode() !== 200) {
+    throw new RuntimeException(sprintf('GitHub failure flow: callback HTTP %d (%s), login HTTP %d (%s)', $callback->getStatusCode(), $callback->headers->get('Location'), $loginAfterError->getStatusCode(), $loginAfterError->headers->get('Location')));
+}
+$page = json_decode((string) $loginAfterError->getContent());
+write_fixture($outDir, 'inertia-login-github-error.json', normalize_document(
+    (object) ['component' => $page->component, 'props' => $page->props, 'url' => $page->url],
+    'root',
+));
 app('auth')->forgetGuards();
 
 fwrite(STDERR, sprintf("Done: %d tools, %d calls.\n", count($toolsList->result->tools), count($calls)));
