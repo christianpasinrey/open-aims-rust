@@ -74,23 +74,23 @@ Two numbers must reconcile with `route:list`:
 
 | Method | URI | Name | Handler | Middleware | Returns | Phase | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/invitations/pending` | invitations.pending | `Workspaces\InvitationInboxController@pending` | web,auth,verified | JSON | P1 | todo | ⚠ Cross-workspace by design: all pending invitations for the caller email (case-insensitive raw `LOWER(email)`, InvitationInboxController.php:25). |
-| POST | `/invitations/{id}/accept` | invitations.inbox.accept | `Workspaces\InvitationInboxController@accept` | web,auth,verified | redirect | P1 | todo |  |
-| POST | `/invitations/{id}/decline` | invitations.inbox.decline | `Workspaces\InvitationInboxController@decline` | web,auth,verified | redirect | P1 | todo |  |
-| GET | `/invite/{token}` | invitations.accept.show | `Workspaces\InvitationAcceptController@show` | web,throttle:10,1 | Inertia `auth/AcceptInvitation` | P1 | todo | ⚠ Guest route (throttle 10/min). Reveals invited email, workspace name and whether an account exists (InvitationAcceptController.php:27-35). |
-| POST | `/invite/{token}` | invitations.accept | `Workspaces\InvitationAcceptController@accept` | web,throttle:10,1 | redirect | P1 | todo | ⚠ Guest route; may create a user and log them in; raw `LOWER(email)` lookups (InvitationAcceptController.php:48). |
+| GET | `/invitations/pending` | invitations.pending | `Workspaces\InvitationInboxController@pending` | web,auth,verified | JSON | P1 | done | ⚠ Cross-workspace by design: all pending invitations for the caller email (case-insensitive raw `LOWER(email)`, InvitationInboxController.php:25). Replayed against `invitations-calls.json` (`tests/workspace_invitations.rs::the_routes_answer_like_php`). Door `pending_invitations`; no workspace needed. Deviation: empty for an unverified email. |
+| POST | `/invitations/{id}/accept` | invitations.inbox.accept | `Workspaces\InvitationInboxController@accept` | web,auth,verified | redirect | P1 | done | Replayed against `invitations-calls.json` (`tests/workspace_invitations.rs::the_routes_answer_like_php`). Door `accept_invitation(Id)`; the session workspace does not change (PHP only goes back). Deviation: every refusal is 404 (PHP: 403 for someone else's), unverified email refused. |
+| POST | `/invitations/{id}/decline` | invitations.inbox.decline | `Workspaces\InvitationInboxController@decline` | web,auth,verified | redirect | P1 | done | Replayed against `invitations-calls.json` (`tests/workspace_invitations.rs::the_routes_answer_like_php`). Same refusals as accept. |
+| GET | `/invite/{token}` | invitations.accept.show | `Workspaces\InvitationAcceptController@show` | web,throttle:10,1 | Inertia `auth/AcceptInvitation` | P1 | done | ⚠ Guest route (throttle 10/min). Reveals invited email, workspace name and whether an account exists (InvitationAcceptController.php:27-35). Replayed against `invitations-calls.json` (`tests/workspace_invitations.rs::the_routes_answer_like_php`). Page matches `inertia-accept-invitation*.json`. `Referrer-Policy: same-origin` added (token in the path). Throttle 10/min, one counter with the POST. |
+| POST | `/invite/{token}` | invitations.accept | `Workspaces\InvitationAcceptController@accept` | web,throttle:10,1 | redirect | P1 | done | ⚠ Guest route; may create a user and log them in; raw `LOWER(email)` lookups (InvitationAcceptController.php:48). Replayed against `invitations-calls.json` (`tests/workspace_invitations.rs::the_routes_answer_like_php`). Door `accept_invitation(Token)`; a new account takes the invitation's email (a posted one is ignored), `email_verified_at` now, one transaction, signed in through `auth::sign_in`. Also in the per-address guest-POST bucket. |
 | GET | `/onboarding` | onboarding | `Workspaces\OnboardingController@index` | web,auth,verified | Inertia `workspace/Onboarding` | P1 | todo |  |
-| POST | `/workspace/invitations` | workspace.invitations.store | `Workspaces\InvitationWriteController@store` | web,auth,verified | redirect | P1 | todo |  |
+| POST | `/workspace/invitations` | workspace.invitations.store | `Workspaces\InvitationWriteController@store` | web,auth,verified | redirect | P1 | done | Replayed against `invitations-calls.json` (`tests/workspace_invitations.rs::the_routes_answer_like_php`). Door `ws.invite`; role checked before the body, as PHP; mail queued (PHP's notification is `ShouldQueue`). |
 | GET | `/workspace/members` | workspace.members | `Workspaces\WorkspaceMembersPageController@index` | web,auth,verified | Inertia `workspace/Members` / JSON | P1 | todo |  |
-| POST | `/workspace/requests/{id}/approve` | workspace.requests.approve | `Workspaces\JoinRequestController@approve` | web,auth,verified | redirect | P1 | todo |  |
-| POST | `/workspace/requests/{id}/reject` | workspace.requests.reject | `Workspaces\JoinRequestController@reject` | web,auth,verified | redirect | P1 | todo |  |
-| GET | `/workspace/requests` | workspace.requests.index | `Workspaces\JoinRequestController@index` | web,auth,verified | JSON | P1 | todo |  |
+| POST | `/workspace/requests/{id}/approve` | workspace.requests.approve | `Workspaces\JoinRequestController@approve` | web,auth,verified | redirect | P1 | done | Replayed against `invitations-calls.json` (`tests/workspace_invitations.rs::the_routes_answer_like_php`). Request looked up in the current workspace only (deviation: another workspace's id is 404, PHP 403). |
+| POST | `/workspace/requests/{id}/reject` | workspace.requests.reject | `Workspaces\JoinRequestController@reject` | web,auth,verified | redirect | P1 | done | Replayed against `invitations-calls.json` (`tests/workspace_invitations.rs::the_routes_answer_like_php`). As approve. |
+| GET | `/workspace/requests` | workspace.requests.index | `Workspaces\JoinRequestController@index` | web,auth,verified | JSON | P1 | done | Replayed against `invitations-calls.json` (`tests/workspace_invitations.rs::the_routes_answer_like_php`). |
 | GET | `/workspace/settings` | workspace.settings | `Workspaces\WorkspaceSettingsController@index` | web,auth,verified | Inertia `workspace/Settings` | P1 | todo |  |
 | POST | `/workspace/switch` | workspace.switch | `Workspaces\WorkspaceWriteController@switch` | web,auth,verified | redirect | P1 | todo |  |
-| GET | `/workspace/users/search` | workspace.users.search | `Workspaces\WorkspaceUserSearchController@index` | web,auth,verified | JSON | P1 | todo | ⚠ Owner/admin only, but searches ALL users of the instance by name/email, excluding current members (WorkspaceUserSearchController.php:42-47): a cross-tenant user directory. |
+| GET | `/workspace/users/search` | workspace.users.search | `Workspaces\WorkspaceUserSearchController@index` | web,auth,verified | JSON | P1 | done | ⚠ Owner/admin only, but searches ALL users of the instance by name/email, excluding current members (WorkspaceUserSearchController.php:42-47): a cross-tenant user directory. Replayed against `invitations-calls.json` (`tests/workspace_invitations.rs::the_routes_answer_like_php`). Door `users_to_invite`. |
 | PATCH | `/workspace/{slug}` | workspace.update | `Workspaces\WorkspaceWriteController@update` | web,auth,verified | redirect | P1 | todo |  |
-| GET | `/workspaces/search` | workspaces.search | `Workspaces\WorkspaceDiscoveryController@search` | web,auth,verified | JSON | P1 | todo | ⚠ Lists every workspace with join_policy open/request from all tenants, by name/slug (WorkspaceDiscoveryController.php:88-95), up to 10. Discovery by design. |
-| POST | `/workspaces/{slug}/join` | workspaces.join | `Workspaces\WorkspaceDiscoveryController@join` | web,auth,verified | redirect | P1 | todo | ⚠ `join_policy=open` creates a `member` row with no approval (WorkspaceDiscoveryController.php:41-48). |
+| GET | `/workspaces/search` | workspaces.search | `Workspaces\WorkspaceDiscoveryController@search` | web,auth,verified | JSON | P1 | done | ⚠ Lists every workspace with join_policy open/request from all tenants, by name/slug (WorkspaceDiscoveryController.php:88-95), up to 10. Discovery by design. Replayed against `invitations-calls.json` (`tests/workspace_invitations.rs::the_routes_answer_like_php`). Door `discover_workspaces`. |
+| POST | `/workspaces/{slug}/join` | workspaces.join | `Workspaces\WorkspaceDiscoveryController@join` | web,auth,verified | redirect | P1 | done | ⚠ `join_policy=open` creates a `member` row with no approval (WorkspaceDiscoveryController.php:41-48). Replayed against `invitations-calls.json` (`tests/workspace_invitations.rs::the_routes_answer_like_php`). Door `join_workspace`; sets the session workspace for a member, mails owners and admins for `request`. |
 | POST | `/workspaces` | workspaces.store | `Workspaces\WorkspaceWriteController@store` | web,auth,verified | redirect | P1 | todo |  |
 
 ### 1.4 Teams (12)
@@ -263,7 +263,7 @@ Two numbers must reconcile with `route:list`:
 |---|---|---|---|---|---|
 | `resources/js/pages/Dashboard.vue` |  |  | no | n/a | No PHP route renders it: `dashboard` is `Route::redirect` to `/issues`. |
 | `resources/js/pages/Welcome.vue` | `GET /` | (none) | yes | done | Rendered by `welcome::show` (`the_welcome_page_renders`). |
-| `resources/js/pages/auth/AcceptInvitation.vue` | `GET /invite/{token}` | valid ; valid, token, email, workspaceName, accountExists | no | todo |  |
+| `resources/js/pages/auth/AcceptInvitation.vue` | `GET /invite/{token}` | valid ; valid, token, email, workspaceName, accountExists | yes | done | Rendered by `accept::show`; props match fixtures `inertia-accept-invitation.json`, `-existing-account.json`, `-invalid.json` (`the_invitation_page_matches_php`). |
 | `resources/js/pages/auth/ConfirmPassword.vue` | `GET /user/confirm-password` | Fortify view closure (FortifyServiceProvider.php:73), no props. | yes | done | Rendered by `confirmable_password::create`; props match fixture `inertia-confirm-password.json`. |
 | `resources/js/pages/auth/ForgotPassword.vue` | `GET /forgot-password` | status (session flash) | yes | done | Props match fixture `inertia-forgot-password.json`. |
 | `resources/js/pages/auth/Login.vue` | `GET /login` | canResetPassword, canRegister, status | yes | done | Rendered by `auth::create`; props match fixture `inertia-login.json`. |
@@ -440,9 +440,9 @@ PHP queue connection: `QUEUE_CONNECTION=database` (`.env.example`); default mail
 | `IssueStatusChangedNotification` | `app/Modules/Issues/Notifications/IssueStatusChangedNotification.php` | `IssueObserver::updated` when `workflow_state_id` changed (IssueObserver.php:65) | The issue creator, unless they are the actor | - | todo | Subject `Cambio de estado en {identifier}: {title}`. |
 | `NewProjectNotification` | `app/Modules/Projects/Notifications/NewProjectNotification.php` | `ProjectObserver::created` (ProjectObserver.php:37) | Every workspace member except creator and actor | - | todo | One queued mail per member. |
 | `ProjectStatusChangedNotification` | `app/Modules/Projects/Notifications/ProjectStatusChangedNotification.php` | `ProjectObserver::updated` when `state` changed (ProjectObserver.php:65) | Project creator, unless actor | - | todo | |
-| `WorkspaceInvitationNotification` | `app/Modules/Workspaces/Notifications/WorkspaceInvitationNotification.php` | `POST /workspace/invitations` (InvitationWriteController.php:57) | The invited email (on-demand route) | - | todo | Contains the `invite/{token}` link. |
-| `WorkspaceJoinRequestNotification` | `app/Modules/Workspaces/Notifications/WorkspaceJoinRequestNotification.php` | `POST /workspaces/{slug}/join` under `request` policy (WorkspaceDiscoveryController.php:72) | Workspace owners and admins | - | todo | |
-| `WorkspaceJoinDecisionNotification` | `app/Modules/Workspaces/Notifications/WorkspaceJoinDecisionNotification.php` | `POST workspace/requests/{id}/approve / reject` (JoinRequestController.php:103) | The requester | - | todo | Two subjects (`Aceptado en ...`, `Solicitud no aceptada ...`). |
+| `WorkspaceInvitationNotification` | `app/Modules/Workspaces/Notifications/WorkspaceInvitationNotification.php` | `POST /workspace/invitations` (InvitationWriteController.php:57) | The invited email (on-demand route) | `src/modules/workspaces/mails.rs` | done | Contains the `invite/{token}` link, built from `APP_URL`; queued. Visible text and links equal `mail-workspace-invitation.json` (`the_mails_match_the_php_fixtures`). |
+| `WorkspaceJoinRequestNotification` | `app/Modules/Workspaces/Notifications/WorkspaceJoinRequestNotification.php` | `POST /workspaces/{slug}/join` under `request` policy (WorkspaceDiscoveryController.php:72) | Workspace owners and admins | `src/modules/workspaces/mails.rs` | done | Queued; equal to `mail-workspace-join-request.json`. |
+| `WorkspaceJoinDecisionNotification` | `app/Modules/Workspaces/Notifications/WorkspaceJoinDecisionNotification.php` | `POST workspace/requests/{id}/approve / reject` (JoinRequestController.php:103) | The requester | `src/modules/workspaces/mails.rs` | done | Two subjects (`Aceptado en ...`, `Solicitud no aceptada ...`); queued; equal to `mail-workspace-join-approved.json` and `-rejected.json`. |
 
 Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases). Password-reset and email-verification mails are Fortify notifications (see section 6, Mail).
 
@@ -595,7 +595,7 @@ There are no `Policy` classes and no `Gate::define` calls (`grep` over `app/`). 
 | `login` | `FortifyServiceProvider.php:85`, `throttle:login` on `POST /login` | 5/min keyed by lower-cased email plus IP (transliterated) | handler-side limiter, `src/http/handlers/auth.rs` | partial | Token bucket vs fixed window; counts after validation (deviation list). |
 | `two-factor` | `FortifyServiceProvider.php:81` | 5/min by session `login.id` | handler-side limiter, `src/http/handlers/two_factor_challenge.rs` | partial | Same key and count; token bucket vs fixed window. `challenge_is_rate_limited`. |
 | `throttle:6,1` | `email/verification-notification`, `email/verify/{id}/{hash}`, `settings/password` | 6/min | `Throttle::per_minute(6)`, unnamed, so one counter per user for every such route, as PHP | partial | Verification routes done (`verification_routes_share_the_6_per_minute_throttle`); token bucket, not fixed window. `settings/password` is Phase 6. |
-| `throttle:10,1` | `invite/{token}` (GET+POST), `settings/developer/tokens` store | 10/min | - | todo | |
+| `throttle:10,1` | `invite/{token}` (GET+POST), `settings/developer/tokens` store | 10/min | `Throttle::per_minute(10)` on both `invite/{token}` routes (one counter, as PHP's unnamed throttle) | partial | Link routes done (`the_link_routes_stop_at_ten_requests_a_minute_per_address`, `the_link_routes_are_throttled_after_ten_requests`); token bucket, not fixed window. The POST also draws on the per-address `guest-ip` bucket (`accepting_draws_on_the_per_address_bucket_of_the_guest_posts`). `settings/developer/tokens` is Phase 6. |
 | `throttle` (default) | `oauth/token`, `oauth/device/code` | Passport default | `Throttle::per_minute(600)` + per-client 60/min in handler | done | `token_limit_is_per_client_and_ip`. |
 | `oauth/register` | laravel/mcp | none in PHP | 10/min per IP in Rust | done | Rust addition (deviation list). |
 
@@ -728,17 +728,17 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Telegram/TelegramFeedTest.php` | 13 | Telegram | - | todo |
 | `tests/Feature/Telegram/WorkspaceTelegramTest.php` | 5 | Telegram | - | todo |
 | `tests/Feature/UserTelegramUsernameCastTest.php` | 5 | Telegram | - | todo |
-| `tests/Feature/Workspaces/InvitationAcceptTest.php` | 7 | Workspaces | - | todo |
-| `tests/Feature/Workspaces/InvitationInboxTest.php` | 5 | Workspaces | - | todo |
-| `tests/Feature/Workspaces/InvitationSendTest.php` | 6 | Workspaces | - | todo |
-| `tests/Feature/Workspaces/JoinRequestDecisionTest.php` | 6 | Workspaces | - | todo |
+| `tests/Feature/Workspaces/InvitationAcceptTest.php` | 7 | Workspaces | `tests/workspace_invitations.rs`, `tests/invitations_behaviour.rs` | done |
+| `tests/Feature/Workspaces/InvitationInboxTest.php` | 5 | Workspaces | `tests/workspace_invitations.rs`, `tests/invitations_behaviour.rs` | done |
+| `tests/Feature/Workspaces/InvitationSendTest.php` | 6 | Workspaces | `tests/workspace_invitations.rs`, `tests/invitations_behaviour.rs` | done |
+| `tests/Feature/Workspaces/JoinRequestDecisionTest.php` | 6 | Workspaces | `tests/workspace_invitations.rs`, `tests/invitations_behaviour.rs` | done |
 | `tests/Feature/Workspaces/OnboardingGateTest.php` | 4 | Workspaces | - | todo |
 | `tests/Feature/Workspaces/WorkspaceCreateTest.php` | 8 | Workspaces | - | todo |
-| `tests/Feature/Workspaces/WorkspaceJoinTest.php` | 6 | Workspaces | - | todo |
+| `tests/Feature/Workspaces/WorkspaceJoinTest.php` | 6 | Workspaces | `tests/workspace_invitations.rs`, `tests/invitations_behaviour.rs` | done |
 | `tests/Feature/Workspaces/WorkspaceMembersPageControllerTest.php` | 3 | Workspaces | - | todo |
-| `tests/Feature/Workspaces/WorkspaceSearchTest.php` | 3 | Workspaces | - | todo |
+| `tests/Feature/Workspaces/WorkspaceSearchTest.php` | 3 | Workspaces | `tests/workspace_invitations.rs`, `tests/invitations_behaviour.rs` | done |
 | `tests/Feature/Workspaces/WorkspaceSettingsTelegramTest.php` | 3 | Settings | - | todo |
-| `tests/Feature/Workspaces/WorkspaceUserSearchTest.php` | 4 | Workspaces | - | todo |
+| `tests/Feature/Workspaces/WorkspaceUserSearchTest.php` | 4 | Workspaces | `tests/workspace_invitations.rs`, `tests/invitations_behaviour.rs` | done |
 | `tests/Feature/Workspaces/WorkspaceWriteControllerTest.php` | 6 | Workspaces | - | todo |
 | `tests/Unit/Core/WorkspaceScopeTest.php` | 5 | Core | `tests/workspace_scope.rs, tests/leaks.rs, tests/arch_workspace_scope.rs` - The Rust design differs (no global scope, a door instead), so the cases are re-expressed, not ported. | partial |
 | `tests/Unit/ExampleTest.php` | 1 | Core | - | todo |
