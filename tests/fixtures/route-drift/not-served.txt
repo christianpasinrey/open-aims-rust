@@ -4,8 +4,6 @@ DELETE /github-links/{id}
 DELETE /initiatives/{slug}/projects/{project}
 DELETE /issues/{identifier}
 DELETE /issues/{identifier}/resources/{id}
-DELETE /oauth/authorize
-DELETE /oauth/device/authorize
 DELETE /projects/{slug}
 DELETE /projects/{slug}/force
 DELETE /projects/{slug}/labels/{labelId}
@@ -33,8 +31,6 @@ GET /invite/{token}
 GET /issues/{identifier}
 GET /issues/{identifier}/preview
 GET /map
-GET /oauth/device
-GET /oauth/device/authorize
 GET /plans/{plan}/raw
 GET /projects
 GET /projects/{slug}
@@ -47,7 +43,6 @@ GET /settings/developer/tokens
 GET /settings/github
 GET /settings/profile
 GET /settings/security
-GET /storage/{path}
 GET /trash
 GET /views
 GET /views/{view}
@@ -71,8 +66,6 @@ HEAD /invite/{token}
 HEAD /issues/{identifier}
 HEAD /issues/{identifier}/preview
 HEAD /map
-HEAD /oauth/device
-HEAD /oauth/device/authorize
 HEAD /plans/{plan}/raw
 HEAD /projects
 HEAD /projects/{slug}
@@ -85,7 +78,6 @@ HEAD /settings/developer/tokens
 HEAD /settings/github
 HEAD /settings/profile
 HEAD /settings/security
-HEAD /storage/{path}
 HEAD /trash
 HEAD /views
 HEAD /views/{view}
@@ -121,9 +113,6 @@ POST /issues
 POST /issues/{identifier}/archive
 POST /issues/{identifier}/resources
 POST /issues/{identifier}/unarchive
-POST /oauth/device/authorize
-POST /oauth/device/code
-POST /oauth/token/refresh
 POST /projects
 POST /projects/{slug}/labels
 POST /projects/{slug}/members
@@ -144,4 +133,3 @@ POST /workspaces/{slug}/join
 PUT /settings
 PUT /settings/github
 PUT /settings/password
-PUT /storage/{path}

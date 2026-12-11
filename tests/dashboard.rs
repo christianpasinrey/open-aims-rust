@@ -44,7 +44,8 @@ async fn every_verb_sends_a_guest_to_the_login_page(app: Application) -> laravel
 }
 
 /// PHP's `VerifyCsrfToken` runs before the redirect, so a state-changing verb without a valid token is
-/// a 419 there; the framework answers 403 with `x-csrf-error` (a difference recorded in framework-notes).
+/// a 419 there. The framework lets a non-GET request through when it is `Sec-Fetch-Site: same-origin` or carries the
+/// session token, and otherwise answers 403 with `x-csrf-error` (a difference recorded in framework-notes).
 #[laravel::test]
 async fn state_changing_verbs_are_csrf_protected(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;

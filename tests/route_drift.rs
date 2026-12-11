@@ -6,6 +6,8 @@
 //! * Routes the frontend declares and the port does not serve yet are listed, sorted, in
 //!   `tests/fixtures/route-drift/not-served.txt`. The list can only shrink: the test fails when a route
 //!   that was served disappears, and when the baseline still lists a route that is served now.
+//! * Routes PHP has that the port will never serve (parity `n/a`) are in `never-served.txt`, each with its
+//!   reason; one that gets served fails the test.
 //! * A route served with another parameter name than the Wayfinder file is a mismatch: always an error.
 //! * A route the port serves that no Wayfinder file declares must be in `RUST_ONLY`, with its reason.
 //!
@@ -118,31 +120,55 @@ fn the_routes_match_what_the_frontend_declares() {
         stale.join("\n  ")
     );
 
-    let path = baseline_path();
-    let baseline_text = fs::read_to_string(&path).expect("the baseline file exists");
-    let baseline: BTreeSet<Route> = baseline_text.lines().map(parse_line).collect();
-    let listed: Vec<&str> = baseline_text.lines().collect();
-    let sorted: Vec<String> = baseline.iter().map(label).collect();
-    let misplaced = listed.iter().zip(&sorted).find(|(listed, sorted)| listed != sorted);
+    let never = read_list("never-served.txt");
+    let wrongly_listed: Vec<String> = never
+        .iter()
+        .filter(|route| served.contains(*route) || !frontend.contains(*route))
+        .map(label)
+        .collect();
     assert!(
-        listed.len() == sorted.len() && misplaced.is_none(),
-        "{} must hold one `METHOD /uri` per line, sorted (by method, then URI) and without duplicates; \
-         first line out of place: {:?}",
-        path.display(),
-        misplaced
+        wrongly_listed.is_empty(),
+        "never-served.txt lists routes that are served now or that no Wayfinder file declares; remove them:\n  {}",
+        wrongly_listed.join("\n  ")
     );
+    let not_served: BTreeSet<Route> = not_served.difference(&never).cloned().collect();
 
+    let baseline = read_list("not-served.txt");
     let ported: Vec<String> = baseline.difference(&not_served).map(label).collect();
     let lost: Vec<String> = not_served.difference(&baseline).map(label).collect();
     assert!(
         ported.is_empty() && lost.is_empty(),
         "tests/fixtures/route-drift/not-served.txt is out of date.\n\
-         Served now, delete from the baseline (the task that ports a route updates the baseline in the same commit):\n  {}\n\
+         Served now (or moved to never-served.txt), delete from the baseline (the task that ports a route updates \
+         the baseline in the same commit):\n  {}\n\
          Declared by the frontend, not served and not in the baseline (a route that was served disappeared, or a \
          Wayfinder file changed):\n  {}",
         ported.join("\n  "),
         lost.join("\n  ")
     );
+}
+
+/// One of the files in `tests/fixtures/route-drift/`: `METHOD /uri` per line, optionally followed by
+/// `  # reason`, sorted by method then URI and without duplicates.
+fn read_list(name: &str) -> BTreeSet<Route> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/route-drift")
+        .join(name);
+    let text = fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    let listed: Vec<Route> = text
+        .lines()
+        .map(|line| parse_line(line.split("  #").next().unwrap_or(line).trim()))
+        .collect();
+    let routes: BTreeSet<Route> = listed.iter().cloned().collect();
+    let misplaced = listed.iter().zip(&routes).find(|(listed, sorted)| listed != sorted);
+    assert!(
+        listed.len() == routes.len() && misplaced.is_none(),
+        "{} must hold one `METHOD /uri` per line, sorted (by method, then URI) and without duplicates; \
+         first line out of place: {:?}",
+        path.display(),
+        misplaced
+    );
+    routes
 }
 
 /// `METHOD /uri`, the baseline's line format.
@@ -155,10 +181,6 @@ fn parse_line(line: &str) -> Route {
         .split_once(' ')
         .unwrap_or_else(|| panic!("bad baseline line `{line}`"));
     (method.to_owned(), uri.to_owned())
-}
-
-fn baseline_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/route-drift/not-served.txt")
 }
 
 /// The method and the URI with every parameter name erased.
@@ -192,6 +214,7 @@ fn frontend_routes() -> BTreeSet<Route> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/js");
     let definition =
         Regex::new(r#"\.definition\s*=\s*\{\s*methods:\s*\[([^\]]*)\],\s*url:\s*'([^']*)'"#).expect("valid pattern");
+    let definition_marker = Regex::new(r"\.definition\s*=").expect("valid pattern");
     let verb = Regex::new(r#""(\w+)""#).expect("valid pattern");
 
     let mut routes = BTreeSet::new();
@@ -200,7 +223,7 @@ fn frontend_routes() -> BTreeSet<Route> {
     for dir in ["routes", "actions"] {
         for file in typescript_files(&root.join(dir)) {
             let source = fs::read_to_string(&file).expect("readable source");
-            declared += source.matches(".definition =").count();
+            declared += definition_marker.find_iter(&source).count();
             for captures in definition.captures_iter(&source) {
                 parsed += 1;
                 for method in verb.captures_iter(&captures[1]) {
