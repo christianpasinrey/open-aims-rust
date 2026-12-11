@@ -528,3 +528,27 @@ async fn concurrent_plan_updates_leave_one_current_plan(app: Application) -> lar
     assert!(plans[1].is_current, "the later version is the current one");
     Ok(())
 }
+
+// ---- carried PHP quirk: parent cycles ----
+
+/// PHP only refuses an issue as its own parent: A under B and then B under A is accepted, and the
+/// chain loops. Nothing here walks the chain today (the pages and tools read one level), so nothing
+/// hangs; a future ancestry walker needs its own guard.
+#[laravel::test]
+async fn update_accepts_a_parent_cycle_as_php_does(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let set = |identifier: &str, parent: &str| json!({ "identifier": identifier, "parent": parent, "skip_plan": true });
+    let first = call_tool(&app, &data.a.user, "issues-update", set("ENG-1", "ENG-2")).await;
+    let second = call_tool(&app, &data.a.user, "issues-update", set("ENG-2", "ENG-1")).await;
+    assert_eq!(
+        (first["isError"].clone(), second["isError"].clone()),
+        (json!(false), json!(false))
+    );
+
+    let (one, two) = (issue(&data, 1).await?, issue(&data, 2).await?);
+    assert_eq!((one.parent_issue_id, two.parent_issue_id), (Some(two.id), Some(one.id)));
+    // Reading either side still answers.
+    let shown = payload(&call_tool(&app, &data.a.user, "issues-get", json!({ "identifier": "ENG-1" })).await);
+    assert_eq!(shown["parent"], "ENG-2");
+    Ok(())
+}

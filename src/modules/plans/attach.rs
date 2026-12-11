@@ -9,6 +9,7 @@ use crate::core::workspace::CurrentWorkspace;
 use crate::modules::issues::models::Issue;
 
 /// What a tool hands over to be stored as the issue's current plan.
+#[derive(Clone)]
 pub struct PlanDraft {
     pub content: String,
     /// `"html"` or anything else, which is stored as `"md"` (PHP's `$format === 'html' ? 'html' : 'md'`).
@@ -50,6 +51,9 @@ pub async fn attach_issue_plan(ws: &CurrentWorkspace, issue: &Issue, draft: Plan
         .query::<Plan>()
         .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id))
         .order_by(Plan::id)
+        // PHP's `lockForUpdate()->max('version')`: the read that decides the next version is a
+        // locking one, so it never relies on the issue lock having been granted before its snapshot.
+        .lock_for_update()
         .get()
         .await?;
     let next_version = plans.iter().map(|plan| plan.version).max().unwrap_or(0) + 1;

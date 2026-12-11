@@ -37,6 +37,8 @@ pub async fn issue_graph(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Resul
     // MySQL reads PHP's `where source_issue_id = ?` through the unique key (source, target, type), so
     // the rows this issue is the source of come in target order, whatever order they were made in
     // (the rows it is the target of come in id order, through `(target, type)`). The sort is stable.
+    // PHP's query has no ORDER BY, so this order is the optimizer's choice there, not a contract: the
+    // fixtures pin what it chose; if MySQL ever plans it differently the fixture, not PHP's intent, moves.
     relations.sort_by_key(|relation| (relation.source_issue_id == issue.id).then_some(relation.target_issue_id));
 
     let others: Vec<u64> = relations

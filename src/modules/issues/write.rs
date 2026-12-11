@@ -11,7 +11,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use laravel::validation::{InvalidInput, Sometimes};
 
-use crate::core::workspace::CurrentWorkspace;
+use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::models::Issue;
 use crate::modules::issues::{activity, identifier, milestone, transitions};
@@ -229,7 +229,7 @@ pub async fn update(
 
 /// What `PATCH /issues/{identifier}` may set (PHP's validated keys but `labels`, which is no column),
 /// and what the MCP tools set beyond it (`parent_issue_id`, `project_milestone_id`).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct IssueEdit {
     /// MCP only. Set the milestone the caller asks for; the milestone rule still decides what is stored.
     pub project_milestone_id: Sometimes<Option<u64>>,
@@ -270,8 +270,12 @@ pub async fn save_edit(
     plan: Option<PlanDraft>,
 ) -> laravel::Result<Option<Plan>> {
     let user_id = ws.user_id();
-    db::transaction(async |_| {
-        let issue = ws.lock(issue).await?;
+    // Run again from the start when MySQL picks this transaction as a deadlock victim (three
+    // attempts). The closure only borrows what it needs and clones what it consumes, and nothing it
+    // does reaches outside the database (events wait for the commit), so a second run is safe.
+    Box::pin(db::transaction_with_attempts(3, async |_| {
+        let (edit, plan) = (edit.clone(), plan.clone());
+        let issue = lock_for_edit(ws, issue, edit.parent_issue_id).await?;
         let snapshot = activity::snapshot(ws, &issue).await?;
 
         let stamps = new_state
@@ -329,8 +333,38 @@ pub async fn save_edit(
             Some(draft) => attach_issue_plan(ws, &updated, draft).await.map(Some),
             None => Ok(None),
         }
-    })
+    }))
     .await
+}
+
+/// Locks the issue about to be written, and the parent it is about to get, in ascending id order and
+/// in one statement, as `issues-link` takes its two locks: the foreign key on `parent_issue_id`
+/// needs a shared lock on the parent row when the issue is updated, so an update that held the issue
+/// and then asked for the parent could wait for a link that holds the parent and asks for the issue
+/// (MySQL kills one of the two with error 1213). `WHERE id IN (..) ORDER BY id FOR UPDATE` takes the
+/// rows in primary key order whichever of the two is the parent.
+async fn lock_for_edit(ws: &CurrentWorkspace, issue: &Issue, parent: Sometimes<Option<u64>>) -> laravel::Result<Issue> {
+    let Sometimes::Present(Some(parent_id)) = parent else {
+        return ws.lock(issue).await;
+    };
+    if parent_id == issue.id {
+        return ws.lock(issue).await;
+    }
+    let rows = ws
+        .query::<Issue>()
+        .filter(Issue::id.is_in(vec![issue.id, parent_id]))
+        .order_by(Issue::id)
+        .lock_for_update()
+        .get()
+        .await?;
+    // A parent the door cannot see (another workspace's, a trashed one) is refused by the update
+    // itself; here the pair is missing one row.
+    if rows.len() != 2 {
+        return Err(WorkspaceViolation::OutsideWorkspace.into());
+    }
+    rows.into_iter()
+        .find(|row| row.id == issue.id)
+        .ok_or_else(|| WorkspaceViolation::OutsideWorkspace.into())
 }
 
 #[derive(Fill)]

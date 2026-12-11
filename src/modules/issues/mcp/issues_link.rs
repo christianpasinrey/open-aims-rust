@@ -138,7 +138,7 @@ async fn issues_link(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
     let refused = |message: String| Err(ToolError::message(message));
     let already_exists = format!("A '{kind}' link between {from_name} and {to_name} already exists.");
 
-    let outcome = db::transaction(async |_| {
+    let outcome = db::transaction_with_attempts(3, async |_| {
         // Both issues locked in id order, whichever way the call names them: concurrent calls
         // queue here instead of each seeing no edge.
         let (first, second) = if from.id < to.id { (&from, &to) } else { (&to, &from) };
@@ -153,6 +153,8 @@ async fn issues_link(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
             .query::<IssueRelation>()
             .filter(IssueRelation::kind.eq(&kind) & ends)
             .order_by(IssueRelation::id)
+            // A locking read: the check that decides whether to insert never rests on the issue locks alone.
+            .lock_for_update()
             .get()
             .await?;
 

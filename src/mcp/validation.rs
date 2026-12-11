@@ -817,6 +817,20 @@ mod tests {
             json!("2026-03-01 25:00"),
             json!(20_260_301),
             json!(""),
+            // Deliberate deviations: PHP's `date_parse` reads all of these as dates.
+            json!("2026-03-01T10:00:00Z"),
+            json!("2026-03-01T10:00:00+02:00"),
+            json!("2026-03-01 10:00:00 UTC"),
+            json!("2026-03-01 23:59:60"),
+            json!("5 Jan 2026"),
+            json!("01/02/2026"),
+            // Not dates in PHP either.
+            json!("0000-00-00"),
+            json!("0000-01-01"),
+            json!("10000-01-01"),
+            json!("-2026-01-01"),
+            json!(null),
+            json!(true),
         ] {
             assert!(!is_valid_date(&invalid), "{invalid}");
         }
