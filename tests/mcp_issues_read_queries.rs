@@ -58,6 +58,14 @@ async fn queries_of(app: &Application, user: &User, tool: &str, arguments: Value
     (QUERIES.swap(0, Ordering::SeqCst), payload(&answer))
 }
 
+/// The queries of `GET /issues` (the team's page).
+async fn page_queries(app: &Application, user: &User) -> usize {
+    QUERIES.store(0, Ordering::SeqCst);
+    let response = app.get("/issues").acting_as(user).await;
+    assert_eq!(response.status().as_u16(), 200, "{}", response.text());
+    QUERIES.swap(0, Ordering::SeqCst)
+}
+
 #[laravel::test]
 async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
@@ -70,12 +78,20 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
     let (get_one, got_one) = queries_of(&app, &a.user, "issues-get", json!({ "identifier": "AAA-1" })).await;
     let (inbox_one, _) = queries_of(&app, &a.user, "inbox-list", json!({})).await;
     let (search_one, _) = queries_of(&app, &a.user, "search", json!({ "query": "AAA" })).await;
+    let (list_one, list_rows_one) = queries_of(&app, &a.user, "issues-list", json!({})).await;
+    let index_one = page_queries(&app, &a.user).await;
     grow(&a, 1, 20).await?;
     let (board_many, listed_many) = queries_of(&app, &a.user, "board-issues", json!({})).await;
     let (get_many, got_many) = queries_of(&app, &a.user, "issues-get", json!({ "identifier": "AAA-1" })).await;
     let (inbox_many, _) = queries_of(&app, &a.user, "inbox-list", json!({})).await;
     let (search_many, _) = queries_of(&app, &a.user, "search", json!({ "query": "AAA" })).await;
+    let (list_many, list_rows_many) = queries_of(&app, &a.user, "issues-list", json!({})).await;
+    let index_many = page_queries(&app, &a.user).await;
 
+    assert_eq!(
+        (list_rows_one["count"].clone(), list_rows_many["count"].clone()),
+        (json!(4), json!(24))
+    );
     assert_eq!(listed_one["count"], 4);
     assert_eq!(listed_many["count"], 24, "the rows are there");
     assert_eq!(got_one["children"].as_array().unwrap().len(), 1);
@@ -86,6 +102,12 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
     assert_eq!(get_one, get_many, "issues-get: the queries depend on the rows");
     assert_eq!(inbox_one, inbox_many, "inbox-list: the queries depend on the rows");
     assert_eq!(search_one, search_many, "search: the queries depend on the rows");
-    eprintln!("queries: board-issues {board_one}, issues-get {get_one}, inbox-list {inbox_one}, search {search_one}");
+    // Close-out fix wave (task review M2): the two surfaces whose assignee loading changed.
+    assert_eq!(list_one, list_many, "issues-list: the queries depend on the rows");
+    assert_eq!(index_one, index_many, "GET /issues: the queries depend on the rows");
+    eprintln!(
+        "queries: board-issues {board_one}, issues-get {get_one}, inbox-list {inbox_one}, search {search_one}, \
+         issues-list {list_one}, GET /issues {index_one}"
+    );
     Ok(())
 }
