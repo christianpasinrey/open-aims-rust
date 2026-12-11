@@ -4952,11 +4952,8 @@ mod phase_3_door {
         let at = laravel::now().timestamp();
         let events = laravel::event::fake();
 
-        let trashed = db::transaction(async |_| {
-            ws_a.trash_all::<Issue>(Issue::project_id.eq(project_id), at.clone())
-                .await
-        })
-        .await?;
+        let trashed =
+            db::transaction(async |_| ws_a.trash_all::<Issue>(Issue::project_id.eq(project_id), at).await).await?;
 
         assert_eq!(trashed, 2);
         for issue in &a.issues[..2] {
@@ -4968,11 +4965,11 @@ mod phase_3_door {
         events.assert_not_dispatched::<laravel::model::Deleted<Issue>>();
 
         app.travel(1.hours()).freeze_second();
-        let stamp = at.clone();
+        let stamp = at;
         db::query!("UPDATE issues SET deleted_at = {stamp} WHERE id = {b_issue}")
             .statement()
             .await?;
-        let window = Issue::deleted_at.ge(at.clone()) & Issue::deleted_at.le(at.clone());
+        let window = Issue::deleted_at.ge(at) & Issue::deleted_at.le(at);
         let restored = ws_a
             .restore_all::<Issue>(Issue::project_id.eq(project_id) & window)
             .await?;
@@ -5002,7 +4999,7 @@ mod phase_3_door {
         let project_id = project.id;
         let of_project = || ProjectMilestone::project_id.eq(project_id);
 
-        assert_eq!(ws_a.trash_all::<ProjectMilestone>(of_project(), at.clone()).await?, 2);
+        assert_eq!(ws_a.trash_all::<ProjectMilestone>(of_project(), at).await?, 2);
         ws_a.trash(&project).await?;
         assert_eq!(ws_a.restore_all::<ProjectMilestone>(of_project()).await?, 0);
         let live = ws_a
@@ -5031,10 +5028,7 @@ mod phase_3_door {
         let at = laravel::now().timestamp();
         let team_id = a.team.id;
 
-        let error = ws_a
-            .trash_all::<Team>(Team::id.eq(team_id), at.clone())
-            .await
-            .unwrap_err();
+        let error = ws_a.trash_all::<Team>(Team::id.eq(team_id), at).await.unwrap_err();
         assert!(error.to_string().contains("has no soft deletes"), "{error}");
         let error = ws_a.restore_all::<Team>(Team::id.eq(team_id)).await.unwrap_err();
         assert!(error.to_string().contains("has no soft deletes"), "{error}");
@@ -5042,7 +5036,7 @@ mod phase_3_door {
             .await;
 
         let failed: laravel::Result<()> = db::transaction(async |_| {
-            ws_a.trash_all::<Issue>(Issue::team_id.eq(team_id), at.clone()).await?;
+            ws_a.trash_all::<Issue>(Issue::team_id.eq(team_id), at).await?;
             Err(laravel::Error::msg("the caller fails after the bulk trash"))
         })
         .await;

@@ -547,7 +547,7 @@ impl CurrentWorkspace {
             return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
         }
         let deleted_at = soft_deletes::<M>()?;
-        let mut values = db::Values::new().set(deleted_at.name(), at.clone());
+        let mut values = db::Values::new().set(deleted_at.name(), at);
         if M::META.columns.iter().any(|field| field.name == UPDATED_AT) {
             values = values.set(UPDATED_AT, at);
         }
