@@ -1,0 +1,488 @@
+//! PHP's `IssueDetailController::show`: one issue with everything its page shows.
+//!
+//! Every row is read through the door, one query per model, and matched in memory, so the number of
+//! queries does not depend on how many comments, activities or relations the issue has. A row the
+//! door cannot see (another workspace's, in a corrupt copy) is simply absent from the page. Users
+//! are shown only while they are members of the workspace (see `docs/framework-notes.md`, Task 2.3).
+
+use std::collections::{HashMap, HashSet};
+
+use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::time::Timestamp;
+use serde_json::{Value, json};
+
+use crate::core::workspace::CurrentWorkspace;
+use crate::models::User;
+use crate::models::php_date::iso8601;
+use crate::modules::cycles::models::Cycle;
+use crate::modules::issues::handlers::{PRIORITIES, label_json, project_json};
+use crate::modules::issues::identifier;
+use crate::modules::issues::models::{Comment, Issue, IssueActivity, IssueRelation, IssueResource};
+use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media, url as media_url};
+use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
+use crate::modules::projects::models::Project;
+use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
+use crate::modules::workspaces::models::WorkspaceMember;
+
+/// Plans bigger than this are not sent inline (`plan_too_large`).
+const PLAN_INLINE_LIMIT: usize = 200 * 1024;
+const CYCLE_LIMIT: u64 = 50;
+
+pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> laravel::Result<Page> {
+    let (team, issue) = identifier::resolve(&ws, &identifier).await??;
+
+    let team_states = ws
+        .query::<WorkflowState>()
+        .filter(WorkflowState::team_id.eq(team.id))
+        .order_by(WorkflowState::position)
+        .get()
+        .await?;
+    let team_labels = ws
+        .query::<Label>()
+        .filter(Label::team_id.eq(team.id))
+        .order_by(Label::name)
+        .get()
+        .await?;
+    let projects = ws.query::<Project>().order_by(Project::name).get().await?;
+    let cycles = ws
+        .query::<Cycle>()
+        .filter(Cycle::team_id.eq(team.id))
+        .order_by(Cycle::starts_at.desc())
+        .limit(CYCLE_LIMIT)
+        .get()
+        .await?;
+
+    let comments = ws
+        .query::<Comment>()
+        .filter(Comment::issue_id.eq(issue.id))
+        .order_by(Comment::created_at)
+        .order_by(Comment::id)
+        .get()
+        .await?;
+    let activities = ws
+        .query::<IssueActivity>()
+        .filter(IssueActivity::issue_id.eq(issue.id))
+        .order_by(IssueActivity::occurred_at)
+        .order_by(IssueActivity::id)
+        .get()
+        .await?;
+    let resources = ws
+        .query::<IssueResource>()
+        .filter(IssueResource::issue_id.eq(issue.id))
+        .order_by(IssueResource::created_at.desc())
+        .order_by(IssueResource::id.desc())
+        .get()
+        .await?;
+    let files = files_of(&ws, &resources).await?;
+    let children = ws
+        .query::<Issue>()
+        .filter(Issue::parent_issue_id.eq(issue.id))
+        .order_by(Issue::id)
+        .get()
+        .await?;
+    let parent = match issue.parent_issue_id {
+        Some(id) => ws.query::<Issue>().filter(Issue::id.eq(id)).first().await?,
+        None => None,
+    };
+    let labels = labels_of(&ws, &issue).await?;
+    let cycle = match issue.cycle_id {
+        Some(id) => match cycles.iter().find(|cycle| cycle.id == id) {
+            Some(cycle) => Some(cycle.clone()),
+            None => ws.query::<Cycle>().filter(Cycle::id.eq(id)).first().await?,
+        },
+        None => None,
+    };
+    let relations = relations_of(&ws, &issue).await?;
+    let plan = ws
+        .query::<Plan>()
+        .filter(
+            Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id) & Plan::is_current.eq(true),
+        )
+        .order_by(Plan::id.desc())
+        .first()
+        .await?;
+
+    let mut state_ids: HashSet<u64> = HashSet::from([issue.workflow_state_id]);
+    state_ids.extend(children.iter().map(|child| child.workflow_state_id));
+    state_ids.extend(relations.others.values().map(|other| other.workflow_state_id));
+    let states = states_by_id(&ws, &team_states, state_ids).await?;
+
+    let mut user_ids: HashSet<u64> = HashSet::from([issue.creator_user_id]);
+    user_ids.extend(issue.assignee_user_id);
+    user_ids.extend(children.iter().filter_map(|child| child.assignee_user_id));
+    user_ids.extend(comments.iter().map(|comment| comment.user_id));
+    user_ids.extend(activities.iter().filter_map(|activity| activity.actor_user_id));
+    user_ids.extend(resources.iter().filter_map(|resource| resource.created_by_user_id));
+    let users = members_by_id(&ws, user_ids).await?;
+    let user = |id: Option<u64>| id.and_then(|id| users.get(&id)).map(user_json);
+    let state = |id: u64| states.get(&id);
+
+    let plan_too_large = plan.as_ref().is_some_and(|plan| plan.content.len() > PLAN_INLINE_LIMIT);
+    let latest_plan = plan.as_ref().map(|plan| {
+        json!({
+            "id": plan.id,
+            "format": plan.format,
+            "libs": plan.libs,
+            "version": plan.version,
+            "name": format!("plan.{}", plan.format),
+            "url": format!("{}/plans/{}/raw", laravel::config().app.url.trim_end_matches('/'), plan.id),
+            "uploaded_at": plan.created_at.as_ref().map(iso8601),
+        })
+    });
+    let latest_plan_content = plan.as_ref().filter(|_| !plan_too_large).map(|plan| &plan.content);
+
+    let mut resource_rows = Vec::new();
+    for resource in &resources {
+        let file = files.get(&resource.id);
+        let url = if resource.kind == "link" {
+            resource.url.clone()
+        } else {
+            file.map(media_url).transpose()?
+        };
+        resource_rows.push(json!({
+            "id": resource.id,
+            "type": resource.kind,
+            "is_plan": resource.is_plan,
+            "name": resource.name,
+            "url": url,
+            "mime_type": file.and_then(|media| media.mime_type.as_ref()),
+            "size": file.map(|media| media.size),
+            "created_at": resource.created_at.as_ref().map(iso8601),
+            "creator": user(resource.created_by_user_id),
+        }));
+    }
+
+    let issue_json = json!({
+        "id": issue.id,
+        "identifier": format!("{}-{}", team.key, issue.number),
+        "number": issue.number,
+        "title": issue.title,
+        "description": issue.description,
+        "git_branch_name": issue.git_branch_name,
+        "priority": issue.priority,
+        "priority_label": priority_label(issue.priority),
+        "estimate": issue.estimate.map(php_number),
+        "due_date": issue.due_date.map(|day| day.to_string()),
+        "started_at": issue.started_at.as_ref().map(iso8601),
+        "completed_at": issue.completed_at.as_ref().map(iso8601),
+        "canceled_at": issue.canceled_at.as_ref().map(iso8601),
+        "state": state(issue.workflow_state_id).map(|state| state_json(state, true)),
+        "assignee": user(issue.assignee_user_id),
+        "creator": user(Some(issue.creator_user_id)),
+        "project": issue.project_id.and_then(|id| projects.iter().find(|project| project.id == id)).map(project_json),
+        "cycle": cycle.as_ref().map(cycle_json),
+        "labels": labels.iter().map(label_json).collect::<Vec<_>>(),
+        "parent": parent.as_ref().map(|parent| json!({
+            "identifier": format!("{}-{}", team.key, parent.number),
+            "title": parent.title,
+        })),
+        "children": children.iter().map(|child| json!({
+            "id": child.id,
+            "identifier": format!("{}-{}", team.key, child.number),
+            "title": child.title,
+            "priority": child.priority,
+            "state": state(child.workflow_state_id).map(|state| state_json(state, false)),
+            "assignee": child.assignee_user_id.and_then(|id| users.get(&id)).map(|user| json!({
+                "id": user.id, "name": user.name,
+            })),
+        })).collect::<Vec<_>>(),
+        "resources": resource_rows,
+        "latest_plan": latest_plan,
+        "latest_plan_content": latest_plan_content,
+        "plan_too_large": plan_too_large,
+        "created_at": issue.created_at.as_ref().map(iso8601),
+        "updated_at": issue.updated_at.as_ref().map(iso8601),
+    });
+
+    Ok(inertia::render(
+        "issues/Show",
+        props! {
+            team => json!({ "id": team.id, "name": team.name, "key": team.key, "color": team.color }),
+            issue => issue_json,
+            comments => comments.iter().map(|comment| json!({
+                "id": comment.id,
+                "body": comment.body,
+                "user": user(Some(comment.user_id)),
+                "created_at": comment.created_at.as_ref().map(iso8601),
+                "edited_at": comment.edited_at.as_ref().map(iso8601),
+            })).collect::<Vec<_>>(),
+            states => team_states.iter().map(|state| json!({
+                "id": state.id, "name": state.name, "type": state.kind, "color": state.color, "position": state.position,
+            })).collect::<Vec<_>>(),
+            priorities => PRIORITIES,
+            cycles => cycles.iter().map(cycle_json).collect::<Vec<_>>(),
+            labels => team_labels.iter().map(label_json).collect::<Vec<_>>(),
+            projects => projects.iter().map(project_json).collect::<Vec<_>>(),
+            legacy_linked_pull_requests => Vec::<Value>::new(),
+            linked_branches => Vec::<Value>::new(),
+            linked_pull_requests => Vec::<Value>::new(),
+            available_github_sources => Vec::<Value>::new(),
+            activities => activities.iter().map(|activity| json!({
+                "id": activity.id,
+                "kind": activity.kind,
+                "payload": activity.payload,
+                "occurred_at": iso8601(&activity.occurred_at),
+                "actor": user(activity.actor_user_id),
+            })).collect::<Vec<_>>(),
+            relations => relations.render(&states),
+        },
+    ))
+}
+
+fn priority_label(priority: u8) -> &'static str {
+    PRIORITIES.get(usize::from(priority)).copied().unwrap_or(PRIORITIES[0])
+}
+
+/// PHP encodes a float without a fraction as an integer (`3`, not `3.0`).
+#[allow(clippy::cast_possible_truncation)]
+fn php_number(value: f64) -> Value {
+    if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
+        json!(value as i64)
+    } else {
+        json!(value)
+    }
+}
+
+fn user_json(user: &User) -> Value {
+    json!({ "id": user.id, "name": user.name, "email": user.email })
+}
+
+fn day(date: &Timestamp) -> String {
+    date.strftime("%Y-%m-%d").to_string()
+}
+
+fn cycle_json(cycle: &Cycle) -> Value {
+    json!({
+        "id": cycle.id,
+        "number": cycle.number,
+        "name": cycle.name,
+        "starts_at": day(&cycle.starts_at),
+        "ends_at": day(&cycle.ends_at),
+    })
+}
+
+/// A state as the page shows it: `id` only where PHP includes it.
+fn state_json(state: &WorkflowState, with_id: bool) -> Value {
+    if with_id {
+        json!({ "id": state.id, "name": state.name, "type": state.kind, "color": state.color })
+    } else {
+        json!({ "name": state.name, "type": state.kind, "color": state.color })
+    }
+}
+
+/// The issue's labels, in `label_id` order (as `issues/Index`), skipping any the door cannot read.
+async fn labels_of(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Result<Vec<Label>> {
+    let ids = ws
+        .query::<IssueLabel>()
+        .filter(IssueLabel::issue_id.eq(issue.id))
+        .order_by(IssueLabel::label_id)
+        .pluck(IssueLabel::label_id)
+        .await?;
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    ws.query::<Label>()
+        .filter(Label::id.is_in(ids))
+        .order_by(Label::id)
+        .get()
+        .await
+}
+
+/// The first `attachment` file of each resource (`getFirstMedia('attachment')`).
+async fn files_of(ws: &CurrentWorkspace, resources: &[IssueResource]) -> laravel::Result<HashMap<u64, Media>> {
+    let ids: Vec<u64> = resources
+        .iter()
+        .filter(|resource| resource.kind != "link")
+        .map(|resource| resource.id)
+        .collect();
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let media = ws
+        .query::<Media>()
+        .filter(
+            Media::model_type.eq(ISSUE_RESOURCE_MEDIA)
+                & Media::model_id.is_in(ids)
+                & Media::collection_name.eq("attachment"),
+        )
+        .order_by(Media::order_column)
+        .order_by(Media::id)
+        .get()
+        .await?;
+    let mut files = HashMap::new();
+    for media in media {
+        files.entry(media.model_id).or_insert(media);
+    }
+    Ok(files)
+}
+
+/// The states `ids` name, from the team's own list where possible and from one more query for the
+/// rest (an issue related to another team's issue). Another workspace's states are never found.
+async fn states_by_id(
+    ws: &CurrentWorkspace,
+    team_states: &[WorkflowState],
+    ids: HashSet<u64>,
+) -> laravel::Result<HashMap<u64, WorkflowState>> {
+    let mut states: HashMap<u64, WorkflowState> = team_states.iter().map(|state| (state.id, state.clone())).collect();
+    let missing: Vec<u64> = ids.into_iter().filter(|id| !states.contains_key(id)).collect();
+    if !missing.is_empty() {
+        for state in ws
+            .query::<WorkflowState>()
+            .filter(WorkflowState::id.is_in(missing))
+            .get()
+            .await?
+        {
+            states.insert(state.id, state);
+        }
+    }
+    Ok(states)
+}
+
+/// The users among `ids` who are members of the workspace. `users` holds no workspace column, so
+/// membership is what ties a user to this page: a user row reached through a corrupt reference
+/// (an author who belongs to another workspace only) is never shown.
+pub(super) async fn members_by_id(ws: &CurrentWorkspace, ids: HashSet<u64>) -> laravel::Result<HashMap<u64, User>> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let ids: Vec<u64> = ids.into_iter().collect();
+    let members = ws
+        .query::<WorkspaceMember>()
+        .filter(WorkspaceMember::user_id.is_in(ids))
+        .pluck(WorkspaceMember::user_id)
+        .await?;
+    if members.is_empty() {
+        return Ok(HashMap::new());
+    }
+    Ok(User::query()
+        .filter(User::id.is_in(members))
+        .get()
+        .await?
+        .into_iter()
+        .map(|user| (user.id, user))
+        .collect())
+}
+
+/// The issue's relations with the issues at their other ends, skipping a relation whose other issue
+/// is trashed or not in the workspace (PHP answers 500 for a trashed one; decision D5).
+struct Relations {
+    outgoing: Vec<IssueRelation>,
+    incoming: Vec<IssueRelation>,
+    others: HashMap<u64, Issue>,
+    teams: HashMap<u64, Team>,
+}
+
+async fn relations_of(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Result<Relations> {
+    let rows = ws
+        .query::<IssueRelation>()
+        .filter(IssueRelation::source_issue_id.eq(issue.id) | IssueRelation::target_issue_id.eq(issue.id))
+        .order_by(IssueRelation::id)
+        .get()
+        .await?;
+    let mut outgoing: Vec<IssueRelation> = rows
+        .iter()
+        .filter(|relation| relation.source_issue_id == issue.id)
+        .cloned()
+        .collect();
+    // MySQL reads PHP's `where source_issue_id = ?` through the unique key (source, target, type).
+    outgoing.sort_by_key(|relation| (relation.target_issue_id, relation.id));
+    let incoming = rows
+        .into_iter()
+        .filter(|relation| relation.target_issue_id == issue.id)
+        .collect::<Vec<_>>();
+
+    let ids: Vec<u64> = outgoing
+        .iter()
+        .map(|relation| relation.target_issue_id)
+        .chain(incoming.iter().map(|relation| relation.source_issue_id))
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    if ids.is_empty() {
+        return Ok(Relations {
+            outgoing,
+            incoming,
+            others: HashMap::new(),
+            teams: HashMap::new(),
+        });
+    }
+    let others: HashMap<u64, Issue> = ws
+        .query::<Issue>()
+        .filter(Issue::id.is_in(ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|other| (other.id, other))
+        .collect();
+    let team_ids: Vec<u64> = others
+        .values()
+        .map(|other| other.team_id)
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let teams = if team_ids.is_empty() {
+        HashMap::new()
+    } else {
+        ws.query::<Team>()
+            .filter(Team::id.is_in(team_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|team| (team.id, team))
+            .collect()
+    };
+    Ok(Relations {
+        outgoing,
+        incoming,
+        others,
+        teams,
+    })
+}
+
+impl Relations {
+    fn render(&self, states: &HashMap<u64, WorkflowState>) -> Value {
+        let shape = |other_id: u64| {
+            let other = self.others.get(&other_id)?;
+            let key = self.teams.get(&other.team_id).map_or("", |team| team.key.as_str());
+            Some((
+                format!("{key}-{}", other.number),
+                json!({
+                    "identifier": format!("{key}-{}", other.number),
+                    "title": other.title,
+                    "state": states.get(&other.workflow_state_id).map(|state| state_json(state, false)),
+                }),
+            ))
+        };
+        let out = |kind: &str| -> Vec<(String, Value)> {
+            self.outgoing
+                .iter()
+                .filter(|relation| relation.kind == kind)
+                .filter_map(|relation| shape(relation.target_issue_id))
+                .collect()
+        };
+        let incoming = |kind: &str| -> Vec<(String, Value)> {
+            self.incoming
+                .iter()
+                .filter(|relation| relation.kind == kind)
+                .filter_map(|relation| shape(relation.source_issue_id))
+                .collect()
+        };
+        let plain = |rows: Vec<(String, Value)>| rows.into_iter().map(|(_, value)| value).collect::<Vec<_>>();
+
+        let mut seen = HashSet::new();
+        let related = out("related")
+            .into_iter()
+            .chain(incoming("related"))
+            .filter(|(identifier, _)| seen.insert(identifier.clone()))
+            .map(|(_, value)| value)
+            .collect::<Vec<_>>();
+
+        json!({
+            "blocks": plain(out("blocks")),
+            "blocked_by": plain(incoming("blocks")),
+            "related": related,
+            "duplicate_of": plain(out("duplicate")),
+        })
+    }
+}
