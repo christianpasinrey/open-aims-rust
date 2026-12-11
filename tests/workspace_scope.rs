@@ -10,7 +10,11 @@ use app::core::workspace::{
     invitation_preview, join_workspace, pending_invitations,
 };
 use app::models::User;
+use app::modules::cycles::models::Cycle;
 use app::modules::issues::models::Issue;
+use app::modules::issues::models::{Attachment, Comment, IssueRelation, IssueResource, IssueSubscription, Reaction};
+use app::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
+use app::modules::plans::models::{ISSUE_PLANABLE, Plan};
 use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
 use app::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
@@ -922,7 +926,8 @@ async fn update_refuses_immutable_columns(app: Application) -> laravel::Result<(
         }
     );
 
-    let moved = ws_a
+    // PHP never renumbers an issue or moves it to another team (`Issue::IMMUTABLE`).
+    let error = ws_a
         .update(
             &a.issues[0],
             Renumber {
@@ -930,11 +935,9 @@ async fn update_refuses_immutable_columns(app: Application) -> laravel::Result<(
                 team_id: a.team.id,
             },
         )
-        .await?;
-    assert_eq!(
-        moved.number, 700,
-        "PHP may renumber or move an issue; only declared columns are frozen"
-    );
+        .await
+        .unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::Immutable { column: "number" });
 
     Ok(())
 }
@@ -1895,24 +1898,31 @@ async fn force_delete_refuses_when_a_cascade_would_reach_another_workspace(app: 
 async fn force_delete_refuses_when_an_unclassified_table_points_at_the_row(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
     let ws_a = a.door().await?;
-    let a_first = a.issues[0].id;
-    laravel::db::query!("INSERT INTO issue_subscriptions (issue_id, user_id) VALUES ({a_first}, {a.user.id})")
+    let cycle = create!(Cycle::factory() { team: &a.team }).await?;
+    let cycle_id = cycle.id;
+    laravel::db::query!("INSERT INTO cycle_resources (cycle_id, type, name) VALUES ({cycle_id}, 'link', 'doc')")
         .statement()
         .await?;
 
-    let error = ws_a.force_delete(&a.issues[0]).await.unwrap_err();
+    let error = ws_a.force_delete(&cycle).await.unwrap_err();
 
     assert_eq!(
         violation(&error),
         &WorkspaceViolation::Unjudged {
-            column: "issue_subscriptions.issue_id".into()
+            column: "cycle_resources.cycle_id".into()
         }
     );
-    app.assert_database_has("issues", json!({ "id": a.issues[0].id })).await;
+    app.assert_database_has("cycles", json!({ "id": cycle.id })).await;
 
-    // Another issue, with no such row, is deleted, and its own children inside A go with it.
+    // An issue's own children (here a subscription, now a declared model) are judged and go with it.
+    let (issue_id, user_id) = (a.issues[1].id, a.user.id);
+    laravel::db::query!("INSERT INTO issue_subscriptions (issue_id, user_id) VALUES ({issue_id}, {user_id})")
+        .statement()
+        .await?;
     ws_a.force_delete(&a.issues[1]).await?;
     app.assert_database_missing("issues", json!({ "id": a.issues[1].id }))
+        .await;
+    app.assert_database_missing("issue_subscriptions", json!({ "issue_id": a.issues[1].id }))
         .await;
 
     Ok(())
@@ -2831,6 +2841,645 @@ async fn inviting_in_a_never_touches_bs_invitation(app: Application) -> laravel:
             .await?
             .is_none()
     );
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 2: the issues module's children, `Issue::IMMUTABLE`, `ws.lock`.
+
+#[laravel::test]
+async fn comments_stay_in_their_issues_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let outsider = User::factory().create().await?;
+    let b_comment = create!(Comment::factory() { issue_id: b.issues[0].id, user_id: b.user.id }).await?;
+
+    assert_eq!(ws_a.query::<Comment>().count().await?, 0);
+    let own = ws_a
+        .create(Comment::create().issue_id(a.issues[0].id).user_id(a.user.id).body("hi"))
+        .await?;
+    for (draft, expected) in [
+        (
+            Comment::create().issue_id(b.issues[0].id).user_id(a.user.id).body("x"),
+            WorkspaceViolation::ForeignParent {
+                column: "issue_id",
+                model: "Issue",
+            },
+        ),
+        (
+            Comment::create()
+                .issue_id(a.issues[0].id)
+                .user_id(a.user.id)
+                .parent_comment_id(b_comment.id)
+                .body("x"),
+            WorkspaceViolation::ForeignParent {
+                column: "parent_comment_id",
+                model: "Comment",
+            },
+        ),
+        (
+            Comment::create()
+                .issue_id(a.issues[0].id)
+                .user_id(outsider.id)
+                .body("x"),
+            WorkspaceViolation::NotAMember { column: "user_id" },
+        ),
+    ] {
+        let error = ws_a.create(draft).await.unwrap_err();
+        assert_eq!(violation(&error), &expected);
+    }
+    assert_eq!(ws_a.query::<Comment>().count().await?, 1);
+
+    // The author left the workspace: the comment stays readable and editable (its body).
+    let author = User::factory().create().await?;
+    join(&a.workspace, &author, "member").await?;
+    let theirs = ws_a
+        .create(
+            Comment::create()
+                .issue_id(a.issues[0].id)
+                .user_id(author.id)
+                .body("before"),
+        )
+        .await?;
+    let author_id = author.id;
+    laravel::db::query!("DELETE FROM workspace_members WHERE user_id = {author_id}")
+        .statement()
+        .await?;
+    assert!(ws_a.query::<Comment>().find(theirs.id).await?.is_some());
+    let edited = ws_a.update(&theirs, CommentBody { body: "after".into() }).await?;
+    assert_eq!(edited.body, "after");
+    let error = ws_a
+        .update(&own, CommentAuthor { user_id: b.user.id })
+        .await
+        .unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::Immutable { column: "user_id" });
+
+    Ok(())
+}
+
+#[derive(Fill)]
+#[fills(Comment)]
+struct CommentBody {
+    body: String,
+}
+
+#[derive(Fill)]
+#[fills(Comment)]
+struct CommentAuthor {
+    user_id: u64,
+}
+
+#[laravel::test]
+async fn relations_need_both_issues_in_the_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let outsider = User::factory().create().await?;
+    // An incoming relation from B's issue to A's issue (a corrupt row): A's door never returns it.
+    create!(IssueRelation::factory() {
+        source_issue_id: b.issues[0].id,
+        target_issue_id: a.issues[0].id,
+    })
+    .await?;
+
+    let incoming = ws_a
+        .query::<IssueRelation>()
+        .filter(IssueRelation::target_issue_id.eq(a.issues[0].id))
+        .get()
+        .await?;
+    assert!(incoming.is_empty());
+    let own = ws_a
+        .create(
+            IssueRelation::create()
+                .source_issue_id(a.issues[0].id)
+                .target_issue_id(a.issues[1].id)
+                .kind("blocks")
+                .created_by_user_id(a.user.id),
+        )
+        .await?;
+    for (draft, expected) in [
+        (
+            IssueRelation::create()
+                .source_issue_id(a.issues[0].id)
+                .target_issue_id(b.issues[1].id)
+                .kind("related"),
+            WorkspaceViolation::ForeignParent {
+                column: "target_issue_id",
+                model: "Issue",
+            },
+        ),
+        (
+            IssueRelation::create()
+                .source_issue_id(b.issues[0].id)
+                .target_issue_id(a.issues[1].id)
+                .kind("related"),
+            WorkspaceViolation::ForeignParent {
+                column: "source_issue_id",
+                model: "Issue",
+            },
+        ),
+        (
+            IssueRelation::create()
+                .source_issue_id(a.issues[1].id)
+                .target_issue_id(a.issues[2].id)
+                .kind("related")
+                .created_by_user_id(outsider.id),
+            WorkspaceViolation::NotAMember {
+                column: "created_by_user_id",
+            },
+        ),
+    ] {
+        let error = ws_a.create(draft).await.unwrap_err();
+        assert_eq!(violation(&error), &expected);
+    }
+
+    ws_a.force_delete(&own).await?;
+    assert_eq!(ws_a.query::<IssueRelation>().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn resources_and_their_media_stay_in_the_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let outsider = User::factory().create().await?;
+    let b_resource = create!(IssueResource::factory() { issue_id: b.issues[0].id }).await?;
+    create!(Media::factory() { model_id: b_resource.id }).await?;
+    let a_resource = ws_a
+        .create(
+            IssueResource::create()
+                .issue_id(a.issues[0].id)
+                .kind("file")
+                .name("spec.pdf")
+                .created_by_user_id(a.user.id),
+        )
+        .await?;
+    // A media row of A's resource, and one of an unknown owner type with the same id: only the
+    // first is in A.
+    let a_media = create!(Media::factory() { model_id: a_resource.id }).await?;
+    create!(Media::factory() { model_type: r"App\Models\Something", model_id: a_resource.id }).await?;
+
+    assert_eq!(ws_a.query::<IssueResource>().count().await?, 1);
+    let visible = ws_a.query::<Media>().get().await?;
+    assert_eq!(visible.iter().map(|media| media.id).collect::<Vec<_>>(), [a_media.id]);
+
+    for (draft, expected) in [
+        (
+            IssueResource::create().issue_id(b.issues[0].id).kind("link").name("x"),
+            WorkspaceViolation::ForeignParent {
+                column: "issue_id",
+                model: "Issue",
+            },
+        ),
+        (
+            IssueResource::create()
+                .issue_id(a.issues[0].id)
+                .kind("link")
+                .name("x")
+                .created_by_user_id(outsider.id),
+            WorkspaceViolation::NotAMember {
+                column: "created_by_user_id",
+            },
+        ),
+    ] {
+        let error = ws_a.create(draft).await.unwrap_err();
+        assert_eq!(violation(&error), &expected);
+    }
+
+    // A handler attaching a file reads the resource through the door first: B's is not there.
+    assert!(ws_a.query::<IssueResource>().find(b_resource.id).await?.is_none());
+    // And a media row for B's resource is refused even if written straight away.
+    let error = ws_a
+        .create(
+            Media::create()
+                .model_type(ISSUE_RESOURCE_MEDIA)
+                .model_id(b_resource.id)
+                .collection_name("attachment")
+                .name("x")
+                .file_name("x.pdf")
+                .disk("public")
+                .size(1_u64)
+                .manipulations(json!([]))
+                .custom_properties(json!([]))
+                .generated_conversions(json!([]))
+                .responsive_images(json!([])),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+
+    // The resource still has a media row: deleting it would orphan the row and its file.
+    let error = ws_a.force_delete(&a_resource).await.unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::PolymorphicDependants { table: "media" }
+    );
+    ws_a.force_delete(&a_media).await?;
+    ws_a.force_delete(&a_resource).await?;
+    assert_eq!(ws_a.query::<IssueResource>().count().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_dead_models_are_judged_but_never_written(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let b_comment = create!(Comment::factory() { issue_id: b.issues[0].id, user_id: b.user.id }).await?;
+    create!(IssueSubscription::factory() { issue_id: b.issues[0].id, user_id: b.user.id }).await?;
+    create!(Attachment::factory() { issue_id: b.issues[0].id, uploaded_by_user_id: b.user.id }).await?;
+    create!(Reaction::factory() { comment_id: b_comment.id, user_id: b.user.id }).await?;
+
+    assert_eq!(ws_a.query::<IssueSubscription>().count().await?, 0);
+    assert_eq!(ws_a.query::<Attachment>().count().await?, 0);
+    assert_eq!(ws_a.query::<Reaction>().count().await?, 0);
+    let error = ws_a
+        .create(IssueSubscription::create().issue_id(a.issues[0].id).user_id(a.user.id))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::NamedPathsOnly {
+            model: "IssueSubscription"
+        }
+    );
+
+    Ok(())
+}
+
+/// Deleting an issue follows `CASCADE` into its comments (and their replies and reactions),
+/// relations, resources and subscriptions inside the workspace, and no longer answers `Unjudged`.
+/// A row of B reached by the cascade still refuses.
+#[laravel::test]
+async fn force_delete_of_an_issue_judges_its_new_children(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let issue = &a.issues[0];
+    let comment = create!(Comment::factory() { issue_id: issue.id, user_id: a.user.id }).await?;
+    let reply = create!(Comment::factory() {
+        issue_id: issue.id,
+        user_id: a.user.id,
+        parent_comment_id: comment.id,
+    })
+    .await?;
+    create!(Reaction::factory() { comment_id: reply.id, user_id: a.user.id }).await?;
+    create!(IssueRelation::factory() { source_issue_id: issue.id, target_issue_id: a.issues[1].id }).await?;
+    create!(IssueRelation::factory() { source_issue_id: a.issues[2].id, target_issue_id: issue.id }).await?;
+    create!(IssueResource::factory() { issue_id: issue.id }).await?;
+    create!(IssueSubscription::factory() { issue_id: issue.id, user_id: a.user.id }).await?;
+    create!(Attachment::factory() { issue_id: issue.id, comment_id: comment.id, uploaded_by_user_id: a.user.id })
+        .await?;
+
+    // A corrupt relation of B pointing at A's issue (CASCADE on target) refuses the delete.
+    let corrupt =
+        create!(IssueRelation::factory() { source_issue_id: b.issues[0].id, target_issue_id: issue.id }).await?;
+    let error = ws_a.force_delete(issue).await.unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    app.assert_database_has("issue_relations", json!({ "id": corrupt.id }))
+        .await;
+    app.assert_database_has("comments", json!({ "id": comment.id })).await;
+
+    let corrupt_id = corrupt.id;
+    laravel::db::query!("DELETE FROM issue_relations WHERE id = {corrupt_id}")
+        .statement()
+        .await?;
+    ws_a.force_delete(issue).await?;
+
+    let issue_id = issue.id;
+    for (table, column) in [
+        ("comments", "issue_id"),
+        ("issue_resources", "issue_id"),
+        ("issue_subscriptions", "issue_id"),
+        ("attachments", "issue_id"),
+        ("issue_relations", "source_issue_id"),
+        ("issue_relations", "target_issue_id"),
+    ] {
+        app.assert_database_missing(table, json!({ column: issue_id })).await;
+    }
+    app.assert_database_missing("reactions", json!({ "comment_id": reply.id }))
+        .await;
+
+    Ok(())
+}
+
+#[derive(Fill)]
+#[fills(Issue)]
+struct MoveIssue {
+    team_id: u64,
+}
+
+#[derive(Fill)]
+#[fills(Issue)]
+struct RenumberIssue {
+    number: u64,
+}
+
+#[derive(Fill)]
+#[fills(Issue)]
+struct ReauthorIssue {
+    creator_user_id: u64,
+}
+
+#[laravel::test]
+async fn an_issue_keeps_its_team_number_and_creator(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let other_team = create!(Team::factory() { workspace: &a.workspace, key: "OTH" }).await?;
+    let colleague = User::factory().create().await?;
+    join(&a.workspace, &colleague, "member").await?;
+    let issue = &a.issues[0];
+
+    for (error, column) in [
+        (
+            ws_a.update(issue, MoveIssue { team_id: other_team.id })
+                .await
+                .unwrap_err(),
+            "team_id",
+        ),
+        (
+            ws_a.update(issue, RenumberIssue { number: 999 }).await.unwrap_err(),
+            "number",
+        ),
+        (
+            ws_a.update(
+                issue,
+                ReauthorIssue {
+                    creator_user_id: colleague.id,
+                },
+            )
+            .await
+            .unwrap_err(),
+            "creator_user_id",
+        ),
+    ] {
+        assert_eq!(violation(&error), &WorkspaceViolation::Immutable { column });
+    }
+    app.assert_database_has(
+        "issues",
+        json!({ "id": issue.id, "team_id": a.team.id, "number": issue.number, "creator_user_id": issue.creator_user_id }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn lock_returns_the_fresh_row_of_the_workspace_only(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let id = a.issues[0].id;
+    laravel::db::query!("UPDATE issues SET title = 'changed meanwhile' WHERE id = {id}")
+        .statement()
+        .await?;
+    let events = laravel::event::fake();
+
+    let locked = laravel::db::transaction(async |_| ws_a.lock(&a.issues[0]).await).await?;
+    assert_eq!(locked.title, "changed meanwhile");
+    events.assert_not_dispatched::<laravel::model::Updated<Issue>>();
+
+    ws_a.trash(&a.issues[1]).await?;
+    for row in [&b.issues[0], &a.issues[1]] {
+        let error = ws_a.lock(row).await.unwrap_err();
+        assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    }
+
+    Ok(())
+}
+
+#[derive(Fill)]
+#[fills(IssueRelation)]
+struct RelationCreator {
+    created_by_user_id: Option<u64>,
+}
+
+#[derive(Fill)]
+#[fills(IssueResource)]
+struct ResourceCreator {
+    created_by_user_id: Option<u64>,
+}
+
+#[derive(Fill)]
+#[fills(Media)]
+struct MediaOwner {
+    model_type: String,
+    model_id: u64,
+}
+
+#[laravel::test]
+async fn creators_and_media_owners_never_change(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let colleague = User::factory().create().await?;
+    join(&a.workspace, &colleague, "member").await?;
+    let relation = ws_a
+        .create(
+            IssueRelation::create()
+                .source_issue_id(a.issues[0].id)
+                .target_issue_id(a.issues[1].id)
+                .kind("blocks")
+                .created_by_user_id(a.user.id),
+        )
+        .await?;
+    let resource = ws_a
+        .create(
+            IssueResource::create()
+                .issue_id(a.issues[0].id)
+                .kind("file")
+                .name("a.pdf")
+                .created_by_user_id(a.user.id),
+        )
+        .await?;
+    let other = create!(IssueResource::factory() { issue_id: a.issues[1].id }).await?;
+    let b_resource = create!(IssueResource::factory() { issue_id: b.issues[0].id }).await?;
+    let media = create!(Media::factory() { model_id: resource.id }).await?;
+
+    let error = ws_a
+        .update(
+            &relation,
+            RelationCreator {
+                created_by_user_id: Some(colleague.id),
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::Immutable {
+            column: "created_by_user_id"
+        }
+    );
+    let error = ws_a
+        .update(
+            &resource,
+            ResourceCreator {
+                created_by_user_id: Some(colleague.id),
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::Immutable {
+            column: "created_by_user_id"
+        }
+    );
+
+    let error = ws_a
+        .update(
+            &media,
+            MediaOwner {
+                model_type: ISSUE_RESOURCE_MEDIA.into(),
+                model_id: other.id,
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::Immutable { column: "model_id" });
+    for (model_type, model_id) in [
+        (ISSUE_RESOURCE_MEDIA.to_owned(), b_resource.id),
+        (r"App\Models\Something".to_owned(), resource.id),
+    ] {
+        let error = ws_a
+            .update(&media, MediaOwner { model_type, model_id })
+            .await
+            .unwrap_err();
+        assert!(error.downcast_ref::<WorkspaceViolation>().is_some(), "{error}");
+    }
+    app.assert_database_has(
+        "media",
+        json!({ "id": media.id, "model_type": ISSUE_RESOURCE_MEDIA, "model_id": resource.id }),
+    )
+    .await;
+
+    // A media row of another owner type cannot be created, even for one of A's resources.
+    let error = ws_a
+        .create(
+            Media::create()
+                .model_type(r"App\Models\Something")
+                .model_id(resource.id)
+                .collection_name("attachment")
+                .name("x")
+                .file_name("x.pdf")
+                .disk("public")
+                .size(1_u64)
+                .manipulations(json!([]))
+                .custom_properties(json!([]))
+                .generated_conversions(json!([]))
+                .responsive_images(json!([])),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+
+    // `media::url` refuses a file that is not on the public disk.
+    let elsewhere = create!(Media::factory() { model_id: resource.id, disk: "s3" }).await?;
+    assert!(app::modules::media::url(&elsewhere).is_err());
+    assert!(app::modules::media::url(&media)?.ends_with(&format!("/storage/{}/document.pdf", media.id)));
+
+    Ok(())
+}
+
+/// `media` and `plans` have no foreign key: deleting an issue whose resources own media, or that
+/// owns plans, would orphan them, so it is refused until the caller deletes them first.
+#[laravel::test]
+async fn force_delete_refuses_to_orphan_media_or_plans(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let resource = create!(IssueResource::factory() { issue_id: a.issues[0].id }).await?;
+    let media = create!(Media::factory() { model_id: resource.id }).await?;
+    let plan = create!(Plan::factory() { planable_type: ISSUE_PLANABLE, planable_id: a.issues[1].id }).await?;
+
+    let error = ws_a.force_delete(&a.issues[0]).await.unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::PolymorphicDependants { table: "media" }
+    );
+    let error = ws_a.force_delete(&a.issues[1]).await.unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::PolymorphicDependants { table: "plans" }
+    );
+    app.assert_database_has("issue_resources", json!({ "id": resource.id }))
+        .await;
+
+    ws_a.force_delete(&media).await?;
+    ws_a.force_delete(&plan).await?;
+    ws_a.force_delete(&a.issues[0]).await?;
+    ws_a.force_delete(&a.issues[1]).await?;
+    app.assert_database_missing("issue_resources", json!({ "id": resource.id }))
+        .await;
+
+    Ok(())
+}
+
+/// A relation with one end outside the workspace is invisible from either side.
+#[laravel::test]
+async fn a_relation_needs_both_ends_to_be_seen(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let ws_b = b.door().await?;
+    create!(IssueRelation::factory() { source_issue_id: a.issues[0].id, target_issue_id: b.issues[0].id }).await?;
+
+    let outgoing = ws_a
+        .query::<IssueRelation>()
+        .filter(IssueRelation::source_issue_id.eq(a.issues[0].id))
+        .get()
+        .await?;
+    assert!(outgoing.is_empty());
+    assert_eq!(ws_b.query::<IssueRelation>().count().await?, 0);
+
+    Ok(())
+}
+
+#[derive(Fill)]
+#[fills(IssueSubscription)]
+struct SubscriptionUser {
+    user_id: u64,
+}
+
+#[laravel::test]
+async fn the_dead_models_refuse_every_generic_write(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let comment = create!(Comment::factory() { issue_id: a.issues[0].id, user_id: a.user.id }).await?;
+    let subscription = create!(IssueSubscription::factory() { issue_id: a.issues[0].id, user_id: a.user.id }).await?;
+    let attachment =
+        create!(Attachment::factory() { issue_id: a.issues[0].id, uploaded_by_user_id: a.user.id }).await?;
+    let reaction = create!(Reaction::factory() { comment_id: comment.id, user_id: a.user.id }).await?;
+
+    let refusals = [
+        ws_a.update(&subscription, SubscriptionUser { user_id: a.user.id })
+            .await
+            .map(|_| ())
+            .unwrap_err(),
+        ws_a.force_delete(&subscription).await.unwrap_err(),
+        ws_a.force_delete(&attachment).await.unwrap_err(),
+        ws_a.force_delete(&reaction).await.unwrap_err(),
+        ws_a.create(
+            Attachment::create()
+                .issue_id(a.issues[0].id)
+                .filename("x")
+                .path("x")
+                .size_bytes(1_u64)
+                .mime_type("text/plain")
+                .uploaded_by_user_id(a.user.id),
+        )
+        .await
+        .map(|_| ())
+        .unwrap_err(),
+        ws_a.create(Reaction::create().comment_id(comment.id).user_id(a.user.id).emoji("+1"))
+            .await
+            .map(|_| ())
+            .unwrap_err(),
+    ];
+    for error in refusals {
+        assert!(
+            matches!(violation(&error), WorkspaceViolation::NamedPathsOnly { .. }),
+            "{error}"
+        );
+    }
+    app.assert_database_has("reactions", json!({ "id": reaction.id })).await;
 
     Ok(())
 }

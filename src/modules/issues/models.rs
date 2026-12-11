@@ -3,7 +3,7 @@ use laravel::model::{BelongsTo, Column, Faker, IntoCreate, create, factory, mode
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
-use crate::core::workspace::{Reference, WorkspaceOwned};
+use crate::core::workspace::{Reference, WorkspaceOwned, owned_through};
 use crate::models::User;
 use crate::modules::cycles::models::Cycle;
 use crate::modules::projects::models::{Project, ProjectMilestone};
@@ -70,6 +70,13 @@ impl WorkspaceOwned for Issue {
         Reference::parent::<Issue, _>(Issue::parent_issue_id),
         Reference::member(Issue::assignee_user_id),
         Reference::member(Issue::creator_user_id),
+    ];
+    // PHP has no path that moves an issue to another team, renumbers it or changes its creator: the
+    // mass-assignment guard for every write of Phase 2.
+    const IMMUTABLE: &'static [&'static str] = &[
+        Issue::team_id.name(),
+        Issue::number.name(),
+        Issue::creator_user_id.name(),
     ];
 
     fn in_workspace(workspace_id: u64) -> Condition {
@@ -154,5 +161,288 @@ impl IssueActivityFactory {
             occurred_at: laravel::now(),
             ..
         })
+    }
+}
+
+/// A comment on an issue (PHP's `Comment`). Owned through its issue. The table has `deleted_at`, but
+/// PHP's model has no `SoftDeletes`, so it is a plain column here too (comments are deleted for good).
+///
+/// The author is a member when the comment is written (`Reference::member`); a comment whose author
+/// later left the workspace stays readable and editable, because the door checks references on
+/// create and only re-checks the ones an update changes, and `user_id` never changes.
+#[model]
+pub struct Comment {
+    pub id: u64,
+    pub issue_id: u64,
+    pub user_id: u64,
+    pub parent_comment_id: Option<u64>,
+    pub body: String,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub edited_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub deleted_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for Comment {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Issue, _>(Comment::issue_id),
+        Reference::parent::<Comment, _>(Comment::parent_comment_id),
+        Reference::member(Comment::user_id),
+    ];
+    // PHP edits a comment's body only.
+    const IMMUTABLE: &'static [&'static str] = &[Comment::issue_id.name(), Comment::user_id.name()];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Issue>(Comment::issue_id, workspace_id)
+    }
+}
+
+/// The issue and the author decide the workspace, so the definition sets neither: pass both.
+#[factory(Comment)]
+pub struct CommentFactory;
+
+impl CommentFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Comment> {
+        create!(Comment {
+            body: fake.paragraph(),
+            ..
+        })
+    }
+}
+
+/// The values of `issue_relations.type` (PHP's `enum('blocks','related','duplicate')`).
+pub const RELATION_TYPES: [&str; 3] = ["blocks", "related", "duplicate"];
+
+/// A link between two issues (PHP's `IssueRelation`). Owned when both issues are in the workspace. Not a join row: the unique key spans source, target and type.
+#[model]
+pub struct IssueRelation {
+    pub id: u64,
+    pub source_issue_id: u64,
+    pub target_issue_id: u64,
+    #[column("type")]
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub created_by_user_id: Option<u64>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for IssueRelation {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Issue, _>(IssueRelation::source_issue_id),
+        Reference::parent::<Issue, _>(IssueRelation::target_issue_id),
+        Reference::member(IssueRelation::created_by_user_id),
+    ];
+    // PHP replaces a relation (delete, then create), never repoints one or changes its creator.
+    const IMMUTABLE: &'static [&'static str] = &[
+        IssueRelation::source_issue_id.name(),
+        IssueRelation::target_issue_id.name(),
+        IssueRelation::created_by_user_id.name(),
+    ];
+
+    /// Both ends in the workspace: a corrupt row whose other end is elsewhere is invisible from
+    /// either side (and still refuses `force_delete` of its issue, as a row outside).
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Issue>(IssueRelation::source_issue_id, workspace_id)
+            & owned_through::<Self, Issue>(IssueRelation::target_issue_id, workspace_id)
+    }
+}
+
+/// Both issues decide the workspace, so the definition sets neither: pass `source_issue_id` and
+/// `target_issue_id`.
+#[factory(IssueRelation)]
+pub struct IssueRelationFactory;
+
+impl IssueRelationFactory {
+    fn definition(_fake: &mut Faker) -> impl IntoCreate<IssueRelation> {
+        create!(IssueRelation { kind: "related", .. })
+    }
+}
+
+/// An issue's resource (PHP's `IssueResource`): an uploaded file (`type = file`, with a `Media` row
+/// in the `attachment` collection) or a saved link (`type = link`, the URL in `url`). Owned
+/// through its issue.
+#[model]
+pub struct IssueResource {
+    pub id: u64,
+    pub issue_id: u64,
+    #[column("type")]
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[default]
+    pub is_plan: bool,
+    pub name: String,
+    pub url: Option<String>,
+    pub created_by_user_id: Option<u64>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for IssueResource {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Issue, _>(IssueResource::issue_id),
+        Reference::member(IssueResource::created_by_user_id),
+    ];
+    const IMMUTABLE: &'static [&'static str] =
+        &[IssueResource::issue_id.name(), IssueResource::created_by_user_id.name()];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Issue>(IssueResource::issue_id, workspace_id)
+    }
+}
+
+/// The issue decides the workspace, so the definition sets none: pass `issue_id`.
+#[factory(IssueResource)]
+pub struct IssueResourceFactory;
+
+impl IssueResourceFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<IssueResource> {
+        create!(IssueResource {
+            kind: "link",
+            name: fake.word(),
+            url: "https://example.com/doc",
+            ..
+        })
+    }
+}
+
+/// PHP's `IssueSubscription`: dead in PHP (no reader or writer). Declared only so `force_delete`
+/// can judge the table (decision D16); nothing writes it through the generic door.
+#[model]
+pub struct IssueSubscription {
+    pub id: u64,
+    pub issue_id: u64,
+    pub user_id: u64,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for IssueSubscription {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Issue, _>(IssueSubscription::issue_id),
+        Reference::member(IssueSubscription::user_id),
+    ];
+    const CREATABLE: bool = false;
+    const UPDATABLE: bool = false;
+    const REMOVABLE: bool = false;
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Issue>(IssueSubscription::issue_id, workspace_id)
+    }
+}
+
+/// Pass `issue_id` and `user_id`.
+#[factory(IssueSubscription)]
+pub struct IssueSubscriptionFactory;
+
+impl IssueSubscriptionFactory {
+    fn definition(_fake: &mut Faker) -> impl IntoCreate<IssueSubscription> {
+        create!(IssueSubscription { .. })
+    }
+}
+
+/// PHP's `Attachment`: a dead legacy table (no reader or writer; files live in `media`). Declared
+/// only so `force_delete` can judge the table (decision D16); nothing writes it through the
+/// generic door.
+#[model]
+pub struct Attachment {
+    pub id: u64,
+    pub issue_id: u64,
+    pub comment_id: Option<u64>,
+    pub filename: String,
+    #[default]
+    pub disk: String,
+    pub path: String,
+    pub size_bytes: u64,
+    pub mime_type: String,
+    pub uploaded_by_user_id: u64,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for Attachment {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Issue, _>(Attachment::issue_id),
+        Reference::parent::<Comment, _>(Attachment::comment_id),
+        Reference::member(Attachment::uploaded_by_user_id),
+    ];
+    const CREATABLE: bool = false;
+    const UPDATABLE: bool = false;
+    const REMOVABLE: bool = false;
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Issue>(Attachment::issue_id, workspace_id)
+    }
+}
+
+/// Pass `issue_id` and `uploaded_by_user_id`.
+#[factory(Attachment)]
+pub struct AttachmentFactory;
+
+impl AttachmentFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Attachment> {
+        create!(Attachment {
+            filename: fake.word(),
+            path: "attachments/file",
+            size_bytes: 1_u64,
+            mime_type: "text/plain",
+            ..
+        })
+    }
+}
+
+/// PHP's `Reaction`: dead (no reader or writer). Owned through its comment. Declared only so
+/// `force_delete` can judge the table (decision D16); nothing writes it through the generic door.
+#[model]
+pub struct Reaction {
+    pub id: u64,
+    pub comment_id: u64,
+    pub user_id: u64,
+    pub emoji: String,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for Reaction {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Comment, _>(Reaction::comment_id),
+        Reference::member(Reaction::user_id),
+    ];
+    const CREATABLE: bool = false;
+    const UPDATABLE: bool = false;
+    const REMOVABLE: bool = false;
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Comment>(Reaction::comment_id, workspace_id)
+    }
+}
+
+/// Pass `comment_id` and `user_id`.
+#[factory(Reaction)]
+pub struct ReactionFactory;
+
+impl ReactionFactory {
+    fn definition(_fake: &mut Faker) -> impl IntoCreate<Reaction> {
+        create!(Reaction { emoji: "+1", .. })
     }
 }
