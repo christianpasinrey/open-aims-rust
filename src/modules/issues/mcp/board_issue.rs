@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 
-use super::board::{Board, branch_name, by_id, member_users, state_row};
+use super::board::{Board, branch_name, by_id, state_row};
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::models::php_date;
@@ -11,6 +11,7 @@ use crate::modules::issues::models::{Comment, Issue};
 use crate::modules::issues::refs::find_issue_by_identifier;
 use crate::modules::teams::models::{Team, WorkflowState};
 use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
+use crate::modules::workspaces::members::member_users;
 
 const DESCRIPTION: &str = "One issue for a client that renders an interface: the `board-issues` \
      row plus the markdown description, comments (oldest first), parent, sub-issues, the \
@@ -104,7 +105,7 @@ async fn board_issue(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
         .order_by(Comment::id)
         .get()
         .await?;
-    let authors = member_users(&ws, comments.iter().map(|comment| comment.user_id).collect()).await?;
+    let authors = member_users(&ws, comments.iter().map(|comment| comment.user_id)).await?;
     let states = ws
         .query::<WorkflowState>()
         .filter(WorkflowState::team_id.eq(issue.team_id))

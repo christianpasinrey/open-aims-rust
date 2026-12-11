@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::board::{by_id, member_users};
+use super::board::by_id;
 use super::graph::issue_graph;
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
@@ -17,6 +17,7 @@ use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
 use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
+use crate::modules::workspaces::members::member_users;
 
 const DESCRIPTION: &str = "Fetch the full detail for a single issue: description (markdown), \
      state, priority, assignee, creator, project, milestone (the project milestone it belongs \
@@ -150,8 +151,7 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         [issue.assignee_user_id, Some(issue.creator_user_id)]
             .into_iter()
             .flatten()
-            .chain(comments.iter().map(|comment| comment.user_id))
-            .collect(),
+            .chain(comments.iter().map(|comment| comment.user_id)),
     )
     .await?;
     let person = |id: Option<u64>| {

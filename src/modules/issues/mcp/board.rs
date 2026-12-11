@@ -19,7 +19,7 @@ use crate::modules::issues::models::Issue;
 use crate::modules::issues::priority::priority_name;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
-use crate::modules::workspaces::models::WorkspaceMember;
+use crate::modules::workspaces::members::member_users;
 
 /// Longest branch name [`branch_name`] suggests.
 const BRANCH_NAME_MAX: usize = 60;
@@ -27,20 +27,6 @@ const BRANCH_NAME_MAX: usize = 60;
 /// The rows keyed by `id`.
 pub fn by_id<T>(rows: Vec<T>, id: impl Fn(&T) -> u64) -> HashMap<u64, T> {
     rows.into_iter().map(|row| (id(&row), row)).collect()
-}
-
-/// The users among `ids` who are members of the workspace, by id: one query. Anyone else (never a
-/// member, or gone since) is left out, so callers show `null` for them.
-pub async fn member_users(ws: &CurrentWorkspace, ids: Vec<u64>) -> laravel::Result<HashMap<u64, User>> {
-    let members = ws
-        .query::<WorkspaceMember>()
-        .filter(WorkspaceMember::user_id.is_in(ids.clone()))
-        .select_column(WorkspaceMember::user_id);
-    let users = User::query()
-        .filter(User::id.is_in(ids) & User::id.is_in(members))
-        .get()
-        .await?;
-    Ok(by_id(users, |user| user.id))
 }
 
 /// PHP's `boardStateRow`.

@@ -26,7 +26,7 @@ use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media, url as media_ur
 use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
 use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
-use crate::modules::workspaces::models::WorkspaceMember;
+use crate::modules::workspaces::members::member_users;
 
 /// Plans bigger than this are not sent inline (`plan_too_large`).
 const PLAN_INLINE_LIMIT: usize = 200 * 1024;
@@ -118,7 +118,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
     user_ids.extend(comments.iter().map(|comment| comment.user_id));
     user_ids.extend(activities.iter().filter_map(|activity| activity.actor_user_id));
     user_ids.extend(resources.iter().filter_map(|resource| resource.created_by_user_id));
-    let users = members_by_id(&ws, user_ids).await?;
+    let users = member_users(&ws, user_ids).await?;
     let known = Known {
         users: users.keys().copied().collect(),
         states: states.keys().copied().collect(),
@@ -493,31 +493,6 @@ async fn states_by_id(
         }
     }
     Ok(states)
-}
-
-/// The users among `ids` who are members of the workspace. `users` holds no workspace column, so
-/// membership is what ties a user to this page: a user row reached through a corrupt reference
-/// (an author who belongs to another workspace only) is never shown.
-pub(super) async fn members_by_id(ws: &CurrentWorkspace, ids: HashSet<u64>) -> laravel::Result<HashMap<u64, User>> {
-    if ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let ids: Vec<u64> = ids.into_iter().collect();
-    let members = ws
-        .query::<WorkspaceMember>()
-        .filter(WorkspaceMember::user_id.is_in(ids))
-        .pluck(WorkspaceMember::user_id)
-        .await?;
-    if members.is_empty() {
-        return Ok(HashMap::new());
-    }
-    Ok(User::query()
-        .filter(User::id.is_in(members))
-        .get()
-        .await?
-        .into_iter()
-        .map(|user| (user.id, user))
-        .collect())
 }
 
 /// The issue's relations with the issues at their other ends, skipping a relation whose other issue

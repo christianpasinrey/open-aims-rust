@@ -1,16 +1,14 @@
 //! PHP's `IssuePreviewController::show`: the hover card of an issue reference.
 
-use std::collections::HashSet;
-
 use laravel::prelude::*;
 use serde_json::json;
 
 use crate::core::workspace::CurrentWorkspace;
-use crate::modules::issues::detail::members_by_id;
 use crate::modules::issues::identifier;
 use crate::modules::issues::priority::priority_name;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::WorkflowState;
+use crate::modules::workspaces::members::member_users;
 
 pub async fn show(
     ws: CurrentWorkspace,
@@ -27,7 +25,7 @@ pub async fn show(
         Some(id) => ws.query::<Project>().filter(Project::id.eq(id)).first().await?,
         None => None,
     };
-    let assignee = members_by_id(&ws, issue.assignee_user_id.into_iter().collect::<HashSet<_>>()).await?;
+    let assignee = member_users(&ws, issue.assignee_user_id).await?;
     let assignee = issue.assignee_user_id.and_then(|id| assignee.get(&id));
 
     Ok(Json(json!({

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::board::{by_id, member_users};
+use super::board::by_id;
 use super::filters;
 use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::validation::{Rules, php_int, php_string, php_trim, validate};
@@ -18,6 +18,7 @@ use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
 use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
+use crate::modules::workspaces::members::member_users;
 
 const DESCRIPTION: &str = "List issues in the active workspace with rich filtering. Returns at most `limit` items, \
      ordered by priority then last update. Use `team` to scope to a single team (e.g. \"LAM\"); omit for \
