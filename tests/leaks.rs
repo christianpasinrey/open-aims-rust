@@ -1670,6 +1670,8 @@ mod issue_show_payloads {
         }
         Ok(())
     }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Task 1.5: invitations, join requests, discovery, user search
 
