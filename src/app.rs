@@ -5,7 +5,9 @@ use laravel::{Application, inertia, model};
 use crate::config::proxies::Proxies;
 use laravel::cookie::EncryptCookies;
 
-use crate::http::middleware::{HandleInertiaRequests, handle_appearance, resolve_workspace, share_workspace};
+use crate::http::middleware::{
+    HandleInertiaRequests, handle_appearance, require_workspace, resolve_workspace, share_workspace,
+};
 use crate::mcp::Registry;
 use crate::models::User;
 use crate::{modules, routes};
@@ -44,6 +46,7 @@ pub fn configure() -> ApplicationBuilder {
                 // Same order as PHP's web group: the workspace resolves before Inertia shares props.
                 web.append(handle_appearance)
                     .append(resolve_workspace)
+                    .append(require_workspace)
                     .append(share_workspace)
                     .append(inertia::middleware(HandleInertiaRequests));
             });

@@ -1,0 +1,30 @@
+{
+    "query_json": {
+        "data": [
+            {
+                "id": "<id:data:1>",
+                "name": "Ada Example",
+                "email": "ada@example.test"
+            },
+            {
+                "id": "<id:data:2>",
+                "name": "Cy Example",
+                "email": "cy@example.test"
+            }
+        ]
+    },
+    "accept_json": {
+        "data": [
+            {
+                "id": "<id:data:1>",
+                "name": "Ada Example",
+                "email": "ada@example.test"
+            },
+            {
+                "id": "<id:data:2>",
+                "name": "Cy Example",
+                "email": "cy@example.test"
+            }
+        ]
+    }
+}

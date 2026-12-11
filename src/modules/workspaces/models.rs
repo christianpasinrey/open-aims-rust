@@ -93,7 +93,8 @@ impl WorkspaceMemberFactory {
 /// PHP's `WorkspaceInvitation`: an email invited into a workspace with a role. The token is stored
 /// as PHP stores it, in plain text (`Str::random(64)`, unique), in the framework's redacted text
 /// type so `Debug` never prints it; the email is lowercased on every write (PHP's mutator,
-/// `strtolower`). Owned by its workspace; the door stamps the inviter with its own user.
+/// `strtolower`). Owned by its workspace; written only by `CurrentWorkspace::invite` and by
+/// accepting or declining.
 #[model(hooks)]
 pub struct WorkspaceInvitation {
     pub id: u64,
@@ -144,9 +145,11 @@ impl Hooks for WorkspaceInvitation {
 impl WorkspaceOwned for WorkspaceInvitation {
     const WORKSPACE_ID: Option<Column<Self, u64>> = Some(WorkspaceInvitation::workspace_id);
     const REFERENCES: &'static [Reference<Self>] = &[Reference::member(WorkspaceInvitation::invited_by_user_id)];
-    const CREATED_BY: Option<Column<Self, u64>> = Some(WorkspaceInvitation::invited_by_user_id);
-    // PHP re-invites the same address by `updateOrCreate` on (workspace, email): the email never changes.
-    const IMMUTABLE: &'static [&'static str] = &[WorkspaceInvitation::email.name()];
+    // Every column that matters (role, token, email, expiry, acceptance, inviter) is written only by
+    // `CurrentWorkspace::invite` and by accepting or declining; PHP has no delete.
+    const CREATABLE: bool = false;
+    const UPDATABLE: bool = false;
+    const REMOVABLE: bool = false;
 
     fn in_workspace(workspace_id: u64) -> Condition {
         WorkspaceInvitation::workspace_id.eq(workspace_id)
@@ -176,6 +179,10 @@ impl WorkspaceOwned for WorkspaceJoinRequest {
     const WORKSPACE_ID: Option<Column<Self, u64>> = Some(WorkspaceJoinRequest::workspace_id);
     const REFERENCES: &'static [Reference<Self>] = &[Reference::member(WorkspaceJoinRequest::responded_by_user_id)];
     const IMMUTABLE: &'static [&'static str] = &[WorkspaceJoinRequest::user_id.name()];
+    // Written only by `join_workspace` and `CurrentWorkspace::decide_join_request`; PHP has no delete.
+    const CREATABLE: bool = false;
+    const UPDATABLE: bool = false;
+    const REMOVABLE: bool = false;
 
     fn in_workspace(workspace_id: u64) -> Condition {
         WorkspaceJoinRequest::workspace_id.eq(workspace_id)

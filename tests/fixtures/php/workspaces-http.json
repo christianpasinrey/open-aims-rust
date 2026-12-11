@@ -1,0 +1,2039 @@
+[
+    {
+        "name": "loner_issues_page",
+        "as": "user_c",
+        "request": {
+            "method": "GET",
+            "uri": "/issues",
+            "headers": {
+                "HTTP_ACCEPT": "text/html"
+            },
+            "body": null
+        },
+        "status": 302,
+        "location": "http://<host>/onboarding",
+        "json": null,
+        "session_workspace": null,
+        "changed": [
+            {
+                "name": "Alpha Lab",
+                "slug": "alpha-lab",
+                "join_policy": "request",
+                "owner": "ada@example.test",
+                "settings": null,
+                "members": [
+                    "ada@example.test:owner"
+                ],
+                "teams": [
+                    "Engineering/ENG/6"
+                ]
+            },
+            {
+                "name": "Beta Works",
+                "slug": "beta-works",
+                "join_policy": "request",
+                "owner": "ben@example.test",
+                "settings": null,
+                "members": [
+                    "ben@example.test:owner"
+                ],
+                "teams": [
+                    "Operations/OPS/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "loner_issues_inertia",
+        "as": "user_c",
+        "request": {
+            "method": "GET",
+            "uri": "/issues",
+            "headers": {
+                "HTTP_ACCEPT": "text/html, application/xhtml+xml",
+                "HTTP_X_INERTIA": "true",
+                "HTTP_X_INERTIA_VERSION": "7fbab81daf4418b77523a012bdf324fe",
+                "HTTP_X_REQUESTED_WITH": "XMLHttpRequest"
+            },
+            "body": null
+        },
+        "status": 302,
+        "location": "http://<host>/onboarding",
+        "json": null,
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "loner_issues_json",
+        "as": "user_c",
+        "request": {
+            "method": "GET",
+            "uri": "/issues",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": null
+        },
+        "status": 200,
+        "location": null,
+        "json": null,
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "loner_members_query_json",
+        "as": "user_c",
+        "request": {
+            "method": "GET",
+            "uri": "/workspace/members?json=1",
+            "headers": [],
+            "body": null
+        },
+        "status": 302,
+        "location": "http://<host>/onboarding",
+        "json": null,
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "loner_members_accept_json",
+        "as": "user_c",
+        "request": {
+            "method": "GET",
+            "uri": "/workspace/members",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": null
+        },
+        "status": 200,
+        "location": null,
+        "json": {
+            "data": []
+        },
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "loner_settings",
+        "as": "user_c",
+        "request": {
+            "method": "GET",
+            "uri": "/workspace/settings",
+            "headers": [],
+            "body": null
+        },
+        "status": 302,
+        "location": "http://<host>/onboarding",
+        "json": null,
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "loner_dashboard",
+        "as": "user_c",
+        "request": {
+            "method": "GET",
+            "uri": "/dashboard",
+            "headers": [],
+            "body": null
+        },
+        "status": 302,
+        "location": "/issues",
+        "json": null,
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "loner_unknown_url",
+        "as": "user_c",
+        "request": {
+            "method": "GET",
+            "uri": "/no-such-page",
+            "headers": [],
+            "body": null
+        },
+        "status": 404,
+        "location": null,
+        "json": null,
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "loner_oauth_authorize",
+        "as": "user_c",
+        "request": {
+            "method": "GET",
+            "uri": "/oauth/authorize",
+            "headers": [],
+            "body": null
+        },
+        "status": 302,
+        "location": "http://<host>/onboarding",
+        "json": null,
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "loner_onboarding",
+        "as": "user_c",
+        "request": {
+            "method": "GET",
+            "uri": "/onboarding",
+            "headers": [],
+            "body": null
+        },
+        "status": 200,
+        "location": null,
+        "json": null,
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "loner_switch_unknown",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspace/switch?workspace=alpha-lab",
+            "headers": [],
+            "body": null
+        },
+        "status": 403,
+        "location": null,
+        "json": null,
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "loner_patch_alpha",
+        "as": "user_c",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "Hijack"
+            }
+        },
+        "status": 403,
+        "location": null,
+        "json": {
+            "message": "You are not a member of this workspace."
+        },
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "store_no_name",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": []
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        },
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "store_null_name",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": null
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        },
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "store_blank_name",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "   "
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        },
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "store_long_name",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The name field must not be greater than 60 characters.",
+            "errors": {
+                "name": [
+                    "The name field must not be greater than 60 characters."
+                ]
+            }
+        },
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "store_name_60",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json",
+                "HTTP_X_INERTIA": "false"
+            },
+            "body": {
+                "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": [
+            {
+                "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+                "slug": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+                "join_policy": "request",
+                "owner": "cy@example.test",
+                "settings": null,
+                "members": [
+                    "cy@example.test:owner"
+                ],
+                "teams": [
+                    "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé/TEAM/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_name_array",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": [
+                    "x"
+                ]
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_bad_policy",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "X",
+                "join_policy": "superadmin"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The selected join policy is invalid.",
+            "errors": {
+                "join_policy": [
+                    "The selected join policy is invalid."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_null_policy",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "X",
+                "join_policy": null
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The selected join policy is invalid.",
+            "errors": {
+                "join_policy": [
+                    "The selected join policy is invalid."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_long_team_name",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "X",
+                "team_name": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The team name field must not be greater than 80 characters.",
+            "errors": {
+                "team_name": [
+                    "The team name field must not be greater than 80 characters."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_null_team_name",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "X",
+                "team_name": null
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The team name field must be a string.",
+            "errors": {
+                "team_name": [
+                    "The team name field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_long_team_key",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "X",
+                "team_key": "ABCDEFGHI"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The team key field must not be greater than 8 characters.",
+            "errors": {
+                "team_key": [
+                    "The team key field must not be greater than 8 characters."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_ui_payload_empty_optionals",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "X",
+                "join_policy": "request",
+                "team_name": "",
+                "team_key": ""
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The team name field must be a string.",
+            "errors": {
+                "team_name": [
+                    "The team name field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_name_number",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": 123
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_team_name_array",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "X",
+                "team_name": [
+                    "x"
+                ]
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The team name field must be a string.",
+            "errors": {
+                "team_name": [
+                    "The team name field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_team_name_number",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "X",
+                "team_name": 5
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The team name field must be a string.",
+            "errors": {
+                "team_name": [
+                    "The team name field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_team_key_array",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "X",
+                "team_key": [
+                    "x"
+                ]
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The team key field must be a string.",
+            "errors": {
+                "team_key": [
+                    "The team key field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_minimal",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "Cy Space"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "cy-space-<suffix>",
+        "changed": [
+            {
+                "name": "Cy Space",
+                "slug": "cy-space-<suffix>",
+                "join_policy": "request",
+                "owner": "cy@example.test",
+                "settings": null,
+                "members": [
+                    "cy@example.test:owner"
+                ],
+                "teams": [
+                    "Cy Space/CS/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_same_name_again",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "Cy Space",
+                "join_policy": "open",
+                "team_name": "Core",
+                "team_key": "c-o re!"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "cy-space-<suffix>",
+        "changed": [
+            {
+                "name": "Cy Space",
+                "slug": "cy-space-<suffix>",
+                "join_policy": "open",
+                "owner": "cy@example.test",
+                "settings": null,
+                "members": [
+                    "cy@example.test:owner"
+                ],
+                "teams": [
+                    "Core/CORE/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_accented_name",
+        "as": "user_a",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "  Ñandú & Co.  ",
+                "team_key": ""
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "nandu-co-<suffix>",
+        "changed": [
+            {
+                "name": "Ñandú & Co.",
+                "slug": "nandu-co-<suffix>",
+                "join_policy": "request",
+                "owner": "ada@example.test",
+                "settings": null,
+                "members": [
+                    "ada@example.test:owner"
+                ],
+                "teams": [
+                    "Ñandú & Co./AC/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_symbols_name",
+        "as": "user_a",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "!!!",
+                "join_policy": "private"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "workspace-<suffix>",
+        "changed": [
+            {
+                "name": "!!!",
+                "slug": "workspace-<suffix>",
+                "join_policy": "private",
+                "owner": "ada@example.test",
+                "settings": null,
+                "members": [
+                    "ada@example.test:owner"
+                ],
+                "teams": [
+                    "!!!/TEAM/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_fill_0",
+        "as": "user_b",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "Fill 0"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "fill-0-<suffix>",
+        "changed": [
+            {
+                "name": "Fill 0",
+                "slug": "fill-0-<suffix>",
+                "join_policy": "request",
+                "owner": "ben@example.test",
+                "settings": null,
+                "members": [
+                    "ben@example.test:owner"
+                ],
+                "teams": [
+                    "Fill 0/F0/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_fill_1",
+        "as": "user_b",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "Fill 1"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "fill-1-<suffix>",
+        "changed": [
+            {
+                "name": "Fill 1",
+                "slug": "fill-1-<suffix>",
+                "join_policy": "request",
+                "owner": "ben@example.test",
+                "settings": null,
+                "members": [
+                    "ben@example.test:owner"
+                ],
+                "teams": [
+                    "Fill 1/F1/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_fill_2",
+        "as": "user_b",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "Fill 2"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "fill-2-<suffix>",
+        "changed": [
+            {
+                "name": "Fill 2",
+                "slug": "fill-2-<suffix>",
+                "join_policy": "request",
+                "owner": "ben@example.test",
+                "settings": null,
+                "members": [
+                    "ben@example.test:owner"
+                ],
+                "teams": [
+                    "Fill 2/F2/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_fill_3",
+        "as": "user_b",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "Fill 3"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "fill-3-<suffix>",
+        "changed": [
+            {
+                "name": "Fill 3",
+                "slug": "fill-3-<suffix>",
+                "join_policy": "request",
+                "owner": "ben@example.test",
+                "settings": null,
+                "members": [
+                    "ben@example.test:owner"
+                ],
+                "teams": [
+                    "Fill 3/F3/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_fill_4",
+        "as": "user_b",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "Fill 4"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "fill-4-<suffix>",
+        "changed": [
+            {
+                "name": "Fill 4",
+                "slug": "fill-4-<suffix>",
+                "join_policy": "request",
+                "owner": "ben@example.test",
+                "settings": null,
+                "members": [
+                    "ben@example.test:owner"
+                ],
+                "teams": [
+                    "Fill 4/F4/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_fill_5",
+        "as": "user_b",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "Fill 5"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "fill-5-<suffix>",
+        "changed": [
+            {
+                "name": "Fill 5",
+                "slug": "fill-5-<suffix>",
+                "join_policy": "request",
+                "owner": "ben@example.test",
+                "settings": null,
+                "members": [
+                    "ben@example.test:owner"
+                ],
+                "teams": [
+                    "Fill 5/F5/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_fill_6",
+        "as": "user_b",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "Fill 6"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "fill-6-<suffix>",
+        "changed": [
+            {
+                "name": "Fill 6",
+                "slug": "fill-6-<suffix>",
+                "join_policy": "request",
+                "owner": "ben@example.test",
+                "settings": null,
+                "members": [
+                    "ben@example.test:owner"
+                ],
+                "teams": [
+                    "Fill 6/F6/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_fill_7",
+        "as": "user_b",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "Fill 7"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "fill-7-<suffix>",
+        "changed": [
+            {
+                "name": "Fill 7",
+                "slug": "fill-7-<suffix>",
+                "join_policy": "request",
+                "owner": "ben@example.test",
+                "settings": null,
+                "members": [
+                    "ben@example.test:owner"
+                ],
+                "teams": [
+                    "Fill 7/F7/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_fill_8",
+        "as": "user_b",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/onboarding"
+            },
+            "body": {
+                "name": "Fill 8"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "fill-8-<suffix>",
+        "changed": [
+            {
+                "name": "Fill 8",
+                "slug": "fill-8-<suffix>",
+                "join_policy": "request",
+                "owner": "ben@example.test",
+                "settings": null,
+                "members": [
+                    "ben@example.test:owner"
+                ],
+                "teams": [
+                    "Fill 8/F8/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_limit_reached",
+        "as": "user_b",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "One too many"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "You already own the maximum of 10 workspaces.",
+            "errors": {
+                "name": [
+                    "You already own the maximum of 10 workspaces."
+                ]
+            }
+        },
+        "session_workspace": "beta-works",
+        "changed": []
+    },
+    {
+        "name": "switch_foreign",
+        "as": "user_a",
+        "request": {
+            "method": "POST",
+            "uri": "/workspace/switch?workspace=beta-works",
+            "headers": [],
+            "body": null
+        },
+        "status": 403,
+        "location": null,
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "switch_unknown",
+        "as": "user_a",
+        "request": {
+            "method": "POST",
+            "uri": "/workspace/switch?workspace=no-such-workspace",
+            "headers": [],
+            "body": null
+        },
+        "status": 404,
+        "location": null,
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "switch_missing",
+        "as": "user_a",
+        "request": {
+            "method": "POST",
+            "uri": "/workspace/switch",
+            "headers": [],
+            "body": null
+        },
+        "status": 404,
+        "location": null,
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "switch_blank",
+        "as": "user_a",
+        "request": {
+            "method": "POST",
+            "uri": "/workspace/switch?workspace=",
+            "headers": [],
+            "body": null
+        },
+        "status": 404,
+        "location": null,
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "switch_blank_query_own_body",
+        "as": "user_a",
+        "request": {
+            "method": "POST",
+            "uri": "/workspace/switch?workspace=",
+            "headers": [],
+            "body": {
+                "workspace": "alpha-lab"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "switch_own_query",
+        "as": "user_a",
+        "request": {
+            "method": "POST",
+            "uri": "/workspace/switch?workspace=alpha-lab",
+            "headers": [],
+            "body": null
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "switch_own_body",
+        "as": "user_a",
+        "request": {
+            "method": "POST",
+            "uri": "/workspace/switch",
+            "headers": [],
+            "body": {
+                "workspace": "alpha-lab"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "switch_foreign_body",
+        "as": "user_a",
+        "request": {
+            "method": "POST",
+            "uri": "/workspace/switch",
+            "headers": [],
+            "body": {
+                "workspace": "beta-works"
+            }
+        },
+        "status": 403,
+        "location": null,
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "switch_get_not_allowed",
+        "as": "user_a",
+        "request": {
+            "method": "GET",
+            "uri": "/workspace/switch?workspace=alpha-lab",
+            "headers": [],
+            "body": null
+        },
+        "status": 405,
+        "location": null,
+        "json": null,
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "update_as_member",
+        "as": "user_c",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "Hijack"
+            }
+        },
+        "status": 403,
+        "location": null,
+        "json": {
+            "message": "Only owners or admins can edit the workspace."
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": [
+            {
+                "name": "Alpha Lab",
+                "slug": "alpha-lab",
+                "join_policy": "request",
+                "owner": "ada@example.test",
+                "settings": null,
+                "members": [
+                    "ada@example.test:owner",
+                    "cy@example.test:member"
+                ],
+                "teams": [
+                    "Engineering/ENG/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "update_as_member_invalid_body",
+        "as": "user_c",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": ""
+            }
+        },
+        "status": 403,
+        "location": null,
+        "json": {
+            "message": "Only owners or admins can edit the workspace."
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "update_foreign_slug",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/beta-works",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "Hijack"
+            }
+        },
+        "status": 403,
+        "location": null,
+        "json": {
+            "message": "You are not a member of this workspace."
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_foreign_slug_invalid_body",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/beta-works",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": ""
+            }
+        },
+        "status": 403,
+        "location": null,
+        "json": {
+            "message": "You are not a member of this workspace."
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_unknown_slug",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/no-such-workspace",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "Hijack"
+            }
+        },
+        "status": 404,
+        "location": null,
+        "json": {
+            "message": "Workspace not found."
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_bad_slug_chars",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/bad_slug",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "Hijack"
+            }
+        },
+        "status": 404,
+        "location": null,
+        "json": {
+            "message": "The route workspace/bad_slug could not be found."
+        },
+        "session_workspace": null,
+        "changed": []
+    },
+    {
+        "name": "update_empty_body",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/workspace/settings"
+            },
+            "body": []
+        },
+        "status": 302,
+        "location": "http://<host>/workspace/settings",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_rename",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/workspace/settings"
+            },
+            "body": {
+                "name": "Alpha Renamed"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/workspace/settings",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": [
+            {
+                "name": "Alpha Renamed",
+                "slug": "alpha-lab",
+                "join_policy": "request",
+                "owner": "ada@example.test",
+                "settings": null,
+                "members": [
+                    "ada@example.test:owner",
+                    "cy@example.test:member"
+                ],
+                "teams": [
+                    "Engineering/ENG/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "update_blank_name",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": ""
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_null_name",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": null
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_long_name",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The name field must not be greater than 60 characters.",
+            "errors": {
+                "name": [
+                    "The name field must not be greater than 60 characters."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_color",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/workspace/settings"
+            },
+            "body": {
+                "color": "abc"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/workspace/settings",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": [
+            {
+                "name": "Alpha Renamed",
+                "slug": "alpha-lab",
+                "join_policy": "request",
+                "owner": "ada@example.test",
+                "settings": "{\"color\": \"#abc\"}",
+                "members": [
+                    "ada@example.test:owner",
+                    "cy@example.test:member"
+                ],
+                "teams": [
+                    "Engineering/ENG/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "update_color_hash",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/workspace/settings"
+            },
+            "body": {
+                "color": "#AbCdEf12"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/workspace/settings",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": [
+            {
+                "name": "Alpha Renamed",
+                "slug": "alpha-lab",
+                "join_policy": "request",
+                "owner": "ada@example.test",
+                "settings": "{\"color\": \"#AbCdEf12\"}",
+                "members": [
+                    "ada@example.test:owner",
+                    "cy@example.test:member"
+                ],
+                "teams": [
+                    "Engineering/ENG/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "update_color_invalid",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "color": "zzz"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The color field format is invalid.",
+            "errors": {
+                "color": [
+                    "The color field format is invalid."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_color_too_long",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "color": "#123456789"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The color field must not be greater than 9 characters. (and 1 more error)",
+            "errors": {
+                "color": [
+                    "The color field must not be greater than 9 characters.",
+                    "The color field format is invalid."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_telegram",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/workspace/settings"
+            },
+            "body": {
+                "telegram_enabled": true,
+                "telegram_chat_id": "-100ABC"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/workspace/settings",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": [
+            {
+                "name": "Alpha Renamed",
+                "slug": "alpha-lab",
+                "join_policy": "request",
+                "owner": "ada@example.test",
+                "settings": "{\"color\": \"#AbCdEf12\", \"telegram\": {\"chat_id\": \"-100ABC\", \"enabled\": true}}",
+                "members": [
+                    "ada@example.test:owner",
+                    "cy@example.test:member"
+                ],
+                "teams": [
+                    "Engineering/ENG/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "update_telegram_keeps_color",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/workspace/settings"
+            },
+            "body": {
+                "telegram_chat_id": "-200"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/workspace/settings",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": [
+            {
+                "name": "Alpha Renamed",
+                "slug": "alpha-lab",
+                "join_policy": "request",
+                "owner": "ada@example.test",
+                "settings": "{\"color\": \"#AbCdEf12\", \"telegram\": {\"chat_id\": \"-200\", \"enabled\": true}}",
+                "members": [
+                    "ada@example.test:owner",
+                    "cy@example.test:member"
+                ],
+                "teams": [
+                    "Engineering/ENG/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "update_telegram_enabled_string_one",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/workspace/settings"
+            },
+            "body": {
+                "telegram_enabled": "0"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/workspace/settings",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": [
+            {
+                "name": "Alpha Renamed",
+                "slug": "alpha-lab",
+                "join_policy": "request",
+                "owner": "ada@example.test",
+                "settings": "{\"color\": \"#AbCdEf12\", \"telegram\": {\"chat_id\": \"-200\", \"enabled\": false}}",
+                "members": [
+                    "ada@example.test:owner",
+                    "cy@example.test:member"
+                ],
+                "teams": [
+                    "Engineering/ENG/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "update_telegram_enabled_invalid",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "telegram_enabled": "yes"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The telegram enabled field must be true or false.",
+            "errors": {
+                "telegram_enabled": [
+                    "The telegram enabled field must be true or false."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_telegram_enabled_null",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "telegram_enabled": null
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The telegram enabled field must be true or false.",
+            "errors": {
+                "telegram_enabled": [
+                    "The telegram enabled field must be true or false."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_chat_id_too_long",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "telegram_chat_id": "11111111111111111111111111111111111111111111111111111111111111111"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The telegram chat id field must not be greater than 64 characters.",
+            "errors": {
+                "telegram_chat_id": [
+                    "The telegram chat id field must not be greater than 64 characters."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_chat_id_array",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "telegram_chat_id": [
+                    "x"
+                ]
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The telegram chat id field must be a string.",
+            "errors": {
+                "telegram_chat_id": [
+                    "The telegram chat id field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_chat_id_number",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "telegram_chat_id": 123
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The telegram chat id field must be a string.",
+            "errors": {
+                "telegram_chat_id": [
+                    "The telegram chat id field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_name_array",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": [
+                    "x"
+                ]
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_color_number",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "color": 123
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The color field must be a string.",
+            "errors": {
+                "color": [
+                    "The color field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_chat_id_cleared",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/workspace/settings"
+            },
+            "body": {
+                "telegram_chat_id": ""
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/workspace/settings",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": [
+            {
+                "name": "Alpha Renamed",
+                "slug": "alpha-lab",
+                "join_policy": "request",
+                "owner": "ada@example.test",
+                "settings": "{\"color\": \"#AbCdEf12\", \"telegram\": {\"chat_id\": null, \"enabled\": false}}",
+                "members": [
+                    "ada@example.test:owner",
+                    "cy@example.test:member"
+                ],
+                "teams": [
+                    "Engineering/ENG/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "update_color_cleared",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/workspace/settings"
+            },
+            "body": {
+                "color": null
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/workspace/settings",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": [
+            {
+                "name": "Alpha Renamed",
+                "slug": "alpha-lab",
+                "join_policy": "request",
+                "owner": "ada@example.test",
+                "settings": "{\"telegram\": {\"chat_id\": null, \"enabled\": false}}",
+                "members": [
+                    "ada@example.test:owner",
+                    "cy@example.test:member"
+                ],
+                "teams": [
+                    "Engineering/ENG/6"
+                ]
+            }
+        ]
+    },
+    {
+        "name": "update_ignores_slug_and_owner",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_REFERER": "http://localhost/workspace/settings"
+            },
+            "body": {
+                "slug": "taken",
+                "owner_user_id": 999,
+                "join_policy": "open",
+                "id": 5,
+                "logo_url": "http://x"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/workspace/settings",
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": []
+    }
+]

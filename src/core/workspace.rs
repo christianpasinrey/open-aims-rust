@@ -21,7 +21,7 @@ use laravel::model::{
     __delete, __query, Column, CreateBuilder, Eager, Fill, IntoCreate, Model, Relation, UpdateBuilder, create,
 };
 use laravel::prelude::*;
-use laravel::time::Timestamp;
+use laravel::time::{SignedDuration, Timestamp};
 
 use crate::models::User;
 use crate::modules::cycles::models::Cycle;
@@ -72,10 +72,11 @@ pub trait WorkspaceOwned: Model {
     /// that does gets a named function that refuses to leave the workspace without an owner.
     const REMOVABLE: bool = true;
 
-    /// A user column the door fills with its own user on `create` (the value the draft sets is
-    /// overwritten) and that `update` may only set to its own user, such as an invitation's
-    /// `invited_by_user_id`.
-    const CREATED_BY: Option<Column<Self, u64>> = None;
+    /// Whether [`CurrentWorkspace::update`] and [`CurrentWorkspace::restore`] may change rows of
+    /// this model. `false` when every column that matters is written by named functions only
+    /// (`WorkspaceInvitation`: [`CurrentWorkspace::invite`] and accepting or declining;
+    /// `WorkspaceJoinRequest`: [`join_workspace`] and [`CurrentWorkspace::decide_join_request`]).
+    const UPDATABLE: bool = true;
 }
 
 /// A join model: a pure join table between two declared references, such as `IssueLabel`
@@ -347,9 +348,6 @@ impl CurrentWorkspace {
         if let Some(workspace_id) = M::WORKSPACE_ID {
             create = create.set(workspace_id, self.workspace.id);
         }
-        if let Some(created_by) = M::CREATED_BY {
-            create = create.set(created_by, self.user_id);
-        }
 
         async move {
             if !M::CREATABLE {
@@ -395,6 +393,9 @@ impl CurrentWorkspace {
     ///
     /// Any refusal rolls the update back.
     pub async fn update<M: WorkspaceOwned>(&self, row: &M, changes: impl Fill<M>) -> laravel::Result<M> {
+        if !M::UPDATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
         let key = M::META.key.get(row).clone();
         db::transaction(async |_| {
             let before = self.locked::<M>(key.clone()).await?;
@@ -410,15 +411,6 @@ impl CurrentWorkspace {
                 .await?
                 .ok_or(WorkspaceViolation::OutsideWorkspace)?;
             frozen_columns_unchanged(&before, &after)?;
-            if let Some(created_by) = M::CREATED_BY
-                && created_by.get(&before) != created_by.get(&after)
-                && *created_by.get(&after) != self.user_id
-            {
-                return Err(WorkspaceViolation::Immutable {
-                    column: created_by.name(),
-                }
-                .into());
-            }
             self.check_references(Some(&before), &after).await?;
             Ok(after)
         })
@@ -456,6 +448,9 @@ impl CurrentWorkspace {
     /// trashed is `OutsideWorkspace`. Like PHP's `restore`, which saves the model, `Updated` is
     /// dispatched and `updated_at` is stamped.
     pub async fn restore<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<M> {
+        if !M::UPDATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
         let deleted_at =
             M::DELETED_AT.ok_or_else(|| laravel::Error::msg(format!("`{}` has no soft deletes", M::META.name)))?;
         let key = M::META.key.get(row).clone();
@@ -1563,7 +1558,121 @@ pub async fn join_workspace(slug: &str, user_id: u64) -> laravel::Result<JoinOut
     .await
 }
 
+/// The roles an invitation may carry: PHP's `in:admin,member,guest` (never `owner`). An admin may
+/// invite admins, as in PHP.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InviteRole {
+    Admin,
+    Member,
+    Guest,
+}
+
+impl InviteRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Member => "member",
+            Self::Guest => "guest",
+        }
+    }
+
+    /// PHP's validation list: `admin`, `member` or `guest`; anything else is `None`.
+    pub fn parse(role: &str) -> Option<Self> {
+        match role {
+            "admin" => Some(Self::Admin),
+            "member" => Some(Self::Member),
+            "guest" => Some(Self::Guest),
+            _ => None,
+        }
+    }
+}
+
+/// What [`CurrentWorkspace::invite`] wrote, and what PHP's invitation mail needs: the link's token
+/// (returned here once, in plain text; never serialized from the row), the workspace's name and the
+/// inviter's name. The invitation itself holds the email and `expires_at` the mail shows.
+#[derive(Debug)]
+pub struct Invited {
+    pub invitation: WorkspaceInvitation,
+    pub token: String,
+    pub workspace_name: String,
+    pub inviter_name: String,
+}
+
+/// PHP's `email` column is `varchar(255)`, and its rule `max:255`.
+const MAX_EMAIL_LENGTH: usize = 255;
+
+/// PHP's `InvitationWriteController::store` lifetime: `now()->addDays(3)`.
+const INVITATION_LIFETIME_HOURS: i64 = 72;
+
 impl CurrentWorkspace {
+    /// PHP's `InvitationWriteController::store` for this door's workspace: only an `owner` or
+    /// `admin` (else `403` "Only owners or admins can invite.", checked here). The email is trimmed
+    /// and lowercased (PHP's `strtolower`); an empty or over-long one is refused (the handler
+    /// validates the format and words the validation error). As PHP's `updateOrCreate` on
+    /// (workspace, email), an existing invitation to that email (compared with [`same_email`]) is
+    /// re-issued, whatever its state: new role, new 64-character token from the CSPRNG
+    /// (`Str::random(64)`), the door's user as inviter, `expires_at` three days ahead, and
+    /// `accepted_at`/`declined_at` cleared; otherwise one is created. As PHP, an email that is
+    /// already a member's is invited all the same. PHP has no revoke and no separate resend:
+    /// re-inviting is the resend.
+    pub async fn invite(&self, email: &str, role: InviteRole) -> laravel::Result<Invited> {
+        self.require_admin("Only owners or admins can invite.")?;
+        let email = email.trim().to_ascii_lowercase();
+        if email.is_empty() || email.chars().count() > MAX_EMAIL_LENGTH {
+            return Err(laravel::abort_with(
+                422,
+                "The email field must be a valid email address.",
+            ));
+        }
+        let token = laravel::str::random(64);
+        let expires_at = laravel::now().timestamp() + SignedDuration::from_hours(INVITATION_LIFETIME_HOURS);
+        db::transaction(async |_| {
+            let existing = self
+                .query::<WorkspaceInvitation>()
+                .filter(WorkspaceInvitation::email.eq(email.as_str()))
+                .lock_for_update()
+                .get()
+                .await?
+                .into_iter()
+                .find(|invitation| same_email(&invitation.email, &email));
+            let invitation = match existing {
+                Some(mut invitation) => {
+                    UpdateBuilder::new(&mut invitation)
+                        .set(WorkspaceInvitation::role, role.as_str())
+                        .set(WorkspaceInvitation::token, token.clone())
+                        .set(WorkspaceInvitation::invited_by_user_id, self.user_id)
+                        .set(WorkspaceInvitation::expires_at, expires_at)
+                        .set(WorkspaceInvitation::accepted_at, None::<Timestamp>)
+                        .set(WorkspaceInvitation::declined_at, None::<Timestamp>)
+                        .await?;
+                    invitation
+                }
+                None => {
+                    create!(WorkspaceInvitation {
+                        workspace_id: self.workspace.id,
+                        email: email.as_str(),
+                        role: role.as_str(),
+                        token: token.clone(),
+                        invited_by_user_id: self.user_id,
+                        expires_at,
+                    })
+                    .await?
+                }
+            };
+            let inviter_name = User::find(self.user_id)
+                .await?
+                .map(|user| user.name)
+                .unwrap_or_default();
+            Ok(Invited {
+                invitation,
+                token: token.clone(),
+                workspace_name: self.workspace.name.clone(),
+                inviter_name,
+            })
+        })
+        .await
+    }
+
     /// Refused unless this door's member is an `owner` or `admin`, with PHP's message.
     fn require_admin(&self, message: &'static str) -> laravel::Result<()> {
         if ADMIN_ROLES.contains(&self.role.as_str()) {
