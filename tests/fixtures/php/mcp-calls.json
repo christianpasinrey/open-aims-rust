@@ -606,5 +606,370 @@
                 "message": "Something went wrong while processing the request."
             }
         }
+    },
+    {
+        "name": "teams_list_single",
+        "tool": "teams-list",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"data\":[{\"key\":\"ENG\",\"name\":\"Engineering\",\"color\":\"#6366f1\",\"issue_count\":4}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_create_minimal",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "Design Systems"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"key\":\"DS\",\"name\":\"Design Systems\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_create_with_key",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": " Zeta Ops ",
+            "key": "zz-9"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"key\":\"ZZ9\",\"name\":\"Zeta Ops\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_create_numeric_key",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "Numbers Team",
+            "key": 12
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"key\":\"NT\",\"name\":\"Numbers Team\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_create_duplicate_key",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "Duplicate",
+            "key": "eng"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team key 'ENG' already exists in this workspace."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "teams_create_long_key",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "Long Key",
+            "key": "designsys"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"key\":\"DESIGNSY\",\"name\":\"Long Key\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_create_duplicate_after_truncation",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "Longer Key",
+            "key": "designsys2"
+        },
+        "response": {
+            "error": {
+                "code": -32603,
+                "message": "Something went wrong while processing the request."
+            }
+        }
+    },
+    {
+        "name": "teams_create_missing_name",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "name is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "teams_create_blank_name",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "   ",
+            "key": "BLANK"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "name is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "teams_create_array_name",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": [
+                "Not",
+                "a",
+                "string"
+            ]
+        },
+        "response": {
+            "error": {
+                "code": -32603,
+                "message": "Something went wrong while processing the request."
+            }
+        }
+    },
+    {
+        "name": "teams_create_foreign_workspace_slug",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "workspace_slug": "beta-works",
+            "name": "Sneaky"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Workspace 'beta-works' not found or you are not a member. Available: alpha-lab."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "teams_create_as_member",
+        "tool": "teams-create",
+        "as": "user_c",
+        "arguments": {
+            "name": "Member Team"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Only owners or admins can create teams."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "teams_create_as_guest",
+        "tool": "teams-create",
+        "as": "user_c",
+        "arguments": {
+            "name": "Guest Team"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Only owners or admins can create teams."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "teams_list_as_guest",
+        "tool": "teams-list",
+        "as": "user_c",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"data\":[{\"key\":\"DS\",\"name\":\"Design Systems\",\"color\":\"#6366f1\",\"issue_count\":0},{\"key\":\"ENG\",\"name\":\"Engineering\",\"color\":\"#6366f1\",\"issue_count\":4},{\"key\":\"DESIGNSY\",\"name\":\"Long Key\",\"color\":\"#6366f1\",\"issue_count\":0},{\"key\":\"NT\",\"name\":\"Numbers Team\",\"color\":\"#6366f1\",\"issue_count\":0},{\"key\":\"ZZ9\",\"name\":\"Zeta Ops\",\"color\":\"#6366f1\",\"issue_count\":0}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_list",
+        "tool": "teams-list",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"data\":[{\"key\":\"DS\",\"name\":\"Design Systems\",\"color\":\"#6366f1\",\"issue_count\":0},{\"key\":\"ENG\",\"name\":\"Engineering\",\"color\":\"#6366f1\",\"issue_count\":4},{\"key\":\"DESIGNSY\",\"name\":\"Long Key\",\"color\":\"#6366f1\",\"issue_count\":0},{\"key\":\"NT\",\"name\":\"Numbers Team\",\"color\":\"#6366f1\",\"issue_count\":0},{\"key\":\"ZZ9\",\"name\":\"Zeta Ops\",\"color\":\"#6366f1\",\"issue_count\":0}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_list_explicit_workspace",
+        "tool": "teams-list",
+        "as": "user_a",
+        "arguments": {
+            "workspace_slug": "alpha-lab"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"data\":[{\"key\":\"DS\",\"name\":\"Design Systems\",\"color\":\"#6366f1\",\"issue_count\":0},{\"key\":\"ENG\",\"name\":\"Engineering\",\"color\":\"#6366f1\",\"issue_count\":4},{\"key\":\"DESIGNSY\",\"name\":\"Long Key\",\"color\":\"#6366f1\",\"issue_count\":0},{\"key\":\"NT\",\"name\":\"Numbers Team\",\"color\":\"#6366f1\",\"issue_count\":0},{\"key\":\"ZZ9\",\"name\":\"Zeta Ops\",\"color\":\"#6366f1\",\"issue_count\":0}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_list_foreign_workspace_slug",
+        "tool": "teams-list",
+        "as": "user_a",
+        "arguments": {
+            "workspace_slug": "beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Workspace 'beta-works' not found or you are not a member. Available: alpha-lab."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "teams_list_user_b",
+        "tool": "teams-list",
+        "as": "user_b",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"data\":[{\"key\":\"OPS\",\"name\":\"Operations\",\"color\":\"#6366f1\",\"issue_count\":3}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_create_as_admin",
+        "tool": "teams-create",
+        "as": "user_c",
+        "arguments": {
+            "name": "Admin Team"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"key\":\"AT\",\"name\":\"Admin Team\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_create_team_key",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "Team Team",
+            "key": "team"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"key\":\"TEAM\",\"name\":\"Team Team\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_create_key_without_letters",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "Bang",
+            "key": "!!!"
+        },
+        "response": {
+            "error": {
+                "code": -32603,
+                "message": "Something went wrong while processing the request."
+            }
+        }
+    },
+    {
+        "name": "teams_create_long_name",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+        },
+        "response": {
+            "error": {
+                "code": -32603,
+                "message": "Something went wrong while processing the request."
+            }
+        }
     }
 ]

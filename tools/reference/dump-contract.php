@@ -554,8 +554,8 @@ $gherkin = 'Dado un revisor autenticado, Cuando abre una issue cerrada, Entonces
 $plan = ['plan_content' => '# Plan'."\n\n".'Steps to deliver the work.', 'plan_format' => 'md'];
 
 $cases = [];
-$add = static function (string $name, string $tool, string $as, array $arguments) use (&$cases): void {
-    $cases[] = ['name' => $name, 'tool' => $tool, 'as' => $as, 'arguments' => $arguments];
+$add = static function (string $name, string $tool, string $as, array $arguments, ?Closure $before = null) use (&$cases): void {
+    $cases[] = ['name' => $name, 'tool' => $tool, 'as' => $as, 'arguments' => $arguments, 'before' => $before];
 };
 
 $add('current_default', 'current', 'user_a', []);
@@ -690,8 +690,61 @@ $add('issues_create_blank_priority', 'issues-create', 'user_a', [
     'skip_scrum' => true,
 ]);
 
+// Teams tools (Phase 1, Task 1.7b). They create teams and a third user, so they run inside a
+// transaction that is rolled back after the last of them: the later fixtures see the dataset as
+// before. Cases run in order on one dataset, like the ones above.
+$rolledBackFrom = count($cases);
+$add('teams_list_single', 'teams-list', 'user_a', []);
+$add('teams_create_minimal', 'teams-create', 'user_a', ['name' => 'Design Systems']);
+$add('teams_create_with_key', 'teams-create', 'user_a', ['name' => ' Zeta Ops ', 'key' => 'zz-9']);
+$add('teams_create_numeric_key', 'teams-create', 'user_a', ['name' => 'Numbers Team', 'key' => 12]);
+$add('teams_create_duplicate_key', 'teams-create', 'user_a', ['name' => 'Duplicate', 'key' => 'eng']);
+$add('teams_create_long_key', 'teams-create', 'user_a', ['name' => 'Long Key', 'key' => 'designsys']);
+$add('teams_create_duplicate_after_truncation', 'teams-create', 'user_a', ['name' => 'Longer Key', 'key' => 'designsys2']);
+$add('teams_create_missing_name', 'teams-create', 'user_a', []);
+$add('teams_create_blank_name', 'teams-create', 'user_a', ['name' => '   ', 'key' => 'BLANK']);
+$add('teams_create_array_name', 'teams-create', 'user_a', ['name' => ['Not', 'a', 'string']]);
+$add('teams_create_foreign_workspace_slug', 'teams-create', 'user_a', ['workspace_slug' => 'beta-works', 'name' => 'Sneaky']);
+$add('teams_create_as_member', 'teams-create', 'user_c', ['name' => 'Member Team'], static function () use (&$users, $a): void {
+    $user = new App\Models\User(['name' => 'Cam Example', 'email' => 'cam@example.test', 'password' => 'password']);
+    $user->forceFill(['email_verified_at' => Carbon::now()])->save();
+    App\Modules\Workspaces\Models\WorkspaceMember::create([
+        'workspace_id' => $a['workspace']->id,
+        'user_id' => $user->id,
+        'role' => 'member',
+        'joined_at' => Carbon::now(),
+    ]);
+    $users['user_c'] = $user;
+});
+$add('teams_create_as_guest', 'teams-create', 'user_c', ['name' => 'Guest Team'], static function () use (&$users, $a): void {
+    App\Modules\Workspaces\Models\WorkspaceMember::query()
+        ->where('workspace_id', $a['workspace']->id)
+        ->where('user_id', $users['user_c']->id)
+        ->update(['role' => 'guest']);
+});
+$add('teams_list_as_guest', 'teams-list', 'user_c', []);
+$add('teams_list', 'teams-list', 'user_a', []);
+$add('teams_list_explicit_workspace', 'teams-list', 'user_a', ['workspace_slug' => 'alpha-lab']);
+$add('teams_list_foreign_workspace_slug', 'teams-list', 'user_a', ['workspace_slug' => 'beta-works']);
+$add('teams_list_user_b', 'teams-list', 'user_b', []);
+$add('teams_create_as_admin', 'teams-create', 'user_c', ['name' => 'Admin Team'], static function () use (&$users, $a): void {
+    App\Modules\Workspaces\Models\WorkspaceMember::query()
+        ->where('workspace_id', $a['workspace']->id)
+        ->where('user_id', $users['user_c']->id)
+        ->update(['role' => 'admin']);
+});
+$add('teams_create_team_key', 'teams-create', 'user_a', ['name' => 'Team Team', 'key' => 'team']);
+$add('teams_create_key_without_letters', 'teams-create', 'user_a', ['name' => 'Bang', 'key' => '!!!']);
+$add('teams_create_long_name', 'teams-create', 'user_a', ['name' => str_repeat('n', 256)]);
+
 $calls = [];
 foreach ($cases as $i => $case) {
+    if ($i === $rolledBackFrom) {
+        Illuminate\Support\Facades\DB::beginTransaction();
+    }
+    if ($case['before'] !== null) {
+        ($case['before'])();
+    }
     $reply = mcp($kernel, $users[$case['as']], 'tools/call', [
         'name' => $case['tool'],
         'arguments' => (object) $case['arguments'],
@@ -708,6 +761,9 @@ foreach ($cases as $i => $case) {
         'arguments' => $case['arguments'] === [] ? new stdClass : $case['arguments'],
         'response' => $response,
     ];
+}
+if (Illuminate\Support\Facades\DB::transactionLevel() > 0) {
+    Illuminate\Support\Facades\DB::rollBack();
 }
 write_fixture($outDir, 'mcp-calls.json', $calls);
 

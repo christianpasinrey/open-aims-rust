@@ -1165,3 +1165,97 @@ async fn leak_workspace_members_and_settings(app: Application) -> laravel::Resul
 
     Ok(())
 }
+
+/// `teams-list` as A's member lists A's teams only, and B's slug answers like a slug that exists
+/// nowhere.
+#[laravel::test]
+async fn leak_mcp_teams_list(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, error_text, payload, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+
+    let own = call_tool(&app, &data.a.user, "teams-list", json!({})).await;
+    assert_eq!(
+        payload(&own),
+        json!({ "data": [{ "key": "ENG", "name": "Engineering", "color": "#6366f1", "issue_count": 3 }] }),
+        "A's one team, with A's issues counted"
+    );
+    assert_nothing_of_b(&data, text(&own));
+
+    let foreign = call_tool(
+        &app,
+        &data.a.user,
+        "teams-list",
+        json!({ "workspace_slug": "beta-works" }),
+    )
+    .await;
+    let unknown = call_tool(&app, &data.a.user, "teams-list", json!({ "workspace_slug": "nowhere" })).await;
+    assert_eq!(
+        error_text(&foreign).replace("beta-works", "nowhere"),
+        error_text(&unknown)
+    );
+    Ok(())
+}
+
+/// `teams-create` as A's owner: B's slug is refused like a missing one, B's key is free in A (the
+/// team is created in A), and B keeps its one team, unchanged.
+#[laravel::test]
+async fn leak_mcp_teams_create(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, error_text, payload};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let (ws_a, ws_b) = (data.a.door().await?, data.b.door().await?);
+    let b_teams = || async { ws_b.query::<Team>().order_by(Team::id).get().await };
+    let before = b_teams().await?;
+
+    let foreign = call_tool(
+        &app,
+        &data.a.user,
+        "teams-create",
+        json!({ "workspace_slug": "beta-works", "name": "Sneaky" }),
+    )
+    .await;
+    let unknown = call_tool(
+        &app,
+        &data.a.user,
+        "teams-create",
+        json!({ "workspace_slug": "nowhere", "name": "Sneaky" }),
+    )
+    .await;
+    assert_eq!(
+        error_text(&foreign).replace("beta-works", "nowhere"),
+        error_text(&unknown)
+    );
+
+    let created = call_tool(
+        &app,
+        &data.a.user,
+        "teams-create",
+        json!({ "name": "Ops Too", "key": "ops" }),
+    )
+    .await;
+    assert_eq!(payload(&created), json!({ "key": "OPS", "name": "Ops Too" }));
+    assert!(ws_a.query::<Team>().filter(Team::key.eq("OPS")).exists().await?);
+    assert_eq!(
+        ws_a.query::<WorkflowState>().count().await?,
+        12,
+        "the new team got PHP's six states, in A"
+    );
+
+    let after = b_teams().await?;
+    assert_eq!(
+        after
+            .iter()
+            .map(|team| (team.id, &team.name, team.updated_at))
+            .collect::<Vec<_>>(),
+        before
+            .iter()
+            .map(|team| (team.id, &team.name, team.updated_at))
+            .collect::<Vec<_>>(),
+        "B's teams are unchanged"
+    );
+    assert_eq!(ws_b.query::<WorkflowState>().count().await?, 6);
+    Ok(())
+}
