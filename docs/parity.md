@@ -115,16 +115,16 @@ Two numbers must reconcile with `route:list`:
 | Method | URI | Name | Handler | Middleware | Returns | Phase | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
 | GET | `/inbox` | inbox.index | `Issues\InboxController@index` | web,auth,verified | Inertia `inbox/Index` | P2 | todo |  |
-| POST | `/issues/{identifier}/archive` | issues.archive | `Issues\IssueWriteController@archive` | web,auth,verified | redirect | P2 | todo |  |
+| POST | `/issues/{identifier}/archive` | issues.archive | `Issues\IssueWriteController@archive` | web,auth,verified | redirect | P2 | done | D2 ids of other workspaces refused (422), D4 title max 255; guests may write (PHP quirk). `tests/issues_write.rs` |
 | GET | `/issues/{identifier}/preview` | issues.preview | `Issues\IssuePreviewController@show` | web,auth,verified | JSON | P2 | todo |  |
 | DELETE | `/issues/{identifier}/resources/{id}` | issues.resources.destroy | `Issues\IssueResourceController@destroy` | web,auth,verified | redirect | P2 | todo |  |
 | POST | `/issues/{identifier}/resources` | issues.resources.store | `Issues\IssueResourceController@store` | web,auth,verified | redirect | P2 | todo |  |
-| POST | `/issues/{identifier}/unarchive` | issues.unarchive | `Issues\IssueWriteController@unarchive` | web,auth,verified | redirect | P2 | todo |  |
-| DELETE | `/issues/{identifier}` | issues.destroy | `Issues\IssueWriteController@destroy` | web,auth,verified | redirect | P2 | todo |  |
+| POST | `/issues/{identifier}/unarchive` | issues.unarchive | `Issues\IssueWriteController@unarchive` | web,auth,verified | redirect | P2 | done | `tests/issues_write.rs` |
+| DELETE | `/issues/{identifier}` | issues.destroy | `Issues\IssueWriteController@destroy` | web,auth,verified | redirect | P2 | done | soft delete, no activity, as PHP. `tests/issues_write.rs` |
 | GET | `/issues/{identifier}` | issues.show | `Issues\IssueDetailController@show` | web,auth,verified | Inertia `issues/Show` | P2 | todo |  |
-| PATCH | `/issues/{identifier}` | issues.update | `Issues\IssueWriteController@update` | web,auth,verified | redirect | P2 | todo |  |
+| PATCH | `/issues/{identifier}` | issues.update | `Issues\IssueWriteController@update` | web,auth,verified | redirect | P2 | done | D2, D4, D13 (state of another team: 422 "Invalid state for this team."). `tests/issues_write.rs` |
 | GET | `/issues` | issues.index | `Issues\IssueListController@index` | web,auth,verified | Inertia `issues/Index` | P2 | done | Task 7: `src/modules/issues/handlers.rs` (`Authenticate` + `resolve_workspace`; `verified` not ported). `issues_index_matches_the_php_contract`, `issues_index_honours_each_filter`, `issues_index_requires_membership`, `leak_issues_index*` (3). |
-| POST | `/issues` | issues.store | `Issues\IssueWriteController@store` | web,auth,verified | redirect | P2 | todo |  |
+| POST | `/issues` | issues.store | `Issues\IssueWriteController@store` | web,auth,verified | redirect | P2 | done | D2, D4; a team without states is a 422 (PHP: 500). `tests/issues_write.rs` |
 
 ### 1.6 Projects (18)
 
@@ -680,7 +680,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Issues/InboxControllerTest.php` | 5 | Issues | - | todo |
 | `tests/Feature/Issues/IssueDetailControllerTest.php` | 7 | Issues | - | todo |
 | `tests/Feature/Issues/IssueListControllerTest.php` | 13 | Issues | `tests/issues_index.rs` - 12 cases in `issues_index_honours_each_filter` (list, assignee me/unassigned/id, state, priority, project, one and two labels, group, defaults, sort=updated); the onboarding redirect is `redirects_to_onboarding_when_no_workspace_context_exists`. | done |
-| `tests/Feature/Issues/IssueWriteControllerTest.php` | 11 | Issues | - | todo |
+| `tests/Feature/Issues/IssueWriteControllerTest.php` | 11 | Issues | - | done |
 | `tests/Feature/Mcp/Graphs/GraphsMapTest.php` | 7 | Graphs | - | todo |
 | `tests/Feature/Mcp/Graphs/GraphsSchemaTest.php` | 5 | Graphs | - | todo |
 | `tests/Feature/Mcp/Graphs/GraphsToolsTest.php` | 9 | Graphs | - | todo |
