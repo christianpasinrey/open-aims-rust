@@ -1798,7 +1798,7 @@ fn label_renames_against_creates_of_one_name_never_fail() {
                 );
                 *rename_statuses.entry(*status).or_insert(0) += 1;
             }
-            assert_eq!(label_rows(w, w.team.id, &name).await, 1, "round {round}");
+            assert_eq!(label_rows(w, w.team.id, name).await, 1, "round {round}");
         }
         eprintln!("[real_server] rename statuses: {rename_statuses:?}");
     });
