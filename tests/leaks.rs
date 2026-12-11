@@ -2096,6 +2096,7 @@ mod inbox_and_raw_plans {
     use app::modules::issues::models::{Comment, Issue};
     use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
     use app::modules::projects::models::Project;
+    use app::modules::teams::models::{IssueLabel, Label};
     use laravel::db;
     use laravel::model::{create, update};
     use laravel::testing::prelude::*;
@@ -2300,6 +2301,77 @@ mod inbox_and_raw_plans {
             .acting_as(&a.user)
             .await
             .assert_not_found();
+        Ok(())
+    }
+
+    /// A plan of a trashed project and a plan with an unexpected owner type answer 404, like an unknown id.
+    #[laravel::test]
+    async fn leak_a_plan_of_a_trashed_project_or_an_unknown_owner_type_is_not_served(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let mut project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let plan = create!(Plan::factory() {
+            planable_type: PROJECT_PLANABLE, planable_id: project.id, format: "html", content: "<p>project</p>",
+        })
+        .await?;
+        app.get(format!("/plans/{}/raw", plan.id)).acting_as(&a.user).await.assert_ok();
+        update!(project { deleted_at: laravel::now().timestamp() }).await?;
+        app.get(format!("/plans/{}/raw", plan.id)).acting_as(&a.user).await.assert_not_found();
+
+        let odd = create!(Plan::factory() {
+            planable_type: "App\\Models\\Other", planable_id: a.issues[0].id, format: "html", content: "<p>odd</p>",
+        })
+        .await?;
+        app.get(format!("/plans/{}/raw", odd.id)).acting_as(&a.user).await.assert_not_found();
+        Ok(())
+    }
+
+    /// A's own rows that point at B's team, state, project or label show nothing of B in the inbox or its
+    /// preview (PHP would show B's team key and names): every lookup goes through the door.
+    #[laravel::test]
+    async fn leak_a_row_of_a_pointing_at_rows_of_b_shows_nothing_of_b(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let b_project = create!(Project::factory() { workspace: &b.workspace, name: "B secret project" }).await?;
+        let b_label = create!(Label::factory() { team: &b.team, name: "b-secret-label", color: "#111111" }).await?;
+
+        // A's issue, assigned to A's user, then pointed at B's team and state.
+        let corrupt = Issue::factory()
+            .in_team(&a.team, &a.states[1], &a.user)
+            .create()
+            .number(77)
+            .title("A issue of B team")
+            .assignee_user_id(a.user.id)
+            .await?;
+        let (corrupt_id, state_id, team_id) = (corrupt.id, b.states[1].id, b.team.id);
+        db::query!("UPDATE issues SET team_id = {team_id}, workflow_state_id = {state_id} WHERE id = {corrupt_id}")
+            .statement()
+            .await?;
+        // A's AAA-1, pointed at B's project and label.
+        let (issue_id, project_id) = (a.issues[0].id, b_project.id);
+        db::query!("UPDATE issues SET project_id = {project_id} WHERE id = {issue_id}")
+            .statement()
+            .await?;
+        create!(IssueLabel::factory() { issue_id: a.issues[0].id, label_id: b_label.id }).await?;
+
+        let response = app.get("/inbox?preview=AAA-1").acting_as(&a.user).await;
+        response.assert_ok();
+        let shown = props(&response);
+        let feed = shown["feed"].as_array().unwrap();
+        let entry = feed
+            .iter()
+            .find(|entry| entry["issue"]["title"] == "A issue of B team")
+            .expect("A's own row is listed");
+        assert_eq!(entry["issue"]["identifier"], "?-77");
+        assert_eq!(entry["issue"]["team"], Value::Null);
+        assert_eq!(entry["issue"]["state"], Value::Null);
+        assert_eq!(shown["preview"]["identifier"], "AAA-1", "A's own issue still previews");
+        assert_eq!(shown["preview"]["project"], Value::Null);
+        assert_eq!(shown["preview"]["labels"], json!([]));
+        let text = serde_json::to_string(&shown).unwrap();
+        for forbidden in [b.team.key.as_str(), "B secret project", "b-secret-label"] {
+            assert!(!text.contains(forbidden), "the page shows {forbidden} of B");
+        }
         Ok(())
     }
 }
