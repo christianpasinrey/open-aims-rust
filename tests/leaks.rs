@@ -804,7 +804,9 @@ async fn team_answer(
 }
 
 #[laravel::test]
-async fn leak_team_routes_answer_a_key_of_another_workspace_like_a_missing_one(app: Application) -> laravel::Result<()> {
+async fn leak_team_routes_answer_a_key_of_another_workspace_like_a_missing_one(
+    app: Application,
+) -> laravel::Result<()> {
     let (a, b) = support::php_dump::php_dump_dataset(&app).await?;
     b_member(&b).await?;
     let colleague = User::factory().create().await?;
@@ -815,7 +817,10 @@ async fn leak_team_routes_answer_a_key_of_another_workspace_like_a_missing_one(a
         let foreign = team_answer(&app, &a.user, method, &b.team.key, member).await;
         let missing = team_answer(&app, &a.user, method, "ZZZ", member).await;
         assert_eq!(foreign.0.as_u16(), 404, "{method} with B's key");
-        assert_eq!(foreign, missing, "{method}: B's key answers differently from a missing one");
+        assert_eq!(
+            foreign, missing,
+            "{method}: B's key answers differently from a missing one"
+        );
         for secret in ["Operations", "Ben Example", "ben@example.test", "Beta Works"] {
             assert!(!foreign.1.contains(secret), "{secret} leaked ({method})");
         }
