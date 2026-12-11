@@ -17,13 +17,12 @@ use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::activity;
 use crate::modules::issues::models::Issue;
-use crate::modules::issues::refs::{
-    TeamLabels, find_issue_by_identifier, project_milestone, team_labels, workspace_member,
-};
+use crate::modules::issues::refs::{TeamLabels, find_issue_by_identifier, project_milestone, team_labels};
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{IssueLabel, Team, WorkflowState};
+use crate::modules::workspaces::mcp::members::workspace_member;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "Create a new issue in a team. Auto-numbers within the team. The creator is the \

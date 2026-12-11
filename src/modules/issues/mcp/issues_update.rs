@@ -13,12 +13,13 @@ use serde_json::{Value, json};
 use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
-use crate::modules::issues::refs::{find_issue_by_identifier, project_milestone, team_labels, workspace_member};
+use crate::modules::issues::refs::{find_issue_by_identifier, project_milestone, team_labels};
 use crate::modules::issues::write::{IssueEdit, save_edit};
 use crate::modules::plans::attach::PlanDraft;
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::WorkflowState;
+use crate::modules::workspaces::mcp::members::workspace_member;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "Partial update of an issue. Send only the fields you want to change. State transitions \
