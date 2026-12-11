@@ -2315,15 +2315,27 @@ mod inbox_and_raw_plans {
             planable_type: PROJECT_PLANABLE, planable_id: project.id, format: "html", content: "<p>project</p>",
         })
         .await?;
-        app.get(format!("/plans/{}/raw", plan.id)).acting_as(&a.user).await.assert_ok();
-        update!(project { deleted_at: laravel::now().timestamp() }).await?;
-        app.get(format!("/plans/{}/raw", plan.id)).acting_as(&a.user).await.assert_not_found();
+        app.get(format!("/plans/{}/raw", plan.id))
+            .acting_as(&a.user)
+            .await
+            .assert_ok();
+        update!(project {
+            deleted_at: laravel::now().timestamp()
+        })
+        .await?;
+        app.get(format!("/plans/{}/raw", plan.id))
+            .acting_as(&a.user)
+            .await
+            .assert_not_found();
 
         let odd = create!(Plan::factory() {
             planable_type: "App\\Models\\Other", planable_id: a.issues[0].id, format: "html", content: "<p>odd</p>",
         })
         .await?;
-        app.get(format!("/plans/{}/raw", odd.id)).acting_as(&a.user).await.assert_not_found();
+        app.get(format!("/plans/{}/raw", odd.id))
+            .acting_as(&a.user)
+            .await
+            .assert_not_found();
         Ok(())
     }
 
