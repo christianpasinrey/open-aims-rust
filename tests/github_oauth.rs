@@ -1054,3 +1054,212 @@ async fn the_link_writes_refuse_an_id_another_user_holds(_app: Application) -> l
 
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// A new way to sign in ends the user's OAuth grants (`oauth::tokens::revoke_all_for_user`)
+
+const GRANT_REDIRECT: &str = "https://client.example.test/callback";
+const GRANT_VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const PING: &str = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+
+struct Grant {
+    client_id: String,
+    access: String,
+    refresh: String,
+}
+
+/// An OAuth client and an access + refresh token pair issued to `user`.
+async fn issue_grant(app: &Application, user: &User) -> laravel::Result<Grant> {
+    use app::oauth::models::Client;
+    use app::oauth::tokens::{self, Approval};
+    use base64::Engine as _;
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use sha2::{Digest, Sha256};
+
+    let registered = app
+        .post("/oauth/register")
+        .json(json!({ "client_name": "Test Client", "redirect_uris": [GRANT_REDIRECT] }))
+        .await;
+    registered.assert_ok();
+    let client_id = registered.json()["client_id"].as_str().unwrap().to_owned();
+    let client = Client::find(client_id.clone()).await?.expect("the client");
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(GRANT_VERIFIER.as_bytes()));
+    let code = tokens::create_code(Approval {
+        client: &client,
+        user_id: user.id,
+        redirect_uri: GRANT_REDIRECT,
+        code_challenge: &challenge,
+    })
+    .await?;
+
+    let response = app
+        .post("/oauth/token")
+        .form([
+            ("grant_type", "authorization_code"),
+            ("code", code.as_str()),
+            ("redirect_uri", GRANT_REDIRECT),
+            ("client_id", client_id.as_str()),
+            ("code_verifier", GRANT_VERIFIER),
+        ])
+        .await;
+    response.assert_ok();
+    let body = response.json();
+
+    Ok(Grant {
+        client_id,
+        access: body["access_token"].as_str().unwrap().to_owned(),
+        refresh: body["refresh_token"].as_str().unwrap().to_owned(),
+    })
+}
+
+async fn mcp_status(app: &Application, access: &str) -> u16 {
+    app.post("/mcp")
+        .token(access)
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .body(PING)
+        .await
+        .status()
+        .as_u16()
+}
+
+async fn refresh_status(app: &Application, grant: &Grant) -> u16 {
+    app.post("/oauth/token")
+        .form([
+            ("grant_type", "refresh_token"),
+            ("refresh_token", grant.refresh.as_str()),
+            ("client_id", grant.client_id.as_str()),
+        ])
+        .await
+        .status()
+        .as_u16()
+}
+
+async fn assert_alive(app: &Application, grant: &Grant) {
+    assert_eq!(mcp_status(app, &grant.access).await, 200, "the access token works");
+}
+
+async fn assert_ended(app: &Application, grant: &Grant) {
+    assert_eq!(mcp_status(app, &grant.access).await, 401, "the access token is refused");
+    assert_eq!(refresh_status(app, grant).await, 400, "the refresh token is refused");
+}
+
+#[laravel::test(app = configured)]
+async fn connecting_github_ends_the_users_oauth_grants(app: Application) -> laravel::Result<()> {
+    let _http = github(octocat(), json!([]));
+    let user = User::factory().create().await?;
+    let other = User::factory().create().await?;
+    let grant = issue_grant(&app, &user).await?;
+    let others = issue_grant(&app, &other).await?;
+    assert_alive(&app, &grant).await;
+
+    app.get(format!("/gh/callback?code=c&state={STATE}"))
+        .acting_as(&user)
+        .with_session(json!({ "gh_intent": "connect", "gh_state": STATE, "auth": confirmed()["auth"].clone() }))
+        .await
+        .assert_session_has("status", "github-linked");
+
+    assert_ended(&app, &grant).await;
+    assert_alive(&app, &others).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn a_refused_connect_leaves_the_grants_alone(app: Application) -> laravel::Result<()> {
+    let _http = github(octocat(), json!([]));
+    linked_user("583231").await?;
+    let user = User::factory().create().await?;
+    let grant = issue_grant(&app, &user).await?;
+
+    app.get(format!("/gh/callback?code=c&state={STATE}"))
+        .acting_as(&user)
+        .with_session(json!({ "gh_intent": "connect", "gh_state": STATE, "auth": confirmed()["auth"].clone() }))
+        .await
+        .assert_redirect_to("/settings/profile");
+
+    assert_alive(&app, &grant).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn disconnecting_github_ends_the_users_oauth_grants(app: Application) -> laravel::Result<()> {
+    let user = linked_user("583231").await?;
+    let grant = issue_grant(&app, &user).await?;
+    assert_alive(&app, &grant).await;
+
+    app.delete("/gh/disconnect")
+        .acting_as(&user)
+        .await
+        .assert_session_has("status", "github-unlinked");
+
+    assert_ended(&app, &grant).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn adopting_an_account_by_email_ends_its_oauth_grants(app: Application) -> laravel::Result<()> {
+    let _http = github(octocat(), verified_primary("ada@example.test"));
+    let user = create!(User::factory() { email: "ada@example.test" }).await?;
+    let grant = issue_grant(&app, &user).await?;
+
+    call_back(&app, "login").await.assert_authenticated_as(&user);
+
+    assert_ended(&app, &grant).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn the_adoption_applied_after_the_challenge_ends_the_grants_then(app: Application) -> laravel::Result<()> {
+    let _http = github(octocat(), verified_primary("two@example.test"));
+    let user = linkless_two_factor_user("two@example.test", &crypt::encrypt_string(SECRET)?).await?;
+    let grant = issue_grant(&app, &user).await?;
+
+    let pending = call_back(&app, "login").await;
+    pending.assert_redirect_to("/two-factor-challenge");
+    // Nothing changed yet: the grants stand until the link is written.
+    assert_alive(&app, &grant).await;
+
+    let code = app::actions::two_factor::code_at(SECRET, laravel::now().timestamp().as_second()).unwrap();
+    app.post("/two-factor-challenge")
+        .from("/two-factor-challenge")
+        .with_cookies_from(&pending)
+        .form([("code", code.as_str())])
+        .await
+        .assert_authenticated_as(&user);
+
+    assert_ended(&app, &grant).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn signing_in_with_a_linked_account_keeps_the_grants(app: Application) -> laravel::Result<()> {
+    let _http = github(octocat(), json!([]));
+    let user = linked_user("583231").await?;
+    let grant = issue_grant(&app, &user).await?;
+
+    call_back(&app, "login").await.assert_authenticated_as(&user);
+
+    assert_alive(&app, &grant).await;
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn the_github_routes_are_not_behind_the_per_address_limit(app: Application) {
+    let _http = client::fake();
+    for _ in 0..30 {
+        app.get("/gh/redirect")
+            .with_ip([203, 0, 113, 77])
+            .await
+            .assert_redirect();
+        app.get("/gh/callback?code=c&state=x")
+            .with_ip([203, 0, 113, 77])
+            .await
+            .assert_redirect_to("/login");
+    }
+}

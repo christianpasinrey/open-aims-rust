@@ -4,6 +4,9 @@
 //! `users.github_id` has only a plain index, so nothing in the database stops two rows from
 //! holding one GitHub id. Every write here runs in a transaction that locks the rows holding the
 //! id, and ends by checking that exactly one row holds it; otherwise it rolls back and refuses.
+//!
+//! Linking or unlinking changes how the account can be reached, so every write also ends the
+//! user's OAuth grants (`tokens::revoke_all_for_user`) in the same transaction.
 
 use laravel::db;
 use laravel::model::update;
@@ -12,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::actions::github_oauth::Profile;
 use crate::models::User;
+use crate::oauth::tokens;
 
 /// The session key of a link waiting for the two-factor challenge, next to Fortify's `login.id`.
 pub const PENDING: &str = "login.github";
@@ -63,7 +67,8 @@ pub async fn adopt(user_id: u64, link: &Link) -> laravel::Result<bool> {
             return Err(Refused.into());
         }
 
-        only_holder(&link.id).await
+        only_holder(&link.id).await?;
+        tokens::revoke_all_for_user(user_id).await
     })
     .await;
 
@@ -98,11 +103,35 @@ pub async fn connect(user_id: u64, link: &Link) -> laravel::Result<bool> {
         })
         .await?;
 
-        only_holder(&link.id).await
+        only_holder(&link.id).await?;
+        tokens::revoke_all_for_user(user_id).await
     })
     .await;
 
     refused_is_false(written)
+}
+
+/// Removes the user's link, as PHP's disconnect, and ends their OAuth grants.
+pub async fn disconnect(user_id: u64) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let Some(mut user): Option<User> = User::query()
+            .filter(User::id.eq(user_id))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(());
+        };
+        update!(user {
+            github_id: None::<String>,
+            github_login: None::<String>,
+            github_avatar_url: None::<String>,
+        })
+        .await?;
+
+        tokens::revoke_all_for_user(user_id).await
+    })
+    .await
 }
 
 /// Exactly one row holds `github_id`, or the write is rolled back.

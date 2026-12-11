@@ -5,7 +5,6 @@
 
 use laravel::auth::Auth;
 use laravel::config::Section;
-use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
@@ -246,16 +245,11 @@ async fn account_of(profile: &Profile) -> laravel::Result<Option<Account>> {
 }
 
 pub async fn disconnect(auth: Auth<User>) -> laravel::Result<Redirect> {
-    let Some(mut user) = auth.user().await? else {
+    let Some(user) = auth.user().await? else {
         return Ok(Redirect::to("/login"));
     };
 
-    update!(user {
-        github_id: None::<String>,
-        github_login: None::<String>,
-        github_avatar_url: None::<String>,
-    })
-    .await?;
+    github_link::disconnect(user.id).await?;
 
     Ok(Redirect::to(PROFILE_PAGE).with("status", "github-unlinked"))
 }
