@@ -202,6 +202,22 @@ const LENIENT: &[(&str, &str)] = &[
     ),
 ];
 
+/// Cases Laravel's validation refused for a value rule (`regex`, `in`, `min`, `max`, a blank
+/// `required`) that fits the schema's types: the published schema cannot say it. Append your own.
+const REFUSED_FOR_ITS_VALUE: &[&str] = &[
+    "issues_get_invalid_identifier",
+    "board_issue_invalid_identifier",
+    "board_issues_query_too_long",
+    "board_issues_state_invalid",
+    "board_issues_limit_zero",
+    "board_issues_limit_over_max",
+    "labels_list_team_key_too_long",
+    "search_query_too_long",
+    "search_limit_zero",
+    "search_limit_over_max",
+    "search_validation_errors",
+];
+
 /// Checks one `mcp-calls.json` case against its tool's `inputSchema`: arguments PHP accepted fit
 /// it (save the `LENIENT` cases, which must misfit), and arguments Laravel's validation refused do
 /// not. A JSON-RPC failure can come from data as well as from a type error, so it proves nothing.
@@ -218,7 +234,7 @@ fn check_case_against_schema(case: &Value, tool: &dyn Tool) -> Result<(), String
             "{name}: accepted by PHP, schema says {schema_problem:?}, lenient: {lenient}"
         ));
     }
-    if refused_by_validation && schema_problem.is_none() {
+    if refused_by_validation && schema_problem.is_none() && !REFUSED_FOR_ITS_VALUE.contains(&name) {
         return Err(format!(
             "{name}: Laravel refused these arguments, the schema should too"
         ));
