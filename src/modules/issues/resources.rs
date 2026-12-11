@@ -14,7 +14,6 @@ use crate::core::workspace::CurrentWorkspace;
 use crate::modules::issues::models::{Issue, IssueResource};
 use crate::modules::issues::{activity, identifier};
 use crate::modules::media::files;
-use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
 
 /// `varchar(200)` of `issue_resources.name`, and PHP's `max:200`.
 const NAME_LENGTH: usize = 200;
@@ -161,14 +160,7 @@ pub async fn destroy(
 
     let user_id = ws.user_id();
     let removed = db::transaction(async |_| {
-        let media = ws
-            .query::<Media>()
-            .filter(Media::model_type.eq(ISSUE_RESOURCE_MEDIA) & Media::model_id.eq(resource.id))
-            .get()
-            .await?;
-        for row in &media {
-            ws.force_delete(row).await?;
-        }
+        let media = files::delete_media_of(&ws, &resource).await?;
         ws.force_delete(&resource).await?;
         activity::resource_removed(&ws, &issue, Some(user_id), &resource.kind, &resource.name).await?;
         Ok(media)

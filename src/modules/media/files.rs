@@ -1,5 +1,6 @@
-//! What spatie/laravel-medialibrary does for PHP's `IssueResource`: a `media` row in the `attachment`
-//! collection and the file under `{media.id}/{file_name}` on the `public` disk.
+//! What spatie/laravel-medialibrary does for PHP's resources (`IssueResource` today; the project and
+//! cycle resources implement [`Mediable`] too): a `media` row in the `attachment` collection and the
+//! file under `{media.id}/{file_name}` on the `public` disk.
 //!
 //! The stored name is generated (40 random characters and an extension chosen from the file's
 //! contents), never derived from what the client called the file; the client's name is only
@@ -29,6 +30,22 @@ const NEUTRAL_TYPE: &str = "application/octet-stream";
 const EXECUTABLE: [&str; 8] = ["html", "htm", "xhtml", "shtml", "svg", "xml", "js", "mjs"];
 /// Text that starts a page or a script whatever the file is called.
 const MARKUP: [&str; 6] = ["<!doctype html", "<html", "<svg", "<?xml", "<script", "<iframe"];
+
+/// A model that owns media rows: PHP's `HasMedia`, whose class name is the rows' `model_type`.
+/// `Media::in_workspace` must list the same class, or the door refuses the rows.
+pub trait Mediable {
+    const MORPH_CLASS: &'static str;
+
+    fn media_owner_id(&self) -> u64;
+}
+
+impl Mediable for IssueResource {
+    const MORPH_CLASS: &'static str = ISSUE_RESOURCE_MEDIA;
+
+    fn media_owner_id(&self) -> u64 {
+        self.id
+    }
+}
 
 /// How a file is stored: the extension of its stored name and the `mime_type` of its media row.
 #[derive(Debug, PartialEq, Eq)]
@@ -221,9 +238,9 @@ impl Drop for Written {
 /// PHP's `$resource->addMedia(..)->usingFileName($upload->hashName())->usingName($original)->toMediaCollection('attachment', 'public')`:
 /// the row first (it gives the id), then the file at `{id}/{file_name}`. Call inside the caller's
 /// transaction and `discard` `written` if it is undone.
-pub async fn attach(
+pub async fn attach<R: Mediable>(
     ws: &CurrentWorkspace,
-    resource: &IssueResource,
+    resource: &R,
     file: &UploadedFile,
     written: &Written,
 ) -> laravel::Result<Media> {
@@ -235,8 +252,8 @@ pub async fn attach(
     }
     let media = ws
         .create(NewMedia {
-            model_type: ISSUE_RESOURCE_MEDIA.to_owned(),
-            model_id: resource.id,
+            model_type: R::MORPH_CLASS.to_owned(),
+            model_id: resource.media_owner_id(),
             uuid: Some(laravel::str::uuid().to_string()),
             collection_name: ATTACHMENT.to_owned(),
             name: file.client_name().to_owned(),
@@ -256,6 +273,20 @@ pub async fn attach(
     // Recorded first: a write that fails or is cut short still leaves its directory to remove.
     written.record(path_of(&media));
     file.store_as(media.id.to_string(), &file_name).disk(DISK).await?;
+    Ok(media)
+}
+
+/// Deletes the media rows of `resource` through the door and returns them. Call inside the
+/// caller's transaction; once it commits, remove their files with [`remove_files`].
+pub async fn delete_media_of<R: Mediable>(ws: &CurrentWorkspace, resource: &R) -> laravel::Result<Vec<Media>> {
+    let media = ws
+        .query::<Media>()
+        .filter(Media::model_type.eq(R::MORPH_CLASS) & Media::model_id.eq(resource.media_owner_id()))
+        .get()
+        .await?;
+    for row in &media {
+        ws.force_delete(row).await?;
+    }
     Ok(media)
 }
 
