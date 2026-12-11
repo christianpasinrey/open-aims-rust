@@ -29,7 +29,7 @@ use crate::modules::favourites::models::UserFavourite;
 use crate::modules::issues::models::{Issue, IssueActivity};
 use crate::modules::plans::models::Plan;
 use crate::modules::projects::models::{Project, ProjectMilestone};
-use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
+use crate::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
 use crate::modules::workspaces::models::{Workspace, WorkspaceMember};
 
 /// The session key PHP's `ResolveWorkspace` reads and writes.
@@ -1140,6 +1140,7 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<ProjectMilestone>(),
     owned_table::<Label>(),
     owned_table::<IssueLabel>(),
+    owned_table::<TeamMember>(),
     owned_table::<Cycle>(),
     owned_table::<UserFavourite>(),
     owned_table::<IssueActivity>(),
