@@ -782,10 +782,10 @@ async fn leak_label_routes(app: Application) -> laravel::Result<()> {
         ("/teams/BBB/labels".to_owned(), "/teams/ZZZ/labels".to_owned(), "POST"),
     ] {
         let ask = |uri: &str| match method {
-            "GET" => app.get(uri.to_owned()),
-            "PATCH" => app.patch(uri.to_owned()),
-            "DELETE" => app.delete(uri.to_owned()),
-            _ => app.post(uri.to_owned()),
+            "GET" => app.get(uri),
+            "PATCH" => app.patch(uri),
+            "DELETE" => app.delete(uri),
+            _ => app.post(uri),
         };
         let body = json!({ "name": "hacked", "color": "#000000" });
         let foreign = ask(&b_uri).acting_as(&a.user).json(&body).await;

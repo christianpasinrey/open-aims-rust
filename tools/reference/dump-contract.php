@@ -971,6 +971,7 @@ app('auth')->forgetGuards();
 // earlier fixture may see. Requests go through the kernel as user_a (guard set directly).
 app('auth')->forgetGuards();
 app()->forgetInstance('current.workspace');
+app('session.store')->flush(); // `back()` without a Referer falls back to the session's previous URL
 Carbon::setTestNow(Carbon::parse('2026-01-15 13:00:00', 'UTC'));
 $teamA = $a['team'];
 $labelBackend = App\Modules\Teams\Models\Label::query()->where('team_id', $teamA->id)->where('name', 'backend')->firstOrFail();
