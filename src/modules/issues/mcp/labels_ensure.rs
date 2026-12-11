@@ -115,13 +115,23 @@ async fn labels_ensure(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     let color = args.get("color").map_or_else(|| DEFAULT_COLOR.to_owned(), php_string);
     let names: Vec<String> = args.items("labels").into_iter().map(php_string).collect();
 
-    let (created, existing) = db::transaction(async |_| ensure(&ws, &team, &names, &color).await).await?;
+    let (created, existing) = ensure_labels(&ws, &team, &names, &color).await?;
 
     Ok(json!({ "team_key": team.key, "created": created, "existing": existing }))
 }
 
-/// Finds or creates each name in order. Returns what was created and what already existed, each
-/// under the name the label has, without repeats.
+/// Finds or creates each name in order, in one transaction (PHP has none: a failure there leaves
+/// the labels written before it). Returns what was created and what already existed, each under the
+/// name the label has, without repeats. Public so a test can make a later insert fail.
+pub async fn ensure_labels(
+    ws: &CurrentWorkspace,
+    team: &Team,
+    names: &[String],
+    color: &str,
+) -> laravel::Result<(Vec<String>, Vec<String>)> {
+    db::transaction(async |_| ensure(ws, team, names, color).await).await
+}
+
 async fn ensure(
     ws: &CurrentWorkspace,
     team: &Team,

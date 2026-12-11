@@ -12,8 +12,8 @@ mod labels_list;
 mod issues_archive;
 mod issues_comment;
 mod issues_delete;
-mod issues_start;
-mod labels_ensure;
+pub mod issues_start;
+pub mod labels_ensure;
 mod lookup;
 // ---- end Task 2.8 ----
 

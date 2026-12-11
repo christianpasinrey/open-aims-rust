@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::board::{Board, branch_name};
 use super::lookup::IDENTIFIER_RULE;
+use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::validation::{Rules, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::issues::models::Issue;
@@ -115,51 +116,7 @@ async fn issues_start(ctx: &McpContext, arguments: &Value) -> Result<Value, Tool
         None
     };
 
-    let user_id = ctx.user.id;
-    let issue = db::transaction(async |_| {
-        let issue = ws.lock(&issue).await?;
-        // A stored branch is what GitHub links pull requests by; keep it.
-        let branch = php_trim(issue.git_branch_name.as_deref().unwrap_or_default())
-            .is_empty()
-            .then(|| branch_name(None, &issue.title, &identifier));
-        let git_branch_name = match branch {
-            Some(branch) => Sometimes::Present(Some(branch)),
-            None => Sometimes::Missing,
-        };
-
-        let Some(state) = &started else {
-            if matches!(git_branch_name, Sometimes::Missing) {
-                return Ok(issue);
-            }
-            let nothing_else = Start {
-                workflow_state_id: Sometimes::Missing,
-                assignee_user_id: Sometimes::Missing,
-                started_at: Sometimes::Missing,
-                git_branch_name,
-            };
-            return ws.update(&issue, nothing_else).await;
-        };
-
-        let snapshot = activity::snapshot(&ws, &issue).await?;
-        let started_at = match transitions::stamps(&state.kind, &issue).started_at {
-            Some(at) => Sometimes::Present(Some(at)),
-            None => Sometimes::Missing,
-        };
-        let updated = ws
-            .update(
-                &issue,
-                Start {
-                    workflow_state_id: Sometimes::Present(state.id),
-                    assignee_user_id: Sometimes::Present(Some(user_id)),
-                    started_at,
-                    git_branch_name,
-                },
-            )
-            .await?;
-        activity::record(&ws, &updated, &snapshot, Some(user_id)).await?;
-        Ok(updated)
-    })
-    .await?;
+    let issue = write_start(&ws, &issue, started.as_ref(), &identifier, ctx.user.id).await?;
 
     let board = Board::load(&ws, std::slice::from_ref(&issue)).await?;
     let row = board.row(&issue);
@@ -190,4 +147,61 @@ fn brief(issue: &Issue, identifier: &str, branch: &str, url: &str) -> String {
             format!("{description}\n\n")
         }
     )
+}
+
+/// The write of a start in one transaction: the issue locked, its branch stored while it has none,
+/// and, for a startable issue (`started` is its team's first started state), the move, the caller as
+/// assignee, the `started_at` stamp and the activity. Public so a test can make the activity fail
+/// after the write and see everything undone.
+pub async fn write_start(
+    ws: &CurrentWorkspace,
+    issue: &Issue,
+    started: Option<&WorkflowState>,
+    identifier: &str,
+    user_id: u64,
+) -> laravel::Result<Issue> {
+    db::transaction(async |_| {
+        let issue = ws.lock(issue).await?;
+        // A stored branch is what GitHub links pull requests by; keep it.
+        let branch = php_trim(issue.git_branch_name.as_deref().unwrap_or_default())
+            .is_empty()
+            .then(|| branch_name(None, &issue.title, identifier));
+        let git_branch_name = match branch {
+            Some(branch) => Sometimes::Present(Some(branch)),
+            None => Sometimes::Missing,
+        };
+
+        let Some(state) = started else {
+            if matches!(git_branch_name, Sometimes::Missing) {
+                return Ok(issue);
+            }
+            let only_the_branch = Start {
+                workflow_state_id: Sometimes::Missing,
+                assignee_user_id: Sometimes::Missing,
+                started_at: Sometimes::Missing,
+                git_branch_name,
+            };
+            return ws.update(&issue, only_the_branch).await;
+        };
+
+        let snapshot = activity::snapshot(ws, &issue).await?;
+        let started_at = match transitions::stamps(&state.kind, &issue).started_at {
+            Some(at) => Sometimes::Present(Some(at)),
+            None => Sometimes::Missing,
+        };
+        let updated = ws
+            .update(
+                &issue,
+                Start {
+                    workflow_state_id: Sometimes::Present(state.id),
+                    assignee_user_id: Sometimes::Present(Some(user_id)),
+                    started_at,
+                    git_branch_name,
+                },
+            )
+            .await?;
+        activity::record(ws, &updated, &snapshot, Some(user_id)).await?;
+        Ok(updated)
+    })
+    .await
 }
