@@ -233,13 +233,9 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
     }))
 }
 
-/// A float the way PHP's `json_encode` writes it without `JSON_PRESERVE_ZERO_FRACTION`: `3.0` is `3`.
+/// The tool's cut-off for [`php_number`]: 1e15.
 fn php_number(number: f64) -> Value {
-    if number.fract() == 0.0 && number.abs() < 1e15 {
-        json!(number as i64)
-    } else {
-        json!(number)
-    }
+    crate::core::text::php_number(number, 1e15)
 }
 
 /// The names of the issue's labels, in label id order (PHP's `belongsToMany` load has no `ORDER BY`).

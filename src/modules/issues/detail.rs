@@ -13,6 +13,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
+use crate::core::text;
 use crate::core::workspace::{CurrentWorkspace, WorkspaceOwned};
 use crate::models::User;
 use crate::models::php_date::iso8601;
@@ -245,14 +246,11 @@ fn priority_label(priority: u8) -> &'static str {
     PRIORITIES.get(usize::from(priority)).copied().unwrap_or(PRIORITIES[0])
 }
 
-/// PHP encodes a float without a fraction as an integer (`3`, not `3.0`).
-#[allow(clippy::cast_possible_truncation)]
+/// The page's cut-off for [`php_number`]: 2^53.
+const INTEGER_BELOW: f64 = 9_007_199_254_740_992.0;
+
 fn php_number(value: f64) -> Value {
-    if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
-        json!(value as i64)
-    } else {
-        json!(value)
-    }
+    text::php_number(value, INTEGER_BELOW)
 }
 
 /// An `estimate_changed` payload holds floats; PHP encoded `3.0` as `3`, and so does the page.

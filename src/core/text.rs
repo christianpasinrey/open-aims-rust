@@ -83,3 +83,15 @@ pub fn strip_tags(text: &str) -> String {
     }
     out
 }
+
+/// A float the way PHP's `json_encode` writes it without `JSON_PRESERVE_ZERO_FRACTION`: a whole
+/// number is an integer (`3`, not `3.0`). `integer_below` is the magnitude from which a whole number
+/// stays a float: the issue page and `issues-get` were ported with different values.
+#[allow(clippy::cast_possible_truncation)]
+pub fn php_number(value: f64, integer_below: f64) -> serde_json::Value {
+    if value.fract() == 0.0 && value.abs() < integer_below {
+        serde_json::json!(value as i64)
+    } else {
+        serde_json::json!(value)
+    }
+}
