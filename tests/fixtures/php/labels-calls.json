@@ -1,0 +1,743 @@
+[
+    {
+        "name": "store_json_creates",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": "Feature",
+                "color": "#10b981",
+                "description": "New things"
+            }
+        },
+        "status": 201,
+        "location": null,
+        "errors": null,
+        "body": {
+            "id": "<id:label:1>",
+            "team_id": "<id:team:1>",
+            "name": "Feature",
+            "color": "#10b981"
+        }
+    },
+    {
+        "name": "store_json_default_color",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": "Docs"
+            }
+        },
+        "status": 201,
+        "location": null,
+        "errors": null,
+        "body": {
+            "id": "<id:label:1>",
+            "team_id": "<id:team:1>",
+            "name": "Docs",
+            "color": "#64748b"
+        }
+    },
+    {
+        "name": "store_json_existing_name_returns_it",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": "Feature",
+                "color": "#000000"
+            }
+        },
+        "status": 201,
+        "location": null,
+        "errors": null,
+        "body": {
+            "id": "<id:label:1>",
+            "team_id": "<id:team:1>",
+            "name": "Feature",
+            "color": "#10b981"
+        }
+    },
+    {
+        "name": "store_json_name_is_case_insensitive",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": "BUG",
+                "color": "#000000"
+            }
+        },
+        "status": 201,
+        "location": null,
+        "errors": null,
+        "body": {
+            "id": "<id:label:1>",
+            "team_id": "<id:team:1>",
+            "name": "Bug",
+            "color": "#ef4444"
+        }
+    },
+    {
+        "name": "store_json_lowercase_team_key",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/eng/labels",
+            "body": {
+                "name": "Chore"
+            }
+        },
+        "status": 201,
+        "location": null,
+        "errors": null,
+        "body": {
+            "id": "<id:label:1>",
+            "team_id": "<id:team:1>",
+            "name": "Chore",
+            "color": "#64748b"
+        }
+    },
+    {
+        "name": "store_json_name_is_trimmed",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": "  Spaced  "
+            }
+        },
+        "status": 201,
+        "location": null,
+        "errors": null,
+        "body": {
+            "id": "<id:label:1>",
+            "team_id": "<id:team:1>",
+            "name": "Spaced",
+            "color": "#64748b"
+        }
+    },
+    {
+        "name": "store_json_validation_empty",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": []
+        },
+        "status": 422,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        }
+    },
+    {
+        "name": "store_json_validation_blank_name",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": "   "
+            }
+        },
+        "status": 422,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        }
+    },
+    {
+        "name": "store_json_validation_too_long",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+                "color": "#1234567890",
+                "description": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "The name field must not be greater than 80 characters. (and 2 more errors)",
+            "errors": {
+                "name": [
+                    "The name field must not be greater than 80 characters."
+                ],
+                "color": [
+                    "The color field must not be greater than 9 characters."
+                ],
+                "description": [
+                    "The description field must not be greater than 255 characters."
+                ]
+            }
+        }
+    },
+    {
+        "name": "store_json_validation_null_color",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": "Nullcolor",
+                "color": null
+            }
+        },
+        "status": 422,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "The color field must be a string.",
+            "errors": {
+                "color": [
+                    "The color field must be a string."
+                ]
+            }
+        }
+    },
+    {
+        "name": "store_json_validation_non_string",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": [
+                    "x"
+                ],
+                "color": 5,
+                "description": 5
+            }
+        },
+        "status": 422,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "The name field must be a string. (and 2 more errors)",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ],
+                "color": [
+                    "The color field must be a string."
+                ],
+                "description": [
+                    "The description field must be a string."
+                ]
+            }
+        }
+    },
+    {
+        "name": "store_json_null_description_is_fine",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": "Nodesc",
+                "description": null
+            }
+        },
+        "status": 201,
+        "location": null,
+        "errors": null,
+        "body": {
+            "id": "<id:label:1>",
+            "team_id": "<id:team:1>",
+            "name": "Nodesc",
+            "color": "#64748b"
+        }
+    },
+    {
+        "name": "store_json_unknown_team",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ZZZ/labels",
+            "body": {
+                "name": "X"
+            }
+        },
+        "status": 404,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "Team not found."
+        }
+    },
+    {
+        "name": "store_json_team_of_another_workspace",
+        "mode": "json",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/OPS/labels",
+            "body": {
+                "name": "X"
+            }
+        },
+        "status": 404,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "Team not found."
+        }
+    },
+    {
+        "name": "store_inertia_redirects_back",
+        "mode": "inertia",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": "Viapage",
+                "color": "#6366f1",
+                "description": null
+            }
+        },
+        "status": 302,
+        "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
+        "body": ""
+    },
+    {
+        "name": "store_inertia_redirects_to_root_without_referer",
+        "mode": "inertia",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": "Viapage2"
+            }
+        },
+        "status": 302,
+        "location": "http://localhost",
+        "errors": null,
+        "body": ""
+    },
+    {
+        "name": "store_inertia_validation_redirects_back",
+        "mode": "inertia",
+        "request": {
+            "method": "POST",
+            "uri": "/teams/ENG/labels",
+            "body": {
+                "name": ""
+            }
+        },
+        "status": 302,
+        "location": "http://localhost/teams/ENG/labels",
+        "errors": {
+            "name": [
+                "The name field is required."
+            ]
+        },
+        "body": ""
+    },
+    {
+        "name": "update_changes_fields",
+        "mode": "inertia",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/3",
+            "body": {
+                "name": "front",
+                "color": "#111111",
+                "description": null
+            }
+        },
+        "status": 303,
+        "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
+        "body": ""
+    },
+    {
+        "name": "update_partial_only_color",
+        "mode": "inertia",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/3",
+            "body": {
+                "color": "#222222"
+            }
+        },
+        "status": 303,
+        "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
+        "body": ""
+    },
+    {
+        "name": "update_empty_body_is_a_noop",
+        "mode": "inertia",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/3",
+            "body": []
+        },
+        "status": 303,
+        "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
+        "body": ""
+    },
+    {
+        "name": "update_json_still_redirects",
+        "mode": "json",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/3",
+            "body": {
+                "description": "again"
+            }
+        },
+        "status": 302,
+        "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
+        "body": ""
+    },
+    {
+        "name": "update_json_validation_blank_name",
+        "mode": "json",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/3",
+            "body": {
+                "name": ""
+            }
+        },
+        "status": 422,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        }
+    },
+    {
+        "name": "update_json_validation_null_color",
+        "mode": "json",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/3",
+            "body": {
+                "color": null
+            }
+        },
+        "status": 422,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "The color field must be a string.",
+            "errors": {
+                "color": [
+                    "The color field must be a string."
+                ]
+            }
+        }
+    },
+    {
+        "name": "update_json_validation_too_long",
+        "mode": "json",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/3",
+            "body": {
+                "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+                "color": "#1234567890",
+                "description": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "The name field must not be greater than 80 characters. (and 2 more errors)",
+            "errors": {
+                "name": [
+                    "The name field must not be greater than 80 characters."
+                ],
+                "color": [
+                    "The color field must not be greater than 9 characters."
+                ],
+                "description": [
+                    "The description field must not be greater than 255 characters."
+                ]
+            }
+        }
+    },
+    {
+        "name": "update_inertia_validation_redirects_back",
+        "mode": "inertia",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/3",
+            "body": {
+                "name": ""
+            }
+        },
+        "status": 303,
+        "location": "http://localhost/teams/ENG/labels",
+        "errors": {
+            "name": [
+                "The name field is required."
+            ]
+        },
+        "body": ""
+    },
+    {
+        "name": "update_to_a_taken_name_is_a_server_error",
+        "mode": "json",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/3",
+            "body": {
+                "name": "backend"
+            }
+        },
+        "status": 500,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "Server Error"
+        }
+    },
+    {
+        "name": "update_to_a_name_differing_in_case_only_is_a_server_error",
+        "mode": "json",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/3",
+            "body": {
+                "name": "BACKEND"
+            }
+        },
+        "status": 500,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "Server Error"
+        }
+    },
+    {
+        "name": "update_own_name_with_other_case_is_fine",
+        "mode": "json",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/3",
+            "body": {
+                "name": "FRONT"
+            }
+        },
+        "status": 302,
+        "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
+        "body": ""
+    },
+    {
+        "name": "update_unknown_label",
+        "mode": "json",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/999999",
+            "body": {
+                "name": "x"
+            }
+        },
+        "status": 404,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "Label not found."
+        }
+    },
+    {
+        "name": "update_label_of_another_workspace",
+        "mode": "json",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/2",
+            "body": {
+                "name": "hacked"
+            }
+        },
+        "status": 404,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "Label not found."
+        }
+    },
+    {
+        "name": "update_non_numeric_id",
+        "mode": "json",
+        "request": {
+            "method": "PATCH",
+            "uri": "/labels/abc",
+            "body": {
+                "name": "x"
+            }
+        },
+        "status": 404,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "The route labels/abc could not be found."
+        }
+    },
+    {
+        "name": "preview_is_a_server_error_in_php",
+        "mode": "json",
+        "request": {
+            "method": "GET",
+            "uri": "/labels/4/preview",
+            "body": null
+        },
+        "status": 500,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "Server Error"
+        }
+    },
+    {
+        "name": "preview_label_of_another_workspace",
+        "mode": "json",
+        "request": {
+            "method": "GET",
+            "uri": "/labels/2/preview",
+            "body": null
+        },
+        "status": 404,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "Label not found."
+        }
+    },
+    {
+        "name": "preview_unknown_label",
+        "mode": "json",
+        "request": {
+            "method": "GET",
+            "uri": "/labels/999999/preview",
+            "body": null
+        },
+        "status": 404,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "Label not found."
+        }
+    },
+    {
+        "name": "destroy_redirects_back",
+        "mode": "inertia",
+        "request": {
+            "method": "DELETE",
+            "uri": "/labels/3",
+            "body": null
+        },
+        "status": 303,
+        "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
+        "body": ""
+    },
+    {
+        "name": "destroy_again_is_not_found",
+        "mode": "json",
+        "request": {
+            "method": "DELETE",
+            "uri": "/labels/3",
+            "body": null
+        },
+        "status": 404,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "Label not found."
+        }
+    },
+    {
+        "name": "destroy_attached_label_removes_its_issue_labels",
+        "mode": "inertia",
+        "request": {
+            "method": "DELETE",
+            "uri": "/labels/4",
+            "body": null
+        },
+        "status": 303,
+        "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
+        "body": ""
+    },
+    {
+        "name": "destroy_label_of_another_workspace",
+        "mode": "json",
+        "request": {
+            "method": "DELETE",
+            "uri": "/labels/2",
+            "body": null
+        },
+        "status": 404,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "Label not found."
+        }
+    },
+    {
+        "name": "destroy_unknown_label",
+        "mode": "json",
+        "request": {
+            "method": "DELETE",
+            "uri": "/labels/999999",
+            "body": null
+        },
+        "status": 404,
+        "location": null,
+        "errors": null,
+        "body": {
+            "message": "Label not found."
+        }
+    },
+    {
+        "name": "issue_labels_left_after_destroy",
+        "mode": "db",
+        "request": {
+            "method": "SELECT",
+            "uri": "issue_labels where label_id = <Bug>",
+            "body": null
+        },
+        "status": 200,
+        "location": null,
+        "errors": null,
+        "body": {
+            "rows": 0
+        }
+    }
+]

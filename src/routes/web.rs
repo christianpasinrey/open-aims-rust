@@ -10,6 +10,7 @@ use crate::http::handlers::{
 };
 use crate::http::middleware::{require_password, resolve_workspace};
 use crate::modules::issues::routes as issues;
+use crate::modules::teams::labels::routes as labels;
 use crate::modules::teams::routes as teams;
 use crate::modules::workspaces::routes as workspaces;
 use crate::oauth::handlers as oauth;
@@ -57,6 +58,7 @@ pub fn routes(route: &mut Router) {
         route.get("/dashboard", dashboard::show);
         issues::routes(route);
         workspaces::routes(route);
+        labels::routes(route);
         teams::routes(route);
         route.get("/oauth/authorize", oauth::show);
         route.post("/oauth/authorize", oauth::store);
