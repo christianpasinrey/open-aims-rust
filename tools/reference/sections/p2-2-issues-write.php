@@ -273,6 +273,8 @@ $patch('update_estimate_negative', 'ENG-1', ['estimate' => -1], 'ada', ['snap' =
 $patch('update_estimate_text', 'ENG-1', ['estimate' => 'lots'], 'ada', ['snap' => []]);
 $patch('update_due_date_not_a_date', 'ENG-1', ['due_date' => 'someday'], 'ada', ['snap' => []]);
 $patch('update_labels_not_an_array', 'ENG-1', ['labels' => 'backend'], 'ada', ['snap' => []]);
+$patch('update_priority_negative', 'ENG-1', ['priority' => -1], 'ada', ['snap' => []]);
+$patch('update_two_unknown_ids_are_reported_in_the_order_of_the_rules', 'ENG-1', ['project_id' => 999999, 'assignee_user_id' => 999999, 'workflow_state_id' => 999999], 'ada', ['snap' => []]);
 $patch('update_unknown_label', 'ENG-1', ['labels' => [999999]], 'ada', ['snap' => []]);
 $patch('update_unknown_project', 'ENG-1', ['project_id' => 999999], 'ada', ['snap' => []]);
 $patch('update_unknown_cycle', 'ENG-1', ['cycle_id' => 999999], 'ada', ['snap' => []]);
@@ -308,6 +310,10 @@ $act('destroy_bad_identifier', 'DELETE', '/issues/ENG-x', []);
 $act('destroy_issue_of_another_workspace', 'DELETE', '/issues/OPS-1', []);
 $p22_send('destroy_inertia_redirects_to_the_list', 'ada', 'DELETE', '/issues/ENG-5', null, ['inertia' => true, 'snap' => ['ENG-5']]);
 
+// A store never stamps: an issue created in a started or completed state has no timestamp for it.
+$store('store_into_a_started_state_does_not_stamp', ['team_key' => 'ENG', 'title' => 'Started', 'state_id' => '@state.A.In Progress']);
+$store('store_into_a_completed_state_does_not_stamp', ['team_key' => 'ENG', 'title' => 'Completed', 'state_id' => '@state.A.Done']);
+
 // Where PHP is more permissive than the port (decisions D2 and D4): they come last, because PHP writes
 // what the port refuses, and nothing after them depends on the numbering.
 $store('store_foreign_state_is_accepted_by_php', ['team_key' => 'ENG', 'title' => 'D2', 'state_id' => '@state.B.Todo'], 'ada', []);
@@ -328,6 +334,8 @@ $patch('update_non_member_assignee_is_accepted_by_php', 'ENG-1', ['assignee_user
 $patch('update_foreign_label_is_accepted_by_php', 'ENG-1', ['labels' => ['@label.B.infra']], 'ada', ['snap' => []]);
 $patch('update_title_256_is_a_500_in_php', 'ENG-1', ['title' => str_repeat('u', 256)], 'ada', ['snap' => []]);
 $patch('update_title_501_is_refused', 'ENG-1', ['title' => str_repeat('u', 501)], 'ada', ['snap' => []]);
+$store('store_blank_title_and_unknown_project_report_both_in_php', ['team_key' => 'ENG', 'title' => '', 'project_id' => 999999], 'ada', []);
+$patch('update_due_date_with_a_time_is_accepted_by_php', 'ENG-1', ['due_date' => '2026-03-01 10:00'], 'ada', ['snap' => []]);
 
 write_fixture($outDir, 'issues-write.json', $p22_cases);
 

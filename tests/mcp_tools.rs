@@ -572,6 +572,52 @@ async fn issues_create_refuses_a_title_longer_than_the_column(app: Application) 
     Ok(())
 }
 
+/// A failure inside the write leaves nothing behind, the team's counter included. The failure is
+/// injected with a counter behind the team's issues (ENG has 1 to 3, the counter is set to 2), so
+/// the insert meets `(team_id, number)` after the increment, with labels, activity and a plan still
+/// to write.
+#[laravel::test]
+async fn issues_create_is_atomic(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let ws = data.a.door().await?;
+    let mut team = data.a.team.clone();
+    laravel::model::update!(team { issue_counter: 2_u64 }).await?;
+    let before = written_rows(&ws).await?;
+
+    let reply = call(
+        &app,
+        &data.a.user,
+        "issues-create",
+        json!({
+            "team_key": "ENG",
+            "title": "Collides with ENG-3",
+            "labels": ["backend"],
+            "acceptance_criteria": ["Given a taken number, When it is stored, Then it fails."],
+            "plan_content": "# Plan",
+        }),
+    )
+    .await;
+
+    assert_eq!(
+        reply["error"],
+        json!({ "code": -32603, "message": "Something went wrong while processing the request." }),
+        "PHP's answer to an exception, with nothing of the cause: {reply}"
+    );
+    assert_eq!(
+        written_rows(&ws).await?,
+        before,
+        "no issue, label, activity or plan row"
+    );
+    let team = ws
+        .query::<Team>()
+        .filter(Team::id.eq(data.a.team.id))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(team.issue_counter, 2, "the counter is not consumed");
+    Ok(())
+}
+
 /// Two creates in one team never share a number: `ws.increment` holds the team row's lock until the
 /// transaction ends. The test harness pins every query of a test to one connection inside the
 /// test's own transaction, so the two requests below interleave on that connection but cannot

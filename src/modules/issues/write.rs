@@ -28,7 +28,7 @@ struct StoreIssue {
     team_key: String,
     state_id: Option<u64>,
     #[validate(min_value(0), max_value(4))]
-    priority: Option<u8>,
+    priority: Option<i64>,
     description: Option<String>,
     project_id: Option<u64>,
     cycle_id: Option<u64>,
@@ -59,6 +59,7 @@ pub async fn store(ws: CurrentWorkspace, request: Request) -> laravel::Result<Re
         cycle: form.cycle_id,
         assignee: form.assignee_user_id,
         labels: &[],
+        assignee_after_state: false,
     };
     references.check(&ws).await?;
 
@@ -90,7 +91,10 @@ pub async fn store(ws: CurrentWorkspace, request: Request) -> laravel::Result<Re
                 title: form.title,
                 description: form.description,
                 workflow_state_id: state_id,
-                priority: form.priority.unwrap_or(0),
+                priority: form
+                    .priority
+                    .and_then(|priority| u8::try_from(priority).ok())
+                    .unwrap_or(0),
                 assignee_user_id: form.assignee_user_id,
                 creator_user_id: user_id,
                 project_id: form.project_id,
@@ -112,8 +116,8 @@ struct EditIssue {
     title: Sometimes<String>,
     description: Sometimes<Option<String>>,
     workflow_state_id: Sometimes<u64>,
-    #[validate(max_value(4))]
-    priority: Sometimes<u8>,
+    #[validate(min_value(0), max_value(4))]
+    priority: Sometimes<i64>,
     assignee_user_id: Sometimes<Option<u64>>,
     project_id: Sometimes<Option<u64>>,
     cycle_id: Sometimes<Option<u64>>,
@@ -180,6 +184,7 @@ pub async fn update(
             Sometimes::Present(ids) => ids,
             Sometimes::Missing => &[],
         },
+        assignee_after_state: true,
     }
     .check(&ws)
     .await?;
@@ -199,20 +204,62 @@ pub async fn update(
         Sometimes::Missing => None,
     };
 
+    let edit = IssueEdit {
+        title: form.title,
+        description: form.description,
+        workflow_state_id: form.workflow_state_id,
+        priority: match form.priority {
+            Sometimes::Present(priority) => Sometimes::Present(u8::try_from(priority).unwrap_or(0)),
+            Sometimes::Missing => Sometimes::Missing,
+        },
+        assignee_user_id: form.assignee_user_id,
+        project_id: form.project_id,
+        cycle_id: form.cycle_id,
+        estimate: form.estimate,
+        due_date: form.due_date,
+    };
+    save_update(&ws, &issue, edit, new_state.as_ref(), labels.as_deref()).await?;
+
+    Ok(Redirect::back())
+}
+
+/// What `PATCH /issues/{identifier}` may set (PHP's validated keys but `labels`, which is no column).
+#[derive(Default)]
+pub struct IssueEdit {
+    pub title: Sometimes<String>,
+    pub description: Sometimes<Option<String>>,
+    pub workflow_state_id: Sometimes<u64>,
+    pub priority: Sometimes<u8>,
+    pub assignee_user_id: Sometimes<Option<u64>>,
+    pub project_id: Sometimes<Option<u64>>,
+    pub cycle_id: Sometimes<Option<u64>>,
+    pub estimate: Sometimes<Option<f64>>,
+    pub due_date: Sometimes<Option<Date>>,
+}
+
+/// The write of an update, its labels and its history in one transaction (decision D17). `new_state`
+/// is the state `edit.workflow_state_id` names, already known to be the issue's team's. Public so a
+/// test can make a step after the write fail (a label the door refuses) and see everything undone.
+pub async fn save_update(
+    ws: &CurrentWorkspace,
+    issue: &Issue,
+    edit: IssueEdit,
+    new_state: Option<&WorkflowState>,
+    labels: Option<&[u64]>,
+) -> laravel::Result<()> {
     let user_id = ws.user_id();
     db::transaction(async |_| {
-        let issue = ws.lock(&issue).await?;
-        let snapshot = activity::snapshot(&ws, &issue).await?;
+        let issue = ws.lock(issue).await?;
+        let snapshot = activity::snapshot(ws, &issue).await?;
 
         let stamps = new_state
-            .as_ref()
             .map(|state| transitions::stamps(&state.kind, &issue))
             .unwrap_or_default();
-        let project_id = match form.project_id {
+        let project_id = match edit.project_id {
             Sometimes::Present(id) => id,
             Sometimes::Missing => issue.project_id,
         };
-        let effective = milestone::effective(&ws, Some(&issue), project_id, issue.project_milestone_id).await?;
+        let effective = milestone::effective(ws, Some(&issue), project_id, issue.project_milestone_id).await?;
         let stamp = |at: Option<Timestamp>| match at {
             Some(at) => Sometimes::Present(Some(at)),
             None => Sometimes::Missing,
@@ -222,20 +269,20 @@ pub async fn update(
             .update(
                 &issue,
                 IssueChanges {
-                    title: form.title,
-                    description: form.description,
-                    workflow_state_id: form.workflow_state_id,
-                    priority: form.priority,
-                    assignee_user_id: form.assignee_user_id,
-                    project_id: form.project_id,
+                    title: edit.title,
+                    description: edit.description,
+                    workflow_state_id: edit.workflow_state_id,
+                    priority: edit.priority,
+                    assignee_user_id: edit.assignee_user_id,
+                    project_id: edit.project_id,
                     project_milestone_id: if effective == issue.project_milestone_id {
                         Sometimes::Missing
                     } else {
                         Sometimes::Present(effective)
                     },
-                    cycle_id: form.cycle_id,
-                    estimate: form.estimate,
-                    due_date: form.due_date,
+                    cycle_id: edit.cycle_id,
+                    estimate: edit.estimate,
+                    due_date: edit.due_date,
                     started_at: stamp(stamps.started_at),
                     completed_at: stamp(stamps.completed_at),
                     canceled_at: stamp(stamps.canceled_at),
@@ -243,17 +290,15 @@ pub async fn update(
             )
             .await?;
 
-        if let Some(ids) = &labels {
+        if let Some(ids) = labels {
             ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
                 .sync(ids)
                 .await?;
         }
 
-        activity::record(&ws, &updated, &snapshot, Some(user_id)).await
+        activity::record(ws, &updated, &snapshot, Some(user_id)).await
     })
-    .await?;
-
-    Ok(Redirect::back())
+    .await
 }
 
 #[derive(Fill)]
@@ -304,21 +349,22 @@ pub async fn destroy(ws: CurrentWorkspace, Params(identifier): Params<String>) -
 
 /// The ids a request points at, which PHP checks with `exists:<table>,id` over the whole database
 /// (decision D2: here, over this workspace only, so another workspace's id is refused like an
-/// unknown one). `state` is the field name, its label in the message and the id.
+/// unknown one). `state` is the field name, its label in the message and the id. Errors come in the
+/// order of PHP's rules: store lists the assignee last, update right after the state.
 struct References<'a> {
     state: Option<(&'static str, &'static str, u64)>,
     project: Option<u64>,
     cycle: Option<u64>,
     assignee: Option<u64>,
     labels: &'a [u64],
+    assignee_after_state: bool,
 }
 
 impl References<'_> {
     async fn check(&self, ws: &CurrentWorkspace) -> laravel::Result<()> {
-        let mut errors = InvalidInput::new();
-        let mut refuse = |field: &str, label: &str| {
-            errors.add(field, format!("The selected {label} is invalid."));
-        };
+        // (rank in PHP's rules, field, label of the attribute in the message)
+        let mut refused: Vec<(usize, String, String)> = Vec::new();
+        let assignee_rank = if self.assignee_after_state { 1 } else { 4 };
 
         if let Some((field, label, id)) = self.state
             && !ws
@@ -327,17 +373,17 @@ impl References<'_> {
                 .exists()
                 .await?
         {
-            refuse(field, label);
+            refused.push((0, field.to_owned(), label.to_owned()));
         }
         if let Some(id) = self.project
             && !ws.query::<Project>().filter(Project::id.eq(id)).exists().await?
         {
-            refuse("project_id", "project id");
+            refused.push((2, "project_id".to_owned(), "project id".to_owned()));
         }
         if let Some(id) = self.cycle
             && !ws.query::<Cycle>().filter(Cycle::id.eq(id)).exists().await?
         {
-            refuse("cycle_id", "cycle id");
+            refused.push((3, "cycle_id".to_owned(), "cycle id".to_owned()));
         }
         if let Some(id) = self.assignee
             && !ws
@@ -346,14 +392,23 @@ impl References<'_> {
                 .exists()
                 .await?
         {
-            refuse("assignee_user_id", "assignee user id");
+            refused.push((
+                assignee_rank,
+                "assignee_user_id".to_owned(),
+                "assignee user id".to_owned(),
+            ));
         }
         for (index, id) in self.labels.iter().enumerate() {
             if !ws.query::<Label>().filter(Label::id.eq(*id)).exists().await? {
-                refuse(&format!("labels.{index}"), &format!("labels.{index}"));
+                refused.push((5, format!("labels.{index}"), format!("labels.{index}")));
             }
         }
 
+        refused.sort_by_key(|(rank, ..)| *rank);
+        let mut errors = InvalidInput::new();
+        for (_, field, label) in refused {
+            errors.add(field, format!("The selected {label} is invalid."));
+        }
         if errors.is_empty() { Ok(()) } else { Err(errors.into()) }
     }
 }

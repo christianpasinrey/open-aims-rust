@@ -4691,9 +4691,57 @@
         }
     },
     {
-        "name": "update_unknown_label",
+        "name": "update_priority_negative",
         "as": "ada",
         "at": "2026-02-01T10:59:00Z",
+        "method": "PATCH",
+        "uri": "/issues/ENG-1",
+        "inertia": false,
+        "body": {
+            "priority": -1
+        },
+        "status": 422,
+        "response": {
+            "message": "The priority field must be at least 0.",
+            "errors": {
+                "priority": [
+                    "The priority field must be at least 0."
+                ]
+            }
+        }
+    },
+    {
+        "name": "update_two_unknown_ids_are_reported_in_the_order_of_the_rules",
+        "as": "ada",
+        "at": "2026-02-01T11:00:00Z",
+        "method": "PATCH",
+        "uri": "/issues/ENG-1",
+        "inertia": false,
+        "body": {
+            "project_id": 999999,
+            "assignee_user_id": 999999,
+            "workflow_state_id": 999999
+        },
+        "status": 422,
+        "response": {
+            "message": "The selected workflow state id is invalid. (and 2 more errors)",
+            "errors": {
+                "workflow_state_id": [
+                    "The selected workflow state id is invalid."
+                ],
+                "assignee_user_id": [
+                    "The selected assignee user id is invalid."
+                ],
+                "project_id": [
+                    "The selected project id is invalid."
+                ]
+            }
+        }
+    },
+    {
+        "name": "update_unknown_label",
+        "as": "ada",
+        "at": "2026-02-01T11:01:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -4715,7 +4763,7 @@
     {
         "name": "update_unknown_project",
         "as": "ada",
-        "at": "2026-02-01T11:00:00Z",
+        "at": "2026-02-01T11:02:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -4735,7 +4783,7 @@
     {
         "name": "update_unknown_cycle",
         "as": "ada",
-        "at": "2026-02-01T11:01:00Z",
+        "at": "2026-02-01T11:03:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -4755,7 +4803,7 @@
     {
         "name": "update_unknown_assignee",
         "as": "ada",
-        "at": "2026-02-01T11:02:00Z",
+        "at": "2026-02-01T11:04:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -4775,7 +4823,7 @@
     {
         "name": "update_several_invalid_fields",
         "as": "ada",
-        "at": "2026-02-01T11:03:00Z",
+        "at": "2026-02-01T11:05:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -4803,7 +4851,7 @@
     {
         "name": "update_team_and_number_are_ignored",
         "as": "ada",
-        "at": "2026-02-01T11:04:00Z",
+        "at": "2026-02-01T11:06:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -4837,7 +4885,7 @@
                     "archived_at": null,
                     "deleted_at": null,
                     "created_at": "2026-01-15T09:10:00Z",
-                    "updated_at": "2026-02-01T11:04:00Z",
+                    "updated_at": "2026-02-01T11:06:00Z",
                     "sort_order": 0,
                     "parent": null,
                     "labels": [
@@ -4921,7 +4969,7 @@
                             "from": "Set up CI pipeline"
                         },
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:04:00Z"
+                        "occurred_at": "2026-02-01T11:06:00Z"
                     }
                 ]
             }
@@ -4930,7 +4978,7 @@
     {
         "name": "update_bad_identifier",
         "as": "ada",
-        "at": "2026-02-01T11:05:00Z",
+        "at": "2026-02-01T11:07:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-x",
         "inertia": false,
@@ -4945,7 +4993,7 @@
     {
         "name": "update_unknown_team_identifier",
         "as": "ada",
-        "at": "2026-02-01T11:06:00Z",
+        "at": "2026-02-01T11:08:00Z",
         "method": "PATCH",
         "uri": "/issues/NOPE-1",
         "inertia": false,
@@ -4960,7 +5008,7 @@
     {
         "name": "update_unknown_number",
         "as": "ada",
-        "at": "2026-02-01T11:07:00Z",
+        "at": "2026-02-01T11:09:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-999",
         "inertia": false,
@@ -4975,7 +5023,7 @@
     {
         "name": "update_issue_of_another_workspace",
         "as": "ada",
-        "at": "2026-02-01T11:08:00Z",
+        "at": "2026-02-01T11:10:00Z",
         "method": "PATCH",
         "uri": "/issues/OPS-1",
         "inertia": false,
@@ -4990,7 +5038,7 @@
     {
         "name": "update_inertia_goes_back",
         "as": "ada",
-        "at": "2026-02-01T11:09:00Z",
+        "at": "2026-02-01T11:11:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": true,
@@ -5020,7 +5068,7 @@
                     "archived_at": null,
                     "deleted_at": null,
                     "created_at": "2026-01-15T09:10:00Z",
-                    "updated_at": "2026-02-01T11:09:00Z",
+                    "updated_at": "2026-02-01T11:11:00Z",
                     "sort_order": 0,
                     "parent": null,
                     "labels": [
@@ -5104,7 +5152,7 @@
                             "from": "Set up CI pipeline"
                         },
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:04:00Z"
+                        "occurred_at": "2026-02-01T11:06:00Z"
                     },
                     {
                         "kind": "priority_changed",
@@ -5115,7 +5163,7 @@
                             "from_label": "High"
                         },
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:09:00Z"
+                        "occurred_at": "2026-02-01T11:11:00Z"
                     }
                 ]
             }
@@ -5124,7 +5172,7 @@
     {
         "name": "update_inertia_invalid_goes_back",
         "as": "ada",
-        "at": "2026-02-01T11:10:00Z",
+        "at": "2026-02-01T11:12:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": true,
@@ -5137,7 +5185,7 @@
     {
         "name": "archive",
         "as": "ada",
-        "at": "2026-02-01T11:11:00Z",
+        "at": "2026-02-01T11:13:00Z",
         "method": "POST",
         "uri": "/issues/ENG-3/archive",
         "inertia": false,
@@ -5162,10 +5210,10 @@
                     "started_at": null,
                     "completed_at": "2026-02-01T10:48:00Z",
                     "canceled_at": "2026-02-01T10:44:00Z",
-                    "archived_at": "2026-02-01T11:11:00Z",
+                    "archived_at": "2026-02-01T11:13:00Z",
                     "deleted_at": null,
                     "created_at": "2026-01-15T09:12:00Z",
-                    "updated_at": "2026-02-01T11:11:00Z",
+                    "updated_at": "2026-02-01T11:13:00Z",
                     "sort_order": 0,
                     "parent": null,
                     "labels": [
@@ -5350,7 +5398,7 @@
                         "kind": "archived",
                         "payload": null,
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:11:00Z"
+                        "occurred_at": "2026-02-01T11:13:00Z"
                     }
                 ]
             }
@@ -5359,7 +5407,7 @@
     {
         "name": "archive_again",
         "as": "ada",
-        "at": "2026-02-01T11:12:00Z",
+        "at": "2026-02-01T11:14:00Z",
         "method": "POST",
         "uri": "/issues/ENG-3/archive",
         "inertia": false,
@@ -5384,10 +5432,10 @@
                     "started_at": null,
                     "completed_at": "2026-02-01T10:48:00Z",
                     "canceled_at": "2026-02-01T10:44:00Z",
-                    "archived_at": "2026-02-01T11:12:00Z",
+                    "archived_at": "2026-02-01T11:14:00Z",
                     "deleted_at": null,
                     "created_at": "2026-01-15T09:12:00Z",
-                    "updated_at": "2026-02-01T11:12:00Z",
+                    "updated_at": "2026-02-01T11:14:00Z",
                     "sort_order": 0,
                     "parent": null,
                     "labels": [
@@ -5570,486 +5618,12 @@
                     },
                     {
                         "kind": "archived",
-                        "payload": null,
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:11:00Z"
-                    },
-                    {
-                        "kind": "archived",
-                        "payload": null,
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:12:00Z"
-                    }
-                ]
-            }
-        ]
-    },
-    {
-        "name": "unarchive",
-        "as": "ada",
-        "at": "2026-02-01T11:13:00Z",
-        "method": "POST",
-        "uri": "/issues/ENG-3/unarchive",
-        "inertia": false,
-        "body": null,
-        "status": 302,
-        "location": "http://localhost/issues?team=ENG",
-        "snapshots": [
-            {
-                "identifier": "ENG-3",
-                "issue": {
-                    "title": "Everything at once",
-                    "description": "All of it",
-                    "state": "Done",
-                    "priority": 4,
-                    "assignee": "p22-dan@example.test",
-                    "creator": "p22-ada@example.test",
-                    "project": "platform",
-                    "milestone": null,
-                    "cycle": 2,
-                    "estimate": 5,
-                    "due_date": "2026-04-15",
-                    "started_at": null,
-                    "completed_at": "2026-02-01T10:48:00Z",
-                    "canceled_at": "2026-02-01T10:44:00Z",
-                    "archived_at": null,
-                    "deleted_at": null,
-                    "created_at": "2026-01-15T09:12:00Z",
-                    "updated_at": "2026-02-01T11:13:00Z",
-                    "sort_order": 0,
-                    "parent": null,
-                    "labels": [
-                        "bug",
-                        "frontend"
-                    ]
-                },
-                "team_counter": 10,
-                "activities": [
-                    {
-                        "kind": "label_added",
-                        "payload": {
-                            "label_id": "<id>",
-                            "label_name": "backend",
-                            "label_color": "#22c55e"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:38:00Z"
-                    },
-                    {
-                        "kind": "label_added",
-                        "payload": {
-                            "label_id": "<id>",
-                            "label_name": "design",
-                            "label_color": "#ef4444"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:39:00Z"
-                    },
-                    {
-                        "kind": "label_removed",
-                        "payload": {
-                            "label_id": "<id>",
-                            "label_name": "backend",
-                            "label_color": "#22c55e"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:40:00Z"
-                    },
-                    {
-                        "kind": "label_removed",
-                        "payload": {
-                            "label_id": "<id>",
-                            "label_name": "design",
-                            "label_color": "#ef4444"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:40:00Z"
-                    },
-                    {
-                        "kind": "status_changed",
-                        "payload": {
-                            "to": {
-                                "id": "<id>",
-                                "name": "Canceled",
-                                "type": "canceled",
-                                "color": "#ef4444"
-                            },
-                            "from": {
-                                "id": "<id>",
-                                "name": "Backlog",
-                                "type": "backlog",
-                                "color": "#64748b"
-                            }
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:44:00Z"
-                    },
-                    {
-                        "kind": "title_changed",
-                        "payload": {
-                            "to": "Everything at once",
-                            "from": "Fix login redirect"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "description_changed",
-                        "payload": null,
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "status_changed",
-                        "payload": {
-                            "to": {
-                                "id": "<id>",
-                                "name": "Done",
-                                "type": "completed",
-                                "color": "#10b981"
-                            },
-                            "from": {
-                                "id": "<id>",
-                                "name": "Canceled",
-                                "type": "canceled",
-                                "color": "#ef4444"
-                            }
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "priority_changed",
-                        "payload": {
-                            "to": 4,
-                            "from": 0,
-                            "to_label": "Low",
-                            "from_label": "No priority"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "assigned",
-                        "payload": {
-                            "user_id": "<id>",
-                            "user_name": "Dan Example"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "project_set",
-                        "payload": {
-                            "project_id": "<id>",
-                            "project_name": "Platform",
-                            "project_slug": "platform"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "cycle_set",
-                        "payload": {
-                            "cycle_id": "<id>",
-                            "cycle_name": "Cycle 2",
-                            "cycle_number": 2
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "due_date_changed",
-                        "payload": {
-                            "to": "2026-04-15",
-                            "from": null
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "estimate_changed",
-                        "payload": {
-                            "to": 5,
-                            "from": null
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "label_added",
-                        "payload": {
-                            "label_id": "<id>",
-                            "label_name": "frontend",
-                            "label_color": "#ef4444"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "label_added",
-                        "payload": {
-                            "label_id": "<id>",
-                            "label_name": "bug",
-                            "label_color": "#ef4444"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "archived",
-                        "payload": null,
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:11:00Z"
-                    },
-                    {
-                        "kind": "archived",
-                        "payload": null,
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:12:00Z"
-                    },
-                    {
-                        "kind": "unarchived",
-                        "payload": null,
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:13:00Z"
-                    }
-                ]
-            }
-        ]
-    },
-    {
-        "name": "unarchive_again",
-        "as": "ada",
-        "at": "2026-02-01T11:14:00Z",
-        "method": "POST",
-        "uri": "/issues/ENG-3/unarchive",
-        "inertia": false,
-        "body": null,
-        "status": 302,
-        "location": "http://localhost/issues?team=ENG",
-        "snapshots": [
-            {
-                "identifier": "ENG-3",
-                "issue": {
-                    "title": "Everything at once",
-                    "description": "All of it",
-                    "state": "Done",
-                    "priority": 4,
-                    "assignee": "p22-dan@example.test",
-                    "creator": "p22-ada@example.test",
-                    "project": "platform",
-                    "milestone": null,
-                    "cycle": 2,
-                    "estimate": 5,
-                    "due_date": "2026-04-15",
-                    "started_at": null,
-                    "completed_at": "2026-02-01T10:48:00Z",
-                    "canceled_at": "2026-02-01T10:44:00Z",
-                    "archived_at": null,
-                    "deleted_at": null,
-                    "created_at": "2026-01-15T09:12:00Z",
-                    "updated_at": "2026-02-01T11:13:00Z",
-                    "sort_order": 0,
-                    "parent": null,
-                    "labels": [
-                        "bug",
-                        "frontend"
-                    ]
-                },
-                "team_counter": 10,
-                "activities": [
-                    {
-                        "kind": "label_added",
-                        "payload": {
-                            "label_id": "<id>",
-                            "label_name": "backend",
-                            "label_color": "#22c55e"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:38:00Z"
-                    },
-                    {
-                        "kind": "label_added",
-                        "payload": {
-                            "label_id": "<id>",
-                            "label_name": "design",
-                            "label_color": "#ef4444"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:39:00Z"
-                    },
-                    {
-                        "kind": "label_removed",
-                        "payload": {
-                            "label_id": "<id>",
-                            "label_name": "backend",
-                            "label_color": "#22c55e"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:40:00Z"
-                    },
-                    {
-                        "kind": "label_removed",
-                        "payload": {
-                            "label_id": "<id>",
-                            "label_name": "design",
-                            "label_color": "#ef4444"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:40:00Z"
-                    },
-                    {
-                        "kind": "status_changed",
-                        "payload": {
-                            "to": {
-                                "id": "<id>",
-                                "name": "Canceled",
-                                "type": "canceled",
-                                "color": "#ef4444"
-                            },
-                            "from": {
-                                "id": "<id>",
-                                "name": "Backlog",
-                                "type": "backlog",
-                                "color": "#64748b"
-                            }
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:44:00Z"
-                    },
-                    {
-                        "kind": "title_changed",
-                        "payload": {
-                            "to": "Everything at once",
-                            "from": "Fix login redirect"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "description_changed",
-                        "payload": null,
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "status_changed",
-                        "payload": {
-                            "to": {
-                                "id": "<id>",
-                                "name": "Done",
-                                "type": "completed",
-                                "color": "#10b981"
-                            },
-                            "from": {
-                                "id": "<id>",
-                                "name": "Canceled",
-                                "type": "canceled",
-                                "color": "#ef4444"
-                            }
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "priority_changed",
-                        "payload": {
-                            "to": 4,
-                            "from": 0,
-                            "to_label": "Low",
-                            "from_label": "No priority"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "assigned",
-                        "payload": {
-                            "user_id": "<id>",
-                            "user_name": "Dan Example"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "project_set",
-                        "payload": {
-                            "project_id": "<id>",
-                            "project_name": "Platform",
-                            "project_slug": "platform"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "cycle_set",
-                        "payload": {
-                            "cycle_id": "<id>",
-                            "cycle_name": "Cycle 2",
-                            "cycle_number": 2
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "due_date_changed",
-                        "payload": {
-                            "to": "2026-04-15",
-                            "from": null
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "estimate_changed",
-                        "payload": {
-                            "to": 5,
-                            "from": null
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "label_added",
-                        "payload": {
-                            "label_id": "<id>",
-                            "label_name": "frontend",
-                            "label_color": "#ef4444"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "label_added",
-                        "payload": {
-                            "label_id": "<id>",
-                            "label_name": "bug",
-                            "label_color": "#ef4444"
-                        },
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T10:48:00Z"
-                    },
-                    {
-                        "kind": "archived",
-                        "payload": null,
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:11:00Z"
-                    },
-                    {
-                        "kind": "archived",
-                        "payload": null,
-                        "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:12:00Z"
-                    },
-                    {
-                        "kind": "unarchived",
                         "payload": null,
                         "actor": "p22-ada@example.test",
                         "occurred_at": "2026-02-01T11:13:00Z"
                     },
                     {
-                        "kind": "unarchived",
+                        "kind": "archived",
                         "payload": null,
                         "actor": "p22-ada@example.test",
                         "occurred_at": "2026-02-01T11:14:00Z"
@@ -6059,9 +5633,483 @@
         ]
     },
     {
+        "name": "unarchive",
+        "as": "ada",
+        "at": "2026-02-01T11:15:00Z",
+        "method": "POST",
+        "uri": "/issues/ENG-3/unarchive",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/issues?team=ENG",
+        "snapshots": [
+            {
+                "identifier": "ENG-3",
+                "issue": {
+                    "title": "Everything at once",
+                    "description": "All of it",
+                    "state": "Done",
+                    "priority": 4,
+                    "assignee": "p22-dan@example.test",
+                    "creator": "p22-ada@example.test",
+                    "project": "platform",
+                    "milestone": null,
+                    "cycle": 2,
+                    "estimate": 5,
+                    "due_date": "2026-04-15",
+                    "started_at": null,
+                    "completed_at": "2026-02-01T10:48:00Z",
+                    "canceled_at": "2026-02-01T10:44:00Z",
+                    "archived_at": null,
+                    "deleted_at": null,
+                    "created_at": "2026-01-15T09:12:00Z",
+                    "updated_at": "2026-02-01T11:15:00Z",
+                    "sort_order": 0,
+                    "parent": null,
+                    "labels": [
+                        "bug",
+                        "frontend"
+                    ]
+                },
+                "team_counter": 10,
+                "activities": [
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:38:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "design",
+                            "label_color": "#ef4444"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:39:00Z"
+                    },
+                    {
+                        "kind": "label_removed",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:40:00Z"
+                    },
+                    {
+                        "kind": "label_removed",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "design",
+                            "label_color": "#ef4444"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:40:00Z"
+                    },
+                    {
+                        "kind": "status_changed",
+                        "payload": {
+                            "to": {
+                                "id": "<id>",
+                                "name": "Canceled",
+                                "type": "canceled",
+                                "color": "#ef4444"
+                            },
+                            "from": {
+                                "id": "<id>",
+                                "name": "Backlog",
+                                "type": "backlog",
+                                "color": "#64748b"
+                            }
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:44:00Z"
+                    },
+                    {
+                        "kind": "title_changed",
+                        "payload": {
+                            "to": "Everything at once",
+                            "from": "Fix login redirect"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "description_changed",
+                        "payload": null,
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "status_changed",
+                        "payload": {
+                            "to": {
+                                "id": "<id>",
+                                "name": "Done",
+                                "type": "completed",
+                                "color": "#10b981"
+                            },
+                            "from": {
+                                "id": "<id>",
+                                "name": "Canceled",
+                                "type": "canceled",
+                                "color": "#ef4444"
+                            }
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "priority_changed",
+                        "payload": {
+                            "to": 4,
+                            "from": 0,
+                            "to_label": "Low",
+                            "from_label": "No priority"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "assigned",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "project_set",
+                        "payload": {
+                            "project_id": "<id>",
+                            "project_name": "Platform",
+                            "project_slug": "platform"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "cycle_set",
+                        "payload": {
+                            "cycle_id": "<id>",
+                            "cycle_name": "Cycle 2",
+                            "cycle_number": 2
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "due_date_changed",
+                        "payload": {
+                            "to": "2026-04-15",
+                            "from": null
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "estimate_changed",
+                        "payload": {
+                            "to": 5,
+                            "from": null
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "frontend",
+                            "label_color": "#ef4444"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "bug",
+                            "label_color": "#ef4444"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "archived",
+                        "payload": null,
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T11:13:00Z"
+                    },
+                    {
+                        "kind": "archived",
+                        "payload": null,
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T11:14:00Z"
+                    },
+                    {
+                        "kind": "unarchived",
+                        "payload": null,
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T11:15:00Z"
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "name": "unarchive_again",
+        "as": "ada",
+        "at": "2026-02-01T11:16:00Z",
+        "method": "POST",
+        "uri": "/issues/ENG-3/unarchive",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/issues?team=ENG",
+        "snapshots": [
+            {
+                "identifier": "ENG-3",
+                "issue": {
+                    "title": "Everything at once",
+                    "description": "All of it",
+                    "state": "Done",
+                    "priority": 4,
+                    "assignee": "p22-dan@example.test",
+                    "creator": "p22-ada@example.test",
+                    "project": "platform",
+                    "milestone": null,
+                    "cycle": 2,
+                    "estimate": 5,
+                    "due_date": "2026-04-15",
+                    "started_at": null,
+                    "completed_at": "2026-02-01T10:48:00Z",
+                    "canceled_at": "2026-02-01T10:44:00Z",
+                    "archived_at": null,
+                    "deleted_at": null,
+                    "created_at": "2026-01-15T09:12:00Z",
+                    "updated_at": "2026-02-01T11:15:00Z",
+                    "sort_order": 0,
+                    "parent": null,
+                    "labels": [
+                        "bug",
+                        "frontend"
+                    ]
+                },
+                "team_counter": 10,
+                "activities": [
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:38:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "design",
+                            "label_color": "#ef4444"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:39:00Z"
+                    },
+                    {
+                        "kind": "label_removed",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:40:00Z"
+                    },
+                    {
+                        "kind": "label_removed",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "design",
+                            "label_color": "#ef4444"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:40:00Z"
+                    },
+                    {
+                        "kind": "status_changed",
+                        "payload": {
+                            "to": {
+                                "id": "<id>",
+                                "name": "Canceled",
+                                "type": "canceled",
+                                "color": "#ef4444"
+                            },
+                            "from": {
+                                "id": "<id>",
+                                "name": "Backlog",
+                                "type": "backlog",
+                                "color": "#64748b"
+                            }
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:44:00Z"
+                    },
+                    {
+                        "kind": "title_changed",
+                        "payload": {
+                            "to": "Everything at once",
+                            "from": "Fix login redirect"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "description_changed",
+                        "payload": null,
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "status_changed",
+                        "payload": {
+                            "to": {
+                                "id": "<id>",
+                                "name": "Done",
+                                "type": "completed",
+                                "color": "#10b981"
+                            },
+                            "from": {
+                                "id": "<id>",
+                                "name": "Canceled",
+                                "type": "canceled",
+                                "color": "#ef4444"
+                            }
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "priority_changed",
+                        "payload": {
+                            "to": 4,
+                            "from": 0,
+                            "to_label": "Low",
+                            "from_label": "No priority"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "assigned",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "project_set",
+                        "payload": {
+                            "project_id": "<id>",
+                            "project_name": "Platform",
+                            "project_slug": "platform"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "cycle_set",
+                        "payload": {
+                            "cycle_id": "<id>",
+                            "cycle_name": "Cycle 2",
+                            "cycle_number": 2
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "due_date_changed",
+                        "payload": {
+                            "to": "2026-04-15",
+                            "from": null
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "estimate_changed",
+                        "payload": {
+                            "to": 5,
+                            "from": null
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "frontend",
+                            "label_color": "#ef4444"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "bug",
+                            "label_color": "#ef4444"
+                        },
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T10:48:00Z"
+                    },
+                    {
+                        "kind": "archived",
+                        "payload": null,
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T11:13:00Z"
+                    },
+                    {
+                        "kind": "archived",
+                        "payload": null,
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T11:14:00Z"
+                    },
+                    {
+                        "kind": "unarchived",
+                        "payload": null,
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T11:15:00Z"
+                    },
+                    {
+                        "kind": "unarchived",
+                        "payload": null,
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T11:16:00Z"
+                    }
+                ]
+            }
+        ]
+    },
+    {
         "name": "archive_as_guest",
         "as": "gus",
-        "at": "2026-02-01T11:15:00Z",
+        "at": "2026-02-01T11:17:00Z",
         "method": "POST",
         "uri": "/issues/ENG-1/archive",
         "inertia": false,
@@ -6086,10 +6134,10 @@
                     "started_at": null,
                     "completed_at": null,
                     "canceled_at": null,
-                    "archived_at": "2026-02-01T11:15:00Z",
+                    "archived_at": "2026-02-01T11:17:00Z",
                     "deleted_at": null,
                     "created_at": "2026-01-15T09:10:00Z",
-                    "updated_at": "2026-02-01T11:15:00Z",
+                    "updated_at": "2026-02-01T11:17:00Z",
                     "sort_order": 0,
                     "parent": null,
                     "labels": [
@@ -6173,7 +6221,7 @@
                             "from": "Set up CI pipeline"
                         },
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:04:00Z"
+                        "occurred_at": "2026-02-01T11:06:00Z"
                     },
                     {
                         "kind": "priority_changed",
@@ -6184,13 +6232,13 @@
                             "from_label": "High"
                         },
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:09:00Z"
+                        "occurred_at": "2026-02-01T11:11:00Z"
                     },
                     {
                         "kind": "archived",
                         "payload": null,
                         "actor": "p22-gus@example.test",
-                        "occurred_at": "2026-02-01T11:15:00Z"
+                        "occurred_at": "2026-02-01T11:17:00Z"
                     }
                 ]
             }
@@ -6199,7 +6247,7 @@
     {
         "name": "archive_lowercase_identifier",
         "as": "ada",
-        "at": "2026-02-01T11:16:00Z",
+        "at": "2026-02-01T11:18:00Z",
         "method": "POST",
         "uri": "/issues/eng-1/unarchive",
         "inertia": false,
@@ -6227,7 +6275,7 @@
                     "archived_at": null,
                     "deleted_at": null,
                     "created_at": "2026-01-15T09:10:00Z",
-                    "updated_at": "2026-02-01T11:16:00Z",
+                    "updated_at": "2026-02-01T11:18:00Z",
                     "sort_order": 0,
                     "parent": null,
                     "labels": [
@@ -6311,7 +6359,7 @@
                             "from": "Set up CI pipeline"
                         },
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:04:00Z"
+                        "occurred_at": "2026-02-01T11:06:00Z"
                     },
                     {
                         "kind": "priority_changed",
@@ -6322,19 +6370,19 @@
                             "from_label": "High"
                         },
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:09:00Z"
+                        "occurred_at": "2026-02-01T11:11:00Z"
                     },
                     {
                         "kind": "archived",
                         "payload": null,
                         "actor": "p22-gus@example.test",
-                        "occurred_at": "2026-02-01T11:15:00Z"
+                        "occurred_at": "2026-02-01T11:17:00Z"
                     },
                     {
                         "kind": "unarchived",
                         "payload": null,
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:16:00Z"
+                        "occurred_at": "2026-02-01T11:18:00Z"
                     }
                 ]
             }
@@ -6343,7 +6391,7 @@
     {
         "name": "archive_bad_identifier",
         "as": "ada",
-        "at": "2026-02-01T11:17:00Z",
+        "at": "2026-02-01T11:19:00Z",
         "method": "POST",
         "uri": "/issues/ENG-x/archive",
         "inertia": false,
@@ -6356,7 +6404,7 @@
     {
         "name": "archive_unknown_issue",
         "as": "ada",
-        "at": "2026-02-01T11:18:00Z",
+        "at": "2026-02-01T11:20:00Z",
         "method": "POST",
         "uri": "/issues/ENG-999/archive",
         "inertia": false,
@@ -6369,7 +6417,7 @@
     {
         "name": "archive_issue_of_another_workspace",
         "as": "ada",
-        "at": "2026-02-01T11:19:00Z",
+        "at": "2026-02-01T11:21:00Z",
         "method": "POST",
         "uri": "/issues/OPS-1/archive",
         "inertia": false,
@@ -6382,7 +6430,7 @@
     {
         "name": "unarchive_unknown_team",
         "as": "ada",
-        "at": "2026-02-01T11:20:00Z",
+        "at": "2026-02-01T11:22:00Z",
         "method": "POST",
         "uri": "/issues/NOPE-1/unarchive",
         "inertia": false,
@@ -6395,7 +6443,7 @@
     {
         "name": "archive_inertia_redirects_to_the_list",
         "as": "ada",
-        "at": "2026-02-01T11:21:00Z",
+        "at": "2026-02-01T11:23:00Z",
         "method": "POST",
         "uri": "/issues/ENG-1/archive",
         "inertia": true,
@@ -6420,10 +6468,10 @@
                     "started_at": null,
                     "completed_at": null,
                     "canceled_at": null,
-                    "archived_at": "2026-02-01T11:21:00Z",
+                    "archived_at": "2026-02-01T11:23:00Z",
                     "deleted_at": null,
                     "created_at": "2026-01-15T09:10:00Z",
-                    "updated_at": "2026-02-01T11:21:00Z",
+                    "updated_at": "2026-02-01T11:23:00Z",
                     "sort_order": 0,
                     "parent": null,
                     "labels": [
@@ -6507,7 +6555,7 @@
                             "from": "Set up CI pipeline"
                         },
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:04:00Z"
+                        "occurred_at": "2026-02-01T11:06:00Z"
                     },
                     {
                         "kind": "priority_changed",
@@ -6518,25 +6566,25 @@
                             "from_label": "High"
                         },
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:09:00Z"
+                        "occurred_at": "2026-02-01T11:11:00Z"
                     },
                     {
                         "kind": "archived",
                         "payload": null,
                         "actor": "p22-gus@example.test",
-                        "occurred_at": "2026-02-01T11:15:00Z"
+                        "occurred_at": "2026-02-01T11:17:00Z"
                     },
                     {
                         "kind": "unarchived",
                         "payload": null,
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:16:00Z"
+                        "occurred_at": "2026-02-01T11:18:00Z"
                     },
                     {
                         "kind": "archived",
                         "payload": null,
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:21:00Z"
+                        "occurred_at": "2026-02-01T11:23:00Z"
                     }
                 ]
             }
@@ -6545,7 +6593,7 @@
     {
         "name": "unarchive_inertia_goes_back",
         "as": "ada",
-        "at": "2026-02-01T11:22:00Z",
+        "at": "2026-02-01T11:24:00Z",
         "method": "POST",
         "uri": "/issues/ENG-1/unarchive",
         "inertia": true,
@@ -6573,7 +6621,7 @@
                     "archived_at": null,
                     "deleted_at": null,
                     "created_at": "2026-01-15T09:10:00Z",
-                    "updated_at": "2026-02-01T11:22:00Z",
+                    "updated_at": "2026-02-01T11:24:00Z",
                     "sort_order": 0,
                     "parent": null,
                     "labels": [
@@ -6657,7 +6705,7 @@
                             "from": "Set up CI pipeline"
                         },
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:04:00Z"
+                        "occurred_at": "2026-02-01T11:06:00Z"
                     },
                     {
                         "kind": "priority_changed",
@@ -6668,31 +6716,31 @@
                             "from_label": "High"
                         },
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:09:00Z"
+                        "occurred_at": "2026-02-01T11:11:00Z"
                     },
                     {
                         "kind": "archived",
                         "payload": null,
                         "actor": "p22-gus@example.test",
-                        "occurred_at": "2026-02-01T11:15:00Z"
+                        "occurred_at": "2026-02-01T11:17:00Z"
                     },
                     {
                         "kind": "unarchived",
                         "payload": null,
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:16:00Z"
+                        "occurred_at": "2026-02-01T11:18:00Z"
                     },
                     {
                         "kind": "archived",
                         "payload": null,
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:21:00Z"
+                        "occurred_at": "2026-02-01T11:23:00Z"
                     },
                     {
                         "kind": "unarchived",
                         "payload": null,
                         "actor": "p22-ada@example.test",
-                        "occurred_at": "2026-02-01T11:22:00Z"
+                        "occurred_at": "2026-02-01T11:24:00Z"
                     }
                 ]
             }
@@ -6701,7 +6749,7 @@
     {
         "name": "destroy",
         "as": "ada",
-        "at": "2026-02-01T11:23:00Z",
+        "at": "2026-02-01T11:25:00Z",
         "method": "DELETE",
         "uri": "/issues/ENG-2",
         "inertia": false,
@@ -6727,9 +6775,9 @@
                     "completed_at": "2026-02-01T10:45:00Z",
                     "canceled_at": null,
                     "archived_at": null,
-                    "deleted_at": "2026-02-01T11:23:00Z",
+                    "deleted_at": "2026-02-01T11:25:00Z",
                     "created_at": "2026-01-15T09:11:00Z",
-                    "updated_at": "2026-02-01T11:23:00Z",
+                    "updated_at": "2026-02-01T11:25:00Z",
                     "sort_order": 0,
                     "parent": null,
                     "labels": []
@@ -6934,7 +6982,7 @@
     {
         "name": "destroy_twice_is_not_found",
         "as": "ada",
-        "at": "2026-02-01T11:24:00Z",
+        "at": "2026-02-01T11:26:00Z",
         "method": "DELETE",
         "uri": "/issues/ENG-2",
         "inertia": false,
@@ -6947,7 +6995,7 @@
     {
         "name": "update_a_deleted_issue_is_not_found",
         "as": "ada",
-        "at": "2026-02-01T11:25:00Z",
+        "at": "2026-02-01T11:27:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-2",
         "inertia": false,
@@ -6962,7 +7010,7 @@
     {
         "name": "archive_a_deleted_issue_is_not_found",
         "as": "ada",
-        "at": "2026-02-01T11:26:00Z",
+        "at": "2026-02-01T11:28:00Z",
         "method": "POST",
         "uri": "/issues/ENG-2/archive",
         "inertia": false,
@@ -6975,7 +7023,7 @@
     {
         "name": "destroy_as_guest",
         "as": "gus",
-        "at": "2026-02-01T11:27:00Z",
+        "at": "2026-02-01T11:29:00Z",
         "method": "DELETE",
         "uri": "/issues/ENG-4",
         "inertia": false,
@@ -7001,9 +7049,9 @@
                     "completed_at": null,
                     "canceled_at": null,
                     "archived_at": null,
-                    "deleted_at": "2026-02-01T11:27:00Z",
+                    "deleted_at": "2026-02-01T11:29:00Z",
                     "created_at": "2026-02-01T10:01:00Z",
-                    "updated_at": "2026-02-01T11:27:00Z",
+                    "updated_at": "2026-02-01T11:29:00Z",
                     "sort_order": 0,
                     "parent": null,
                     "labels": []
@@ -7023,7 +7071,7 @@
     {
         "name": "destroy_bad_identifier",
         "as": "ada",
-        "at": "2026-02-01T11:28:00Z",
+        "at": "2026-02-01T11:30:00Z",
         "method": "DELETE",
         "uri": "/issues/ENG-x",
         "inertia": false,
@@ -7036,7 +7084,7 @@
     {
         "name": "destroy_issue_of_another_workspace",
         "as": "ada",
-        "at": "2026-02-01T11:29:00Z",
+        "at": "2026-02-01T11:31:00Z",
         "method": "DELETE",
         "uri": "/issues/OPS-1",
         "inertia": false,
@@ -7049,7 +7097,7 @@
     {
         "name": "destroy_inertia_redirects_to_the_list",
         "as": "ada",
-        "at": "2026-02-01T11:30:00Z",
+        "at": "2026-02-01T11:32:00Z",
         "method": "DELETE",
         "uri": "/issues/ENG-5",
         "inertia": true,
@@ -7075,9 +7123,9 @@
                     "completed_at": null,
                     "canceled_at": null,
                     "archived_at": null,
-                    "deleted_at": "2026-02-01T11:30:00Z",
+                    "deleted_at": "2026-02-01T11:32:00Z",
                     "created_at": "2026-02-01T10:02:00Z",
-                    "updated_at": "2026-02-01T11:30:00Z",
+                    "updated_at": "2026-02-01T11:32:00Z",
                     "sort_order": 0,
                     "parent": null,
                     "labels": []
@@ -7095,9 +7143,113 @@
         ]
     },
     {
+        "name": "store_into_a_started_state_does_not_stamp",
+        "as": "ada",
+        "at": "2026-02-01T11:33:00Z",
+        "method": "POST",
+        "uri": "/issues",
+        "inertia": false,
+        "body": {
+            "team_key": "ENG",
+            "title": "Started",
+            "state_id": "@state.A.In Progress"
+        },
+        "status": 302,
+        "location": "http://localhost/issues/ENG-11",
+        "snapshots": [
+            {
+                "identifier": "ENG-11",
+                "issue": {
+                    "title": "Started",
+                    "description": null,
+                    "state": "In Progress",
+                    "priority": 0,
+                    "assignee": null,
+                    "creator": "p22-ada@example.test",
+                    "project": null,
+                    "milestone": null,
+                    "cycle": null,
+                    "estimate": null,
+                    "due_date": null,
+                    "started_at": null,
+                    "completed_at": null,
+                    "canceled_at": null,
+                    "archived_at": null,
+                    "deleted_at": null,
+                    "created_at": "2026-02-01T11:33:00Z",
+                    "updated_at": "2026-02-01T11:33:00Z",
+                    "sort_order": 0,
+                    "parent": null,
+                    "labels": []
+                },
+                "team_counter": 11,
+                "activities": [
+                    {
+                        "kind": "created",
+                        "payload": null,
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T11:33:00Z"
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "name": "store_into_a_completed_state_does_not_stamp",
+        "as": "ada",
+        "at": "2026-02-01T11:34:00Z",
+        "method": "POST",
+        "uri": "/issues",
+        "inertia": false,
+        "body": {
+            "team_key": "ENG",
+            "title": "Completed",
+            "state_id": "@state.A.Done"
+        },
+        "status": 302,
+        "location": "http://localhost/issues/ENG-12",
+        "snapshots": [
+            {
+                "identifier": "ENG-12",
+                "issue": {
+                    "title": "Completed",
+                    "description": null,
+                    "state": "Done",
+                    "priority": 0,
+                    "assignee": null,
+                    "creator": "p22-ada@example.test",
+                    "project": null,
+                    "milestone": null,
+                    "cycle": null,
+                    "estimate": null,
+                    "due_date": null,
+                    "started_at": null,
+                    "completed_at": null,
+                    "canceled_at": null,
+                    "archived_at": null,
+                    "deleted_at": null,
+                    "created_at": "2026-02-01T11:34:00Z",
+                    "updated_at": "2026-02-01T11:34:00Z",
+                    "sort_order": 0,
+                    "parent": null,
+                    "labels": []
+                },
+                "team_counter": 12,
+                "activities": [
+                    {
+                        "kind": "created",
+                        "payload": null,
+                        "actor": "p22-ada@example.test",
+                        "occurred_at": "2026-02-01T11:34:00Z"
+                    }
+                ]
+            }
+        ]
+    },
+    {
         "name": "store_foreign_state_is_accepted_by_php",
         "as": "ada",
-        "at": "2026-02-01T11:31:00Z",
+        "at": "2026-02-01T11:35:00Z",
         "method": "POST",
         "uri": "/issues",
         "inertia": false,
@@ -7107,12 +7259,12 @@
             "state_id": "@state.B.Todo"
         },
         "status": 302,
-        "location": "http://localhost/issues/ENG-11"
+        "location": "http://localhost/issues/ENG-13"
     },
     {
         "name": "store_foreign_project_is_accepted_by_php",
         "as": "ada",
-        "at": "2026-02-01T11:32:00Z",
+        "at": "2026-02-01T11:36:00Z",
         "method": "POST",
         "uri": "/issues",
         "inertia": false,
@@ -7122,12 +7274,12 @@
             "project_id": "@project.rollout"
         },
         "status": 302,
-        "location": "http://localhost/issues/ENG-12"
+        "location": "http://localhost/issues/ENG-14"
     },
     {
         "name": "store_deleted_project_is_accepted_by_php",
         "as": "ada",
-        "at": "2026-02-01T11:33:00Z",
+        "at": "2026-02-01T11:37:00Z",
         "method": "POST",
         "uri": "/issues",
         "inertia": false,
@@ -7137,12 +7289,12 @@
             "project_id": "@project.old"
         },
         "status": 302,
-        "location": "http://localhost/issues/ENG-13"
+        "location": "http://localhost/issues/ENG-15"
     },
     {
         "name": "store_foreign_cycle_is_accepted_by_php",
         "as": "ada",
-        "at": "2026-02-01T11:34:00Z",
+        "at": "2026-02-01T11:38:00Z",
         "method": "POST",
         "uri": "/issues",
         "inertia": false,
@@ -7152,12 +7304,12 @@
             "cycle_id": "@cycle.B.1"
         },
         "status": 302,
-        "location": "http://localhost/issues/ENG-14"
+        "location": "http://localhost/issues/ENG-16"
     },
     {
         "name": "store_foreign_assignee_is_accepted_by_php",
         "as": "ada",
-        "at": "2026-02-01T11:35:00Z",
+        "at": "2026-02-01T11:39:00Z",
         "method": "POST",
         "uri": "/issues",
         "inertia": false,
@@ -7167,12 +7319,12 @@
             "assignee_user_id": "@user.ben"
         },
         "status": 302,
-        "location": "http://localhost/issues/ENG-15"
+        "location": "http://localhost/issues/ENG-17"
     },
     {
         "name": "store_non_member_assignee_is_accepted_by_php",
         "as": "ada",
-        "at": "2026-02-01T11:36:00Z",
+        "at": "2026-02-01T11:40:00Z",
         "method": "POST",
         "uri": "/issues",
         "inertia": false,
@@ -7182,12 +7334,12 @@
             "assignee_user_id": "@user.eve"
         },
         "status": 302,
-        "location": "http://localhost/issues/ENG-16"
+        "location": "http://localhost/issues/ENG-18"
     },
     {
         "name": "store_title_256_is_a_500_in_php",
         "as": "ada",
-        "at": "2026-02-01T11:37:00Z",
+        "at": "2026-02-01T11:41:00Z",
         "method": "POST",
         "uri": "/issues",
         "inertia": false,
@@ -7203,7 +7355,7 @@
     {
         "name": "store_in_a_team_without_states_is_a_500_in_php",
         "as": "ada",
-        "at": "2026-02-01T11:38:00Z",
+        "at": "2026-02-01T11:42:00Z",
         "method": "POST",
         "uri": "/issues",
         "inertia": false,
@@ -7219,7 +7371,7 @@
     {
         "name": "store_title_501_is_refused",
         "as": "ada",
-        "at": "2026-02-01T11:39:00Z",
+        "at": "2026-02-01T11:43:00Z",
         "method": "POST",
         "uri": "/issues",
         "inertia": false,
@@ -7240,7 +7392,7 @@
     {
         "name": "update_foreign_state_aborts_in_php",
         "as": "ada",
-        "at": "2026-02-01T11:40:00Z",
+        "at": "2026-02-01T11:44:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -7255,7 +7407,7 @@
     {
         "name": "update_foreign_project_is_accepted_by_php",
         "as": "ada",
-        "at": "2026-02-01T11:41:00Z",
+        "at": "2026-02-01T11:45:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -7268,7 +7420,7 @@
     {
         "name": "update_deleted_project_is_accepted_by_php",
         "as": "ada",
-        "at": "2026-02-01T11:42:00Z",
+        "at": "2026-02-01T11:46:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -7281,7 +7433,7 @@
     {
         "name": "update_foreign_cycle_is_accepted_by_php",
         "as": "ada",
-        "at": "2026-02-01T11:43:00Z",
+        "at": "2026-02-01T11:47:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -7294,7 +7446,7 @@
     {
         "name": "update_foreign_assignee_is_accepted_by_php",
         "as": "ada",
-        "at": "2026-02-01T11:44:00Z",
+        "at": "2026-02-01T11:48:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -7307,7 +7459,7 @@
     {
         "name": "update_non_member_assignee_is_accepted_by_php",
         "as": "ada",
-        "at": "2026-02-01T11:45:00Z",
+        "at": "2026-02-01T11:49:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -7320,7 +7472,7 @@
     {
         "name": "update_foreign_label_is_accepted_by_php",
         "as": "ada",
-        "at": "2026-02-01T11:46:00Z",
+        "at": "2026-02-01T11:50:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -7335,7 +7487,7 @@
     {
         "name": "update_title_256_is_a_500_in_php",
         "as": "ada",
-        "at": "2026-02-01T11:47:00Z",
+        "at": "2026-02-01T11:51:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -7350,7 +7502,7 @@
     {
         "name": "update_title_501_is_refused",
         "as": "ada",
-        "at": "2026-02-01T11:48:00Z",
+        "at": "2026-02-01T11:52:00Z",
         "method": "PATCH",
         "uri": "/issues/ENG-1",
         "inertia": false,
@@ -7366,5 +7518,43 @@
                 ]
             }
         }
+    },
+    {
+        "name": "store_blank_title_and_unknown_project_report_both_in_php",
+        "as": "ada",
+        "at": "2026-02-01T11:53:00Z",
+        "method": "POST",
+        "uri": "/issues",
+        "inertia": false,
+        "body": {
+            "team_key": "ENG",
+            "title": "",
+            "project_id": 999999
+        },
+        "status": 422,
+        "response": {
+            "message": "The title field is required. (and 1 more error)",
+            "errors": {
+                "title": [
+                    "The title field is required."
+                ],
+                "project_id": [
+                    "The selected project id is invalid."
+                ]
+            }
+        }
+    },
+    {
+        "name": "update_due_date_with_a_time_is_accepted_by_php",
+        "as": "ada",
+        "at": "2026-02-01T11:54:00Z",
+        "method": "PATCH",
+        "uri": "/issues/ENG-1",
+        "inertia": false,
+        "body": {
+            "due_date": "2026-03-01 10:00"
+        },
+        "status": 302,
+        "location": "http://localhost/issues?team=ENG"
     }
 ]

@@ -375,6 +375,15 @@ fn deviation(name: &str) -> Option<(&'static str, String)> {
             "title",
             "The title field must not be greater than 255 characters.".to_owned(),
         )),
+        // PHP reports the title and the unknown project together; the ids are checked only once
+        // the typed validation passes, so here the title alone.
+        "store_blank_title_and_unknown_project_report_both_in_php" => {
+            Some(("title", "The title field is required.".to_owned()))
+        }
+        // PHP's `date` rule takes anything `strtotime` reads; the port takes `YYYY-MM-DD`.
+        "update_due_date_with_a_time_is_accepted_by_php" => {
+            Some(("due_date", "The due date field must be a valid date.".to_owned()))
+        }
         "store_in_a_team_without_states_is_a_500_in_php" => {
             Some(("state_id", "This team has no workflow states.".to_owned()))
         }
@@ -427,9 +436,15 @@ async fn the_write_routes_answer_and_write_like_php(app: Application) -> laravel
 
     for case in fixture() {
         let name = case["name"].as_str().unwrap();
+        let before = written_rows(&world).await?;
         let response = send(&app, &world, &case).await;
         assert_same_answer(name, &response, &case);
         if deviation(name).is_some() {
+            assert_eq!(
+                written_rows(&world).await?,
+                before,
+                "{name}: a refused request writes nothing"
+            );
             continue;
         }
         for expected in case.get("snapshots").and_then(Value::as_array).into_iter().flatten() {
@@ -593,6 +608,43 @@ async fn a_store_that_fails_after_the_counter_moved_leaves_nothing(app: Applicat
     Ok(())
 }
 
+/// An update whose label sync fails after the issue row was written leaves nothing: not the new
+/// title, not an activity row, not a label. No request can reach that (the ids are checked first), so
+/// the test calls the transaction's own function with a label of another workspace, which the door
+/// refuses at the sync, after `ws.update`.
+#[laravel::test]
+async fn an_update_that_fails_after_the_write_leaves_nothing(app: Application) -> laravel::Result<()> {
+    use app::modules::issues::write::{IssueEdit, save_update};
+    use laravel::validation::Sometimes;
+
+    let (a, b) = consistent_workspaces(&app).await?;
+    let foreign = create!(Label::factory() { team: &b.team, name: "label-b" }).await?;
+    let own = create!(Label::factory() { team: &a.team, name: "label-a" }).await?;
+    let ws = a.door().await?;
+    let issue = ws
+        .query::<Issue>()
+        .filter(Issue::id.eq(a.issues[0].id))
+        .first()
+        .await?
+        .expect("A's issue");
+    let edit = || IssueEdit {
+        title: Sometimes::Present("Changed".to_owned()),
+        ..IssueEdit::default()
+    };
+    let before = write_state(&a).await?;
+
+    let failed = save_update(&ws, &issue, edit(), None, Some(&[foreign.id])).await;
+    assert!(failed.is_err(), "the door refuses a label of another workspace");
+    assert_eq!(write_state(&a).await?, before, "no title, no activity, no label");
+
+    save_update(&ws, &issue, edit(), None, Some(&[own.id])).await?;
+    let after = write_state(&a).await?;
+    assert_ne!(after, before, "the same call with a label of the workspace writes");
+    assert_eq!(after["issues"][0]["title"], "Changed");
+    assert_eq!(after["labels"], 1);
+    Ok(())
+}
+
 /// Decision D3, kept from PHP: a state of another team of the same workspace is accepted on store,
 /// and so are the labels of another team on update (the fixture pins both; this pins the rows).
 #[laravel::test]
@@ -630,6 +682,20 @@ async fn consistent_workspaces(app: &Application) -> laravel::Result<(support::W
     let (mut a, b) = support::two_workspaces(app).await?;
     update!(a.team { issue_counter: 3_u64 }).await?;
     Ok((a, b))
+}
+
+/// Every row the replayed requests can change in workspace A, for a before/after comparison.
+async fn written_rows(world: &World) -> laravel::Result<Value> {
+    Ok(json!({
+        "issues": Issue::query()
+            .filter(Issue::workspace_id.eq(world.a.workspace.id))
+            .order_by(Issue::id)
+            .get()
+            .await?,
+        "counter": Team::find_or_fail(world.a.team.id).await?.issue_counter,
+        "activities": IssueActivity::query().count().await?,
+        "labels": IssueLabel::query().count().await?,
+    }))
 }
 
 /// Every row an issue write can change, for a before/after comparison.
