@@ -451,3 +451,154 @@ fn first_difference(path: &str, actual: &Value, expected: &Value) -> Option<Stri
         _ => Some(format!("{path}: actual {actual}, PHP {expected}")),
     }
 }
+
+// ---- Beyond PHP's fixture ----
+
+async fn member_of(ws: &support::WsFixture, role: &str) -> laravel::Result<User> {
+    let user = User::factory().create().await?;
+    join(&ws.workspace, &user, role).await?;
+    Ok(user)
+}
+
+/// Decision D1: PHP checks no role on these routes, so every member writes, a guest too.
+#[laravel::test]
+async fn the_issue_write_routes_by_role_follow_php(app: Application) -> laravel::Result<()> {
+    let (a, _b) = consistent_workspaces(&app).await?;
+    for role in ["owner", "admin", "member", "guest"] {
+        let user = if role == "owner" {
+            a.user.clone()
+        } else {
+            member_of(&a, role).await?
+        };
+        let stored = app
+            .post("/issues")
+            .acting_as(&user)
+            .json(json!({ "team_key": "AAA", "title": format!("by {role}") }))
+            .await;
+        assert_eq!(stored.status().as_u16(), 302, "{role}: store");
+        let edited = app
+            .patch("/issues/AAA-1")
+            .acting_as(&user)
+            .json(json!({ "priority": 2 }))
+            .await;
+        assert_eq!(edited.status().as_u16(), 302, "{role}: update");
+        for uri in ["/issues/AAA-2/archive", "/issues/AAA-2/unarchive"] {
+            let response = app
+                .post(uri)
+                .acting_as(&user)
+                .header("accept", "application/json")
+                .from("/issues?team=AAA")
+                .await;
+            assert_eq!(response.status().as_u16(), 302, "{role}: POST {uri}");
+        }
+    }
+    let trashed = app
+        .delete("/issues/AAA-3")
+        .acting_as(&member_of(&a, "guest").await?)
+        .header("accept", "application/json")
+        .await;
+    assert_eq!(trashed.status().as_u16(), 302, "a guest may delete too");
+    Ok(())
+}
+
+/// The number is the team counter's next value, whatever the body says; the team, workspace and
+/// creator are the request's, never the body's.
+#[laravel::test]
+async fn issue_number_comes_only_from_the_counter(app: Application) -> laravel::Result<()> {
+    let (a, b) = consistent_workspaces(&app).await?;
+    let response = app
+        .post("/issues")
+        .acting_as(&a.user)
+        .json(json!({
+            "team_key": "AAA", "title": "Sneaky", "number": 99, "team_id": b.team.id,
+            "workspace_id": b.workspace.id, "creator_user_id": b.user.id,
+        }))
+        .await;
+    assert_eq!(response.status().as_u16(), 302);
+    assert_eq!(response.header("location").as_deref().map(path_of).as_deref(), Some("/issues/AAA-4"));
+
+    let issue = Issue::query()
+        .filter(Issue::title.eq("Sneaky"))
+        .first()
+        .await?
+        .expect("created");
+    assert_eq!(
+        (issue.number, issue.team_id, issue.workspace_id, issue.creator_user_id),
+        (4, a.team.id, a.workspace.id, a.user.id)
+    );
+    assert_eq!(Team::find_or_fail(a.team.id).await?.issue_counter, 4);
+    assert_eq!(Team::find_or_fail(b.team.id).await?.issue_counter, 0);
+    Ok(())
+}
+
+/// A store that fails after the counter moved leaves nothing, the counter included. The failure is
+/// injected with a counter behind the team's issues (the fixture's `AAA` has issues 1 to 3 and a
+/// counter of 0), so the insert meets `(team_id, number)` after the increment.
+#[laravel::test]
+async fn a_store_that_fails_after_the_counter_moved_leaves_nothing(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let before = write_state(&a).await?;
+
+    let response = app
+        .post("/issues")
+        .acting_as(&a.user)
+        .json(json!({ "team_key": "AAA", "title": "Collides" }))
+        .await;
+    assert_eq!(response.status().as_u16(), 500);
+    assert_eq!(
+        write_state(&a).await?,
+        before,
+        "no issue, no activity, the counter not consumed"
+    );
+    Ok(())
+}
+
+/// Decision D3, kept from PHP: a state of another team of the same workspace is accepted on store,
+/// and so are the labels of another team on update (the fixture pins both; this pins the rows).
+#[laravel::test]
+async fn store_accepts_a_state_of_another_team_of_the_workspace(app: Application) -> laravel::Result<()> {
+    let (a, _b) = consistent_workspaces(&app).await?;
+    let door = a.door().await?;
+    let other = create_team(
+        &door,
+        NewTeam {
+            name: "Other".to_owned(),
+            key: Some("OTH".to_owned()),
+            color: None,
+            icon: None,
+        },
+    )
+    .await?;
+    let state = WorkflowState::query()
+        .filter(WorkflowState::team_id.eq(other.id))
+        .first()
+        .await?
+        .unwrap();
+    let response = app
+        .post("/issues")
+        .acting_as(&a.user)
+        .json(json!({ "team_key": "AAA", "title": "Cross", "state_id": state.id }))
+        .await;
+    assert_eq!(response.status().as_u16(), 302);
+    let issue = Issue::query().filter(Issue::title.eq("Cross")).first().await?.unwrap();
+    assert_eq!(issue.workflow_state_id, state.id);
+    Ok(())
+}
+
+/// `two_workspaces`, with `AAA`'s counter at its 3 issues (the fixture leaves it at 0).
+async fn consistent_workspaces(app: &Application) -> laravel::Result<(support::WsFixture, support::WsFixture)> {
+    let (mut a, b) = support::two_workspaces(app).await?;
+    update!(a.team { issue_counter: 3_u64 }).await?;
+    Ok((a, b))
+}
+
+/// Every row an issue write can change, for a before/after comparison.
+async fn write_state(ws: &support::WsFixture) -> laravel::Result<Value> {
+    let ids = ws.issue_ids();
+    Ok(json!({
+        "issues": Issue::query().filter(Issue::workspace_id.eq(ws.workspace.id)).order_by(Issue::id).get().await?,
+        "counter": Team::find_or_fail(ws.team.id).await?.issue_counter,
+        "activities": IssueActivity::query().filter(IssueActivity::issue_id.is_in(ids.clone())).count().await?,
+        "labels": IssueLabel::query().filter(IssueLabel::issue_id.is_in(ids)).count().await?,
+    }))
+}

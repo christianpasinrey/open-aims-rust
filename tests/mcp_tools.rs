@@ -519,11 +519,11 @@ async fn issues_create_numbers_from_the_team_counter(app: Application) -> larave
     Ok(())
 }
 
-/// A failure inside the write leaves nothing behind, the team's counter included. The title
-/// passes PHP's `max:500` but not the `varchar(255)` column, so the issue insert fails after the
-/// counter moved and with labels, activity and a plan still to write.
+/// Decision D4: a title over the column's 255 characters is a validation error (PHP's rule said
+/// 500, so 256..=500 reached the `varchar(255)` insert and answered a 500). Nothing is written and
+/// the team's counter is not consumed.
 #[laravel::test]
-async fn issues_create_is_atomic(app: Application) -> laravel::Result<()> {
+async fn issues_create_refuses_a_title_longer_than_the_column(app: Application) -> laravel::Result<()> {
     let data = php_dataset(&app).await?;
     let ws = data.a.door().await?;
     let before = written_rows(&ws).await?;
@@ -534,7 +534,7 @@ async fn issues_create_is_atomic(app: Application) -> laravel::Result<()> {
         "issues-create",
         json!({
             "team_key": "ENG",
-            "title": "x".repeat(300),
+            "title": "x".repeat(256),
             "labels": ["backend"],
             "acceptance_criteria": ["Given a long title, When it is stored, Then it fails."],
             "plan_content": "# Plan",
@@ -542,10 +542,11 @@ async fn issues_create_is_atomic(app: Application) -> laravel::Result<()> {
     )
     .await;
 
+    assert_eq!(reply["result"]["isError"], true, "{reply}");
     assert_eq!(
-        reply["error"],
-        json!({ "code": -32603, "message": "Something went wrong while processing the request." }),
-        "PHP's answer to an exception, with nothing of the cause: {reply}"
+        text(&reply["result"]),
+        "The title field must not be greater than 255 characters.",
+        "PHP's message above 500, with the column's limit"
     );
     assert_eq!(
         written_rows(&ws).await?,
