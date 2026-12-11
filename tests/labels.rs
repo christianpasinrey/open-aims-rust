@@ -447,30 +447,43 @@ async fn deleting_a_label_removes_its_issue_labels_and_nothing_else(app: Applica
     Ok(())
 }
 
-/// PHP's `project_labels.label_id` cascades. The table has no model yet, so the door cannot tell
-/// whose row it is and refuses the delete (`Unjudged`, a 403) instead of cascading blindly; labels
-/// no project uses delete normally. See the report: the fix is a `ProjectLabel` join model.
+/// PHP deletes the label and `project_labels.label_id` cascades: the project stays, its link goes.
 #[laravel::test]
-async fn a_label_a_project_uses_cannot_be_deleted_yet(app: Application) -> laravel::Result<()> {
+async fn deleting_a_label_a_project_uses_cascades_its_project_labels(app: Application) -> laravel::Result<()> {
     let state = labelled(&app).await?;
     let ws = state.a.door().await?;
-    let (project, label) = (state.a.project.id, state.frontend.id);
-    db::query!("INSERT INTO project_labels (project_id, label_id) VALUES ({project}, {label})")
+    let (project, label, other) = (state.a.project.id, state.frontend.id, state.bug.id);
+    db::query!("INSERT INTO project_labels (project_id, label_id) VALUES ({project}, {label}), ({project}, {other})")
         .update()
         .await?;
 
     send(
         &app,
         &state.a.user,
-        "json",
+        "inertia",
         "DELETE",
         &format!("/labels/{label}"),
         &Value::Null,
     )
     .await
-    .assert_status(403);
+    .assert_redirect();
 
-    assert!(ws.query::<Label>().filter(Label::id.eq(label)).first().await?.is_some());
+    assert!(ws.query::<Label>().filter(Label::id.eq(label)).first().await?.is_none());
+    let left: Option<i64> = db::query!("SELECT COUNT(*) FROM project_labels WHERE label_id = {label}")
+        .scalar()
+        .await?;
+    assert_eq!(left, Some(0), "the cascade removed the link");
+    let kept: Option<i64> = db::query!("SELECT COUNT(*) FROM project_labels WHERE label_id = {other}")
+        .scalar()
+        .await?;
+    assert_eq!(kept, Some(1), "another label's link stays");
+    assert!(
+        ws.query::<app::modules::projects::models::Project>()
+            .filter(app::modules::projects::models::Project::id.eq(project))
+            .first()
+            .await?
+            .is_some()
+    );
 
     Ok(())
 }

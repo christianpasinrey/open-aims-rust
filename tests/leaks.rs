@@ -815,6 +815,40 @@ async fn leak_label_routes(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+/// A corrupt `project_labels` row links A's label to B's project: deleting the label is refused
+/// rather than cascading into B's row.
+#[laravel::test]
+async fn leak_label_delete_with_a_corrupt_project_label(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let label = create!(Label::factory() { team: &a.team, name: "linked" }).await?;
+    let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
+    let (label_id, project_id) = (label.id, b_project.id);
+    db::query!("INSERT INTO project_labels (project_id, label_id) VALUES ({project_id}, {label_id})")
+        .update()
+        .await?;
+
+    app.delete(format!("/labels/{label_id}"))
+        .acting_as(&a.user)
+        .await
+        .assert_status(403);
+
+    assert!(
+        a.door()
+            .await?
+            .query::<Label>()
+            .filter(Label::id.eq(label_id))
+            .first()
+            .await?
+            .is_some()
+    );
+    let kept: Option<i64> = db::query!("SELECT COUNT(*) FROM project_labels WHERE label_id = {label_id}")
+        .scalar()
+        .await?;
+    assert_eq!(kept, Some(1), "B's link is untouched");
+
+    Ok(())
+}
+
 /// A corrupt `issue_labels` row links A's label to B's issue: the preview and the labels page count
 /// only A's issues, and deleting the label is refused instead of cascading into B.
 #[laravel::test]
