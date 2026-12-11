@@ -13,11 +13,12 @@ use app::modules::cycles::models::Cycle;
 use app::modules::issues::models::{Comment, Issue, IssueActivity, IssueRelation, IssueResource};
 use app::modules::media::models::Media;
 use app::modules::plans::models::{ISSUE_PLANABLE, Plan};
-use app::modules::projects::models::Project;
+use app::modules::projects::models::{Project, ProjectMilestone};
 use app::modules::teams::models::{IssueLabel, Label};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
+use serde_json::json;
 use support::{WsFixture, join, two_workspaces};
 
 static QUERIES: AtomicUsize = AtomicUsize::new(0);
@@ -30,6 +31,31 @@ async fn grow(a: &WsFixture, member: &User, start: usize, rows: usize) -> larave
         create!(IssueLabel::factory() { issue_id: issue.id, label_id: label.id }).await?;
         create!(Comment::factory() { issue_id: issue.id, user_id: member.id }).await?;
         create!(IssueActivity::factory() { issue_id: issue.id, actor_user_id: member.id }).await?;
+        // Payloads that name rows: each kind is checked in one query whatever the number of rows.
+        let cycle = create!(Cycle::factory() { team: &a.team }).await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let milestone = create!(ProjectMilestone::factory() { project: &project }).await?;
+        for (kind, payload) in [
+            ("assigned", json!({ "user_id": member.id, "user_name": "x" })),
+            (
+                "label_added",
+                json!({ "label_id": label.id, "label_name": "x", "label_color": "#fff" }),
+            ),
+            (
+                "cycle_set",
+                json!({ "cycle_id": cycle.id, "cycle_name": "x", "cycle_number": 1 }),
+            ),
+            (
+                "milestone_set",
+                json!({ "milestone_id": milestone.id, "milestone_name": "x" }),
+            ),
+            (
+                "project_set",
+                json!({ "project_id": project.id, "project_name": "x", "project_slug": "x" }),
+            ),
+        ] {
+            create!(IssueActivity::factory() { issue_id: issue.id, kind: kind, payload: payload }).await?;
+        }
         let child = Issue::factory()
             .in_team(&a.team, &a.states[2], &a.user)
             .create()
@@ -95,7 +121,7 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
     let twenty_one = queries_of(&app, &a.user).await;
 
     assert_eq!(one, twenty_one, "the page's queries depend on the number of rows");
-    assert!(one <= 40, "the page runs {one} queries");
+    assert_eq!(one, 32, "the page runs {one} queries");
     eprintln!("GET /issues/AAA-1 with every section filled: {one} queries");
     Ok(())
 }

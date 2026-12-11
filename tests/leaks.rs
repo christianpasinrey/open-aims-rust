@@ -1519,3 +1519,113 @@ mod issue_show {
         Ok(())
     }
 }
+
+// ---- Phase 2 task 3, fix round 1 ----
+
+mod issue_show_payloads {
+    use app::modules::cycles::models::Cycle;
+    use app::modules::issues::models::IssueActivity;
+    use app::modules::projects::models::{Project, ProjectMilestone};
+    use app::modules::teams::models::{Label, WorkflowState};
+    use laravel::model::create;
+    use laravel::testing::prelude::*;
+    use serde_json::{Value, json};
+
+    use super::support::two_workspaces;
+
+    /// Activities copied from PHP before decision D2 can name rows of another workspace next to
+    /// their ids. The page blanks those names and keeps the names of A's own rows.
+    #[laravel::test]
+    async fn leak_issue_show_blanks_names_in_activity_payloads_of_another_workspace(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let issue = &a.issues[0];
+        let a_label = create!(Label::factory() { team: &a.team, name: "Alabel", color: "#111111" }).await?;
+        let b_label = create!(Label::factory() { team: &b.team, name: "Bsecret label", color: "#bbbbbb" }).await?;
+        let b_project =
+            create!(Project::factory() { workspace: &b.workspace, name: "Bsecret project", slug: "bsecret-slug" })
+                .await?;
+        let b_cycle = create!(Cycle::factory() { team: &b.team, name: "Bsecret cycle" }).await?;
+        let b_milestone =
+            create!(ProjectMilestone::factory() { project: &b_project, name: "Bsecret milestone" }).await?;
+        let b_state =
+            create!(WorkflowState::factory() { team: &b.team, name: "Bsecret state", color: "#bbbbbb" }).await?;
+
+        let rows = [
+            (
+                "assigned",
+                json!({ "user_id": b.user.id, "user_name": "Bsecret person" }),
+            ),
+            (
+                "project_set",
+                json!({ "project_id": b_project.id, "project_name": "Bsecret project", "project_slug": "bsecret-slug" }),
+            ),
+            (
+                "cycle_set",
+                json!({ "cycle_id": b_cycle.id, "cycle_name": "Bsecret cycle", "cycle_number": 9 }),
+            ),
+            (
+                "milestone_set",
+                json!({ "milestone_id": b_milestone.id, "milestone_name": "Bsecret milestone" }),
+            ),
+            (
+                "label_added",
+                json!({ "label_id": b_label.id, "label_name": "Bsecret label", "label_color": "#bbbbbb" }),
+            ),
+            (
+                "label_removed",
+                json!({ "label_id": b_label.id, "label_name": "Bsecret label", "label_color": "#bbbbbb" }),
+            ),
+            (
+                "status_changed",
+                json!({
+                    "to": { "id": b_state.id, "name": "Bsecret state", "type": "started", "color": "#bbbbbb" },
+                    "from": { "id": a.states[1].id, "name": "Backlog", "type": "backlog", "color": "#64748b" },
+                }),
+            ),
+            (
+                "label_added",
+                json!({ "label_id": a_label.id, "label_name": "Alabel", "label_color": "#111111" }),
+            ),
+        ];
+        for (kind, payload) in rows {
+            create!(IssueActivity::factory() { issue_id: issue.id, kind: kind, payload: payload }).await?;
+        }
+
+        let response = app.get("/issues/AAA-1").acting_as(&a.user).await;
+        response.assert_ok();
+        let props = Value::Object(response.assert_inertia().page().props.clone());
+        let payloads: Vec<&Value> = props["activities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| &row["payload"])
+            .collect();
+
+        assert_eq!(payloads[0], &json!({ "user_id": b.user.id, "user_name": null }));
+        assert_eq!(
+            payloads[1],
+            &json!({ "project_id": b_project.id, "project_name": null, "project_slug": null })
+        );
+        assert_eq!(payloads[2]["cycle_name"], Value::Null);
+        assert_eq!(payloads[3]["milestone_name"], Value::Null);
+        assert_eq!(payloads[4]["label_name"], Value::Null);
+        assert_eq!(payloads[4]["label_id"], b_label.id, "the id stays, as stored");
+        assert_eq!(payloads[5]["label_name"], Value::Null);
+        assert_eq!(
+            payloads[6]["to"],
+            json!({ "id": b_state.id, "name": null, "type": null, "color": null })
+        );
+        assert_eq!(payloads[6]["from"]["name"], "Backlog", "A's own state keeps its name");
+        assert_eq!(payloads[7]["label_name"], "Alabel", "A's own label keeps its name");
+        let keys: Vec<&String> = payloads[6]["to"].as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["id", "name", "type", "color"], "keys and order as stored");
+
+        let text = props.to_string();
+        for secret in ["Bsecret", "bsecret", &b.user.name] {
+            assert!(!text.contains(secret), "{secret} leaked into the page: {text}");
+        }
+        Ok(())
+    }
+}

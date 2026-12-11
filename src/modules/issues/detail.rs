@@ -8,11 +8,12 @@
 use std::collections::{HashMap, HashSet};
 
 use laravel::inertia::{self, Page, props};
+use laravel::model::Column;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
-use crate::core::workspace::CurrentWorkspace;
+use crate::core::workspace::{CurrentWorkspace, WorkspaceOwned};
 use crate::models::User;
 use crate::models::php_date::iso8601;
 use crate::modules::cycles::models::Cycle;
@@ -21,7 +22,7 @@ use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, Issue, IssueActivity, IssueRelation, IssueResource};
 use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media, url as media_url};
 use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
-use crate::modules::projects::models::Project;
+use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use crate::modules::workspaces::models::WorkspaceMember;
 
@@ -93,7 +94,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         },
         None => None,
     };
-    let relations = relations_of(&ws, &issue).await?;
+    let relations = relations_of(&ws, &issue, children.iter().map(|child| child.team_id)).await?;
     let plan = ws
         .query::<Plan>()
         .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id) & Plan::is_current.eq(true))
@@ -101,18 +102,29 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         .first()
         .await?;
 
+    let named = payload_refs(&activities);
     let mut state_ids: HashSet<u64> = HashSet::from([issue.workflow_state_id]);
+    state_ids.extend(named.states.iter().copied());
     state_ids.extend(children.iter().map(|child| child.workflow_state_id));
     state_ids.extend(relations.others.values().map(|other| other.workflow_state_id));
     let states = states_by_id(&ws, &team_states, state_ids).await?;
 
     let mut user_ids: HashSet<u64> = HashSet::from([issue.creator_user_id]);
+    user_ids.extend(named.users.iter().copied());
     user_ids.extend(issue.assignee_user_id);
     user_ids.extend(children.iter().filter_map(|child| child.assignee_user_id));
     user_ids.extend(comments.iter().map(|comment| comment.user_id));
     user_ids.extend(activities.iter().filter_map(|activity| activity.actor_user_id));
     user_ids.extend(resources.iter().filter_map(|resource| resource.created_by_user_id));
     let users = members_by_id(&ws, user_ids).await?;
+    let known = Known {
+        users: users.keys().copied().collect(),
+        states: states.keys().copied().collect(),
+        projects: projects.iter().map(|project| project.id).collect(),
+        labels: present(&ws, Label::id, &named.labels).await?,
+        cycles: present(&ws, Cycle::id, &named.cycles).await?,
+        milestones: present(&ws, ProjectMilestone::id, &named.milestones).await?,
+    };
     let user = |id: Option<u64>| id.and_then(|id| users.get(&id)).map(user_json);
     let state = |id: u64| states.get(&id);
 
@@ -177,7 +189,8 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         })),
         "children": children.iter().map(|child| json!({
             "id": child.id,
-            "identifier": format!("{}-{}", team.key, child.number),
+            // The child's own team key: a child of another team is not `{this team}-{number}`.
+            "identifier": format!("{}-{}", relations.teams.get(&child.team_id).map_or(team.key.as_str(), |team| team.key.as_str()), child.number),
             "title": child.title,
             "priority": child.priority,
             "state": state(child.workflow_state_id).map(|state| state_json(state, false)),
@@ -219,7 +232,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
             activities => activities.iter().map(|activity| json!({
                 "id": activity.id,
                 "kind": activity.kind,
-                "payload": activity_payload(activity),
+                "payload": activity_payload(activity, &known),
                 "occurred_at": iso8601(&activity.occurred_at),
                 "actor": user(activity.actor_user_id),
             })).collect::<Vec<_>>(),
@@ -243,7 +256,8 @@ fn php_number(value: f64) -> Value {
 }
 
 /// An `estimate_changed` payload holds floats; PHP encoded `3.0` as `3`, and so does the page.
-fn activity_payload(activity: &IssueActivity) -> Option<Value> {
+/// Names in the payload of a row the workspace does not have are blanked (see [`Known`]).
+fn activity_payload(activity: &IssueActivity, known: &Known) -> Option<Value> {
     let mut payload = activity.payload.clone()?;
     if activity.kind == "estimate_changed" {
         for key in ["from", "to"] {
@@ -252,7 +266,106 @@ fn activity_payload(activity: &IssueActivity) -> Option<Value> {
             }
         }
     }
+    known.blank_foreign_names(&activity.kind, &mut payload);
     Some(payload)
+}
+
+/// The ids the payloads of the page's activities name, by kind of row.
+#[derive(Default)]
+struct PayloadRefs {
+    users: HashSet<u64>,
+    labels: HashSet<u64>,
+    cycles: HashSet<u64>,
+    milestones: HashSet<u64>,
+    states: HashSet<u64>,
+}
+
+fn payload_refs(activities: &[IssueActivity]) -> PayloadRefs {
+    let id = |value: &Value, key: &str| value.get(key).and_then(Value::as_u64);
+    let mut refs = PayloadRefs::default();
+    for activity in activities {
+        let Some(payload) = &activity.payload else { continue };
+        match activity.kind.as_str() {
+            "assigned" => refs.users.extend(id(payload, "user_id")),
+            "label_added" | "label_removed" => refs.labels.extend(id(payload, "label_id")),
+            "cycle_set" => refs.cycles.extend(id(payload, "cycle_id")),
+            "milestone_set" => refs.milestones.extend(id(payload, "milestone_id")),
+            "status_changed" => {
+                for side in ["from", "to"] {
+                    refs.states.extend(payload.get(side).and_then(|state| id(state, "id")));
+                }
+            }
+            _ => {}
+        }
+    }
+    refs
+}
+
+/// Which of `ids` are rows the door sees: one query, or none when there are no ids.
+async fn present<M: WorkspaceOwned>(
+    ws: &CurrentWorkspace,
+    id: Column<M, u64>,
+    ids: &HashSet<u64>,
+) -> laravel::Result<HashSet<u64>> {
+    if ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let ids: Vec<u64> = ids.iter().copied().collect();
+    Ok(ws
+        .query::<M>()
+        .filter(id.is_in(ids))
+        .pluck(id)
+        .await?
+        .into_iter()
+        .collect())
+}
+
+/// The rows of this workspace that activity payloads may name. An activity stores the name next to
+/// the id; a copied row written before decision D2 can hold the name of a row of another workspace,
+/// so a name whose id is not found here (a user not a member, a project, label, cycle, milestone or
+/// state outside the workspace) is shown as `null`. Keys and their order stay as stored. Ruling of
+/// fix round 1 of Task 2.3; PHP shows the stored name.
+struct Known {
+    users: HashSet<u64>,
+    states: HashSet<u64>,
+    projects: HashSet<u64>,
+    labels: HashSet<u64>,
+    cycles: HashSet<u64>,
+    milestones: HashSet<u64>,
+}
+
+impl Known {
+    fn blank_foreign_names(&self, kind: &str, payload: &mut Value) {
+        fn blank(payload: &mut Value, id_key: &str, found: &HashSet<u64>, names: &[&str]) {
+            let Some(id) = payload.get(id_key).and_then(Value::as_u64) else {
+                return;
+            };
+            if !found.contains(&id) {
+                for name in names {
+                    if payload.get(*name).is_some() {
+                        payload[*name] = Value::Null;
+                    }
+                }
+            }
+        }
+        match kind {
+            "assigned" => blank(payload, "user_id", &self.users, &["user_name"]),
+            "project_set" => blank(payload, "project_id", &self.projects, &["project_name", "project_slug"]),
+            "cycle_set" => blank(payload, "cycle_id", &self.cycles, &["cycle_name"]),
+            "milestone_set" => blank(payload, "milestone_id", &self.milestones, &["milestone_name"]),
+            "label_added" | "label_removed" => {
+                blank(payload, "label_id", &self.labels, &["label_name", "label_color"]);
+            }
+            "status_changed" => {
+                for side in ["from", "to"] {
+                    if let Some(state) = payload.get_mut(side) {
+                        blank(state, "id", &self.states, &["name", "type", "color"]);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 fn user_json(user: &User) -> Value {
@@ -384,7 +497,12 @@ struct Relations {
     teams: HashMap<u64, Team>,
 }
 
-async fn relations_of(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Result<Relations> {
+/// `extra_team_ids` ride along in the one query for the teams of the other issues.
+async fn relations_of(
+    ws: &CurrentWorkspace,
+    issue: &Issue,
+    extra_team_ids: impl IntoIterator<Item = u64>,
+) -> laravel::Result<Relations> {
     let rows = ws
         .query::<IssueRelation>()
         .filter(IssueRelation::source_issue_id.eq(issue.id) | IssueRelation::target_issue_id.eq(issue.id))
@@ -410,25 +528,21 @@ async fn relations_of(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Result<R
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();
-    if ids.is_empty() {
-        return Ok(Relations {
-            outgoing,
-            incoming,
-            others: HashMap::new(),
-            teams: HashMap::new(),
-        });
-    }
-    let others: HashMap<u64, Issue> = ws
-        .query::<Issue>()
-        .filter(Issue::id.is_in(ids))
-        .get()
-        .await?
-        .into_iter()
-        .map(|other| (other.id, other))
-        .collect();
+    let others: HashMap<u64, Issue> = if ids.is_empty() {
+        HashMap::new()
+    } else {
+        ws.query::<Issue>()
+            .filter(Issue::id.is_in(ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|other| (other.id, other))
+            .collect()
+    };
     let team_ids: Vec<u64> = others
         .values()
         .map(|other| other.team_id)
+        .chain(extra_team_ids)
         .collect::<HashSet<_>>()
         .into_iter()
         .collect();

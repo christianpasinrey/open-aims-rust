@@ -1057,3 +1057,101 @@ async fn returns_only_the_current_plan_via_the_issue(app: Application) -> larave
     assert_eq!(issue["latest_plan"]["version"], 2);
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// Fix round 1: issues of another team of the workspace
+
+async fn other_team_with_state(a: &support::WsFixture) -> laravel::Result<(Team, WorkflowState)> {
+    let team = create!(Team::factory() { workspace: &a.workspace, name: "Design", key: "DSG" }).await?;
+    let state =
+        create!(WorkflowState::factory() { team: &team, name: "Todo", kind: "unstarted", position: 0_u16 }).await?;
+    Ok((team, state))
+}
+
+/// A child of another team is listed under its own key, and the link goes to that child (PHP never
+/// rendered children, so there is no PHP behaviour to keep here).
+#[laravel::test]
+async fn a_child_of_another_team_has_its_own_identifier(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let (design, state) = other_team_with_state(&a).await?;
+    let child = Issue::factory()
+        .in_team(&design, &state, &a.user)
+        .create()
+        .number(7_u64)
+        .title("Design child")
+        .parent_issue_id(a.issues[0].id)
+        .await?;
+    let same_team = Issue::factory()
+        .in_team(&a.team, &a.states[1], &a.user)
+        .create()
+        .number(20_u64)
+        .title("Same team child")
+        .parent_issue_id(a.issues[0].id)
+        .await?;
+
+    let props = props_of(&app, &a.user, "AAA-1").await;
+    let children = props["issue"]["children"].as_array().unwrap();
+    assert_eq!(children.len(), 2);
+    let listed: Vec<(&str, &Value)> = children
+        .iter()
+        .map(|row| (row["identifier"].as_str().unwrap(), &row["id"]))
+        .collect();
+    assert_eq!(listed, [("DSG-7", &json!(child.id)), ("AAA-20", &json!(same_team.id))]);
+
+    // The link the page builds (`/issues/{identifier}`) opens that child.
+    let target = props_of(&app, &a.user, "DSG-7").await;
+    assert_eq!(target["issue"]["id"], child.id);
+    assert_eq!(target["issue"]["title"], "Design child");
+    Ok(())
+}
+
+/// PHP quirk kept (decision D7, PHP parity): `parent.identifier` uses the shown issue's team key even
+/// when the parent belongs to another team, so the link built from it names another issue.
+#[laravel::test]
+async fn a_parent_of_another_team_keeps_the_shown_teams_key_as_php_does(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let (design, state) = other_team_with_state(&a).await?;
+    let parent = Issue::factory()
+        .in_team(&design, &state, &a.user)
+        .create()
+        .number(8_u64)
+        .title("Design parent")
+        .await?;
+    let ws = a.door().await?;
+    ws.update(
+        &a.issues[1],
+        Changes {
+            parent_issue_id: Present(Some(parent.id)),
+            ..Changes::default()
+        },
+    )
+    .await?;
+
+    let props = props_of(&app, &a.user, "AAA-2").await;
+    assert_eq!(
+        props["issue"]["parent"],
+        json!({ "identifier": "AAA-8", "title": "Design parent" }),
+        "PHP's `team.key-parent.number` with the shown issue's team, not `DSG-8`"
+    );
+    Ok(())
+}
+
+/// The URL of the current plan names the plan the page shows (the fixture replay scrubs the id).
+#[laravel::test]
+async fn the_plan_url_names_the_current_plan(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    for (version, current) in [(1_u32, false), (2_u32, true)] {
+        create!(Plan::factory() {
+            planable_type: ISSUE_PLANABLE,
+            planable_id: a.issues[0].id,
+            version: version,
+            is_current: current,
+        })
+        .await?;
+    }
+    let plan = &props_of(&app, &a.user, "AAA-1").await["issue"]["latest_plan"];
+    let id = plan["id"].as_u64().unwrap();
+    assert!(plan["url"].as_str().unwrap().ends_with(&format!("/plans/{id}/raw")));
+    assert_eq!(plan["version"], 2);
+    Ok(())
+}
