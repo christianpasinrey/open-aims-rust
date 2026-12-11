@@ -140,6 +140,31 @@ impl World {
         at(130);
         let mut issue28 = issue(28, "Trashed", ada, None).await?;
 
+        // Rows without a timestamp: eve's ENG-29 has no `updated_at`, cleo's comment on it no `created_at`.
+        let eve = create!(User::factory() {
+            name: "Eve Example",
+            email: "p25-eve@example.test",
+            email_verified_at: laravel::now(),
+        })
+        .await?;
+        join(&a.workspace, &eve, "member").await?;
+        at(131);
+        let issue29 = issue(29, "No updated_at", &eve, Some(&eve)).await?;
+        at(132);
+        let issue30 = issue(30, "Has updated_at", &eve, Some(&eve)).await?;
+        at(133);
+        comment(&issue29, cleo, "no created_at").await?;
+        at(134);
+        comment(&issue30, dan, "has created_at").await?;
+        let issue29_id = issue29.id;
+        laravel::db::query!("UPDATE issues SET updated_at = NULL WHERE id = {issue29_id}")
+            .statement()
+            .await?;
+        laravel::db::query!("UPDATE comments SET created_at = NULL WHERE issue_id = {issue29_id}")
+            .statement()
+            .await?;
+        users.insert("eve", eve);
+
         let plan = async |kind: &str, id: u64, format: &str, content: &str| -> laravel::Result<Plan> {
             create!(Plan::factory() { planable_type: kind, planable_id: id, format: format, content: content }).await
         };
@@ -239,7 +264,7 @@ async fn every_inbox_case_matches_the_php_contract(app: Application) -> laravel:
     let world = World::new(&app).await?;
     let cases = fixture("inbox-cases.json");
     let cases = cases.as_array().unwrap();
-    assert_eq!(cases.len(), 19);
+    assert_eq!(cases.len(), 20);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let who = &world.users[case["as"].as_str().unwrap()];

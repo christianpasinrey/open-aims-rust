@@ -120,6 +120,24 @@ $p25_at(130);
 $p25_issue28 = $p25_issue(28, 'Trashed', ['creator_user_id' => $p25_ada->id]);
 $p25_team->update(['issue_counter' => 28]);
 
+// Rows without a timestamp (imported or corrupt): eve is assigned ENG-29, whose updated_at is NULL, and
+// ENG-30; cleo comments on ENG-29 with created_at NULL, dan on ENG-30 normally. PHP leaves the two
+// timestampless entries out of the feed (and out of `total`) but still counts them in `assigned`/`comments`.
+$p25_eve = $p25_makeUser('Eve Example', 'p25-eve@example.test');
+App\Modules\Workspaces\Models\WorkspaceMember::create([
+    'workspace_id' => $a['workspace']->id, 'user_id' => $p25_eve->id, 'role' => 'member', 'joined_at' => Carbon::now(),
+]);
+$p25_at(131);
+$p25_issue29 = $p25_issue(29, 'No updated_at', ['creator_user_id' => $p25_eve->id, 'assignee_user_id' => $p25_eve->id]);
+$p25_at(132);
+$p25_issue30 = $p25_issue(30, 'Has updated_at', ['creator_user_id' => $p25_eve->id, 'assignee_user_id' => $p25_eve->id]);
+$p25_at(133);
+$p25_comment($p25_issue29, $p25_cleo, 'no created_at');
+$p25_at(134);
+$p25_comment($p25_issue30, $p25_dan, 'has created_at');
+DB::table('issues')->where('id', $p25_issue29->id)->update(['updated_at' => null]);
+DB::table('comments')->where('issue_id', $p25_issue29->id)->update(['created_at' => null]);
+
 // Plans.
 $p25_plan = static fn (Illuminate\Database\Eloquent\Model $planable, string $format, string $content) => App\Models\Plan::create([
     'planable_type' => $planable->getMorphClass(), 'planable_id' => $planable->id,
@@ -171,12 +189,13 @@ foreach ([
     ['preview_two_dashes', 'ada', '/inbox?preview=ENG-4-1'],
     ['inbox_of_cleo', 'cleo', '/inbox'],
     ['inbox_of_dan_with_a_preview_of_a_foreign_issue', 'dan', '/inbox?preview=OPS-2'],
+    ['inbox_of_eve_rows_without_a_timestamp_are_left_out', 'eve', '/inbox'],
     ['inbox_of_ben', 'ben', '/inbox'],
     ['inbox_of_ben_previews_a_key_of_workspace_a', 'ben', '/inbox?preview=ENG-1'],
 ] as [$p25_name, $p25_who, $p25_uri]) {
-    $p25_user = ['ada' => $p25_ada, 'cleo' => $p25_cleo, 'dan' => $p25_dan, 'ben' => $p25_ben][$p25_who];
+    $p25_user = ['ada' => $p25_ada, 'cleo' => $p25_cleo, 'dan' => $p25_dan, 'eve' => $p25_eve, 'ben' => $p25_ben][$p25_who];
     fwrite(STDERR, "  case {$p25_name}\n");
-    $p25_cases[] = ['name' => $p25_name, 'as' => $p25_who, 'uri' => $p25_uri, 'page' => $p25_page($p25_uri, $p25_user, in_array($p25_who, ['cleo', 'ben'], true) && ! str_contains($p25_uri, 'preview'))];
+    $p25_cases[] = ['name' => $p25_name, 'as' => $p25_who, 'uri' => $p25_uri, 'page' => $p25_page($p25_uri, $p25_user, in_array($p25_who, ['cleo', 'eve', 'ben'], true) && ! str_contains($p25_uri, 'preview'))];
 }
 write_fixture($outDir, 'inbox-cases.json', $p25_cases);
 

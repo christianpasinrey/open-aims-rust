@@ -1464,6 +1464,76 @@
         }
     },
     {
+        "name": "inbox_of_eve_rows_without_a_timestamp_are_left_out",
+        "as": "eve",
+        "uri": "/inbox",
+        "page": {
+            "component": "inbox/Index",
+            "props": {
+                "feed": [
+                    {
+                        "kind": "commented",
+                        "occurred_at": "2026-02-10T11:14:00+00:00",
+                        "issue": {
+                            "id": "<id:issue:1>",
+                            "identifier": "ENG-30",
+                            "title": "Has updated_at",
+                            "priority": 0,
+                            "state": {
+                                "name": "Todo",
+                                "type": "unstarted",
+                                "color": "#475569"
+                            },
+                            "team": {
+                                "key": "ENG",
+                                "name": "Engineering",
+                                "color": "#6366f1"
+                            }
+                        },
+                        "actor": {
+                            "id": "<id:actor:1>",
+                            "name": "Dan Example",
+                            "email": "p25-dan@example.test"
+                        },
+                        "snippet": "has created_at"
+                    },
+                    {
+                        "kind": "assigned",
+                        "occurred_at": "2026-02-10T11:12:00+00:00",
+                        "issue": {
+                            "id": "<id:issue:1>",
+                            "identifier": "ENG-30",
+                            "title": "Has updated_at",
+                            "priority": 0,
+                            "state": {
+                                "name": "Todo",
+                                "type": "unstarted",
+                                "color": "#475569"
+                            },
+                            "team": {
+                                "key": "ENG",
+                                "name": "Engineering",
+                                "color": "#6366f1"
+                            }
+                        },
+                        "actor": {
+                            "id": "<id:actor:2>",
+                            "name": "Eve Example",
+                            "email": "p25-eve@example.test"
+                        },
+                        "snippet": null
+                    }
+                ],
+                "counts": {
+                    "total": 2,
+                    "assigned": 2,
+                    "comments": 2
+                },
+                "preview": null
+            }
+        }
+    },
+    {
         "name": "inbox_of_ben",
         "as": "ben",
         "uri": "/inbox",

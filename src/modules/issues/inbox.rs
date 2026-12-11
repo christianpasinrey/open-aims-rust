@@ -113,7 +113,7 @@ pub async fn index(ws: CurrentWorkspace, request: Request) -> laravel::Result<Pa
 
     let mut entries: Vec<(String, Value)> = Vec::new();
     for issue in &assigned {
-        entries.push(entry(
+        entries.extend(entry(
             "assigned",
             issue.updated_at.as_ref(),
             issue_json(issue),
@@ -122,7 +122,7 @@ pub async fn index(ws: CurrentWorkspace, request: Request) -> laravel::Result<Pa
         ));
     }
     for issue in &created {
-        entries.push(entry(
+        entries.extend(entry(
             "created",
             issue.updated_at.as_ref(),
             issue_json(issue),
@@ -134,7 +134,7 @@ pub async fn index(ws: CurrentWorkspace, request: Request) -> laravel::Result<Pa
         let Some(issue) = comment_issues.get(&comment.issue_id) else {
             continue;
         };
-        entries.push(entry(
+        entries.extend(entry(
             "commented",
             comment.created_at.as_ref(),
             issue_json(issue),
@@ -158,18 +158,18 @@ pub async fn index(ws: CurrentWorkspace, request: Request) -> laravel::Result<Pa
     ))
 }
 
-/// `[occurred_at, entry]`: an entry without an instant is left out of the feed (PHP drops it).
+/// `[occurred_at, entry]`, or `None` for a row without an instant: PHP drops it before the cap, so it
+/// is in neither the feed nor `counts.total` (it still counts in `assigned`/`comments`).
 fn entry(
     kind: &str,
     at: Option<&laravel::time::Timestamp>,
     issue: Value,
     actor: Value,
     snippet: Option<String>,
-) -> (String, Value) {
-    let occurred_at = at.map(php_date::iso8601);
-    let key = occurred_at.clone().unwrap_or_default();
+) -> Option<(String, Value)> {
+    let occurred_at = at.map(php_date::iso8601)?;
     let value = json!({ "kind": kind, "occurred_at": occurred_at, "issue": issue, "actor": actor, "snippet": snippet });
-    (key, value)
+    Some((occurred_at, value))
 }
 
 fn state_json(state: &WorkflowState) -> Value {
