@@ -437,6 +437,20 @@ async fn issues_index_requires_membership(app: Application) -> laravel::Result<(
     Ok(())
 }
 
+/// PHP `IssueListControllerTest`: "redirects to onboarding when no workspace context exists".
+#[laravel::test]
+async fn redirects_to_onboarding_when_no_workspace_context_exists(app: Application) -> laravel::Result<()> {
+    let orphan = User::factory().create().await?;
+
+    app.get("/issues")
+        .acting_as(&orphan)
+        .await
+        .assert_status(302)
+        .assert_redirect_to("/onboarding");
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn login_redirect_chain_lands_on_the_issues_page(app: Application) -> laravel::Result<()> {
     let (a, _b) = php_dump_dataset(&app).await?;
