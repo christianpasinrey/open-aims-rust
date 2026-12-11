@@ -12,8 +12,8 @@ use crate::models::php_date;
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::models::{Comment, Issue};
 use crate::modules::issues::priority::priority_name;
+use crate::modules::plans::attach::{Planable, current_plan};
 use crate::modules::plans::mcp::plan_summary;
-use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
 use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
@@ -154,12 +154,7 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         other => (other.map(str::to_owned), false),
     };
 
-    let plan = ws
-        .query::<Plan>()
-        .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id) & Plan::is_current.eq(true))
-        .order_by(Plan::id.desc())
-        .first()
-        .await?;
+    let plan = current_plan(&ws, Planable::Issue(&issue)).await?;
     let plan_full_content = plan
         .as_ref()
         .filter(|plan| plan.content.len() <= PLAN_INLINE_MAX_BYTES)

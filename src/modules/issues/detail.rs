@@ -23,7 +23,7 @@ use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, Issue, IssueActivity, IssueRelation, IssueResource};
 use crate::modules::issues::priority::{PRIORITIES, priority_name};
 use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media, url as media_url};
-use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
+use crate::modules::plans::attach::{Planable, current_plan};
 use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use crate::modules::workspaces::members::member_users;
@@ -97,12 +97,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         None => None,
     };
     let relations = relations_of(&ws, &issue, children.iter().map(|child| child.team_id)).await?;
-    let plan = ws
-        .query::<Plan>()
-        .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id) & Plan::is_current.eq(true))
-        .order_by(Plan::id.desc())
-        .first()
-        .await?;
+    let plan = current_plan(&ws, Planable::Issue(&issue)).await?;
 
     let named = payload_refs(&activities);
     let mut state_ids: HashSet<u64> = HashSet::from([issue.workflow_state_id]);
