@@ -2883,3 +2883,294 @@ async fn leak_rows_under_a_trashed_parent_reach_neither_the_issue_page_nor_issue
     assert_eq!(ws_a.query_with_trashed::<Plan>().count().await?, 3);
     Ok(())
 }
+
+// ---- Phase 2 task 8 ----
+// The MCP action tools `issues-start`, `issues-archive`, `issues-delete`, `issues-comment` and
+// `labels-ensure`, on the PHP dump's dataset. B's values answer like values that name nothing, and
+// B's rows are the same afterwards.
+
+/// What these tools can change in B: its issues (trashed ones too, with the columns they write),
+/// its comments, its labels and its activity.
+async fn b_rows(data: &support::php_dataset::PhpDataset) -> laravel::Result<String> {
+    use app::modules::issues::models::{Comment, IssueActivity};
+
+    let ws_b = data.b.door().await?;
+    let issues = ws_b.query_with_trashed::<Issue>().order_by(Issue::id).get().await?;
+    let issues: Vec<_> = issues
+        .iter()
+        .map(|issue| {
+            (
+                issue.id,
+                issue.workflow_state_id,
+                issue.assignee_user_id,
+                issue.started_at,
+                issue.archived_at,
+                issue.deleted_at,
+                issue.git_branch_name.clone(),
+                issue.updated_at,
+            )
+        })
+        .collect();
+    let labels = ws_b.query::<Label>().order_by(Label::id).pluck(Label::name).await?;
+    Ok(format!(
+        "{issues:?} comments={} labels={labels:?} activity={}",
+        ws_b.query_with_trashed::<Comment>().count().await?,
+        ws_b.query::<IssueActivity>().count().await?,
+    ))
+}
+
+/// `assert_like_nothing`, and B's rows are what they were.
+async fn assert_like_nothing_and_b_unchanged(
+    app: &Application,
+    data: &support::php_dataset::PhpDataset,
+    tool: &str,
+    pairs: Vec<(serde_json::Value, serde_json::Value)>,
+    spellings: &[(&str, &str)],
+) -> laravel::Result<()> {
+    assert_b_exists(data).await?;
+    let before = b_rows(data).await?;
+    assert_like_nothing(app, data, tool, pairs, spellings).await;
+    assert_eq!(b_rows(data).await?, before, "{tool} changed a row of B");
+    Ok(())
+}
+
+/// A's own issue, trashed, answers like a number nothing has.
+async fn trash_eng_3(data: &support::php_dataset::PhpDataset) -> laravel::Result<()> {
+    let ws_a = data.a.door().await?;
+    ws_a.trash(&data.a.issues[2]).await
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_start(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let own = call_tool(&app, &data.a.user, "issues-start", json!({ "identifier": "ENG-2" })).await;
+    assert!(text(&own).contains("ENG-2"), "{own}");
+    assert_nothing_of_b(&data, text(&own));
+    trash_eng_3(&data).await?;
+
+    assert_like_nothing_and_b_unchanged(
+        &app,
+        &data,
+        "issues-start",
+        vec![
+            (json!({ "identifier": "OPS-1" }), json!({ "identifier": "ZZZ-1" })),
+            (json!({ "identifier": "ops-3" }), json!({ "identifier": "zzz-3" })),
+            (
+                json!({ "identifier": "OPS-2", "workspace_slug": "beta-works" }),
+                json!({ "identifier": "ZZZ-2", "workspace_slug": "nowhere" }),
+            ),
+            (json!({ "identifier": "ENG-3" }), json!({ "identifier": "ENG-99" })),
+        ],
+        &[
+            ("OPS", "ZZZ"),
+            ("ops", "zzz"),
+            ("beta-works", "nowhere"),
+            ("ENG-3", "ENG-99"),
+        ],
+    )
+    .await
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_archive(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let own = call_tool(&app, &data.a.user, "issues-archive", json!({ "identifier": "ENG-2" })).await;
+    assert!(text(&own).contains("ENG-2"), "{own}");
+    assert_nothing_of_b(&data, text(&own));
+    trash_eng_3(&data).await?;
+
+    assert_like_nothing_and_b_unchanged(
+        &app,
+        &data,
+        "issues-archive",
+        vec![
+            (json!({ "identifier": "OPS-1" }), json!({ "identifier": "ZZZ-1" })),
+            (
+                json!({ "identifier": "ops-2", "unarchive": true }),
+                json!({ "identifier": "zzz-2", "unarchive": true }),
+            ),
+            (
+                json!({ "identifier": "OPS-2", "workspace_slug": "beta-works" }),
+                json!({ "identifier": "ZZZ-2", "workspace_slug": "nowhere" }),
+            ),
+            (json!({ "identifier": "ENG-3" }), json!({ "identifier": "ENG-99" })),
+        ],
+        &[
+            ("OPS", "ZZZ"),
+            ("ops", "zzz"),
+            ("beta-works", "nowhere"),
+            ("ENG-3", "ENG-99"),
+        ],
+    )
+    .await
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_delete(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    trash_eng_3(&data).await?;
+
+    assert_like_nothing_and_b_unchanged(
+        &app,
+        &data,
+        "issues-delete",
+        vec![
+            (
+                json!({ "identifier": "OPS-1", "confirm": true }),
+                json!({ "identifier": "ZZZ-1", "confirm": true }),
+            ),
+            (
+                json!({ "identifier": "ops-3", "confirm": 1 }),
+                json!({ "identifier": "zzz-3", "confirm": 1 }),
+            ),
+            (
+                json!({ "identifier": "OPS-2", "confirm": true, "workspace_slug": "beta-works" }),
+                json!({ "identifier": "ZZZ-2", "confirm": true, "workspace_slug": "nowhere" }),
+            ),
+            (
+                json!({ "identifier": "ENG-3", "confirm": true }),
+                json!({ "identifier": "ENG-99", "confirm": true }),
+            ),
+        ],
+        &[
+            ("OPS", "ZZZ"),
+            ("ops", "zzz"),
+            ("beta-works", "nowhere"),
+            ("ENG-3", "ENG-99"),
+        ],
+    )
+    .await?;
+
+    // Its own: deleted in A, and only there.
+    let own = call_tool(
+        &app,
+        &data.a.user,
+        "issues-delete",
+        json!({ "identifier": "ENG-2", "confirm": true }),
+    )
+    .await;
+    assert!(text(&own).contains("ENG-2"), "{own}");
+    assert_nothing_of_b(&data, text(&own));
+    assert_eq!(data.b.door().await?.query::<Issue>().count().await?, 3);
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_comment(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let own = call_tool(
+        &app,
+        &data.a.user,
+        "issues-comment",
+        json!({ "identifier": "ENG-2", "body": "mine" }),
+    )
+    .await;
+    assert!(text(&own).contains("ENG-2"), "{own}");
+    assert_nothing_of_b(&data, text(&own));
+    trash_eng_3(&data).await?;
+
+    // A comment on B's issue through A's token answers like an unknown issue and writes nothing.
+    assert_like_nothing_and_b_unchanged(
+        &app,
+        &data,
+        "issues-comment",
+        vec![
+            (
+                json!({ "identifier": "OPS-1", "body": "hi" }),
+                json!({ "identifier": "ZZZ-1", "body": "hi" }),
+            ),
+            (
+                json!({ "identifier": "ops-3", "body": "hi" }),
+                json!({ "identifier": "zzz-3", "body": "hi" }),
+            ),
+            (
+                json!({ "identifier": "OPS-2", "body": "hi", "workspace_slug": "beta-works" }),
+                json!({ "identifier": "ZZZ-2", "body": "hi", "workspace_slug": "nowhere" }),
+            ),
+            (
+                json!({ "identifier": "ENG-3", "body": "hi" }),
+                json!({ "identifier": "ENG-99", "body": "hi" }),
+            ),
+        ],
+        &[
+            ("OPS", "ZZZ"),
+            ("ops", "zzz"),
+            ("beta-works", "nowhere"),
+            ("ENG-3", "ENG-99"),
+        ],
+    )
+    .await?;
+    let ws_a = data.a.door().await?;
+    let comments = ws_a
+        .query_with_trashed::<app::modules::issues::models::Comment>()
+        .count()
+        .await?;
+    assert_eq!(comments, 1, "only the comment on A's own live issue exists");
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_labels_ensure(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, payload, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let own = call_tool(
+        &app,
+        &data.a.user,
+        "labels-ensure",
+        json!({ "team_key": "ENG", "labels": ["backend", "ops-only"] }),
+    )
+    .await;
+    assert_eq!(payload(&own)["existing"], json!(["backend"]));
+    assert_nothing_of_b(&data, text(&own));
+
+    assert_like_nothing_and_b_unchanged(
+        &app,
+        &data,
+        "labels-ensure",
+        vec![
+            (
+                json!({ "team_key": "OPS", "labels": ["infra", "new"] }),
+                json!({ "team_key": "ZZZ", "labels": ["infra", "new"] }),
+            ),
+            (
+                json!({ "team_key": "ops", "labels": ["x"] }),
+                json!({ "team_key": "zzz", "labels": ["x"] }),
+            ),
+            (
+                json!({ "team_key": "OPS", "labels": ["x"], "workspace_slug": "beta-works" }),
+                json!({ "team_key": "ZZZ", "labels": ["x"], "workspace_slug": "nowhere" }),
+            ),
+        ],
+        &[("OPS", "ZZZ"), ("ops", "zzz"), ("beta-works", "nowhere")],
+    )
+    .await?;
+
+    // B's label name is not A's: ensuring it on A's team creates A's own and leaves B's alone.
+    let before = b_rows(&data).await?;
+    let created = call_tool(
+        &app,
+        &data.a.user,
+        "labels-ensure",
+        json!({ "team_key": "ENG", "labels": ["infra"] }),
+    )
+    .await;
+    assert_eq!(payload(&created)["created"], json!(["infra"]));
+    assert_eq!(payload(&created)["existing"], json!([]));
+    assert_eq!(b_rows(&data).await?, before);
+    Ok(())
+}
+// ---- end Phase 2 task 8 ----

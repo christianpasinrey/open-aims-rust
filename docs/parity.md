@@ -324,13 +324,13 @@ Contract fixtures: `tests/fixtures/php/mcp-tools-list.json` (40 tools), `mcp-res
 | 18 | `issues-create` | `app/Modules/Issues/Mcp/Tools/IssuesCreate.php` | Issues | yes | Cycle, Issue, Project, Team, WorkflowState | `src/modules/issues/mcp/issues_create.rs` | done | Fixture cases `issues_create_*` (11), ported PHP cases, `leak_mcp_issues_create`, `issues_create_is_atomic`, `concurrent_issue_creates_get_distinct_numbers`. Writes issue, labels, activity and `Plan` in one transaction (counter via `ws.increment`). `IssueObserver` mail and the Telegram observer are Phase 5. |
 | 19 | `issues-update` | `app/Modules/Issues/Mcp/Tools/IssuesUpdate.php` | Issues | yes | Cycle, Issue, Project, Team, WorkflowState | none (registry empty) | todo | Same side effects as create (observer mail on assignee/state change, activity, plan). |
 | 20 | `issues-transition` | `app/Modules/Issues/Mcp/Tools/IssuesTransition.php` | Issues | yes | Issue, Team, WorkflowState | none (registry empty) | todo | Fires `IssueObserver::updated` (status mail to creator) and activity. |
-| 21 | `issues-start` | `app/Modules/Issues/Mcp/Tools/IssuesStart.php` | Issues | yes | Issue, WorkflowState | none (registry empty) | todo | Assigns to caller + moves to the team first started state if not started; always returns `branch` (stored on the issue) and a `brief`. Activity recorded. |
-| 22 | `issues-archive` | `app/Modules/Issues/Mcp/Tools/IssuesArchive.php` | Issues | yes | Issue, Team | none (registry empty) | todo | ⚠ `Issue::withoutGlobalScope(WorkspaceScope::class)` (IssuesArchive.php:47); safe only because the team was resolved inside the workspace first. Rust has no global scope: go through the door. |
-| 23 | `issues-delete` | `app/Modules/Issues/Mcp/Tools/IssuesDelete.php` | Issues | yes | Issue, Team | none (registry empty) | todo | ⚠ `Issue::withoutGlobalScope(WorkspaceScope::class)` (IssuesDelete.php:51), same pattern as archive. |
-| 24 | `issues-comment` | `app/Modules/Issues/Mcp/Tools/IssuesComment.php` | Issues | yes | Comment, Issue, Team | none (registry empty) | todo | Creates `comments` row; `CommentTelegramObserver` enqueues a batched Telegram message. There is NO web route that creates comments: this tool is the only writer. |
+| 21 | `issues-start` | `app/Modules/Issues/Mcp/Tools/IssuesStart.php` | Issues | yes | Issue, WorkflowState | `src/modules/issues/mcp/issues_start.rs` | done | Fixture cases `issues_start_*` (18) and `read_back_*`, PHP's `IssuesStartTest` (12, `tests/mcp_issues_actions.rs`), `leak_mcp_issues_start`. Move, assignee, stamp, branch and activity are one transaction (`write_start`; `a_start_that_fails_after_the_write_leaves_nothing`). |
+| 22 | `issues-archive` | `app/Modules/Issues/Mcp/Tools/IssuesArchive.php` | Issues | yes | Issue, Team | `src/modules/issues/mcp/issues_archive.rs`, `lookup.rs`; `write::write_archived` (shared with the web route) | done | Fixture cases `issues_archive_*`/`issues_unarchive*` (17), `leak_mcp_issues_archive`. Records no activity (PHP's tool does not, decision D14; the web route does). Door query: a trashed issue is "Issue … not found." as in PHP. |
+| 23 | `issues-delete` | `app/Modules/Issues/Mcp/Tools/IssuesDelete.php` | Issues | yes | Issue, Team | `src/modules/issues/mcp/issues_delete.rs`, `lookup.rs`; `write::trash_issue` (shared with the web route) | done | Fixture cases `issues_delete_*` (18), `leak_mcp_issues_delete`. Soft delete, no activity (D14); echoes the identifier as given. A deleted issue's comments and relations are hidden by the door (`a_deleted_issue_hides_its_comments_and_relations`). |
+| 24 | `issues-comment` | `app/Modules/Issues/Mcp/Tools/IssuesComment.php` | Issues | yes | Comment, Issue, Team | `src/modules/issues/mcp/issues_comment.rs`, `lookup.rs` | done | Fixture cases `issues_comment_*` (17), `leak_mcp_issues_comment`. The body is stored raw (no sanitising, trimming or markdown rendering), no activity. There is NO web route that creates comments: this tool is the only writer. `CommentTelegramObserver` is Phase 5: the door's `Created<Comment>` event is the seam. |
 | 25 | `issues-link` | `app/Modules/Issues/Mcp/Tools/IssuesLink.php` | Issues | yes | IssueRelation | none (registry empty) | todo | Creates or deletes `issue_relations`; no web route writes relations. |
 | 26 | `labels-list` | `app/Modules/Issues/Mcp/Tools/LabelsList.php` | Issues | no | Label, Team | `src/modules/issues/mcp/labels_list.rs` | done | Fixture cases `labels_list_*` (9), `leak_mcp_labels_list`. |
-| 27 | `labels-ensure` | `app/Modules/Issues/Mcp/Tools/LabelsEnsure.php` | Issues | yes | Label, Team | none (registry empty) | todo | Idempotent, case-insensitive create of team labels. |
+| 27 | `labels-ensure` | `app/Modules/Issues/Mcp/Tools/LabelsEnsure.php` | Issues | yes | Label, Team | `src/modules/issues/mcp/labels_ensure.rs` | done | Fixture cases `labels_ensure_*` (28), `leak_mcp_labels_ensure`. One transaction after `ws.lock(&team)` (D18); a name the column's collation calls equal (accents) is reported as existing where PHP answers a 500 (deviation). |
 | 28 | `projects-list` | `app/Modules/Projects/Mcp/Tools/ProjectsList.php` | Projects | no | Project, Team | none (registry empty) | todo |  |
 | 29 | `projects-get` | `app/Modules/Projects/Mcp/Tools/ProjectsGet.php` | Projects | no | Plan, Initiative, Issue, Project | none (registry empty) | todo |  |
 | 30 | `projects-create` | `app/Modules/Projects/Mcp/Tools/ProjectsCreate.php` | Projects | yes | Project, Team | none (registry empty) | todo | Writes `project_teams` pivot with `DB::table(...)->updateOrInsert` (ProjectsCreate.php:149); fires `ProjectObserver::created` (mail to all other members). |
@@ -633,8 +633,8 @@ The Rust port has no global scope. Each site below is a deliberate unscoped read
 | 13 | `app/Modules/Initiatives/Http/Controllers/InitiativeWriteController.php:171` | Slug uniqueness probe | `workspace_id` + slug | no | Door `exists`. |
 | 14 | `app/Modules/Integrations/Github/GithubAppService.php:462` | ALL teams with a repo mapping (`key` -> repo) | none | ⚠ YES, every workspace | Needs a decision: scope the map by installation/workspace; the key can collide between workspaces. |
 | 15 | `.../GithubAppService.php:483` | Repo for a team `key` | `key` only | ⚠ YES, first match across workspaces | Same as 14: resolve by workspace. |
-| 16 | `app/Modules/Issues/Mcp/Tools/IssuesArchive.php:47` | `Issue` by `team_id` + `number` | team already resolved in the workspace | no (team bounds it) | Door. ⚠ The call removes only `WorkspaceScope`; `SoftDeletes` still applies, so a trashed issue is NOT found (it answers "not found"), whatever the missing comment suggests. The bypass is redundant here (the team is already resolved in the workspace). |
-| 17 | `app/Modules/Issues/Mcp/Tools/IssuesDelete.php:51` | `Issue` by `team_id` + `number` | same as 16 | no | Door; as 16, trashed issues are not found (`withoutGlobalScope(WorkspaceScope::class)` leaves `SoftDeletes` on). |
+| 16 | `app/Modules/Issues/Mcp/Tools/IssuesArchive.php:47` | `Issue` by `team_id` + `number` | team already resolved in the workspace | no (team bounds it) | Door, done (Task 2.8): plain `ws.query::<Issue>()`, same behaviour. ⚠ The call removes only `WorkspaceScope`; `SoftDeletes` still applies, so a trashed issue is NOT found (it answers "not found"), whatever the missing comment suggests. The bypass is redundant here (the team is already resolved in the workspace). |
+| 17 | `app/Modules/Issues/Mcp/Tools/IssuesDelete.php:51` | `Issue` by `team_id` + `number` | same as 16 | no | Door, done (Task 2.8): plain `ws.query::<Issue>()`, same behaviour; as 16, trashed issues are not found (`withoutGlobalScope(WorkspaceScope::class)` leaves `SoftDeletes` on). |
 | 18 | `app/Modules/Projects/Http/Controllers/ProjectWriteController.php:280` | Restore: un-trash issues of a project in a `deleted_at` window | `project_id` only | no if the project is resolved in the workspace | `ws.query_with_trashed::<Issue>()`; keep in one transaction. |
 | 19 | `.../ProjectWriteController.php:490` | Slug uniqueness probe | `workspace_id` + slug | no | Door `exists`. |
 | 20 | `app/Modules/Projects/Http/Controllers/TrashController.php:33` | Count of trashed issues per trashed project | `project_id` only | no (projects come from the scoped query) | `query_with_trashed`; N+1 (one count per project), batch it. |
@@ -688,10 +688,10 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Mcp/Issues/BoardIssuesTest.php` | 16 | MCP | `tests/mcp_tools.rs` `board_issues_*` and `board_issue_*` fixture cases (view, query with `%` `_` `!` accents and identifiers, filters, limit bounds, other workspace, malformed identifier), `tests/leaks.rs` | done |
 | `tests/Feature/Mcp/Issues/IssueGraphTest.php` | 2 | MCP | `tests/mcp_tools.rs` `issues_get_rich`, `issues_get_plain` (blocks, blocked_by, related, duplicate_of, empty lists) | done |
 | `tests/Feature/Mcp/Issues/IssueMilestonesTest.php` | 13 | MCP | `tests/mcp_tools.rs` - `issues_create_milestone_rules` (create by name/id, other project, no project, ambiguous) and the fixture `issues_list_filter_milestone`; update/project cases wait for `issues-update`, `projects-get`. | partial |
-| `tests/Feature/Mcp/Issues/IssuesLabelsTest.php` | 9 | MCP | `tests/mcp_tools.rs` - create cases: `issues_create_reports_unknown_labels`, `issues_create_assignee_must_be_a_member`; update and `labels-*` cases wait for those tools.; `labels_list_eng` ports the `labels-list` case. | partial |
+| `tests/Feature/Mcp/Issues/IssuesLabelsTest.php` | 9 | MCP | `tests/mcp_tools.rs` - create cases: `issues_create_reports_unknown_labels`, `issues_create_assignee_must_be_a_member`; `tests/mcp_issues_actions.rs` - `issues_create_matches_existing_labels_case_insensitively`, `creates_only_the_missing_labels_with_labels_ensure`, `is_idempotent_when_labels_ensure_runs_twice` ("accepts me" is in `issues_create_assignee_must_be_a_member`); the two update cases wait for `issues-update` (Task 2.7); `labels_list_eng` ports the `labels-list` case. | partial |
 | `tests/Feature/Mcp/Issues/IssuesLinkTest.php` | 8 | MCP | - | todo |
 | `tests/Feature/Mcp/Issues/IssuesScrumFieldsTest.php` | 10 | MCP | `tests/mcp_tools.rs` - create cases (criteria required/skipped/heading/Gherkin/Spanish, estimate and parent, unknown parent); the 2 update cases wait for `issues-update`. | partial |
-| `tests/Feature/Mcp/Issues/IssuesStartTest.php` | 12 | MCP | - | todo |
+| `tests/Feature/Mcp/Issues/IssuesStartTest.php` | 12 | MCP | `tests/mcp_issues_actions.rs` (11 tests; the 12th, "is registered", is `tests/mcp_contract.rs`) | done |
 | `tests/Feature/Mcp/McpPlanReadTest.php` | 1 | MCP | `tests/mcp_issues_read.rs` `issues_get_inlines_a_plan_up_to_200_kib_only` and the `plan` fields of `issues_get_rich` | done |
 | `tests/Feature/Mcp/PlanAttachmentTest.php` | 5 | MCP | `tests/mcp_tools.rs` - HTML plan with libs, invalid libs, md with libs; demotion waits for `issues-update`, the project plan for `projects-create`. | partial |
 | `tests/Feature/Mcp/Planning/CyclesSprintReviewTest.php` | 3 | Cycles | - | todo |
@@ -783,7 +783,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 892 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 1041 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
@@ -797,13 +797,13 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 |---|---|---|---|---|---|
 | 1. Routes | 157 | 77 | 3 | 67 | 10 |
 | 2. Inertia pages | 35 | 17 | 1 | 15 | 2 |
-| 3. MCP surface (tools, resources, prompts) | 47 | 11 | 0 | 36 | 0 |
+| 3. MCP surface (tools, resources, prompts) | 47 | 16 | 0 | 31 | 0 |
 | 4. Models and tables | 53 | 16 | 10 | 20 | 7 |
 | 5. Background work | 23 | 5 | 1 | 12 | 5 |
 | 6. Integrations | 29 | 8 | 2 | 15 | 4 |
 | 7. Middleware and cross-cutting | 40 | 14 | 8 | 12 | 6 |
-| 8. PHP tests (files) | 94 | 29 | 14 | 51 | 0 |
-| **Total** | **478** | **177** | **39** | **228** | **34** |
+| 8. PHP tests (files) | 94 | 30 | 14 | 50 | 0 |
+| **Total** | **478** | **183** | **39** | **222** | **34** |
 <!-- parity-summary:end -->
 
 ### Suggested port order
