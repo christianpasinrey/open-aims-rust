@@ -137,6 +137,9 @@ fn environment(database_url: &str, app_url: &str, app_key: &str) -> Vec<(&'stati
         ("APP_DEBUG", "true".into()),
         ("APP_KEY", app_key.into()),
         ("APP_URL", app_url.into()),
+        // As in `.env.example`: without it the default connection is not the `mysql` one that
+        // `src/config/database.rs` configures (whole-second timestamps, the lock wait bound).
+        ("DB_CONNECTION", "mysql".into()),
         ("DATABASE_URL", database_url.into()),
         ("BCRYPT_ROUNDS", "4".into()),
         ("BROADCAST_CONNECTION", "discard".into()),
