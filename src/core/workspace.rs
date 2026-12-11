@@ -301,6 +301,14 @@ fn frozen_columns_unchanged<M: WorkspaceOwned>(before: &M, after: &M) -> laravel
     Ok(())
 }
 
+/// The column a bulk soft delete stamps besides `deleted_at`, when the model has it.
+const UPDATED_AT: &str = "updated_at";
+
+/// `M`'s `deleted_at`, or an error for a model PHP does not soft-delete.
+fn soft_deletes<M: WorkspaceOwned>() -> laravel::Result<Column<M, Option<Timestamp>>> {
+    M::DELETED_AT.ok_or_else(|| laravel::Error::msg(format!("`{}` has no soft deletes", M::META.name)))
+}
+
 /// Ownership through a parent: the rows whose `foreign_key` points at a row of `P` in the workspace
 /// that is not soft-deleted, nor owned through a soft-deleted row itself (PHP reaches such a row
 /// only through its parent's `SoftDeletes` relation, so a comment of a trashed issue is a `404`).
@@ -526,6 +534,42 @@ impl CurrentWorkspace {
             Ok(current)
         })
         .await
+    }
+
+    /// Soft-deletes, with one `UPDATE`, every row of `M` that `filter` matches among the rows
+    /// [`query`](Self::query) sees (this workspace, not trashed, under live parents), setting
+    /// `deleted_at` and `updated_at` to `at`: PHP's `Model::query()->where(..)->update(['deleted_at'
+    /// => $now])` in the project trash cascade, so every row gets the same instant. No hooks and no
+    /// events, as PHP's query `update`. Joins the caller's transaction. Returns how many rows changed.
+    /// A model without [`WorkspaceOwned::DELETED_AT`] is an error.
+    pub async fn trash_all<M: WorkspaceOwned>(&self, filter: Condition, at: Timestamp) -> laravel::Result<u64> {
+        if !M::REMOVABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        let deleted_at = soft_deletes::<M>()?;
+        let mut values = db::Values::new().set(deleted_at.name(), at.clone());
+        if M::META.columns.iter().any(|field| field.name == UPDATED_AT) {
+            values = values.set(UPDATED_AT, at);
+        }
+        self.query::<M>().filter(filter).update_values(values).await
+    }
+
+    /// Un-trashes, with one `UPDATE`, every trashed row of `M` in this workspace that `filter`
+    /// matches and whose parents are all live (a milestone of a project that is still trashed stays
+    /// trashed: restore the parent first), setting `deleted_at` to `NULL` and `updated_at` to now: PHP's
+    /// query `update(['deleted_at' => null])` in the project restore. No hooks and no events. Joins
+    /// the caller's transaction. Returns how many rows changed. A model without
+    /// [`WorkspaceOwned::DELETED_AT`] is an error.
+    pub async fn restore_all<M: WorkspaceOwned>(&self, filter: Condition) -> laravel::Result<u64> {
+        if !M::UPDATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        let deleted_at = soft_deletes::<M>()?;
+        self.under_live_parents::<M>()
+            .filter(deleted_at.is_not_null())
+            .filter(filter)
+            .update_values(db::Values::new().set(deleted_at.name(), None::<Timestamp>))
+            .await
     }
 
     /// Deletes `row` for good: PHP's `delete()` on a model without soft deletes, `forceDelete()` on

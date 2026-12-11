@@ -4100,6 +4100,7 @@ mod phase_3_door {
     use laravel::db;
     use laravel::model::{Fill, IntoCreate, Model, create};
     use laravel::testing::prelude::*;
+    use laravel::time::{Timestamp, ToSpan};
     use laravel::validation::Sometimes;
 
     use super::support::{WsFixture, join, two_workspaces};
@@ -4907,6 +4908,146 @@ mod phase_3_door {
         app.assert_database_missing("issue_views", json!({ "id": view.id }))
             .await;
         app.assert_database_missing("teams", json!({ "id": team.id })).await;
+
+        Ok(())
+    }
+
+    /// `(deleted_at, updated_at)` of an issue as stored, in seconds, read past the door's filters.
+    async fn stamps(issue: u64) -> laravel::Result<(Option<i64>, Option<i64>)> {
+        let rows: Vec<(Option<Timestamp>, Option<Timestamp>)> =
+            db::query!("SELECT deleted_at, updated_at FROM issues WHERE id = {issue}")
+                .select_as()
+                .await?;
+        let (deleted, updated) = rows.into_iter().next().expect("the issue exists");
+        Ok((deleted.map(|at| at.as_second()), updated.map(|at| at.as_second())))
+    }
+
+    /// PHP's project trash and restore (`ProjectWriteController::destroy`/`restore`): one `UPDATE`
+    /// per model, one instant on every row, no model events, inside the caller's transaction. Only
+    /// this workspace's rows change: B's issue with the same `project_id` (a corrupt row) keeps its
+    /// state both ways.
+    #[laravel::test]
+    async fn trash_all_and_restore_all_touch_only_the_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        for issue in &a.issues {
+            ws_a.update(
+                issue,
+                InProject {
+                    project_id: Some(project.id),
+                },
+            )
+            .await?;
+        }
+        let (project_id, b_issue) = (project.id, b.issues[0].id);
+        db::query!("UPDATE issues SET project_id = {project_id} WHERE id = {b_issue}")
+            .statement()
+            .await?;
+        // Trashed on its own an hour earlier: neither trashed again nor restored with the project.
+        app.travel(1.hours()).freeze_second();
+        ws_a.trash(&a.issues[2]).await?;
+        let earlier = stamps(a.issues[2].id).await?;
+        app.travel(1.hours()).freeze_second();
+        let at = laravel::now().timestamp();
+        let events = laravel::event::fake();
+
+        let trashed = db::transaction(async |_| {
+            ws_a.trash_all::<Issue>(Issue::project_id.eq(project_id), at.clone())
+                .await
+        })
+        .await?;
+
+        assert_eq!(trashed, 2);
+        for issue in &a.issues[..2] {
+            assert_eq!(stamps(issue.id).await?, (Some(at.as_second()), Some(at.as_second())));
+        }
+        assert_eq!(stamps(a.issues[2].id).await?, earlier);
+        assert_eq!(stamps(b_issue).await?.0, None, "B's row is not trashed");
+        events.assert_not_dispatched::<laravel::model::Updated<Issue>>();
+        events.assert_not_dispatched::<laravel::model::Deleted<Issue>>();
+
+        app.travel(1.hours()).freeze_second();
+        let stamp = at.clone();
+        db::query!("UPDATE issues SET deleted_at = {stamp} WHERE id = {b_issue}")
+            .statement()
+            .await?;
+        let window = Issue::deleted_at.ge(at.clone()) & Issue::deleted_at.le(at.clone());
+        let restored = ws_a
+            .restore_all::<Issue>(Issue::project_id.eq(project_id) & window)
+            .await?;
+
+        assert_eq!(restored, 2);
+        let now = laravel::now().timestamp().as_second();
+        for issue in &a.issues[..2] {
+            assert_eq!(stamps(issue.id).await?, (None, Some(now)));
+        }
+        assert_eq!(stamps(a.issues[2].id).await?, earlier);
+        assert_eq!(stamps(b_issue).await?.0, Some(at.as_second()), "B's row stays trashed");
+        events.assert_not_dispatched::<laravel::model::Updated<Issue>>();
+
+        Ok(())
+    }
+
+    /// Ownership comes first: a milestone of a still-trashed project is not restored (restore the
+    /// project first, as `ws.restore` requires), and none under a trashed project is trashed.
+    #[laravel::test]
+    async fn restore_all_skips_rows_under_a_trashed_parent(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        create!(ProjectMilestone::factory() { project: &project }).await?;
+        create!(ProjectMilestone::factory() { project: &project }).await?;
+        let at = laravel::now().timestamp();
+        let project_id = project.id;
+        let of_project = || ProjectMilestone::project_id.eq(project_id);
+
+        assert_eq!(ws_a.trash_all::<ProjectMilestone>(of_project(), at.clone()).await?, 2);
+        ws_a.trash(&project).await?;
+        assert_eq!(ws_a.restore_all::<ProjectMilestone>(of_project()).await?, 0);
+        let live = ws_a
+            .query_with_trashed::<ProjectMilestone>()
+            .filter(ProjectMilestone::deleted_at.is_null())
+            .count()
+            .await?;
+        assert_eq!(live, 0);
+
+        let project = ws_a.restore(&project).await?;
+        assert_eq!(ws_a.restore_all::<ProjectMilestone>(of_project()).await?, 2);
+        assert_eq!(ws_a.query::<ProjectMilestone>().count().await?, 2);
+
+        ws_a.trash(&project).await?;
+        assert_eq!(ws_a.trash_all::<ProjectMilestone>(of_project(), at).await?, 0);
+
+        Ok(())
+    }
+
+    /// A model PHP does not soft-delete is an error, not a silent no-op; and a caller's transaction
+    /// that fails afterwards takes the bulk trash back with it.
+    #[laravel::test]
+    async fn trash_all_and_restore_all_need_soft_deletes(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let at = laravel::now().timestamp();
+        let team_id = a.team.id;
+
+        let error = ws_a
+            .trash_all::<Team>(Team::id.eq(team_id), at.clone())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("has no soft deletes"), "{error}");
+        let error = ws_a.restore_all::<Team>(Team::id.eq(team_id)).await.unwrap_err();
+        assert!(error.to_string().contains("has no soft deletes"), "{error}");
+        app.assert_database_has("teams", json!({ "id": team_id, "deleted_at": null }))
+            .await;
+
+        let failed: laravel::Result<()> = db::transaction(async |_| {
+            ws_a.trash_all::<Issue>(Issue::team_id.eq(team_id), at.clone()).await?;
+            Err(laravel::Error::msg("the caller fails after the bulk trash"))
+        })
+        .await;
+        assert!(failed.is_err());
+        assert_eq!(ws_a.query::<Issue>().count().await?, 3);
 
         Ok(())
     }
