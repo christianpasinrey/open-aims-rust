@@ -183,4 +183,15 @@ mod tests {
         assert_eq!(strip_tags("a<!-- x > y -->b"), "ab");
         assert_eq!(strip_tags("a<?php if ($x > 1) ?>b"), "ab");
     }
+
+    /// The other outputs the switch to the shared port changed, each toward PHP's
+    /// `php_strip_tags_ex` (task review M3): only C-locale whitespace after `<` keeps it as text; a
+    /// `<` followed by whitespace inside a tag does not nest; a `>` at depth > 0 closes a level
+    /// even inside quotes (PHP checks the depth before the quote).
+    #[test]
+    fn whitespace_nesting_and_quotes_follow_php() {
+        assert_eq!(strip_tags("a <\u{a0}b"), "a ");
+        assert_eq!(strip_tags("<a < b>x"), "x");
+        assert_eq!(strip_tags("<a<b \">\">x</a>"), "x");
+    }
 }
