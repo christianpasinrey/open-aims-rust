@@ -1,0 +1,144 @@
+{
+    "component": "workspace/Teams",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": {
+                "id": "<id:user:1>",
+                "name": "Ada Example",
+                "email": "ada@example.test",
+                "telegram_username": null,
+                "email_verified_at": "2026-01-15T09:01:00.000000Z",
+                "github_id": null,
+                "github_login": null,
+                "github_avatar_url": null,
+                "two_factor_confirmed_at": null,
+                "created_at": "2026-01-15T09:01:00.000000Z",
+                "updated_at": "2026-01-15T09:01:00.000000Z"
+            }
+        },
+        "workspace": {
+            "id": "<id:workspace:1>",
+            "name": "Alpha Lab",
+            "slug": "alpha-lab",
+            "color": "#6366f1",
+            "logo_url": null,
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "!!!",
+                    "key": "TEAM",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:2>",
+                    "name": "0",
+                    "key": "TEAM2",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:3>",
+                    "name": "Blank Key",
+                    "key": "BK",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:4>",
+                    "name": "Design",
+                    "key": "DES",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:5>",
+                    "name": "Engineering",
+                    "key": "ENG2",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:6>",
+                    "name": "Lower",
+                    "key": "LOW",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:7>",
+                    "name": "Patient Care Platform",
+                    "key": "PCP",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:8>",
+                    "name": "Quality",
+                    "key": "QUA",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:9>",
+                    "name": "Renamed By Member",
+                    "key": "ENG",
+                    "icon": "bolt",
+                    "color": "#ff0000",
+                    "current_cycle_number": 1,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:10>",
+                    "name": "Whatever",
+                    "key": "MYKEY",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:11>",
+                    "name": "Zed",
+                    "key": "ZED",
+                    "icon": "rocket",
+                    "color": "abc",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                }
+            ],
+            "favourites": []
+        },
+        "user_workspaces": [
+            {
+                "id": "<id:user_workspace:1>",
+                "name": "Alpha Lab",
+                "slug": "alpha-lab",
+                "color": "#6366f1",
+                "logo_url": null,
+                "role": "owner"
+            }
+        ],
+        "sidebarOpen": true,
+        "currentRole": "owner"
+    },
+    "url": "/workspace/teams"
+}

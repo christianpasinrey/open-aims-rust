@@ -1,0 +1,41 @@
+{
+    "handwritten": "NOT dumped from PHP. GET /labels/{id}/preview answers 500 in PHP (LabelPreviewController.php:34 counts from the non-existent table `issue_label`; see `preview_is_a_server_error_in_php` in php/labels-calls.json). This file pins what the endpoint was meant to answer, read from the controller's response array and from resources/js/composables/useEntityPreview.ts (LabelPreview): id, name, color, description, team {id, name, key} and issues {total}. `total` is the label's issues that are not soft-deleted, the number the labels page shows as issues_count (a decision of the port: PHP's raw count would include trashed issues). State: the labels dataset of tests/labels.rs (Bug is on three issues, one trashed).",
+    "cases": [
+        {
+            "name": "label_on_issues",
+            "label": "Bug",
+            "response": {
+                "id": "<id:label:1>",
+                "name": "Bug",
+                "color": "#ef4444",
+                "description": null,
+                "team": {
+                    "id": "<id:team:1>",
+                    "name": "Engineering",
+                    "key": "ENG"
+                },
+                "issues": {
+                    "total": 2
+                }
+            }
+        },
+        {
+            "name": "label_with_description_and_no_issues",
+            "label": "frontend",
+            "response": {
+                "id": "<id:label:1>",
+                "name": "frontend",
+                "color": "#3b82f6",
+                "description": "UI work",
+                "team": {
+                    "id": "<id:team:1>",
+                    "name": "Engineering",
+                    "key": "ENG"
+                },
+                "issues": {
+                    "total": 0
+                }
+            }
+        }
+    ]
+}

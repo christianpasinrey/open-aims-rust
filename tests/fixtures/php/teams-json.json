@@ -1,0 +1,230 @@
+[
+    {
+        "name": "workspace_teams_json_as_owner",
+        "as": "ada",
+        "method": "GET",
+        "uri": "/workspace/teams?json=1",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "key": "TEAM",
+                    "name": "!!!",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "TEAM2",
+                    "name": "0",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "BK",
+                    "name": "Blank Key",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "DES",
+                    "name": "Design",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "ENG2",
+                    "name": "Engineering",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "LOW",
+                    "name": "Lower",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "PCP",
+                    "name": "Patient Care Platform",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "QUA",
+                    "name": "Quality",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "ENG",
+                    "name": "Renamed By Member",
+                    "color": "#ff0000",
+                    "icon": "bolt",
+                    "issue_count": 3,
+                    "member_count": 3
+                },
+                {
+                    "key": "MYKEY",
+                    "name": "Whatever",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "ZED",
+                    "name": "Zed",
+                    "color": "abc",
+                    "icon": "rocket",
+                    "issue_count": 0,
+                    "member_count": 0
+                }
+            ]
+        }
+    },
+    {
+        "name": "workspace_teams_json_by_accept_header",
+        "as": "cleo",
+        "method": "GET",
+        "uri": "/workspace/teams",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "key": "TEAM",
+                    "name": "!!!",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "TEAM2",
+                    "name": "0",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "BK",
+                    "name": "Blank Key",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "DES",
+                    "name": "Design",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "ENG2",
+                    "name": "Engineering",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "LOW",
+                    "name": "Lower",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "PCP",
+                    "name": "Patient Care Platform",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "QUA",
+                    "name": "Quality",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "ENG",
+                    "name": "Renamed By Member",
+                    "color": "#ff0000",
+                    "icon": "bolt",
+                    "issue_count": 3,
+                    "member_count": 3
+                },
+                {
+                    "key": "MYKEY",
+                    "name": "Whatever",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "ZED",
+                    "name": "Zed",
+                    "color": "abc",
+                    "icon": "rocket",
+                    "issue_count": 0,
+                    "member_count": 0
+                }
+            ]
+        }
+    },
+    {
+        "name": "workspace_teams_json_of_workspace_b",
+        "as": "ben",
+        "method": "GET",
+        "uri": "/workspace/teams?json=1",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "key": "ENG",
+                    "name": "Engineering",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 0,
+                    "member_count": 0
+                },
+                {
+                    "key": "OPS",
+                    "name": "Operations",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "issue_count": 3,
+                    "member_count": 0
+                }
+            ]
+        }
+    }
+]

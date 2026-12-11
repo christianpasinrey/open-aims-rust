@@ -22,9 +22,9 @@ use app::modules::cycles::models::Cycle;
 use app::modules::favourites::models::UserFavourite;
 use app::modules::issues::models::{Issue, IssueActivity};
 use app::modules::plans::models::Plan;
-use app::modules::projects::models::{Project, ProjectMilestone};
-use app::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
-use app::modules::workspaces::models::{Workspace, WorkspaceMember};
+use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
+use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
+use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 use app::oauth::models::{AccessToken, AuthCode, Client, RefreshToken};
 use laravel::model::Model;
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
@@ -57,6 +57,10 @@ const MORPH_KINDS: &[&str] = &["morph_to", "morph_one", "morph_many"];
 /// The framework's many-to-many writes (`laravel-rust-database` 0.3.0 `model/many_to_many.rs`:
 /// `attach`, `detach`, `sync`, `toggle`, `update_join_row`), plus Laravel's
 /// `sync_without_detaching` in case a later version adds it.
+/// The join-row writes of the door's `Pivot`, sanctioned only on `ws.pivot(owner, id, related)`
+/// written in the same expression.
+const DOOR_PIVOT_WRITES: &[&str] = &["attach", "detach", "sync"];
+
 const PIVOT_WRITES: &[&str] = &[
     "attach",
     "detach",
@@ -83,7 +87,28 @@ const SCAN_RULES: &[&str] = &[
     "owned-reload",
     "owned-literal",
     "tenant-root",
+    "operator-only",
+    "console-module",
+    "testing-facade",
+    "command-runner",
 ];
+
+/// What the framework's `laravel::testing` exports that runs a command in-process or hands out a
+/// console (`laravel-rust` 0.3.0 `src/testing.rs`, `src/testing/console.rs`): flagged anywhere in
+/// `src/`, as identifiers, in code and in macro bodies.
+const TESTING_COMMAND_RUNNERS: &[&str] = &[
+    "MakesConsoleRequests",
+    "TestCommand",
+    "TestCommandResult",
+    "command_args",
+];
+
+/// The crate-root files, where the console module is declared.
+const CRATE_ROOTS: &[&str] = &["src/lib.rs", "src/main.rs"];
+
+/// The door's console-only functions: a cross-tenant read and a membership write with no
+/// `CurrentWorkspace` behind them. Only `src/console/**` may name them.
+const OPERATOR_FUNCTIONS: &[&str] = &["list_workspaces_for_operator", "add_member_as_operator"];
 
 /// The rules of `unowned_models`.
 const MODEL_RULES: &[&str] = &["unowned-model", "unknown-table", "unowned-relation", "unowned-pivot"];
@@ -214,13 +239,18 @@ fn classification() -> (Classified, Classified, Classified) {
     (
         BTreeMap::from([
             owned::<WorkspaceMember>(),
+            owned::<WorkspaceInvitation>(),
+            owned::<WorkspaceJoinRequest>(),
             owned::<Team>(),
             owned::<WorkflowState>(),
             owned::<Issue>(),
             owned::<Project>(),
             owned::<ProjectMilestone>(),
+            owned::<ProjectLabel>(),
+            owned::<ProjectTeam>(),
             owned::<Label>(),
             owned::<IssueLabel>(),
+            owned::<TeamMember>(),
             owned::<Cycle>(),
             owned::<UserFavourite>(),
             owned::<IssueActivity>(),
@@ -1257,6 +1287,288 @@ fn an_unowned_many_to_many_or_morph_needs_an_allow_list_entry() {
 }
 
 #[test]
+fn the_doors_own_writes_are_not_flagged_and_its_operator_functions_stay_in_the_console() {
+    assert_quiet(
+        "let ws = CurrentWorkspace::create_workspace(user.id, &name, \"request\").await?;
+let workspace = ws.update_workspace(input).await?;
+let synced = ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).sync(&ids).await?;
+ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).attach(&ids).await?;
+(ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)).detach(&ids).await?;
+let issue = ws.restore(&issue).await?;
+ws.force_delete(&issue).await?;",
+    );
+    for (source, line) in [
+        (
+            "let labels = ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id);\nlabels.sync(&ids).await?;",
+            "labels.sync",
+        ),
+        ("relation.pivot(a, b).attach(&ids).await?;", "attach"),
+        ("ws.pivot(a, b, c).toggle(&ids).await?;", "toggle"),
+        ("my_macro!(ws.pivot(a, b, c).sync(&ids));", "my_macro!"),
+    ] {
+        assert_flags(source, &[("pivot-write", line)]);
+    }
+
+    let console = "use crate::core::workspace::{add_member_as_operator, list_workspaces_for_operator};
+async fn run() -> laravel::Result<()> {
+    let all = list_workspaces_for_operator().await?;
+    crate::core::workspace::add_member_as_operator(1, 2, OperatorRole::Member).await?;
+    Ok(())
+}
+";
+    assert_eq!(rules_hit_in("src/console/tools.rs", console), []);
+    let elsewhere = rules_hit_in("src/http/handlers/tools.rs", console)
+        .into_iter()
+        .filter(|(rule, _)| *rule == "operator-only")
+        .count();
+    assert_eq!(elsewhere, 3, "the use and both calls");
+    for source in [
+        "use crate::core::workspace::add_member_as_operator as add;",
+        "let f = crate::core::workspace::list_workspaces_for_operator;",
+        "my_macro!(add_member_as_operator(1, 2, role));",
+    ] {
+        assert_flags(source, &[("operator-only", "operator")]);
+    }
+}
+
+#[test]
+fn whatever_the_console_module_reexports_or_wraps_stays_in_the_console() {
+    let reexport = "pub(crate) use crate::core::workspace::add_member_as_operator as add_member;
+pub(crate) async fn add(workspace: u64, user: u64) -> laravel::Result<()> {
+    Ok(())
+}
+";
+    assert_eq!(rules_hit_in("src/console/mod.rs", reexport), []);
+    for source in [
+        "use crate::console::add_member;",
+        "use crate::console::{self, add};",
+        "use super::super::console::add;",
+        "use crate::console;",
+        "use crate::console as c;",
+        "use crate::{console, models};",
+        "crate::console::add(workspace, user).await?;",
+        "let f = super::console::add_member;",
+        "tokio::try_join!(crate::console::add(workspace, user));",
+    ] {
+        assert_flags(source, &[("console-module", "console")]);
+    }
+    assert_eq!(rules_hit_in("src/lib.rs", "mod console;\npub mod core;\n"), []);
+    for (root, source) in [
+        ("src/lib.rs", "mod console;\npub(crate) use console::add;\n"),
+        ("src/lib.rs", "pub mod console;\n"),
+        ("src/lib.rs", "pub(crate) mod console;\n"),
+        ("src/main.rs", "mod console;\nfn main() { console::add(); }\n"),
+        ("src/http/handlers/x.rs", "mod console;\n"),
+    ] {
+        let hits = rules_hit_in(root, source);
+        assert!(
+            hits.iter().any(|(rule, _)| *rule == "console-module"),
+            "{root}: {source}: {hits:?}"
+        );
+    }
+}
+
+/// The operator functions take an `Operator`, whose only constructor takes the `Console` the
+/// framework hands a command. The application cannot build a `Console` unless it depends on the
+/// framework's console crate directly, which would expose the internal constructors.
+#[test]
+fn the_application_cannot_construct_a_console() {
+    let manifest = fs::read_to_string(root().join("Cargo.toml")).unwrap();
+    assert_eq!(
+        framework_crates_beyond_the_facade(&manifest),
+        Vec::<String>::new(),
+        "src/ may depend on the framework only through `laravel-rust`, whose `laravel::console` keeps \
+         the `Console` constructors internal"
+    );
+
+    for (manifest, expected) in [
+        ("[dependencies]\nlaravel-rust = \"0.3\"\nserde = \"1\"\n", vec![]),
+        (
+            "[dependencies]\nlaravel-rust-console = \"0.3\"\n",
+            vec!["laravel-rust-console"],
+        ),
+        (
+            "[dependencies]\nconsole = { package = \"laravel-rust-console\", version = \"0.3\" }\n",
+            vec!["laravel-rust-console"],
+        ),
+        (
+            "[dependencies.console]\npackage = \"laravel-rust-console\"\nversion = \"0.3\"\n",
+            vec!["laravel-rust-console"],
+        ),
+        (
+            "[target.'cfg(unix)'.dependencies]\nlaravel-rust-console = \"0.3\"\n",
+            vec!["laravel-rust-console"],
+        ),
+        (
+            "[target.'cfg(unix)'.dependencies.console]\npackage = \"laravel-rust-console\"\n",
+            vec!["laravel-rust-console"],
+        ),
+        (
+            "[dev-dependencies]\nlaravel_console = { package = \"laravel-rust-console\" }\n",
+            vec![],
+        ),
+    ] {
+        assert_eq!(framework_crates_beyond_the_facade(manifest), expected, "{manifest}");
+    }
+}
+
+/// The framework crates a manifest's normal dependencies (`[dependencies]`, `[dependencies.<name>]`,
+/// and their `[target.*.]` forms) name besides `laravel-rust`, by package (`package = ..` wins
+/// over the key). Dev- and build-dependencies are not the application's.
+fn framework_crates_beyond_the_facade(manifest: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut section: Option<(bool, Option<String>)> = None;
+    let mut keyed_package: Option<String> = None;
+    let flush = |section: &Option<(bool, Option<String>)>, package: &mut Option<String>, found: &mut Vec<String>| {
+        if let Some((true, Some(key))) = section {
+            found.push(package.take().unwrap_or_else(|| key.clone()));
+        }
+        *package = None;
+    };
+    for line in manifest.lines().map(str::trim) {
+        if let Some(header) = line.strip_prefix('[').and_then(|line| line.strip_suffix(']')) {
+            flush(&section, &mut keyed_package, &mut found);
+            let header = header.trim();
+            let tail = header
+                .strip_prefix("target.")
+                .and_then(|rest| rest.find(".dependencies").map(|at| &rest[at + 1..]))
+                .unwrap_or(header);
+            section = if tail == "dependencies" {
+                Some((true, None))
+            } else {
+                tail.strip_prefix("dependencies.")
+                    .map(|name| (true, Some(name.trim_matches('"').to_owned())))
+                    .or(Some((false, None)))
+            };
+            continue;
+        }
+        let Some((in_dependencies, keyed)) = &section else {
+            continue;
+        };
+        if !in_dependencies || line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let package = value
+            .split("package")
+            .nth(1)
+            .and_then(|rest| rest.split('"').nth(1))
+            .map(str::to_owned);
+        match keyed {
+            Some(_) if key.trim() == "package" => keyed_package = value.split('"').nth(1).map(str::to_owned),
+            Some(_) => {}
+            None => found.push(package.unwrap_or_else(|| key.trim().trim_matches('"').to_owned())),
+        }
+    }
+    flush(&section, &mut keyed_package, &mut found);
+    found.retain(|name| (name.starts_with("laravel-rust-") || name.starts_with("laravel_")) && name != "laravel-rust");
+    found
+}
+
+#[test]
+fn the_frameworks_command_runners_stay_out_of_src() {
+    for (source, line) in [
+        ("use laravel::testing::prelude::*;", "use laravel::testing"),
+        ("use laravel::{prelude::*, testing};", "use laravel::{"),
+        ("use laravel::*;", "use laravel::*"),
+        ("use laravel as framework;", "use laravel as"),
+        ("extern crate laravel as framework;", "extern crate"),
+        ("let result = laravel::testing::TestCommand::new;", "laravel::testing"),
+        ("app.command_args([\"user:create\"]).await;", "command_args"),
+        ("fn run(app: &impl MakesConsoleRequests) {}", "MakesConsoleRequests"),
+        ("tokio::join!(laravel::testing::prelude::json!({}));", "tokio::join!"),
+        ("my_macro!(app.command_args(args));", "my_macro!"),
+    ] {
+        assert_flags(source, &[("testing-facade", line)]);
+    }
+    for (source, line) in [
+        ("use laravel::schedule::Schedule;", "use laravel::schedule"),
+        (
+            "fn tasks(schedule: &mut Schedule) { schedule.command(\"user:create\"); }",
+            "Schedule",
+        ),
+    ] {
+        assert_flags(source, &[("command-runner", line)]);
+    }
+    assert_eq!(
+        rules_hit_in(
+            "src/console/mod.rs",
+            "use laravel::schedule::{self, Schedule};\n#[schedule::tasks]\nfn schedule(schedule: &mut Schedule) { schedule.command(\"inspire\").hourly(); }\n"
+        ),
+        []
+    );
+    assert_quiet("let configured = crate::testing::configure();");
+}
+
+#[test]
+fn join_rows_are_pure_join_tables() {
+    let root = root();
+    let schema = schema(root);
+    assert_eq!(join_row_violations(&sources(root), &schema), Vec::<String>::new());
+
+    let mut sources = sources(root);
+    sources.insert(
+        "src/models/extra.rs".into(),
+        "#[model(table = \"team_members\")]\npub struct TeamMemberRow { pub id: u64, pub team_id: u64, pub user_id: u64 }\n\
+         impl JoinRow for TeamMemberRow { const JOINED: [&'static str; 2] = [TeamMemberRow::team_id.name(), TeamMemberRow::user_id.name()]; }\n\
+         #[model(table = \"project_teams\")]\npub struct ProjectTeamRow { pub id: u64, pub project_id: u64, pub team_id: u64 }\n\
+         impl JoinRow for ProjectTeamRow { const JOINED: [&'static str; 2] = [ProjectTeamRow::project_id.name(), ProjectTeamRow::id.name()]; }\n\
+         impl JoinRow for Issue {}\nimpl JoinRow for Nowhere {}\n".into(),
+    );
+    assert_eq!(
+        join_row_violations(&sources, &schema),
+        [
+            "Issue (issues): no unique key over exactly two foreign-key columns".to_owned(),
+            "Nowhere: not a `#[model]` with a table in the schema".to_owned(),
+            "ProjectTeamRow (project_teams): `JOINED` is {\"id\", \"project_id\"}, the unique pair is [\"project_id\", \"team_id\"]".to_owned(),
+        ]
+    );
+}
+
+/// The door's cross-workspace functions (invitation by token, inbox, discovery, joining) read and
+/// write owned rows and the tenant root without a door; written by hand anywhere else, each step
+/// is flagged.
+#[test]
+fn the_cross_workspace_invitation_reads_cannot_be_imitated() {
+    for (source, rule, line) in [
+        (
+            "let invitation = WorkspaceInvitation::first_where(WorkspaceInvitation::token.eq(token)).await?;",
+            "query-entry",
+            "WorkspaceInvitation::first_where",
+        ),
+        (
+            "let pending = WorkspaceInvitation::query().filter(WorkspaceInvitation::email.eq(email)).get().await?;",
+            "query-entry",
+            "WorkspaceInvitation::query",
+        ),
+        (
+            "let requests = WorkspaceJoinRequest::query().get().await?;",
+            "query-entry",
+            "WorkspaceJoinRequest::query",
+        ),
+        (
+            "create!(WorkspaceMember { workspace_id: id, user_id: me, role: \"admin\" }).await?;",
+            "create-literal",
+            "create!(WorkspaceMember",
+        ),
+        (
+            "let found = Workspace::query().filter(Workspace::join_policy.eq(\"open\")).get().await?;",
+            "tenant-root",
+            "Workspace::query",
+        ),
+        (
+            "update!(invitation { accepted_at: laravel::now() }).await?;",
+            "owned-update",
+            "update!(invitation",
+        ),
+    ] {
+        assert_flags(source, &[(rule, line)]);
+    }
+}
+
+#[test]
 fn pivot_writes_are_flagged_on_any_receiver() {
     for (source, line) in [
         ("issue.labels().attach(&ids).await?;", "attach"),
@@ -1949,6 +2261,16 @@ fn named_type(ty: &syn::Type, known: &dyn Fn(&str) -> bool) -> Option<String> {
     }
 }
 
+/// `x.pivot(owner, id, related)`: the door's join rows, whose writes check both ends.
+fn is_door_pivot(expr: &syn::Expr) -> bool {
+    match expr {
+        syn::Expr::MethodCall(call) => call.method == "pivot" && call.args.len() == 3,
+        syn::Expr::Paren(inner) => is_door_pivot(&inner.expr),
+        syn::Expr::Group(inner) => is_door_pivot(&inner.expr),
+        _ => false,
+    }
+}
+
 /// Whether a method chain starts at a `query!`/`raw!` statement, whose tables the SQL rule checks.
 fn rooted_at_sql_macro(expr: &syn::Expr) -> bool {
     match expr {
@@ -2095,6 +2417,126 @@ fn owned_models(sources: &BTreeMap<String, String>) -> BTreeMap<String, String> 
 }
 
 /// Every struct carrying `#[model]` (any path ending in `model`, any visibility), with its table.
+/// The `impl JoinRow for X` blocks whose `X` is not a pure join table in the schema: a unique key
+/// over exactly two columns, both foreign keys (one at least to a workspace table), and every
+/// other column the auto-increment key, `created_at`/`updated_at`, nullable or defaulted (so a
+/// row needs only its two ids; `team_members.role` defaults to `member`).
+fn join_row_violations(sources: &BTreeMap<String, String>, schema: &serde_json::Value) -> Vec<String> {
+    /// Each `impl JoinRow for X` with the columns its `JOINED` names (`X::issue_id.name()`).
+    #[derive(Default)]
+    struct Impls(Vec<(String, BTreeSet<String>)>);
+    impl Visit<'_> for Impls {
+        fn visit_item_impl(&mut self, item: &syn::ItemImpl) {
+            if let Some((_, trait_path, _)) = &item.trait_
+                && last_ident(trait_path).as_deref() == Some("JoinRow")
+                && let syn::Type::Path(ty) = &*item.self_ty
+                && let Some(name) = last_ident(&ty.path)
+            {
+                #[derive(Default)]
+                struct Columns(BTreeSet<String>);
+                impl Visit<'_> for Columns {
+                    fn visit_expr_path(&mut self, path: &syn::ExprPath) {
+                        if let Some(column) = last_ident(&path.path) {
+                            self.0.insert(column);
+                        }
+                    }
+                }
+                let mut columns = Columns::default();
+                for member in &item.items {
+                    if let syn::ImplItem::Const(constant) = member
+                        && constant.ident == "JOINED"
+                    {
+                        columns.visit_expr(&constant.expr);
+                    }
+                }
+                self.0.push((name, columns.0));
+            }
+            visit::visit_item_impl(self, item);
+        }
+    }
+    let mut impls = Impls::default();
+    for (path, source) in sources {
+        impls.visit_file(&parse(path, source));
+    }
+    let tables = models(sources)
+        .into_iter()
+        .map(|model| (model.name, model.table))
+        .collect::<BTreeMap<_, _>>();
+    let workspace = workspace_tables(schema);
+    let mut violations = Vec::new();
+    for (name, joined) in impls.0 {
+        let Some(table) = tables.get(&name).filter(|table| schema[table.as_str()].is_object()) else {
+            violations.push(format!("{name}: not a `#[model]` with a table in the schema"));
+            continue;
+        };
+        let definition = &schema[table.as_str()];
+        let foreign = definition["foreign_keys"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|fk| fk["columns"].as_array().unwrap().len() == 1)
+            .map(|fk| {
+                (
+                    fk["columns"][0].as_str().unwrap().to_owned(),
+                    fk["references_table"].as_str().unwrap().to_owned(),
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
+        let pair = definition["indexes"].as_array().unwrap().iter().find_map(|index| {
+            let columns = index["columns"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|column| column.as_str().unwrap().to_owned())
+                .collect::<Vec<_>>();
+            (index["unique"] == true && columns.len() == 2 && columns.iter().all(|column| foreign.contains_key(column)))
+                .then_some(columns)
+        });
+        let Some(pair) = pair else {
+            violations.push(format!(
+                "{name} ({table}): no unique key over exactly two foreign-key columns"
+            ));
+            continue;
+        };
+        if joined != pair.iter().cloned().collect::<BTreeSet<_>>() {
+            violations.push(format!(
+                "{name} ({table}): `JOINED` is {joined:?}, the unique pair is {pair:?}"
+            ));
+        }
+        if !pair.iter().any(|column| workspace.contains(&foreign[column])) {
+            violations.push(format!(
+                "{name} ({table}): neither join column points at a workspace table"
+            ));
+        }
+        for column in definition["columns"].as_array().unwrap() {
+            let column_name = column["name"].as_str().unwrap();
+            let free = pair.iter().any(|joined| joined == column_name)
+                || column["extra"] == "auto_increment"
+                || matches!(column_name, "created_at" | "updated_at")
+                || column["nullable"] == true
+                || !column["default"].is_null();
+            if !free {
+                violations.push(format!(
+                    "{name} ({table}): `{column_name}` is payload without a default"
+                ));
+            }
+        }
+    }
+    violations.sort();
+    violations
+}
+
+/// The tables `force_delete` checks (the door's registry) are exactly the owned models' tables.
+#[test]
+fn the_doors_owned_tables_are_the_classified_owned_models() {
+    let (owned, _, _) = classification();
+    let mut registry = app::core::workspace::__owned_tables();
+    registry.sort_unstable();
+    let mut classified = owned.into_values().collect::<Vec<_>>();
+    classified.sort();
+    assert_eq!(registry, classified);
+}
+
 fn models(sources: &BTreeMap<String, String>) -> Vec<ModelStruct> {
     struct Models<'a> {
         path: &'a str,
@@ -2465,6 +2907,65 @@ impl Visit<'_> for Collector {
 }
 
 impl Scanner<'_> {
+    /// A path into the console module (`crate::console::..`, `super::console::..`,
+    /// `self::console::..` from the crate root) outside `src/console/`: whatever a command module
+    /// re-exports or wraps stays reachable from commands only.
+    fn check_console_path(&mut self, line: usize, segments: &[String]) {
+        if self.path.starts_with("src/console/") {
+            return;
+        }
+        let rest = segments
+            .iter()
+            .skip_while(|segment| matches!(segment.as_str(), "crate" | "super" | "self"))
+            .collect::<Vec<_>>();
+        let rooted = segments.len() > rest.len();
+        // In a crate root, `console::x` names the module itself, without `crate::`.
+        let unrooted_in_root = !rooted && CRATE_ROOTS.contains(&self.path);
+        if (rooted || unrooted_in_root) && rest.first().is_some_and(|first| first.as_str() == "console") {
+            self.flag(line, "console-module", "console");
+        }
+    }
+
+    /// `laravel::testing` in any form, and the identifiers that run a command in-process.
+    fn check_testing_facade(&mut self, line: usize, segments: &[String]) {
+        let mut segments = segments
+            .iter()
+            .map(String::as_str)
+            .skip_while(|segment| segment.is_empty());
+        if segments.next() == Some("laravel") && matches!(segments.next(), Some("testing" | "*")) {
+            self.flag(line, "testing-facade", "laravel::testing");
+        }
+    }
+
+    /// `laravel::schedule` outside `src/console/`: the scheduler runs commands by name.
+    fn check_schedule_path(&mut self, line: usize, segments: &[String]) {
+        if !self.path.starts_with("src/console/")
+            && segments.first().is_some_and(|first| first == "laravel")
+            && segments.get(1).is_some_and(|second| second == "schedule")
+        {
+            self.flag(line, "command-runner", "laravel::schedule");
+        }
+    }
+
+    /// An identifier of [`TESTING_COMMAND_RUNNERS`], anywhere; and outside `src/console/`, the
+    /// scheduler (`laravel::schedule`, `Schedule`), which runs commands by name.
+    fn check_command_runner_name(&mut self, line: usize, name: &str) {
+        if TESTING_COMMAND_RUNNERS.contains(&name) {
+            self.flag(line, "testing-facade", name);
+        }
+        if name == "Schedule" && !self.path.starts_with("src/console/") {
+            self.flag(line, "command-runner", name);
+        }
+    }
+
+    /// A name of [`OPERATOR_FUNCTIONS`] outside `src/console/`, in any form: a call, a path, a
+    /// `use`, a rename or a macro body.
+    fn check_operator_name(&mut self, line: usize, name: &str) {
+        if OPERATOR_FUNCTIONS.contains(&name) && !self.path.starts_with("src/console/") {
+            self.flag(line, "operator-only", name);
+        }
+    }
+
     fn flag(&mut self, line: usize, rule: &'static str, subject: &str) {
         self.violations.push(Violation {
             path: self.path.to_owned(),
@@ -2672,7 +3173,7 @@ impl Scanner<'_> {
         }
     }
 
-    fn check_method(&mut self, line: usize, method: &str, arguments: usize, first: &Argument) {
+    fn check_method(&mut self, line: usize, method: &str, arguments: usize, first: &Argument, on_door_pivot: bool) {
         if (method == "create" && arguments == 0) || method == "create_many" {
             self.flag(line, "builder-create", "*");
         }
@@ -2704,7 +3205,7 @@ impl Scanner<'_> {
         if is_source {
             self.check_sql_argument(line, first);
         }
-        if PIVOT_WRITES.contains(&method) {
+        if PIVOT_WRITES.contains(&method) && !(on_door_pivot && DOOR_PIVOT_WRITES.contains(&method)) {
             self.flag(line, "pivot-write", "*");
         }
         if method.ends_with("_raw") {
@@ -2946,6 +3447,14 @@ impl Scanner<'_> {
             match token {
                 TokenTree::Ident(ident) => {
                     let name = ident.to_string();
+                    self.check_operator_name(line, &name);
+                    self.check_command_runner_name(line, &name);
+                    if after_path_sep {
+                        let (segments, _) = path_before(&tokens, index);
+                        self.check_console_path(line, &segments);
+                        self.check_testing_facade(line, &segments);
+                        self.check_schedule_path(line, &segments);
+                    }
                     let call = match next {
                         Some(TokenTree::Group(group)) if group.delimiter() == Delimiter::Parenthesis => Some(group),
                         _ => None,
@@ -2959,7 +3468,7 @@ impl Scanner<'_> {
                     if after_dot && let Some(call) = call {
                         let arguments = argument_count(call.stream());
                         let first = Argument::of_tokens(call);
-                        self.check_method(line, &name, arguments, &first);
+                        self.check_method(line, &name, arguments, &first, false);
                         self.check_row_write(line, &name, arguments, &first, false);
                     } else if after_path_sep {
                         let (segments, qself) = path_before(&tokens, index);
@@ -3220,8 +3729,10 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
         let line = call.method.span().start().line;
+        self.check_command_runner_name(line, &call.method.to_string());
         let first = Argument::of_expr(call.args.first());
-        self.check_method(line, &call.method.to_string(), call.args.len(), &first);
+        let on_door_pivot = is_door_pivot(&call.receiver);
+        self.check_method(line, &call.method.to_string(), call.args.len(), &first, on_door_pivot);
         let receiver_unowned = rooted_at_sql_macro(&call.receiver)
             || self
                 .model_of_expr(&call.receiver)
@@ -3296,9 +3807,18 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     }
 
     fn visit_path(&mut self, path: &'ast syn::Path) {
+        let segments = idents(path);
+        let line = path.span().start().line;
+        self.check_console_path(line, &segments);
+        self.check_testing_facade(line, &segments);
+        self.check_schedule_path(line, &segments);
+        for segment in &segments {
+            self.check_command_runner_name(line, segment);
+        }
         for segment in &path.segments {
             let name = segment.ident.to_string();
             let line = segment.ident.span().start().line;
+            self.check_operator_name(line, &name);
             if is_plumbing(&name) {
                 self.flag(line, "plumbing", "*");
             }
@@ -3312,12 +3832,71 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_use_name(&mut self, name: &'ast syn::UseName) {
         let ident = name.ident.to_string();
         let line = name.ident.span().start().line;
+        self.check_operator_name(line, &ident);
         if is_plumbing(&ident) {
             self.flag(line, "plumbing", "*");
         }
         if ident == "sqlx" || ident == "AssertSqlSafe" {
             self.flag(line, "raw-sql", "*");
         }
+    }
+
+    fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+        fn walk(tree: &syn::UseTree, prefix: &mut Vec<String>, found: &mut Vec<Vec<String>>) {
+            match tree {
+                syn::UseTree::Path(path) => {
+                    prefix.push(path.ident.to_string());
+                    walk(&path.tree, prefix, found);
+                    prefix.pop();
+                }
+                syn::UseTree::Name(name) => found.push([prefix.clone(), vec![name.ident.to_string()]].concat()),
+                syn::UseTree::Rename(rename) => found.push([prefix.clone(), vec![rename.ident.to_string()]].concat()),
+                syn::UseTree::Glob(_) => found.push([prefix.clone(), vec!["*".to_owned()]].concat()),
+                syn::UseTree::Group(group) => {
+                    for tree in &group.items {
+                        walk(tree, prefix, found);
+                    }
+                }
+            }
+        }
+        let mut found = Vec::new();
+        walk(&item.tree, &mut Vec::new(), &mut found);
+        let line = item.span().start().line;
+        if let syn::UseTree::Rename(rename) = &item.tree
+            && rename.ident == "laravel"
+        {
+            self.flag(line, "testing-facade", "laravel as");
+        }
+        for path in found {
+            self.check_console_path(line, &path);
+            self.check_testing_facade(line, &path);
+            self.check_schedule_path(line, &path);
+            for segment in &path {
+                self.check_command_runner_name(line, segment);
+            }
+        }
+        visit::visit_item_use(self, item);
+    }
+
+    /// `extern crate laravel as l;` would hide `laravel::testing` behind another name.
+    fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
+        if item.ident == "laravel" && item.rename.is_some() {
+            self.flag(item.span().start().line, "testing-facade", "laravel as");
+        }
+        visit::visit_item_extern_crate(self, item);
+    }
+
+    /// The crate roots may only declare the console module privately: `mod console;`.
+    fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
+        if item.ident == "console"
+            && !self.path.starts_with("src/console/")
+            && (!CRATE_ROOTS.contains(&self.path)
+                || !matches!(item.vis, syn::Visibility::Inherited)
+                || item.content.is_some())
+        {
+            self.flag(item.span().start().line, "console-module", "mod console");
+        }
+        visit::visit_item_mod(self, item);
     }
 
     fn visit_use_path(&mut self, path: &'ast syn::UsePath) {
@@ -3330,6 +3909,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_use_rename(&mut self, rename: &'ast syn::UseRename) {
         let original = rename.ident.to_string();
         let line = rename.span().start().line;
+        self.check_operator_name(line, &original);
         if self.is_owned(&original)
             || matches!(
                 original.as_str(),

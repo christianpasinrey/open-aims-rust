@@ -5,7 +5,9 @@ use laravel::{Application, inertia, model};
 use crate::config::proxies::Proxies;
 use laravel::cookie::EncryptCookies;
 
-use crate::http::middleware::{HandleInertiaRequests, handle_appearance, resolve_workspace, share_workspace};
+use crate::http::middleware::{
+    HandleInertiaRequests, handle_appearance, require_workspace, resolve_workspace, share_workspace,
+};
 use crate::mcp::Registry;
 use crate::models::User;
 use crate::{modules, routes};
@@ -44,6 +46,7 @@ pub fn configure() -> ApplicationBuilder {
                 // Same order as PHP's web group: the workspace resolves before Inertia shares props.
                 web.append(handle_appearance)
                     .append(resolve_workspace)
+                    .append(require_workspace)
                     .append(share_workspace)
                     .append(inertia::middleware(HandleInertiaRequests));
             });
@@ -78,10 +81,14 @@ pub fn password_defaults(production: bool) -> PasswordRule {
 /// Each module adds its `tools()`, `resources()` and `prompts()` here as it is ported, in the order
 /// PHP lists them (`tests/mcp_contract.rs` checks it).
 pub fn mcp_registry() -> Registry {
-    let tools = [modules::issues::tools(), modules::workspaces::tools()]
-        .into_iter()
-        .flatten()
-        .collect();
+    let tools = [
+        modules::issues::tools(),
+        modules::teams::tools(),
+        modules::workspaces::tools(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
 
     Registry::new(tools, Vec::new(), Vec::new())
 }

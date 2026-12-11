@@ -10,18 +10,27 @@ use std::marker::PhantomData;
 use std::panic::Location;
 use std::pin::Pin;
 
-use laravel::auth::Auth;
+use laravel::auth::{Auth, RememberToken};
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
-use laravel::db::{self, Builder, Condition, Value};
+use laravel::console::Console;
+use laravel::db::{self, Builder, Condition, Value, col};
 use laravel::errors::Status;
 use laravel::http::{Next, middleware};
-use laravel::model::{__query, Column, Eager, Fill, IntoCreate, Model, Relation, UpdateBuilder};
+use laravel::model::{
+    __delete, __query, Column, CreateBuilder, Eager, Fill, IntoCreate, Model, Relation, UpdateBuilder, create,
+};
 use laravel::prelude::*;
-use laravel::time::Timestamp;
+use laravel::time::{SignedDuration, Timestamp};
 
 use crate::models::User;
-use crate::modules::workspaces::models::{Workspace, WorkspaceMember};
+use crate::modules::cycles::models::Cycle;
+use crate::modules::favourites::models::UserFavourite;
+use crate::modules::issues::models::{Issue, IssueActivity};
+use crate::modules::plans::models::Plan;
+use crate::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
+use crate::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
+use crate::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 
 /// The session key PHP's `ResolveWorkspace` reads and writes.
 pub const SESSION_KEY: &str = "current_workspace_id";
@@ -52,6 +61,32 @@ pub trait WorkspaceOwned: Model {
     /// Columns that never change after `create`, besides the key, `workspace_id`, `deleted_at` and
     /// the counters, which are always frozen for [`CurrentWorkspace::update`].
     const IMMUTABLE: &'static [&'static str] = &[];
+
+    /// Whether [`CurrentWorkspace::create`] may insert rows of this model. `false` for rows that
+    /// only the door's named functions write (`WorkspaceMember`: a membership comes from creating a
+    /// workspace, an invitation, joining, a decision or a console operator, never from a form).
+    const CREATABLE: bool = true;
+
+    /// Whether [`CurrentWorkspace::trash`] and [`CurrentWorkspace::force_delete`] may remove rows of
+    /// this model. `false` for `WorkspaceMember`: PHP has no path that removes a member, and one
+    /// that does gets a named function that refuses to leave the workspace without an owner.
+    const REMOVABLE: bool = true;
+
+    /// Whether [`CurrentWorkspace::update`] and [`CurrentWorkspace::restore`] may change rows of
+    /// this model. `false` when every column that matters is written by named functions only
+    /// (`WorkspaceInvitation`: [`CurrentWorkspace::invite`] and accepting or declining;
+    /// `WorkspaceJoinRequest`: [`join_workspace`] and [`CurrentWorkspace::decide_join_request`]).
+    const UPDATABLE: bool = true;
+}
+
+/// A join model: a pure join table between two declared references, such as `IssueLabel`
+/// (`issue_labels`). Only these are written through [`CurrentWorkspace::pivot`]. The architecture
+/// test checks each implementation's table: a unique key over exactly two columns, both foreign keys
+/// to workspace tables, and every other column the key, a timestamp, nullable or defaulted.
+pub trait JoinRow: WorkspaceOwned + Model<Key = u64> {
+    /// The two joined columns (the schema's unique pair): `pivot`'s owner and related columns
+    /// must be exactly these, in either order.
+    const JOINED: [&'static str; 2];
 }
 
 /// A foreign key of `M` that [`CurrentWorkspace::verify_references`] checks.
@@ -66,6 +101,7 @@ enum Target {
     Parent {
         model: &'static str,
         is_visible: for<'a> fn(&'a CurrentWorkspace, u64) -> Check<'a>,
+        lock: for<'a> fn(&'a CurrentWorkspace, u64) -> Check<'a>,
     },
     Member,
 }
@@ -89,6 +125,7 @@ impl<M> Reference<M> {
             target: Target::Parent {
                 model: P::META.name,
                 is_visible: parent_is_visible::<P>,
+                lock: parent_is_locked::<P>,
             },
             model: PhantomData,
         }
@@ -108,6 +145,30 @@ impl<M> Reference<M> {
     /// The column this reference is declared on.
     pub const fn column(&self) -> &'static str {
         self.column
+    }
+
+    /// Whether `id` may be stored in this column: a parent row of the door's workspace that is not
+    /// soft-deleted, or a member.
+    async fn admits(&self, door: &CurrentWorkspace, id: u64) -> laravel::Result<bool> {
+        match self.target {
+            Target::Parent { is_visible, .. } => is_visible(door, id).await,
+            Target::Member => door.has_member(id).await,
+        }
+    }
+
+    /// [`admits`](Self::admits), and locks the row it names (the parent, or the user's membership)
+    /// until the transaction ends, so writers of the same owner's join rows run one at a time.
+    async fn admits_locked(&self, door: &CurrentWorkspace, id: u64) -> laravel::Result<bool> {
+        match self.target {
+            Target::Parent { lock, .. } => lock(door, id).await,
+            Target::Member => Ok(door
+                .query::<WorkspaceMember>()
+                .filter(WorkspaceMember::user_id.eq(id))
+                .lock_for_update()
+                .first()
+                .await?
+                .is_some()),
+        }
     }
 
     /// What a value of this column outside the workspace (or naming no row at all) is.
@@ -141,6 +202,19 @@ impl<M: Model> Reference<M> {
     }
 }
 
+/// Like [`parent_is_visible`], and locks the parent row until the transaction ends.
+fn parent_is_locked<P: WorkspaceOwned + Model<Key = u64>>(door: &CurrentWorkspace, id: u64) -> Check<'_> {
+    Box::pin(async move {
+        Ok(door
+            .query::<P>()
+            .filter(P::META.key.eq(id))
+            .lock_for_update()
+            .first()
+            .await?
+            .is_some())
+    })
+}
+
 fn parent_is_visible<P: WorkspaceOwned + Model<Key = u64>>(door: &CurrentWorkspace, id: u64) -> Check<'_> {
     Box::pin(door.query::<P>().filter(P::META.key.eq(id)).exists())
 }
@@ -164,6 +238,12 @@ pub enum WorkspaceViolation {
     #[error("`{column}` is not a counter.")]
     #[status(403)]
     NotACounter { column: &'static str },
+    #[error("`{column}` references this row from a table whose workspace cannot be checked.")]
+    #[status(403)]
+    Unjudged { column: String },
+    #[error("{model} rows are written only through the door's named functions.")]
+    #[status(403)]
+    NamedPathsOnly { model: &'static str },
 }
 
 /// A foreign-key failure on a declared reference column (an id that names no row) reads as the
@@ -270,21 +350,31 @@ impl CurrentWorkspace {
         }
 
         async move {
+            if !M::CREATABLE {
+                return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+            }
             db::transaction(async |_| {
                 let model = create.await.map_err(foreign_key_violation::<M>)?;
-                self.verify_references(&model).await?;
-                let owned = self
-                    .query_with_trashed::<M>()
-                    .filter(M::META.key.eq(M::META.key.get(&model).clone()))
-                    .exists()
-                    .await?;
-                if !owned {
-                    return Err(WorkspaceViolation::OutsideWorkspace.into());
-                }
+                self.admit(&model).await?;
                 Ok(model)
             })
             .await
         }
+    }
+
+    /// The checks a freshly inserted row must pass before its transaction commits: its references,
+    /// then its ownership.
+    async fn admit<M: WorkspaceOwned>(&self, model: &M) -> laravel::Result<()> {
+        self.verify_references(model).await?;
+        let owned = self
+            .query_with_trashed::<M>()
+            .filter(M::META.key.eq(M::META.key.get(model).clone()))
+            .exists()
+            .await?;
+        if !owned {
+            return Err(WorkspaceViolation::OutsideWorkspace.into());
+        }
+        Ok(())
     }
 
     /// Applies `changes`, a fill struct listing exactly the columns a form may change, to `row`
@@ -303,6 +393,9 @@ impl CurrentWorkspace {
     ///
     /// Any refusal rolls the update back.
     pub async fn update<M: WorkspaceOwned>(&self, row: &M, changes: impl Fill<M>) -> laravel::Result<M> {
+        if !M::UPDATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
         let key = M::META.key.get(row).clone();
         db::transaction(async |_| {
             let before = self.locked::<M>(key.clone()).await?;
@@ -333,6 +426,9 @@ impl CurrentWorkspace {
     /// model's `updating` hook, if any, still runs). Code PHP attached to `deleted`/`trashed`
     /// observers is called explicitly after `trash`.
     pub async fn trash<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<()> {
+        if !M::REMOVABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
         let deleted_at =
             M::DELETED_AT.ok_or_else(|| laravel::Error::msg(format!("`{}` has no soft deletes", M::META.name)))?;
         let key = M::META.key.get(row).clone();
@@ -342,6 +438,212 @@ impl CurrentWorkspace {
                 .set(deleted_at, laravel::now().timestamp())
                 .quietly()
                 .await
+        })
+        .await
+    }
+
+    /// Un-trashes `row` (sets `deleted_at` to `NULL`), for a model with
+    /// [`WorkspaceOwned::DELETED_AT`], and returns it as stored. The row is read through the door,
+    /// trashed rows included, with `FOR UPDATE`; a row of another workspace or one that is not
+    /// trashed is `OutsideWorkspace`. Like PHP's `restore`, which saves the model, `Updated` is
+    /// dispatched and `updated_at` is stamped.
+    pub async fn restore<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<M> {
+        if !M::UPDATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        let deleted_at =
+            M::DELETED_AT.ok_or_else(|| laravel::Error::msg(format!("`{}` has no soft deletes", M::META.name)))?;
+        let key = M::META.key.get(row).clone();
+        db::transaction(async |_| {
+            let mut current = self
+                .query_with_trashed::<M>()
+                .filter(M::META.key.eq(key) & deleted_at.is_not_null())
+                .lock_for_update()
+                .first()
+                .await?
+                .ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            UpdateBuilder::new(&mut current)
+                .set(deleted_at, None::<Timestamp>)
+                .await?;
+            Ok(current)
+        })
+        .await
+    }
+
+    /// Deletes `row` for good: PHP's `delete()` on a model without soft deletes, `forceDelete()` on
+    /// one with them. The row is read through the door, trashed rows included, with `FOR UPDATE`,
+    /// so a row of another workspace is `OutsideWorkspace`. The model's `deleting` hook runs and
+    /// `Deleted` is dispatched, as PHP fires `deleting`/`deleted`.
+    ///
+    /// The schema's `ON DELETE` actions do not know about workspaces, so before deleting, every row
+    /// the delete would reach through a foreign key (read from the database, and followed through
+    /// `CASCADE` into the rows it deletes) must be in this workspace: a row of another workspace is
+    /// `OutsideWorkspace`, and a row of a table with no classified model is refused too, since its
+    /// workspace cannot be told. Rows in this workspace then follow the schema's actions, as in PHP.
+    pub async fn force_delete<M: WorkspaceOwned + Model<Key = u64>>(&self, row: &M) -> laravel::Result<()> {
+        if !M::REMOVABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        let key = *M::META.key.get(row);
+        db::transaction(async |_| {
+            let current = self
+                .query_with_trashed::<M>()
+                .filter(M::META.key.eq(key))
+                .lock_for_update()
+                .first()
+                .await?
+                .ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            self.refuse_foreign_dependants(M::META.table, vec![key]).await?;
+            __delete(current).await
+        })
+        .await
+    }
+
+    /// Walks the foreign keys into `table` for the rows `keys`: a referencing row outside this
+    /// workspace, or in a table no classified model owns, refuses the delete; the referencing rows
+    /// of this workspace that `ON DELETE CASCADE` would delete are walked in turn.
+    async fn refuse_foreign_dependants(&self, table: &'static str, keys: Vec<u64>) -> laravel::Result<()> {
+        let mut pending = vec![(table, keys)];
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some((table, keys)) = pending.pop() {
+            let keys = keys
+                .into_iter()
+                .filter(|key| seen.insert((table, *key)))
+                .collect::<Vec<_>>();
+            if keys.is_empty() {
+                continue;
+            }
+            for inbound in inbound_foreign_keys(table).await? {
+                let Some(owned) = OWNED_TABLES.iter().find(|owned| owned.table == inbound.table) else {
+                    if unclassified_rows_reference(&inbound, &keys).await? {
+                        return Err(WorkspaceViolation::Unjudged {
+                            column: format!("{}.{}", inbound.table, inbound.column),
+                        }
+                        .into());
+                    }
+                    continue;
+                };
+                let found = (owned.rows)(self.workspace.id, inbound.column, keys.clone()).await?;
+                if found.outside {
+                    return Err(WorkspaceViolation::OutsideWorkspace.into());
+                }
+                if inbound.cascades && !found.inside.is_empty() {
+                    pending.push((owned.table, found.inside));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The join rows of `P` that tie the row `owner_id` (in the `owner` column) to rows named by the
+    /// `related` column: `ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).sync(&ids)`.
+    ///
+    /// Both columns must be declared in [`WorkspaceOwned::REFERENCES`], so each end is checked like
+    /// a reference on `create`: a parent row of this workspace, or a user who is a member.
+    pub fn pivot<P: JoinRow>(&self, owner: Column<P, u64>, owner_id: u64, related: Column<P, u64>) -> Pivot<'_, P> {
+        Pivot {
+            door: self,
+            owner,
+            owner_id,
+            related,
+        }
+    }
+
+    /// Creates a workspace owned by `owner_user_id`, who becomes its `owner` member in the same
+    /// transaction (which joins the caller's), and returns the door into it, so the caller can
+    /// provision the rest (the first team) in that transaction.
+    ///
+    /// The slug is PHP's: `Str::slug(name)` (`workspace` when empty) plus `-` and six random
+    /// lowercase letters or digits. A slug already taken (by a row, or by a concurrent insert that
+    /// wins the unique index) is retried with a new suffix five times, then `-YmdHis` is tried.
+    /// `join_policy` must be one of [`JOIN_POLICIES`]; normalising the name and the policy is the
+    /// caller's, as PHP's `WorkspaceProvisioner` does. An owner id that names no user is
+    /// `ForeignParent { column: "owner_user_id", model: "User" }`.
+    ///
+    /// `owner_user_id` must be the authenticated principal, never an id taken from input.
+    pub async fn create_workspace(owner_user_id: u64, name: &str, join_policy: &str) -> laravel::Result<Self> {
+        Self::__create_workspace_with_suffixes(owner_user_id, name, join_policy, || {
+            laravel::str::random(6).to_lowercase()
+        })
+        .await
+    }
+
+    /// [`create_workspace`](Self::create_workspace) with the slug suffixes drawn from `suffix`, so a
+    /// test can force a collision. Plumbing: the architecture test rejects it outside this file.
+    #[doc(hidden)]
+    pub async fn __create_workspace_with_suffixes(
+        owner_user_id: u64,
+        name: &str,
+        join_policy: &str,
+        mut suffix: impl FnMut() -> String + Send,
+    ) -> laravel::Result<Self> {
+        if !JOIN_POLICIES.contains(&join_policy) {
+            return Err(laravel::Error::msg(format!("unknown join policy `{join_policy}`")));
+        }
+        db::transaction(async |_| {
+            if User::find(owner_user_id).await?.is_none() {
+                return Err(WorkspaceViolation::ForeignParent {
+                    column: "owner_user_id",
+                    model: "User",
+                }
+                .into());
+            }
+            let workspace = insert_with_unique_slug(name, owner_user_id, join_policy, &mut suffix).await?;
+            create!(WorkspaceMember {
+                workspace_id: workspace.id,
+                user_id: owner_user_id,
+                role: "owner",
+                joined_at: laravel::now(),
+            })
+            .await?;
+            Ok(Self {
+                workspace,
+                user_id: owner_user_id,
+                role: "owner".to_owned(),
+            })
+        })
+        .await
+    }
+
+    /// Applies `changes` to this door's own workspace row and returns it as stored. Only the
+    /// columns in [`WORKSPACE_EDITABLE`] may change (PHP's settings form edits `name` and the
+    /// `settings` JSON); any other changed column is `Immutable` and rolls the update back. Who may
+    /// edit (PHP: `owner` or `admin`) is the handler's policy.
+    ///
+    /// `settings` is replaced whole: to change some of its keys, use
+    /// [`update_workspace_with`](Self::update_workspace_with), which hands over the locked row.
+    /// Never fill `settings` from raw input. Afterwards the returned row is authoritative, not
+    /// [`workspace`](Self::workspace), which still holds the row this door was opened with.
+    pub async fn update_workspace(&self, changes: impl Fill<Workspace>) -> laravel::Result<Workspace> {
+        self.update_workspace_with(move |_| changes).await
+    }
+
+    /// [`update_workspace`](Self::update_workspace), with the changes built from the workspace row
+    /// as locked inside the transaction, so validated keys can be merged into `settings` without
+    /// losing a concurrent edit: `ws.update_workspace_with(|locked| merge(locked.settings.clone(), input))`.
+    pub async fn update_workspace_with<F: Fill<Workspace>>(
+        &self,
+        changes: impl FnOnce(&Workspace) -> F + Send,
+    ) -> laravel::Result<Workspace> {
+        let id = self.workspace.id;
+        db::transaction(async |_| {
+            let before = Workspace::query()
+                .filter(Workspace::id.eq(id))
+                .lock_for_update()
+                .first()
+                .await?
+                .ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            let mut current = before.clone();
+            let changes = changes(&before);
+            UpdateBuilder::new(&mut current).fill(changes).await?;
+            let after = Workspace::find(id).await?.ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            for field in Workspace::META.columns {
+                let editable = WORKSPACE_EDITABLE.contains(&field.name) || field.name == "updated_at";
+                if !editable && (field.value)(&before) != (field.value)(&after) {
+                    return Err(WorkspaceViolation::Immutable { column: field.name }.into());
+                }
+            }
+            Ok(after)
         })
         .await
     }
@@ -414,11 +716,7 @@ impl CurrentWorkspace {
             {
                 continue;
             }
-            let refused = match reference.target {
-                Target::Parent { is_visible, .. } => !is_visible(self, id).await?,
-                Target::Member => !self.has_member(id).await?,
-            };
-            if refused {
+            if !reference.admits(self, id).await? {
                 return Err(reference.violation().into());
             }
         }
@@ -467,6 +765,1126 @@ impl CurrentWorkspace {
             role: membership.role,
         }))
     }
+}
+
+/// The join rows between one owner row and the rows of another column, from
+/// [`CurrentWorkspace::pivot`]. Every write runs in one transaction that joins the caller's, and
+/// none dispatches model events (PHP's `attach`/`detach`/`sync` write the join table directly).
+pub struct Pivot<'a, P> {
+    door: &'a CurrentWorkspace,
+    owner: Column<P, u64>,
+    owner_id: u64,
+    related: Column<P, u64>,
+}
+
+/// What [`Pivot::sync`] changed.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Synced {
+    pub attached: Vec<u64>,
+    pub detached: Vec<u64>,
+}
+
+impl<P: JoinRow> Pivot<'_, P> {
+    /// Adds a join row for each id not joined yet and returns those ids (PHP's
+    /// `syncWithoutDetaching`, and `firstOrCreate` for a join model). An id outside the workspace,
+    /// or a user who is not a member, refuses the whole call with the reference's violation.
+    pub async fn attach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        db::transaction(async |_| {
+            let existing = self.joined().await?;
+            self.insert(ids.iter().copied().filter(|id| !existing.contains(id)))
+                .await
+        })
+        .await
+    }
+
+    /// Removes the join rows to `ids` and returns the ids that were joined.
+    pub async fn detach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        db::transaction(async |_| {
+            let existing = self.joined().await?;
+            let mut detached = Vec::new();
+            for id in ids {
+                if existing.contains(id) && !detached.contains(id) {
+                    detached.push(*id);
+                }
+            }
+            self.remove(&detached).await?;
+            Ok(detached)
+        })
+        .await
+    }
+
+    /// Makes `ids` exactly the joined rows: removes the others, adds the missing ones.
+    pub async fn sync(&self, ids: &[u64]) -> laravel::Result<Synced> {
+        db::transaction(async |_| {
+            let existing = self.joined().await?;
+            let detached = existing
+                .iter()
+                .copied()
+                .filter(|id| !ids.contains(id))
+                .collect::<Vec<_>>();
+            self.remove(&detached).await?;
+            let attached = self
+                .insert(ids.iter().copied().filter(|id| !existing.contains(id)))
+                .await?;
+            Ok(Synced { attached, detached })
+        })
+        .await
+    }
+
+    /// The ids joined to the owner now, locked until the transaction ends, after checking that both
+    /// columns are declared references and that the owner is in the workspace.
+    async fn joined(&self) -> laravel::Result<Vec<u64>> {
+        if self.owner.name() == self.related.name() {
+            return Err(laravel::Error::msg(format!(
+                "`{}.{}` cannot be both ends of a join",
+                P::META.name,
+                self.owner.name()
+            )));
+        }
+        let pair = [self.owner.name(), self.related.name()];
+        if !P::JOINED.iter().all(|joined| pair.contains(joined)) {
+            return Err(laravel::Error::msg(format!(
+                "`{}` joins {:?}, not {pair:?}",
+                P::META.name,
+                P::JOINED
+            )));
+        }
+        let owner = self.reference(self.owner)?;
+        self.reference(self.related)?;
+        if !owner.admits_locked(self.door, self.owner_id).await? {
+            return Err(owner.violation().into());
+        }
+        let rows = self
+            .door
+            .query::<P>()
+            .filter(self.owner.eq(self.owner_id))
+            .lock_for_update()
+            .get()
+            .await?;
+        Ok(rows.iter().map(|row| *self.related.get(row)).collect())
+    }
+
+    async fn insert(&self, ids: impl Iterator<Item = u64>) -> laravel::Result<Vec<u64>> {
+        if !P::CREATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: P::META.name }.into());
+        }
+        let mut attached = Vec::new();
+        for id in ids {
+            if attached.contains(&id) {
+                continue;
+            }
+            let mut create = CreateBuilder::<P>::new()
+                .set(self.owner, self.owner_id)
+                .set(self.related, id)
+                .quietly();
+            if let Some(workspace_id) = P::WORKSPACE_ID {
+                create = create.set(workspace_id, self.door.workspace.id);
+            }
+            let inserted = db::transaction(async |_| create.await).await;
+            let row = match inserted {
+                Ok(row) => row,
+                Err(error) if db::is_unique_violation(&error) && self.is_joined(id).await? => continue,
+                Err(error) => return Err(foreign_key_violation::<P>(error)),
+            };
+            self.door.admit(&row).await?;
+            attached.push(id);
+        }
+        Ok(attached)
+    }
+
+    /// Whether the owner is joined to `id` now (a locking read, so a row another transaction just
+    /// committed is seen).
+    async fn is_joined(&self, id: u64) -> laravel::Result<bool> {
+        Ok(self
+            .door
+            .query::<P>()
+            .filter(self.owner.eq(self.owner_id) & self.related.eq(id))
+            .lock_for_update()
+            .first()
+            .await?
+            .is_some())
+    }
+
+    async fn remove(&self, ids: &[u64]) -> laravel::Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.door
+            .query::<P>()
+            .filter(self.owner.eq(self.owner_id) & self.related.is_in(ids.to_vec()))
+            .delete()
+            .await?;
+        Ok(())
+    }
+
+    fn reference(&self, column: Column<P, u64>) -> laravel::Result<&'static Reference<P>> {
+        P::REFERENCES
+            .iter()
+            .find(|reference| reference.column == column.name())
+            .ok_or_else(|| {
+                laravel::Error::msg(format!(
+                    "`{}.{}` is not a declared reference",
+                    P::META.name,
+                    column.name()
+                ))
+            })
+    }
+}
+
+/// The `join_policy` values PHP accepts (`WorkspaceProvisioner::JOIN_POLICIES`).
+pub const JOIN_POLICIES: &[&str] = &["open", "request", "private"];
+
+/// The workspace columns [`CurrentWorkspace::update_workspace`] may change.
+pub const WORKSPACE_EDITABLE: &[&str] = &["name", "settings"];
+
+/// Inserts the workspace under PHP's `WorkspaceProvisioner::uniqueSlug`: five suffixed slugs, then
+/// a timestamped one. Each insert runs in its own savepoint, so a slug the unique index refuses
+/// (taken meanwhile) moves on to the next.
+async fn insert_with_unique_slug(
+    name: &str,
+    owner_user_id: u64,
+    join_policy: &str,
+    suffix: &mut (impl FnMut() -> String + Send),
+) -> laravel::Result<Workspace> {
+    let mut base = slug(name);
+    if base.is_empty() {
+        base = "workspace".to_owned();
+    }
+    let candidates = (0..5)
+        .map(|_| format!("{base}-{}", suffix()))
+        .chain([format!("{base}-{}", laravel::now().strftime("%Y%m%d%H%M%S"))])
+        .collect::<Vec<_>>();
+    let last = candidates.len() - 1;
+    for (attempt, slug) in candidates.into_iter().enumerate() {
+        let inserted = db::transaction(async |_| {
+            create!(Workspace {
+                name,
+                slug,
+                owner_user_id,
+                join_policy,
+            })
+            .await
+        })
+        .await;
+        match inserted {
+            Err(error) if attempt < last && db::is_unique_violation(&error) => continue,
+            other => return other,
+        }
+    }
+    unreachable!("the last candidate returns")
+}
+
+/// Laravel's `Str::slug($title)`: transliterated to ASCII, `@` read as `at`, lowercased, anything
+/// but letters, digits, whitespace and `-`/`_` dropped, and runs of those separators and whitespace
+/// collapsed to one `-`, trimmed.
+fn slug(title: &str) -> String {
+    let ascii = deunicode::deunicode(title).replace('@', "-at-").to_lowercase();
+    let kept = ascii
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || c.is_whitespace() || matches!(c, '-' | '_'))
+        .collect::<String>();
+    kept.split(|c: char| c.is_whitespace() || matches!(c, '-' | '_'))
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+/// Proof that the caller is a running console command, which the operator functions require.
+///
+/// The only constructor takes the [`Console`] the framework hands a command handler, and the
+/// application cannot construct a `Console` (the framework keeps its constructors internal), so an
+/// HTTP handler or a job can never hold one.
+///
+/// It borrows that console and is neither `Clone` nor `Copy`, so it cannot outlive the command or
+/// be kept in a `static` or in application state.
+#[derive(Debug)]
+pub struct Operator<'c>(PhantomData<&'c ()>);
+
+impl<'c> Operator<'c> {
+    pub fn of(_console: &'c Console) -> Self {
+        Self(PhantomData)
+    }
+}
+
+/// The roles `user:create` may give (`owner` comes only with creating a workspace).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OperatorRole {
+    Admin,
+    Member,
+    Guest,
+}
+
+impl OperatorRole {
+    pub const ALL: [Self; 3] = [Self::Admin, Self::Member, Self::Guest];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Member => "member",
+            Self::Guest => "guest",
+        }
+    }
+}
+
+/// Every workspace as `(id, name)`, ordered by name: a deliberate cross-tenant read for console
+/// operators (PHP: `Workspace::orderBy('name')->pluck('name', 'id')`). The architecture test lets
+/// only `src/console/**` reference it.
+pub async fn list_workspaces_for_operator(_operator: &Operator<'_>) -> laravel::Result<Vec<(u64, String)>> {
+    let workspaces = Workspace::query().order_by(Workspace::name).get().await?;
+    Ok(workspaces
+        .into_iter()
+        .map(|workspace| (workspace.id, workspace.name))
+        .collect())
+}
+
+/// Makes `user_id` a member of `workspace_id` with `role`, for console operators; an existing
+/// membership is left untouched (PHP's `firstOrCreate`). Both must exist. Runs in one transaction
+/// that joins the caller's. The architecture test lets only `src/console/**` reference it.
+pub async fn add_member_as_operator(
+    _operator: &Operator<'_>,
+    workspace_id: u64,
+    user_id: u64,
+    role: OperatorRole,
+) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        if Workspace::find(workspace_id).await?.is_none() {
+            return Err(laravel::Error::msg(format!("workspace #{workspace_id} does not exist")));
+        }
+        if User::find(user_id).await?.is_none() {
+            return Err(laravel::Error::msg(format!("user #{user_id} does not exist")));
+        }
+        let exists = WorkspaceMember::query()
+            .filter(WorkspaceMember::workspace_id.eq(workspace_id) & WorkspaceMember::user_id.eq(user_id))
+            .lock_for_update()
+            .exists()
+            .await?;
+        if !exists {
+            create!(WorkspaceMember {
+                workspace_id,
+                user_id,
+                role: role.as_str(),
+                joined_at: laravel::now(),
+            })
+            .await?;
+        }
+        Ok(())
+    })
+    .await
+}
+
+// ---------------------------------------------------------------------------------------------
+// Across workspaces: invitations, join requests and discovery.
+//
+// Each function below is a named, narrow cross-workspace read or write, ported from the PHP site
+// that bypassed the workspace scope (`InvitationAcceptController`, `InvitationInboxController`,
+// `WorkspaceDiscoveryController`). They return only the fields PHP shows. A `user_id` parameter is
+// always the authenticated principal (or, for a new account created from an invitation, the user
+// the caller just created in the same transaction with the invitation's email).
+
+/// A workspace as shown to someone who is not (yet) a member: PHP's inbox and join mails show its
+/// name and slug, never its id.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct PublicWorkspace {
+    pub name: String,
+    pub slug: String,
+}
+
+impl From<&Workspace> for PublicWorkspace {
+    fn from(workspace: &Workspace) -> Self {
+        Self {
+            name: workspace.name.clone(),
+            slug: workspace.slug.clone(),
+        }
+    }
+}
+
+/// Someone to mail about a workspace (a join request's owners and admins): for mail only, never
+/// returned to the client.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recipient {
+    pub id: u64,
+    pub name: String,
+    pub email: String,
+}
+
+/// Emails compared as PHP's `strtolower`: ASCII letters only, so `josé@x` and `jose@x` differ even
+/// where the database's collation calls them equal. Every invitation check uses it.
+pub fn same_email(one: &str, other: &str) -> bool {
+    one.eq_ignore_ascii_case(other)
+}
+
+/// Shorter tokens are refused before any lookup: PHP's route only accepts 64 characters.
+const MIN_TOKEN_LENGTH: usize = 32;
+
+/// Which invitation: by the token in its link (the guest page `invite/{token}`), or by id (the
+/// signed-in inbox).
+#[derive(Clone, Copy, Debug)]
+pub enum InvitationRef<'a> {
+    Token(&'a str),
+    Id(u64),
+}
+
+/// Why an invitation cannot be used, with PHP's statuses and messages.
+#[derive(Clone, Debug, thiserror::Error, Status, PartialEq, Eq)]
+pub enum InvitationError {
+    /// Unknown, accepted, declined or expired (PHP's `isAcceptable`); one answer for all, so a
+    /// caller cannot tell them apart.
+    #[error("Invitation not available.")]
+    #[status(404)]
+    Unavailable,
+    /// The signed-in user's email is not the invited one (compared lowercased, as PHP).
+    #[error("This invitation is not addressed to you.")]
+    #[status(403)]
+    NotAddressedToYou,
+}
+
+/// What PHP's invitation page (`auth/AcceptInvitation`) shows for a usable token: the email, the
+/// workspace's name, and whether an account exists.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct InvitationPreview {
+    pub email: String,
+    pub workspace_name: String,
+    /// Whether a user with the invited email exists (PHP: the page asks to sign in instead of to
+    /// register).
+    pub account_exists: bool,
+}
+
+/// An invitation in the signed-in user's inbox (PHP's `invitations/pending` rows).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct PendingInvitation {
+    pub id: u64,
+    pub role: String,
+    #[serde(serialize_with = "crate::models::php_date::serialize_required")]
+    pub expires_at: Timestamp,
+    pub workspace: PublicWorkspace,
+    /// The inviter's name, when the inviter still exists.
+    pub invited_by: Option<String>,
+}
+
+/// How the signed-in user stands towards a discoverable workspace (PHP's `relationship`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Relationship {
+    Member,
+    Pending,
+    Open,
+    Request,
+}
+
+/// A row of PHP's workspace discovery search: name, slug and relationship only.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct DiscoveredWorkspace {
+    pub name: String,
+    pub slug: String,
+    pub relationship: Relationship,
+}
+
+/// Why joining by slug is refused, with PHP's statuses and messages. A private workspace answers
+/// 403 and an unknown slug 404, which tells a private slug exists (as PHP).
+#[derive(Debug, thiserror::Error, Status, PartialEq, Eq)]
+pub enum JoinError {
+    #[error("Workspace not found.")]
+    #[status(404)]
+    NotFound,
+    #[error("This workspace is private.")]
+    #[status(403)]
+    Private,
+}
+
+/// What [`join_workspace`] did.
+#[derive(Debug)]
+pub enum JoinOutcome {
+    /// The user is a member: already, or just now (`join_policy = open`, role `member`). The door
+    /// is for the session's current workspace, as PHP switches to it.
+    Member(Box<CurrentWorkspace>),
+    /// A pending join request now exists (`join_policy = request`); `notify` are the workspace's
+    /// owners and admins, whom PHP mails (for mail only, never returned to the client).
+    Requested {
+        workspace: PublicWorkspace,
+        notify: Vec<Recipient>,
+    },
+}
+
+/// A user an owner or admin may invite (PHP's `workspace/users/search` rows).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct InviteCandidate {
+    pub id: u64,
+    pub name: String,
+    pub email: String,
+    /// A usable invitation to this email exists in the workspace.
+    pub invited: bool,
+}
+
+/// What [`CurrentWorkspace::decide_join_request`] decided, for PHP's notification to the requester.
+#[derive(Debug)]
+pub struct JoinDecision {
+    pub requester: Option<User>,
+    pub approved: bool,
+}
+
+const ADMIN_ROLES: [&str; 2] = ["owner", "admin"];
+
+/// The invitation behind a usable token, for the guest invitation page: the invited email, the
+/// workspace's public fields and whether an account exists; `None` when the token is unknown or the
+/// invitation is accepted, declined or expired (PHP renders the page as invalid for all of them).
+/// The token is compared as PHP does: by the database's collation.
+pub async fn invitation_preview(token: &str) -> laravel::Result<Option<InvitationPreview>> {
+    if token.chars().count() < MIN_TOKEN_LENGTH {
+        return Ok(None);
+    }
+    let Some(invitation) =
+        WorkspaceInvitation::first_where(WorkspaceInvitation::token.eq(RememberToken::from(token))).await?
+    else {
+        return Ok(None);
+    };
+    if !invitation.is_acceptable() {
+        return Ok(None);
+    }
+    let Some(workspace) = Workspace::find(invitation.workspace_id).await? else {
+        return Ok(None);
+    };
+    let account_exists = User::query()
+        .filter(User::email.eq(invitation.email.as_str()))
+        .get()
+        .await?
+        .iter()
+        .any(|user| same_email(&user.email, &invitation.email));
+    Ok(Some(InvitationPreview {
+        email: invitation.email,
+        workspace_name: workspace.name,
+        account_exists,
+    }))
+}
+
+/// Accepts an invitation for `user_id` and returns the door into its workspace (the session's next
+/// current workspace, as PHP). In one transaction that joins the caller's: the invitation is locked;
+/// an unusable one is [`InvitationError::Unavailable`]; a user whose email is not the invited one
+/// (lowercased) is [`InvitationError::NotAddressedToYou`]; the membership is created with the
+/// invitation's role (never the caller's, and the column cannot hold `owner`), or left as it is when
+/// it exists (PHP's `firstOrCreate`); the invitation is marked accepted (`Updated` dispatched, as
+/// PHP's `save`).
+///
+/// For the guest page's "create the account" branch, create the user with the preview's email
+/// inside the same transaction, then call this with the new id.
+pub async fn accept_invitation(invitation: InvitationRef<'_>, user_id: u64) -> laravel::Result<CurrentWorkspace> {
+    db::transaction(async |_| {
+        let mut invitation = locked_invitation_for(invitation, user_id).await?;
+        if invitation.role == "owner" {
+            return Err(InvitationError::Unavailable.into());
+        }
+        let workspace_id = invitation.workspace_id;
+        add_member_once(workspace_id, user_id, &invitation.role).await?;
+        UpdateBuilder::new(&mut invitation)
+            .set(WorkspaceInvitation::accepted_at, laravel::now().timestamp())
+            .await?;
+        let workspace = Workspace::find(workspace_id)
+            .await?
+            .ok_or(InvitationError::Unavailable)?;
+        Ok(CurrentWorkspace::for_member(workspace, user_id)
+            .await?
+            .ok_or(InvitationError::Unavailable)?)
+    })
+    .await
+}
+
+/// Declines an invitation addressed to `user_id` (PHP's inbox `decline`): the same checks as
+/// [`accept_invitation`], then `declined_at` is set.
+pub async fn decline_invitation(invitation: InvitationRef<'_>, user_id: u64) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let mut invitation = locked_invitation_for(invitation, user_id).await?;
+        UpdateBuilder::new(&mut invitation)
+            .set(WorkspaceInvitation::declined_at, laravel::now().timestamp())
+            .await
+    })
+    .await
+}
+
+/// The usable invitation `invitation` names, locked, if it is addressed to `user_id`.
+///
+/// By token, the link proves the mailbox: another account's email is `NotAddressedToYou`. By id
+/// (the inbox), only a user whose email is verified gets anything, and every refusal is
+/// `Unavailable`, so pending ids cannot be enumerated (both stricter than PHP: a PHP user could
+/// change their profile email to someone else's and accept that address's invitations).
+async fn locked_invitation_for(invitation: InvitationRef<'_>, user_id: u64) -> laravel::Result<WorkspaceInvitation> {
+    let by_id = matches!(invitation, InvitationRef::Id(_));
+    let query = match invitation {
+        InvitationRef::Token(token) if token.chars().count() < MIN_TOKEN_LENGTH => {
+            return Err(InvitationError::Unavailable.into());
+        }
+        InvitationRef::Token(token) => {
+            WorkspaceInvitation::query().filter(WorkspaceInvitation::token.eq(RememberToken::from(token)))
+        }
+        InvitationRef::Id(id) => WorkspaceInvitation::query().filter(WorkspaceInvitation::id.eq(id)),
+    };
+    let found = query
+        .lock_for_update()
+        .first()
+        .await?
+        .filter(WorkspaceInvitation::is_acceptable)
+        .ok_or(InvitationError::Unavailable)?;
+    let refusal = if by_id {
+        InvitationError::Unavailable
+    } else {
+        InvitationError::NotAddressedToYou
+    };
+    let user = User::find(user_id).await?.ok_or(refusal.clone())?;
+    if by_id && user.email_verified_at.is_none() {
+        return Err(refusal.into());
+    }
+    if !same_email(&found.email, &user.email) {
+        return Err(refusal.into());
+    }
+    Ok(found)
+}
+
+/// Makes `user_id` a member of `workspace_id` with `role` unless they already are (PHP's
+/// `firstOrCreate`). The insert runs in its own savepoint, so a concurrent insert of the same
+/// membership (the unique key) reads as "already a member".
+async fn add_member_once(workspace_id: u64, user_id: u64, role: &str) -> laravel::Result<()> {
+    let existing = WorkspaceMember::query()
+        .filter(WorkspaceMember::workspace_id.eq(workspace_id) & WorkspaceMember::user_id.eq(user_id))
+        .lock_for_update()
+        .first()
+        .await?;
+    if existing.is_some() {
+        return Ok(());
+    }
+    let inserted = db::transaction(async |_| {
+        create!(WorkspaceMember {
+            workspace_id,
+            user_id,
+            role,
+            joined_at: laravel::now(),
+        })
+        .await
+    })
+    .await;
+    match inserted {
+        Ok(_) => Ok(()),
+        Err(error) if db::is_unique_violation(&error) => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+/// The usable invitations addressed to `user_id`'s email, newest first, as PHP's inbox lists them.
+///
+/// Empty for a user whose email is not verified (stricter than PHP; see [`accept_invitation`]).
+/// Rows the database's collation matches but [`same_email`] does not are dropped.
+pub async fn pending_invitations(user_id: u64) -> laravel::Result<Vec<PendingInvitation>> {
+    let Some(user) = User::find(user_id).await? else {
+        return Ok(Vec::new());
+    };
+    if user.email_verified_at.is_none() {
+        return Ok(Vec::new());
+    }
+    let invitations = WorkspaceInvitation::query()
+        .filter(WorkspaceInvitation::email.eq(user.email.as_str()))
+        .filter(WorkspaceInvitation::accepted_at.is_null() & WorkspaceInvitation::declined_at.is_null())
+        .filter(WorkspaceInvitation::expires_at.gt(laravel::now().timestamp()))
+        .order_by(WorkspaceInvitation::id.desc())
+        .get()
+        .await?
+        .into_iter()
+        .filter(|invitation| same_email(&invitation.email, &user.email))
+        .collect::<Vec<_>>();
+    let workspace_ids = invitations
+        .iter()
+        .map(|invitation| invitation.workspace_id)
+        .collect::<Vec<_>>();
+    let inviter_ids = invitations
+        .iter()
+        .map(|invitation| invitation.invited_by_user_id)
+        .collect::<Vec<_>>();
+    let workspaces = Workspace::query()
+        .filter(Workspace::id.is_in(workspace_ids))
+        .get()
+        .await?;
+    let inviters = User::query().filter(User::id.is_in(inviter_ids)).get().await?;
+    Ok(invitations
+        .into_iter()
+        .filter_map(|invitation| {
+            let workspace = workspaces
+                .iter()
+                .find(|workspace| workspace.id == invitation.workspace_id)?;
+            Some(PendingInvitation {
+                id: invitation.id,
+                role: invitation.role,
+                expires_at: invitation.expires_at,
+                workspace: PublicWorkspace::from(workspace),
+                invited_by: inviters
+                    .iter()
+                    .find(|inviter| inviter.id == invitation.invited_by_user_id)
+                    .map(|inviter| inviter.name.clone()),
+            })
+        })
+        .collect())
+}
+
+/// PHP's discovery search: up to ten workspaces whose `join_policy` is `open` or `request` and
+/// whose name or slug contains `query` (trimmed; empty finds nothing; `LIKE` wildcards in the query
+/// are not escaped, as in PHP), by name, each with `user_id`'s relationship to it.
+pub async fn discover_workspaces(user_id: u64, query: &str) -> laravel::Result<Vec<DiscoveredWorkspace>> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+    let pattern = format!("%{query}%");
+    let workspaces = Workspace::query()
+        .filter(Workspace::join_policy.is_in(vec!["open", "request"]))
+        .filter(Workspace::name.like(&pattern) | Workspace::slug.like(&pattern))
+        .order_by(Workspace::name)
+        .limit(10)
+        .get()
+        .await?;
+    let member_of = WorkspaceMember::query()
+        .filter(WorkspaceMember::user_id.eq(user_id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|membership| membership.workspace_id)
+        .collect::<Vec<_>>();
+    let pending_in = WorkspaceJoinRequest::query()
+        .filter(WorkspaceJoinRequest::user_id.eq(user_id) & WorkspaceJoinRequest::status.eq("pending"))
+        .get()
+        .await?
+        .into_iter()
+        .map(|request| request.workspace_id)
+        .collect::<Vec<_>>();
+    Ok(workspaces
+        .into_iter()
+        .map(|workspace| {
+            let relationship = if member_of.contains(&workspace.id) {
+                Relationship::Member
+            } else if pending_in.contains(&workspace.id) {
+                Relationship::Pending
+            } else if workspace.join_policy == "open" {
+                Relationship::Open
+            } else {
+                Relationship::Request
+            };
+            DiscoveredWorkspace {
+                name: workspace.name,
+                slug: workspace.slug,
+                relationship,
+            }
+        })
+        .collect())
+}
+
+/// PHP's `workspaces/{slug}/join` for `user_id`, in one transaction that joins the caller's: an
+/// unknown slug is [`JoinError::NotFound`]; a member gets the door; otherwise a `private` workspace
+/// is [`JoinError::Private`], an `open` one makes the user a `member` (never another role), and a
+/// `request` one creates or resets the user's join request to `pending` (PHP's `updateOrCreate`,
+/// clearing the response) and returns the owners and admins to notify.
+pub async fn join_workspace(slug: &str, user_id: u64) -> laravel::Result<JoinOutcome> {
+    db::transaction(async |_| {
+        let workspace = Workspace::first_where(Workspace::slug.eq(slug))
+            .await?
+            .ok_or(JoinError::NotFound)?;
+        if let Some(door) = CurrentWorkspace::for_member(workspace.clone(), user_id).await? {
+            return Ok(JoinOutcome::Member(Box::new(door)));
+        }
+        match workspace.join_policy.as_str() {
+            "open" => {
+                add_member_once(workspace.id, user_id, "member").await?;
+                let door = CurrentWorkspace::for_member(workspace, user_id)
+                    .await?
+                    .ok_or(JoinError::NotFound)?;
+                Ok(JoinOutcome::Member(Box::new(door)))
+            }
+            "request" => {
+                let existing = WorkspaceJoinRequest::query()
+                    .filter(
+                        WorkspaceJoinRequest::workspace_id.eq(workspace.id) & WorkspaceJoinRequest::user_id.eq(user_id),
+                    )
+                    .lock_for_update()
+                    .first()
+                    .await?;
+                match existing {
+                    Some(mut request) => {
+                        UpdateBuilder::new(&mut request)
+                            .set(WorkspaceJoinRequest::status, "pending")
+                            .set(WorkspaceJoinRequest::responded_by_user_id, None::<u64>)
+                            .set(WorkspaceJoinRequest::responded_at, None::<Timestamp>)
+                            .await?;
+                    }
+                    None => {
+                        let inserted = db::transaction(async |_| {
+                            create!(WorkspaceJoinRequest {
+                                workspace_id: workspace.id,
+                                user_id,
+                                status: "pending",
+                            })
+                            .await
+                        })
+                        .await;
+                        // A concurrent request of the same user won the unique key: it is pending too.
+                        if let Err(error) = inserted
+                            && !db::is_unique_violation(&error)
+                        {
+                            return Err(error);
+                        }
+                    }
+                }
+                let admin_ids = WorkspaceMember::query()
+                    .filter(
+                        WorkspaceMember::workspace_id.eq(workspace.id)
+                            & WorkspaceMember::role.is_in(ADMIN_ROLES.to_vec()),
+                    )
+                    .get()
+                    .await?
+                    .into_iter()
+                    .map(|membership| membership.user_id)
+                    .collect::<Vec<_>>();
+                let notify = User::query()
+                    .filter(User::id.is_in(admin_ids))
+                    .get()
+                    .await?
+                    .into_iter()
+                    .map(|user| Recipient {
+                        id: user.id,
+                        name: user.name,
+                        email: user.email,
+                    })
+                    .collect();
+                Ok(JoinOutcome::Requested {
+                    workspace: PublicWorkspace::from(&workspace),
+                    notify,
+                })
+            }
+            _ => Err(JoinError::Private.into()),
+        }
+    })
+    .await
+}
+
+/// The roles an invitation may carry: PHP's `in:admin,member,guest` (never `owner`). An admin may
+/// invite admins, as in PHP.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InviteRole {
+    Admin,
+    Member,
+    Guest,
+}
+
+impl InviteRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Member => "member",
+            Self::Guest => "guest",
+        }
+    }
+
+    /// PHP's validation list: `admin`, `member` or `guest`; anything else is `None`.
+    pub fn parse(role: &str) -> Option<Self> {
+        match role {
+            "admin" => Some(Self::Admin),
+            "member" => Some(Self::Member),
+            "guest" => Some(Self::Guest),
+            _ => None,
+        }
+    }
+}
+
+/// What [`CurrentWorkspace::invite`] wrote, and what PHP's invitation mail needs: the link's token
+/// (returned here once, in plain text; never serialized from the row), the workspace's name and the
+/// inviter's name. The invitation itself holds the email and `expires_at` the mail shows.
+#[derive(Debug)]
+pub struct Invited {
+    pub invitation: WorkspaceInvitation,
+    pub token: String,
+    pub workspace_name: String,
+    pub inviter_name: String,
+}
+
+/// PHP's `email` column is `varchar(255)`, and its rule `max:255`.
+const MAX_EMAIL_LENGTH: usize = 255;
+
+/// PHP's `InvitationWriteController::store` lifetime: `now()->addDays(3)`.
+const INVITATION_LIFETIME_HOURS: i64 = 72;
+
+impl CurrentWorkspace {
+    /// PHP's `InvitationWriteController::store` for this door's workspace: only an `owner` or
+    /// `admin` (else `403` "Only owners or admins can invite.", checked here). The email is trimmed
+    /// and lowercased (PHP's `strtolower`); an empty or over-long one is refused (the handler
+    /// validates the format and words the validation error). As PHP's `updateOrCreate` on
+    /// (workspace, email), an existing invitation to that email (compared with [`same_email`]) is
+    /// re-issued, whatever its state: new role, new 64-character token from the CSPRNG
+    /// (`Str::random(64)`), the door's user as inviter, `expires_at` three days ahead, and
+    /// `accepted_at`/`declined_at` cleared; otherwise one is created. As PHP, an email that is
+    /// already a member's is invited all the same. PHP has no revoke and no separate resend:
+    /// re-inviting is the resend.
+    pub async fn invite(&self, email: &str, role: InviteRole) -> laravel::Result<Invited> {
+        self.require_admin("Only owners or admins can invite.")?;
+        let email = email.trim().to_ascii_lowercase();
+        if email.is_empty() || email.chars().count() > MAX_EMAIL_LENGTH {
+            return Err(laravel::abort_with(
+                422,
+                "The email field must be a valid email address.",
+            ));
+        }
+        let token = laravel::str::random(64);
+        let expires_at = laravel::now().timestamp() + SignedDuration::from_hours(INVITATION_LIFETIME_HOURS);
+        db::transaction(async |_| {
+            let existing = self
+                .query::<WorkspaceInvitation>()
+                .filter(WorkspaceInvitation::email.eq(email.as_str()))
+                .lock_for_update()
+                .get()
+                .await?
+                .into_iter()
+                .find(|invitation| same_email(&invitation.email, &email));
+            let invitation = match existing {
+                Some(mut invitation) => {
+                    UpdateBuilder::new(&mut invitation)
+                        .set(WorkspaceInvitation::role, role.as_str())
+                        .set(WorkspaceInvitation::token, token.clone())
+                        .set(WorkspaceInvitation::invited_by_user_id, self.user_id)
+                        .set(WorkspaceInvitation::expires_at, expires_at)
+                        .set(WorkspaceInvitation::accepted_at, None::<Timestamp>)
+                        .set(WorkspaceInvitation::declined_at, None::<Timestamp>)
+                        .await?;
+                    invitation
+                }
+                None => {
+                    create!(WorkspaceInvitation {
+                        workspace_id: self.workspace.id,
+                        email: email.as_str(),
+                        role: role.as_str(),
+                        token: token.clone(),
+                        invited_by_user_id: self.user_id,
+                        expires_at,
+                    })
+                    .await?
+                }
+            };
+            let inviter_name = User::find(self.user_id)
+                .await?
+                .map(|user| user.name)
+                .unwrap_or_default();
+            Ok(Invited {
+                invitation,
+                token: token.clone(),
+                workspace_name: self.workspace.name.clone(),
+                inviter_name,
+            })
+        })
+        .await
+    }
+
+    /// Refused unless this door's member is an `owner` or `admin`, with PHP's message.
+    fn require_admin(&self, message: &'static str) -> laravel::Result<()> {
+        if ADMIN_ROLES.contains(&self.role.as_str()) {
+            Ok(())
+        } else {
+            Err(laravel::abort_with(403, message))
+        }
+    }
+
+    /// PHP's `workspace/users/search`, for an owner or admin of this workspace (anyone else is a
+    /// `403`, checked here): up to ten users of the whole instance who are not members, whose name
+    /// or email contains `query` (trimmed; fewer than two characters finds nothing; wildcards not
+    /// escaped, as PHP), by name, each with whether a usable invitation to their email exists here.
+    /// It returns id, name and email only, as PHP.
+    pub async fn users_to_invite(&self, query: &str) -> laravel::Result<Vec<InviteCandidate>> {
+        self.require_admin("Only owners or admins can search users.")?;
+        let query = query.trim();
+        if query.chars().count() < 2 {
+            return Ok(Vec::new());
+        }
+        let members = self
+            .query::<WorkspaceMember>()
+            .get()
+            .await?
+            .into_iter()
+            .map(|membership| membership.user_id)
+            .collect::<Vec<_>>();
+        let pattern = format!("%{query}%");
+        let users = User::query()
+            .filter(User::id.is_not_in(members))
+            .filter(User::name.like(&pattern) | User::email.like(&pattern))
+            .order_by(User::name)
+            .limit(10)
+            .get()
+            .await?;
+        let invited = self
+            .query::<WorkspaceInvitation>()
+            .filter(WorkspaceInvitation::accepted_at.is_null() & WorkspaceInvitation::declined_at.is_null())
+            .filter(WorkspaceInvitation::expires_at.gt(laravel::now().timestamp()))
+            .get()
+            .await?
+            .into_iter()
+            .map(|invitation| invitation.email)
+            .collect::<Vec<_>>();
+        Ok(users
+            .into_iter()
+            .map(|user| InviteCandidate {
+                invited: invited.iter().any(|email| same_email(email, &user.email)),
+                id: user.id,
+                name: user.name,
+                email: user.email,
+            })
+            .collect())
+    }
+
+    /// Approves or rejects a join request of this workspace, as PHP's `decide`: only an owner or
+    /// admin (else `403`); a request that is not pending is left alone (`Ok(None)`). In one
+    /// transaction: approving makes the requester a `member` (never another role; an existing
+    /// membership is left as it is), and the request records the decision, who made it and when.
+    /// The requester is returned for PHP's decision mail.
+    pub async fn decide_join_request(
+        &self,
+        request: &WorkspaceJoinRequest,
+        approve: bool,
+    ) -> laravel::Result<Option<JoinDecision>> {
+        self.require_admin("Only owners or admins can decide join requests.")?;
+        let key = request.id;
+        db::transaction(async |_| {
+            let mut request = self.locked::<WorkspaceJoinRequest>(key).await?;
+            if request.status != "pending" {
+                return Ok(None);
+            }
+            if approve {
+                add_member_once(self.workspace.id, request.user_id, "member").await?;
+            }
+            UpdateBuilder::new(&mut request)
+                .set(
+                    WorkspaceJoinRequest::status,
+                    if approve { "approved" } else { "rejected" },
+                )
+                .set(WorkspaceJoinRequest::responded_by_user_id, Some(self.user_id))
+                .set(WorkspaceJoinRequest::responded_at, laravel::now().timestamp())
+                .await?;
+            Ok(Some(JoinDecision {
+                requester: User::find(request.user_id).await?,
+                approved: approve,
+            }))
+        })
+        .await
+    }
+}
+
+/// A foreign key into a table: the referencing table and column, and whether deleting the
+/// referenced row deletes the referencing ones.
+struct Inbound {
+    table: String,
+    column: String,
+    cascades: bool,
+}
+
+/// Every foreign key into `table`, from the database's own catalogue.
+async fn inbound_foreign_keys(table: &str) -> laravel::Result<Vec<Inbound>> {
+    let rows: Vec<(String, String, String)> = db::query!(
+        "SELECT k.TABLE_NAME, k.COLUMN_NAME, r.DELETE_RULE
+         FROM information_schema.KEY_COLUMN_USAGE k
+         JOIN information_schema.REFERENTIAL_CONSTRAINTS r
+           ON r.CONSTRAINT_SCHEMA = k.CONSTRAINT_SCHEMA AND r.CONSTRAINT_NAME = k.CONSTRAINT_NAME
+         WHERE k.TABLE_SCHEMA = DATABASE() AND k.REFERENCED_TABLE_NAME = {table}
+         ORDER BY k.TABLE_NAME, k.COLUMN_NAME"
+    )
+    .select_as()
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(table, column, rule)| Inbound {
+            table,
+            column,
+            cascades: rule == "CASCADE",
+        })
+        .collect())
+}
+
+/// Whether any row of a table with no classified model points at `keys`.
+async fn unclassified_rows_reference(inbound: &Inbound, keys: &[u64]) -> laravel::Result<bool> {
+    let table = inbound.table.as_str();
+    let column = col(format!("{table}.{}", inbound.column));
+    let referencing = db::table(table.to_owned())
+        .filter(column.is_in(keys.to_vec()))
+        .shared_lock()
+        .count()
+        .await?;
+    Ok(referencing > 0)
+}
+
+/// The rows of an owned table that point at some keys: whether any lies outside the workspace,
+/// and the keys of those inside it.
+struct Dependants {
+    outside: bool,
+    inside: Vec<u64>,
+}
+
+type FindDependants = fn(u64, String, Vec<u64>) -> Pin<Box<dyn Future<Output = laravel::Result<Dependants>> + Send>>;
+
+/// An owned model's table and how to find its rows by a column, for [`CurrentWorkspace::force_delete`].
+struct OwnedTable {
+    table: &'static str,
+    rows: FindDependants,
+}
+
+const fn owned_table<C: WorkspaceOwned + Model<Key = u64>>() -> OwnedTable {
+    OwnedTable {
+        table: C::META.table,
+        rows: dependants::<C>,
+    }
+}
+
+fn dependants<C: WorkspaceOwned + Model<Key = u64>>(
+    workspace_id: u64,
+    column: String,
+    keys: Vec<u64>,
+) -> Pin<Box<dyn Future<Output = laravel::Result<Dependants>> + Send>> {
+    Box::pin(async move {
+        // Counted rather than negated: a row whose ownership predicate is NULL (unknown) is
+        // neither inside nor `NOT inside`, and must count as outside.
+        let column = col(format!("{}.{column}", C::META.table));
+        let all = __query::<C>()
+            .filter(column.clone().is_in(keys.clone()))
+            .shared_lock()
+            .count()
+            .await?;
+        let inside = __query::<C>()
+            .filter(column.is_in(keys))
+            .filter(C::in_workspace(workspace_id))
+            .shared_lock()
+            .get()
+            .await?
+            .iter()
+            .map(|row| *C::META.key.get(row))
+            .collect::<Vec<_>>();
+        Ok(Dependants {
+            outside: all != inside.len() as u64,
+            inside,
+        })
+    })
+}
+
+/// Every workspace-owned model. The architecture test checks it against its classification, so a
+/// new owned model cannot be missing here.
+const OWNED_TABLES: &[OwnedTable] = &[
+    owned_table::<WorkspaceMember>(),
+    owned_table::<WorkspaceInvitation>(),
+    owned_table::<WorkspaceJoinRequest>(),
+    owned_table::<Team>(),
+    owned_table::<WorkflowState>(),
+    owned_table::<Issue>(),
+    owned_table::<Project>(),
+    owned_table::<ProjectMilestone>(),
+    owned_table::<ProjectLabel>(),
+    owned_table::<ProjectTeam>(),
+    owned_table::<Label>(),
+    owned_table::<IssueLabel>(),
+    owned_table::<TeamMember>(),
+    owned_table::<Cycle>(),
+    owned_table::<UserFavourite>(),
+    owned_table::<IssueActivity>(),
+    owned_table::<Plan>(),
+];
+
+/// The tables of [`OWNED_TABLES`], for the architecture test.
+#[doc(hidden)]
+pub fn __owned_tables() -> Vec<&'static str> {
+    OWNED_TABLES.iter().map(|owned| owned.table).collect()
 }
 
 /// `query` narrowed to the workspace's rows that are not soft-deleted.

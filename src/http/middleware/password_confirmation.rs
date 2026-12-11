@@ -21,7 +21,7 @@ pub async fn require_password(
     next: Next,
 ) -> laravel::Result<Response> {
     let session = request.session()?;
-    if seconds_since_confirmation(session) <= confirmation.timeout_seconds {
+    if is_confirmed(session, confirmation.timeout_seconds) {
         return Ok(next.run(request).await);
     }
 
@@ -30,7 +30,12 @@ pub async fn require_password(
         return Ok((StatusCode::LOCKED, body).into_response());
     }
 
-    // Laravel's `redirect()->guest()`: back here for a page, back to the referring page otherwise...
+    Ok(redirect_to_confirmation(&request, session).into_response())
+}
+
+/// Laravel's `redirect()->guest()` to the confirmation page: back to this page for a GET, to the
+/// referring page otherwise, once the password is confirmed.
+pub fn redirect_to_confirmation(request: &Request, session: &Session) -> Redirect {
     let intended = if request.method() == laravel::http::Method::GET {
         Some(request.full_url())
     } else {
@@ -43,7 +48,12 @@ pub async fn require_password(
         session.put("url.intended", intended);
     }
 
-    Ok(Redirect::route(confirmable_password::create, ()).into_response())
+    Redirect::route(confirmable_password::create, ())
+}
+
+/// Whether the password was confirmed within `timeout_seconds`.
+pub fn is_confirmed(session: &Session, timeout_seconds: i64) -> bool {
+    seconds_since_confirmation(session) <= timeout_seconds
 }
 
 /// How long ago the password was confirmed; never confirmed counts from the Unix epoch, as in PHP.

@@ -2,13 +2,17 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::{Throttle, ValidateSignature};
 use laravel::prelude::*;
 
+use crate::actions::github_oauth::CALLBACK_PATH;
 use crate::http::handlers::{
     auth, confirmable_password, confirmed_password_status, confirmed_two_factor_authentication, dashboard,
-    email_verification, new_password, password_reset_link, recovery_codes, two_factor_authentication,
+    email_verification, github_oauth, new_password, password_reset_link, recovery_codes, two_factor_authentication,
     two_factor_challenge, two_factor_qr_code, two_factor_secret_key, welcome,
 };
 use crate::http::middleware::{require_password, resolve_workspace};
 use crate::modules::issues::routes as issues;
+use crate::modules::teams::labels::routes as labels;
+use crate::modules::teams::routes as teams;
+use crate::modules::workspaces::routes as workspaces;
 use crate::oauth::handlers as oauth;
 
 /// One counter per client address for the four guest POSTs that cost a hash, a mail or a code check.
@@ -39,6 +43,13 @@ pub fn routes(route: &mut Router) {
             .middleware(per_address());
     });
 
+    // Open to guests and to signed-in users alike, as PHP's `web`-only routes: sign-in starts here.
+    route.get("/gh/redirect", github_oauth::redirect);
+    route.get(CALLBACK_PATH, github_oauth::callback);
+
+    // PHP's `['web', 'throttle:10,1']` invitation links: open to guests and to signed-in users alike.
+    workspaces::guest_routes(route, per_address());
+
     // PHP also applies `verified` here; it never blocks, because PHP's `User` is not `MustVerifyEmail`.
     route.middleware(Authenticate).group(|route| {
         // PHP's `ResolveWorkspace` also answers 403 here; a user whose workspace was taken away
@@ -46,8 +57,12 @@ pub fn routes(route: &mut Router) {
         route
             .post("/logout", auth::destroy)
             .without_middleware::<resolve_workspace>();
+        route.delete("/gh/disconnect", github_oauth::disconnect);
         route.get("/dashboard", dashboard::show);
         issues::routes(route);
+        labels::routes(route);
+        teams::routes(route);
+        workspaces::routes(route);
         route.get("/oauth/authorize", oauth::show);
         route.post("/oauth/authorize", oauth::store);
 

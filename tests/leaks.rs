@@ -10,10 +10,11 @@ use app::modules::favourites::models::UserFavourite;
 use app::modules::issues::models::Issue;
 use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use app::modules::projects::models::{Project, ProjectMilestone};
-use app::modules::teams::models::{Label, Team, WorkflowState};
+use app::modules::teams::models::{Label, Team, TeamMember, WorkflowState};
 use laravel::db;
 use laravel::model::{Fill, create};
 use laravel::testing::prelude::*;
+use serde_json::json;
 use support::two_workspaces;
 
 #[laravel::test]
@@ -754,4 +755,748 @@ async fn props_without_filters(app: &Application, user: &User, query: &str) -> s
     props.shift_remove("filters");
     props.shift_remove("head");
     serde_json::Value::Object(props)
+}
+
+/// Every label route, with B's label id or B's team key: the answer is the one for ids that name
+/// nothing, and B's rows are untouched.
+#[laravel::test]
+async fn leak_label_routes(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let a_label = create!(Label::factory() { team: &a.team, name: "mine" }).await?;
+    let b_label = create!(Label::factory() { team: &b.team, name: "theirs", color: "#abcdef" }).await?;
+    let ws_b = b.door().await?;
+    let nothing = 9_999_999_u64;
+
+    for (b_uri, none_uri, method) in [
+        (
+            format!("/labels/{}/preview", b_label.id),
+            format!("/labels/{nothing}/preview"),
+            "GET",
+        ),
+        (format!("/labels/{}", b_label.id), format!("/labels/{nothing}"), "PATCH"),
+        (
+            format!("/labels/{}", b_label.id),
+            format!("/labels/{nothing}"),
+            "DELETE",
+        ),
+        ("/teams/BBB/labels".to_owned(), "/teams/ZZZ/labels".to_owned(), "GET"),
+        ("/teams/BBB/labels".to_owned(), "/teams/ZZZ/labels".to_owned(), "POST"),
+    ] {
+        let ask = |uri: &str| match method {
+            "GET" => app.get(uri),
+            "PATCH" => app.patch(uri),
+            "DELETE" => app.delete(uri),
+            _ => app.post(uri),
+        };
+        let body = json!({ "name": "hacked", "color": "#000000" });
+        let foreign = ask(&b_uri).acting_as(&a.user).json(&body).await;
+        let unknown = ask(&none_uri).acting_as(&a.user).json(&body).await;
+        assert_eq!(foreign.status(), unknown.status(), "{method} {b_uri}");
+        assert_eq!(foreign.status().as_u16(), 404, "{method} {b_uri}");
+        assert_eq!(
+            foreign.text(),
+            unknown.text(),
+            "{method} {b_uri}: same body as a missing one"
+        );
+    }
+
+    let rows = ws_b.query::<Label>().order_by(Label::id).get().await?;
+    assert_eq!(rows.len(), 1, "nothing was created in B");
+    assert_eq!((rows[0].name.as_str(), rows[0].color.as_str()), ("theirs", "#abcdef"));
+    assert!(
+        a.door()
+            .await?
+            .query::<Label>()
+            .filter(Label::id.eq(a_label.id))
+            .first()
+            .await?
+            .is_some()
+    );
+
+    Ok(())
+}
+
+/// A corrupt `project_labels` row links A's label to B's project: deleting the label is refused
+/// rather than cascading into B's row.
+#[laravel::test]
+async fn leak_label_delete_with_a_corrupt_project_label(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let label = create!(Label::factory() { team: &a.team, name: "linked" }).await?;
+    let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
+    let (label_id, project_id) = (label.id, b_project.id);
+    db::query!("INSERT INTO project_labels (project_id, label_id) VALUES ({project_id}, {label_id})")
+        .update()
+        .await?;
+
+    app.delete(format!("/labels/{label_id}"))
+        .acting_as(&a.user)
+        .await
+        .assert_status(403);
+
+    assert!(
+        a.door()
+            .await?
+            .query::<Label>()
+            .filter(Label::id.eq(label_id))
+            .first()
+            .await?
+            .is_some()
+    );
+    let kept: Option<i64> = db::query!("SELECT COUNT(*) FROM project_labels WHERE label_id = {label_id}")
+        .scalar()
+        .await?;
+    assert_eq!(kept, Some(1), "B's link is untouched");
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Teams (Task 1.6): the key in the URL is a key of the current workspace or nothing.
+
+async fn b_member(b: &support::php_dump::DumpWorkspace) -> laravel::Result<()> {
+    create!(TeamMember::factory() { team_id: b.team.id, user_id: b.user.id, role: "lead" }).await?;
+    Ok(())
+}
+
+async fn b_team_is_untouched(b: &support::php_dump::DumpWorkspace) -> laravel::Result<()> {
+    let team = Team::find_or_fail(b.team.id).await?;
+    assert_eq!(team.name, "Operations");
+    assert_eq!(team.color, b.team.color);
+    assert_eq!(team.icon, None);
+    assert_eq!(team.updated_at, b.team.updated_at);
+    let members = TeamMember::query()
+        .filter(TeamMember::team_id.eq(b.team.id))
+        .get()
+        .await?;
+    assert_eq!(members.len(), 1, "B's membership row is still there");
+    assert_eq!(members[0].role, "lead");
+    Ok(())
+}
+
+async fn team_answer(
+    app: &Application,
+    user: &User,
+    method: &str,
+    key: &str,
+    member: u64,
+) -> (laravel::http::StatusCode, String) {
+    let uri = match method {
+        "DELETE" => format!("/teams/{key}/members/{member}"),
+        "MEMBERS" | "SETTINGS" => format!("/teams/{key}/{}", method.to_lowercase()),
+        "POST" => format!("/teams/{key}/members"),
+        _ => format!("/teams/{key}"),
+    };
+    let request = match method {
+        "SETTINGS" | "MEMBERS" => app.get(&uri),
+        "PATCH" => app.patch(&uri).json(json!({ "name": "Hijacked", "icon": "x" })),
+        "DELETE" => app.delete(&uri),
+        _ => app.post(&uri).json(json!({ "user_id": member, "role": "lead" })),
+    };
+    let response = request.acting_as(user).header("accept", "application/json").await;
+    (response.status(), response.text().replace(key, "<key>"))
+}
+
+#[laravel::test]
+async fn leak_team_routes_answer_a_key_of_another_workspace_like_a_missing_one(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, b) = support::php_dump::php_dump_dataset(&app).await?;
+    b_member(&b).await?;
+    let colleague = User::factory().create().await?;
+    support::join(&a.workspace, &colleague, "member").await?;
+
+    for method in ["SETTINGS", "MEMBERS", "PATCH", "POST", "DELETE"] {
+        let member = if method == "DELETE" { b.user.id } else { colleague.id };
+        let foreign = team_answer(&app, &a.user, method, &b.team.key, member).await;
+        let missing = team_answer(&app, &a.user, method, "ZZZ", member).await;
+        assert_eq!(foreign.0.as_u16(), 404, "{method} with B's key");
+        assert_eq!(
+            foreign, missing,
+            "{method}: B's key answers differently from a missing one"
+        );
+        for secret in ["Operations", "Ben Example", "ben@example.test", "Beta Works"] {
+            assert!(!foreign.1.contains(secret), "{secret} leaked ({method})");
+        }
+    }
+    b_team_is_untouched(&b).await?;
+    assert_eq!(
+        TeamMember::query()
+            .filter(TeamMember::user_id.eq(colleague.id))
+            .count()
+            .await?,
+        0,
+        "nothing was added to either team"
+    );
+
+    // A's own key still works.
+    app.get("/teams/ENG/settings").acting_as(&a.user).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_teams_store_checks_the_key_in_this_workspace_only(app: Application) -> laravel::Result<()> {
+    let (a, b) = support::php_dump::php_dump_dataset(&app).await?;
+    b_member(&b).await?;
+    let ws_a = a.door().await?;
+
+    // B's key is free in A: the team is created, in A.
+    app.post("/teams")
+        .acting_as(&a.user)
+        .json(json!({ "name": "Operations Too", "key": "ops" }))
+        .await
+        .assert_redirect();
+    assert_eq!(ws_a.query::<Team>().filter(Team::key.eq("OPS")).count().await?, 1);
+    // A's own key is taken.
+    app.post("/teams")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .json(json!({ "name": "Again", "key": "eng" }))
+        .await
+        .assert_status(422)
+        .assert_json_path("errors.key.0", "The key has already been taken.");
+    assert_eq!(ws_a.query::<Team>().count().await?, 2);
+
+    // B has its one team, unchanged.
+    let b_teams = Team::query()
+        .filter(Team::workspace_id.eq(b.workspace.id))
+        .get()
+        .await?;
+    assert_eq!(b_teams.len(), 1);
+    b_team_is_untouched(&b).await?;
+
+    Ok(())
+}
+
+/// A corrupt `issue_labels` row links A's label to B's issue: the preview and the labels page count
+/// only A's issues, and deleting the label is refused instead of cascading into B.
+#[laravel::test]
+async fn leak_label_preview_and_delete_with_a_corrupt_issue_label(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let label = create!(Label::factory() { team: &a.team, name: "linked" }).await?;
+    let (mine, theirs) = (a.issues[0].id, b.issues[0].id);
+    let label_id = label.id;
+    db::query!("INSERT INTO issue_labels (issue_id, label_id) VALUES ({mine}, {label_id})")
+        .update()
+        .await?;
+    db::query!("INSERT INTO issue_labels (issue_id, label_id) VALUES ({theirs}, {label_id})")
+        .update()
+        .await?;
+
+    app.get(format!("/labels/{label_id}/preview"))
+        .acting_as(&a.user)
+        .await
+        .assert_ok()
+        .assert_json_path("issues.total", 1);
+    let page = app.get("/teams/AAA/labels").acting_as(&a.user).await;
+    page.assert_ok();
+    assert_eq!(page.assert_inertia().page().props["labels"][0]["issues_count"], 1);
+
+    app.delete(format!("/labels/{label_id}"))
+        .acting_as(&a.user)
+        .await
+        .assert_status(403);
+    assert!(
+        a.door()
+            .await?
+            .query::<Label>()
+            .filter(Label::id.eq(label_id))
+            .first()
+            .await?
+            .is_some()
+    );
+    let linked: Option<i64> = db::query!("SELECT COUNT(*) FROM issue_labels WHERE label_id = {label_id}")
+        .scalar()
+        .await?;
+    assert_eq!(linked, Some(2), "the delete changed nothing");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_team_members_cannot_be_users_of_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = support::php_dump::php_dump_dataset(&app).await?;
+
+    app.post("/teams/ENG/members")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .json(json!({ "user_id": b.user.id, "role": "member" }))
+        .await
+        .assert_status(422)
+        .assert_json_path("errors.user_id.0", "That user is not a member of this workspace.");
+    assert_eq!(TeamMember::query().count().await?, 0);
+
+    // The door says the same when a handler does not check first.
+    let error = a
+        .door()
+        .await?
+        .pivot(TeamMember::team_id, a.team.id, TeamMember::user_id)
+        .attach(&[b.user.id])
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<WorkspaceViolation>(),
+        Some(&WorkspaceViolation::NotAMember { column: "user_id" })
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_workspace_teams_lists_this_workspace_only(app: Application) -> laravel::Result<()> {
+    let (a, b) = support::php_dump::php_dump_dataset(&app).await?;
+    b_member(&b).await?;
+
+    let listed = app
+        .get("/workspace/teams?json=1")
+        .acting_as(&a.user)
+        .await
+        .assert_ok()
+        .json();
+    assert_eq!(
+        listed,
+        json!({ "data": [{
+            "key": "ENG", "name": "Engineering", "color": "#6366f1", "icon": null,
+            "issue_count": 3, "member_count": 0,
+        }] })
+    );
+    let page = app.get("/workspace/teams").acting_as(&a.user).await;
+    page.assert_ok();
+    let text = serde_json::Value::Object(page.assert_inertia().page().props.clone()).to_string();
+    for secret in ["Operations", "\"OPS\"", "Ben Example", "Beta Works"] {
+        assert!(!text.contains(secret), "{secret} leaked into /workspace/teams");
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_workspace_update(app: Application) -> laravel::Result<()> {
+    use app::modules::workspaces::models::Workspace;
+
+    let (a, b) = two_workspaces(&app).await?;
+    let body = serde_json::json!({ "name": "Hijack", "color": "#ff0000", "telegram_enabled": true });
+
+    let foreign = app
+        .patch(format!("/workspace/{}", b.workspace.slug))
+        .json(&body)
+        .acting_as(&a.user)
+        .await;
+    let unknown = app
+        .patch("/workspace/no-such-workspace")
+        .json(&body)
+        .acting_as(&a.user)
+        .await;
+
+    assert_eq!(foreign.status(), unknown.status());
+    foreign.assert_status(404);
+    let untouched = Workspace::find(b.workspace.id).await?.unwrap();
+    assert_eq!(untouched.name, b.workspace.name);
+    assert_eq!(untouched.settings, b.workspace.settings);
+    assert_eq!(untouched.updated_at, b.workspace.updated_at);
+    app.patch(format!("/workspace/{}", a.workspace.slug))
+        .json(&body)
+        .acting_as(&a.user)
+        .await
+        .assert_status(302);
+    assert_eq!(Workspace::find(a.workspace.id).await?.unwrap().name, "Hijack");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_workspace_switch(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let session = serde_json::json!({ "current_workspace_id": a.workspace.id });
+
+    let foreign = app
+        .post(format!("/workspace/switch?workspace={}", b.workspace.slug))
+        .acting_as(&a.user)
+        .with_session(&session)
+        .await;
+    let unknown = app
+        .post("/workspace/switch?workspace=no-such-workspace")
+        .acting_as(&a.user)
+        .with_session(&session)
+        .await;
+
+    assert_eq!(foreign.status(), unknown.status());
+    foreign.assert_status(404);
+    foreign.assert_session_has("current_workspace_id", a.workspace.id);
+    app.post(format!("/workspace/switch?workspace={}", a.workspace.slug))
+        .acting_as(&a.user)
+        .await
+        .assert_status(302);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_workspace_members_and_settings(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+
+    let members = app.get("/workspace/members").acting_as(&a.user).await;
+    members
+        .assert_ok()
+        .assert_inertia()
+        .has_count("members", 1)
+        .equals("count", 1);
+    let json = app.get("/workspace/members?json=1").acting_as(&a.user).await;
+    json.assert_ok().assert_json_count_at("data", 1);
+    for response in [&members, &json] {
+        assert!(!response.text().contains(&b.user.email), "B's member leaked");
+    }
+
+    let settings = app.get("/workspace/settings").acting_as(&a.user).await;
+    settings
+        .assert_ok()
+        .assert_inertia()
+        .equals("ws.slug", a.workspace.slug.as_str());
+    assert!(!settings.text().contains(&b.workspace.slug), "B's workspace leaked");
+
+    // A session that points at B is a 403, with no part of B in it.
+    let stale = app
+        .get("/workspace/members")
+        .acting_as(&a.user)
+        .with_session(serde_json::json!({ "current_workspace_id": b.workspace.id }))
+        .await;
+    stale.assert_status(403);
+    assert!(!stale.text().contains(&b.user.email));
+
+    Ok(())
+}
+
+/// `teams-list` as A's member lists A's teams only, and B's slug answers like a slug that exists
+/// nowhere.
+#[laravel::test]
+async fn leak_mcp_teams_list(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, error_text, payload, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+
+    let own = call_tool(&app, &data.a.user, "teams-list", json!({})).await;
+    assert_eq!(
+        payload(&own),
+        json!({ "data": [{ "key": "ENG", "name": "Engineering", "color": "#6366f1", "issue_count": 3 }] }),
+        "A's one team, with A's issues counted"
+    );
+    assert_nothing_of_b(&data, text(&own));
+
+    let foreign = call_tool(
+        &app,
+        &data.a.user,
+        "teams-list",
+        json!({ "workspace_slug": "beta-works" }),
+    )
+    .await;
+    let unknown = call_tool(&app, &data.a.user, "teams-list", json!({ "workspace_slug": "nowhere" })).await;
+    assert_eq!(
+        error_text(&foreign).replace("beta-works", "nowhere"),
+        error_text(&unknown)
+    );
+    Ok(())
+}
+
+/// `teams-create` as A's owner: B's slug is refused like a missing one, B's key is free in A (the
+/// team is created in A), and B keeps its one team, unchanged.
+#[laravel::test]
+async fn leak_mcp_teams_create(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, error_text, payload};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let (ws_a, ws_b) = (data.a.door().await?, data.b.door().await?);
+    let b_teams = || async { ws_b.query::<Team>().order_by(Team::id).get().await };
+    let before = b_teams().await?;
+
+    let foreign = call_tool(
+        &app,
+        &data.a.user,
+        "teams-create",
+        json!({ "workspace_slug": "beta-works", "name": "Sneaky" }),
+    )
+    .await;
+    let unknown = call_tool(
+        &app,
+        &data.a.user,
+        "teams-create",
+        json!({ "workspace_slug": "nowhere", "name": "Sneaky" }),
+    )
+    .await;
+    assert_eq!(
+        error_text(&foreign).replace("beta-works", "nowhere"),
+        error_text(&unknown)
+    );
+
+    let created = call_tool(
+        &app,
+        &data.a.user,
+        "teams-create",
+        json!({ "name": "Ops Too", "key": "ops" }),
+    )
+    .await;
+    assert_eq!(payload(&created), json!({ "key": "OPS", "name": "Ops Too" }));
+    assert!(ws_a.query::<Team>().filter(Team::key.eq("OPS")).exists().await?);
+    assert_eq!(
+        ws_a.query::<WorkflowState>().count().await?,
+        12,
+        "the new team got PHP's six states, in A"
+    );
+
+    let after = b_teams().await?;
+    assert_eq!(
+        after
+            .iter()
+            .map(|team| (team.id, &team.name, team.updated_at))
+            .collect::<Vec<_>>(),
+        before
+            .iter()
+            .map(|team| (team.id, &team.name, team.updated_at))
+            .collect::<Vec<_>>(),
+        "B's teams are unchanged"
+    );
+    assert_eq!(ws_b.query::<WorkflowState>().count().await?, 6);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 1.5: invitations, join requests, discovery, user search
+
+use app::core::workspace::InviteRole;
+use app::modules::workspaces::models::{WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
+use laravel::model::update;
+
+/// B's workspace with an `invitee` it invited, and an A that has nothing to do with either.
+async fn b_invites(b: &support::WsFixture, email: &str) -> laravel::Result<WorkspaceInvitation> {
+    Ok(b.door().await?.invite(email, InviteRole::Admin).await?.invitation)
+}
+
+async fn member_of(ws: &CurrentWorkspace, user: &User) -> laravel::Result<bool> {
+    ws.query::<WorkspaceMember>()
+        .filter(WorkspaceMember::user_id.eq(user.id))
+        .exists()
+        .await
+}
+
+#[laravel::test]
+async fn leak_inbox_by_id_answers_another_workspaces_invitation_as_missing(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let own = a.door().await?.invite(&a.user.email, InviteRole::Member).await?;
+    let foreign = b_invites(&b, "someone@example.test").await?;
+    let ws_b = b.door().await?;
+
+    for action in ["accept", "decline"] {
+        let missing = app
+            .post(format!("/invitations/999999/{action}"))
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        let leaked = app
+            .post(format!("/invitations/{}/{action}", foreign.id))
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        assert_eq!(leaked.status(), missing.status(), "{action}");
+        assert_eq!(
+            leaked.json(),
+            missing.json(),
+            "{action}: same body as an id that does not exist"
+        );
+    }
+
+    let untouched = ws_b.query::<WorkspaceInvitation>().find(foreign.id).await?.unwrap();
+    assert!(untouched.accepted_at.is_none() && untouched.declined_at.is_none());
+    assert!(!member_of(&ws_b, &a.user).await?);
+
+    let inbox = app.get("/invitations/pending").acting_as(&a.user).await.json();
+    let listed: Vec<_> = inbox["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(listed, vec![own.invitation.id], "only what is addressed to A's user");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_join_request_decisions_answer_another_workspaces_request_as_missing(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let (mut ws_a, mut ws_b) = (a.workspace.clone(), b.workspace.clone());
+    update!(ws_a { join_policy: "request" }).await?;
+    update!(ws_b { join_policy: "request" }).await?;
+    let in_a = User::factory().create().await?;
+    let in_b = User::factory().create().await?;
+    app.post(format!("/workspaces/{}/join", a.workspace.slug))
+        .acting_as(&in_a)
+        .await
+        .assert_redirect();
+    app.post(format!("/workspaces/{}/join", b.workspace.slug))
+        .acting_as(&in_b)
+        .await
+        .assert_redirect();
+    let door_a = a.door().await?;
+    let door_b = b.door().await?;
+    let own = door_a.query::<WorkspaceJoinRequest>().first().await?.unwrap();
+    let foreign = door_b.query::<WorkspaceJoinRequest>().first().await?.unwrap();
+
+    for action in ["approve", "reject"] {
+        let missing = app
+            .post(format!("/workspace/requests/999999/{action}"))
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        let leaked = app
+            .post(format!("/workspace/requests/{}/{action}", foreign.id))
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        assert_eq!(leaked.status(), missing.status(), "{action}");
+        assert_eq!(
+            leaked.json(),
+            missing.json(),
+            "{action}: same body as an id that does not exist"
+        );
+    }
+
+    let untouched = door_b.query::<WorkspaceJoinRequest>().find(foreign.id).await?.unwrap();
+    assert_eq!(untouched.status, "pending");
+    assert!(untouched.responded_by_user_id.is_none());
+    assert!(!member_of(&door_b, &in_b).await?);
+
+    let listed = app.get("/workspace/requests").acting_as(&a.user).await.json();
+    let ids: Vec<_> = listed["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["id"].as_u64().unwrap())
+        .collect();
+    assert_eq!(ids, vec![own.id], "only A's own request is listed");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_user_search_flags_only_this_workspaces_invitations(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let target = create!(User {
+        name: "Targeted Person",
+        email: "targeted@example.test",
+        password: "password"
+    })
+    .await?;
+    b_invites(&b, "targeted@example.test").await?;
+
+    let found = app
+        .get("/workspace/users/search?q=targeted")
+        .acting_as(&a.user)
+        .await
+        .json();
+    assert_eq!(found["data"][0]["email"], target.email);
+    assert_eq!(found["data"][0]["invited"], false, "B's invitation is not A's");
+
+    a.door()
+        .await?
+        .invite("targeted@example.test", InviteRole::Member)
+        .await?;
+    let found = app
+        .get("/workspace/users/search?q=targeted")
+        .acting_as(&a.user)
+        .await
+        .json();
+    assert_eq!(found["data"][0]["invited"], true);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_inviting_an_address_another_workspace_invited_leaves_that_invitation_alone(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let foreign = b_invites(&b, "both@example.test").await?;
+    app.post("/workspace/invitations")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .json(json!({ "email": "both@example.test", "role": "guest" }))
+        .await
+        .assert_redirect();
+
+    let untouched = b
+        .door()
+        .await?
+        .query::<WorkspaceInvitation>()
+        .find(foreign.id)
+        .await?
+        .unwrap();
+    assert_eq!(
+        untouched.token.as_str(),
+        foreign.token.as_str(),
+        "B's token still works"
+    );
+    assert_eq!(untouched.role, "admin");
+    assert_eq!(untouched.invited_by_user_id, b.user.id);
+    assert_eq!(a.door().await?.query::<WorkspaceInvitation>().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_a_link_of_another_workspace_is_not_taken_by_someone_it_was_not_sent_to(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let foreign = b_invites(&b, "someone@example.test").await?;
+    create!(User {
+        name: "Someone",
+        email: "someone@example.test",
+        password: "password"
+    })
+    .await?;
+    let token = "t".repeat(64);
+    laravel::db::query!("UPDATE workspace_invitations SET token = {token} WHERE id = {foreign.id}")
+        .statement()
+        .await?;
+
+    app.post(format!("/invite/{token}"))
+        .acting_as(&a.user)
+        .await
+        .assert_redirect_to("/login");
+
+    let ws_b = b.door().await?;
+    assert!(!member_of(&ws_b, &a.user).await?);
+    let untouched = ws_b.query::<WorkspaceInvitation>().find(foreign.id).await?.unwrap();
+    assert!(untouched.accepted_at.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_joining_a_private_or_unknown_slug_changes_nothing(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let mut private = b.workspace.clone();
+    update!(private { join_policy: "private" }).await?;
+
+    app.post(format!("/workspaces/{}/join", b.workspace.slug))
+        .acting_as(&a.user)
+        .await
+        .assert_forbidden();
+    app.post("/workspaces/nowhere/join")
+        .acting_as(&a.user)
+        .await
+        .assert_not_found();
+
+    let ws_b = b.door().await?;
+    assert!(!member_of(&ws_b, &a.user).await?);
+    assert_eq!(ws_b.query::<WorkspaceJoinRequest>().count().await?, 0);
+    assert!(
+        member_of(&a.door().await?, &a.user).await?,
+        "A's own membership is there"
+    );
+
+    Ok(())
 }

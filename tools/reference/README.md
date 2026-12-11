@@ -50,6 +50,20 @@ time frozen at 2026-01-15 (no Faker): users `Ada Example <ada@example.test>` and
 | label / project / milestone / cycle | `backend` / `platform` / Alpha / Cycle 1 | `infra` / `rollout` / Alpha / Cycle 1 |
 | issues | 1 "Set up CI pipeline" (priority 1, In Progress, assigned, label+project+milestone+cycle), 2 "Write onboarding guide" (priority 3, Todo), 3 "Fix login redirect" (priority 0, Backlog) | same shape: "Provision staging cluster", "Document runbooks", "Rotate API credentials" |
 
+### Every section leaves the dataset as it found it
+
+The sections run in file order on one database, so a section that wrote rows used to change what
+the next one saw (user `cy`, the issue the valid `issues-create` call made, a registered OAuth
+client, a reset token, the labels, ...). Now every section that writes opens
+`DB::beginTransaction()` and ends with `DB::rollBack()` (and `app('cache')->flush()` if it filled
+the array cache with limiter keys), and a guard enforces it: right after seeding, the script
+`CHECKSUM TABLE`s every table; at each section boundary (`$checkpoint(..)`) it stops with the names
+of the tables that changed, an open transaction, a cache that still holds keys, or a clock that is
+not the frozen 2026-01-15 12:00:00. A section that needs a user or a cast (`user_c` in 9c, the
+`cleo`/`dan`/`eve`/`gus` cast in 10 and 10b) creates it itself inside its own transaction. MySQL does
+not roll AUTO_INCREMENT back, so ids keep growing across sections; fixtures only carry them
+normalised. Two consecutive full re-dumps leave `tests/fixtures/php` byte-identical.
+
 ## Fixtures
 
 | File | Content |
@@ -66,6 +80,11 @@ time frozen at 2026-01-15 (no Faker): users `Ada Example <ada@example.test>` and
 | `inertia-confirm-password.json` | `GET /user/confirm-password` as user_a, as the other Inertia fixtures. Runs after the mail fixtures |
 | `inertia-two-factor-challenge.json` | `GET /two-factor-challenge` (Inertia headers) while user_a's two-factor login is pending, in the cookie-jar session of `two-factor-json.json` (after `login_two_factor`); guest props |
 | `two-factor-json.json` | array of `{name, request:{method, uri, body}, status, body}`: Fortify's JSON answers (`Accept: application/json`) along one browser-like session with a cookie jar, in order: `login`, `password_confirmation_required` (423), `confirmed_password_status_unconfirmed`, `confirm_password_wrong` (422), `confirm_password` (201 `""`), `qr_code_disabled` (`[]`), `secret_key_disabled` (404), `recovery_codes_disabled` (`[]`), `enable`, `qr_code`, `secret_key`, `recovery_codes`, `regenerate_recovery_codes`, `confirm_wrong_code` (422), `confirm`, `logout` (204), `login_two_factor` (`{"two_factor": true}`), `challenge_wrong_code` (422), `challenge_recovery_code` (204), `confirm_password_again`, `disable`. Bodies are decoded JSON, an empty body is `""`. Runs last: it turns two-factor on for user_a (and off again at the end) |
+| `github-oauth-redirect.json` | `GET /gh/redirect?intent=login` with fake OAuth App credentials: `{status, location, query}` of the redirect to GitHub (Socialite's authorize URL). `state` is `<state:40>` (Socialite's 40 random characters), the host of `redirect_uri` is `<app_url>` |
+| `inertia-login-github-error.json` | `GET /login` (Inertia headers) right after `GET /gh/callback?error=access_denied&error_description=User canceled.` in one cookie jar: the page props carry `errors.github`. Appended after `two-factor-json.json`, in a fresh session |
+| `invitations-calls.json` | Section 10b of the script (after the teams cases, before GitHub). One stateful run of about 90 JSON requests on a cast it builds: users `fay`, `gil`, ... `mia` (`<key>@example.test`, `ivy` unverified), workspaces `door-open` (policy open), `door-request` (request, with an admin `ned` and a member `rae`) and `door-private`, a rejected join request of `lou`, and invitations with known tokens (`a`*64, `b`*64, ...; accepted, declined and expired ones among them). Each entry: `name`, `as` (a user key, or null for a guest), `method`, `uri` (`{inv:key}` is an invitation's id, `{req:user}` that user's join request's id), `body`, `status`, then `location` and `errors` (the flashed errors) for a redirect or `response` (normalised JSON) otherwise, `session_workspace` (slug) and `authenticated_as` (email) after the request, `mails` (recipients and subject of what it sent) and `changes` (the memberships, invitations, join requests and users that appeared or went, per kind). The last entry, `link_routes_are_throttled_after_ten_requests`, is the status of 11 guest GETs of `/invite/{token}` (`throttle:10,1`). The cache is flushed before each case so the limiter does not stop the guests; the cases run at 14:00 on the dump's day |
+| `inertia-accept-invitation.json`, `inertia-accept-invitation-existing-account.json`, `inertia-accept-invitation-invalid.json` | `{component, props, url}` of the guest page `GET /invite/{token}` for a usable token of a new address, one of an address with an account (`accountExists`), and an expired one. The token prop is `<token>` |
+| `mail-workspace-invitation.json`, `mail-workspace-join-request.json`, `mail-workspace-join-approved.json`, `mail-workspace-join-rejected.json` | `{subject, from, to, text, html}` of the first mail of each workspace notification (queued with the `sync` driver), as the other `mail-*` fixtures; `text` is empty (PHP sends only HTML). The invitation token in `/invite/{token}` is `<token>` |
 | `schema.json` | per table: `columns` (name, type, nullable, default, extra), `indexes` (name, unique, columns), `foreign_keys`. Excludes `migrations`, `sessions`, `cache*`, `jobs*`, `job_batches`, `failed_jobs`, `oauth_*` |
 | `password-hash.json` | `{"plain": "password", "hash": "<bcrypt from Hash::make>"}` |
 
@@ -102,6 +121,7 @@ to the Rust mail:
 | Value | Placeholder |
 |---|---|
 | the reset token in `/reset-password/{token}` (64 hex characters) | `/reset-password/<token>` |
+| the invitation token in `/invite/{token}` (64 letters and digits) | `/invite/<token>` |
 | user_a's id in `/email/verify/{id}/` | `/email/verify/<id:user:1>/` |
 | `expires=` and `signature=` of the signed verification link | `expires=<expires>`, `signature=<signature>` |
 | the current year in the footer (`© {year}`, PHP's `date('Y')`, which the frozen clock does not cover) | `© <year>` |
