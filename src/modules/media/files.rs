@@ -70,7 +70,7 @@ pub fn classify(head: &[u8], size: u64, detected: Option<(&str, &str)>) -> Class
         return Classified::neutral();
     };
     let lower = text.trim_start().to_ascii_lowercase();
-    if MARKUP.iter().any(|start| lower.starts_with(start) || lower.contains(start)) {
+    if MARKUP.iter().any(|start| lower.contains(start)) {
         return Classified::neutral();
     }
     if looks_like_csv(text) {
@@ -142,7 +142,10 @@ pub struct Written(Mutex<Vec<String>>);
 
 impl Written {
     fn record(&self, path: String) {
-        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(path);
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(path);
     }
 
     /// Removes every file written; a failure is logged, never raised.
@@ -221,9 +224,7 @@ async fn remove_paths(paths: Vec<String>) {
 }
 
 /// Runs `work` in one transaction and, when it fails, removes the files it wrote.
-pub async fn transaction<T>(
-    work: impl AsyncFnOnce(&Written) -> laravel::Result<T>,
-) -> laravel::Result<T> {
+pub async fn transaction<T>(work: impl AsyncFnOnce(&Written) -> laravel::Result<T>) -> laravel::Result<T> {
     let written = Written::default();
     let result = db::transaction(async |_| work(&written).await).await;
     if result.is_err() {

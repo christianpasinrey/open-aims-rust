@@ -2178,7 +2178,10 @@ async fn leak_issue_resources_with_identifiers_and_ids_of_another_workspace(app:
         deletes.push((response.status().as_u16(), response.json()["message"].clone()));
     }
     assert_eq!(deletes[0].0, 404);
-    assert_eq!(deletes[2], deletes[4], "B's resource on A's issue is one that does not exist");
+    assert_eq!(
+        deletes[2], deletes[4],
+        "B's resource on A's issue is one that does not exist"
+    );
     assert_eq!(deletes[3], deletes[4]);
     assert_eq!(deletes[4].1, json!("Resource not found."));
 

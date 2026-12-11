@@ -84,7 +84,10 @@ impl World {
 }
 
 fn fixture() -> Vec<Value> {
-    let path = format!("{}/tests/fixtures/php/issues-resources.json", env!("CARGO_MANIFEST_DIR"));
+    let path = format!(
+        "{}/tests/fixtures/php/issues-resources.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
     serde_json::from_str(&std::fs::read_to_string(path).expect("the fixture exists")).expect("valid JSON")
 }
 
@@ -210,7 +213,10 @@ enum Deviation {
     /// PHP fails with a 500 on medialibrary's own 10 MiB limit; the port stores the file.
     PhpFailsStored,
     /// PHP's finfo type of this file is not one the framework's detection reproduces.
-    Text { extension: &'static str, mime: &'static str },
+    Text {
+        extension: &'static str,
+        mime: &'static str,
+    },
     /// PHP's 500 on a name over the column; the port cuts the display name to 200 characters.
     CutName,
 }
@@ -223,7 +229,7 @@ fn deviation(name: &str) -> Option<Deviation> {
             field: "url",
             message: "The url field must be a valid URL.",
         }),
-        "file_11mb" |"file_exactly_25600_kb" => Some(PhpFailsStored),
+        "file_11mb" | "file_exactly_25600_kb" => Some(PhpFailsStored),
         "file_php_content" => Some(Text {
             extension: "txt",
             mime: "text/plain",
@@ -247,7 +253,10 @@ fn assert_answer(name: &str, response: &TestResponse, case: &Value) {
     let expected = &case["response"];
     let actual = response.json();
     // The framework's own "route not found" text is not PHP's.
-    if expected["message"].as_str().is_some_and(|m| m.starts_with("The route ")) {
+    if expected["message"]
+        .as_str()
+        .is_some_and(|m| m.starts_with("The route "))
+    {
         return;
     }
     assert_eq!(actual["message"], expected["message"], "{name}: message");
@@ -342,9 +351,7 @@ async fn the_resource_routes_answer_and_write_like_php(app: Application) -> lara
         assert_eq!(json!(resources), case["resources_added"], "{name}: resources added");
         let removed: Vec<_> = gone_resources
             .iter()
-            .map(|row| {
-                json!({ "issue": world.identifier_of(row.issue_id), "type": row.kind, "name": row.name })
-            })
+            .map(|row| json!({ "issue": world.identifier_of(row.issue_id), "type": row.kind, "name": row.name }))
             .collect();
         let expected_removed: Vec<_> = case["resources_removed"]
             .as_array()
@@ -387,7 +394,12 @@ async fn the_resource_routes_answer_and_write_like_php(app: Application) -> lara
             .iter()
             .map(|row| {
                 let mut row = row.clone();
-                for key in ["manipulations", "custom_properties", "generated_conversions", "responsive_images"] {
+                for key in [
+                    "manipulations",
+                    "custom_properties",
+                    "generated_conversions",
+                    "responsive_images",
+                ] {
                     row[key] = serde_json::from_str(row[key].as_str().unwrap()).unwrap();
                 }
                 row
@@ -398,7 +410,9 @@ async fn the_resource_routes_answer_and_write_like_php(app: Application) -> lara
             Some(Deviation::Neutral) => {
                 let php_name = expected_media[0]["file_name"].as_str().unwrap();
                 assert!(
-                    [".html", ".svg", ".xml"].iter().any(|extension| php_name.ends_with(extension)),
+                    [".html", ".svg", ".xml"]
+                        .iter()
+                        .any(|extension| php_name.ends_with(extension)),
                     "{name}: PHP keeps the executable extension"
                 );
                 expected_media[0]["file_name"] = json!("<hash>.bin");
@@ -423,7 +437,11 @@ async fn the_resource_routes_answer_and_write_like_php(app: Application) -> lara
                 "{name}: the file of a deleted resource is removed"
             );
         }
-        assert_eq!(gone_media.len(), case["media_removed"].as_array().unwrap().len(), "{name}");
+        assert_eq!(
+            gone_media.len(),
+            case["media_removed"].as_array().unwrap().len(),
+            "{name}"
+        );
 
         // The activity.
         let mut activities = Vec::new();
@@ -443,13 +461,7 @@ async fn the_resource_routes_answer_and_write_like_php(app: Application) -> lara
 
 // ---- Beyond PHP's fixture ----
 
-async fn upload(
-    app: &Application,
-    user: &User,
-    identifier: &str,
-    name: &str,
-    bytes: Vec<u8>,
-) -> TestResponse {
+async fn upload(app: &Application, user: &User, identifier: &str, name: &str, bytes: Vec<u8>) -> TestResponse {
     app.post(format!("/issues/{identifier}/resources"))
         .acting_as(user)
         .attach("file", Attachment::from_data(bytes, name))
@@ -504,7 +516,11 @@ async fn a_client_file_name_never_reaches_the_stored_path(app: Application) -> l
 
     let files = all_files(&world.disk).await?;
     let media = Media::query().get().await?;
-    assert_eq!(files.len(), media.len(), "one file per upload and nothing else: {files:?}");
+    assert_eq!(
+        files.len(),
+        media.len(),
+        "one file per upload and nothing else: {files:?}"
+    );
     for path in &files {
         let (directory, file) = path.split_once('/').expect("{id}/{name}");
         assert!(
@@ -574,7 +590,10 @@ async fn the_resource_routes_by_role_follow_php(app: Application) -> laravel::Re
     }
     assert_eq!(IssueResource::query().count().await?, 0);
     assert_eq!(Media::query().count().await?, 0);
-    assert!(all_files(&world.disk).await?.is_empty(), "every file went with its resource");
+    assert!(
+        all_files(&world.disk).await?.is_empty(),
+        "every file went with its resource"
+    );
     Ok(())
 }
 
@@ -596,10 +615,17 @@ async fn deleting_a_file_resource_removes_the_row_the_media_and_the_file(app: Ap
     let left = IssueResource::query().get().await?;
     assert_eq!(left.iter().map(|row| row.id).collect::<Vec<_>>(), vec![resources[0].id]);
     let left_media = Media::query().get().await?;
-    assert_eq!(left_media.iter().map(|row| row.id).collect::<Vec<_>>(), vec![media[0].id]);
+    assert_eq!(
+        left_media.iter().map(|row| row.id).collect::<Vec<_>>(),
+        vec![media[0].id]
+    );
     world.disk.assert_exists(&path_of(&media[0])).await;
     world.disk.assert_missing(&path_of(&media[1])).await;
-    assert_eq!(all_files(&world.disk).await?, vec![path_of(&media[0])], "the other file is untouched");
+    assert_eq!(
+        all_files(&world.disk).await?,
+        vec![path_of(&media[0])],
+        "the other file is untouched"
+    );
     Ok(())
 }
 
@@ -626,9 +652,13 @@ mod probe {
 
     pub async fn attach(Valid(form): Valid<Form>) -> laravel::Result<Redirect> {
         let workspace = app::modules::workspaces::models::Workspace::find_or_fail(form.workspace_id).await?;
-        let ws = CurrentWorkspace::for_member(workspace, form.user_id).await?.expect("a member");
+        let ws = CurrentWorkspace::for_member(workspace, form.user_id)
+            .await?
+            .expect("a member");
         files::transaction(async |written| {
-            let resource = create!(IssueResource::factory() { issue_id: form.issue_id, kind: "file", url: None::<String> }).await?;
+            let resource =
+                create!(IssueResource::factory() { issue_id: form.issue_id, kind: "file", url: None::<String> })
+                    .await?;
             files::attach(&ws, &resource, &form.file, written).await?;
             if form.fail {
                 return Err(laravel::abort(500));
@@ -671,7 +701,10 @@ async fn a_failure_after_the_file_was_written_leaves_no_file(app: Application) -
     let after = rows().await?;
     assert_eq!(after.resources.len(), 0, "no resource row");
     assert_eq!(after.media.len(), 0, "no media row");
-    assert!(all_files(&world.disk).await?.is_empty(), "no file, no directory left behind");
+    assert!(
+        all_files(&world.disk).await?.is_empty(),
+        "no file, no directory left behind"
+    );
 
     let kept = attempt(false).await;
     assert_eq!(kept.status().as_u16(), 302, "the same work commits when nothing fails");
@@ -687,7 +720,10 @@ async fn an_uploaded_page_is_served_as_a_download_not_as_a_page(app: Application
     let world = World::new(&app).await?;
     for (name, content) in [
         ("plan.html", "<!doctype html><script>alert(document.domain)</script>"),
-        ("logo.svg", "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"),
+        (
+            "logo.svg",
+            "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>",
+        ),
         ("data.xml", "<?xml version='1.0'?><root/>"),
         ("page.html", "just text that is called html"),
     ] {
@@ -705,7 +741,11 @@ async fn an_uploaded_page_is_served_as_a_download_not_as_a_page(app: Application
             assert!(media.file_name.ends_with(".bin"), "{name}: {}", media.file_name);
             assert_eq!(media.mime_type.as_deref(), Some("application/octet-stream"), "{name}");
         } else {
-            assert!(media.file_name.ends_with(".txt"), "plain text keeps a text name: {}", media.file_name);
+            assert!(
+                media.file_name.ends_with(".txt"),
+                "plain text keeps a text name: {}",
+                media.file_name
+            );
         }
         let url = app::modules::media::url(&media)?;
         let served = app.get(path_of_location(&url)).await;
@@ -728,4 +768,3 @@ fn referer(uri: &str) -> String {
     });
     format!("/issues/{}", if valid { identifier } else { "ENG-1" })
 }
-
