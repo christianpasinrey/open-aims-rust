@@ -1602,6 +1602,11 @@ mod issue_show_payloads {
                 "label_added",
                 json!({ "label_id": "abc", "label_name": "Bsecret abc", "label_color": "#bbbbbb" }),
             ),
+            // A kind the page does not know fails closed: its keys stay, its values are `null`.
+            (
+                "invented_kind",
+                json!({ "thing_id": b.user.id, "thing_name": "Bsecret invented", "nested": { "name": "Bsecret nested" } }),
+            ),
             // A numeric string that names A's own row is found, as a number would be.
             (
                 "label_removed",
@@ -1648,8 +1653,13 @@ mod issue_show_payloads {
             "an id that is not a number"
         );
         assert_eq!(
-            payloads[11]["label_name"], "Alabel",
+            payloads[12]["label_name"], "Alabel",
             "a string id found in the workspace"
+        );
+        assert_eq!(
+            payloads[11],
+            &json!({ "thing_id": null, "thing_name": null, "nested": null }),
+            "an unknown kind"
         );
         assert_eq!(payloads[3]["milestone_name"], Value::Null);
         assert_eq!(payloads[4]["label_name"], Value::Null);
@@ -1670,6 +1680,168 @@ mod issue_show_payloads {
         }
         Ok(())
     }
+}
+
+// ---- Phase 2 task 2 ----
+
+/// Everything the issue writes can change, in workspace B and in A: rows, history, labels, counters.
+async fn p22_state(fixture: &support::WsFixture) -> laravel::Result<serde_json::Value> {
+    use app::modules::issues::models::IssueActivity;
+    use app::modules::teams::models::IssueLabel;
+    let ids = fixture.issue_ids();
+    Ok(json!({
+        "issues": Issue::query()
+            .filter(Issue::workspace_id.eq(fixture.workspace.id))
+            .order_by(Issue::id)
+            .get()
+            .await?,
+        "counter": Team::find_or_fail(fixture.team.id).await?.issue_counter,
+        "activities": IssueActivity::query().filter(IssueActivity::issue_id.is_in(ids.clone())).count().await?,
+        "labels": IssueLabel::query().filter(IssueLabel::issue_id.is_in(ids)).count().await?,
+    }))
+}
+
+/// B's rows that A's user will point at.
+struct P22Foreign {
+    state: u64,
+    project: u64,
+    cycle: u64,
+    label: u64,
+    user: u64,
+}
+
+async fn p22_foreign(b: &support::WsFixture) -> laravel::Result<P22Foreign> {
+    let project = create!(Project::factory() { workspace: &b.workspace, name: "Secret B" }).await?;
+    let cycle = create!(app::modules::cycles::models::Cycle::factory() { team: &b.team, name: "Cycle B" }).await?;
+    let label = create!(Label::factory() { team: &b.team, name: "label-b" }).await?;
+    Ok(P22Foreign {
+        state: b.states[3].id,
+        project: project.id,
+        cycle: cycle.id,
+        label: label.id,
+        user: b.user.id,
+    })
+}
+
+async fn p22_consistent(app: &Application) -> laravel::Result<(support::WsFixture, support::WsFixture)> {
+    let (mut a, mut b) = two_workspaces(app).await?;
+    laravel::model::update!(a.team { issue_counter: 3_u64 }).await?;
+    laravel::model::update!(b.team { issue_counter: 3_u64 }).await?;
+    Ok((a, b))
+}
+
+/// A user of A, with B's identifiers on every route that takes one: the answer is the one for an
+/// identifier that names nothing, and no row of B changes.
+#[laravel::test]
+async fn leak_issue_writes_with_identifiers_of_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = p22_consistent(&app).await?;
+    let (a_before, b_before) = (p22_state(&a).await?, p22_state(&b).await?);
+
+    for (method, suffix, body) in [
+        ("PATCH", "", Some(json!({ "title": "Hijacked", "priority": 1 }))),
+        ("POST", "/archive", None),
+        ("POST", "/unarchive", None),
+        ("DELETE", "", None),
+    ] {
+        let mut answers = Vec::new();
+        for identifier in ["BBB-1", "ZZZ-1"] {
+            let uri = format!("/issues/{identifier}{suffix}");
+            let request = match method {
+                "PATCH" => app.patch(&uri),
+                "DELETE" => app.delete(&uri),
+                _ => app.post(&uri),
+            }
+            .acting_as(&a.user)
+            .header("accept", "application/json");
+            let response = match &body {
+                Some(body) => request.json(body.clone()).await,
+                None => request.await,
+            };
+            answers.push((response.status().as_u16(), response.json()));
+        }
+        assert_eq!(
+            answers[0], answers[1],
+            "{method} {suffix}: B's key answers like an unknown key"
+        );
+        assert_eq!(answers[0].0, 404);
+    }
+
+    let store = app
+        .post("/issues")
+        .acting_as(&a.user)
+        .json(json!({ "team_key": "BBB", "title": "Hijacked" }))
+        .await;
+    let unknown = app
+        .post("/issues")
+        .acting_as(&a.user)
+        .json(json!({ "team_key": "ZZZ", "title": "Hijacked" }))
+        .await;
+    assert_eq!(
+        (store.status().as_u16(), store.json()),
+        (unknown.status().as_u16(), unknown.json())
+    );
+
+    assert_eq!(p22_state(&b).await?, b_before, "B is untouched");
+    assert_eq!(p22_state(&a).await?, a_before, "so is A");
+    Ok(())
+}
+
+/// B's ids in the body of a store and of an update are refused exactly like ids that exist nowhere,
+/// and nothing is written (decision D2: PHP accepted them).
+#[laravel::test]
+async fn leak_issue_writes_with_ids_of_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = p22_consistent(&app).await?;
+    let foreign = p22_foreign(&b).await?;
+    let (a_before, b_before) = (p22_state(&a).await?, p22_state(&b).await?);
+    let nowhere = 999_999_999_u64;
+
+    let pairs = |id: fn(&P22Foreign) -> u64, field: &'static str| (field, id(&foreign), nowhere);
+    let store_fields = [
+        pairs(|f| f.state, "state_id"),
+        pairs(|f| f.project, "project_id"),
+        pairs(|f| f.cycle, "cycle_id"),
+        pairs(|f| f.user, "assignee_user_id"),
+    ];
+    for (field, theirs, none) in store_fields {
+        let answer = |id: u64| {
+            let mut body = json!({ "team_key": "AAA", "title": "x" });
+            body[field] = json!(id);
+            app.post("/issues").acting_as(&a.user).json(body)
+        };
+        let (theirs, none) = (answer(theirs).await, answer(none).await);
+        assert_eq!(theirs.status().as_u16(), 422, "store {field}");
+        assert_eq!(
+            theirs.json(),
+            none.json(),
+            "store {field}: like an id that exists nowhere"
+        );
+    }
+
+    let update_fields = [
+        ("workflow_state_id", json!(foreign.state), json!(nowhere)),
+        ("project_id", json!(foreign.project), json!(nowhere)),
+        ("cycle_id", json!(foreign.cycle), json!(nowhere)),
+        ("assignee_user_id", json!(foreign.user), json!(nowhere)),
+        ("labels", json!([foreign.label]), json!([nowhere])),
+    ];
+    for (field, theirs, none) in update_fields {
+        let answer = |value: serde_json::Value| {
+            app.patch("/issues/AAA-1")
+                .acting_as(&a.user)
+                .json(json!({ field: value }))
+        };
+        let (theirs, none) = (answer(theirs).await, answer(none).await);
+        assert_eq!(theirs.status().as_u16(), 422, "update {field}");
+        assert_eq!(
+            theirs.json(),
+            none.json(),
+            "update {field}: like an id that exists nowhere"
+        );
+    }
+
+    assert_eq!(p22_state(&a).await?, a_before, "nothing was written in A");
+    assert_eq!(p22_state(&b).await?, b_before, "nor in B");
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------------------------

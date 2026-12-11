@@ -376,7 +376,27 @@ impl Known {
                     }
                 }
             }
-            _ => {}
+            // Kinds whose payload names nothing of another row (plain values, or the issue's own
+            // resource).
+            "created"
+            | "archived"
+            | "unarchived"
+            | "title_changed"
+            | "description_changed"
+            | "priority_changed"
+            | "unassigned"
+            | "project_unset"
+            | "cycle_unset"
+            | "milestone_unset"
+            | "due_date_changed"
+            | "estimate_changed"
+            | "resource_added"
+            | "resource_removed" => {}
+            // A kind this page does not know may name anything: fail closed, keeping the keys.
+            _ => match payload.as_object_mut() {
+                Some(fields) => fields.values_mut().for_each(|value| *value = Value::Null),
+                None => *payload = Value::Null,
+            },
         }
     }
 }

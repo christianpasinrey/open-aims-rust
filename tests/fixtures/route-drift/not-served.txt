@@ -2,7 +2,6 @@ DELETE /cycles/{number}/resources/{id}
 DELETE /favourites/{id}
 DELETE /github-links/{id}
 DELETE /initiatives/{slug}/projects/{project}
-DELETE /issues/{identifier}
 DELETE /issues/{identifier}/resources/{id}
 DELETE /projects/{slug}
 DELETE /projects/{slug}/force
@@ -76,7 +75,6 @@ OPTIONS /settings/github
 PATCH /cycles/{number}
 PATCH /favourites/{id}
 PATCH /initiatives/{slug}
-PATCH /issues/{identifier}
 PATCH /projects/{slug}
 PATCH /projects/{slug}/milestones/{milestone}
 PATCH /settings
@@ -92,10 +90,7 @@ POST /gh/webhook
 POST /github-links
 POST /initiatives
 POST /initiatives/{slug}/projects
-POST /issues
-POST /issues/{identifier}/archive
 POST /issues/{identifier}/resources
-POST /issues/{identifier}/unarchive
 POST /projects
 POST /projects/{slug}/labels
 POST /projects/{slug}/members

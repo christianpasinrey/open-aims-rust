@@ -53,7 +53,7 @@ static GHERKIN: LazyLock<Regex> = LazyLock::new(|| {
 
 const RULES: Rules = &[
     ("team_key", "required|string|max:16"),
-    ("title", "required|string|max:500"),
+    ("title", "required|string|max:255"),
     ("description", "nullable|string"),
     ("priority", "nullable|integer|min:0|max:4"),
     ("state", "nullable|string|max:64"),

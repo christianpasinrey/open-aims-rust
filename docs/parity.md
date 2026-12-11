@@ -115,16 +115,16 @@ Two numbers must reconcile with `route:list`:
 | Method | URI | Name | Handler | Middleware | Returns | Phase | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
 | GET | `/inbox` | inbox.index | `Issues\InboxController@index` | web,auth,verified | Inertia `inbox/Index` | P2 | todo |  |
-| POST | `/issues/{identifier}/archive` | issues.archive | `Issues\IssueWriteController@archive` | web,auth,verified | redirect | P2 | todo |  |
+| POST | `/issues/{identifier}/archive` | issues.archive | `Issues\IssueWriteController@archive` | web,auth,verified | redirect | P2 | done | guests may write (PHP quirk, D1). `tests/issues_write.rs` |
 | GET | `/issues/{identifier}/preview` | issues.preview | `Issues\IssuePreviewController@show` | web,auth,verified | JSON | P2 | done | `src/modules/issues/preview.rs`; `tests/issues_show.rs`, `issues-preview.json`. A user is shown only while a member of the workspace (Task 2.3 deviation). |
 | DELETE | `/issues/{identifier}/resources/{id}` | issues.resources.destroy | `Issues\IssueResourceController@destroy` | web,auth,verified | redirect | P2 | todo |  |
 | POST | `/issues/{identifier}/resources` | issues.resources.store | `Issues\IssueResourceController@store` | web,auth,verified | redirect | P2 | todo |  |
-| POST | `/issues/{identifier}/unarchive` | issues.unarchive | `Issues\IssueWriteController@unarchive` | web,auth,verified | redirect | P2 | todo |  |
-| DELETE | `/issues/{identifier}` | issues.destroy | `Issues\IssueWriteController@destroy` | web,auth,verified | redirect | P2 | todo |  |
+| POST | `/issues/{identifier}/unarchive` | issues.unarchive | `Issues\IssueWriteController@unarchive` | web,auth,verified | redirect | P2 | done | `tests/issues_write.rs` |
+| DELETE | `/issues/{identifier}` | issues.destroy | `Issues\IssueWriteController@destroy` | web,auth,verified | redirect | P2 | done | soft delete, no activity, as PHP. `tests/issues_write.rs` |
 | GET | `/issues/{identifier}` | issues.show | `Issues\IssueDetailController@show` | web,auth,verified | Inertia `issues/Show` | P2 | done | `src/modules/issues/detail.rs`; the page matches `inertia-issues-show*.json` (whole document, key order). Deviations D5, D6, members-only users; GitHub props wait for Phase 5. 32 queries for a fully filled issue, constant in the number of rows. |
-| PATCH | `/issues/{identifier}` | issues.update | `Issues\IssueWriteController@update` | web,auth,verified | redirect | P2 | todo |  |
+| PATCH | `/issues/{identifier}` | issues.update | `Issues\IssueWriteController@update` | web,auth,verified | redirect | P2 | done | D2, D4, D13 (state of another team: 422 "Invalid state for this team."). `tests/issues_write.rs` |
 | GET | `/issues` | issues.index | `Issues\IssueListController@index` | web,auth,verified | Inertia `issues/Index` | P2 | done | Task 7: `src/modules/issues/handlers.rs` (`Authenticate` + `resolve_workspace`; `verified` not ported). `issues_index_matches_the_php_contract`, `issues_index_honours_each_filter`, `issues_index_requires_membership`, `leak_issues_index*` (3). |
-| POST | `/issues` | issues.store | `Issues\IssueWriteController@store` | web,auth,verified | redirect | P2 | todo |  |
+| POST | `/issues` | issues.store | `Issues\IssueWriteController@store` | web,auth,verified | redirect | P2 | done | D2, D4; a team without states is a 422 (PHP: 500). `tests/issues_write.rs` |
 
 ### 1.6 Projects (18)
 
@@ -679,8 +679,8 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Graphs/MapPageTest.php` | 2 | Graphs | - | todo |
 | `tests/Feature/Issues/InboxControllerTest.php` | 5 | Issues | - | todo |
 | `tests/Feature/Issues/IssueDetailControllerTest.php` | 7 | Issues | `tests/issues_show.rs` | partial | 6 ported; the `->todo()` children test is now real (D6); "includes linked PR rows" waits for Phase 5 (D8). |
-| `tests/Feature/Issues/IssueListControllerTest.php` | 13 | Issues | `tests/issues_index.rs` - 12 cases in `issues_index_honours_each_filter` (list, assignee me/unassigned/id, state, priority, project, one and two labels, group, defaults, sort=updated); the onboarding redirect is `redirects_to_onboarding_when_no_workspace_context_exists`. | done |
-| `tests/Feature/Issues/IssueWriteControllerTest.php` | 11 | Issues | - | todo |
+| `tests/Feature/Issues/IssueListControllerTest.php` | 13 | Issues | `tests/issues_index.rs` - 12 cases in `issues_index_honours_each_filter` (list, assignee me/unassigned/id, state, priority, project, one and two labels, group, defaults, sort=updated); the onboarding redirect (a user without workspace goes to `/onboarding`, as PHP) and the 403 for a session that points at a workspace the user left are in `issues_index_requires_membership`. The earlier 403 deviation for a workspace-less user was removed by Task 1.4. | partial |
+| `tests/Feature/Issues/IssueWriteControllerTest.php` | 11 | Issues | `tests/issues_write.rs` (the 11 cases are fixture cases: store_minimal, store_missing_title, store_unknown_team, update_title, update_priority, update_state_started/completed/canceled_stamps, update_labels_replace, update_state_of_another_team_aborts) | done |
 | `tests/Feature/Mcp/Graphs/GraphsMapTest.php` | 7 | Graphs | - | todo |
 | `tests/Feature/Mcp/Graphs/GraphsSchemaTest.php` | 5 | Graphs | - | todo |
 | `tests/Feature/Mcp/Graphs/GraphsToolsTest.php` | 9 | Graphs | - | todo |
@@ -783,7 +783,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 704 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 713 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
@@ -795,15 +795,15 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 <!-- parity-summary:start -->
 | Section | Total | done | partial | todo | n/a |
 |---|---|---|---|---|---|
-| 1. Routes | 157 | 66 | 3 | 78 | 10 |
+| 1. Routes | 157 | 71 | 3 | 73 | 10 |
 | 2. Inertia pages | 35 | 16 | 0 | 17 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 5 | 0 | 42 | 0 |
 | 4. Models and tables | 53 | 15 | 11 | 20 | 7 |
 | 5. Background work | 23 | 5 | 1 | 12 | 5 |
 | 6. Integrations | 29 | 7 | 1 | 17 | 4 |
 | 7. Middleware and cross-cutting | 40 | 14 | 8 | 12 | 6 |
-| 8. PHP tests (files) | 94 | 21 | 13 | 60 | 0 |
-| **Total** | **478** | **149** | **37** | **258** | **34** |
+| 8. PHP tests (files) | 94 | 22 | 13 | 59 | 0 |
+| **Total** | **478** | **155** | **37** | **252** | **34** |
 <!-- parity-summary:end -->
 
 ### Suggested port order
