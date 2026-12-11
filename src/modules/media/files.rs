@@ -1,0 +1,285 @@
+//! What spatie/laravel-medialibrary does for PHP's `IssueResource`: a `media` row in the `attachment`
+//! collection and the file under `{media.id}/{file_name}` on the `public` disk.
+//!
+//! The stored name is generated (40 random characters and an extension chosen from the file's
+//! contents), never derived from what the client called the file; the client's name is only
+//! metadata (`media.name`). Browser-executable content gets a neutral extension (decision D10).
+
+use std::path::Path;
+use std::sync::Mutex;
+
+use laravel::db;
+use laravel::http::UploadedFile;
+use laravel::model::Fill;
+use serde_json::{Value, json};
+use tokio::io::AsyncReadExt;
+
+use crate::core::workspace::CurrentWorkspace;
+use crate::modules::issues::models::IssueResource;
+use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
+
+pub const DISK: &str = "public";
+pub const ATTACHMENT: &str = "attachment";
+
+const SNIFFED: usize = 8192;
+const NEUTRAL_EXTENSION: &str = "bin";
+const NEUTRAL_TYPE: &str = "application/octet-stream";
+/// Extensions a browser may run or render with script from the app's own origin.
+const EXECUTABLE: [&str; 8] = ["html", "htm", "xhtml", "shtml", "svg", "xml", "js", "mjs"];
+/// Text that starts a page or a script whatever the file is called.
+const MARKUP: [&str; 6] = ["<!doctype html", "<html", "<svg", "<?xml", "<script", "<iframe"];
+
+/// How a file is stored: the extension of its stored name and the `mime_type` of its media row.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Classified {
+    pub extension: Option<String>,
+    pub mime_type: String,
+}
+
+impl Classified {
+    fn of(extension: &str, mime_type: &str) -> Self {
+        Self {
+            extension: Some(extension.to_owned()),
+            mime_type: mime_type.to_owned(),
+        }
+    }
+
+    fn neutral() -> Self {
+        Self::of(NEUTRAL_EXTENSION, NEUTRAL_TYPE)
+    }
+}
+
+/// PHP's `hashName()` extension (finfo over the contents) and `mime_content_type`, as far as the
+/// framework's byte detection and a text check reproduce them, except that executable content is
+/// stored as `bin` and `application/octet-stream`. `head` is the start of the file.
+pub fn classify(head: &[u8], size: u64, detected: Option<(&str, &str)>) -> Classified {
+    if let Some((extension, mime_type)) = detected {
+        return if EXECUTABLE.contains(&extension) {
+            Classified::neutral()
+        } else {
+            Classified::of(extension, mime_type)
+        };
+    }
+    if size == 0 {
+        return Classified {
+            extension: None,
+            mime_type: "application/x-empty".to_owned(),
+        };
+    }
+    let Some(text) = text_of(head) else {
+        return Classified::neutral();
+    };
+    let lower = text.trim_start().to_ascii_lowercase();
+    if MARKUP.iter().any(|start| lower.starts_with(start) || lower.contains(start)) {
+        return Classified::neutral();
+    }
+    if looks_like_csv(text) {
+        Classified::of("csv", "text/csv")
+    } else {
+        Classified::of("txt", "text/plain")
+    }
+}
+
+/// The text of `head`, unless it has a NUL or is not UTF-8 (a character cut by the end of `head` is fine).
+fn text_of(head: &[u8]) -> Option<&str> {
+    if head.contains(&0) {
+        return None;
+    }
+    match std::str::from_utf8(head) {
+        Ok(text) => Some(text),
+        Err(error) if error.error_len().is_none() => std::str::from_utf8(&head[..error.valid_up_to()]).ok(),
+        Err(_) => None,
+    }
+}
+
+/// At least two lines with the same number of commas, and at least one.
+fn looks_like_csv(text: &str) -> bool {
+    let mut counts = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| line.matches(',').count());
+    let Some(first) = counts.next() else {
+        return false;
+    };
+    first > 0 && counts.clone().next().is_some() && counts.all(|count| count == first)
+}
+
+pub async fn classify_file(file: &UploadedFile) -> laravel::Result<Classified> {
+    let mut head = Vec::with_capacity(SNIFFED);
+    tokio::fs::File::open(file.path())
+        .await?
+        .take(SNIFFED as u64)
+        .read_to_end(&mut head)
+        .await?;
+    let detected = file.extension().zip(file.content_type());
+    Ok(classify(&head, file.size(), detected))
+}
+
+#[derive(Fill)]
+#[fills(Media)]
+struct NewMedia {
+    model_type: String,
+    model_id: u64,
+    uuid: Option<String>,
+    collection_name: String,
+    name: String,
+    file_name: String,
+    mime_type: Option<String>,
+    disk: String,
+    conversions_disk: Option<String>,
+    size: u64,
+    manipulations: Value,
+    custom_properties: Value,
+    generated_conversions: Value,
+    responsive_images: Value,
+    order_column: Option<u32>,
+}
+
+/// Files written inside a transaction. When the transaction is undone, [`Written::discard`] removes
+/// them, so a rolled-back request leaves nothing on the disk.
+#[derive(Default)]
+pub struct Written(Mutex<Vec<String>>);
+
+impl Written {
+    fn record(&self, path: String) {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(path);
+    }
+
+    /// Removes every file written; a failure is logged, never raised.
+    pub async fn discard(&self) {
+        let paths = std::mem::take(&mut *self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
+        remove_paths(paths).await;
+    }
+}
+
+/// PHP's `$resource->addMedia(..)->usingFileName($upload->hashName())->usingName($original)->toMediaCollection('attachment', 'public')`:
+/// the row first (it gives the id), then the file at `{id}/{file_name}`. Call inside the caller's
+/// transaction and `discard` `written` if it is undone.
+pub async fn attach(
+    ws: &CurrentWorkspace,
+    resource: &IssueResource,
+    file: &UploadedFile,
+    written: &Written,
+) -> laravel::Result<Media> {
+    let classified = classify_file(file).await?;
+    let mut file_name = laravel::str::random(40);
+    if let Some(extension) = &classified.extension {
+        file_name.push('.');
+        file_name.push_str(extension);
+    }
+    let media = ws
+        .create(NewMedia {
+            model_type: ISSUE_RESOURCE_MEDIA.to_owned(),
+            model_id: resource.id,
+            uuid: Some(laravel::str::uuid().to_string()),
+            collection_name: ATTACHMENT.to_owned(),
+            name: file.client_name().to_owned(),
+            file_name: file_name.clone(),
+            mime_type: Some(classified.mime_type),
+            disk: DISK.to_owned(),
+            conversions_disk: Some(DISK.to_owned()),
+            size: file.size(),
+            manipulations: json!([]),
+            custom_properties: json!([]),
+            generated_conversions: json!([]),
+            responsive_images: json!([]),
+            // A resource holds one file (`singleFile()`), so it is always the first of its owner.
+            order_column: Some(1),
+        })
+        .await?;
+    let path = file.store_as(media.id.to_string(), &file_name).disk(DISK).await?;
+    written.record(path);
+    Ok(media)
+}
+
+/// The path of a media row's file on its disk: `{id}/{file_name}`.
+pub fn path_of(media: &Media) -> String {
+    format!("{}/{}", media.id, media.file_name)
+}
+
+/// The files of media rows that are already deleted. A file that cannot be removed is logged: the
+/// rows are gone and the request has succeeded.
+pub async fn remove_files(media: &[Media]) {
+    remove_paths(media.iter().map(path_of).collect()).await;
+}
+
+async fn remove_paths(paths: Vec<String>) {
+    for path in paths {
+        let removed = async {
+            laravel::storage::disk(DISK)?.delete(&path).await?;
+            // The directory `{id}` is the media's own; it is empty now.
+            if let Some(directory) = Path::new(&path).parent().and_then(Path::to_str) {
+                laravel::storage::disk(DISK)?.delete_directory(directory).await?;
+            }
+            Ok::<_, laravel::Error>(())
+        }
+        .await;
+        if let Err(error) = removed {
+            tracing::warn!(%path, %error, "could not remove a stored file");
+        }
+    }
+}
+
+/// Runs `work` in one transaction and, when it fails, removes the files it wrote.
+pub async fn transaction<T>(
+    work: impl AsyncFnOnce(&Written) -> laravel::Result<T>,
+) -> laravel::Result<T> {
+    let written = Written::default();
+    let result = db::transaction(async |_| work(&written).await).await;
+    if result.is_err() {
+        written.discard().await;
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text(content: &str) -> Classified {
+        classify(content.as_bytes(), content.len() as u64, None)
+    }
+
+    #[test]
+    fn plain_text_is_txt_and_a_table_is_csv() {
+        assert_eq!(text("hello\nworld\n"), Classified::of("txt", "text/plain"));
+        assert_eq!(text("id,name\n1,Ada\n2,Ben\n"), Classified::of("csv", "text/csv"));
+        assert_eq!(text("one, two\nthree\n"), Classified::of("txt", "text/plain"));
+    }
+
+    #[test]
+    fn markup_and_scripts_never_keep_an_executable_extension() {
+        for content in [
+            "<!doctype html><html></html>",
+            "  <HTML><body>",
+            "<svg xmlns='http://www.w3.org/2000/svg'/>",
+            "<?xml version='1.0'?><root/>",
+            "plain text first\n<script>alert(1)</script>",
+        ] {
+            assert_eq!(text(content), Classified::neutral(), "{content}");
+        }
+        for extension in EXECUTABLE {
+            assert_eq!(
+                classify(b"x", 1, Some((extension, "text/whatever"))),
+                Classified::neutral(),
+                "{extension}"
+            );
+        }
+        assert_eq!(
+            classify(b"%PDF", 4, Some(("pdf", "application/pdf"))),
+            Classified::of("pdf", "application/pdf")
+        );
+    }
+
+    #[test]
+    fn binary_and_empty_files() {
+        assert_eq!(classify(b"\x00\x01binary", 8, None), Classified::neutral());
+        assert_eq!(
+            classify(b"", 0, None),
+            Classified {
+                extension: None,
+                mime_type: "application/x-empty".to_owned()
+            }
+        );
+    }
+}
