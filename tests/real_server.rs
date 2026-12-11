@@ -1742,14 +1742,69 @@ async fn locks_held_by(statement: impl AsyncFnOnce() -> laravel::Result<()>) -> 
     .expect("the probe transaction")
 }
 
-/// What the write paths lock when they read an issue's plans and an edge of `issues-link`. The
-/// statements are the ones `plans::attach` and `issues-link` issue (same door query, same filter);
-/// the review asked whether their door scoping (`IN (SELECT … issues …)`) also locks issue rows.
-/// It must not: the issue locks are taken in id order by the callers, and a statement that also
-/// locked issue rows in its own order could deadlock against them.
+/// What a plan attach locks, observed on the real function (`plans::attach::attach_issue_plan`)
+/// inside an open transaction: the issue's own row, the plan rows it demotes, and nothing else. In
+/// particular no other issue row (the review asked whether the door's `IN (SELECT … issues …)`
+/// scoping locks issue rows) and no next-key or gap lock on `plans`: those are what made attaches
+/// to unrelated issues deadlock (`plan_updates_on_different_issues_never_fail`).
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
-fn reads_of_plans_and_relations_lock_no_issue_row() {
+fn a_plan_attach_locks_only_its_issue_and_its_plans() {
+    use app::modules::plans::attach::{PlanDraft, attach_issue_plan};
+
+    real_test("attach_probe", async |w| {
+        let door = w.door(&w.ada.user).await;
+        let (planned, unplanned) = (w.issue(1), w.issue(2));
+        for n in 0..2 {
+            w.tool(
+                &w.ada,
+                "issues-update",
+                json!({ "identifier": identifier(planned), "plan_content": format!("plan {n}"), "plan_format": "md" }),
+            )
+            .await
+            .done();
+        }
+        for issue in [planned, unplanned] {
+            let locks = locks_held_by(async || {
+                let draft = PlanDraft {
+                    content: "probe".into(),
+                    format: "md".into(),
+                    libs: Vec::new(),
+                    created_by_user_id: Some(w.ada.user.id),
+                };
+                attach_issue_plan(&door, issue, draft).await.map(|_| ())
+            })
+            .await;
+            eprintln!("[real_server] attach to {}:", identifier(issue));
+            for lock in &locks {
+                eprintln!("[real_server]     {lock:?}");
+            }
+            for (object, index, mode, data) in &locks {
+                match object.as_str() {
+                    "issues" => assert!(
+                        index == "PRIMARY" && mode == "X,REC_NOT_GAP" && *data == issue.id.to_string(),
+                        "{}: an issue lock beyond its own row: {locks:?}",
+                        identifier(issue)
+                    ),
+                    "plans" => assert!(
+                        mode.ends_with("REC_NOT_GAP"),
+                        "{}: a next-key or gap lock on plans: {locks:?}",
+                        identifier(issue)
+                    ),
+                    _ => {}
+                }
+            }
+        }
+    });
+}
+
+/// Review 2.7 U1, answered once for the statements as task 2.7 wrote them (`FOR UPDATE` reads of
+/// an issue's plans and of an edge). Kept as a record: they lock no issue row, but they take
+/// next-key locks up to the supremum of `plans` and on neighbouring edges of `issue_relations`,
+/// which is why task 2.9 made both reads plain.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn locking_reads_of_plans_and_relations_lock_no_issue_row() {
     use app::modules::plans::models::{ISSUE_PLANABLE, Plan};
 
     real_test("lock_probe", async |w| {

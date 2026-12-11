@@ -51,9 +51,12 @@ pub async fn attach_issue_plan(ws: &CurrentWorkspace, issue: &Issue, draft: Plan
         .query::<Plan>()
         .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id))
         .order_by(Plan::id)
-        // PHP's `lockForUpdate()->max('version')`: the read that decides the next version is a
-        // locking one, so it never relies on the issue lock having been granted before its snapshot.
-        .lock_for_update()
+        // A plain read, unlike PHP's `lockForUpdate()->max('version')`: under REPEATABLE READ a
+        // locking read of this range takes next-key locks up to the index's supremum, which every
+        // attach to an issue without later plans shares, and two such attaches deadlock on insert
+        // intention often enough to exhaust the retries (task 2.9, `plan_updates_on_different_issues_never_fail`).
+        // It is still current: every caller takes the issue's row lock as its transaction's first
+        // statement, so the snapshot this read opens is taken after the previous attach committed.
         .get()
         .await?;
     let next_version = plans.iter().map(|plan| plan.version).max().unwrap_or(0) + 1;

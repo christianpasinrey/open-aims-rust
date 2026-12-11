@@ -153,8 +153,11 @@ async fn issues_link(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
             .query::<IssueRelation>()
             .filter(IssueRelation::kind.eq(&kind) & ends)
             .order_by(IssueRelation::id)
-            // A locking read: the check that decides whether to insert never rests on the issue locks alone.
-            .lock_for_update()
+            // A plain read: a locking one takes next-key locks on neighbouring edges and the
+            // index's supremum, so links on unrelated pairs deadlocked on insert intention often
+            // enough to exhaust the retries (task 2.9, `links_on_disjoint_pairs_never_fail`). It is
+            // current because both issue locks above are this transaction's first statements: its
+            // snapshot is taken after any call on the same pair committed.
             .get()
             .await?;
 
