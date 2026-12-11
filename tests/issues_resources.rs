@@ -19,7 +19,7 @@ use laravel::model::create;
 use laravel::storage::{self, FakeDisk};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, ToSpan};
 use serde_json::{Value, json};
 use support::join;
 use support::php_dump::{DumpWorkspace, php_dump_dataset};
@@ -482,35 +482,47 @@ async fn all_files(disk: &FakeDisk) -> laravel::Result<Vec<String>> {
 #[laravel::test]
 async fn a_client_file_name_never_reaches_the_stored_path(app: Application) -> laravel::Result<()> {
     let world = World::new(&app).await?;
-    for (index, name) in [
+    // The framework's multipart reader already keeps only what follows the last `/` or `\`, so what
+    // reaches the handler is a plausible file name (`x.php`, `evil.txt`) or something odd (`..`, `CON.txt`,
+    // a trailing dot or space): none of it may shape the stored name or its place.
+    let hostile = [
         "../../x.php",
         "..\\..\\evil.txt",
         "/etc/passwd",
         "C:\\Windows\\system.ini",
+        "C:evil.txt",
+        "\\\\server\\share\\x.txt",
         "....//....//x",
         "..",
+        ".",
         "a/../../b.txt",
         "%2e%2e%2fencoded.txt",
-    ]
-    .into_iter()
-    .enumerate()
-    {
+        "CON.txt",
+        "NUL",
+        "aux.txt",
+        "evil.txt.",
+        "evil.txt ",
+        "evil.html",
+        ".htaccess",
+        "index.php",
+    ];
+    for (index, name) in hostile.into_iter().enumerate() {
         let response = upload(&app, &world.a.user, "ENG-1", name, b"plain text\n".to_vec()).await;
         assert_eq!(response.status().as_u16(), 302, "{name:?}");
 
         let media = Media::query().order_by(Media::id).get().await?;
         assert_eq!(media.len(), index + 1, "{name:?}");
         let row = media.last().unwrap();
+        let (stem, extension) = row
+            .file_name
+            .split_once('.')
+            .expect("a generated name has an extension");
         assert!(
-            !row.file_name.contains(['/', '\\', '%', '\0']) && !row.file_name.contains(".."),
-            "{name:?}: the stored name is generated: {}",
+            stem.len() == 40 && stem.chars().all(|c| c.is_ascii_alphanumeric()) && extension == "txt",
+            "{name:?}: the stored name is 40 random characters and the neutral extension: {}",
             row.file_name
         );
-        assert!(
-            !row.name.contains(['/', '\\']),
-            "{name:?}: the display name is only the last part: {}",
-            row.name
-        );
+        assert!(!name.contains(stem), "{name:?}");
         world.disk.assert_exists(&format!("{}/{}", row.id, row.file_name)).await;
     }
 
@@ -531,6 +543,24 @@ async fn a_client_file_name_never_reaches_the_stored_path(app: Application) -> l
         );
         assert!(!file.contains('/'), "{path}");
     }
+    Ok(())
+}
+
+/// PHP stores the client name in `media.name` (`varchar(255)`) and answers a 500 above it; the
+/// message is this port's own, not Laravel's.
+#[laravel::test]
+async fn a_client_file_name_over_the_column_is_a_validation_error(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    let name = format!("{}.txt", "n".repeat(260));
+    let response = upload(&app, &world.a.user, "ENG-1", &name, b"text\n".to_vec()).await;
+
+    assert_eq!(response.status().as_u16(), 422);
+    assert_eq!(
+        response.json()["errors"]["file"][0],
+        json!("The file name must not be greater than 255 characters.")
+    );
+    assert_eq!(rows().await?.resources.len(), 0);
+    assert!(all_files(&world.disk).await?.is_empty());
     Ok(())
 }
 
@@ -647,6 +677,8 @@ mod probe {
         user_id: u64,
         issue_id: u64,
         fail: bool,
+        #[serde(default)]
+        pause: bool,
         file: UploadedFile,
     }
 
@@ -663,6 +695,10 @@ mod probe {
             if form.fail {
                 return Err(laravel::abort(500));
             }
+            if form.pause {
+                // Long enough for the route's timeout to drop this future after the file was written.
+                tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            }
             Ok(())
         })
         .await?;
@@ -675,9 +711,71 @@ fn app_with_the_probe() -> Application {
         .with_routing(|routing, _| {
             routing.routes(|route| {
                 route.post("/p24-probe", probe::attach);
+                route
+                    .post("/p24-probe-slow", probe::attach)
+                    .middleware(laravel::http::middleware::Timeout::after(400.milliseconds()));
             });
         })
         .create()
+}
+
+/// A request that is dropped after the file was written (a timeout here; a client disconnect or a
+/// panic in the handler drop the future the same way) rolls the rows back and must not leave the file.
+#[laravel::test(app = app_with_the_probe)]
+async fn a_request_dropped_after_the_file_was_written_leaves_no_file(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    let attempt = |uri: &'static str, pause: bool| {
+        app.post(uri)
+            .attach("file", Attachment::from_data("hello\n", "notes.txt"))
+            .form([
+                ("workspace_id", world.a.workspace.id.to_string()),
+                ("user_id", world.a.user.id.to_string()),
+                ("issue_id", world.a.issues[0].id.to_string()),
+                ("fail", "0".to_owned()),
+                ("pause", u8::from(pause).to_string()),
+            ])
+            .header("accept", "application/json")
+    };
+
+    let dropped = attempt("/p24-probe-slow", true).await;
+    assert_eq!(
+        dropped.status().as_u16(),
+        503,
+        "the route's timeout answered: {}",
+        dropped.text()
+    );
+    // The removal runs on a task of its own, a moment after the future was dropped.
+    let mut listed = Vec::new();
+    for _ in 0..50 {
+        // Listing while the removal is deleting the directory can fail: look again.
+        match all_files(&world.disk).await {
+            Ok(files) if files.is_empty() => {
+                listed = files;
+                break;
+            }
+            Ok(files) => listed = files,
+            Err(_) => {}
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(
+        listed.is_empty(),
+        "no file left after the request was dropped: {listed:?}"
+    );
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    let after = rows().await?;
+    assert_eq!((after.resources.len(), after.media.len()), (0, 0), "no rows");
+
+    let kept = attempt("/p24-probe", false).await;
+    assert_eq!(kept.status().as_u16(), 302);
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(
+        all_files(&world.disk).await?.len(),
+        1,
+        "a committed upload keeps its file"
+    );
+    assert_eq!(rows().await?.media.len(), 1);
+    Ok(())
 }
 
 /// A failure after the file was written undoes the rows and removes the stored file.
@@ -755,6 +853,12 @@ async fn an_uploaded_page_is_served_as_a_download_not_as_a_page(app: Application
             !content_type.contains("html") && !content_type.contains("svg") && !content_type.contains("xml"),
             "{name}: served as {content_type}"
         );
+        if served_html {
+            assert_eq!(
+                content_type, "application/octet-stream",
+                "{name}: a neutralised file downloads"
+            );
+        }
         assert_eq!(served.header("x-content-type-options"), Some("nosniff"), "{name}");
     }
     Ok(())

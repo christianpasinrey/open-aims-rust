@@ -135,23 +135,68 @@ struct NewMedia {
     order_column: Option<u32>,
 }
 
-/// Files written inside a transaction. When the transaction is undone, [`Written::discard`] removes
-/// them, so a rolled-back request leaves nothing on the disk.
-#[derive(Default)]
-pub struct Written(Mutex<Vec<String>>);
+/// The files a transaction writes, and the guard that removes them unless it commits.
+///
+/// A path is recorded before the file is written. The guard removes the files when the transaction
+/// fails ([`Written::discard`]) and also when the request's future is dropped before the end (a
+/// timeout, a client that disconnects, a panic): `Drop` cannot await, so it hands the paths to a task
+/// that was spawned, with the request's context, when the guard was made. [`Written::disarm`] after a
+/// successful commit keeps the files. The paths are the ones this module generated (`{media id}/{random
+/// name}`), never anything the client sent.
+pub struct Written {
+    paths: Mutex<Vec<String>>,
+    cleaner: Mutex<Option<tokio::sync::oneshot::Sender<Vec<String>>>>,
+}
 
 impl Written {
+    fn new() -> Self {
+        let (cleaner, removal) = tokio::sync::oneshot::channel::<Vec<String>>();
+        // Waits until the guard is dropped armed (it receives the paths) or disarmed (the sender is dropped).
+        laravel::task::spawn(async move {
+            if let Ok(paths) = removal.await {
+                remove_paths(paths).await;
+            }
+        });
+        Self {
+            paths: Mutex::new(Vec::new()),
+            cleaner: Mutex::new(Some(cleaner)),
+        }
+    }
+
     fn record(&self, path: String) {
-        self.0
+        self.paths
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .push(path);
     }
 
-    /// Removes every file written; a failure is logged, never raised.
+    /// Keeps the files: the transaction committed.
+    pub fn disarm(&self) {
+        self.cleaner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+    }
+
+    /// Removes every file written, now; a failure is logged, never raised.
     pub async fn discard(&self) {
-        let paths = std::mem::take(&mut *self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
+        self.disarm();
+        let paths = std::mem::take(&mut *self.paths.lock().unwrap_or_else(|poisoned| poisoned.into_inner()));
         remove_paths(paths).await;
+    }
+}
+
+impl Drop for Written {
+    fn drop(&mut self) {
+        let cleaner = self
+            .cleaner
+            .get_mut()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        if let Some(cleaner) = cleaner {
+            let paths = std::mem::take(self.paths.get_mut().unwrap_or_else(|poisoned| poisoned.into_inner()));
+            let _ = cleaner.send(paths);
+        }
     }
 }
 
@@ -190,8 +235,9 @@ pub async fn attach(
             order_column: Some(1),
         })
         .await?;
-    let path = file.store_as(media.id.to_string(), &file_name).disk(DISK).await?;
-    written.record(path);
+    // Recorded first: a write that fails or is cut short still leaves its directory to remove.
+    written.record(path_of(&media));
+    file.store_as(media.id.to_string(), &file_name).disk(DISK).await?;
     Ok(media)
 }
 
@@ -223,12 +269,17 @@ async fn remove_paths(paths: Vec<String>) {
     }
 }
 
-/// Runs `work` in one transaction and, when it fails, removes the files it wrote.
+/// Runs `work` in one transaction; the files it wrote stay only if the transaction commits. When it
+/// fails, or this future is dropped before it ends, they are removed.
+///
+/// It must be the outermost transaction: inside another one, the guard is disarmed when this one
+/// ends, and a rollback of the outer one would leave the files.
 pub async fn transaction<T>(work: impl AsyncFnOnce(&Written) -> laravel::Result<T>) -> laravel::Result<T> {
-    let written = Written::default();
+    let written = Written::new();
     let result = db::transaction(async |_| work(&written).await).await;
-    if result.is_err() {
-        written.discard().await;
+    match &result {
+        Ok(_) => written.disarm(),
+        Err(_) => written.discard().await,
     }
     result
 }
