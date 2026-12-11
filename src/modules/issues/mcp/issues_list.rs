@@ -5,11 +5,12 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
+use super::board::{by_id, priority_label};
+use super::filters;
 use crate::core::workspace::CurrentWorkspace;
-use crate::mcp::validation::{Rules, php_int, php_is_numeric, php_string, php_trim, validate};
+use crate::mcp::validation::{Rules, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::models::{User, php_date};
-use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::models::Issue;
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
@@ -108,70 +109,13 @@ async fn issues_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
     };
     let args = validate(&IssuesList, arguments)?;
 
-    let mut issues = ws.query::<Issue>().filter(Issue::archived_at.is_null());
-
-    if let Some(team) = args.filled("team") {
-        let team = php_string(team);
-        let Some(team_id) = ws
-            .query::<Team>()
-            .filter(Team::key.eq(team.to_ascii_uppercase()))
-            .value(Team::id)
-            .await?
-        else {
-            return Err(ToolError::message(format!("Team '{team}' not found.")));
-        };
-        issues = issues.filter(Issue::team_id.eq(team_id));
-    }
-
-    if let Some(state) = args.filled("state") {
-        let states = ws
-            .query::<WorkflowState>()
-            .filter(WorkflowState::kind.eq(php_string(state)))
-            .select_column(WorkflowState::id);
-        issues = issues.filter(Issue::workflow_state_id.is_in(states));
-    }
-
-    if let Some(assignee) = args.filled("assignee") {
-        issues = match php_string(assignee).as_str() {
-            "me" => issues.filter(Issue::assignee_user_id.eq(ctx.user.id)),
-            "unassigned" => issues.filter(Issue::assignee_user_id.is_null()),
-            // A negative id names nobody; ids start at 1.
-            _ if php_is_numeric(assignee) => {
-                issues.filter(Issue::assignee_user_id.eq(u64::try_from(php_int(assignee)).unwrap_or(0)))
-            }
-            email => issues.filter(
-                Issue::assignee_user_id.is_in(User::query().filter(User::email.eq(email)).select_column(User::id)),
-            ),
-        };
-    }
-
-    if let Some(priority) = args.get("priority") {
-        issues = issues.filter(Issue::priority.eq(u8::try_from(php_int(priority)).unwrap_or(u8::MAX)));
-    }
-
-    // One subquery per requested label, as PHP adds one `whereHas` per label. PHP sets no limit on
-    // the list; the request body limit (2 MB) is what bounds it.
-    if args.filled("labels").is_some() {
-        for name in args.items("labels") {
-            let label_ids = ws
-                .query::<Label>()
-                .filter(Label::name.eq(php_string(name)))
-                .select_column(Label::id);
-            let labelled = ws
-                .query::<IssueLabel>()
-                .filter(IssueLabel::label_id.is_in(label_ids))
-                .select_column(IssueLabel::issue_id);
-            issues = issues.filter(Issue::id.is_in(labelled));
-        }
-    }
-
-    if let Some(project) = args.filled("project") {
-        let projects = ws
-            .query::<Project>()
-            .filter(Project::slug.eq(php_string(project)))
-            .select_column(Project::id);
-        issues = issues.filter(Issue::project_id.is_in(projects));
-    }
+    let mut issues = filters::apply(
+        &ws,
+        ctx.user.id,
+        &args,
+        ws.query::<Issue>().filter(Issue::archived_at.is_null()),
+    )
+    .await?;
 
     if let Some(milestone) = args.filled("milestone") {
         let milestone = php_string(milestone);
@@ -186,14 +130,6 @@ async fn issues_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
             .filter(matching)
             .select_column(ProjectMilestone::id);
         issues = issues.filter(Issue::project_milestone_id.is_in(milestones));
-    }
-
-    if let Some(cycle_number) = args.filled("cycle_number") {
-        let cycles = ws
-            .query::<Cycle>()
-            .filter(Cycle::number.eq(u32::try_from(php_int(cycle_number)).unwrap_or(u32::MAX)))
-            .select_column(Cycle::id);
-        issues = issues.filter(Issue::cycle_id.is_in(cycles));
     }
 
     let limit = args.get("limit").map_or(50, php_int);
@@ -310,20 +246,4 @@ async fn present(ws: &CurrentWorkspace, issues: &[Issue]) -> Result<Vec<Value>, 
             }))
         })
         .collect()
-}
-
-fn by_id<T>(rows: Vec<T>, id: impl Fn(&T) -> u64) -> HashMap<u64, T> {
-    rows.into_iter().map(|row| (id(&row), row)).collect()
-}
-
-/// PHP's `IssuePriority::label()`.
-fn priority_label(priority: u8) -> Option<&'static str> {
-    Some(match priority {
-        0 => "No priority",
-        1 => "Urgent",
-        2 => "High",
-        3 => "Medium",
-        4 => "Low",
-        _ => return None,
-    })
 }
