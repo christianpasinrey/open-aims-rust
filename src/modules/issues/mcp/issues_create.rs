@@ -15,7 +15,8 @@ use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
-use crate::modules::issues::models::{Issue, IssueActivity};
+use crate::modules::issues::activity;
+use crate::modules::issues::models::Issue;
 use crate::modules::issues::refs::{
     TeamLabels, find_issue_by_identifier, project_milestone, team_labels, workspace_member,
 };
@@ -212,15 +213,6 @@ struct NewIssueLabel {
     label_id: u64,
     created_at: Option<Timestamp>,
     updated_at: Option<Timestamp>,
-}
-
-#[derive(Fill)]
-#[fills(IssueActivity)]
-struct NewIssueActivity {
-    issue_id: u64,
-    actor_user_id: Option<u64>,
-    kind: String,
-    occurred_at: Timestamp,
 }
 
 #[derive(Fill)]
@@ -453,13 +445,7 @@ async fn write_issue(
         .await?;
     }
 
-    ws.create(NewIssueActivity {
-        issue_id: issue.id,
-        actor_user_id: actor,
-        kind: "created".to_owned(),
-        occurred_at: laravel::now().into(),
-    })
-    .await?;
+    activity::created(ws, &issue, actor).await?;
 
     let plan = match plan {
         Some(mut plan) => {
