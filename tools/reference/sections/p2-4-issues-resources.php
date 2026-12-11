@@ -72,6 +72,10 @@ $p24_files = [
     'zeros_11mb' => ['eleven.bin', ['zeros' => 11 * 1000 * 1000]],
     'zeros_25mb' => ['twentyfive.bin', ['zeros' => 25600 * 1024]],
     'zeros_25mb_1kb' => ['over.bin', ['zeros' => 25601 * 1024]],
+    // Close-out (review 2.4 M7 and M4).
+    'empty_client_name' => ['', "hello\n"],
+    'windows_1252_txt' => ['latin1.txt', "Caf\xe9 cr\xe8me br\xfbl\xe9e\nsecond line\n"],
+    'windows_1252_csv' => ['latin1.csv', "id,name,city\n1,Jos\xe9,M\xe1laga\n2,Ren\xe9e,Orl\xe9ans\n"],
 ];
 
 $p24_upload = static function (array $spec) use ($p24_work): UploadedFile {
@@ -168,7 +172,13 @@ $p24_send = static function (string $name, string $who, string $method, string $
     if ($file !== null) {
         $spec = $p24_files[$file];
         $spec = array_replace([$spec[0], $spec[1]], $fileOverride);
-        $upload = ['file' => $p24_upload($spec)];
+        // A part with `filename=""` never reaches the app as a file: PHP's multipart parser
+        // (`rfc1867.c`) marks it `UPLOAD_ERR_NO_FILE` and drops its bytes, and Symfony's `FileBag`
+        // turns that `$_FILES` entry into `null`. The kernel is driven without the SAPI, so the
+        // case hands over exactly that `$_FILES` entry.
+        $upload = ['file' => $spec[0] === ''
+            ? ['name' => '', 'type' => '', 'tmp_name' => '', 'error' => UPLOAD_ERR_NO_FILE, 'size' => 0]
+            : $p24_upload($spec)];
     }
     $resolvedUri = preg_replace_callback('/\{made:([a-z0-9_]+)\}/', static fn (array $m): string => (string) $p24_made[$m[1]], $uri);
 
@@ -298,6 +308,11 @@ $remove('delete_unknown_team', '/issues/NOPE-1/resources/1');
 $remove('delete_unknown_issue', '/issues/ENG-999/resources/1');
 $remove('delete_non_numeric_id', '/issues/ENG-1/resources/abc');
 $remove('delete_by_ben_his_own_file', '/issues/OPS-1/resources/{made:b_file}', 'ben');
+
+// Close-out cases, appended so every earlier entry stays as it was.
+$add('file_with_an_empty_client_name', 'ENG-1', ['type' => 'file'], 'empty_client_name');
+$add('file_windows_1252_text', 'ENG-1', ['type' => 'file'], 'windows_1252_txt');
+$add('file_windows_1252_csv', 'ENG-1', ['type' => 'file'], 'windows_1252_csv');
 
 write_fixture($outDir, 'issues-resources.json', $p24_cases);
 

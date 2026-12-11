@@ -5,6 +5,7 @@
 //! contents), never derived from what the client called the file; the client's name is only
 //! metadata (`media.name`). Browser-executable content gets a neutral extension (decision D10).
 
+use std::borrow::Cow;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -73,23 +74,37 @@ pub fn classify(head: &[u8], size: u64, detected: Option<(&str, &str)>) -> Class
     if MARKUP.iter().any(|start| lower.contains(start)) {
         return Classified::neutral();
     }
-    if looks_like_csv(text) {
+    if looks_like_csv(&text) {
         Classified::of("csv", "text/csv")
     } else {
         Classified::of("txt", "text/plain")
     }
 }
 
-/// The text of `head`, unless it has a NUL or is not UTF-8 (a character cut by the end of `head` is fine).
-fn text_of(head: &[u8]) -> Option<&str> {
+/// The text of `head`, unless it has a NUL (a UTF-8 character cut by the end of `head` is fine).
+/// Bytes that are not UTF-8 are read as a single-byte text (Latin-1 or Windows-1252, libmagic's
+/// "ISO-8859 text" and "Non-ISO extended-ASCII text", which PHP stores as `txt`/`csv`), unless they
+/// hold a control character such text never has; then the file is binary.
+fn text_of(head: &[u8]) -> Option<Cow<'_, str>> {
     if head.contains(&0) {
         return None;
     }
     match std::str::from_utf8(head) {
-        Ok(text) => Some(text),
-        Err(error) if error.error_len().is_none() => std::str::from_utf8(&head[..error.valid_up_to()]).ok(),
+        Ok(text) => Some(Cow::Borrowed(text)),
+        Err(error) if error.error_len().is_none() => {
+            std::str::from_utf8(&head[..error.valid_up_to()]).ok().map(Cow::Borrowed)
+        }
+        Err(_) if head.iter().all(|byte| single_byte_text(*byte)) => {
+            Some(Cow::Owned(head.iter().map(|byte| char::from(*byte)).collect()))
+        }
         Err(_) => None,
     }
+}
+
+/// libmagic's text characters for a single-byte encoding: printable ASCII, the high half, the
+/// controls `\a \b \t \n \v \f \r` and escape.
+fn single_byte_text(byte: u8) -> bool {
+    (byte >= 0x20 && byte != 0x7f) || matches!(byte, 0x07..=0x0d | 0x1b)
 }
 
 /// At least two lines with the same number of commas, and at least one.
@@ -324,6 +339,23 @@ mod tests {
             classify(b"%PDF", 4, Some(("pdf", "application/pdf"))),
             Classified::of("pdf", "application/pdf")
         );
+    }
+
+    /// PHP's finfo calls Windows-1252 text `text/plain` (a table `text/csv`): fixture cases
+    /// `file_windows_1252_text` and `file_windows_1252_csv`.
+    #[test]
+    fn single_byte_text_is_text() {
+        let latin = b"Caf\xe9 cr\xe8me\n";
+        assert_eq!(
+            classify(latin, latin.len() as u64, None),
+            Classified::of("txt", "text/plain")
+        );
+        let table = b"id,name\n1,Jos\xe9\n2,Ren\xe9e\n";
+        assert_eq!(
+            classify(table, table.len() as u64, None),
+            Classified::of("csv", "text/csv")
+        );
+        assert_eq!(classify(b"\xff\xfe\x01\x02", 4, None), Classified::neutral());
     }
 
     #[test]

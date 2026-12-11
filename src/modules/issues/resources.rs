@@ -102,6 +102,11 @@ async fn add_link(ws: &CurrentWorkspace, issue: &Issue, form: LinkForm) -> larav
 }
 
 async fn add_file(ws: &CurrentWorkspace, issue: &Issue, form: FileForm) -> laravel::Result<()> {
+    // PHP's multipart parser drops a part sent with `filename=""` (`UPLOAD_ERR_NO_FILE`), so the
+    // request carries no file at all. The framework keeps the part; it is refused the same way.
+    if form.file.client_name().is_empty() {
+        return Err(InvalidInput::new().with("file", "The file field is required.").into());
+    }
     // PHP stores a name that long in `media.name` too and fails there with a 500.
     if form.file.client_name().chars().count() > MEDIA_NAME_LENGTH {
         return Err(InvalidInput::new()
