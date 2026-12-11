@@ -23,6 +23,7 @@ use laravel::model::{
 use laravel::prelude::*;
 use laravel::time::{SignedDuration, Timestamp};
 
+use crate::core::text::slug;
 use crate::models::User;
 use crate::modules::cycles::models::Cycle;
 use crate::modules::favourites::models::UserFavourite;
@@ -989,21 +990,6 @@ async fn insert_with_unique_slug(
         }
     }
     unreachable!("the last candidate returns")
-}
-
-/// Laravel's `Str::slug($title)`: transliterated to ASCII, `@` read as `at`, lowercased, anything
-/// but letters, digits, whitespace and `-`/`_` dropped, and runs of those separators and whitespace
-/// collapsed to one `-`, trimmed.
-fn slug(title: &str) -> String {
-    let ascii = deunicode::deunicode(title).replace('@', "-at-").to_lowercase();
-    let kept = ascii
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || c.is_whitespace() || matches!(c, '-' | '_'))
-        .collect::<String>();
-    kept.split(|c: char| c.is_whitespace() || matches!(c, '-' | '_'))
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("-")
 }
 
 /// Proof that the caller is a running console command, which the operator functions require.
