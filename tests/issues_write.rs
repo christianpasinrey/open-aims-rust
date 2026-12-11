@@ -647,6 +647,31 @@ async fn an_update_that_fails_after_the_write_leaves_nothing(app: Application) -
 
 /// Decision D3, kept from PHP: a state of another team of the same workspace is accepted on store,
 /// and so are the labels of another team on update (the fixture pins both; this pins the rows).
+/// Whole-phase review M12: a form body can spell a float PHP's `numeric` refuses (`inf`, `NaN`).
+/// PHP answers the validation error; nothing reaches the column. `POST /issues` has no `estimate`.
+#[laravel::test]
+async fn a_non_finite_estimate_is_a_validation_error(app: Application) -> laravel::Result<()> {
+    let (a, _b) = consistent_workspaces(&app).await?;
+    for value in ["inf", "-inf", "INF", "infinity", "NaN", "nan"] {
+        let response = app
+            .patch("/issues/AAA-1")
+            .acting_as(&a.user)
+            .from("/issues/AAA-1")
+            .form([("estimate", value)])
+            .header("accept", "application/json")
+            .await;
+        assert_eq!(response.status().as_u16(), 422, "{value}: {}", response.text());
+        assert_eq!(
+            response.json()["errors"]["estimate"][0],
+            json!("The estimate field must be a number."),
+            "{value}"
+        );
+    }
+    let issue = Issue::find_or_fail(a.issues[0].id).await?;
+    assert_eq!(issue.estimate, None, "nothing written");
+    Ok(())
+}
+
 #[laravel::test]
 async fn store_accepts_a_state_of_another_team_of_the_workspace(app: Application) -> laravel::Result<()> {
     let (a, _b) = consistent_workspaces(&app).await?;
