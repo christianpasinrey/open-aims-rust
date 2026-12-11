@@ -11,7 +11,10 @@
 -- on such a row (500 or a nulled relation), it never shows the other workspace's row.
 -- Foreign keys that ARE a table's ownership path are not listed (they cannot differ by definition);
 -- soft-deleted rows are counted like any other row.
--- Not covered (no foreign key): the polymorphic `github_links` and `media`.
+-- `issue_relations` is owned through `source_issue_id`, so its one cross check (the target in another
+-- workspace) covers both ends: an incoming relation of an issue is the same row as the other issue's
+-- outgoing one. The polymorphic `media` and `plans` have no foreign key: part 3 counts the rows whose
+-- owner is missing or of an unknown type (the door hides them). `github_links` is not covered.
 
 SELECT 'attachments.comment_id -> comments' AS relation, COUNT(*) AS rows_checked,
        COALESCE(SUM((SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id) <> (SELECT p_iss.workspace_id FROM issues p_iss WHERE p_iss.id = p.issue_id)), 0) AS cross_workspace_rows
@@ -127,4 +130,44 @@ SELECT 'issue_activities.actor_user_id -> member of the row''s workspace' AS rel
 UNION ALL
 SELECT 'plans.created_by_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
        COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.created_by_user_id AND m.workspace_id = (CASE c.planable_type WHEN 'App\\Modules\\Issues\\Models\\Issue' THEN (SELECT x.workspace_id FROM issues x WHERE x.id = c.planable_id) WHEN 'App\\Modules\\Projects\\Models\\Project' THEN (SELECT x.workspace_id FROM projects x WHERE x.id = c.planable_id) END))), 0) AS not_a_member
-  FROM plans c WHERE c.created_by_user_id IS NOT NULL;
+  FROM plans c WHERE c.created_by_user_id IS NOT NULL
+UNION ALL
+SELECT 'comments.user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.user_id AND m.workspace_id = (SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id))), 0) AS not_a_member
+  FROM comments c WHERE c.user_id IS NOT NULL
+UNION ALL
+SELECT 'issue_relations.created_by_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.created_by_user_id AND m.workspace_id = (SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.source_issue_id))), 0) AS not_a_member
+  FROM issue_relations c WHERE c.created_by_user_id IS NOT NULL
+UNION ALL
+SELECT 'issue_resources.created_by_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.created_by_user_id AND m.workspace_id = (SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id))), 0) AS not_a_member
+  FROM issue_resources c WHERE c.created_by_user_id IS NOT NULL
+UNION ALL
+SELECT 'issue_subscriptions.user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.user_id AND m.workspace_id = (SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id))), 0) AS not_a_member
+  FROM issue_subscriptions c WHERE c.user_id IS NOT NULL
+UNION ALL
+SELECT 'reactions.user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.user_id AND m.workspace_id = (SELECT (SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c_com.issue_id) FROM comments c_com WHERE c_com.id = c.comment_id))), 0) AS not_a_member
+  FROM reactions c WHERE c.user_id IS NOT NULL
+UNION ALL
+SELECT 'attachments.uploaded_by_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.uploaded_by_user_id AND m.workspace_id = (SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id))), 0) AS not_a_member
+  FROM attachments c WHERE c.uploaded_by_user_id IS NOT NULL;
+
+-- Part 3 (Phase 2 close-out): the polymorphic owners. Rows whose owner row is missing, or whose type
+-- names no model the door knows (`media` of `IssueResource`, `plans` of `Issue` or `Project`). The door
+-- never shows such a row; a nonzero count is data to clean, not a leak.
+
+SELECT 'media.model_id -> issue_resources (IssueResource)' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(c.model_type <> 'App\\Modules\\Issues\\Models\\IssueResource'
+           OR NOT EXISTS (SELECT 1 FROM issue_resources x WHERE x.id = c.model_id)), 0) AS orphan_rows
+  FROM media c
+UNION ALL
+SELECT 'plans.planable_id -> issues or projects' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(CASE c.planable_type
+           WHEN 'App\\Modules\\Issues\\Models\\Issue' THEN NOT EXISTS (SELECT 1 FROM issues x WHERE x.id = c.planable_id)
+           WHEN 'App\\Modules\\Projects\\Models\\Project' THEN NOT EXISTS (SELECT 1 FROM projects x WHERE x.id = c.planable_id)
+           ELSE 1 END), 0) AS orphan_rows
+  FROM plans c;
