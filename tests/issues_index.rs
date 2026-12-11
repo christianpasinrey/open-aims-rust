@@ -429,7 +429,10 @@ async fn issues_index_requires_membership(app: Application) -> laravel::Result<(
         .assert_dont_see("beta-works")
         .assert_dont_see("Operations");
     let loner = User::factory().create().await?;
-    app.get("/issues").acting_as(&loner).await.assert_status(403);
+    app.get("/issues")
+        .acting_as(&loner)
+        .await
+        .assert_redirect_to("/onboarding");
 
     Ok(())
 }
