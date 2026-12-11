@@ -5,9 +5,9 @@ use app::core::workspace::{
     add_member_as_operator, list_workspaces_for_operator, memberships_of, owned_through,
 };
 use app::core::workspace::{
-    InvitationError, InvitationPreview, InvitationRef, InviteCandidate, JoinError, JoinOutcome, PendingInvitation,
-    PublicWorkspace, Relationship, accept_invitation, decline_invitation, discover_workspaces, invitation_preview,
-    join_workspace, pending_invitations,
+    InvitationError, InvitationPreview, InvitationRef, InviteCandidate, InviteRole, JoinError, JoinOutcome,
+    PendingInvitation, PublicWorkspace, Relationship, accept_invitation, decline_invitation, discover_workspaces,
+    invitation_preview, join_workspace, pending_invitations,
 };
 use app::models::User;
 use app::modules::issues::models::Issue;
@@ -2032,18 +2032,20 @@ async fn invite(
     role: &str,
     token: &str,
 ) -> laravel::Result<WorkspaceInvitation> {
-    fixture
-        .door()
+    let door = fixture.door().await?;
+    let invited = door
+        .invite(email, InviteRole::parse(role).expect("a role PHP accepts"))
+        .await?;
+    // A known token instead of the random one, so a test can name it (test setup only).
+    let (id, token) = (invited.invitation.id, token.to_owned());
+    laravel::db::query!("UPDATE workspace_invitations SET token = {token} WHERE id = {id}")
+        .statement()
+        .await?;
+    Ok(door
+        .query::<WorkspaceInvitation>()
+        .find(id)
         .await?
-        .create(
-            WorkspaceInvitation::create()
-                .email(email)
-                .role(role)
-                .token(token.to_owned())
-                .invited_by_user_id(fixture.user.id)
-                .expires_at(laravel::now().timestamp() + SignedDuration::from_hours(72)),
-        )
-        .await
+        .expect("the invitation"))
 }
 
 fn token(seed: char) -> String {
@@ -2509,60 +2511,6 @@ async fn invitation_emails_compare_like_php_not_like_the_collation(app: Applicat
 }
 
 #[laravel::test]
-async fn an_invitation_stores_its_email_lowercased_and_its_inviter_is_the_door(
-    app: Application,
-) -> laravel::Result<()> {
-    let (_a, b) = two_workspaces(&app).await?;
-    let colleague = User::factory().create().await?;
-    join(&b.workspace, &colleague, "admin").await?;
-    let ws_b = b.door().await?;
-
-    let invitation = ws_b
-        .create(
-            WorkspaceInvitation::create()
-                .email("Mixed@Case.Example")
-                .role("member")
-                .token(token('m'))
-                .invited_by_user_id(colleague.id)
-                .expires_at(laravel::now().timestamp() + SignedDuration::from_hours(72)),
-        )
-        .await?;
-
-    assert_eq!(invitation.email, "mixed@case.example");
-    assert_eq!(
-        invitation.invited_by_user_id, b.user.id,
-        "the door's user, not the draft's"
-    );
-    let error = ws_b
-        .update(
-            &invitation,
-            Reinvite {
-                invited_by_user_id: colleague.id,
-            },
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(
-        violation(&error),
-        &WorkspaceViolation::Immutable {
-            column: "invited_by_user_id"
-        }
-    );
-
-    let shown = serde_json::to_value(&invitation)?;
-    assert!(shown.get("token").is_none(), "{shown}");
-    assert!(!format!("{invitation:?}").contains(&token('m')));
-
-    Ok(())
-}
-
-#[derive(Fill)]
-#[fills(WorkspaceInvitation)]
-struct Reinvite {
-    invited_by_user_id: u64,
-}
-
-#[laravel::test]
 async fn a_short_token_is_refused_before_any_lookup(app: Application) -> laravel::Result<()> {
     let (_a, b) = two_workspaces(&app).await?;
     let invited = User::factory().create().await?;
@@ -2656,6 +2604,230 @@ async fn user_search_returns_at_most_ten(app: Application) -> laravel::Result<()
     }
 
     assert_eq!(a.door().await?.users_to_invite("limit person").await?.len(), 10);
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Inviting: only through `ws.invite`.
+
+#[laravel::test]
+async fn only_owners_and_admins_invite(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    for role in ["member", "guest"] {
+        let user = User::factory().create().await?;
+        join(&a.workspace, &user, role).await?;
+        let door = CurrentWorkspace::for_member(a.workspace.clone(), user.id)
+            .await?
+            .unwrap();
+        let error = door.invite("friend@example.com", InviteRole::Admin).await.unwrap_err();
+        assert_eq!(error.status(), 403);
+        assert!(
+            error.to_string().contains("Only owners or admins can invite."),
+            "{error}"
+        );
+    }
+    let admin = User::factory().create().await?;
+    join(&a.workspace, &admin, "admin").await?;
+    let door = CurrentWorkspace::for_member(a.workspace.clone(), admin.id)
+        .await?
+        .unwrap();
+
+    let invited = door.invite("friend@example.com", InviteRole::Admin).await?;
+
+    assert_eq!(
+        invited.invitation.role, "admin",
+        "an admin may invite admins, as in PHP"
+    );
+    assert_eq!(invited.invitation.invited_by_user_id, admin.id);
+    assert_eq!(
+        door.query::<WorkspaceInvitation>().count().await?,
+        1,
+        "the members' attempts wrote nothing"
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn invite_writes_phps_invitation_and_returns_the_token_once(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let before = laravel::now().timestamp();
+
+    let invited = ws_a.invite("  Mixed@Case.Example ", InviteRole::Guest).await?;
+
+    let invitation = &invited.invitation;
+    assert_eq!(invitation.email, "mixed@case.example");
+    assert_eq!(invitation.role, "guest");
+    assert_eq!(invitation.invited_by_user_id, a.user.id);
+    assert_eq!(invited.workspace_name, a.workspace.name);
+    assert_eq!(invited.inviter_name, a.user.name);
+    assert_eq!(invited.token.len(), 64);
+    assert!(invited.token.bytes().all(|byte| byte.is_ascii_alphanumeric()));
+    assert_eq!(
+        invitation.token.as_str(),
+        invited.token,
+        "the row holds the token the mail carries"
+    );
+    let lifetime = invitation.expires_at.duration_since(before);
+    assert!(
+        lifetime > SignedDuration::from_hours(72) - SignedDuration::from_secs(2)
+            && lifetime < SignedDuration::from_hours(73),
+        "{lifetime:?}"
+    );
+    assert!(invitation.accepted_at.is_none() && invitation.declined_at.is_none());
+    let shown = serde_json::to_value(invitation)?;
+    assert!(shown.get("token").is_none(), "{shown}");
+    assert!(!format!("{invitation:?}").contains(&invited.token));
+
+    let other = ws_a.invite("other@example.com", InviteRole::Member).await?;
+    assert_ne!(other.token, invited.token);
+
+    for email in ["", "   ", &format!("{}@example.com", "x".repeat(250))] {
+        let error = ws_a.invite(email, InviteRole::Member).await.unwrap_err();
+        assert_eq!(error.status(), 422, "{email:?}");
+    }
+
+    Ok(())
+}
+
+/// PHP's `updateOrCreate` on (workspace, email): re-inviting re-issues the one invitation, whatever
+/// its state, with a new token, role, inviter and expiry, and clears accepted/declined. An email that
+/// is already a member's is invited all the same.
+#[laravel::test]
+async fn reinviting_reissues_the_invitation(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let invited_user = User::factory().create().await?;
+    let first = ws_a.invite(&invited_user.email, InviteRole::Guest).await?;
+    accept_invitation(InvitationRef::Token(&first.token), invited_user.id).await?;
+    let admin = User::factory().create().await?;
+    join(&a.workspace, &admin, "admin").await?;
+    let ws_admin = CurrentWorkspace::for_member(a.workspace.clone(), admin.id)
+        .await?
+        .unwrap();
+
+    let second = ws_admin
+        .invite(&invited_user.email.to_uppercase(), InviteRole::Admin)
+        .await?;
+
+    assert_eq!(second.invitation.id, first.invitation.id);
+    assert_ne!(second.token, first.token);
+    assert_eq!(second.invitation.role, "admin");
+    assert_eq!(second.invitation.invited_by_user_id, admin.id);
+    assert!(second.invitation.accepted_at.is_none() && second.invitation.declined_at.is_none());
+    assert!(
+        invitation_preview(&first.token).await?.is_none(),
+        "the old link is dead"
+    );
+    assert!(invitation_preview(&second.token).await?.is_some());
+    assert_eq!(ws_a.query::<WorkspaceInvitation>().count().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn invitations_and_join_requests_are_not_written_through_the_generic_door(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let invitation = ws_a.invite("x@example.com", InviteRole::Member).await?.invitation;
+    let joiner = User::factory().create().await?;
+    let id = a.workspace.id;
+    laravel::db::query!("UPDATE workspaces SET join_policy = 'request' WHERE id = {id}")
+        .statement()
+        .await?;
+    join_workspace(&a.workspace.slug, joiner.id).await?;
+    let request = ws_a.query::<WorkspaceJoinRequest>().first().await?.unwrap();
+
+    let refusals = [
+        ws_a.create(
+            WorkspaceInvitation::create()
+                .email("y@example.com")
+                .role("admin")
+                .token(token('y'))
+                .invited_by_user_id(a.user.id)
+                .expires_at(laravel::now().timestamp()),
+        )
+        .await
+        .map(|_| ())
+        .unwrap_err(),
+        ws_a.update(&invitation, InvitationRole { role: "admin".into() })
+            .await
+            .map(|_| ())
+            .unwrap_err(),
+        ws_a.force_delete(&invitation).await.unwrap_err(),
+        ws_a.create(WorkspaceJoinRequest::create().user_id(b.user.id).status("approved"))
+            .await
+            .map(|_| ())
+            .unwrap_err(),
+        ws_a.update(
+            &request,
+            RequestStatus {
+                status: "approved".into(),
+            },
+        )
+        .await
+        .map(|_| ())
+        .unwrap_err(),
+        ws_a.force_delete(&request).await.unwrap_err(),
+    ];
+    for error in refusals {
+        assert!(
+            matches!(violation(&error), WorkspaceViolation::NamedPathsOnly { .. }),
+            "{error}"
+        );
+    }
+    let stored = ws_a.query::<WorkspaceInvitation>().find(invitation.id).await?.unwrap();
+    assert_eq!(stored.role, "member");
+    let stored = ws_a.query::<WorkspaceJoinRequest>().find(request.id).await?.unwrap();
+    assert_eq!(stored.status, "pending");
+
+    Ok(())
+}
+
+#[derive(Fill)]
+#[fills(WorkspaceInvitation)]
+struct InvitationRole {
+    role: String,
+}
+
+#[derive(Fill)]
+#[fills(WorkspaceJoinRequest)]
+struct RequestStatus {
+    status: String,
+}
+
+/// A's admin inviting the address B invited writes A's own invitation; B's stays as it was.
+#[laravel::test]
+async fn inviting_in_a_never_touches_bs_invitation(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let in_b = b.door().await?.invite("shared@example.com", InviteRole::Guest).await?;
+
+    let in_a = a.door().await?.invite("shared@example.com", InviteRole::Admin).await?;
+
+    assert_ne!(in_a.invitation.id, in_b.invitation.id);
+    let stored = b
+        .door()
+        .await?
+        .query::<WorkspaceInvitation>()
+        .find(in_b.invitation.id)
+        .await?
+        .unwrap();
+    assert_eq!(
+        (stored.role.as_str(), stored.token.as_str()),
+        ("guest", in_b.token.as_str())
+    );
+    assert!(
+        a.door()
+            .await?
+            .query::<WorkspaceInvitation>()
+            .find(in_b.invitation.id)
+            .await?
+            .is_none()
+    );
 
     Ok(())
 }
