@@ -11,11 +11,11 @@ use crate::models::User;
 use crate::models::php_date;
 use crate::modules::issues::mcp::board::member_users;
 use crate::modules::issues::models::Issue;
+use crate::modules::issues::priority::PRIORITIES;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 
 /// `IssuePriority::cases()` labels, indexed by value.
-pub(super) const PRIORITIES: [&str; 5] = ["No priority", "Urgent", "High", "Medium", "Low"];
 const GROUPS: [&str; 4] = ["status", "priority", "assignee", "project"];
 const SORTS: [&str; 3] = ["priority", "updated", "created"];
 const LIMIT: u64 = 500;

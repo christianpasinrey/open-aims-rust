@@ -7,6 +7,7 @@ pub mod mcp;
 pub mod milestone;
 pub mod models;
 pub mod preview;
+pub mod priority;
 pub mod refs;
 pub mod resources;
 pub mod routes;

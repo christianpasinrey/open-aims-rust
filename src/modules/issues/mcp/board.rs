@@ -16,6 +16,7 @@ use crate::mcp::validation::php_trim;
 use crate::models::{User, php_date};
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::models::Issue;
+use crate::modules::issues::priority::priority_name;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use crate::modules::workspaces::models::WorkspaceMember;
@@ -40,18 +41,6 @@ pub async fn member_users(ws: &CurrentWorkspace, ids: Vec<u64>) -> laravel::Resu
         .get()
         .await?;
     Ok(by_id(users, |user| user.id))
-}
-
-/// PHP's `IssuePriority::label()`.
-pub fn priority_label(priority: u8) -> Option<&'static str> {
-    Some(match priority {
-        0 => "No priority",
-        1 => "Urgent",
-        2 => "High",
-        3 => "Medium",
-        4 => "Low",
-        _ => return None,
-    })
 }
 
 /// PHP's `boardStateRow`.
@@ -191,7 +180,7 @@ impl Board {
                 "type": state.kind,
                 "color": state.color,
             })),
-            "priority": { "value": issue.priority, "label": priority_label(issue.priority) },
+            "priority": { "value": issue.priority, "label": priority_name(issue.priority) },
             "assignee": issue
                 .assignee_user_id
                 .and_then(|id| self.assignees.get(&id))
@@ -211,7 +200,7 @@ impl Board {
 
 #[cfg(test)]
 mod tests {
-    use super::{branch_name, priority_label, slug};
+    use super::{branch_name, slug};
 
     #[test]
     fn builds_the_branch_name_from_the_identifier_and_the_title() {
@@ -245,12 +234,5 @@ mod tests {
     fn slugs_like_laravels_str_slug() {
         assert_eq!(slug("a_b  c--d"), "a-b-c-d");
         assert_eq!(slug("me@home"), "me-at-home");
-    }
-
-    #[test]
-    fn labels_the_priorities() {
-        assert_eq!(priority_label(0), Some("No priority"));
-        assert_eq!(priority_label(4), Some("Low"));
-        assert_eq!(priority_label(5), None);
     }
 }

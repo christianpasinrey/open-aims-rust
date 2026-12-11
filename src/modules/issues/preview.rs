@@ -7,8 +7,8 @@ use serde_json::json;
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::issues::detail::members_by_id;
-use crate::modules::issues::handlers::PRIORITIES;
 use crate::modules::issues::identifier;
+use crate::modules::issues::priority::priority_name;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::WorkflowState;
 
@@ -34,7 +34,7 @@ pub async fn show(
         "identifier": format!("{}-{}", team.key, issue.number),
         "title": issue.title,
         "priority": issue.priority,
-        "priority_label": PRIORITIES.get(usize::from(issue.priority)).copied().unwrap_or(PRIORITIES[0]),
+        "priority_label": priority_name(issue.priority).unwrap_or("No priority"),
         "state": state.map(|state| json!({ "name": state.name, "type": state.kind, "color": state.color })),
         "assignee": assignee.map(|user| json!({ "id": user.id, "name": user.name, "email": user.email })),
         "project": project.map(|project| json!({

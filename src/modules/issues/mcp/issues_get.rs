@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::board::{by_id, member_users, priority_label};
+use super::board::{by_id, member_users};
 use super::graph::issue_graph;
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
@@ -11,6 +11,7 @@ use crate::models::php_date;
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, Issue};
+use crate::modules::issues::priority::priority_name;
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
 use crate::modules::projects::models::{Project, ProjectMilestone};
@@ -188,7 +189,7 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         "description_truncated": truncated,
         "state": state.as_ref().map(|state| &state.name),
         "state_type": state.as_ref().map(|state| &state.kind),
-        "priority": priority_label(issue.priority),
+        "priority": priority_name(issue.priority),
         "priority_value": issue.priority,
         "estimate": issue.estimate.map(php_number),
         "due_date": issue.due_date.as_ref().map(|day| day.strftime("%Y-%m-%d").to_string()),

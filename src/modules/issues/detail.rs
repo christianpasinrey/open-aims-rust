@@ -18,9 +18,10 @@ use crate::core::workspace::{CurrentWorkspace, WorkspaceOwned};
 use crate::models::User;
 use crate::models::php_date::iso8601;
 use crate::modules::cycles::models::Cycle;
-use crate::modules::issues::handlers::{PRIORITIES, label_json, project_json};
+use crate::modules::issues::handlers::{label_json, project_json};
 use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, Issue, IssueActivity, IssueRelation, IssueResource};
+use crate::modules::issues::priority::{PRIORITIES, priority_name};
 use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media, url as media_url};
 use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
 use crate::modules::projects::models::{Project, ProjectMilestone};
@@ -243,7 +244,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
 }
 
 fn priority_label(priority: u8) -> &'static str {
-    PRIORITIES.get(usize::from(priority)).copied().unwrap_or(PRIORITIES[0])
+    priority_name(priority).unwrap_or("No priority")
 }
 
 /// The page's cut-off for [`php_number`]: 2^53.
