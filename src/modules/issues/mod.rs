@@ -7,5 +7,6 @@ pub mod models;
 pub mod refs;
 pub mod routes;
 pub mod transitions;
+pub mod write;
 
 pub use mcp::tools;
