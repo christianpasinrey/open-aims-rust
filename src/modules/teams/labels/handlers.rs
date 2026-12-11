@@ -3,10 +3,11 @@
 
 use std::collections::HashMap;
 
+use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::Fill;
 use laravel::prelude::*;
-use laravel::validation::{Sometimes, ValidRequest};
+use laravel::validation::{Sometimes, invalid};
 use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
@@ -15,6 +16,8 @@ use crate::modules::teams::models::{IssueLabel, Label, Team};
 
 /// The column default of `labels.color`, which PHP's `store` writes explicitly.
 const DEFAULT_COLOR: &str = "#64748b";
+/// Laravel's `validation.unique` for the `name` attribute.
+const NAME_TAKEN: &str = "The name has already been taken.";
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -72,13 +75,11 @@ pub async fn index(ws: CurrentWorkspace, Params(key): Params<String>) -> laravel
     ))
 }
 
-pub async fn store(
-    ws: CurrentWorkspace,
-    Params(key): Params<String>,
-    form: ValidRequest<StoreLabel>,
-) -> laravel::Result<Response> {
+/// The team is resolved before the body is validated, as PHP does: a missing team is a `404`
+/// whatever the body holds.
+pub async fn store(ws: CurrentWorkspace, Params(key): Params<String>, request: Request) -> laravel::Result<Response> {
     let team = resolve_team(&ws, &key).await?;
-    let wants_json = form.request().wants_json();
+    let form: StoreLabel = request.validate().await?;
 
     // PHP's `firstOrCreate` on (team_id, name): the column's collation makes the match case-insensitive.
     let existing = ws
@@ -103,7 +104,7 @@ pub async fn store(
         }
     };
 
-    if wants_json {
+    if request.wants_json() {
         let body = json!({ "id": label.id, "team_id": label.team_id, "name": label.name, "color": label.color });
         return Ok((StatusCode::CREATED, Json(body)).into_response());
     }
@@ -111,13 +112,27 @@ pub async fn store(
     Ok(Redirect::back().into_response())
 }
 
-pub async fn update(
-    ws: CurrentWorkspace,
-    Params(id): Params<u64>,
-    Valid(input): Valid<EditLabel>,
-) -> laravel::Result<Redirect> {
+/// The label is resolved before the body is validated. Renaming onto a name another label of the
+/// team has is a validation error on `name` (PHP lets the unique index fail with a `500`); the
+/// index stays the backstop for two renames racing, mapped to the same error.
+pub async fn update(ws: CurrentWorkspace, Params(id): Params<u64>, request: Request) -> laravel::Result<Redirect> {
     let label = resolve_label(&ws, id).await?;
-    ws.update(&label, input).await?;
+    let input: EditLabel = request.validate().await?;
+
+    if let Some(name) = input.name.present() {
+        let taken = ws
+            .query::<Label>()
+            .filter(Label::team_id.eq(label.team_id) & Label::name.eq(name) & Label::id.ne(label.id))
+            .exists()
+            .await?;
+        if taken {
+            invalid!(name => NAME_TAKEN);
+        }
+    }
+    match ws.update(&label, input).await {
+        Err(error) if db::is_unique_violation(&error) => invalid!(name => NAME_TAKEN),
+        result => result?,
+    };
 
     Ok(Redirect::back())
 }

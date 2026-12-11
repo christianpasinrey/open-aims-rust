@@ -2,7 +2,8 @@
 //!
 //! `labels-calls.json` and `inertia-team-labels.json` are PHP's answers, replayed here on the same
 //! state. `handwritten/label-preview.json` is NOT from PHP (its endpoint is a `500` there): see the
-//! file for what it pins.
+//! file for what it pins. Two recorded PHP answers are overridden on purpose, see
+//! `RENAMED_ONTO_A_TAKEN_NAME`.
 
 mod support;
 
@@ -26,7 +27,7 @@ fn app_named_like_php() -> Application {
         .create()
 }
 
-/// The state `dump-contract.php` section 10 builds before its label requests: the dump's dataset
+/// The state `dump-contract.php` section 11 builds before its label requests: the dump's dataset
 /// plus a fourth issue of ENG carrying `backend` (the dump's `issues-create` call made it), the
 /// labels `frontend` and `Bug` (on all four issues), and the third issue soft-deleted.
 struct Labelled {
@@ -109,6 +110,13 @@ async fn the_labels_page_matches_the_php_contract(app: Application) -> laravel::
     Ok(())
 }
 
+/// PHP answers these two recorded requests with a `500` (the unique index fails; no validation).
+/// The port answers a validation error on `name` instead (deliberate deviation, `framework-notes.md`).
+const RENAMED_ONTO_A_TAKEN_NAME: [&str; 2] = [
+    "update_to_a_taken_name_is_a_server_error",
+    "update_to_a_name_differing_in_case_only_is_a_server_error",
+];
+
 /// Every request of `labels-calls.json`, in PHP's order on one state: status, redirect target and
 /// body. The three cases PHP cannot answer the way the port does are checked by their own tests.
 #[laravel::test(app = app_named_like_php)]
@@ -143,16 +151,23 @@ async fn the_label_requests_answer_like_php(app: Application) -> laravel::Result
         )
         .await;
 
-        assert_eq!(
-            i64::from(response.status().as_u16()),
-            case["status"].as_i64().unwrap(),
-            "{name}: status"
-        );
+        let taken = RENAMED_ONTO_A_TAKEN_NAME.contains(&name);
+        let wanted_status = if taken { 422 } else { case["status"].as_i64().unwrap() };
+        assert_eq!(i64::from(response.status().as_u16()), wanted_status, "{name}: status");
         let location = response.header("location").map(path_of);
         let expected = case["location"].as_str().map(path_of);
         assert_eq!(location, expected, "{name}: redirect target");
-        if name == "update_non_numeric_id" || response.status().as_u16() == 500 {
-            continue; // the framework words its route 404 differently; a 500 shows its cause with APP_DEBUG on
+        if case["errors"].is_object() {
+            assert_eq!(
+                response
+                    .session("errors")
+                    .map_or(Value::Null, |bags| bags["default"].clone()),
+                case["errors"],
+                "{name}: flashed validation errors"
+            );
+        }
+        if name == "update_non_numeric_id" {
+            continue; // the framework words its route 404 differently
         }
         let actual = if case["body"].is_object() {
             normalize_as(
@@ -162,7 +177,14 @@ async fn the_label_requests_answer_like_php(app: Application) -> laravel::Result
         } else {
             Value::String(response.text())
         };
-        let wanted = case["body"].clone();
+        let wanted = if taken {
+            json!({
+                "message": "The name has already been taken.",
+                "errors": { "name": ["The name has already been taken."] },
+            })
+        } else {
+            case["body"].clone()
+        };
         assert_eq!(actual, wanted, "{name}: body");
     }
 
@@ -225,6 +247,89 @@ async fn the_preview_counts_live_issues_of_the_workspace(app: Application) -> la
     Ok(())
 }
 
+/// PHP resolves the team or label first: a body that would fail validation changes nothing about a
+/// `404`.
+#[laravel::test]
+async fn a_missing_team_or_label_is_a_404_before_the_body_is_validated(app: Application) -> laravel::Result<()> {
+    let state = labelled(&app).await?;
+    let nothing = 9_999_999;
+    let invalid = json!({ "name": "", "color": null });
+
+    for (method, uri) in [
+        ("POST", "/teams/ZZZ/labels".to_owned()),
+        ("POST", "/teams/OPS/labels".to_owned()),
+        ("PATCH", format!("/labels/{nothing}")),
+        ("PATCH", format!("/labels/{}", state.b.label.id)),
+    ] {
+        for mode in ["json", "inertia"] {
+            send(&app, &state.a.user, mode, method, &uri, &invalid)
+                .await
+                .assert_status(404);
+        }
+    }
+
+    Ok(())
+}
+
+/// A rename onto a name the team already has is a validation error on `name` (PHP: a 500 from the
+/// unique index), and nothing changes.
+#[laravel::test]
+async fn renaming_onto_a_taken_name_is_a_validation_error(app: Application) -> laravel::Result<()> {
+    let state = labelled(&app).await?;
+    let ws = state.a.door().await?;
+    let design = create!(Team::factory() { workspace: &state.a.workspace, key: "DSG", name: "Design" }).await?;
+    let elsewhere = ws
+        .create(NewLabel {
+            team_id: design.id,
+            name: "Taken".into(),
+            color: "#000000".into(),
+            description: None,
+        })
+        .await?;
+    let uri = format!("/labels/{}", state.frontend.id);
+    let message = "The name has already been taken.";
+
+    for taken in ["backend", "BACKEND", "bug"] {
+        let response = send(&app, &state.a.user, "json", "PATCH", &uri, &json!({ "name": taken })).await;
+        response
+            .assert_status(422)
+            .assert_json_path("errors.name", json!([message]));
+        let page = send(&app, &state.a.user, "inertia", "PATCH", &uri, &json!({ "name": taken })).await;
+        page.assert_redirect_back_with_errors(&["name"]);
+    }
+    let unchanged = ws
+        .query::<Label>()
+        .filter(Label::id.eq(state.frontend.id))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(unchanged.name, "frontend");
+
+    // Its own name (any case), another team's name and a free name are fine.
+    for allowed in ["FRONTEND", "Taken", "fresh"] {
+        send(&app, &state.a.user, "json", "PATCH", &uri, &json!({ "name": allowed }))
+            .await
+            .assert_redirect();
+        let now = ws
+            .query::<Label>()
+            .filter(Label::id.eq(state.frontend.id))
+            .first()
+            .await?
+            .unwrap();
+        assert_eq!(now.name, allowed);
+    }
+    // The other team's label is untouched by all of it.
+    let other = ws
+        .query::<Label>()
+        .filter(Label::id.eq(elsewhere.id))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(other.name, "Taken");
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn duplicate_names_follow_the_unique_index(app: Application) -> laravel::Result<()> {
     let state = labelled(&app).await?;
@@ -272,7 +377,7 @@ async fn duplicate_names_follow_the_unique_index(app: Application) -> laravel::R
     assert_ne!(elsewhere.json()["id"].as_u64().unwrap(), id);
     assert_eq!(elsewhere.json()["team_id"].as_u64().unwrap(), design.id);
 
-    // Renaming onto a taken name is the unique index's failure, a 500 as in PHP, and changes nothing.
+    // Renaming onto a taken name is a validation error (see renaming_onto_a_taken_name_is_a_validation_error).
     let taken = send(
         &app,
         &state.a.user,
@@ -282,7 +387,7 @@ async fn duplicate_names_follow_the_unique_index(app: Application) -> laravel::R
         &json!({ "name": "BACKEND" }),
     )
     .await;
-    taken.assert_status(500);
+    taken.assert_status(422);
     let unchanged = ws
         .query::<Label>()
         .filter(Label::id.eq(state.frontend.id))

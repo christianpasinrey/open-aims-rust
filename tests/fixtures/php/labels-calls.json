@@ -13,6 +13,7 @@
         },
         "status": 201,
         "location": null,
+        "errors": null,
         "body": {
             "id": "<id:label:1>",
             "team_id": "<id:team:1>",
@@ -32,6 +33,7 @@
         },
         "status": 201,
         "location": null,
+        "errors": null,
         "body": {
             "id": "<id:label:1>",
             "team_id": "<id:team:1>",
@@ -52,6 +54,7 @@
         },
         "status": 201,
         "location": null,
+        "errors": null,
         "body": {
             "id": "<id:label:1>",
             "team_id": "<id:team:1>",
@@ -72,6 +75,7 @@
         },
         "status": 201,
         "location": null,
+        "errors": null,
         "body": {
             "id": "<id:label:1>",
             "team_id": "<id:team:1>",
@@ -91,6 +95,7 @@
         },
         "status": 201,
         "location": null,
+        "errors": null,
         "body": {
             "id": "<id:label:1>",
             "team_id": "<id:team:1>",
@@ -110,6 +115,7 @@
         },
         "status": 201,
         "location": null,
+        "errors": null,
         "body": {
             "id": "<id:label:1>",
             "team_id": "<id:team:1>",
@@ -127,6 +133,7 @@
         },
         "status": 422,
         "location": null,
+        "errors": null,
         "body": {
             "message": "The name field is required.",
             "errors": {
@@ -148,6 +155,7 @@
         },
         "status": 422,
         "location": null,
+        "errors": null,
         "body": {
             "message": "The name field is required.",
             "errors": {
@@ -171,6 +179,7 @@
         },
         "status": 422,
         "location": null,
+        "errors": null,
         "body": {
             "message": "The name field must not be greater than 80 characters. (and 2 more errors)",
             "errors": {
@@ -199,6 +208,7 @@
         },
         "status": 422,
         "location": null,
+        "errors": null,
         "body": {
             "message": "The color field must be a string.",
             "errors": {
@@ -224,6 +234,7 @@
         },
         "status": 422,
         "location": null,
+        "errors": null,
         "body": {
             "message": "The name field must be a string. (and 2 more errors)",
             "errors": {
@@ -252,6 +263,7 @@
         },
         "status": 201,
         "location": null,
+        "errors": null,
         "body": {
             "id": "<id:label:1>",
             "team_id": "<id:team:1>",
@@ -271,6 +283,7 @@
         },
         "status": 404,
         "location": null,
+        "errors": null,
         "body": {
             "message": "Team not found."
         }
@@ -287,6 +300,7 @@
         },
         "status": 404,
         "location": null,
+        "errors": null,
         "body": {
             "message": "Team not found."
         }
@@ -305,6 +319,7 @@
         },
         "status": 302,
         "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
         "body": ""
     },
     {
@@ -319,6 +334,7 @@
         },
         "status": 302,
         "location": "http://localhost",
+        "errors": null,
         "body": ""
     },
     {
@@ -333,6 +349,11 @@
         },
         "status": 302,
         "location": "http://localhost/teams/ENG/labels",
+        "errors": {
+            "name": [
+                "The name field is required."
+            ]
+        },
         "body": ""
     },
     {
@@ -349,6 +370,7 @@
         },
         "status": 303,
         "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
         "body": ""
     },
     {
@@ -363,6 +385,7 @@
         },
         "status": 303,
         "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
         "body": ""
     },
     {
@@ -375,6 +398,7 @@
         },
         "status": 303,
         "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
         "body": ""
     },
     {
@@ -389,6 +413,7 @@
         },
         "status": 302,
         "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
         "body": ""
     },
     {
@@ -403,6 +428,7 @@
         },
         "status": 422,
         "location": null,
+        "errors": null,
         "body": {
             "message": "The name field is required.",
             "errors": {
@@ -424,6 +450,7 @@
         },
         "status": 422,
         "location": null,
+        "errors": null,
         "body": {
             "message": "The color field must be a string.",
             "errors": {
@@ -447,6 +474,7 @@
         },
         "status": 422,
         "location": null,
+        "errors": null,
         "body": {
             "message": "The name field must not be greater than 80 characters. (and 2 more errors)",
             "errors": {
@@ -474,6 +502,11 @@
         },
         "status": 303,
         "location": "http://localhost/teams/ENG/labels",
+        "errors": {
+            "name": [
+                "The name field is required."
+            ]
+        },
         "body": ""
     },
     {
@@ -488,6 +521,7 @@
         },
         "status": 500,
         "location": null,
+        "errors": null,
         "body": {
             "message": "Server Error"
         }
@@ -504,6 +538,7 @@
         },
         "status": 500,
         "location": null,
+        "errors": null,
         "body": {
             "message": "Server Error"
         }
@@ -520,6 +555,7 @@
         },
         "status": 302,
         "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
         "body": ""
     },
     {
@@ -534,6 +570,7 @@
         },
         "status": 404,
         "location": null,
+        "errors": null,
         "body": {
             "message": "Label not found."
         }
@@ -550,6 +587,7 @@
         },
         "status": 404,
         "location": null,
+        "errors": null,
         "body": {
             "message": "Label not found."
         }
@@ -566,6 +604,7 @@
         },
         "status": 404,
         "location": null,
+        "errors": null,
         "body": {
             "message": "The route labels/abc could not be found."
         }
@@ -580,6 +619,7 @@
         },
         "status": 500,
         "location": null,
+        "errors": null,
         "body": {
             "message": "Server Error"
         }
@@ -594,6 +634,7 @@
         },
         "status": 404,
         "location": null,
+        "errors": null,
         "body": {
             "message": "Label not found."
         }
@@ -608,6 +649,7 @@
         },
         "status": 404,
         "location": null,
+        "errors": null,
         "body": {
             "message": "Label not found."
         }
@@ -622,6 +664,7 @@
         },
         "status": 303,
         "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
         "body": ""
     },
     {
@@ -634,6 +677,7 @@
         },
         "status": 404,
         "location": null,
+        "errors": null,
         "body": {
             "message": "Label not found."
         }
@@ -648,6 +692,7 @@
         },
         "status": 303,
         "location": "http://localhost/teams/ENG/labels",
+        "errors": null,
         "body": ""
     },
     {
@@ -660,6 +705,7 @@
         },
         "status": 404,
         "location": null,
+        "errors": null,
         "body": {
             "message": "Label not found."
         }
@@ -674,6 +720,7 @@
         },
         "status": 404,
         "location": null,
+        "errors": null,
         "body": {
             "message": "Label not found."
         }
@@ -688,6 +735,7 @@
         },
         "status": 200,
         "location": null,
+        "errors": null,
         "body": {
             "rows": 0
         }

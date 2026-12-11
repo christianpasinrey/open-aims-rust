@@ -985,11 +985,19 @@ $labelOtherTeam = App\Modules\Teams\Models\Label::query()->where('team_id', $b['
 write_fixture($outDir, 'inertia-team-labels.json', normalize_document($inertia('/teams/ENG/labels', $users['user_a']), 'root'));
 
 $labelCalls = [];
+/** The default error bag of the flashed `errors` (a ViewErrorBag, or its array form), as plain arrays. */
+$flashErrors = static function (mixed $flashed): mixed {
+    $bag = $flashed instanceof Illuminate\Support\ViewErrorBag ? $flashed->getBag('default') : (is_array($flashed) ? ($flashed['default'] ?? $flashed) : $flashed);
+
+    $plain = json_decode(json_encode($bag, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+
+    return $plain['messages'] ?? $plain;
+};
 /**
  * One request as user_a. `$mode` is `json` (Accept: application/json, JSON body) or `inertia` (the
  * headers of an Inertia visit); a redirect's target is kept as `location`.
  */
-$labelCall = static function (string $name, string $mode, string $method, string $uri, ?array $json = null, ?string $referer = 'http://localhost/teams/ENG/labels') use ($kernel, $users, $inertiaVersion, &$labelCalls): HttpResponse {
+$labelCall = static function (string $name, string $mode, string $method, string $uri, ?array $json = null, ?string $referer = 'http://localhost/teams/ENG/labels') use ($kernel, $users, $inertiaVersion, $flashErrors, &$labelCalls): HttpResponse {
     $auth = app('auth');
     $auth->shouldUse('web');
     $auth->guard('web')->setUser(App\Models\User::findOrFail($users['user_a']->id));
@@ -1009,15 +1017,20 @@ $labelCall = static function (string $name, string $mode, string $method, string
     if ($referer !== null) {
         $server['HTTP_REFERER'] = $referer;
     }
+    // One request per fresh session: `back()` without a Referer reads the session's previous URL,
+    // and errors flashed by an earlier request must not show up here.
+    app('session.store')->flush();
     $response = http($kernel, $method, $uri, $server, $body);
     $raw = (string) $response->getContent();
     $decoded = json_decode($raw);
+    $flashed = app('session.store')->get('errors');
     $entry = [
         'name' => $name,
         'mode' => $mode,
         'request' => ['method' => $method, 'uri' => $uri, 'body' => $json],
         'status' => $response->getStatusCode(),
         'location' => $response->headers->get('Location'),
+        'errors' => $response->isRedirection() && $flashed !== null ? $flashErrors($flashed) : null,
         'body' => $decoded !== null && str_contains((string) $response->headers->get('Content-Type'), 'json')
             ? normalize_document($decoded, 'label')
             : '',
@@ -1073,6 +1086,7 @@ $labelCalls[] = [
     'request' => ['method' => 'SELECT', 'uri' => 'issue_labels where label_id = <Bug>', 'body' => null],
     'status' => 200,
     'location' => null,
+    'errors' => null,
     'body' => ['rows' => DB::table('issue_labels')->where('label_id', $labelBug->id)->count()],
 ];
 write_fixture($outDir, 'labels-calls.json', $labelCalls);
