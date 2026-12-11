@@ -27,7 +27,10 @@ fn configured() -> Application {
 
 fn github() -> HttpFake {
     client::fake()
-        .with("github.com/login/oauth/access_token", json!({ "access_token": "gho_token" }))
+        .with(
+            "github.com/login/oauth/access_token",
+            json!({ "access_token": "gho_token" }),
+        )
         .with(
             "api.github.com/user/emails",
             json!([{ "email": "two@example.test", "primary": true, "verified": true }]),

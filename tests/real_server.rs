@@ -1724,7 +1724,11 @@ fn web_quick_creates_of_one_name_all_answer_the_one_label() {
         for (round, name) in ["quick", "Quick-Two", "QUICK-THREE"].into_iter().enumerate() {
             let calls: Vec<_> = (0..20)
                 .map(|n| {
-                    let spelling = if n % 3 == 0 { name.to_lowercase() } else { name.to_owned() };
+                    let spelling = if n % 3 == 0 {
+                        name.to_lowercase()
+                    } else {
+                        name.to_owned()
+                    };
                     w.web_post(&sessions[n % 2], "/teams/ENG/labels", json!({ "name": spelling }))
                 })
                 .collect();

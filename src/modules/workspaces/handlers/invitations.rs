@@ -1,7 +1,7 @@
 //! PHP's `InvitationWriteController`: an owner or admin invites an email address.
 
-use laravel::{db, mail};
 use laravel::prelude::*;
+use laravel::{db, mail};
 
 use super::{door_if_any, is_admin};
 use crate::core::workspace::{CurrentWorkspace, InviteRole};

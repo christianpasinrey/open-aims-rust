@@ -123,9 +123,7 @@ async fn first_or_create(ws: &CurrentWorkspace, team: &Team, form: &StoreLabel) 
         })
         .await;
         match inserted {
-            Err(error) if db::is_unique_violation(&error) => {
-                same_name().shared_lock().first().await?.ok_or(error)
-            }
+            Err(error) if db::is_unique_violation(&error) => same_name().shared_lock().first().await?.ok_or(error),
             result => result,
         }
     })

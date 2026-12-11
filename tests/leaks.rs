@@ -3489,9 +3489,7 @@ async fn leak_mcp_labels_ensure(app: Application) -> laravel::Result<()> {
 /// `GET /issues` and `issues-list` name an assignee only while they are a member of the current
 /// workspace, as `issues/Show` and the read tools do (deviation: PHP names any user row).
 #[laravel::test]
-async fn leak_issues_index_and_issues_list_name_assignees_only_while_members(
-    app: Application,
-) -> laravel::Result<()> {
+async fn leak_issues_index_and_issues_list_name_assignees_only_while_members(app: Application) -> laravel::Result<()> {
     use support::mcp::{call_tool, payload};
 
     let (a, b) = two_workspaces(&app).await?;
@@ -3522,7 +3520,12 @@ async fn leak_issues_index_and_issues_list_name_assignees_only_while_members(
             .as_array()
             .unwrap()
             .iter()
-            .map(|issue| (issue["identifier"].as_str().unwrap().to_owned(), issue["assignee"].clone()))
+            .map(|issue| {
+                (
+                    issue["identifier"].as_str().unwrap().to_owned(),
+                    issue["assignee"].clone(),
+                )
+            })
             .collect();
         rows.sort_by(|left, right| left.0.cmp(&right.0));
         rows
@@ -3557,7 +3560,11 @@ async fn leak_issues_index_and_issues_list_name_assignees_only_while_members(
     assert_eq!(assignees(&page)[1], (left, serde_json::Value::Null), "a user who left");
     assert!(!page.to_string().contains(&leaver.email));
     let tool = call_tool(&app, &a.user, "issues-list", json!({})).await;
-    assert_eq!(listed(&tool)[1], ("AAA-2".to_owned(), serde_json::Value::Null), "{tool}");
+    assert_eq!(
+        listed(&tool)[1],
+        ("AAA-2".to_owned(), serde_json::Value::Null),
+        "{tool}"
+    );
     Ok(())
 }
 // ---- end Phase 2 task 11 ----
