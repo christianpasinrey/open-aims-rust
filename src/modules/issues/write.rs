@@ -144,7 +144,11 @@ struct IssueChanges {
 }
 
 /// `PATCH /issues/{identifier}`.
-pub async fn update(ws: CurrentWorkspace, Params(identifier): Params<String>, request: Request) -> laravel::Result<Redirect> {
+pub async fn update(
+    ws: CurrentWorkspace,
+    Params(identifier): Params<String>,
+    request: Request,
+) -> laravel::Result<Redirect> {
     let (_, issue) = identifier::resolve(&ws, &identifier).await??;
     let form: EditIssue = request.validate().await?;
 
@@ -182,7 +186,11 @@ pub async fn update(ws: CurrentWorkspace, Params(identifier): Params<String>, re
 
     let new_state = match form.workflow_state_id {
         Sometimes::Present(id) => {
-            let state = ws.query::<WorkflowState>().filter(WorkflowState::id.eq(id)).first().await?;
+            let state = ws
+                .query::<WorkflowState>()
+                .filter(WorkflowState::id.eq(id))
+                .first()
+                .await?;
             match state {
                 Some(state) if state.team_id == issue.team_id => Some(state),
                 _ => return Err(laravel::abort_with(422, "Invalid state for this team.")),
@@ -313,7 +321,11 @@ impl References<'_> {
         };
 
         if let Some((field, label, id)) = self.state
-            && !ws.query::<WorkflowState>().filter(WorkflowState::id.eq(id)).exists().await?
+            && !ws
+                .query::<WorkflowState>()
+                .filter(WorkflowState::id.eq(id))
+                .exists()
+                .await?
         {
             refuse(field, label);
         }

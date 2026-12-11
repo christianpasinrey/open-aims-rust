@@ -1411,7 +1411,10 @@ async fn leak_issue_writes_with_identifiers_of_another_workspace(app: Applicatio
             };
             answers.push((response.status().as_u16(), response.json()));
         }
-        assert_eq!(answers[0], answers[1], "{method} {suffix}: B's key answers like an unknown key");
+        assert_eq!(
+            answers[0], answers[1],
+            "{method} {suffix}: B's key answers like an unknown key"
+        );
         assert_eq!(answers[0].0, 404);
     }
 
@@ -1425,7 +1428,10 @@ async fn leak_issue_writes_with_identifiers_of_another_workspace(app: Applicatio
         .acting_as(&a.user)
         .json(json!({ "team_key": "ZZZ", "title": "Hijacked" }))
         .await;
-    assert_eq!((store.status().as_u16(), store.json()), (unknown.status().as_u16(), unknown.json()));
+    assert_eq!(
+        (store.status().as_u16(), store.json()),
+        (unknown.status().as_u16(), unknown.json())
+    );
 
     assert_eq!(p22_state(&b).await?, b_before, "B is untouched");
     assert_eq!(p22_state(&a).await?, a_before, "so is A");
@@ -1456,7 +1462,11 @@ async fn leak_issue_writes_with_ids_of_another_workspace(app: Application) -> la
         };
         let (theirs, none) = (answer(theirs).await, answer(none).await);
         assert_eq!(theirs.status().as_u16(), 422, "store {field}");
-        assert_eq!(theirs.json(), none.json(), "store {field}: like an id that exists nowhere");
+        assert_eq!(
+            theirs.json(),
+            none.json(),
+            "store {field}: like an id that exists nowhere"
+        );
     }
 
     let update_fields = [
@@ -1474,7 +1484,11 @@ async fn leak_issue_writes_with_ids_of_another_workspace(app: Application) -> la
         };
         let (theirs, none) = (answer(theirs).await, answer(none).await);
         assert_eq!(theirs.status().as_u16(), 422, "update {field}");
-        assert_eq!(theirs.json(), none.json(), "update {field}: like an id that exists nowhere");
+        assert_eq!(
+            theirs.json(),
+            none.json(),
+            "update {field}: like an id that exists nowhere"
+        );
     }
 
     assert_eq!(p22_state(&a).await?, a_before, "nothing was written in A");

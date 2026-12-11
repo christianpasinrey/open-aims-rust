@@ -43,7 +43,12 @@ impl World {
         let mut users = HashMap::new();
         users.insert("ada", a.user.clone());
         users.insert("ben", b.user.clone());
-        for (who, role) in [("cleo", Some("member")), ("dan", Some("admin")), ("gus", Some("guest")), ("eve", None)] {
+        for (who, role) in [
+            ("cleo", Some("member")),
+            ("dan", Some("admin")),
+            ("gus", Some("guest")),
+            ("eve", None),
+        ] {
             let user = create!(User::factory() {
                 name: format!("{} Example", who[..1].to_uppercase() + &who[1..]),
                 email: format!("p22-{who}@example.test"),
@@ -95,7 +100,10 @@ impl World {
             icon: "box",
         })
         .await?;
-        update!(old { deleted_at: laravel::now() }).await?;
+        update!(old {
+            deleted_at: laravel::now()
+        })
+        .await?;
         create!(Team::factory() {
             workspace: &a.workspace,
             name: "Empty",
@@ -137,18 +145,22 @@ impl World {
                 };
                 let id = match kind {
                     "user" => self.users[place].id,
-                    "state" => WorkflowState::query()
-                        .filter(WorkflowState::team_id.eq(team.unwrap().id) & WorkflowState::name.eq(name.unwrap()))
-                        .first()
-                        .await?
-                        .unwrap()
-                        .id,
-                    "label" => Label::query()
-                        .filter(Label::team_id.eq(team.unwrap().id) & Label::name.eq(name.unwrap()))
-                        .first()
-                        .await?
-                        .unwrap()
-                        .id,
+                    "state" => {
+                        WorkflowState::query()
+                            .filter(WorkflowState::team_id.eq(team.unwrap().id) & WorkflowState::name.eq(name.unwrap()))
+                            .first()
+                            .await?
+                            .unwrap()
+                            .id
+                    }
+                    "label" => {
+                        Label::query()
+                            .filter(Label::team_id.eq(team.unwrap().id) & Label::name.eq(name.unwrap()))
+                            .first()
+                            .await?
+                            .unwrap()
+                            .id
+                    }
                     "project" => {
                         let workspace = if place == "rollout" { &self.b } else { &self.a };
                         Project::query()
@@ -158,12 +170,17 @@ impl World {
                             .unwrap()
                             .id
                     }
-                    "cycle" => Cycle::query()
-                        .filter(Cycle::team_id.eq(team.unwrap().id) & Cycle::number.eq(name.unwrap().parse::<u32>().unwrap()))
-                        .first()
-                        .await?
-                        .unwrap()
-                        .id,
+                    "cycle" => {
+                        Cycle::query()
+                            .filter(
+                                Cycle::team_id.eq(team.unwrap().id)
+                                    & Cycle::number.eq(name.unwrap().parse::<u32>().unwrap()),
+                            )
+                            .first()
+                            .await?
+                            .unwrap()
+                            .id
+                    }
                     other => panic!("unknown reference kind {other}"),
                 };
                 Ok(json!(id))
@@ -250,7 +267,11 @@ async fn snapshot(world: &World, identifier: &str) -> laravel::Result<Value> {
             Some(id) => {
                 let email = User::find_or_fail(id).await?.email;
                 // The dump's own users carry a `p22-` prefix: Ada of the shared dataset is the same person.
-                Ok(json!(if email == "ada@example.test" { "p22-ada@example.test".to_owned() } else { email }))
+                Ok(json!(if email == "ada@example.test" {
+                    "p22-ada@example.test".to_owned()
+                } else {
+                    email
+                }))
             }
         }
     };
@@ -270,7 +291,11 @@ async fn snapshot(world: &World, identifier: &str) -> laravel::Result<Value> {
         None => Value::Null,
     };
     let mut label_names = Vec::new();
-    for row in IssueLabel::query().filter(IssueLabel::issue_id.eq(issue.id)).get().await? {
+    for row in IssueLabel::query()
+        .filter(IssueLabel::issue_id.eq(issue.id))
+        .get()
+        .await?
+    {
         label_names.push(Label::find_or_fail(row.label_id).await?.name);
     }
     label_names.sort();
@@ -343,8 +368,13 @@ fn deviation(name: &str) -> Option<(&'static str, String)> {
             invalid("assignee_user_id", "assignee user id")
         }
         "update_foreign_label_is_accepted_by_php" => invalid("labels.0", "labels.0"),
-        "store_title_256_is_a_500_in_php" | "update_title_256_is_a_500_in_php" | "store_title_501_is_refused"
-        | "update_title_501_is_refused" => Some(("title", "The title field must not be greater than 255 characters.".to_owned())),
+        "store_title_256_is_a_500_in_php"
+        | "update_title_256_is_a_500_in_php"
+        | "store_title_501_is_refused"
+        | "update_title_501_is_refused" => Some((
+            "title",
+            "The title field must not be greater than 255 characters.".to_owned(),
+        )),
         "store_in_a_team_without_states_is_a_500_in_php" => {
             Some(("state_id", "This team has no workflow states.".to_owned()))
         }
@@ -368,14 +398,17 @@ fn assert_same_answer(name: &str, response: &TestResponse, case: &Value) {
     if status == 302 || status == 303 {
         let expected = path_of(case["location"].as_str().unwrap());
         let location = response.header("location").unwrap_or_default();
-        let location = path_of(&location);
+        let location = path_of(location);
         assert_eq!(location, expected, "{name}: where it redirects");
         return;
     }
     let expected = &case["response"];
     let actual = response.json();
     // The framework's own "route not found" text is not PHP's.
-    if expected["message"].as_str().is_some_and(|m| m.starts_with("The route ")) {
+    if expected["message"]
+        .as_str()
+        .is_some_and(|m| m.starts_with("The route "))
+    {
         return;
     }
     assert_eq!(actual["message"], expected["message"], "{name}: message");
@@ -406,7 +439,10 @@ async fn the_write_routes_answer_and_write_like_php(app: Application) -> laravel
             for document in [&mut actual, &mut expected] {
                 if let Some(issue) = document["issue"].as_object_mut() {
                     issue.remove("created_at");
-                    if issue["updated_at"].as_str().is_some_and(|at| at.starts_with("2026-01-15")) {
+                    if issue["updated_at"]
+                        .as_str()
+                        .is_some_and(|at| at.starts_with("2026-01-15"))
+                    {
                         issue.remove("updated_at");
                     }
                 }
@@ -431,16 +467,17 @@ fn path_of(location: &str) -> String {
 /// numbers compare by value.
 fn first_difference(path: &str, actual: &Value, expected: &Value) -> Option<String> {
     match (actual, expected) {
-        (Value::Object(a), Value::Object(e)) => a
-            .keys()
-            .chain(e.keys().filter(|key| !a.contains_key(*key)))
-            .find_map(|key| {
-                first_difference(
-                    &format!("{path}.{key}"),
-                    a.get(key).unwrap_or(&Value::Null),
-                    e.get(key).unwrap_or(&Value::Null),
-                )
-            }),
+        (Value::Object(a), Value::Object(e)) => {
+            a.keys()
+                .chain(e.keys().filter(|key| !a.contains_key(*key)))
+                .find_map(|key| {
+                    first_difference(
+                        &format!("{path}.{key}"),
+                        a.get(key).unwrap_or(&Value::Null),
+                        e.get(key).unwrap_or(&Value::Null),
+                    )
+                })
+        }
         (Value::Array(a), Value::Array(e)) if a.len() == e.len() => a
             .iter()
             .zip(e)
@@ -515,7 +552,10 @@ async fn issue_number_comes_only_from_the_counter(app: Application) -> laravel::
         }))
         .await;
     assert_eq!(response.status().as_u16(), 302);
-    assert_eq!(response.header("location").as_deref().map(path_of).as_deref(), Some("/issues/AAA-4"));
+    assert_eq!(
+        response.header("location").map(path_of).as_deref(),
+        Some("/issues/AAA-4")
+    );
 
     let issue = Issue::query()
         .filter(Issue::title.eq("Sneaky"))
