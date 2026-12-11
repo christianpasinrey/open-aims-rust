@@ -4,46 +4,15 @@
 //! the activity row; the file of an upload is written inside it and removed again when it is undone.
 
 use laravel::db;
-use laravel::http::UploadedFile;
 use laravel::model::Fill;
 use laravel::prelude::*;
-use laravel::validation::{InvalidInput, Sometimes};
 use serde_json::Value;
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::issues::models::{Issue, IssueResource};
 use crate::modules::issues::{activity, identifier};
 use crate::modules::media::files;
-
-/// `varchar(200)` of `issue_resources.name`, and PHP's `max:200`.
-const NAME_LENGTH: usize = 200;
-/// `varchar(255)` of `media.name`.
-const MEDIA_NAME_LENGTH: usize = 255;
-
-/// What `type` holds, whatever it is: PHP checks it before it validates anything else.
-#[laravel::input]
-struct Kind {
-    #[serde(rename = "type")]
-    kind: Option<Value>,
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-struct LinkForm {
-    #[validate(required, max_length(200))]
-    name: String,
-    #[validate(required, url, max_length(1024))]
-    url: String,
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-struct FileForm {
-    #[validate(required, file, max_kilobytes(25600))]
-    file: UploadedFile,
-    #[validate(max_length(200))]
-    name: Sometimes<Option<String>>,
-}
+use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name};
 
 #[derive(Fill)]
 #[fills(IssueResource)]
@@ -101,30 +70,7 @@ async fn add_link(ws: &CurrentWorkspace, issue: &Issue, form: LinkForm) -> larav
 }
 
 async fn add_file(ws: &CurrentWorkspace, issue: &Issue, form: FileForm) -> laravel::Result<()> {
-    // PHP's multipart parser drops a part sent with `filename=""` (`UPLOAD_ERR_NO_FILE`), so the
-    // request carries no file at all. The framework keeps the part; it is refused the same way.
-    if form.file.client_name().is_empty() {
-        return Err(InvalidInput::new().with("file", "The file field is required.").into());
-    }
-    // PHP stores a name that long in `media.name` too and fails there with a 500.
-    if form.file.client_name().chars().count() > MEDIA_NAME_LENGTH {
-        return Err(InvalidInput::new()
-            .with(
-                "file",
-                format!("The file name must not be greater than {MEDIA_NAME_LENGTH} characters."),
-            )
-            .into());
-    }
-    let display_name = match form.name {
-        Sometimes::Present(Some(name)) => name,
-        // PHP's `sometimes|string`: a name that was sent blank is null, which is not a string.
-        Sometimes::Present(None) => {
-            return Err(InvalidInput::new()
-                .with("name", "The name field must be a string.")
-                .into());
-        }
-        Sometimes::Missing => form.file.client_name().chars().take(NAME_LENGTH).collect(),
-    };
+    let display_name = file_display_name(&form)?;
 
     let user_id = ws.user_id();
     files::transaction(async |written| {
