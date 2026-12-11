@@ -62,6 +62,8 @@ impl World {
             invitations: HashMap::new(),
             a,
         };
+        // Left by the workspace routes section of the dump (9c): a user with no workspace.
+        world.new_user("cy", true).await?;
         for (key, role) in [
             ("cleo", Some("member")),
             ("dan", Some("admin")),

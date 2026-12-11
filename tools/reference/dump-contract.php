@@ -1598,7 +1598,7 @@ $mkInvite('gil_request', $wsRequest, 'gil@example.test', 'member', 'k', 'olga', 
 $mkInvite('ivy_b', $b['workspace'], 'ivy@example.test', 'member', 'l', 'ben');
 $mkInvite('lou_declined', $a['workspace'], 'lou@example.test', 'member', 'm', 'ada', ['declined_at' => Carbon::now()]);
 
-$wsMailsPlaceholders = static function (array $mail) use ($mailPlaceholders): array {
+$invMailsPlaceholders = static function (array $mail) use ($mailPlaceholders): array {
     $mail = $mailPlaceholders($mail, 0);
     array_walk_recursive($mail, static function (mixed &$value): void {
         if (is_string($value)) {
@@ -1610,7 +1610,7 @@ $wsMailsPlaceholders = static function (array $mail) use ($mailPlaceholders): ar
 };
 
 /** What the cases are about, read back from the database: sorted, with emails and slugs instead of ids. */
-$wsState = static function () use ($InvWorkspace, $InvMember, $InvInvitation, $InvRequest): array {
+$invState = static function () use ($InvWorkspace, $InvMember, $InvInvitation, $InvRequest): array {
     $email = static fn (?int $id): ?string => $id === null ? null : App\Models\User::query()->find($id)?->email;
     $slug = static fn (int $id): string => $InvWorkspace::query()->findOrFail($id)->slug;
     $members = $InvMember::query()->get()->map(fn ($m): string => $slug($m->workspace_id).': '.$email($m->user_id).':'.$m->role)->all();
@@ -1643,7 +1643,7 @@ $wsState = static function () use ($InvWorkspace, $InvMember, $InvInvitation, $I
     return compact('members', 'invitations', 'requests', 'users');
 };
 
-$wsResolve = static function (string $uri) use (&$invIds, $cast, $InvRequest): string {
+$invResolve = static function (string $uri) use (&$invIds, $cast, $InvRequest): string {
     return preg_replace_callback('/\{(inv|req):(\w+)\}/', static function (array $m) use (&$invIds, $cast, $InvRequest): string {
         if ($m[1] === 'inv') {
             return (string) $invIds[$m[2]];
@@ -1653,11 +1653,11 @@ $wsResolve = static function (string $uri) use (&$invIds, $cast, $InvRequest): s
     }, $uri);
 };
 
-$wsCases = [];
+$invCases = [];
 $capturedMails();
-$wsFirstMails = [];
-$wsPrevious = $wsState();
-$wsCase = static function (string $name, ?string $who, string $method, string $uri, ?array $json = null, ?string $mailFixture = null) use (&$wsCases, &$wsFirstMails, &$wsPrevious, $kernel, $cast, $wsResolve, $wsState, $flashErrors, $capturedMails, $wsMailsPlaceholders, $InvWorkspace): HttpResponse {
+$invFirstMails = [];
+$invPrevious = $invState();
+$invCase = static function (string $name, ?string $who, string $method, string $uri, ?array $json = null, ?string $mailFixture = null) use (&$invCases, &$invFirstMails, &$invPrevious, $kernel, $cast, $invResolve, $invState, $flashErrors, $capturedMails, $invMailsPlaceholders, $InvWorkspace): HttpResponse {
     app('session.store')->flush();
     app('cache')->flush(); // the guest routes' `throttle:10,1` counts under the frozen clock
     $auth = app('auth');
@@ -1673,7 +1673,7 @@ $wsCase = static function (string $name, ?string $who, string $method, string $u
         $body = json_encode($json, JSON_THROW_ON_ERROR);
     }
     $capturedMails();
-    $response = http($kernel, $method, $wsResolve($uri), $server, $body);
+    $response = http($kernel, $method, $invResolve($uri), $server, $body);
     $raw = (string) $response->getContent();
     $decoded = json_decode($raw, true);
     $flashed = app('session.store')->get('errors');
@@ -1700,131 +1700,131 @@ $wsCase = static function (string $name, ?string $who, string $method, string $u
         'subject' => str_replace((string) config('app.name'), '<app_name>', $m['subject']),
     ], $mails);
     if ($mailFixture !== null && $mails !== []) {
-        $wsFirstMails[$mailFixture] = $wsMailsPlaceholders($mails[0]);
+        $invFirstMails[$mailFixture] = $invMailsPlaceholders($mails[0]);
     }
     // What the request changed: the rows that appeared and the ones that are gone, per kind.
-    $now = $wsState();
+    $now = $invState();
     $changes = [];
     foreach ($now as $kind => $items) {
-        $added = array_values(array_filter($items, static fn (mixed $item): bool => ! in_array($item, $wsPrevious[$kind], true)));
-        $removed = array_values(array_filter($wsPrevious[$kind], static fn (mixed $item): bool => ! in_array($item, $items, true)));
+        $added = array_values(array_filter($items, static fn (mixed $item): bool => ! in_array($item, $invPrevious[$kind], true)));
+        $removed = array_values(array_filter($invPrevious[$kind], static fn (mixed $item): bool => ! in_array($item, $items, true)));
         if ($added !== [] || $removed !== []) {
             $changes[$kind] = ['added' => $added, 'removed' => $removed];
         }
     }
-    $wsPrevious = $now;
+    $invPrevious = $now;
     $entry['changes'] = (object) $changes;
-    $wsCases[] = $entry;
+    $invCases[] = $entry;
 
     return $response;
 };
 $ok = 'Sup3r-secret-pw!';
 
 // --- Sending an invitation (and who may search users to invite) -----------------------------------
-$wsCase('invite_as_owner', 'ada', 'POST', '/workspace/invitations', ['email' => '  Newbie.Mixed@Example.TEST ', 'role' => 'member'], 'workspace-invitation');
-$wsCase('invite_as_admin', 'dan', 'POST', '/workspace/invitations', ['email' => 'second@example.test', 'role' => 'admin']);
-$wsCase('invite_again_reissues', 'ada', 'POST', '/workspace/invitations', ['email' => 'second@example.test', 'role' => 'guest']);
-$wsCase('invite_again_after_decline', 'ada', 'POST', '/workspace/invitations', ['email' => 'lou@example.test', 'role' => 'member']);
-$wsCase('invite_an_existing_member', 'ada', 'POST', '/workspace/invitations', ['email' => 'cleo@example.test', 'role' => 'member']);
-$wsCase('invite_as_member', 'cleo', 'POST', '/workspace/invitations', ['email' => 'x@example.test', 'role' => 'member']);
-$wsCase('invite_as_guest', 'gus', 'POST', '/workspace/invitations', ['email' => 'x@example.test', 'role' => 'member']);
-$wsCase('invite_as_member_with_an_invalid_body_is_still_forbidden', 'cleo', 'POST', '/workspace/invitations', []);
-$wsCase('invite_without_a_workspace', 'eve', 'POST', '/workspace/invitations', ['email' => 'x@example.test', 'role' => 'member']);
-$wsCase('invite_missing_fields', 'ada', 'POST', '/workspace/invitations', []);
-$wsCase('invite_invalid_email', 'ada', 'POST', '/workspace/invitations', ['email' => 'not-an-email', 'role' => 'member']);
-$wsCase('invite_role_owner', 'ada', 'POST', '/workspace/invitations', ['email' => 'x@example.test', 'role' => 'owner']);
-$wsCase('invite_email_too_long', 'ada', 'POST', '/workspace/invitations', ['email' => str_repeat('a', 64).'@'.str_repeat(str_repeat('b', 60).'.', 3).'example.test', 'role' => 'member']);
+$invCase('invite_as_owner', 'ada', 'POST', '/workspace/invitations', ['email' => '  Newbie.Mixed@Example.TEST ', 'role' => 'member'], 'workspace-invitation');
+$invCase('invite_as_admin', 'dan', 'POST', '/workspace/invitations', ['email' => 'second@example.test', 'role' => 'admin']);
+$invCase('invite_again_reissues', 'ada', 'POST', '/workspace/invitations', ['email' => 'second@example.test', 'role' => 'guest']);
+$invCase('invite_again_after_decline', 'ada', 'POST', '/workspace/invitations', ['email' => 'lou@example.test', 'role' => 'member']);
+$invCase('invite_an_existing_member', 'ada', 'POST', '/workspace/invitations', ['email' => 'cleo@example.test', 'role' => 'member']);
+$invCase('invite_as_member', 'cleo', 'POST', '/workspace/invitations', ['email' => 'x@example.test', 'role' => 'member']);
+$invCase('invite_as_guest', 'gus', 'POST', '/workspace/invitations', ['email' => 'x@example.test', 'role' => 'member']);
+$invCase('invite_as_member_with_an_invalid_body_is_still_forbidden', 'cleo', 'POST', '/workspace/invitations', []);
+$invCase('invite_without_a_workspace', 'eve', 'POST', '/workspace/invitations', ['email' => 'x@example.test', 'role' => 'member']);
+$invCase('invite_missing_fields', 'ada', 'POST', '/workspace/invitations', []);
+$invCase('invite_invalid_email', 'ada', 'POST', '/workspace/invitations', ['email' => 'not-an-email', 'role' => 'member']);
+$invCase('invite_role_owner', 'ada', 'POST', '/workspace/invitations', ['email' => 'x@example.test', 'role' => 'owner']);
+$invCase('invite_email_too_long', 'ada', 'POST', '/workspace/invitations', ['email' => str_repeat('a', 64).'@'.str_repeat(str_repeat('b', 60).'.', 3).'example.test', 'role' => 'member']);
 
-$wsCase('users_search_finds_an_invited_user', 'ada', 'GET', '/workspace/users/search?q=gil');
-$wsCase('users_search_other_workspace_sees_its_own_invitations', 'ben', 'GET', '/workspace/users/search?q=gil');
-$wsCase('users_search_not_invited', 'ada', 'GET', '/workspace/users/search?q=hal');
-$wsCase('users_search_excludes_members', 'ada', 'GET', '/workspace/users/search?q=cleo');
-$wsCase('users_search_limits_to_ten_by_name', 'dan', 'GET', '/workspace/users/search?q=exa');
-$wsCase('users_search_wildcards_are_not_escaped', 'ada', 'GET', '/workspace/users/search?q=%25%25');
-$wsCase('users_search_short_query', 'ada', 'GET', '/workspace/users/search?q=a');
-$wsCase('users_search_trimmed_short_query', 'ada', 'GET', '/workspace/users/search?q=%20g%20');
-$wsCase('users_search_no_query', 'ada', 'GET', '/workspace/users/search');
-$wsCase('users_search_as_member', 'cleo', 'GET', '/workspace/users/search?q=gil');
-$wsCase('users_search_as_guest', 'gus', 'GET', '/workspace/users/search?q=gil');
-$wsCase('users_search_without_a_workspace', 'eve', 'GET', '/workspace/users/search?q=gil');
+$invCase('users_search_finds_an_invited_user', 'ada', 'GET', '/workspace/users/search?q=gil');
+$invCase('users_search_other_workspace_sees_its_own_invitations', 'ben', 'GET', '/workspace/users/search?q=gil');
+$invCase('users_search_not_invited', 'ada', 'GET', '/workspace/users/search?q=hal');
+$invCase('users_search_excludes_members', 'ada', 'GET', '/workspace/users/search?q=cleo');
+$invCase('users_search_limits_to_ten_by_name', 'dan', 'GET', '/workspace/users/search?q=exa');
+$invCase('users_search_wildcards_are_not_escaped', 'ada', 'GET', '/workspace/users/search?q=%25%25');
+$invCase('users_search_short_query', 'ada', 'GET', '/workspace/users/search?q=a');
+$invCase('users_search_trimmed_short_query', 'ada', 'GET', '/workspace/users/search?q=%20g%20');
+$invCase('users_search_no_query', 'ada', 'GET', '/workspace/users/search');
+$invCase('users_search_as_member', 'cleo', 'GET', '/workspace/users/search?q=gil');
+$invCase('users_search_as_guest', 'gus', 'GET', '/workspace/users/search?q=gil');
+$invCase('users_search_without_a_workspace', 'eve', 'GET', '/workspace/users/search?q=gil');
 
 // --- Accepting through the link (guests and signed-in users) ---------------------------------------
 $tokA = str_repeat('a', 64);
 $tokB = str_repeat('b', 64);
-$wsCase('accept_new_account_empty_body', null, 'POST', '/invite/'.$tokB, []);
-$wsCase('accept_new_account_weak_password', null, 'POST', '/invite/'.$tokB, ['name' => 'N', 'password' => 'short', 'password_confirmation' => 'short']);
-$wsCase('accept_new_account_password_mismatch', null, 'POST', '/invite/'.$tokB, ['name' => 'N', 'password' => $ok, 'password_confirmation' => $ok.'x']);
-$wsCase('accept_new_account_name_too_long', null, 'POST', '/invite/'.$tokB, ['name' => str_repeat('n', 256), 'password' => $ok, 'password_confirmation' => $ok]);
-$wsCase('accept_new_account_ignores_a_posted_email', null, 'POST', '/invite/'.$tokB, ['name' => 'Newbie Two', 'email' => 'attacker@example.test', 'password' => $ok, 'password_confirmation' => $ok]);
-$wsCase('accept_new_account', null, 'POST', '/invite/'.$tokA, ['name' => 'Newbie One', 'password' => $ok, 'password_confirmation' => $ok]);
-$wsCase('accept_a_used_token', null, 'POST', '/invite/'.$tokB, ['name' => 'Again', 'password' => $ok, 'password_confirmation' => $ok]);
-$wsCase('accept_an_already_accepted_token', null, 'POST', '/invite/'.str_repeat('c', 64), ['name' => 'X', 'password' => $ok, 'password_confirmation' => $ok]);
-$wsCase('accept_an_expired_token', null, 'POST', '/invite/'.str_repeat('d', 64), ['name' => 'X', 'password' => $ok, 'password_confirmation' => $ok]);
-$wsCase('accept_a_declined_token', null, 'POST', '/invite/'.str_repeat('e', 64), ['name' => 'X', 'password' => $ok, 'password_confirmation' => $ok]);
-$wsCase('accept_an_unknown_token', null, 'POST', '/invite/'.str_repeat('z', 64), ['name' => 'X', 'password' => $ok, 'password_confirmation' => $ok]);
-$wsCase('accept_a_short_token_is_no_route', null, 'POST', '/invite/short', ['name' => 'X']);
-$wsCase('accept_an_existing_account_as_a_guest', null, 'POST', '/invite/'.str_repeat('f', 64), ['name' => 'Fay', 'password' => 'Hijack-attempt-1!', 'password_confirmation' => 'Hijack-attempt-1!']);
-$wsCase('accept_an_existing_account_as_another_user', 'hal', 'POST', '/invite/'.str_repeat('f', 64));
-$wsCase('accept_as_the_invited_user', 'fay', 'POST', '/invite/'.str_repeat('f', 64));
-$wsCase('accept_as_the_invited_user_twice', 'fay', 'POST', '/invite/'.str_repeat('f', 64));
+$invCase('accept_new_account_empty_body', null, 'POST', '/invite/'.$tokB, []);
+$invCase('accept_new_account_weak_password', null, 'POST', '/invite/'.$tokB, ['name' => 'N', 'password' => 'short', 'password_confirmation' => 'short']);
+$invCase('accept_new_account_password_mismatch', null, 'POST', '/invite/'.$tokB, ['name' => 'N', 'password' => $ok, 'password_confirmation' => $ok.'x']);
+$invCase('accept_new_account_name_too_long', null, 'POST', '/invite/'.$tokB, ['name' => str_repeat('n', 256), 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_new_account_ignores_a_posted_email', null, 'POST', '/invite/'.$tokB, ['name' => 'Newbie Two', 'email' => 'attacker@example.test', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_new_account', null, 'POST', '/invite/'.$tokA, ['name' => 'Newbie One', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_a_used_token', null, 'POST', '/invite/'.$tokB, ['name' => 'Again', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_an_already_accepted_token', null, 'POST', '/invite/'.str_repeat('c', 64), ['name' => 'X', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_an_expired_token', null, 'POST', '/invite/'.str_repeat('d', 64), ['name' => 'X', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_a_declined_token', null, 'POST', '/invite/'.str_repeat('e', 64), ['name' => 'X', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_an_unknown_token', null, 'POST', '/invite/'.str_repeat('z', 64), ['name' => 'X', 'password' => $ok, 'password_confirmation' => $ok]);
+$invCase('accept_a_short_token_is_no_route', null, 'POST', '/invite/short', ['name' => 'X']);
+$invCase('accept_an_existing_account_as_a_guest', null, 'POST', '/invite/'.str_repeat('f', 64), ['name' => 'Fay', 'password' => 'Hijack-attempt-1!', 'password_confirmation' => 'Hijack-attempt-1!']);
+$invCase('accept_an_existing_account_as_another_user', 'hal', 'POST', '/invite/'.str_repeat('f', 64));
+$invCase('accept_as_the_invited_user', 'fay', 'POST', '/invite/'.str_repeat('f', 64));
+$invCase('accept_as_the_invited_user_twice', 'fay', 'POST', '/invite/'.str_repeat('f', 64));
 
 // --- The inbox ------------------------------------------------------------------------------------
-$wsCase('inbox_lists_my_pending_invitations_newest_first', 'gil', 'GET', '/invitations/pending');
-$wsCase('inbox_of_a_user_with_none', 'eve', 'GET', '/invitations/pending');
-$wsCase('inbox_of_an_unverified_user_in_php', 'ivy', 'GET', '/invitations/pending');
-$wsCase('inbox_decline', 'gil', 'POST', '/invitations/{inv:gil_b}/decline');
-$wsCase('inbox_after_declining', 'gil', 'GET', '/invitations/pending');
-$wsCase('inbox_accept_addressed_to_someone_else', 'hal', 'POST', '/invitations/{inv:gil_a}/accept');
-$wsCase('inbox_decline_addressed_to_someone_else', 'hal', 'POST', '/invitations/{inv:gil_a}/decline');
-$wsCase('inbox_accept', 'gil', 'POST', '/invitations/{inv:gil_a}/accept');
-$wsCase('inbox_accept_twice', 'gil', 'POST', '/invitations/{inv:gil_a}/accept');
-$wsCase('inbox_accept_an_expired_one', 'gil', 'POST', '/invitations/{inv:gil_private}/accept');
-$wsCase('inbox_accept_a_declined_one', 'gil', 'POST', '/invitations/{inv:gil_open}/accept');
-$wsCase('inbox_accept_an_unknown_id', 'gil', 'POST', '/invitations/999999/accept');
-$wsCase('inbox_accept_a_non_numeric_id', 'gil', 'POST', '/invitations/abc/accept');
-$wsCase('inbox_decline_a_non_numeric_id', 'gil', 'POST', '/invitations/abc/decline');
+$invCase('inbox_lists_my_pending_invitations_newest_first', 'gil', 'GET', '/invitations/pending');
+$invCase('inbox_of_a_user_with_none', 'eve', 'GET', '/invitations/pending');
+$invCase('inbox_of_an_unverified_user_in_php', 'ivy', 'GET', '/invitations/pending');
+$invCase('inbox_decline', 'gil', 'POST', '/invitations/{inv:gil_b}/decline');
+$invCase('inbox_after_declining', 'gil', 'GET', '/invitations/pending');
+$invCase('inbox_accept_addressed_to_someone_else', 'hal', 'POST', '/invitations/{inv:gil_a}/accept');
+$invCase('inbox_decline_addressed_to_someone_else', 'hal', 'POST', '/invitations/{inv:gil_a}/decline');
+$invCase('inbox_accept', 'gil', 'POST', '/invitations/{inv:gil_a}/accept');
+$invCase('inbox_accept_twice', 'gil', 'POST', '/invitations/{inv:gil_a}/accept');
+$invCase('inbox_accept_an_expired_one', 'gil', 'POST', '/invitations/{inv:gil_private}/accept');
+$invCase('inbox_accept_a_declined_one', 'gil', 'POST', '/invitations/{inv:gil_open}/accept');
+$invCase('inbox_accept_an_unknown_id', 'gil', 'POST', '/invitations/999999/accept');
+$invCase('inbox_accept_a_non_numeric_id', 'gil', 'POST', '/invitations/abc/accept');
+$invCase('inbox_decline_a_non_numeric_id', 'gil', 'POST', '/invitations/abc/decline');
 
 // --- Discovery and joining --------------------------------------------------------------------------
-$wsCase('search_open_and_request_workspaces', 'hal', 'GET', '/workspaces/search?q=door');
-$wsCase('search_by_slug', 'hal', 'GET', '/workspaces/search?q=door-req');
-$wsCase('search_blank', 'hal', 'GET', '/workspaces/search?q=');
-$wsCase('search_whitespace_only', 'hal', 'GET', '/workspaces/search?q=%20%20');
-$wsCase('search_without_a_query', 'hal', 'GET', '/workspaces/search');
-$wsCase('search_wildcards_are_not_escaped', 'hal', 'GET', '/workspaces/search?q=%25');
-$wsCase('search_marks_my_workspace', 'ada', 'GET', '/workspaces/search?q=alpha');
-$wsCase('join_an_open_workspace', 'mia', 'POST', '/workspaces/door-open/join');
-$wsCase('join_an_open_workspace_again', 'mia', 'POST', '/workspaces/door-open/join');
-$wsCase('join_a_request_workspace', 'jon', 'POST', '/workspaces/door-request/join', null, 'workspace-join-request');
-$wsCase('search_marks_a_pending_request', 'jon', 'GET', '/workspaces/search?q=door');
-$wsCase('join_a_request_workspace_again', 'jon', 'POST', '/workspaces/door-request/join');
-$wsCase('join_a_request_workspace_as_kay', 'kay', 'POST', '/workspaces/door-request/join');
-$wsCase('join_again_after_a_rejection', 'lou', 'POST', '/workspaces/door-request/join');
-$wsCase('join_a_private_workspace', 'hal', 'POST', '/workspaces/door-private/join');
-$wsCase('join_an_unknown_workspace', 'hal', 'POST', '/workspaces/nowhere/join');
-$wsCase('join_a_slug_with_other_characters_is_no_route', 'hal', 'POST', '/workspaces/bad_slug/join');
-$wsCase('join_as_a_member', 'olga', 'POST', '/workspaces/door-request/join');
+$invCase('search_open_and_request_workspaces', 'hal', 'GET', '/workspaces/search?q=door');
+$invCase('search_by_slug', 'hal', 'GET', '/workspaces/search?q=door-req');
+$invCase('search_blank', 'hal', 'GET', '/workspaces/search?q=');
+$invCase('search_whitespace_only', 'hal', 'GET', '/workspaces/search?q=%20%20');
+$invCase('search_without_a_query', 'hal', 'GET', '/workspaces/search');
+$invCase('search_wildcards_are_not_escaped', 'hal', 'GET', '/workspaces/search?q=%25');
+$invCase('search_marks_my_workspace', 'ada', 'GET', '/workspaces/search?q=alpha');
+$invCase('join_an_open_workspace', 'mia', 'POST', '/workspaces/door-open/join');
+$invCase('join_an_open_workspace_again', 'mia', 'POST', '/workspaces/door-open/join');
+$invCase('join_a_request_workspace', 'jon', 'POST', '/workspaces/door-request/join', null, 'workspace-join-request');
+$invCase('search_marks_a_pending_request', 'jon', 'GET', '/workspaces/search?q=door');
+$invCase('join_a_request_workspace_again', 'jon', 'POST', '/workspaces/door-request/join');
+$invCase('join_a_request_workspace_as_kay', 'kay', 'POST', '/workspaces/door-request/join');
+$invCase('join_again_after_a_rejection', 'lou', 'POST', '/workspaces/door-request/join');
+$invCase('join_a_private_workspace', 'hal', 'POST', '/workspaces/door-private/join');
+$invCase('join_an_unknown_workspace', 'hal', 'POST', '/workspaces/nowhere/join');
+$invCase('join_a_slug_with_other_characters_is_no_route', 'hal', 'POST', '/workspaces/bad_slug/join');
+$invCase('join_as_a_member', 'olga', 'POST', '/workspaces/door-request/join');
 
 // --- Join requests ----------------------------------------------------------------------------------
-$wsCase('requests_as_owner', 'olga', 'GET', '/workspace/requests');
-$wsCase('requests_as_admin', 'ned', 'GET', '/workspace/requests');
-$wsCase('requests_as_member', 'rae', 'GET', '/workspace/requests');
-$wsCase('requests_without_a_workspace', 'eve', 'GET', '/workspace/requests');
-$wsCase('requests_of_another_workspace', 'ada', 'GET', '/workspace/requests');
-$wsCase('approve_as_member', 'rae', 'POST', '/workspace/requests/{req:jon}/approve');
-$wsCase('approve_as_the_owner_of_another_workspace', 'ben', 'POST', '/workspace/requests/{req:jon}/approve');
-$wsCase('approve', 'olga', 'POST', '/workspace/requests/{req:jon}/approve', null, 'workspace-join-approved');
-$wsCase('approve_again', 'olga', 'POST', '/workspace/requests/{req:jon}/approve');
-$wsCase('reject_as_admin', 'ned', 'POST', '/workspace/requests/{req:kay}/reject', null, 'workspace-join-rejected');
-$wsCase('approve_after_rejecting', 'olga', 'POST', '/workspace/requests/{req:kay}/approve');
-$wsCase('approve_a_reset_request', 'olga', 'POST', '/workspace/requests/{req:lou}/approve');
-$wsCase('approve_an_unknown_id', 'olga', 'POST', '/workspace/requests/999999/approve');
-$wsCase('approve_a_non_numeric_id', 'olga', 'POST', '/workspace/requests/abc/approve');
-$wsCase('reject_a_non_numeric_id', 'olga', 'POST', '/workspace/requests/abc/reject');
-$wsCase('requests_once_decided', 'olga', 'GET', '/workspace/requests');
+$invCase('requests_as_owner', 'olga', 'GET', '/workspace/requests');
+$invCase('requests_as_admin', 'ned', 'GET', '/workspace/requests');
+$invCase('requests_as_member', 'rae', 'GET', '/workspace/requests');
+$invCase('requests_without_a_workspace', 'eve', 'GET', '/workspace/requests');
+$invCase('requests_of_another_workspace', 'ada', 'GET', '/workspace/requests');
+$invCase('approve_as_member', 'rae', 'POST', '/workspace/requests/{req:jon}/approve');
+$invCase('approve_as_the_owner_of_another_workspace', 'ben', 'POST', '/workspace/requests/{req:jon}/approve');
+$invCase('approve', 'olga', 'POST', '/workspace/requests/{req:jon}/approve', null, 'workspace-join-approved');
+$invCase('approve_again', 'olga', 'POST', '/workspace/requests/{req:jon}/approve');
+$invCase('reject_as_admin', 'ned', 'POST', '/workspace/requests/{req:kay}/reject', null, 'workspace-join-rejected');
+$invCase('approve_after_rejecting', 'olga', 'POST', '/workspace/requests/{req:kay}/approve');
+$invCase('approve_a_reset_request', 'olga', 'POST', '/workspace/requests/{req:lou}/approve');
+$invCase('approve_an_unknown_id', 'olga', 'POST', '/workspace/requests/999999/approve');
+$invCase('approve_a_non_numeric_id', 'olga', 'POST', '/workspace/requests/abc/approve');
+$invCase('reject_a_non_numeric_id', 'olga', 'POST', '/workspace/requests/abc/reject');
+$invCase('requests_once_decided', 'olga', 'GET', '/workspace/requests');
 
 // Last: PHP lets an unverified user use the inbox (the Rust door does not), so its effect on later
 // cases would differ.
-$wsCase('inbox_accept_as_an_unverified_user_in_php', 'ivy', 'POST', '/invitations/{inv:ivy_b}/accept');
+$invCase('inbox_accept_as_an_unverified_user_in_php', 'ivy', 'POST', '/invitations/{inv:ivy_b}/accept');
 
 // The limiter of the link routes: `throttle:10,1` per address.
 app('cache')->flush();
@@ -1834,9 +1834,9 @@ for ($i = 1; $i <= 11; $i++) {
     app('auth')->forgetGuards();
     $throttle[] = http($kernel, 'GET', '/invite/'.str_repeat('z', 64), ['HTTP_ACCEPT' => 'text/html'])->getStatusCode();
 }
-$wsCases[] = ['name' => 'link_routes_are_throttled_after_ten_requests', 'statuses' => $throttle];
-write_fixture($outDir, 'invitations-calls.json', $wsCases);
-foreach ($wsFirstMails as $name => $mail) {
+$invCases[] = ['name' => 'link_routes_are_throttled_after_ten_requests', 'statuses' => $throttle];
+write_fixture($outDir, 'invitations-calls.json', $invCases);
+foreach ($invFirstMails as $name => $mail) {
     write_fixture($outDir, 'mail-'.$name.'.json', $mail);
 }
 

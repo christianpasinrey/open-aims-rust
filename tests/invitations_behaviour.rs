@@ -526,3 +526,244 @@ async fn members_and_guests_cannot_invite_search_or_decide(app: Application) -> 
 
     Ok(())
 }
+
+/// The carried PHP quirk (a signed-in user who opens a link for an address with no account is signed
+/// in as the new account) must not carry the first person's session along: new session id, the
+/// invitation's workspace, no password confirmation, no pending two-factor or GitHub login.
+#[laravel::test]
+async fn a_link_for_a_new_address_swaps_the_whole_session_identity(app: Application) -> laravel::Result<()> {
+    let (a, b) = support::two_workspaces(&app).await?;
+    invite_known(&b.door().await?, "swap@example.test", "member", 's').await?;
+
+    let signed_in = app
+        .post("/login")
+        .form([("email", a.user.email.as_str()), ("password", "password")])
+        .await;
+    signed_in.assert_redirect();
+
+    let response = app
+        .post(format!("/invite/{}", token('s')))
+        .with_cookies_from(&signed_in)
+        .with_session(json!({
+            "current_workspace_id": a.workspace.id,
+            "auth": { "password_confirmed_at": laravel::now().timestamp().as_second() },
+            "login": { "id": a.user.id, "remember": true, "github": { "pending": true } },
+        }))
+        .form(new_account("Swapped", STRONG))
+        .await;
+    response.assert_redirect_to("/issues");
+
+    let created = User::first_where(User::email.eq("swap@example.test"))
+        .await?
+        .expect("the account");
+    response
+        .assert_authenticated_as(&created)
+        .assert_session_has(SESSION_KEY, b.workspace.id)
+        .assert_session_missing("auth.password_confirmed_at")
+        .assert_session_missing("login.id")
+        .assert_session_missing("login.remember")
+        .assert_session_missing("login.github");
+
+    // The session id is new: the old cookie no longer opens anything, the new one does.
+    app.get("/issues")
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_redirect_to("/login");
+    app.get("/issues").with_cookies_from(&response).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_invitation_page_keeps_its_token_out_of_referers(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    invite_known(&a.door().await?, "ref@example.test", "member", 'r').await?;
+
+    for (seed, _) in [('r', "valid"), ('q', "unknown")] {
+        let response = app.get(format!("/invite/{}", token(seed))).await;
+        response.assert_ok();
+        assert_eq!(response.header("referrer-policy"), Some("same-origin"));
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_mails_escape_names_and_the_token_stays_out_of_debug(app: Application) -> laravel::Result<()> {
+    let (a, b) = support::two_workspaces(&app).await?;
+    let evil = r#"<a href="https://x">"#;
+    let mut renamed = a.workspace.clone();
+    update!(renamed { name: evil }).await?;
+    let mut inviter = a.user.clone();
+    update!(inviter { name: evil }).await?;
+    let mut policy = a.workspace.clone();
+    update!(policy { join_policy: "request" }).await?;
+    let requester = create!(User {
+        name: evil,
+        email: "evil@example.test",
+        password: "password",
+        email_verified_at: laravel::now()
+    })
+    .await?;
+    let mail = mail::fake();
+
+    app.post("/workspace/invitations")
+        .acting_as(&inviter)
+        .header("accept", "application/json")
+        .json(json!({ "email": "target@example.test", "role": "member" }))
+        .await
+        .assert_redirect();
+    app.post(format!("/workspaces/{}/join", a.workspace.slug))
+        .acting_as(&requester)
+        .await
+        .assert_redirect();
+    let request = a.door().await?.query::<WorkspaceJoinRequest>().first().await?.unwrap();
+    app.post(format!("/workspace/requests/{}/approve", request.id))
+        .acting_as(&inviter)
+        .await
+        .assert_redirect();
+
+    let invitation = mail.queued::<WorkspaceInvitationMail>();
+    let join = mail.queued::<WorkspaceJoinRequestMail>();
+    let decision = mail.queued::<WorkspaceJoinDecisionMail>();
+    let htmls = [
+        invitation[0].html().unwrap(),
+        join[0].html().unwrap(),
+        decision[0].html().unwrap(),
+    ];
+    for html in htmls {
+        assert!(!html.contains(evil), "a name became markup: {html}");
+        assert!(html.contains("&lt;a href=&quot;https:"), "the name is shown escaped");
+        assert_eq!(html.matches("<a href=\"http").count(), 1, "only the button is a link");
+    }
+    let debug = format!("{:?}", invitation[0].mailable());
+    assert!(
+        !debug.contains(&invitation[0].mailable().token),
+        "the token is redacted in Debug: {debug}"
+    );
+    assert!(debug.contains("[redacted]"));
+    let _ = b;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn line_breaks_in_names_do_not_break_the_mails_after_the_row_is_written(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let mut renamed = a.workspace.clone();
+    update!(renamed {
+        name: "Door\r\nBcc: x@evil.example",
+        join_policy: "request"
+    })
+    .await?;
+    let requester = create!(User {
+        name: "Re\nquester",
+        email: "re@example.test",
+        password: "password",
+        email_verified_at: laravel::now()
+    })
+    .await?;
+    let mail = mail::fake();
+
+    app.post(format!("/workspaces/{}/join", a.workspace.slug))
+        .acting_as(&requester)
+        .await
+        .assert_redirect();
+    let ws = a.door().await?;
+    let request = ws
+        .query::<WorkspaceJoinRequest>()
+        .first()
+        .await?
+        .expect("the request is written");
+    let join = mail.queued::<WorkspaceJoinRequestMail>();
+    assert_eq!(join.len(), 1);
+    assert!(
+        !join[0].subject().contains(['\r', '\n']),
+        "one line: {:?}",
+        join[0].subject()
+    );
+
+    app.post(format!("/workspace/requests/{}/approve", request.id))
+        .acting_as(&a.user)
+        .await
+        .assert_redirect();
+    app.post("/workspace/invitations")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .json(json!({ "email": "target@example.test", "role": "member" }))
+        .await
+        .assert_redirect();
+    for subject in [
+        mail.queued::<WorkspaceJoinDecisionMail>()[0].subject().to_owned(),
+        mail.queued::<WorkspaceInvitationMail>()[0].subject().to_owned(),
+    ] {
+        assert!(!subject.contains(['\r', '\n']), "one line: {subject:?}");
+    }
+
+    Ok(())
+}
+
+/// Behind the onboarding gate: PHP's `RequireWorkspace` redirects a browser without a workspace from
+/// the routes outside its allow-list, and lets JSON through.
+#[laravel::test]
+async fn the_onboarding_gate_sends_a_workspace_less_browser_away_from_the_admin_routes(
+    app: Application,
+) -> laravel::Result<()> {
+    let drifter = user("Drifter", "drifter@example.test", true).await?;
+
+    for uri in ["/workspace/requests", "/workspace/users/search?q=ab"] {
+        app.get(uri).acting_as(&drifter).await.assert_redirect_to("/onboarding");
+        let polled = app
+            .get(uri)
+            .acting_as(&drifter)
+            .header("accept", "application/json")
+            .await;
+        polled.assert_ok();
+        assert_eq!(polled.json(), json!({ "data": [] }), "{uri} as JSON answers as PHP");
+    }
+    app.post("/workspace/invitations")
+        .acting_as(&drifter)
+        .form([("email", "x@example.test"), ("role", "member")])
+        .await
+        .assert_redirect_to("/onboarding");
+    app.post("/workspace/invitations")
+        .acting_as(&drifter)
+        .header("accept", "application/json")
+        .json(json!({ "email": "x@example.test", "role": "member" }))
+        .await
+        .assert_not_found();
+
+    Ok(())
+}
+
+/// The same user, as a browser (no JSON header): the allow-listed routes stay reachable.
+#[laravel::test]
+async fn the_allow_listed_routes_stay_reachable_for_a_browser_without_a_workspace(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, b) = support::two_workspaces(&app).await?;
+    let drifter = user("Drifter", "drifter@example.test", true).await?;
+    let invitation = invite_known(&a.door().await?, "drifter@example.test", "member", 'd').await?;
+    let mut open = b.workspace.clone();
+    update!(open { join_policy: "open" }).await?;
+
+    app.get("/invitations/pending").acting_as(&drifter).await.assert_ok();
+    app.get(format!("/workspaces/search?q={}", b.workspace.slug))
+        .acting_as(&drifter)
+        .await
+        .assert_ok();
+    app.get(format!("/invite/{}", token('d')))
+        .acting_as(&drifter)
+        .await
+        .assert_ok();
+    app.post(format!("/invitations/{}/decline", invitation.id))
+        .acting_as(&drifter)
+        .await
+        .assert_redirect();
+    app.post(format!("/workspaces/{}/join", b.workspace.slug))
+        .acting_as(&drifter)
+        .await
+        .assert_redirect_to("/issues");
+
+    Ok(())
+}
