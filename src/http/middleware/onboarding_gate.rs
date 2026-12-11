@@ -52,7 +52,7 @@ fn is_allowed(request: &Request) -> bool {
     // PHP answers an unknown URL with a 404 before any web middleware runs.
     request
         .current_route()
-        .is_some_and(|route| route.uri().ends_with("{fallback}"))
+        .is_some_and(|route| route.uri().trim_start_matches('/') == "{fallback}")
         || request.route_is(workspaces::onboarding)
         || request.route_is(workspaces::store)
         || request.route_is(workspaces::switch)

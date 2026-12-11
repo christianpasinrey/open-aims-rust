@@ -1061,6 +1061,10 @@ $wsCase('store_long_team_name', 'user_c', 'POST', '/workspaces', ['name' => 'X',
 $wsCase('store_null_team_name', 'user_c', 'POST', '/workspaces', ['name' => 'X', 'team_name' => null], $jsonAccept);
 $wsCase('store_long_team_key', 'user_c', 'POST', '/workspaces', ['name' => 'X', 'team_key' => 'ABCDEFGHI'], $jsonAccept);
 $wsCase('store_ui_payload_empty_optionals', 'user_c', 'POST', '/workspaces', ['name' => 'X', 'join_policy' => 'request', 'team_name' => '', 'team_key' => ''], $jsonAccept);
+$wsCase('store_name_number', 'user_c', 'POST', '/workspaces', ['name' => 123], $jsonAccept);
+$wsCase('store_team_name_array', 'user_c', 'POST', '/workspaces', ['name' => 'X', 'team_name' => ['x']], $jsonAccept);
+$wsCase('store_team_name_number', 'user_c', 'POST', '/workspaces', ['name' => 'X', 'team_name' => 5], $jsonAccept);
+$wsCase('store_team_key_array', 'user_c', 'POST', '/workspaces', ['name' => 'X', 'team_key' => ['x']], $jsonAccept);
 $wsCase('store_minimal', 'user_c', 'POST', '/workspaces', ['name' => 'Cy Space'], $htmlFrom('/onboarding'));
 $wsCase('store_same_name_again', 'user_c', 'POST', '/workspaces', ['name' => 'Cy Space', 'join_policy' => 'open', 'team_name' => 'Core', 'team_key' => 'c-o re!'], $htmlFrom('/onboarding'));
 $wsCase('store_accented_name', 'user_a', 'POST', '/workspaces', ['name' => '  Ñandú & Co.  ', 'team_key' => ''], $htmlFrom('/onboarding'));
@@ -1075,6 +1079,7 @@ $wsCase('switch_foreign', 'user_a', 'POST', '/workspace/switch?workspace=beta-wo
 $wsCase('switch_unknown', 'user_a', 'POST', '/workspace/switch?workspace=no-such-workspace');
 $wsCase('switch_missing', 'user_a', 'POST', '/workspace/switch');
 $wsCase('switch_blank', 'user_a', 'POST', '/workspace/switch?workspace=');
+$wsCase('switch_blank_query_own_body', 'user_a', 'POST', '/workspace/switch?workspace=', ['workspace' => 'alpha-lab']);
 $wsCase('switch_own_query', 'user_a', 'POST', '/workspace/switch?workspace=alpha-lab');
 $wsCase('switch_own_body', 'user_a', 'POST', '/workspace/switch', ['workspace' => 'alpha-lab']);
 $wsCase('switch_foreign_body', 'user_a', 'POST', '/workspace/switch', ['workspace' => 'beta-works']);
@@ -1108,6 +1113,10 @@ $wsCase('update_telegram_enabled_string_one', 'user_a', 'PATCH', '/workspace/alp
 $wsCase('update_telegram_enabled_invalid', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_enabled' => 'yes'], $jsonAccept);
 $wsCase('update_telegram_enabled_null', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_enabled' => null], $jsonAccept);
 $wsCase('update_chat_id_too_long', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_chat_id' => str_repeat('1', 65)], $jsonAccept);
+$wsCase('update_chat_id_array', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_chat_id' => ['x']], $jsonAccept);
+$wsCase('update_chat_id_number', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_chat_id' => 123], $jsonAccept);
+$wsCase('update_name_array', 'user_a', 'PATCH', '/workspace/alpha-lab', ['name' => ['x']], $jsonAccept);
+$wsCase('update_color_number', 'user_a', 'PATCH', '/workspace/alpha-lab', ['color' => 123], $jsonAccept);
 $wsCase('update_chat_id_cleared', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_chat_id' => ''], $htmlFrom('/workspace/settings'));
 $wsCase('update_color_cleared', 'user_a', 'PATCH', '/workspace/alpha-lab', ['color' => null], $htmlFrom('/workspace/settings'));
 $wsCase('update_ignores_slug_and_owner', 'user_a', 'PATCH', '/workspace/alpha-lab', ['slug' => 'taken', 'owner_user_id' => 999, 'join_policy' => 'open', 'id' => 5, 'logo_url' => 'http://x'], $htmlFrom('/workspace/settings'));

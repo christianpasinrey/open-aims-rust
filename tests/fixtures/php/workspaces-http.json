@@ -554,6 +554,117 @@
         "changed": []
     },
     {
+        "name": "store_name_number",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": 123
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_team_name_array",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "X",
+                "team_name": [
+                    "x"
+                ]
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The team name field must be a string.",
+            "errors": {
+                "team_name": [
+                    "The team name field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_team_name_number",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "X",
+                "team_name": 5
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The team name field must be a string.",
+            "errors": {
+                "team_name": [
+                    "The team name field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
+        "name": "store_team_key_array",
+        "as": "user_c",
+        "request": {
+            "method": "POST",
+            "uri": "/workspaces",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": "X",
+                "team_key": [
+                    "x"
+                ]
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The team key field must be a string.",
+            "errors": {
+                "team_key": [
+                    "The team key field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-<suffix>",
+        "changed": []
+    },
+    {
         "name": "store_minimal",
         "as": "user_c",
         "request": {
@@ -1069,6 +1180,23 @@
         },
         "status": 404,
         "location": null,
+        "json": null,
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "switch_blank_query_own_body",
+        "as": "user_a",
+        "request": {
+            "method": "POST",
+            "uri": "/workspace/switch?workspace=",
+            "headers": [],
+            "body": {
+                "workspace": "alpha-lab"
+            }
+        },
+        "status": 302,
+        "location": "http://<host>/issues",
         "json": null,
         "session_workspace": "alpha-lab",
         "changed": []
@@ -1703,6 +1831,114 @@
             "errors": {
                 "telegram_chat_id": [
                     "The telegram chat id field must not be greater than 64 characters."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_chat_id_array",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "telegram_chat_id": [
+                    "x"
+                ]
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The telegram chat id field must be a string.",
+            "errors": {
+                "telegram_chat_id": [
+                    "The telegram chat id field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_chat_id_number",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "telegram_chat_id": "<id:telegram_chat:1>"
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The telegram chat id field must be a string.",
+            "errors": {
+                "telegram_chat_id": [
+                    "The telegram chat id field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_name_array",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "name": [
+                    "x"
+                ]
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "changed": []
+    },
+    {
+        "name": "update_color_number",
+        "as": "user_a",
+        "request": {
+            "method": "PATCH",
+            "uri": "/workspace/alpha-lab",
+            "headers": {
+                "HTTP_ACCEPT": "application/json"
+            },
+            "body": {
+                "color": 123
+            }
+        },
+        "status": 422,
+        "location": null,
+        "json": {
+            "message": "The color field must be a string.",
+            "errors": {
+                "color": [
+                    "The color field must be a string."
                 ]
             }
         },

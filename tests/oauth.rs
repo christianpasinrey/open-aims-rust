@@ -1279,7 +1279,11 @@ fn auth_token_of(page: &TestResponse) -> String {
 #[laravel::test]
 async fn consent_of_one_user_cannot_be_approved_by_another(app: Application) -> laravel::Result<()> {
     let ada = support::user_in_workspace().await?;
-    let ben = support::user_in_workspace().await?;
+    let ben = User::factory().create().await?;
+    // Ben belongs to Ada's workspace, so the workspace resolver lets his request through to the
+    // consent code: what refuses him is the binding of the pending request to Ada.
+    let workspace = app::core::workspace::memberships_of(ada.id).await?.remove(0).workspace;
+    support::join(&workspace, &ben, "member").await?;
     let client_id = register(&app, &[REDIRECT]).await;
 
     // Ben acting in the browser session that holds Ada's pending request.
@@ -1290,8 +1294,8 @@ async fn consent_of_one_user_cannot_be_approved_by_another(app: Application) -> 
         .acting_as(&ben)
         .form([("decision", "approve"), ("auth_token", auth_token_of(&page).as_str())])
         .await;
-    // Ada's session names her workspace, which Ben is not in: `ResolveWorkspace` refuses before the consent code runs.
-    as_ben.assert_status(403).assert_header_missing("location");
+    assert_no_redirect(&as_ben);
+    app.assert_database_count("oauth_auth_codes", 0).await;
 
     // Ada logs out and Ben logs in on the same browser.
     let page = consent_page(&app, &log_in(&app, &ada).await, &authorize_query(&client_id, REDIRECT)).await;

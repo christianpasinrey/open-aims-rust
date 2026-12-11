@@ -33,13 +33,13 @@ pub async fn onboarding() -> Page {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewWorkspace {
-    #[validate(required, max_length(60))]
+    #[validate(required, max_length(60), invalid = "The name field must be a string.")]
     name: String,
     #[validate(required.message("The selected join policy is invalid."), one_of("open", "request", "private"))]
     join_policy: Sometimes<String>,
-    #[validate(required.message("The team name field must be a string."), max_length(80))]
-    team_name: Sometimes<String>,
-    #[validate(max_length(8))]
+    #[validate(max_length(80), invalid = "The team name field must be a string.")]
+    team_name: Sometimes<Option<String>>,
+    #[validate(max_length(8), invalid = "The team key field must be a string.")]
     team_key: Sometimes<Option<String>>,
 }
 
@@ -65,7 +65,7 @@ pub async fn store(
         Sometimes::Missing => DEFAULT_JOIN_POLICY,
     };
     let team_name = match &form.team_name {
-        Sometimes::Present(team_name) if !team_name.trim().is_empty() => team_name.trim().to_owned(),
+        Sometimes::Present(Some(team_name)) if !team_name.trim().is_empty() => team_name.trim().to_owned(),
         _ => name.to_owned(),
     };
     let team_key = match &form.team_key {
@@ -101,7 +101,11 @@ struct SwitchInput {
 }
 
 pub async fn switch(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
-    let from_query = request.query::<SwitchQuery>().await?.workspace;
+    let from_query = request
+        .query::<SwitchQuery>()
+        .await?
+        .workspace
+        .filter(|slug| !slug.is_empty());
     let slug = match from_query {
         Some(slug) => Some(slug),
         None => request.parse::<SwitchInput>()?.workspace,
@@ -143,9 +147,13 @@ impl ValidationRule for PhpBoolean {
 
 #[laravel::input]
 pub struct EditWorkspace {
-    #[validate(required, max_length(60))]
+    #[validate(required, max_length(60), invalid = "The name field must be a string.")]
     name: Sometimes<String>,
-    #[validate(max_length(9), regex(r"\A#?[0-9A-Fa-f]{3,8}\z"))]
+    #[validate(
+        max_length(9),
+        regex(r"\A#?[0-9A-Fa-f]{3,8}\z"),
+        invalid = "The color field must be a string."
+    )]
     color: Sometimes<Option<String>>,
     #[validate(
         required.message("The telegram enabled field must be true or false."),
@@ -153,7 +161,7 @@ pub struct EditWorkspace {
         invalid = "The telegram enabled field must be true or false.",
     )]
     telegram_enabled: Sometimes<bool>,
-    #[validate(max_length(64))]
+    #[validate(max_length(64), invalid = "The telegram chat id field must be a string.")]
     telegram_chat_id: Sometimes<Option<String>>,
 }
 

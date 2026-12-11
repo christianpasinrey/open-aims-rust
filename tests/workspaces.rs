@@ -208,7 +208,10 @@ async fn the_onboarding_gate_lets_through_what_php_lets_through(app: Application
 
     app.get("/onboarding").acting_as(&cy).await.assert_ok();
     app.get("/dashboard").acting_as(&cy).await.assert_redirect_to("/issues");
-    app.get("/email/verify").acting_as(&cy).await.assert_redirect();
+    app.get("/email/verify")
+        .acting_as(&cy)
+        .await
+        .assert_redirect_to("/dashboard");
     app.get("/user/confirm-password").acting_as(&cy).await.assert_ok();
     app.get("/no-such-page").acting_as(&cy).await.assert_status(404);
     app.get("/workspace/members")
@@ -278,6 +281,11 @@ async fn every_workspace_case_of_the_php_dump_answers_alike(app: Application) ->
 
     for case in cases.as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
+        // PHP rejects a null team name, so also the onboarding form's own payload (empty team name and key); this app creates
+        // the workspace, see `the_onboarding_forms_own_payload_creates_a_workspace`.
+        if matches!(name, "store_ui_payload_empty_optionals" | "store_null_team_name") {
+            continue;
+        }
         if name == "update_as_member" && !alpha_member_added {
             join(&a.workspace, &cy, "member").await?;
             alpha_member_added = true;
@@ -451,6 +459,43 @@ async fn creating_a_workspace_makes_the_creator_its_owner(app: Application) -> l
     .await?
     .unwrap();
     assert_eq!(membership.role, "owner");
+
+    Ok(())
+}
+
+/// PHP's `sometimes|string` turns the form's `team_name: ''` (null after the middleware) into a 422
+/// (`WorkspaceWriteController.php`, `store`); here null or empty means "not sent".
+#[laravel::test]
+async fn the_onboarding_forms_own_payload_creates_a_workspace(app: Application) -> laravel::Result<()> {
+    let cy = loner().await?;
+
+    app.post("/workspaces")
+        .json(json!({ "name": "Form Space", "join_policy": "request", "team_name": "", "team_key": "" }))
+        .acting_as(&cy)
+        .await
+        .assert_redirect_to("/issues");
+
+    assert!(
+        Workspace::first_where(Workspace::name.eq("Form Space"))
+            .await?
+            .is_some()
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn switching_uses_the_body_when_the_query_slug_is_blank(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+
+    let response = app
+        .post("/workspace/switch?workspace=")
+        .json(json!({ "workspace": a.workspace.slug }))
+        .acting_as(&a.user)
+        .await;
+
+    response.assert_redirect_to("/issues");
+    response.assert_session_has("current_workspace_id", a.workspace.id);
 
     Ok(())
 }
