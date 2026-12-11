@@ -969,7 +969,7 @@ write_fixture($outDir, 'two-factor-json.json', $cases);
 app('auth')->forgetGuards();
 
 // ---------------------------------------------------------------------------
-// 10. Workspace routes: what each answers (status, redirect, JSON, session, rows written)
+// 9b. Workspace routes: what each answers (status, redirect, JSON, session, rows written)
 // ---------------------------------------------------------------------------
 // Runs after everything else because the cases write: user_c (no workspace) creates workspaces,
 // user_a edits Alpha Lab. Each case is one request as a signed-in user with a fresh array session.
@@ -1112,5 +1112,41 @@ $wsCase('update_chat_id_cleared', 'user_a', 'PATCH', '/workspace/alpha-lab', ['t
 $wsCase('update_color_cleared', 'user_a', 'PATCH', '/workspace/alpha-lab', ['color' => null], $htmlFrom('/workspace/settings'));
 $wsCase('update_ignores_slug_and_owner', 'user_a', 'PATCH', '/workspace/alpha-lab', ['slug' => 'taken', 'owner_user_id' => 999, 'join_policy' => 'open', 'id' => 5, 'logo_url' => 'http://x'], $htmlFrom('/workspace/settings'));
 write_fixture($outDir, 'workspaces-http.json', normalize_document($wsCases, 'root'));
+
+// ---------------------------------------------------------------------------
+// 10. GitHub sign-in (Socialite): the authorize redirect and the failure page
+// ---------------------------------------------------------------------------
+// Appended last. A fresh cookie jar; the OAuth App credentials are fake (nothing leaves the
+// machine: the redirect only builds a URL, and an error callback never reaches GitHub).
+config(['services.github.client_id' => 'fake-client-id', 'services.github.client_secret' => 'fake-secret', 'services.github.redirect' => '/gh/callback']);
+$jar = [];
+app('session.store')->flush(); // the array driver keeps the earlier requests' attributes on the shared store
+$htmlHeaders = ['HTTP_ACCEPT' => 'text/html, application/xhtml+xml'];
+$authorize = $browser('GET', '/gh/redirect?intent=login', $htmlHeaders);
+parse_str((string) parse_url((string) $authorize->headers->get('Location'), PHP_URL_QUERY), $authorizeQuery);
+$authorizeUrl = parse_url((string) $authorize->headers->get('Location'));
+$authorizeQuery['state'] = strlen((string) ($authorizeQuery['state'] ?? '')) === 40 ? '<state:40>' : (string) ($authorizeQuery['state'] ?? '');
+$authorizeQuery['redirect_uri'] = str_replace(BASE_URL, '<app_url>', (string) $authorizeQuery['redirect_uri']);
+write_fixture($outDir, 'github-oauth-redirect.json', [
+    'status' => $authorize->getStatusCode(),
+    'location' => ($authorizeUrl['scheme'] ?? '').'://'.($authorizeUrl['host'] ?? '').($authorizeUrl['path'] ?? ''),
+    'query' => $authorizeQuery,
+]);
+
+$callback = $browser('GET', '/gh/callback?error=access_denied&error_description='.rawurlencode('User canceled.'), $htmlHeaders);
+$loginAfterError = $browser('GET', '/login', $htmlHeaders + [
+    'HTTP_X_INERTIA' => 'true',
+    'HTTP_X_INERTIA_VERSION' => $inertiaVersion,
+    'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+]);
+if ($callback->getStatusCode() !== 302 || $loginAfterError->getStatusCode() !== 200) {
+    throw new RuntimeException(sprintf('GitHub failure flow: callback HTTP %d (%s), login HTTP %d (%s)', $callback->getStatusCode(), $callback->headers->get('Location'), $loginAfterError->getStatusCode(), $loginAfterError->headers->get('Location')));
+}
+$page = json_decode((string) $loginAfterError->getContent());
+write_fixture($outDir, 'inertia-login-github-error.json', normalize_document(
+    (object) ['component' => $page->component, 'props' => $page->props, 'url' => $page->url],
+    'root',
+));
+app('auth')->forgetGuards();
 
 fwrite(STDERR, sprintf("Done: %d tools, %d calls.\n", count($toolsList->result->tools), count($calls)));

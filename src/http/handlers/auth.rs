@@ -8,7 +8,7 @@ use laravel::rate_limit::{self, Limit};
 use laravel::validation::{ValidRequest, invalid};
 use serde_json::json;
 
-use crate::actions::two_factor;
+use crate::actions::{github_link, two_factor};
 use crate::core::workspace;
 use crate::http::handlers::{dashboard, two_factor_challenge};
 use crate::http::middleware::password_confirmation;
@@ -96,6 +96,8 @@ pub(crate) async fn sign_in(
     remember: bool,
 ) -> laravel::Result<SignIn> {
     let session = request.session()?;
+    // A GitHub adoption held for an earlier pending login is never carried into this one...
+    session.forget(github_link::PENDING);
     if !two_factor::requires_challenge(user) {
         // A pending login left by an earlier password step must not outlive this sign-in...
         session.forget(two_factor_challenge::PENDING_USER);
