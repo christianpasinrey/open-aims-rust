@@ -7,7 +7,7 @@ mod support;
 
 use app::core::workspace::CurrentWorkspace;
 use app::models::User;
-use app::modules::issues::mcp::issues_start::write_start;
+use app::modules::issues::mcp::issues_start::{Start, write_start};
 use app::modules::issues::mcp::labels_ensure::ensure_labels;
 use app::modules::issues::models::{Comment, Issue, IssueActivity, IssueRelation};
 use app::modules::teams::models::{Label, Team, WorkflowState};
@@ -838,5 +838,102 @@ async fn a_caller_without_a_workspace_writes_nothing(app: Application) -> larave
     assert_eq!((issue.archived_at, issue.deleted_at), (None, None));
     assert_eq!(ws.query::<Comment>().count().await?, 0);
     assert_eq!(ws.query::<Label>().count().await?, 0);
+    Ok(())
+}
+
+/// Two starts at once: both decided "startable" from the row they read before the lock, and the
+/// loser's lock returns the row the winner wrote. The write re-checks on the locked row, so the loser
+/// does what a sequential second call does: no move, no takeover of the assignee, no second activity
+/// row, `changed: false`. The single-connection harness cannot interleave two requests, so the
+/// loser is simulated by calling the write with the row read before the winner's commit (`stale`).
+#[laravel::test]
+async fn a_start_that_lost_a_race_to_another_start_changes_nothing(app: Application) -> laravel::Result<()> {
+    let (a, _) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let colleague = User::factory().create().await?;
+    join(&a.workspace, &colleague, "member").await?;
+    let stale = prepare(&a, 1, "Todo", |_| {}).await;
+    let started = state(&a, "In Progress");
+    // The winner: the caller's own call, through the tool.
+    let mut winner = stale.clone();
+    update!(winner {
+        workflow_state_id: started.id,
+        assignee_user_id: colleague.id,
+        started_at: laravel::now(),
+    })
+    .await?;
+    let before = (reload(&ws, stale.id).await?, activity_kinds(&ws, stale.id).await?);
+
+    let outcome = write_start(&ws, &stale, Some(started), "AAA-1", a.user.id).await?;
+
+    let Start::Written { issue, changed } = outcome else {
+        panic!("a start that is still allowed is not refused");
+    };
+    assert!(!changed, "what a sequential second call answers");
+    assert_eq!(issue.assignee_user_id, Some(colleague.id), "no takeover");
+    let stored = reload(&ws, stale.id).await?;
+    assert_eq!(stored.assignee_user_id, Some(colleague.id));
+    assert_eq!(stored.started_at, before.0.started_at);
+    assert_eq!(activity_kinds(&ws, stale.id).await?, before.1, "no second activity row");
+    Ok(())
+}
+
+/// A start that loses to an archive answers as the start of an archived issue does, and writes nothing.
+#[laravel::test]
+async fn a_start_that_lost_a_race_to_an_archive_is_refused(app: Application) -> laravel::Result<()> {
+    let (a, _) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let stale = prepare(&a, 1, "Todo", |_| {}).await;
+    let mut archiving = stale.clone();
+    update!(archiving {
+        archived_at: laravel::now()
+    })
+    .await?;
+    let before = (reload(&ws, stale.id).await?, activity_kinds(&ws, stale.id).await?);
+
+    let outcome = write_start(&ws, &stale, Some(state(&a, "In Progress")), "AAA-1", a.user.id).await?;
+
+    assert!(matches!(outcome, Start::Archived));
+    let stored = reload(&ws, stale.id).await?;
+    assert_eq!(stored.workflow_state_id, before.0.workflow_state_id);
+    assert_eq!(stored.assignee_user_id, None);
+    assert_eq!(stored.git_branch_name, None, "not even the branch");
+    assert_eq!(activity_kinds(&ws, stale.id).await?, before.1);
+    Ok(())
+}
+
+/// The URL in the answer and the brief is the configured `APP_URL`, never the request's `Host`.
+#[laravel::test]
+async fn the_start_url_comes_from_the_configuration_not_the_host(app: Application) -> laravel::Result<()> {
+    let (a, _) = two_workspaces(&app).await?;
+    prepare(&a, 1, "Todo", |_| {}).await;
+    let body = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": { "name": "issues-start", "arguments": { "identifier": "AAA-1" } },
+    });
+
+    let response = app
+        .post("/mcp")
+        .acting_as(&a.user)
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("host", "evil.test")
+        .body(body.to_string())
+        .await;
+
+    let reply: Value = response.json();
+    let answer = payload(&reply["result"]);
+    let configured = laravel::config().app.url.trim_end_matches('/').to_owned();
+    let expected = format!("{configured}/issues/AAA-1");
+    assert_eq!(answer["url"], expected);
+    assert!(
+        answer["brief"]
+            .as_str()
+            .unwrap()
+            .ends_with(&format!("Issue: {expected}"))
+    );
+    assert!(!reply.to_string().contains("evil.test"), "{reply}");
     Ok(())
 }

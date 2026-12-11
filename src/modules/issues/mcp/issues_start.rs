@@ -70,7 +70,7 @@ impl Tool for IssuesStart {
 /// branch (only while none is stored). A field left `Missing` is not touched.
 #[derive(Fill)]
 #[fills(Issue)]
-struct Start {
+struct StartFill {
     workflow_state_id: Sometimes<u64>,
     assignee_user_id: Sometimes<Option<u64>>,
     started_at: Sometimes<Option<Timestamp>>,
@@ -92,16 +92,9 @@ async fn issues_start(ctx: &McpContext, arguments: &Value) -> Result<Value, Tool
 
     // An archived issue is hidden from every list: starting it would put work on something nobody can see.
     if issue.archived_at.is_some() {
-        return Err(ToolError::message(format!(
-            "{identifier} is archived. Unarchive it before starting work."
-        )));
+        return Err(archived(&identifier));
     }
-    let current = ws
-        .query::<WorkflowState>()
-        .filter(WorkflowState::id.eq(issue.workflow_state_id))
-        .first()
-        .await?;
-    let startable = current.is_some_and(|state| STARTABLE.contains(&state.kind.as_str()));
+    let startable = is_startable(&ws, &issue).await?;
 
     let started = if startable {
         let state = ws
@@ -116,7 +109,10 @@ async fn issues_start(ctx: &McpContext, arguments: &Value) -> Result<Value, Tool
         None
     };
 
-    let issue = write_start(&ws, &issue, started.as_ref(), &identifier, ctx.user.id).await?;
+    let (issue, changed) = match write_start(&ws, &issue, started.as_ref(), &identifier, ctx.user.id).await? {
+        Start::Written { issue, changed } => (issue, changed),
+        Start::Archived => return Err(archived(&identifier)),
+    };
 
     let board = Board::load(&ws, std::slice::from_ref(&issue)).await?;
     let row = board.row(&issue);
@@ -126,7 +122,7 @@ async fn issues_start(ctx: &McpContext, arguments: &Value) -> Result<Value, Tool
 
     Ok(json!({
         "identifier": row["identifier"],
-        "changed": started.is_some(),
+        "changed": changed,
         "state": row["state"],
         "assignee": row["assignee"],
         "branch": branch,
@@ -149,6 +145,28 @@ fn brief(issue: &Issue, identifier: &str, branch: &str, url: &str) -> String {
     )
 }
 
+/// Whether the issue's current state is one it can still be started from.
+async fn is_startable(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Result<bool> {
+    let kind = ws
+        .query::<WorkflowState>()
+        .filter(WorkflowState::id.eq(issue.workflow_state_id))
+        .value(WorkflowState::kind)
+        .await?;
+    Ok(kind.is_some_and(|kind| STARTABLE.contains(&kind.as_str())))
+}
+
+/// What a start did.
+pub enum Start {
+    /// The issue was archived when the lock was taken: nothing was written.
+    Archived,
+    /// The row as stored, and whether this call moved it.
+    Written { issue: Issue, changed: bool },
+}
+
+fn archived(identifier: &str) -> ToolError {
+    ToolError::message(format!("{identifier} is archived. Unarchive it before starting work."))
+}
+
 /// The write of a start in one transaction: the issue locked, its branch stored while it has none,
 /// and, for a startable issue (`started` is its team's first started state), the move, the caller as
 /// assignee, the `started_at` stamp and the activity. Public so a test can make the activity fail
@@ -159,9 +177,20 @@ pub async fn write_start(
     started: Option<&WorkflowState>,
     identifier: &str,
     user_id: u64,
-) -> laravel::Result<Issue> {
+) -> laravel::Result<Start> {
     db::transaction(async |_| {
         let issue = ws.lock(issue).await?;
+        // What the caller read before the lock may be gone: an archive or another start can have
+        // committed since. Decide again on the locked row, so the loser of two starts does what a
+        // second sequential call does (keeps state and assignee), and a start never reaches an
+        // archived issue.
+        if issue.archived_at.is_some() {
+            return Ok(Start::Archived);
+        }
+        let started = match started {
+            Some(target) if is_startable(ws, &issue).await? => Some(target),
+            _ => None,
+        };
         // A stored branch is what GitHub links pull requests by; keep it.
         let branch = php_trim(issue.git_branch_name.as_deref().unwrap_or_default())
             .is_empty()
@@ -173,15 +202,16 @@ pub async fn write_start(
 
         let Some(state) = started else {
             if matches!(git_branch_name, Sometimes::Missing) {
-                return Ok(issue);
+                return Ok(Start::Written { issue, changed: false });
             }
-            let only_the_branch = Start {
+            let only_the_branch = StartFill {
                 workflow_state_id: Sometimes::Missing,
                 assignee_user_id: Sometimes::Missing,
                 started_at: Sometimes::Missing,
                 git_branch_name,
             };
-            return ws.update(&issue, only_the_branch).await;
+            let issue = ws.update(&issue, only_the_branch).await?;
+            return Ok(Start::Written { issue, changed: false });
         };
 
         let snapshot = activity::snapshot(ws, &issue).await?;
@@ -192,7 +222,7 @@ pub async fn write_start(
         let updated = ws
             .update(
                 &issue,
-                Start {
+                StartFill {
                     workflow_state_id: Sometimes::Present(state.id),
                     assignee_user_id: Sometimes::Present(Some(user_id)),
                     started_at,
@@ -201,7 +231,10 @@ pub async fn write_start(
             )
             .await?;
         activity::record(ws, &updated, &snapshot, Some(user_id)).await?;
-        Ok(updated)
+        Ok(Start::Written {
+            issue: updated,
+            changed: true,
+        })
     })
     .await
 }
