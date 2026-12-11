@@ -9,6 +9,7 @@
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::cache;
 use laravel::crypt;
+use laravel::db;
 use laravel::model::update;
 use laravel::time::ToSpan;
 use qrcode::render::svg;
@@ -18,6 +19,7 @@ use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
 use crate::models::User;
+use crate::oauth::tokens;
 
 pub const INVALID_CODE: &str = "The provided two factor authentication code was invalid.";
 pub const INVALID_RECOVERY_CODE: &str = "The provided two factor recovery code was invalid.";
@@ -77,10 +79,15 @@ pub async fn enable(user: &mut User, force: bool) -> laravel::Result<()> {
     // Replacing a secret retires the remember cookies in the same write, so no failure can leave the
     // new secret enforced while an older cookie still skips it...
     if replacing {
-        update!(user {
-            two_factor_secret: Some(secret),
-            two_factor_recovery_codes: Some(codes),
-            remember_token: new_remember_token(),
+        // A new secret is a credential change: the user's OAuth grants end in the same write...
+        db::transaction(async |_| {
+            update!(user {
+                two_factor_secret: Some(secret.clone()),
+                two_factor_recovery_codes: Some(codes.clone()),
+                remember_token: new_remember_token(),
+            })
+            .await?;
+            tokens::revoke_all_for_user(user.id).await
         })
         .await?;
     } else {
@@ -108,9 +115,14 @@ pub async fn confirm(user: &mut User, code: Option<&str>) -> laravel::Result<boo
     }
 
     // One write: two-factor is never confirmed while older remember cookies still sign in...
-    update!(user {
-        two_factor_confirmed_at: laravel::now(),
-        remember_token: new_remember_token(),
+    // ...as does a second factor that starts being required.
+    db::transaction(async |_| {
+        update!(user {
+            two_factor_confirmed_at: laravel::now(),
+            remember_token: new_remember_token(),
+        })
+        .await?;
+        tokens::revoke_all_for_user(user.id).await
     })
     .await?;
 

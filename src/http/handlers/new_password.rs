@@ -11,6 +11,7 @@ use laravel::validation::{ValidRequest, Validate, invalid};
 
 use crate::actions::password_broker::{self, INVALID_TOKEN, PASSWORD_RESET, Timebox};
 use crate::http::handlers::auth;
+use crate::oauth::tokens;
 
 #[laravel::query]
 pub struct ResetLink {
@@ -87,6 +88,8 @@ pub async fn store(form: ValidRequest<ResetPassword>) -> laravel::Result<Redirec
             remember_token: remember_token.clone()
         })
         .await?;
+        // A reset is a credential change: the user's OAuth grants end with it...
+        tokens::revoke_all_for_user(user.id).await?;
         Ok(true)
     })
     .await?;

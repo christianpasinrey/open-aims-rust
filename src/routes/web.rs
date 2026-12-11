@@ -7,28 +7,45 @@ use crate::http::handlers::{
     email_verification, new_password, password_reset_link, recovery_codes, two_factor_authentication,
     two_factor_challenge, two_factor_qr_code, two_factor_secret_key, welcome,
 };
-use crate::http::middleware::require_password;
+use crate::http::middleware::{require_password, resolve_workspace};
 use crate::modules::issues::routes as issues;
 use crate::oauth::handlers as oauth;
+
+/// One counter per client address for the four guest POSTs that cost a hash, a mail or a code check.
+/// PHP limits only per identity (the email, the pending login), which a client rotating those never
+/// meets; this is the stricter cap on top. Guests are keyed by the address behind the trusted proxies.
+fn per_address() -> Throttle {
+    Throttle::per_minute(30).bucket("guest-ip")
+}
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
         route.get("/login", auth::create);
-        route.post("/login", auth::store);
+        route.post("/login", auth::store).middleware(per_address());
         route.get("/forgot-password", password_reset_link::create);
-        route.post("/forgot-password", password_reset_link::store);
+        route
+            .post("/forgot-password", password_reset_link::store)
+            .middleware(per_address());
         route.get("/reset-password/{token}", new_password::create);
-        route.post("/reset-password", new_password::store);
+        route
+            .post("/reset-password", new_password::store)
+            .middleware(per_address());
         // PHP's `two-factor` limiter (5 a minute per pending login) is counted in the handler...
         route.get("/two-factor-challenge", two_factor_challenge::create);
-        route.post("/two-factor-challenge", two_factor_challenge::store);
+        route
+            .post("/two-factor-challenge", two_factor_challenge::store)
+            .middleware(per_address());
     });
 
     // PHP also applies `verified` here; it never blocks, because PHP's `User` is not `MustVerifyEmail`.
     route.middleware(Authenticate).group(|route| {
-        route.post("/logout", auth::destroy);
+        // PHP's `ResolveWorkspace` also answers 403 here; a user whose workspace was taken away
+        // must still be able to sign out, so logout skips it.
+        route
+            .post("/logout", auth::destroy)
+            .without_middleware::<resolve_workspace>();
         route.get("/dashboard", dashboard::show);
         issues::routes(route);
         route.get("/oauth/authorize", oauth::show);
