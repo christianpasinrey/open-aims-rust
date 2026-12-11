@@ -223,7 +223,7 @@ Two numbers must reconcile with `route:list`:
 | GET | `/.well-known/oauth-protected-resource` | mcp.oauth.protected-resource | `Closure` |  | JSON | - | done | `metadata_matches_the_php_fixture_fields`. |
 | DELETE | `/mcp` |  | `Closure` | api | 405 | - | done | 405 handler, `get_and_delete_are_405`. |
 | GET | `/mcp` |  | `Closure` | api | 405 | - | done | 405 handler, `get_and_delete_are_405`. |
-| POST | `/mcp` |  | `Closure` | api,ReorderJsonAccept,AddWwwAuthenticateHeader,auth:api | JSON-RPC | P2-P6 | partial | JSON-RPC core done and tested (`tests/mcp_protocol.rs`), Bearer guard done; the registry holds 3 of 40 tools (`current`, `issues-list`, `issues-create`; `mcp_registry()` in src/app.rs), 0 of 4 resources, 0 of 3 prompts. |
+| POST | `/mcp` |  | `Closure` | api,ReorderJsonAccept,AddWwwAuthenticateHeader,auth:api | JSON-RPC | P2-P6 | partial | JSON-RPC core done and tested (`tests/mcp_protocol.rs`), Bearer guard done; the registry holds 19 of 40 tools (section 3 lists them; each module's `tools()`, gathered by `mcp_registry()` in src/app.rs), 0 of 4 resources, 0 of 3 prompts (Phase 2 close-out). |
 | DELETE | `/oauth/authorize` | passport.authorizations.deny | `Laravel\Passport\DenyAuthorizationController@deny` | web,auth:web | JSON / redirect (Passport) | - | n/a | Replaced by design: deny is `POST /oauth/authorize` with `decision=deny` (deviation "OAuth (Task 9)"). |
 | GET | `/oauth/authorize` | passport.authorizations.authorize | `Laravel\Passport\AuthorizationController@authorize` | web | Blade `mcp::authorize` | - | done | `oauth::show`, Inertia `oauth/Authorize` (replaces laravel/mcp Blade view). Errors render a 400 page instead of redirecting (deviation list). |
 | POST | `/oauth/authorize` | passport.authorizations.approve | `Laravel\Passport\ApproveAuthorizationController@approve` | web,auth:web | JSON / redirect (Passport) | - | done | `oauth::store` (approve, and deny via `decision=deny`). |
@@ -784,14 +784,14 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 1265 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 1269 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
 
 Totals are recomputed at each phase close; between closes they may lag the tables.
 
-Counted from the Status column of every table in sections 1 to 8 (section 3 counts 40 tools + 4 resources + 3 prompts; section 4 includes vendor and pivot rows; section 8 counts test files, its 533 cases are in the table). `tools/reference/parity-check.sh` recomputes the Rust-side numbers (routes, tools, test functions) mechanically.
+Counted from the Status column of every table in sections 1 to 8 (section 3 counts 40 tools + 4 resources + 3 prompts; section 4 includes vendor and pivot rows; section 8 counts test files, its 533 cases are in the table). `tools/reference/parity-check.sh` recomputes the Rust-side numbers (routes, tools, test functions) mechanically. Status rule (Phase 2 close-out): `done` means the row's contract is complete; work a later phase owns and that the row's contract does not show (for example `IssueObserver` mail and `CommentTelegramObserver` on the `Issue` and `Comment` models, Phase 5, behind the seam in framework-notes) is named in the note. A row whose own contract is incomplete stays `partial` (`issues/Show`: four of its props are `[]` until Phase 5, D8).
 
 <!-- parity-summary:start -->
 | Section | Total | done | partial | todo | n/a |

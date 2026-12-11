@@ -97,7 +97,7 @@ jobs:
               run: cargo test
 
             # The `#[ignore]`d real-server tests (tests/real_server.rs): each starts the binary that
-            # `cargo test` already built, on its own database (`open_aims_rust_test_p2t9_real`, created
+            # `cargo test` already built, on its own database (`open_aims_rust_test_p2t9_real_<process id>`, created
             # and dropped by the test) of this job's MySQL, and fires concurrent requests at it.
             # Serial, so they never share a port or the database.
             - name: Real-server concurrency tests
