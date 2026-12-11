@@ -2,7 +2,6 @@
 //! `ResolvesWorkspace::resolveWorkspaceMember`, `AttachesPlan::attachPlan` and
 //! `IssueActivityRecorder::created` it uses.
 
-use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use async_trait::async_trait;
@@ -13,17 +12,19 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
-use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_is_numeric, php_string, php_trim, validate};
+use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
-use crate::models::User;
 use crate::modules::cycles::models::Cycle;
-use crate::modules::issues::models::{Issue, IssueActivity};
+use crate::modules::issues::activity;
+use crate::modules::issues::models::Issue;
+use crate::modules::issues::refs::{
+    TeamLabels, find_issue_by_identifier, project_milestone, team_labels, workspace_member,
+};
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
-use crate::modules::projects::models::{Project, ProjectMilestone};
-use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
+use crate::modules::projects::models::Project;
+use crate::modules::teams::models::{IssueLabel, Team, WorkflowState};
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
-use crate::modules::workspaces::models::WorkspaceMember;
 
 const DESCRIPTION: &str = "Create a new issue in a team. Auto-numbers within the team. The creator is the \
      authenticated user. Optional fields: description (markdown), priority (0..4), state name, assignee \
@@ -49,9 +50,6 @@ const GHERKIN_EXAMPLE: &str =
 static GHERKIN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(?:given|dado)\b.*\b(?:when|cuando)\b.*\b(?:then|entonces)\b").expect("a valid pattern")
 });
-
-/// An issue identifier, `TEAMKEY-N` (no `u` flag in PHP, so ASCII digits).
-static IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Za-z]+)-([0-9]+)$").expect("a valid pattern"));
 
 const RULES: Rules = &[
     ("team_key", "required|string|max:16"),
@@ -215,15 +213,6 @@ struct NewIssueLabel {
     label_id: u64,
     created_at: Option<Timestamp>,
     updated_at: Option<Timestamp>,
-}
-
-#[derive(Fill)]
-#[fills(IssueActivity)]
-struct NewIssueActivity {
-    issue_id: u64,
-    actor_user_id: Option<u64>,
-    kind: String,
-    occurred_at: Timestamp,
 }
 
 #[derive(Fill)]
@@ -456,13 +445,7 @@ async fn write_issue(
         .await?;
     }
 
-    ws.create(NewIssueActivity {
-        issue_id: issue.id,
-        actor_user_id: actor,
-        kind: "created".to_owned(),
-        occurred_at: laravel::now().into(),
-    })
-    .await?;
+    activity::created(ws, &issue, actor).await?;
 
     let plan = match plan {
         Some(mut plan) => {
@@ -494,181 +477,6 @@ fn compose_description(description: Option<String>, criteria: &[String]) -> Opti
     } else {
         format!("{body}\n\n{section}")
     })
-}
-
-/// PHP's `resolveWorkspaceMember`: `"me"`, a numeric id or an email, restricted to members of the
-/// workspace. `Ok(None)` without a reference, `Err(())` for anyone who is not a member.
-async fn workspace_member(
-    ws: &CurrentWorkspace,
-    reference: Option<&str>,
-    current_user_id: u64,
-) -> laravel::Result<Result<Option<u64>, ()>> {
-    let Some(reference) = reference.map(php_trim).filter(|reference| !reference.is_empty()) else {
-        return Ok(Ok(None));
-    };
-    let candidate = if reference == "me" {
-        i64::try_from(current_user_id).unwrap_or(0)
-    } else if php_is_numeric(&json!(reference)) {
-        php_int(&json!(reference))
-    } else {
-        User::query()
-            .filter(User::email.eq(reference))
-            .value(User::id)
-            .await?
-            .map_or(0, |id| i64::try_from(id).unwrap_or(0))
-    };
-    let Ok(candidate) = u64::try_from(candidate) else {
-        return Ok(Err(()));
-    };
-    if candidate == 0 {
-        return Ok(Err(()));
-    }
-
-    let is_member = ws
-        .query::<WorkspaceMember>()
-        .filter(WorkspaceMember::user_id.eq(candidate))
-        .exists()
-        .await?;
-    Ok(if is_member { Ok(Some(candidate)) } else { Err(()) })
-}
-
-/// PHP's `findIssueByIdentifier`: a `TEAMKEY-N` issue of this workspace, or why there is none.
-async fn find_issue_by_identifier(ws: &CurrentWorkspace, identifier: &str) -> laravel::Result<Result<Issue, String>> {
-    let identifier = php_trim(identifier);
-    let Some(parts) = IDENTIFIER.captures(identifier) else {
-        return Ok(Err(format!(
-            "Invalid issue identifier '{identifier}'. Expected TEAMKEY-N (e.g. \"LAM-275\")."
-        )));
-    };
-    let key = parts[1].to_ascii_uppercase();
-    let digits = &parts[2];
-
-    let Some(team) = ws.query::<Team>().filter(Team::key.eq(&key)).first().await? else {
-        return Ok(Err(format!(
-            "Team '{key}' not found in workspace '{}'.",
-            ws.workspace().slug
-        )));
-    };
-    let number = digits.parse::<u64>().unwrap_or(u64::MAX);
-    let issue = ws
-        .query::<Issue>()
-        .filter(Issue::team_id.eq(team.id) & Issue::number.eq(number))
-        .first()
-        .await?;
-
-    Ok(issue.ok_or_else(|| format!("{key}-{digits} not found.")))
-}
-
-/// PHP's `resolveProjectMilestone`: a milestone of one project, by id or case-insensitive name.
-async fn project_milestone(
-    ws: &CurrentWorkspace,
-    project_id: Option<u64>,
-    reference: &str,
-) -> laravel::Result<Result<u64, String>> {
-    let reference = php_trim(reference);
-    let Some(project_id) = project_id else {
-        return Ok(Err(
-            "The issue has no project, so it cannot join a milestone. Pass project_slug in the \
-                       same call or set the project first."
-                .to_owned(),
-        ));
-    };
-
-    let project_name = ws
-        .query::<Project>()
-        .filter(Project::id.eq(project_id))
-        .value(Project::name)
-        .await?
-        .unwrap_or_else(|| project_id.to_string());
-    let milestones = ws
-        .query::<ProjectMilestone>()
-        .filter(ProjectMilestone::project_id.eq(project_id))
-        .order_by(ProjectMilestone::sort_order)
-        .order_by(ProjectMilestone::id)
-        .get()
-        .await?;
-
-    if !reference.is_empty()
-        && reference.bytes().all(|byte| byte.is_ascii_digit())
-        && let Some(milestone) = milestones
-            .iter()
-            .find(|milestone| reference.parse() == Ok(milestone.id))
-    {
-        return Ok(Ok(milestone.id));
-    }
-
-    let describe = |milestone: &ProjectMilestone| format!("{} (id {})", milestone.name, milestone.id);
-    let wanted = reference.to_lowercase();
-    let matches: Vec<&ProjectMilestone> = milestones
-        .iter()
-        .filter(|milestone| milestone.name.to_lowercase() == wanted)
-        .collect();
-
-    Ok(match matches.as_slice() {
-        [milestone] => Ok(milestone.id),
-        [] => {
-            let available: Vec<String> = milestones.iter().map(describe).collect();
-            let available = if available.is_empty() {
-                "none yet — create one with projects-add-milestone".to_owned()
-            } else {
-                available.join(", ")
-            };
-            Err(format!(
-                "Milestone '{reference}' not found in project '{project_name}'. Available: {available}."
-            ))
-        }
-        several => Err(format!(
-            "Milestone name '{reference}' is ambiguous in project '{project_name}'. Pass its id instead: {}.",
-            several
-                .iter()
-                .map(|milestone| describe(milestone))
-                .collect::<Vec<_>>()
-                .join(", ")
-        )),
-    })
-}
-
-#[derive(Default)]
-struct TeamLabels {
-    ids: Vec<u64>,
-    applied: Vec<String>,
-    unknown: Vec<String>,
-}
-
-/// PHP's `resolveTeamLabels`: the team's labels named in `names` (case-insensitive), and the names
-/// that matched none. Unknown labels are reported, never created.
-async fn team_labels(ws: &CurrentWorkspace, team_id: u64, names: &[&Value]) -> laravel::Result<TeamLabels> {
-    let team_labels = ws
-        .query::<Label>()
-        .filter(Label::team_id.eq(team_id))
-        .order_by(Label::id)
-        .get()
-        .await?;
-    // A later label with the same lower-cased name wins, as in PHP's keyed array.
-    let by_name: HashMap<String, &Label> = team_labels
-        .iter()
-        .map(|label| (label.name.to_lowercase(), label))
-        .collect();
-
-    // The list has no size limit in PHP: sets keep the deduplication linear.
-    let mut labels = TeamLabels::default();
-    let (mut applied, mut unknown) = (HashSet::new(), HashSet::new());
-    for name in names.iter().map(|name| php_string(name)) {
-        let name = php_trim(&name);
-        if name.is_empty() {
-            continue;
-        }
-        match by_name.get(&name.to_lowercase()) {
-            Some(label) if applied.insert(label.id) => {
-                labels.ids.push(label.id);
-                labels.applied.push(label.name.clone());
-            }
-            Some(_) => {}
-            None if unknown.insert(name.to_owned()) => labels.unknown.push(name.to_owned()),
-            None => {}
-        }
-    }
-    Ok(labels)
 }
 
 #[cfg(test)]

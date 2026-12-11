@@ -1259,3 +1259,77 @@ async fn leak_mcp_teams_create(app: Application) -> laravel::Result<()> {
     assert_eq!(ws_b.query::<WorkflowState>().count().await?, 6);
     Ok(())
 }
+
+// ---- Phase 2 task 1 ----
+
+/// The activity recorder copies names into payloads: a state, project, cycle, milestone, label or
+/// assignee outside the workspace must record `null`, never B's name, and B's rows stay as they were.
+#[laravel::test]
+async fn leak_issue_activity_never_copies_names_of_another_workspace(app: Application) -> laravel::Result<()> {
+    use app::modules::cycles::models::Cycle;
+    use app::modules::issues::activity::{record, snapshot};
+    use app::modules::issues::models::IssueActivity;
+    use app::modules::teams::models::{IssueLabel, Label};
+
+    let (a, b) = two_workspaces(&app).await?;
+    let b_project = create!(Project::factory() { workspace: &b.workspace, name: "Secret B" }).await?;
+    let b_milestone = create!(ProjectMilestone::factory() { project: &b_project, name: "Hidden B" }).await?;
+    let b_cycle = create!(Cycle::factory() { team: &b.team, name: "Cycle B" }).await?;
+    let b_label = create!(Label::factory() { team: &b.team, name: "label-b" }).await?;
+    let stranger = create!(User::factory() { name: "Stranger B" }).await?;
+    let ws_a = a.door().await?;
+    let issue = &a.issues[0];
+
+    let before = snapshot(&ws_a, issue).await?;
+    let (issue_id, state, project, milestone, cycle, label, assignee) = (
+        issue.id,
+        b.states[3].id,
+        b_project.id,
+        b_milestone.id,
+        b_cycle.id,
+        b_label.id,
+        stranger.id,
+    );
+    db::query!(
+        "UPDATE issues SET workflow_state_id = {state}, project_id = {project}, project_milestone_id = {milestone},
+         cycle_id = {cycle}, assignee_user_id = {assignee} WHERE id = {issue_id}"
+    )
+    .update()
+    .await?;
+    db::query!("INSERT INTO issue_labels (issue_id, label_id) VALUES ({issue_id}, {label})")
+        .update()
+        .await?;
+    let after = ws_a
+        .query::<Issue>()
+        .filter(Issue::id.eq(issue_id))
+        .first()
+        .await?
+        .expect("A's issue");
+
+    record(&ws_a, &after, &before, Some(a.user.id)).await?;
+
+    let rows = ws_a
+        .query::<IssueActivity>()
+        .filter(IssueActivity::issue_id.eq(issue_id))
+        .get()
+        .await?;
+    assert!(rows.len() >= 5, "the changes are recorded: {}", rows.len());
+    let written = serde_json::to_string(&rows).unwrap();
+    for secret in ["Secret B", "Hidden B", "Cycle B", "label-b", "Stranger B"] {
+        assert!(!written.contains(secret), "{secret} leaked: {written}");
+    }
+    assert!(!rows.iter().any(|row| row.kind == "label_added"));
+    assert_eq!(
+        ws_a.query::<IssueLabel>()
+            .filter(IssueLabel::issue_id.eq(issue_id))
+            .count()
+            .await?,
+        1,
+        "the corrupted pivot row exists but names nothing"
+    );
+    assert!(
+        b.door().await?.query::<IssueActivity>().get().await?.is_empty(),
+        "B's activity is untouched"
+    );
+    Ok(())
+}
