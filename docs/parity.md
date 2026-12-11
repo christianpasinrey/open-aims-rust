@@ -102,13 +102,13 @@ Two numbers must reconcile with `route:list`:
 | PATCH | `/labels/{id}` | labels.update | `Teams\LabelWriteController@update` | web,auth,verified | redirect | P1 | todo |  |
 | GET | `/teams/{key}/labels` | teams.labels.index | `Teams\LabelWriteController@index` | web,auth,verified | Inertia `teams/Labels` | P1 | todo |  |
 | POST | `/teams/{key}/labels` | teams.labels.store | `Teams\LabelWriteController@store` | web,auth,verified | JSON / redirect | P1 | todo |  |
-| DELETE | `/teams/{key}/members/{userId}` | teams.members.destroy | `Teams\TeamMemberWriteController@destroy` | web,auth,verified | redirect | P1 | todo |  |
-| GET | `/teams/{key}/members` | teams.members | `Teams\TeamMemberListController@index` | web,auth,verified | Inertia `teams/Members` | P1 | todo |  |
-| POST | `/teams/{key}/members` | teams.members.store | `Teams\TeamMemberWriteController@store` | web,auth,verified | redirect | P1 | todo |  |
-| GET | `/teams/{key}/settings` | teams.settings | `Teams\TeamSettingsController@index` | web,auth,verified | Inertia `teams/Settings` | P1 | todo |  |
-| PATCH | `/teams/{key}` | teams.update | `Teams\TeamWriteController@update` | web,auth,verified | redirect | P1 | todo |  |
-| POST | `/teams` | teams.store | `Teams\TeamWriteController@store` | web,auth,verified | redirect | P1 | todo |  |
-| GET | `/workspace/teams` | workspace.teams | `Teams\TeamListController@index` | web,auth,verified | Inertia `workspace/Teams` / JSON | P1 | todo | Returns Inertia `workspace/Teams` (`currentRole` only) or JSON when `?json=1` / `wantsJson` (TeamListController.php:~25-60). |
+| DELETE | `/teams/{key}/members/{userId}` | teams.members.destroy | `Teams\TeamMemberWriteController@destroy` | web,auth,verified | redirect | P1 | done | Owner/admin only; removing a non-member, the last member or yourself is a no-op, as PHP. Replayed against PHP in `tests/teams.rs` (`the_write_routes_answer_like_php`, `the_write_routes_by_role_follow_php`), leak tests in `tests/leaks.rs`. |
+| GET | `/teams/{key}/members` | teams.members | `Teams\TeamMemberListController@index` | web,auth,verified | Inertia `teams/Members` | P1 | done | No role check (as PHP); rows in `user_id` order. Fixtures `inertia-teams-members*.json`. |
+| POST | `/teams/{key}/members` | teams.members.store | `Teams\TeamMemberWriteController@store` | web,auth,verified | redirect | P1 | done | Owner/admin only; `firstOrCreate` keeps the first role; user must be in the workspace (422 on `user_id`). Replayed against PHP in `tests/teams.rs` (`the_write_routes_answer_like_php`, `the_write_routes_by_role_follow_php`), leak tests in `tests/leaks.rs`. |
+| GET | `/teams/{key}/settings` | teams.settings | `Teams\TeamSettingsController@index` | web,auth,verified | Inertia `teams/Settings` | P1 | done | No role check (as PHP). Fixture `inertia-teams-settings.json`. |
+| PATCH | `/teams/{key}` | teams.update | `Teams\TeamWriteController@update` | web,auth,verified | redirect | P1 | done | ⚠ PHP quirk kept: no role check, any member (a guest too) edits the team, GitHub repo included; the key never changes. Deviation: `color: null` is a 422 (PHP 500). Replayed against PHP in `tests/teams.rs` (`the_write_routes_answer_like_php`, `the_write_routes_by_role_follow_php`), leak tests in `tests/leaks.rs`. |
+| POST | `/teams` | teams.store | `Teams\TeamWriteController@store` | web,auth,verified | redirect | P1 | done | Owner/admin only; a key colliding after normalising is a 422 (PHP 500); key normalised, unique per workspace; team + 6 states in one transaction (`create_team`). Replayed against PHP in `tests/teams.rs` (`the_write_routes_answer_like_php`, `the_write_routes_by_role_follow_php`), leak tests in `tests/leaks.rs`. |
+| GET | `/workspace/teams` | workspace.teams | `Teams\TeamListController@index` | web,auth,verified | Inertia `workspace/Teams` / JSON | P1 | done | Returns Inertia `workspace/Teams` (`currentRole` only) or JSON when `?json=1` / `wantsJson` (TeamListController.php:~25-60).  Fixtures `inertia-workspace-teams*.json`, `teams-json.json`. |
 
 ### 1.5 Issues (11)
 
@@ -286,8 +286,8 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/settings/Profile.vue` | `GET /settings/profile` | mustVerifyEmail, status | no | todo |  |
 | `resources/js/pages/settings/Security.vue` | `GET /settings/security` | canManageTwoFactor, twoFactorEnabled, requiresConfirmation (last two only when 2FA feature on); built in `$props` (SecurityController.php:~33-44) | no | todo |  |
 | `resources/js/pages/teams/Labels.vue` | `GET /teams/{key}/labels` | team, labels | no | todo |  |
-| `resources/js/pages/teams/Members.vue` | `GET /teams/{key}/members` | team, currentRole, members | no | todo |  |
-| `resources/js/pages/teams/Settings.vue` | `GET /teams/{key}/settings` | team | no | todo |  |
+| `resources/js/pages/teams/Members.vue` | `GET /teams/{key}/members` | team, currentRole, members | yes | done |  |
+| `resources/js/pages/teams/Settings.vue` | `GET /teams/{key}/settings` | team | yes | done |  |
 | `resources/js/pages/teams/partials/AddMemberDialog.vue` |  |  | no | n/a | Vue partial component, not an Inertia page. |
 | `resources/js/pages/trash/Index.vue` | `GET /trash` | projects | no | todo |  |
 | `resources/js/pages/views/Index.vue` | `GET /views` | views, teams, filters ; views, teams, filters, scopes | no | todo |  |
@@ -295,7 +295,7 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/workspace/Members.vue` | `GET /workspace/members` | members, count ; members, count, currentRole | no | done | Fixture `inertia-workspace-members.json`. |
 | `resources/js/pages/workspace/Onboarding.vue` | `GET /onboarding` | (none) | no | done | Fixture `inertia-onboarding.json`. |
 | `resources/js/pages/workspace/Settings.vue` | `GET /workspace/settings` | ws (workspace payload incl. telegram settings), rendered at WorkspaceSettingsController.php:23 and :28 | no | done | Fixture `inertia-workspace-settings.json`. |
-| `resources/js/pages/workspace/Teams.vue` | `GET /workspace/teams` | currentRole (page); team list is fetched as JSON from the same route (`?json=1`) | no | todo |  |
+| `resources/js/pages/workspace/Teams.vue` | `GET /workspace/teams` | currentRole (page); team list is fetched as JSON from the same route (`?json=1`) | yes | done |  |
 
 ## 3. MCP surface
 
@@ -401,9 +401,9 @@ Tables: all 48 tables of the PHP schema (`tests/fixtures/php/schema.json`) are m
 | ProjectMilestone | Projects | `project_milestones` | SoftDeletes | deleting | target_date:date, completed_at:datetime, sort_order:integer | `src/modules/projects/models.rs` | partial | struct + factory + soft-delete flag; `deleting` hook (null `project_milestone_id` on issues) not ported. `deleting` hook uses `withoutGlobalScopes` (ProjectMilestone.php:39). No workspace trait: scoped through `project`. |
 | ProjectResource | Projects | `project_resources` | InteractsWithMedia |  | is_plan:bool | - | todo | medialibrary collection `attachment` (disk `public`); upload via ProjectResourceController.php:53. |
 | Label | Teams | `labels` | HasFactory |  |  | `src/modules/teams/models.rs` | partial | Owned through its team (Task 7); read on `issues/Index` (`issues_index_honours_each_filter`, `leak_issues_index_corrupted_references`). `Label::issues()` (belongsToMany) is replaced by `IssueLabel` door queries. |
-| Team | Teams | `teams` | BelongsToWorkspace, HasFactory |  | private:boolean, issue_counter:integer | `src/modules/teams/models.rs` | partial | struct + factory; `issue_counter` allocation, TeamProvisioner not ported. Scoped by `workspace_id` trait; `GithubAppService` reads teams across all workspaces (see 7.6). |
-| TeamMember | Teams | `team_members` |  |  |  | - | todo |  |
-| WorkflowState | Teams | `workflow_states` | HasFactory |  | position:integer | `src/modules/teams/models.rs` | partial | struct + factory only. |
+| Team | Teams | `teams` | BelongsToWorkspace, HasFactory |  | private:boolean, issue_counter:integer | `src/modules/teams/models.rs` | partial | struct + factory; `issue_counter` allocation, TeamProvisioner is `create_team` in `src/modules/teams/provisioner.rs`. Scoped by `workspace_id` trait; `GithubAppService` reads teams across all workspaces (see 7.6). |
+| TeamMember | Teams | `team_members` |  |  |  | `src/modules/teams/models.rs` | done | Join row owned through its team; `JoinRow`, removed with `ws.pivot(..).detach`, created with `ws.create` (carries `role`). |
+| WorkflowState | Teams | `workflow_states` | HasFactory |  | position:integer | `src/modules/teams/models.rs` | partial | struct + factory; the six default states come from `create_team`/`provision`. |
 | IssueView | Views | `issue_views` | BelongsToWorkspace |  | scope:ViewScope::class, filters:array, is_favorite:boolean, sort_order:integer | - | todo | Trait `BelongsToWorkspace`; enum cast `ViewScope`; `filters` JSON. |
 | Workspace | Workspaces | `workspaces` | HasFactory |  | settings:array | `src/modules/workspaces/models.rs` | partial | struct + factory + `owner` belongs_to; `settings` JSON cast not interpreted; no join-policy logic. `settings` JSON holds `telegram.{enabled,chat_id}`; `join_policy` (open/request/private). No workspace trait (it is the tenant). |
 | WorkspaceInvitation | Workspaces | `workspace_invitations` |  |  | expires_at:datetime, accepted_at:datetime, declined_at:datetime | - | todo |  |
@@ -716,12 +716,12 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Settings/ProfileTelegramUsernameTest.php` | 4 | Settings | - | todo |
 | `tests/Feature/Settings/ProfileUpdateTest.php` | 5 | Settings | - | todo |
 | `tests/Feature/Settings/SecurityTest.php` | 6 | Settings | - | todo |
-| `tests/Feature/Teams/TeamCreateTest.php` | 4 | Teams | - | todo |
-| `tests/Feature/Teams/TeamListControllerTest.php` | 2 | Teams | - | todo |
-| `tests/Feature/Teams/TeamMembershipTest.php` | 6 | Teams | - | todo |
-| `tests/Feature/Teams/TeamProvisionerTest.php` | 5 | Teams | - | todo |
-| `tests/Feature/Teams/TeamSettingsControllerTest.php` | 4 | Settings | - | todo |
-| `tests/Feature/Teams/TeamWriteControllerTest.php` | 5 | Teams | - | todo |
+| `tests/Feature/Teams/TeamCreateTest.php` | 4 | Teams | `tests/teams.rs` | done |
+| `tests/Feature/Teams/TeamListControllerTest.php` | 2 | Teams | `tests/teams.rs` | done |
+| `tests/Feature/Teams/TeamMembershipTest.php` | 6 | Teams | `tests/teams.rs` | done |
+| `tests/Feature/Teams/TeamProvisionerTest.php` | 5 | Teams | `tests/teams.rs` | done |
+| `tests/Feature/Teams/TeamSettingsControllerTest.php` | 4 | Settings | `tests/teams.rs` | done |
+| `tests/Feature/Teams/TeamWriteControllerTest.php` | 5 | Teams | `tests/teams.rs` | done |
 | `tests/Feature/Telegram/FlushTelegramBatchJobTest.php` | 5 | Telegram | - | todo |
 | `tests/Feature/Telegram/IssueMentionResolverTest.php` | 7 | Telegram | - | todo |
 | `tests/Feature/Telegram/TelegramBatcherTest.php` | 4 | Telegram | - | todo |
