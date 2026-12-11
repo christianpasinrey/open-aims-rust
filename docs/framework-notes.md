@@ -1128,6 +1128,34 @@ Web writes of issues: `src/modules/issues/write.rs` (`store`, `update`, `archive
 - **Preview:** exactly PHP's JSON; the same 404 texts through `identifier::resolve`. The route pattern `[A-Za-z]+-\d+` of PHP is a handler check here (`Invalid issue identifier.`, 404), as for teams; PHP's router answers its own "route could not be found" text for such a URL, which no page shows.
 - **Dump section:** `p2-3-issues-show.php` drives PHP's real routes (`POST /issues`, `PATCH`, archive, resources including a `UploadedFile::fake()` file on the redirected `public` disk) so the recorder writes the activity; parent, relations, comments, plans and the milestone (no web route) are models or the recorder called directly. The random media file name is scrubbed (`/storage/{id}/<file>`) and the replay scrubs the id too. The Rust dataset in `tests/issues_show.rs` repeats it step by step at the same minutes, writing through the door, `activity::*`, `transitions` and `milestone` (what the Rust handlers will call).
 
+### Task 2.6
+
+The MCP read tools `issues-get`, `board-issues`, `board-issue`, `inbox-list`, `labels-list` (`src/modules/issues/mcp/`) and `search` (`src/modules/workspaces/mcp/search.rs`, moved from Phase 6 by D20). Replayed against `mcp-calls-issues-read.json` (112 cases; dump section `tools/reference/sections/p2-6-mcp-read.php`, world rebuilt by `tests/support/read_world.rs`; the section resets the dump's `$tick` while it seeds so its rows carry the core dataset's minutes, and rewrites the plan URL's row id to the first plan, as on a fresh database).
+
+**Shared presenters for 2.7 and 2.8** (public, no tool-specific parsing):
+- `board.rs`: `Board::load(ws, &[Issue])` (seven queries however many issues) then `board.row(&issue)` (PHP's `boardIssueRow`), `board.identifier`, `state_row`, `branch_name(stored, title, identifier)`, `issue_url`, `priority_label`, `slug`, `by_id`, `member_users(ws, ids)`.
+- `graph.rs`: `issue_graph(ws, &issue) -> IssueGraph { blocks, blocked_by, related, duplicate_of }` (four queries). Relations are read from the source side through the door (`ws.query::<IssueRelation>()`), the other issue re-read through the door; a relation whose other issue is not visible (trashed, or another workspace's through a corrupt row) is dropped.
+- `filters.rs`: the filters `issues-list` and `board-issues` share (team, state, assignee, priority, labels, project, cycle_number), all door subqueries. `issues-list` keeps its own copy (PHP's too); only `board-issues` uses this one.
+
+**Users are shown only while members of the workspace.** `member_users` is one query (`users` filtered by a subquery of `workspace_members` through the door): an assignee, creator or comment author who is not a member (never was, or left) shows as `null` (`assignee`, `creator`, comment `user`/`author`, inbox `actor`). PHP names them. The fixture keeps PHP's value; `adjust_for_membership` in `tests/mcp_tools.rs` overrides it narrowly in the two cases that show one (`issues_get_archived`, `board_issue_archived`: ENG-4 is assigned to a non-member). `issues-list` (task 2.1/10) still names any assignee: not changed here.
+
+**Search text is bound, never concatenated.** `board-issues` `query`: PHP's `LOWER(title) LIKE ? ESCAPE '!'` over the `!`-escaped lower-cased text becomes `Issue::title.contains(text)`, whose bound pattern escapes `%`, `_` and `\` with a backslash. Same literal matching (pinned by the `%`, `_`, `!`, `\` and accent cases); the `LOWER` is dropped because the column's `utf8mb4_unicode_ci` collation already ignores case and accents (`cafe` finds `Café` in PHP too). `search`: PHP's own pattern (`%` and `_` escaped with `\`, `%…%`) is built the same way and bound with `.like(..)`.
+
+**PHP quirks carried over**
+- `search` does not escape `\` in the term. MySQL's default `LIKE` escape then reads it as escaping the next character, and a trailing one turns the closing `%` into a literal: searching `\` finds the descriptions that end with `%` (`search_backslash_quirk`). `board-issues` escapes with `!`, so `\` is literal there (`board_issues_query_backslash`: nothing).
+- `issues-get` shows archived issues and archived children; `board-issue` hides archived children; `board-issues`, `search` and `inbox-list`'s assignments hide archived issues; `inbox-list`'s comment source does not.
+- `issues-get` builds a child's identifier with the caller's team key (`$team->key`), `board-issue` with each child's own team key (empty when unreadable).
+- `inbox-list` answers every workspace-resolution failure with `No active workspace.`; `issues-get`, `board-issue`, `labels-list` and `search` give the resolver's message.
+- `board-issue` on a team key of another workspace says `Team 'OPS' not found in workspace '<own slug>'.`, `issues-get` says `Team 'OPS' not found.`: both identical to an unknown key.
+- Floats: `estimate: 3.0` is `3` (`json_encode` without `JSON_PRESERVE_ZERO_FRACTION`).
+
+**Deviations / notes**
+- `strip_tags` (inbox snippets) is a small port: a `<` followed by non-whitespace opens a tag that runs to the matching `>` (quotes and nesting counted); an unterminated tag drops the rest. PHP's comment and `<?` handling and its allowed-tags list are not reproduced.
+- Branch names slug with `deunicode` (D19): `🚀` becomes `rocket` where PHP drops it. The helper is a copy of the door's private `slug` (`src/core/workspace.rs`, not editable by tasks); a shared home for both would be a core change.
+- Ties in `ORDER BY updated_at` (`search`, `board-issues`, `inbox-list`) are unspecified in PHP and here alike; comments order by `created_at`, then `id`.
+- Query counts (`tests/mcp_issues_read_queries.rs`, one test binary because the listener is process-wide): `board-issues` 11, `issues-get` 17, `inbox-list` 9, `search` 7, identical with 1 and with 21 more issues/labels/comments/relations/children.
+- No route changes, so `not-served.txt` is untouched.
+
 ## Phase 1 close-out
 
 Run on 2026-12-11 in a fresh worktree of `feat/phase-1` (branch `feat/phase-1-task-9`, base `f0b9fbb`): empty `target/`, `npm ci`, MySQL 8.4.3, databases `open_aims_rust_p19`, `open_aims_rust_test_p19*` and `aims_reference_p19` created for the run and dropped at the end.

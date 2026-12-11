@@ -299,7 +299,16 @@ $p26_add('search_limit_over_max', 'search', 'user_a', ['query' => 'e', 'limit' =
 $p26_add('search_validation_errors', 'search', 'user_a', ['query' => '', 'limit' => 99]);
 $p26_add('search_foreign_workspace_slug', 'search', 'user_a', ['query' => 'staging', 'workspace_slug' => $p26_beta]);
 
-write_fixture($outDir, 'mcp-calls-issues-read.json', mcp_cases($kernel, $p26_users, $p26_cases));
+$p26_entries = mcp_cases($kernel, $p26_users, $p26_cases);
+// A plan's URL carries its row id, which MySQL does not roll back: the only plan the cases show is
+// the first of the world, as it would be on a fresh database (what tests/support/mcp.rs expects).
+foreach ($p26_entries as &$p26_entry) {
+    if (is_object($p26_entry['response']) && isset($p26_entry['response']->content[0]->text)) {
+        $p26_entry['response']->content[0]->text = preg_replace('#/plans/\d+/raw#', '/plans/1/raw', $p26_entry['response']->content[0]->text);
+    }
+}
+unset($p26_entry);
+write_fixture($outDir, 'mcp-calls-issues-read.json', $p26_entries);
 
 DB::rollBack();
 app('auth')->forgetGuards();

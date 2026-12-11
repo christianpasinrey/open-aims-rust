@@ -61,12 +61,7 @@ pub async fn issue_graph(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Resul
     );
     let states = by_id(
         ws.query::<WorkflowState>()
-            .filter(WorkflowState::id.is_in(
-                issues
-                    .values()
-                    .map(|other| other.workflow_state_id)
-                    .collect::<Vec<_>>(),
-            ))
+            .filter(WorkflowState::id.is_in(issues.values().map(|other| other.workflow_state_id).collect::<Vec<_>>()))
             .get()
             .await?,
         |state| state.id,

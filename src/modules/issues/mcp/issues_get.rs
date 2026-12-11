@@ -168,9 +168,7 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
 
     let plan = ws
         .query::<Plan>()
-        .filter(
-            Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id) & Plan::is_current.eq(true),
-        )
+        .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id) & Plan::is_current.eq(true))
         .order_by(Plan::id.desc())
         .first()
         .await?;
@@ -192,7 +190,7 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         "state_type": state.as_ref().map(|state| &state.kind),
         "priority": priority_label(issue.priority),
         "priority_value": issue.priority,
-        "estimate": issue.estimate,
+        "estimate": issue.estimate.map(php_number),
         "due_date": issue.due_date.as_ref().map(|day| day.strftime("%Y-%m-%d").to_string()),
         "started_at": iso(&issue.started_at),
         "completed_at": iso(&issue.completed_at),
@@ -233,6 +231,15 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         "plan_full_content": plan_full_content,
         "url": format!("/issues/{identifier}"),
     }))
+}
+
+/// A float the way PHP's `json_encode` writes it without `JSON_PRESERVE_ZERO_FRACTION`: `3.0` is `3`.
+fn php_number(number: f64) -> Value {
+    if number.fract() == 0.0 && number.abs() < 1e15 {
+        json!(number as i64)
+    } else {
+        json!(number)
+    }
 }
 
 /// The names of the issue's labels, in label id order (PHP's `belongsToMany` load has no `ORDER BY`).

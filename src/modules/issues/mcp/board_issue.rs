@@ -169,7 +169,14 @@ async fn board_issue(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
             ),
         ),
         ("states", json!(states.iter().map(state_row).collect::<Vec<_>>())),
-        ("branch", json!(branch_name(&issue, &board.identifier(&issue)))),
+        (
+            "branch",
+            json!(branch_name(
+                issue.git_branch_name.as_deref(),
+                &issue.title,
+                &board.identifier(&issue)
+            )),
+        ),
         ("workspace_slug", json!(ws.workspace().slug)),
     ]
     .into_iter()

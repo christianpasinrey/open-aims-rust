@@ -1,0 +1,1925 @@
+[
+    {
+        "name": "issues_get_rich",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"description\":\"Línea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea c\\n\\n…(truncated)\",\"description_truncated\":true,\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"priority_value\":1,\"estimate\":3,\"due_date\":\"2026-02-01\",\"started_at\":\"2026-01-15T09:30:00+00:00\",\"completed_at\":null,\"canceled_at\":null,\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\",\"email\":\"p26-ada@example.test\"},\"creator\":{\"id\":\"<id:creator:1>\",\"name\":\"Ada Example\",\"email\":\"p26-ada@example.test\"},\"project\":{\"name\":\"Platform\",\"slug\":\"platform\"},\"milestone\":{\"id\":\"<id:milestone:1>\",\"name\":\"Alpha\",\"target_date\":null},\"cycle\":{\"number\":1,\"name\":\"Cycle 1\"},\"labels\":[\"backend\",\"frontend\"],\"parent\":null,\"children\":[{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":\"Todo\"}],\"blocks\":[{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\"},{\"identifier\":\"ENG-4\",\"title\":\"Archived 100% scratch\",\"state\":\"Done\"}],\"blocked_by\":[{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":\"Backlog\"}],\"related\":[{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\"},{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":\"In Progress\"}],\"duplicate_of\":[{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":\"Todo\"}],\"git_branch_name\":null,\"comments\":[{\"user\":\"Ada Example\",\"body\":\"First note\",\"created_at\":\"2026-01-15T10:20:00+00:00\"},{\"user\":\"Cleo Example\",\"body\":\"Looks <b>good</b> to me, see <a href=\\\"https://x.test\\\">the doc</a>\",\"created_at\":\"2026-01-15T10:21:00+00:00\"}],\"created_at\":\"2026-01-15T09:02:00+00:00\",\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"html\",\"libs\":[\"mermaid\",\"chart\"],\"version\":2,\"content_preview\":\"<h1>Plan</h1><p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step lin\",\"url\":\"http://<host>/plans/1/raw\",\"uploaded_at\":\"2026-01-15T10:31:00+00:00\"},\"plan_full_content\":\"<h1>Plan</h1><p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n\",\"url\":\"/issues/ENG-1\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_get_lowercase_identifier",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "eng-2"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"description\":\"Cover 50%\",\"description_truncated\":false,\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"Medium\",\"priority_value\":3,\"estimate\":null,\"due_date\":null,\"started_at\":null,\"completed_at\":null,\"canceled_at\":null,\"assignee\":null,\"creator\":{\"id\":\"<id:creator:1>\",\"name\":\"Ada Example\",\"email\":\"p26-ada@example.test\"},\"project\":null,\"milestone\":null,\"cycle\":null,\"labels\":[],\"parent\":null,\"children\":[],\"blocks\":[],\"blocked_by\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\"}],\"related\":[],\"duplicate_of\":[],\"git_branch_name\":\"  eng-2/onboarding-guide  \",\"comments\":[],\"created_at\":\"2026-01-15T09:03:00+00:00\",\"updated_at\":\"2026-01-15T10:11:00+00:00\",\"plan\":null,\"plan_full_content\":null,\"url\":\"/issues/ENG-2\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_get_plain",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-3"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"description\":null,\"description_truncated\":false,\"state\":\"Backlog\",\"state_type\":\"backlog\",\"priority\":\"No priority\",\"priority_value\":0,\"estimate\":null,\"due_date\":null,\"started_at\":null,\"completed_at\":null,\"canceled_at\":null,\"assignee\":null,\"creator\":{\"id\":\"<id:creator:1>\",\"name\":\"Ada Example\",\"email\":\"p26-ada@example.test\"},\"project\":null,\"milestone\":null,\"cycle\":null,\"labels\":[],\"parent\":null,\"children\":[],\"blocks\":[],\"blocked_by\":[],\"related\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\"}],\"duplicate_of\":[],\"git_branch_name\":null,\"comments\":[],\"created_at\":\"2026-01-15T09:04:00+00:00\",\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"plan\":null,\"plan_full_content\":null,\"url\":\"/issues/ENG-3\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_get_child",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-5"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"description\":null,\"description_truncated\":false,\"state\":\"Todo\",\"state_type\":\"unstarted\",\"priority\":\"High\",\"priority_value\":2,\"estimate\":null,\"due_date\":null,\"started_at\":null,\"completed_at\":null,\"canceled_at\":null,\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Cleo Example\",\"email\":\"p26-cleo@example.test\"},\"creator\":{\"id\":\"<id:creator:1>\",\"name\":\"Ada Example\",\"email\":\"p26-ada@example.test\"},\"project\":{\"name\":\"Platform\",\"slug\":\"platform\"},\"milestone\":null,\"cycle\":{\"number\":2,\"name\":\"Sprint _two\"},\"labels\":[\"bug\"],\"parent\":\"ENG-1\",\"children\":[],\"blocks\":[],\"blocked_by\":[],\"related\":[],\"duplicate_of\":[],\"git_branch_name\":null,\"comments\":[{\"user\":\"Ada Example\",\"body\":\"Please take this\",\"created_at\":\"2026-01-15T10:22:00+00:00\"}],\"created_at\":\"2026-01-15T10:13:00+00:00\",\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"plan\":null,\"plan_full_content\":null,\"url\":\"/issues/ENG-5\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_get_archived",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-4"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-4\",\"title\":\"Archived 100% scratch\",\"description\":null,\"description_truncated\":false,\"state\":\"Done\",\"state_type\":\"completed\",\"priority\":\"High\",\"priority_value\":2,\"estimate\":null,\"due_date\":null,\"started_at\":null,\"completed_at\":null,\"canceled_at\":null,\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Eve Example\",\"email\":\"p26-eve@example.test\"},\"creator\":{\"id\":\"<id:creator:1>\",\"name\":\"Ada Example\",\"email\":\"p26-ada@example.test\"},\"project\":null,\"milestone\":null,\"cycle\":null,\"labels\":[],\"parent\":null,\"children\":[],\"blocks\":[],\"blocked_by\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\"}],\"related\":[],\"duplicate_of\":[],\"git_branch_name\":null,\"comments\":[],\"created_at\":\"2026-01-15T10:12:00+00:00\",\"updated_at\":\"2026-01-15T10:12:00+00:00\",\"plan\":null,\"plan_full_content\":null,\"url\":\"/issues/ENG-4\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_get_as_user_b",
+        "tool": "issues-get",
+        "as": "user_b",
+        "arguments": {
+            "identifier": "OPS-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"OPS-1\",\"title\":\"Provision staging cluster\",\"description\":null,\"description_truncated\":false,\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"priority_value\":1,\"estimate\":null,\"due_date\":null,\"started_at\":null,\"completed_at\":null,\"canceled_at\":null,\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ben Example\",\"email\":\"p26-ben@example.test\"},\"creator\":{\"id\":\"<id:creator:1>\",\"name\":\"Ben Example\",\"email\":\"p26-ben@example.test\"},\"project\":{\"name\":\"Rollout\",\"slug\":\"rollout\"},\"milestone\":{\"id\":\"<id:milestone:1>\",\"name\":\"Alpha\",\"target_date\":null},\"cycle\":{\"number\":1,\"name\":\"Cycle 1\"},\"labels\":[\"infra\"],\"parent\":null,\"children\":[],\"blocks\":[],\"blocked_by\":[],\"related\":[],\"duplicate_of\":[],\"git_branch_name\":null,\"comments\":[],\"created_at\":\"2026-01-15T09:06:00+00:00\",\"updated_at\":\"2026-01-15T09:06:00+00:00\",\"plan\":null,\"plan_full_content\":null,\"url\":\"/issues/OPS-1\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_get_explicit_workspace",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-1",
+            "workspace_slug": "p26-alpha-lab"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"description\":\"Línea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea c\\n\\n…(truncated)\",\"description_truncated\":true,\"state\":\"In Progress\",\"state_type\":\"started\",\"priority\":\"Urgent\",\"priority_value\":1,\"estimate\":3,\"due_date\":\"2026-02-01\",\"started_at\":\"2026-01-15T09:30:00+00:00\",\"completed_at\":null,\"canceled_at\":null,\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\",\"email\":\"p26-ada@example.test\"},\"creator\":{\"id\":\"<id:creator:1>\",\"name\":\"Ada Example\",\"email\":\"p26-ada@example.test\"},\"project\":{\"name\":\"Platform\",\"slug\":\"platform\"},\"milestone\":{\"id\":\"<id:milestone:1>\",\"name\":\"Alpha\",\"target_date\":null},\"cycle\":{\"number\":1,\"name\":\"Cycle 1\"},\"labels\":[\"backend\",\"frontend\"],\"parent\":null,\"children\":[{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":\"Todo\"}],\"blocks\":[{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":\"Todo\"},{\"identifier\":\"ENG-4\",\"title\":\"Archived 100% scratch\",\"state\":\"Done\"}],\"blocked_by\":[{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":\"Backlog\"}],\"related\":[{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":\"Backlog\"},{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":\"In Progress\"}],\"duplicate_of\":[{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":\"Todo\"}],\"git_branch_name\":null,\"comments\":[{\"user\":\"Ada Example\",\"body\":\"First note\",\"created_at\":\"2026-01-15T10:20:00+00:00\"},{\"user\":\"Cleo Example\",\"body\":\"Looks <b>good</b> to me, see <a href=\\\"https://x.test\\\">the doc</a>\",\"created_at\":\"2026-01-15T10:21:00+00:00\"}],\"created_at\":\"2026-01-15T09:02:00+00:00\",\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"html\",\"libs\":[\"mermaid\",\"chart\"],\"version\":2,\"content_preview\":\"<h1>Plan</h1><p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step lin\",\"url\":\"http://<host>/plans/1/raw\",\"uploaded_at\":\"2026-01-15T10:31:00+00:00\"},\"plan_full_content\":\"<h1>Plan</h1><p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n<p>Step line</p>\\n\",\"url\":\"/issues/ENG-1\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "issues_get_unknown_issue",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-99"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Issue ENG-99 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_get_unknown_team",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ZZZ-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'ZZZ' not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_get_deleted_issue",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-8"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Issue ENG-8 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_get_foreign_identifier",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "OPS-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'OPS' not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_get_foreign_workspace_slug",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "OPS-1",
+            "workspace_slug": "p26-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Workspace 'p26-beta-works' not found or you are not a member. Available: p26-alpha-lab."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_get_missing_identifier",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The identifier field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "issues_get_invalid_identifier",
+        "tool": "issues-get",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "not-an-identifier"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The identifier field format is invalid."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issues_no_filters",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":6,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"},{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\"},{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:2>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":3,\"label\":\"Medium\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:11:00+00:00\",\"url\":\"http://<host>/issues/ENG-2\"},{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":4,\"label\":\"Low\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:14:00+00:00\",\"url\":\"http://<host>/issues/ENG-6\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"url\":\"http://<host>/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_no_filters_user_b",
+        "tool": "board-issues",
+        "as": "user_b",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"OPS-1\",\"title\":\"Provision staging cluster\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ben Example\"},\"team\":{\"key\":\"OPS\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"rollout\",\"name\":\"Rollout\"},\"labels\":[{\"name\":\"infra\",\"color\":\"#22c55e\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T09:06:00+00:00\",\"url\":\"http://<host>/issues/OPS-1\"},{\"identifier\":\"OPS-2\",\"title\":\"Document runbooks\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":3,\"label\":\"Medium\"},\"assignee\":null,\"team\":{\"key\":\"OPS\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T09:07:00+00:00\",\"url\":\"http://<host>/issues/OPS-2\"},{\"identifier\":\"OPS-3\",\"title\":\"Rotate API credentials\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":null,\"team\":{\"key\":\"OPS\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T09:08:00+00:00\",\"url\":\"http://<host>/issues/OPS-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_view_mine",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "view": "mine"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":2,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"},{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_view_mine_user_c",
+        "tool": "board-issues",
+        "as": "user_c",
+        "arguments": {
+            "view": "mine"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_view_all",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "view": "all"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":6,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"},{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\"},{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:2>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":3,\"label\":\"Medium\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:11:00+00:00\",\"url\":\"http://<host>/issues/ENG-2\"},{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":4,\"label\":\"Low\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:14:00+00:00\",\"url\":\"http://<host>/issues/ENG-6\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"url\":\"http://<host>/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_text",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "rename"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":4,\"label\":\"Low\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:14:00+00:00\",\"url\":\"http://<host>/issues/ENG-6\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_uppercase",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "CAFÉ"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_without_accent",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "cafe"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_accent",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "café"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_percent",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "100%"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_lone_percent",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "%"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_underscore",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "snake_case"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":4,\"label\":\"Low\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:14:00+00:00\",\"url\":\"http://<host>/issues/ENG-6\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_lone_underscore",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "_"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":4,\"label\":\"Low\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:14:00+00:00\",\"url\":\"http://<host>/issues/ENG-6\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_bang",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "rename!"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":4,\"label\":\"Low\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:14:00+00:00\",\"url\":\"http://<host>/issues/ENG-6\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_backslash",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "\\"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":0,\"issues\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_identifier",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "eng-2"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":3,\"label\":\"Medium\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:11:00+00:00\",\"url\":\"http://<host>/issues/ENG-2\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_identifier_padded",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "  ENG-7 "
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_unknown_identifier",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "ENG-99"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":0,\"issues\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_foreign_identifier",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "OPS-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":0,\"issues\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_blank",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "   "
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":6,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"},{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\"},{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:2>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":3,\"label\":\"Medium\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:11:00+00:00\",\"url\":\"http://<host>/issues/ENG-2\"},{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":4,\"label\":\"Low\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:14:00+00:00\",\"url\":\"http://<host>/issues/ENG-6\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"url\":\"http://<host>/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_no_match",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "zzzxxqq"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":0,\"issues\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_query_too_long",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "query": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The query field must not be greater than 200 characters."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issues_team",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "team": "eng"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":6,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"},{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\"},{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:2>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":3,\"label\":\"Medium\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:11:00+00:00\",\"url\":\"http://<host>/issues/ENG-2\"},{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":4,\"label\":\"Low\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:14:00+00:00\",\"url\":\"http://<host>/issues/ENG-6\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"url\":\"http://<host>/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_team_unknown",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "team": "ZZZ"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'ZZZ' not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issues_team_foreign",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "team": "OPS"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'OPS' not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issues_state_started",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "state": "started"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":2,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"},{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_state_invalid",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "state": "bogus"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The selected state is invalid."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issues_assignee_me",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "assignee": "me"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":2,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"},{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_assignee_email",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "assignee": "p26-cleo@example.test"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_assignee_unassigned",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "assignee": "unassigned"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":3,\"label\":\"Medium\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:11:00+00:00\",\"url\":\"http://<host>/issues/ENG-2\"},{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":4,\"label\":\"Low\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:14:00+00:00\",\"url\":\"http://<host>/issues/ENG-6\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"url\":\"http://<host>/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_assignee_unknown_email",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "assignee": "nobody@example.test"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":0,\"issues\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_priority_zero",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "priority": 0
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"url\":\"http://<host>/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_priority_urgent",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "priority": 1
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_labels_two",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "labels": [
+                "backend",
+                "frontend"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_labels_one",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "labels": [
+                "bug"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_labels_unknown",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "labels": [
+                "backend",
+                "nope"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":0,\"issues\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_labels_foreign",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "labels": [
+                "infra"
+            ]
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":0,\"issues\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_project",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "project": "platform"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":2,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"},{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:2>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_project_foreign",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "project": "rollout"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":0,\"issues\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_cycle_number",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "cycle_number": 2
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_cycle_number_one",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "cycle_number": 1
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_limit_one",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "limit": 1
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_limit_max",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "limit": 200
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":6,\"issues\":[{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\"},{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\"},{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:2>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"},{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":3,\"label\":\"Medium\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:11:00+00:00\",\"url\":\"http://<host>/issues/ENG-2\"},{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":4,\"label\":\"Low\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:14:00+00:00\",\"url\":\"http://<host>/issues/ENG-6\"},{\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T09:04:00+00:00\",\"url\":\"http://<host>/issues/ENG-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_limit_zero",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "limit": 0
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The limit field must be at least 1."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issues_limit_over_max",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "limit": 201
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The limit field must not be greater than 200."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issues_combined",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "team": "ENG",
+            "state": "unstarted",
+            "priority": 2,
+            "project": "platform",
+            "labels": [
+                "bug"
+            ],
+            "cycle_number": 2,
+            "view": "all",
+            "query": "child"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"issues\":[{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issues_validation_errors",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "view": "x",
+            "query": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+            "team": "ttttttttttttttttt",
+            "state": "bogus",
+            "priority": 9,
+            "labels": "backend",
+            "cycle_number": 0,
+            "limit": 500
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The selected view is invalid. The query field must not be greater than 200 characters. The team field must not be greater than 16 characters. The selected state is invalid. The priority field must not be greater than 4. The labels field must be an array. The cycle number field must be at least 1. The limit field must not be greater than 200."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issues_foreign_workspace_slug",
+        "tool": "board-issues",
+        "as": "user_a",
+        "arguments": {
+            "workspace_slug": "p26-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Workspace 'p26-beta-works' not found or you are not a member. Available: p26-alpha-lab."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issues_explicit_workspace",
+        "tool": "board-issues",
+        "as": "user_b",
+        "arguments": {
+            "workspace_slug": "p26-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":3,\"issues\":[{\"identifier\":\"OPS-1\",\"title\":\"Provision staging cluster\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ben Example\"},\"team\":{\"key\":\"OPS\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"rollout\",\"name\":\"Rollout\"},\"labels\":[{\"name\":\"infra\",\"color\":\"#22c55e\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T09:06:00+00:00\",\"url\":\"http://<host>/issues/OPS-1\"},{\"identifier\":\"OPS-2\",\"title\":\"Document runbooks\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":3,\"label\":\"Medium\"},\"assignee\":null,\"team\":{\"key\":\"OPS\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T09:07:00+00:00\",\"url\":\"http://<host>/issues/OPS-2\"},{\"identifier\":\"OPS-3\",\"title\":\"Rotate API credentials\",\"state\":{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":0,\"label\":\"No priority\"},\"assignee\":null,\"team\":{\"key\":\"OPS\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T09:08:00+00:00\",\"url\":\"http://<host>/issues/OPS-3\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issue_rich",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\"},{\"name\":\"frontend\",\"color\":\"#ef4444\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T10:10:00+00:00\",\"url\":\"http://<host>/issues/ENG-1\",\"description\":\"Línea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\nLínea con acentos é y más texto.\\n\",\"created_at\":\"2026-01-15T09:02:00+00:00\",\"comments\":[{\"id\":\"<id:comment:1>\",\"author\":{\"id\":\"<id:author:1>\",\"name\":\"Ada Example\"},\"body\":\"First note\",\"created_at\":\"2026-01-15T10:20:00+00:00\"},{\"id\":\"<id:comment:2>\",\"author\":{\"id\":\"<id:author:2>\",\"name\":\"Cleo Example\"},\"body\":\"Looks <b>good</b> to me, see <a href=\\\"https://x.test\\\">the doc</a>\",\"created_at\":\"2026-01-15T10:21:00+00:00\"}],\"parent\":null,\"children\":[{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"}}],\"states\":[{\"id\":\"<id:state:3>\",\"name\":\"Triage\",\"type\":\"triage\",\"color\":\"#94a3b8\",\"position\":0},{\"id\":\"<id:state:4>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\",\"position\":1},{\"id\":\"<id:state:2>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\",\"position\":2},{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\",\"position\":3},{\"id\":\"<id:state:5>\",\"name\":\"Done\",\"type\":\"completed\",\"color\":\"#10b981\",\"position\":4},{\"id\":\"<id:state:6>\",\"name\":\"Canceled\",\"type\":\"canceled\",\"color\":\"#ef4444\",\"position\":5}],\"branch\":\"eng-1-set-up-ci-pipeline\",\"workspace_slug\":\"p26-alpha-lab\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issue_child",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-5"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Cleo Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"platform\",\"name\":\"Platform\"},\"labels\":[{\"name\":\"bug\",\"color\":\"#f59e0b\"}],\"cycle_number\":2,\"updated_at\":\"2026-01-15T10:13:00+00:00\",\"url\":\"http://<host>/issues/ENG-5\",\"description\":null,\"created_at\":\"2026-01-15T10:13:00+00:00\",\"comments\":[{\"id\":\"<id:comment:1>\",\"author\":{\"id\":\"<id:author:1>\",\"name\":\"Ada Example\"},\"body\":\"Please take this\",\"created_at\":\"2026-01-15T10:22:00+00:00\"}],\"parent\":{\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\"},\"children\":[],\"states\":[{\"id\":\"<id:state:2>\",\"name\":\"Triage\",\"type\":\"triage\",\"color\":\"#94a3b8\",\"position\":0},{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\",\"position\":1},{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\",\"position\":2},{\"id\":\"<id:state:4>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\",\"position\":3},{\"id\":\"<id:state:5>\",\"name\":\"Done\",\"type\":\"completed\",\"color\":\"#10b981\",\"position\":4},{\"id\":\"<id:state:6>\",\"name\":\"Canceled\",\"type\":\"canceled\",\"color\":\"#ef4444\",\"position\":5}],\"branch\":\"eng-5-child-100-coverage\",\"workspace_slug\":\"p26-alpha-lab\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issue_stored_branch",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "eng-2"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\"},\"priority\":{\"value\":3,\"label\":\"Medium\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:11:00+00:00\",\"url\":\"http://<host>/issues/ENG-2\",\"description\":\"Cover 50%\",\"created_at\":\"2026-01-15T09:03:00+00:00\",\"comments\":[],\"parent\":null,\"children\":[],\"states\":[{\"id\":\"<id:state:2>\",\"name\":\"Triage\",\"type\":\"triage\",\"color\":\"#94a3b8\",\"position\":0},{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\",\"position\":1},{\"id\":\"<id:state:1>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\",\"position\":2},{\"id\":\"<id:state:4>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\",\"position\":3},{\"id\":\"<id:state:5>\",\"name\":\"Done\",\"type\":\"completed\",\"color\":\"#10b981\",\"position\":4},{\"id\":\"<id:state:6>\",\"name\":\"Canceled\",\"type\":\"canceled\",\"color\":\"#ef4444\",\"position\":5}],\"branch\":\"eng-2/onboarding-guide\",\"workspace_slug\":\"p26-alpha-lab\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issue_long_title_branch",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-6"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\"},\"priority\":{\"value\":4,\"label\":\"Low\"},\"assignee\":null,\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:14:00+00:00\",\"url\":\"http://<host>/issues/ENG-6\",\"description\":null,\"created_at\":\"2026-01-15T10:14:00+00:00\",\"comments\":[],\"parent\":null,\"children\":[],\"states\":[{\"id\":\"<id:state:2>\",\"name\":\"Triage\",\"type\":\"triage\",\"color\":\"#94a3b8\",\"position\":0},{\"id\":\"<id:state:1>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\",\"position\":1},{\"id\":\"<id:state:3>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\",\"position\":2},{\"id\":\"<id:state:4>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\",\"position\":3},{\"id\":\"<id:state:5>\",\"name\":\"Done\",\"type\":\"completed\",\"color\":\"#10b981\",\"position\":4},{\"id\":\"<id:state:6>\",\"name\":\"Canceled\",\"type\":\"canceled\",\"color\":\"#ef4444\",\"position\":5}],\"branch\":\"eng-6-snake-case-rename-refactor-the-naming-across-every-ui\",\"workspace_slug\":\"p26-alpha-lab\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issue_accented_title_branch",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-7"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ada Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:15:00+00:00\",\"url\":\"http://<host>/issues/ENG-7\",\"description\":\"Menú del día\",\"created_at\":\"2026-01-15T10:15:00+00:00\",\"comments\":[{\"id\":\"<id:comment:1>\",\"author\":{\"id\":\"<id:author:1>\",\"name\":\"Cleo Example\"},\"body\":\"<p>palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra </p>\",\"created_at\":\"2026-01-15T10:23:00+00:00\"}],\"parent\":null,\"children\":[],\"states\":[{\"id\":\"<id:state:2>\",\"name\":\"Triage\",\"type\":\"triage\",\"color\":\"#94a3b8\",\"position\":0},{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\",\"position\":1},{\"id\":\"<id:state:4>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\",\"position\":2},{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\",\"position\":3},{\"id\":\"<id:state:5>\",\"name\":\"Done\",\"type\":\"completed\",\"color\":\"#10b981\",\"position\":4},{\"id\":\"<id:state:6>\",\"name\":\"Canceled\",\"type\":\"canceled\",\"color\":\"#ef4444\",\"position\":5}],\"branch\":\"eng-7-cafe-menu-review\",\"workspace_slug\":\"p26-alpha-lab\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issue_archived",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-4"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"ENG-4\",\"title\":\"Archived 100% scratch\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"Done\",\"type\":\"completed\",\"color\":\"#10b981\"},\"priority\":{\"value\":2,\"label\":\"High\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Eve Example\"},\"team\":{\"key\":\"ENG\",\"color\":\"#6366f1\"},\"project\":null,\"labels\":[],\"cycle_number\":null,\"updated_at\":\"2026-01-15T10:12:00+00:00\",\"url\":\"http://<host>/issues/ENG-4\",\"description\":null,\"created_at\":\"2026-01-15T10:12:00+00:00\",\"comments\":[],\"parent\":null,\"children\":[],\"states\":[{\"id\":\"<id:state:2>\",\"name\":\"Triage\",\"type\":\"triage\",\"color\":\"#94a3b8\",\"position\":0},{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\",\"position\":1},{\"id\":\"<id:state:4>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\",\"position\":2},{\"id\":\"<id:state:5>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\",\"position\":3},{\"id\":\"<id:state:1>\",\"name\":\"Done\",\"type\":\"completed\",\"color\":\"#10b981\",\"position\":4},{\"id\":\"<id:state:6>\",\"name\":\"Canceled\",\"type\":\"canceled\",\"color\":\"#ef4444\",\"position\":5}],\"branch\":\"eng-4-archived-100-scratch\",\"workspace_slug\":\"p26-alpha-lab\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issue_as_user_b",
+        "tool": "board-issue",
+        "as": "user_b",
+        "arguments": {
+            "identifier": "OPS-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"identifier\":\"OPS-1\",\"title\":\"Provision staging cluster\",\"state\":{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\"},\"priority\":{\"value\":1,\"label\":\"Urgent\"},\"assignee\":{\"id\":\"<id:assignee:1>\",\"name\":\"Ben Example\"},\"team\":{\"key\":\"OPS\",\"color\":\"#6366f1\"},\"project\":{\"slug\":\"rollout\",\"name\":\"Rollout\"},\"labels\":[{\"name\":\"infra\",\"color\":\"#22c55e\"}],\"cycle_number\":1,\"updated_at\":\"2026-01-15T09:06:00+00:00\",\"url\":\"http://<host>/issues/OPS-1\",\"description\":null,\"created_at\":\"2026-01-15T09:06:00+00:00\",\"comments\":[],\"parent\":null,\"children\":[],\"states\":[{\"id\":\"<id:state:2>\",\"name\":\"Triage\",\"type\":\"triage\",\"color\":\"#94a3b8\",\"position\":0},{\"id\":\"<id:state:3>\",\"name\":\"Backlog\",\"type\":\"backlog\",\"color\":\"#64748b\",\"position\":1},{\"id\":\"<id:state:4>\",\"name\":\"Todo\",\"type\":\"unstarted\",\"color\":\"#475569\",\"position\":2},{\"id\":\"<id:state:1>\",\"name\":\"In Progress\",\"type\":\"started\",\"color\":\"#facc15\",\"position\":3},{\"id\":\"<id:state:5>\",\"name\":\"Done\",\"type\":\"completed\",\"color\":\"#10b981\",\"position\":4},{\"id\":\"<id:state:6>\",\"name\":\"Canceled\",\"type\":\"canceled\",\"color\":\"#ef4444\",\"position\":5}],\"branch\":\"ops-1-provision-staging-cluster\",\"workspace_slug\":\"p26-beta-works\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "board_issue_unknown_issue",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-99"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "ENG-99 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issue_unknown_team",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ZZZ-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'ZZZ' not found in workspace 'p26-alpha-lab'."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issue_deleted_issue",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG-8"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "ENG-8 not found."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issue_foreign_identifier",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "OPS-1"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'OPS' not found in workspace 'p26-alpha-lab'."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issue_foreign_workspace_slug",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "OPS-1",
+            "workspace_slug": "p26-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Workspace 'p26-beta-works' not found or you are not a member. Available: p26-alpha-lab."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issue_missing_identifier",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The identifier field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "board_issue_invalid_identifier",
+        "tool": "board-issue",
+        "as": "user_a",
+        "arguments": {
+            "identifier": "ENG"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The identifier field format is invalid."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "inbox_list_user_a",
+        "tool": "inbox-list",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":4,\"feed\":[{\"kind\":\"commented\",\"occurred_at\":\"2026-01-15T10:23:00+00:00\",\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"actor\":\"Cleo Example\",\"snippet\":\"palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra palabra \",\"url\":\"/issues/ENG-7\"},{\"kind\":\"commented\",\"occurred_at\":\"2026-01-15T10:21:00+00:00\",\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"actor\":\"Cleo Example\",\"snippet\":\"Looks good to me, see the doc\",\"url\":\"/issues/ENG-1\"},{\"kind\":\"assigned\",\"occurred_at\":\"2026-01-15T10:15:00+00:00\",\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"state\":\"In Progress\",\"snippet\":null,\"url\":\"/issues/ENG-7\"},{\"kind\":\"assigned\",\"occurred_at\":\"2026-01-15T10:10:00+00:00\",\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"state\":\"In Progress\",\"snippet\":null,\"url\":\"/issues/ENG-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "inbox_list_user_b",
+        "tool": "inbox-list",
+        "as": "user_b",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"feed\":[{\"kind\":\"assigned\",\"occurred_at\":\"2026-01-15T09:06:00+00:00\",\"identifier\":\"OPS-1\",\"title\":\"Provision staging cluster\",\"state\":\"In Progress\",\"snippet\":null,\"url\":\"/issues/OPS-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "inbox_list_user_c",
+        "tool": "inbox-list",
+        "as": "user_c",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":2,\"feed\":[{\"kind\":\"commented\",\"occurred_at\":\"2026-01-15T10:22:00+00:00\",\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"actor\":\"Ada Example\",\"snippet\":\"Please take this\",\"url\":\"/issues/ENG-5\"},{\"kind\":\"assigned\",\"occurred_at\":\"2026-01-15T10:13:00+00:00\",\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"state\":\"Todo\",\"snippet\":null,\"url\":\"/issues/ENG-5\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "inbox_list_explicit_workspace",
+        "tool": "inbox-list",
+        "as": "user_b",
+        "arguments": {
+            "workspace_slug": "p26-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"count\":1,\"feed\":[{\"kind\":\"assigned\",\"occurred_at\":\"2026-01-15T09:06:00+00:00\",\"identifier\":\"OPS-1\",\"title\":\"Provision staging cluster\",\"state\":\"In Progress\",\"snippet\":null,\"url\":\"/issues/OPS-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "inbox_list_foreign_workspace_slug",
+        "tool": "inbox-list",
+        "as": "user_a",
+        "arguments": {
+            "workspace_slug": "p26-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "No active workspace."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_list_eng",
+        "tool": "labels-list",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"count\":3,\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\",\"description\":null},{\"name\":\"bug\",\"color\":\"#f59e0b\",\"description\":null},{\"name\":\"frontend\",\"color\":\"#ef4444\",\"description\":\"UI work\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_list_lowercase_key",
+        "tool": "labels-list",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "eng"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"count\":3,\"labels\":[{\"name\":\"backend\",\"color\":\"#22c55e\",\"description\":null},{\"name\":\"bug\",\"color\":\"#f59e0b\",\"description\":null},{\"name\":\"frontend\",\"color\":\"#ef4444\",\"description\":\"UI work\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_list_as_user_b",
+        "tool": "labels-list",
+        "as": "user_b",
+        "arguments": {
+            "team_key": "OPS"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"OPS\",\"count\":1,\"labels\":[{\"name\":\"infra\",\"color\":\"#22c55e\",\"description\":null}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_list_team_without_labels",
+        "tool": "labels-list",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "EMP"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"EMP\",\"count\":0,\"labels\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "labels_list_unknown_team",
+        "tool": "labels-list",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ZZZ"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'ZZZ' not found in workspace 'p26-alpha-lab'."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_list_foreign_team",
+        "tool": "labels-list",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "OPS"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Team 'OPS' not found in workspace 'p26-alpha-lab'."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_list_foreign_workspace_slug",
+        "tool": "labels-list",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "OPS",
+            "workspace_slug": "p26-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Workspace 'p26-beta-works' not found or you are not a member. Available: p26-alpha-lab."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_list_missing_team_key",
+        "tool": "labels-list",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The team key field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "labels_list_team_key_too_long",
+        "tool": "labels-list",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "kkkkkkkkkkkkkkkkk"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The team key field must not be greater than 16 characters."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "search_issue_title",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "rename"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"issue\",\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"url\":\"/issues/ENG-6\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_case_insensitive",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "ONBOARDING"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"issue\",\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"url\":\"/issues/ENG-2\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_description",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "Menú"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"issue\",\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"url\":\"/issues/ENG-7\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_percent_is_literal",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "100%"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"issue\",\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"url\":\"/issues/ENG-5\"},{\"kind\":\"project\",\"identifier\":\"platform\",\"title\":\"Platform\",\"url\":\"/projects/platform\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_lone_percent",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "%"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"issue\",\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"url\":\"/issues/ENG-5\"},{\"kind\":\"issue\",\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"url\":\"/issues/ENG-2\"},{\"kind\":\"project\",\"identifier\":\"platform\",\"title\":\"Platform\",\"url\":\"/projects/platform\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_underscore_is_literal",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "_"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"issue\",\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"url\":\"/issues/ENG-6\"},{\"kind\":\"project\",\"identifier\":\"mobile\",\"title\":\"Mobile_app\",\"url\":\"/projects/mobile\"},{\"kind\":\"cycle\",\"identifier\":\"ENG#2\",\"title\":\"Sprint _two\",\"url\":\"/cycles/2?team=ENG\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_backslash_quirk",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "\\"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"issue\",\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"url\":\"/issues/ENG-2\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_project_and_cycle",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "sprint"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"cycle\",\"identifier\":\"ENG#2\",\"title\":\"Sprint _two\",\"url\":\"/cycles/2?team=ENG\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_project_description",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "platform"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"project\",\"identifier\":\"platform\",\"title\":\"Platform\",\"url\":\"/projects/platform\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_everything",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "e",
+            "limit": 50
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"issue\",\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"url\":\"/issues/ENG-7\"},{\"kind\":\"issue\",\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"url\":\"/issues/ENG-6\"},{\"kind\":\"issue\",\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"url\":\"/issues/ENG-5\"},{\"kind\":\"issue\",\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"url\":\"/issues/ENG-2\"},{\"kind\":\"issue\",\"identifier\":\"ENG-1\",\"title\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},{\"kind\":\"issue\",\"identifier\":\"ENG-3\",\"title\":\"Fix login redirect\",\"url\":\"/issues/ENG-3\"},{\"kind\":\"project\",\"identifier\":\"mobile\",\"title\":\"Mobile_app\",\"url\":\"/projects/mobile\"},{\"kind\":\"project\",\"identifier\":\"platform\",\"title\":\"Platform\",\"url\":\"/projects/platform\"},{\"kind\":\"cycle\",\"identifier\":\"ENG#2\",\"title\":\"Sprint _two\",\"url\":\"/cycles/2?team=ENG\"},{\"kind\":\"cycle\",\"identifier\":\"ENG#1\",\"title\":\"Cycle 1\",\"url\":\"/cycles/1?team=ENG\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_limit_one",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "e",
+            "limit": 1
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"issue\",\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"url\":\"/issues/ENG-7\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_limit_slices_the_mix",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "e",
+            "limit": 4
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"issue\",\"identifier\":\"ENG-7\",\"title\":\"Café menu review\",\"url\":\"/issues/ENG-7\"},{\"kind\":\"issue\",\"identifier\":\"ENG-6\",\"title\":\"snake_case rename! Refactor the naming across every UI service module\",\"url\":\"/issues/ENG-6\"},{\"kind\":\"issue\",\"identifier\":\"ENG-5\",\"title\":\"Child: 100% coverage\",\"url\":\"/issues/ENG-5\"},{\"kind\":\"issue\",\"identifier\":\"ENG-2\",\"title\":\"Write onboarding guide\",\"url\":\"/issues/ENG-2\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_no_results",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "zzzxxqq"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_as_user_b",
+        "tool": "search",
+        "as": "user_b",
+        "arguments": {
+            "query": "staging"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[{\"kind\":\"issue\",\"identifier\":\"OPS-1\",\"title\":\"Provision staging cluster\",\"url\":\"/issues/OPS-1\"}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_foreign_term",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "staging"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"results\":[]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "search_missing_query",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The query field is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "search_query_too_long",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The query field must not be greater than 200 characters."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "search_limit_zero",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "e",
+            "limit": 0
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The limit field must be at least 1."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "search_limit_over_max",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "e",
+            "limit": 51
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The limit field must not be greater than 50."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "search_validation_errors",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "",
+            "limit": 99
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The query field is required. The limit field must not be greater than 50."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "search_foreign_workspace_slug",
+        "tool": "search",
+        "as": "user_a",
+        "arguments": {
+            "query": "staging",
+            "workspace_slug": "p26-beta-works"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Workspace 'p26-beta-works' not found or you are not a member. Available: p26-alpha-lab."
+                }
+            ],
+            "isError": true
+        }
+    }
+]

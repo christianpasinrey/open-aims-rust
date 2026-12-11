@@ -74,14 +74,14 @@ pub fn issue_url(identifier: &str) -> String {
 
 /// PHP's `issueBranchName`: the branch already stored (GitHub pull requests link to the issue by
 /// exact match on it), else the identifier and the title as a slug, at most 60 characters.
-pub fn branch_name(issue: &Issue, identifier: &str) -> String {
-    let stored = php_trim(issue.git_branch_name.as_deref().unwrap_or_default());
+pub fn branch_name(stored: Option<&str>, title: &str, identifier: &str) -> String {
+    let stored = php_trim(stored.unwrap_or_default());
     if !stored.is_empty() {
         return stored.to_owned();
     }
 
     let prefix = identifier.to_lowercase();
-    let slug = slug(&issue.title);
+    let slug = slug(title);
     if slug.is_empty() {
         return prefix;
     }
@@ -221,5 +221,51 @@ impl Board {
             "updated_at": issue.updated_at.as_ref().map(php_date::iso8601),
             "url": issue_url(&identifier),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{branch_name, priority_label, slug};
+
+    #[test]
+    fn builds_the_branch_name_from_the_identifier_and_the_title() {
+        for (title, expected) in [
+            ("Fix login redirect", "eng-12-fix-login-redirect"),
+            ("Añadir tokens — ¡ya!", "eng-12-anadir-tokens-ya"),
+            ("!!! ??", "eng-12"),
+            // Decision D19: `deunicode` spells an emoji where Laravel's `Str::slug` drops it (PHP: `eng-12`).
+            ("🚀🚀", "eng-12-rocket-rocket"),
+        ] {
+            assert_eq!(branch_name(None, title, "ENG-12"), expected, "{title}");
+        }
+    }
+
+    #[test]
+    fn cuts_a_long_branch_name_to_60_characters_without_a_trailing_hyphen() {
+        // "eng-12-" and 53 characters land exactly on a hyphen.
+        let branch = branch_name(None, &"abcdefgh ".repeat(12), "ENG-12");
+        assert_eq!(branch, "eng-12-abcdefgh-abcdefgh-abcdefgh-abcdefgh-abcdefgh-abcdefgh");
+        assert!(branch.len() <= 60 && !branch.ends_with('-'));
+    }
+
+    #[test]
+    fn prefers_the_stored_branch_name_and_trims_it() {
+        assert_eq!(branch_name(Some("feat/custom"), "Fix login", "ENG-1"), "feat/custom");
+        assert_eq!(branch_name(Some("  feat/x \n"), "Fix login", "ENG-1"), "feat/x");
+        assert_eq!(branch_name(Some("   "), "Fix login", "ENG-1"), "eng-1-fix-login");
+    }
+
+    #[test]
+    fn slugs_like_laravels_str_slug() {
+        assert_eq!(slug("a_b  c--d"), "a-b-c-d");
+        assert_eq!(slug("me@home"), "me-at-home");
+    }
+
+    #[test]
+    fn labels_the_priorities() {
+        assert_eq!(priority_label(0), Some("No priority"));
+        assert_eq!(priority_label(4), Some("Low"));
+        assert_eq!(priority_label(5), None);
     }
 }
