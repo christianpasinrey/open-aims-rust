@@ -455,9 +455,9 @@ Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases
 | `CommentTelegramObserver` | `app/Modules/Issues/Observers/CommentTelegramObserver.php` | `IssuesServiceProvider.php:31` | On `Comment::created` enqueues a Telegram message | - | todo | Comments are only created by MCP `issues-comment`. |
 | `ProjectObserver` | `app/Modules/Projects/Observers/ProjectObserver.php` | `ProjectsServiceProvider.php:27` | `created`/`updated` -> the two project notifications | - | todo | |
 | `ProjectActivityTelegramObserver` | `app/Modules/Projects/Observers/ProjectActivityTelegramObserver.php` | `ProjectsServiceProvider.php:28` | Same as the issue one for `ProjectActivity` | - | todo | |
-| `Issue::saving` hook | `app/Modules/Issues/Models/Issue.php:72-86` | model `booted` | Nulls `project_milestone_id` when the milestone does not belong to the issue project | - | todo | Behavioural invariant; characterise with a test first. |
+| `Issue::saving` hook | `app/Modules/Issues/Models/Issue.php:72-86` | model `booted` | Nulls `project_milestone_id` when the milestone does not belong to the issue project | - | done | `issues::milestone::effective(ws, previous, project_id, milestone_id)`, called by every write path before `ws.create`/`ws.update` (a model hook has no door). `milestone_rule_five_cases`, `milestone_rule_on_update_follows_the_new_project`, `leak_milestone_of_another_workspace_is_nulled`. |
 | `ProjectMilestone::deleting` hook | `app/Modules/Projects/Models/ProjectMilestone.php:39` | model `booted` | Nulls `project_milestone_id` on the milestone's issues (cross-scope write) | - | todo | ⚠ `withoutGlobalScopes`, see 7.6. |
-| `IssueActivityRecorder`, `ProjectActivityRecorder` | `app/Modules/Issues/Support/IssueActivityRecorder.php`, `app/Modules/Projects/Support/ProjectActivityRecorder.php` | called inline | Write `issue_activities` / `project_activities` rows for field changes; feed the Telegram observers and the activity feed on the detail pages | - | todo | `tests/Feature/Activity/ActivityRecorderTest.php` (4 cases). |
+| `IssueActivityRecorder`, `ProjectActivityRecorder` | `app/Modules/Issues/Support/IssueActivityRecorder.php`, `app/Modules/Projects/Support/ProjectActivityRecorder.php` | called inline | Write `issue_activities` / `project_activities` rows for field changes; feed the Telegram observers and the activity feed on the detail pages | - | partial | `IssueActivityRecorder` is `issues::activity` (`created`, `archived`, `snapshot`, `record`, `resource_added`, `resource_removed`), one test per `kind` in `tests/issues_activity.rs`; names come through the door (D2, a leak fixed: foreign names record `null`). `ProjectActivityRecorder` is todo. `tests/Feature/Activity/ActivityRecorderTest.php` (4 cases). |
 
 ### 5.4 Listeners and events
 
@@ -651,7 +651,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 96 files under `tests/` in the PHP app: 94 test files with **533** cases (counted as `it(`/`test(` calls plus `public function test_` methods) and 2 support files (`Pest.php`, `TestCase.php`). Rust ports so far: only the cases listed in the Rust column; most PHP areas are not ported yet.
 | Test file | Cases | Area | Rust counterpart | Status |
 |---|---|---|---|---|
-| `tests/Feature/Activity/ActivityRecorderTest.php` | 4 | Issues/Projects activity | - | todo |
+| `tests/Feature/Activity/ActivityRecorderTest.php` | 4 | Issues/Projects activity | - | partial |
 | `tests/Feature/Auth/AuthenticationTest.php` | 6 | Auth | `tests/auth.rs` + `tests/two_factor.rs` - all 6 (`users_with_two_factor_enabled_are_redirected_to_two_factor_challenge`). | done |
 | `tests/Feature/Auth/EmailVerificationTest.php` | 6 | Auth | `tests/email_verification.rs` - all 6; the `Verified` event assertions are dropped (no listener in PHP, the framework dispatches none). | done |
 | `tests/Feature/Auth/GithubOAuthTest.php` | 7 | Auth | - | todo |
