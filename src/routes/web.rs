@@ -12,6 +12,7 @@ use crate::http::middleware::{require_password, resolve_workspace};
 use crate::modules::issues::routes as issues;
 use crate::modules::teams::labels::routes as labels;
 use crate::modules::teams::routes as teams;
+use crate::modules::workspaces::routes as workspaces;
 use crate::oauth::handlers as oauth;
 
 /// One counter per client address for the four guest POSTs that cost a hash, a mail or a code check.
@@ -46,6 +47,9 @@ pub fn routes(route: &mut Router) {
     route.get("/gh/redirect", github_oauth::redirect);
     route.get(CALLBACK_PATH, github_oauth::callback);
 
+    // PHP's `['web', 'throttle:10,1']` invitation links: open to guests and to signed-in users alike.
+    workspaces::guest_routes(route, per_address());
+
     // PHP also applies `verified` here; it never blocks, because PHP's `User` is not `MustVerifyEmail`.
     route.middleware(Authenticate).group(|route| {
         // PHP's `ResolveWorkspace` also answers 403 here; a user whose workspace was taken away
@@ -58,6 +62,7 @@ pub fn routes(route: &mut Router) {
         issues::routes(route);
         labels::routes(route);
         teams::routes(route);
+        workspaces::routes(route);
         route.get("/oauth/authorize", oauth::show);
         route.post("/oauth/authorize", oauth::store);
 
