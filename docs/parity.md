@@ -798,12 +798,12 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 | 1. Routes | 157 | 65 | 4 | 78 | 10 |
 | 2. Inertia pages | 35 | 16 | 0 | 17 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 5 | 0 | 42 | 0 |
-| 4. Models and tables | 53 | 8 | 12 | 29 | 4 |
+| 4. Models and tables | 53 | 15 | 7 | 27 | 4 |
 | 5. Background work | 23 | 4 | 0 | 14 | 5 |
-| 6. Integrations | 29 | 7 | 0 | 18 | 4 |
+| 6. Integrations | 29 | 7 | 1 | 17 | 4 |
 | 7. Middleware and cross-cutting | 40 | 14 | 8 | 12 | 6 |
 | 8. PHP tests (files) | 94 | 21 | 12 | 61 | 0 |
-| **Total** | **478** | **140** | **36** | **271** | **31** |
+| **Total** | **478** | **147** | **32** | **268** | **31** |
 <!-- parity-summary:end -->
 
 ### Suggested port order
