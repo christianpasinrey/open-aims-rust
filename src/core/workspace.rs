@@ -10,7 +10,7 @@ use std::marker::PhantomData;
 use std::panic::Location;
 use std::pin::Pin;
 
-use laravel::auth::Auth;
+use laravel::auth::{Auth, RememberToken};
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
 use laravel::console::Console;
@@ -61,6 +61,21 @@ pub trait WorkspaceOwned: Model {
     /// Columns that never change after `create`, besides the key, `workspace_id`, `deleted_at` and
     /// the counters, which are always frozen for [`CurrentWorkspace::update`].
     const IMMUTABLE: &'static [&'static str] = &[];
+
+    /// Whether [`CurrentWorkspace::create`] may insert rows of this model. `false` for rows that
+    /// only the door's named functions write (`WorkspaceMember`: a membership comes from creating a
+    /// workspace, an invitation, joining, a decision or a console operator, never from a form).
+    const CREATABLE: bool = true;
+
+    /// Whether [`CurrentWorkspace::trash`] and [`CurrentWorkspace::force_delete`] may remove rows of
+    /// this model. `false` for `WorkspaceMember`: PHP has no path that removes a member, and one
+    /// that does gets a named function that refuses to leave the workspace without an owner.
+    const REMOVABLE: bool = true;
+
+    /// A user column the door fills with its own user on `create` (the value the draft sets is
+    /// overwritten) and that `update` may only set to its own user, such as an invitation's
+    /// `invited_by_user_id`.
+    const CREATED_BY: Option<Column<Self, u64>> = None;
 }
 
 /// A join model: a pure join table between two declared references, such as `IssueLabel`
@@ -225,6 +240,9 @@ pub enum WorkspaceViolation {
     #[error("`{column}` references this row from a table whose workspace cannot be checked.")]
     #[status(403)]
     Unjudged { column: String },
+    #[error("{model} rows are written only through the door's named functions.")]
+    #[status(403)]
+    NamedPathsOnly { model: &'static str },
 }
 
 /// A foreign-key failure on a declared reference column (an id that names no row) reads as the
@@ -329,8 +347,14 @@ impl CurrentWorkspace {
         if let Some(workspace_id) = M::WORKSPACE_ID {
             create = create.set(workspace_id, self.workspace.id);
         }
+        if let Some(created_by) = M::CREATED_BY {
+            create = create.set(created_by, self.user_id);
+        }
 
         async move {
+            if !M::CREATABLE {
+                return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+            }
             db::transaction(async |_| {
                 let model = create.await.map_err(foreign_key_violation::<M>)?;
                 self.admit(&model).await?;
@@ -386,6 +410,15 @@ impl CurrentWorkspace {
                 .await?
                 .ok_or(WorkspaceViolation::OutsideWorkspace)?;
             frozen_columns_unchanged(&before, &after)?;
+            if let Some(created_by) = M::CREATED_BY
+                && created_by.get(&before) != created_by.get(&after)
+                && *created_by.get(&after) != self.user_id
+            {
+                return Err(WorkspaceViolation::Immutable {
+                    column: created_by.name(),
+                }
+                .into());
+            }
             self.check_references(Some(&before), &after).await?;
             Ok(after)
         })
@@ -401,6 +434,9 @@ impl CurrentWorkspace {
     /// model's `updating` hook, if any, still runs). Code PHP attached to `deleted`/`trashed`
     /// observers is called explicitly after `trash`.
     pub async fn trash<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<()> {
+        if !M::REMOVABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
         let deleted_at =
             M::DELETED_AT.ok_or_else(|| laravel::Error::msg(format!("`{}` has no soft deletes", M::META.name)))?;
         let key = M::META.key.get(row).clone();
@@ -450,6 +486,9 @@ impl CurrentWorkspace {
     /// `OutsideWorkspace`, and a row of a table with no classified model is refused too, since its
     /// workspace cannot be told. Rows in this workspace then follow the schema's actions, as in PHP.
     pub async fn force_delete<M: WorkspaceOwned + Model<Key = u64>>(&self, row: &M) -> laravel::Result<()> {
+        if !M::REMOVABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
         let key = *M::META.key.get(row);
         db::transaction(async |_| {
             let current = self
@@ -831,6 +870,9 @@ impl<P: JoinRow> Pivot<'_, P> {
     }
 
     async fn insert(&self, ids: impl Iterator<Item = u64>) -> laravel::Result<Vec<u64>> {
+        if !P::CREATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: P::META.name }.into());
+        }
         let mut attached = Vec::new();
         for id in ids {
             if attached.contains(&id) {
@@ -1044,10 +1086,10 @@ pub async fn add_member_as_operator(
 // always the authenticated principal (or, for a new account created from an invitation, the user
 // the caller just created in the same transaction with the invitation's email).
 
-/// A workspace as shown to someone who is not (yet) a member: PHP's pages show its name and slug.
+/// A workspace as shown to someone who is not (yet) a member: PHP's inbox and join mails show its
+/// name and slug, never its id.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct PublicWorkspace {
-    pub id: u64,
     pub name: String,
     pub slug: String,
 }
@@ -1055,12 +1097,29 @@ pub struct PublicWorkspace {
 impl From<&Workspace> for PublicWorkspace {
     fn from(workspace: &Workspace) -> Self {
         Self {
-            id: workspace.id,
             name: workspace.name.clone(),
             slug: workspace.slug.clone(),
         }
     }
 }
+
+/// Someone to mail about a workspace (a join request's owners and admins): for mail only, never
+/// returned to the client.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Recipient {
+    pub id: u64,
+    pub name: String,
+    pub email: String,
+}
+
+/// Emails compared as PHP's `strtolower`: ASCII letters only, so `josé@x` and `jose@x` differ even
+/// where the database's collation calls them equal. Every invitation check uses it.
+pub fn same_email(one: &str, other: &str) -> bool {
+    one.eq_ignore_ascii_case(other)
+}
+
+/// Shorter tokens are refused before any lookup: PHP's route only accepts 64 characters.
+const MIN_TOKEN_LENGTH: usize = 32;
 
 /// Which invitation: by the token in its link (the guest page `invite/{token}`), or by id (the
 /// signed-in inbox).
@@ -1071,7 +1130,7 @@ pub enum InvitationRef<'a> {
 }
 
 /// Why an invitation cannot be used, with PHP's statuses and messages.
-#[derive(Debug, thiserror::Error, Status, PartialEq, Eq)]
+#[derive(Clone, Debug, thiserror::Error, Status, PartialEq, Eq)]
 pub enum InvitationError {
     /// Unknown, accepted, declined or expired (PHP's `isAcceptable`); one answer for all, so a
     /// caller cannot tell them apart.
@@ -1084,11 +1143,12 @@ pub enum InvitationError {
     NotAddressedToYou,
 }
 
-/// What PHP's invitation page (`auth/AcceptInvitation`) shows for a usable token.
+/// What PHP's invitation page (`auth/AcceptInvitation`) shows for a usable token: the email, the
+/// workspace's name, and whether an account exists.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct InvitationPreview {
     pub email: String,
-    pub workspace: PublicWorkspace,
+    pub workspace_name: String,
     /// Whether a user with the invited email exists (PHP: the page asks to sign in instead of to
     /// register).
     pub account_exists: bool,
@@ -1143,10 +1203,10 @@ pub enum JoinOutcome {
     /// is for the session's current workspace, as PHP switches to it.
     Member(Box<CurrentWorkspace>),
     /// A pending join request now exists (`join_policy = request`); `notify` are the workspace's
-    /// owners and admins, whom PHP mails.
+    /// owners and admins, whom PHP mails (for mail only, never returned to the client).
     Requested {
         workspace: PublicWorkspace,
-        notify: Vec<User>,
+        notify: Vec<Recipient>,
     },
 }
 
@@ -1174,7 +1234,12 @@ const ADMIN_ROLES: [&str; 2] = ["owner", "admin"];
 /// invitation is accepted, declined or expired (PHP renders the page as invalid for all of them).
 /// The token is compared as PHP does: by the database's collation.
 pub async fn invitation_preview(token: &str) -> laravel::Result<Option<InvitationPreview>> {
-    let Some(invitation) = WorkspaceInvitation::first_where(WorkspaceInvitation::token.eq(token)).await? else {
+    if token.chars().count() < MIN_TOKEN_LENGTH {
+        return Ok(None);
+    }
+    let Some(invitation) =
+        WorkspaceInvitation::first_where(WorkspaceInvitation::token.eq(RememberToken::from(token))).await?
+    else {
         return Ok(None);
     };
     if !invitation.is_acceptable() {
@@ -1185,11 +1250,13 @@ pub async fn invitation_preview(token: &str) -> laravel::Result<Option<Invitatio
     };
     let account_exists = User::query()
         .filter(User::email.eq(invitation.email.as_str()))
-        .exists()
-        .await?;
+        .get()
+        .await?
+        .iter()
+        .any(|user| same_email(&user.email, &invitation.email));
     Ok(Some(InvitationPreview {
         email: invitation.email,
-        workspace: PublicWorkspace::from(&workspace),
+        workspace_name: workspace.name,
         account_exists,
     }))
 }
@@ -1207,22 +1274,11 @@ pub async fn invitation_preview(token: &str) -> laravel::Result<Option<Invitatio
 pub async fn accept_invitation(invitation: InvitationRef<'_>, user_id: u64) -> laravel::Result<CurrentWorkspace> {
     db::transaction(async |_| {
         let mut invitation = locked_invitation_for(invitation, user_id).await?;
-        let role = invitation.role.clone();
-        let workspace_id = invitation.workspace_id;
-        let member = WorkspaceMember::query()
-            .filter(WorkspaceMember::workspace_id.eq(workspace_id) & WorkspaceMember::user_id.eq(user_id))
-            .lock_for_update()
-            .first()
-            .await?;
-        if member.is_none() {
-            create!(WorkspaceMember {
-                workspace_id,
-                user_id,
-                role,
-                joined_at: laravel::now(),
-            })
-            .await?;
+        if invitation.role == "owner" {
+            return Err(InvitationError::Unavailable.into());
         }
+        let workspace_id = invitation.workspace_id;
+        add_member_once(workspace_id, user_id, &invitation.role).await?;
         UpdateBuilder::new(&mut invitation)
             .set(WorkspaceInvitation::accepted_at, laravel::now().timestamp())
             .await?;
@@ -1249,50 +1305,124 @@ pub async fn decline_invitation(invitation: InvitationRef<'_>, user_id: u64) -> 
 }
 
 /// The usable invitation `invitation` names, locked, if it is addressed to `user_id`.
+///
+/// By token, the link proves the mailbox: another account's email is `NotAddressedToYou`. By id
+/// (the inbox), only a user whose email is verified gets anything, and every refusal is
+/// `Unavailable`, so pending ids cannot be enumerated (both stricter than PHP: a PHP user could
+/// change their profile email to someone else's and accept that address's invitations).
 async fn locked_invitation_for(invitation: InvitationRef<'_>, user_id: u64) -> laravel::Result<WorkspaceInvitation> {
-    let found = match invitation {
-        InvitationRef::Token(token) => WorkspaceInvitation::query().filter(WorkspaceInvitation::token.eq(token)),
+    let by_id = matches!(invitation, InvitationRef::Id(_));
+    let query = match invitation {
+        InvitationRef::Token(token) if token.chars().count() < MIN_TOKEN_LENGTH => {
+            return Err(InvitationError::Unavailable.into());
+        }
+        InvitationRef::Token(token) => {
+            WorkspaceInvitation::query().filter(WorkspaceInvitation::token.eq(RememberToken::from(token)))
+        }
         InvitationRef::Id(id) => WorkspaceInvitation::query().filter(WorkspaceInvitation::id.eq(id)),
+    };
+    let found = query
+        .lock_for_update()
+        .first()
+        .await?
+        .filter(WorkspaceInvitation::is_acceptable)
+        .ok_or(InvitationError::Unavailable)?;
+    let refusal = if by_id {
+        InvitationError::Unavailable
+    } else {
+        InvitationError::NotAddressedToYou
+    };
+    let user = User::find(user_id).await?.ok_or(refusal.clone())?;
+    if by_id && user.email_verified_at.is_none() {
+        return Err(refusal.into());
     }
-    .lock_for_update()
-    .first()
-    .await?
-    .filter(WorkspaceInvitation::is_acceptable)
-    .ok_or(InvitationError::Unavailable)?;
-    let user = User::find(user_id).await?.ok_or(InvitationError::NotAddressedToYou)?;
-    if found.email.to_lowercase() != user.email.to_lowercase() {
-        return Err(InvitationError::NotAddressedToYou.into());
+    if !same_email(&found.email, &user.email) {
+        return Err(refusal.into());
     }
     Ok(found)
 }
 
+/// Makes `user_id` a member of `workspace_id` with `role` unless they already are (PHP's
+/// `firstOrCreate`). The insert runs in its own savepoint, so a concurrent insert of the same
+/// membership (the unique key) reads as "already a member".
+async fn add_member_once(workspace_id: u64, user_id: u64, role: &str) -> laravel::Result<()> {
+    let existing = WorkspaceMember::query()
+        .filter(WorkspaceMember::workspace_id.eq(workspace_id) & WorkspaceMember::user_id.eq(user_id))
+        .lock_for_update()
+        .first()
+        .await?;
+    if existing.is_some() {
+        return Ok(());
+    }
+    let inserted = db::transaction(async |_| {
+        create!(WorkspaceMember {
+            workspace_id,
+            user_id,
+            role,
+            joined_at: laravel::now(),
+        })
+        .await
+    })
+    .await;
+    match inserted {
+        Ok(_) => Ok(()),
+        Err(error) if db::is_unique_violation(&error) => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
 /// The usable invitations addressed to `user_id`'s email, newest first, as PHP's inbox lists them.
+///
+/// Empty for a user whose email is not verified (stricter than PHP; see [`accept_invitation`]).
+/// Rows the database's collation matches but [`same_email`] does not are dropped.
 pub async fn pending_invitations(user_id: u64) -> laravel::Result<Vec<PendingInvitation>> {
     let Some(user) = User::find(user_id).await? else {
         return Ok(Vec::new());
     };
+    if user.email_verified_at.is_none() {
+        return Ok(Vec::new());
+    }
     let invitations = WorkspaceInvitation::query()
-        .filter(WorkspaceInvitation::email.eq(user.email.to_lowercase()))
+        .filter(WorkspaceInvitation::email.eq(user.email.as_str()))
         .filter(WorkspaceInvitation::accepted_at.is_null() & WorkspaceInvitation::declined_at.is_null())
         .filter(WorkspaceInvitation::expires_at.gt(laravel::now().timestamp()))
         .order_by(WorkspaceInvitation::id.desc())
         .get()
+        .await?
+        .into_iter()
+        .filter(|invitation| same_email(&invitation.email, &user.email))
+        .collect::<Vec<_>>();
+    let workspace_ids = invitations
+        .iter()
+        .map(|invitation| invitation.workspace_id)
+        .collect::<Vec<_>>();
+    let inviter_ids = invitations
+        .iter()
+        .map(|invitation| invitation.invited_by_user_id)
+        .collect::<Vec<_>>();
+    let workspaces = Workspace::query()
+        .filter(Workspace::id.is_in(workspace_ids))
+        .get()
         .await?;
-    let mut pending = Vec::new();
-    for invitation in invitations {
-        let Some(workspace) = Workspace::find(invitation.workspace_id).await? else {
-            continue;
-        };
-        let invited_by = User::find(invitation.invited_by_user_id).await?.map(|user| user.name);
-        pending.push(PendingInvitation {
-            id: invitation.id,
-            role: invitation.role,
-            expires_at: invitation.expires_at,
-            workspace: PublicWorkspace::from(&workspace),
-            invited_by,
-        });
-    }
-    Ok(pending)
+    let inviters = User::query().filter(User::id.is_in(inviter_ids)).get().await?;
+    Ok(invitations
+        .into_iter()
+        .filter_map(|invitation| {
+            let workspace = workspaces
+                .iter()
+                .find(|workspace| workspace.id == invitation.workspace_id)?;
+            Some(PendingInvitation {
+                id: invitation.id,
+                role: invitation.role,
+                expires_at: invitation.expires_at,
+                workspace: PublicWorkspace::from(workspace),
+                invited_by: inviters
+                    .iter()
+                    .find(|inviter| inviter.id == invitation.invited_by_user_id)
+                    .map(|inviter| inviter.name.clone()),
+            })
+        })
+        .collect())
 }
 
 /// PHP's discovery search: up to ten workspaces whose `join_policy` is `open` or `request` and
@@ -1361,13 +1491,7 @@ pub async fn join_workspace(slug: &str, user_id: u64) -> laravel::Result<JoinOut
         }
         match workspace.join_policy.as_str() {
             "open" => {
-                create!(WorkspaceMember {
-                    workspace_id: workspace.id,
-                    user_id,
-                    role: "member",
-                    joined_at: laravel::now(),
-                })
-                .await?;
+                add_member_once(workspace.id, user_id, "member").await?;
                 let door = CurrentWorkspace::for_member(workspace, user_id)
                     .await?
                     .ok_or(JoinError::NotFound)?;
@@ -1390,12 +1514,21 @@ pub async fn join_workspace(slug: &str, user_id: u64) -> laravel::Result<JoinOut
                             .await?;
                     }
                     None => {
-                        create!(WorkspaceJoinRequest {
-                            workspace_id: workspace.id,
-                            user_id,
-                            status: "pending",
+                        let inserted = db::transaction(async |_| {
+                            create!(WorkspaceJoinRequest {
+                                workspace_id: workspace.id,
+                                user_id,
+                                status: "pending",
+                            })
+                            .await
                         })
-                        .await?;
+                        .await;
+                        // A concurrent request of the same user won the unique key: it is pending too.
+                        if let Err(error) = inserted
+                            && !db::is_unique_violation(&error)
+                        {
+                            return Err(error);
+                        }
                     }
                 }
                 let admin_ids = WorkspaceMember::query()
@@ -1408,7 +1541,17 @@ pub async fn join_workspace(slug: &str, user_id: u64) -> laravel::Result<JoinOut
                     .into_iter()
                     .map(|membership| membership.user_id)
                     .collect::<Vec<_>>();
-                let notify = User::query().filter(User::id.is_in(admin_ids)).get().await?;
+                let notify = User::query()
+                    .filter(User::id.is_in(admin_ids))
+                    .get()
+                    .await?
+                    .into_iter()
+                    .map(|user| Recipient {
+                        id: user.id,
+                        name: user.name,
+                        email: user.email,
+                    })
+                    .collect();
                 Ok(JoinOutcome::Requested {
                     workspace: PublicWorkspace::from(&workspace),
                     notify,
@@ -1463,12 +1606,12 @@ impl CurrentWorkspace {
             .get()
             .await?
             .into_iter()
-            .map(|invitation| invitation.email.to_lowercase())
+            .map(|invitation| invitation.email)
             .collect::<Vec<_>>();
         Ok(users
             .into_iter()
             .map(|user| InviteCandidate {
-                invited: invited.contains(&user.email.to_lowercase()),
+                invited: invited.iter().any(|email| same_email(email, &user.email)),
                 id: user.id,
                 name: user.name,
                 email: user.email,
@@ -1493,14 +1636,8 @@ impl CurrentWorkspace {
             if request.status != "pending" {
                 return Ok(None);
             }
-            if approve && !self.has_member(request.user_id).await? {
-                create!(WorkspaceMember {
-                    workspace_id: self.workspace.id,
-                    user_id: request.user_id,
-                    role: "member",
-                    joined_at: laravel::now(),
-                })
-                .await?;
+            if approve {
+                add_member_once(self.workspace.id, request.user_id, "member").await?;
             }
             UpdateBuilder::new(&mut request)
                 .set(

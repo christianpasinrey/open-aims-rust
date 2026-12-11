@@ -1322,7 +1322,6 @@ fn ids<T>(rows: &[T], id: impl Fn(&T) -> u64) -> Vec<u64> {
 
 #[laravel::test]
 async fn create_workspace_makes_the_creator_its_owner(app: Application) -> laravel::Result<()> {
-    let _ = &app;
     let user = User::factory().create().await?;
 
     let door = CurrentWorkspace::create_workspace(user.id, "Café Ñandú", "open").await?;
@@ -1525,10 +1524,9 @@ fn captured_console() -> laravel_console::console::Console {
 }
 
 #[laravel::test]
-async fn operators_list_every_workspace_by_name(app: Application) -> laravel::Result<()> {
+async fn operators_list_every_workspace_by_name(_app: Application) -> laravel::Result<()> {
     let console = captured_console();
     let operator = Operator::of(&console);
-    let _ = &app;
     let zeta = create!(Workspace::factory() { name: "Zeta" }).await?;
     let alpha = create!(Workspace::factory() { name: "Alpha" }).await?;
 
@@ -2041,7 +2039,7 @@ async fn invite(
             WorkspaceInvitation::create()
                 .email(email)
                 .role(role)
-                .token(token)
+                .token(token.to_owned())
                 .invited_by_user_id(fixture.user.id)
                 .expires_at(laravel::now().timestamp() + SignedDuration::from_hours(72)),
         )
@@ -2064,20 +2062,21 @@ async fn an_invitation_token_shows_only_its_workspaces_public_fields(app: Applic
         preview,
         InvitationPreview {
             email: invited.email.to_lowercase(),
-            workspace: PublicWorkspace {
-                id: b.workspace.id,
-                name: b.workspace.name.clone(),
-                slug: b.workspace.slug.clone(),
-            },
+            workspace_name: b.workspace.name.clone(),
             account_exists: true,
         }
     );
     let shown = serde_json::to_value(&preview)?;
     assert_eq!(
-        shown["workspace"].as_object().unwrap().keys().collect::<Vec<_>>(),
-        ["id", "name", "slug"]
+        shown.as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["email", "workspace_name", "account_exists"]
     );
     assert!(invitation_preview(&token('z')).await?.is_none());
+
+    // No account yet with that email.
+    invite(&b, "nobody-yet@example.com", "member", &token('n')).await?;
+    let preview = invitation_preview(&token('n')).await?.expect("a usable token");
+    assert!(!preview.account_exists);
 
     Ok(())
 }
@@ -2086,11 +2085,9 @@ async fn an_invitation_token_shows_only_its_workspaces_public_fields(app: Applic
 async fn an_unusable_invitation_is_unavailable_whatever_the_reason(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
     let invited = User::factory().create().await?;
-    let ws_a = a.door().await?;
     let expired = invite(&a, &invited.email, "member", &token('e')).await?;
     let accepted = invite(&a, "accepted@example.com", "member", &token('c')).await?;
     let declined = invite(&a, "declined@example.com", "member", &token('d')).await?;
-    let _ = &ws_a;
     let (past, now) = (
         laravel::now().timestamp() - SignedDuration::from_hours(1),
         laravel::now().timestamp(),
@@ -2163,19 +2160,16 @@ async fn an_invitation_is_only_for_its_email(app: Application) -> laravel::Resul
     let (a, b) = two_workspaces(&app).await?;
     let invitation = invite(&b, "someone@example.com", "member", &token('b')).await?;
 
-    // A's owner holding B's token, or B's invitation id, gets nothing in B.
-    for reference in [InvitationRef::Token(&token('b')), InvitationRef::Id(invitation.id)] {
+    // A's owner holding B's token, or B's invitation id, gets nothing in B. By id the answer is
+    // the same as for no invitation at all, so pending ids cannot be enumerated.
+    for (reference, refusal) in [
+        (InvitationRef::Token(&token('b')), InvitationError::NotAddressedToYou),
+        (InvitationRef::Id(invitation.id), InvitationError::Unavailable),
+    ] {
         let error = accept_invitation(reference, a.user.id).await.unwrap_err();
-        assert_eq!(
-            error.downcast_ref::<InvitationError>(),
-            Some(&InvitationError::NotAddressedToYou)
-        );
-        assert_eq!(error.status(), 403);
+        assert_eq!(error.downcast_ref::<InvitationError>(), Some(&refusal));
         let error = decline_invitation(reference, a.user.id).await.unwrap_err();
-        assert_eq!(
-            error.downcast_ref::<InvitationError>(),
-            Some(&InvitationError::NotAddressedToYou)
-        );
+        assert_eq!(error.downcast_ref::<InvitationError>(), Some(&refusal));
     }
     assert!(
         CurrentWorkspace::for_member(b.workspace.clone(), a.user.id)
@@ -2265,7 +2259,10 @@ async fn joining_follows_the_join_policy(app: Application) -> laravel::Result<()
         panic!("a request workspace takes a join request");
     };
     assert_eq!(workspace, PublicWorkspace::from(&a.workspace));
-    assert_eq!(notify.iter().map(|user| user.id).collect::<Vec<_>>(), [a.user.id]);
+    assert_eq!(
+        notify.iter().map(|recipient| recipient.id).collect::<Vec<_>>(),
+        [a.user.id]
+    );
     assert!(memberships_of(joiner.id).await?.is_empty());
 
     // The owner rejects, the user asks again (reset to pending), the owner approves.
@@ -2371,7 +2368,7 @@ async fn user_search_finds_non_members_and_marks_the_invited(app: Application) -
 
 #[laravel::test]
 async fn discovery_lists_open_and_request_workspaces_with_the_users_relationship(
-    app: Application,
+    _app: Application,
 ) -> laravel::Result<()> {
     let user = User::factory().create().await?;
     let mine = create!(Workspace::factory() { name: "Qx Mine", join_policy: "open" }).await?;
@@ -2381,7 +2378,6 @@ async fn discovery_lists_open_and_request_workspaces_with_the_users_relationship
     let request = create!(Workspace::factory() { name: "Qx Request", join_policy: "request" }).await?;
     create!(Workspace::factory() { name: "Qx Private", join_policy: "private" }).await?;
     join_workspace(&asked.slug, user.id).await?;
-    let _ = &app;
 
     let found = discover_workspaces(user.id, " qx ").await?;
 
@@ -2400,6 +2396,266 @@ async fn discovery_lists_open_and_request_workspaces_with_the_users_relationship
     assert_eq!(found[2].slug, open.slug);
     assert_eq!(found[3].slug, request.slug);
     assert!(discover_workspaces(user.id, "   ").await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn memberships_are_written_only_through_the_named_paths(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let guest = User::factory().create().await?;
+    let membership = join(&a.workspace, &guest, "guest").await?;
+    let ws_guest = CurrentWorkspace::for_member(a.workspace.clone(), guest.id)
+        .await?
+        .unwrap();
+
+    let error = ws_guest
+        .create(
+            WorkspaceMember::create()
+                .user_id(b.user.id)
+                .role("owner")
+                .joined_at(laravel::now()),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::NamedPathsOnly {
+            model: "WorkspaceMember"
+        }
+    );
+    let error = ws_guest
+        .update(&membership, Promote { role: "owner".into() })
+        .await
+        .unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::Immutable { column: "role" });
+    for error in [
+        ws_guest.force_delete(&membership).await.unwrap_err(),
+        ws_guest.trash(&membership).await.unwrap_err(),
+    ] {
+        assert_eq!(
+            violation(&error),
+            &WorkspaceViolation::NamedPathsOnly {
+                model: "WorkspaceMember"
+            }
+        );
+    }
+    app.assert_database_has("workspace_members", json!({ "id": membership.id, "role": "guest" }))
+        .await;
+    assert!(
+        memberships_of(b.user.id)
+            .await?
+            .iter()
+            .all(|m| m.workspace_id != a.workspace.id)
+    );
+
+    Ok(())
+}
+
+#[derive(Fill)]
+#[fills(WorkspaceMember)]
+struct Promote {
+    role: String,
+}
+
+/// PHP lets a signed-in user change their email without proving it; the inbox and the id paths
+/// therefore want a verified email. The token path proves the mailbox and stays open.
+#[laravel::test]
+async fn the_inbox_and_id_paths_want_a_verified_email(app: Application) -> laravel::Result<()> {
+    let (_a, b) = two_workspaces(&app).await?;
+    let unverified = create!(User::factory().unverified() { email: "claimed@example.com" }).await?;
+    let invitation = invite(&b, "claimed@example.com", "member", &token('b')).await?;
+
+    assert!(pending_invitations(unverified.id).await?.is_empty());
+    for result in [
+        accept_invitation(InvitationRef::Id(invitation.id), unverified.id)
+            .await
+            .map(|_| ()),
+        decline_invitation(InvitationRef::Id(invitation.id), unverified.id).await,
+    ] {
+        let error = result.unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<InvitationError>(),
+            Some(&InvitationError::Unavailable)
+        );
+    }
+    assert!(memberships_of(unverified.id).await?.is_empty());
+
+    let door = accept_invitation(InvitationRef::Token(&token('b')), unverified.id).await?;
+    assert_eq!(door.workspace().id, b.workspace.id);
+
+    Ok(())
+}
+
+/// The database's collation calls `josé` and `jose` equal; PHP's `strtolower` (and the door) do not.
+#[laravel::test]
+async fn invitation_emails_compare_like_php_not_like_the_collation(app: Application) -> laravel::Result<()> {
+    let (_a, b) = two_workspaces(&app).await?;
+    let accented = create!(User::factory() { email: "josé@example.com" }).await?;
+    invite(&b, "jose@example.com", "admin", &token('b')).await?;
+
+    assert!(pending_invitations(accented.id).await?.is_empty());
+    let error = accept_invitation(InvitationRef::Token(&token('b')), accented.id)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<InvitationError>(),
+        Some(&InvitationError::NotAddressedToYou)
+    );
+    let preview = invitation_preview(&token('b')).await?.unwrap();
+    assert!(!preview.account_exists, "josé@ is not an account for jose@");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_invitation_stores_its_email_lowercased_and_its_inviter_is_the_door(
+    app: Application,
+) -> laravel::Result<()> {
+    let (_a, b) = two_workspaces(&app).await?;
+    let colleague = User::factory().create().await?;
+    join(&b.workspace, &colleague, "admin").await?;
+    let ws_b = b.door().await?;
+
+    let invitation = ws_b
+        .create(
+            WorkspaceInvitation::create()
+                .email("Mixed@Case.Example")
+                .role("member")
+                .token(token('m'))
+                .invited_by_user_id(colleague.id)
+                .expires_at(laravel::now().timestamp() + SignedDuration::from_hours(72)),
+        )
+        .await?;
+
+    assert_eq!(invitation.email, "mixed@case.example");
+    assert_eq!(
+        invitation.invited_by_user_id, b.user.id,
+        "the door's user, not the draft's"
+    );
+    let error = ws_b
+        .update(
+            &invitation,
+            Reinvite {
+                invited_by_user_id: colleague.id,
+            },
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::Immutable {
+            column: "invited_by_user_id"
+        }
+    );
+
+    let shown = serde_json::to_value(&invitation)?;
+    assert!(shown.get("token").is_none(), "{shown}");
+    assert!(!format!("{invitation:?}").contains(&token('m')));
+
+    Ok(())
+}
+
+#[derive(Fill)]
+#[fills(WorkspaceInvitation)]
+struct Reinvite {
+    invited_by_user_id: u64,
+}
+
+#[laravel::test]
+async fn a_short_token_is_refused_before_any_lookup(app: Application) -> laravel::Result<()> {
+    let (_a, b) = two_workspaces(&app).await?;
+    let invited = User::factory().create().await?;
+    let short = "s".repeat(20);
+    invite(&b, &invited.email, "member", &short).await?;
+
+    assert!(invitation_preview(&short).await?.is_none());
+    let error = accept_invitation(InvitationRef::Token(&short), invited.id)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<InvitationError>(),
+        Some(&InvitationError::Unavailable)
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn accepting_as_a_member_keeps_the_role_and_consumes_the_invitation(app: Application) -> laravel::Result<()> {
+    let (_a, b) = two_workspaces(&app).await?;
+    let existing = User::factory().create().await?;
+    join(&b.workspace, &existing, "guest").await?;
+    let invitation = invite(&b, &existing.email, "admin", &token('b')).await?;
+    let events = laravel::event::fake();
+
+    let door = accept_invitation(InvitationRef::Token(&token('b')), existing.id).await?;
+
+    assert_eq!(door.role(), "guest");
+    events.assert_dispatched_times::<laravel::model::Updated<WorkspaceInvitation>>(1);
+    let stored = b
+        .door()
+        .await?
+        .query::<WorkspaceInvitation>()
+        .find(invitation.id)
+        .await?
+        .unwrap();
+    assert!(stored.accepted_at.is_some());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_inbox_skips_expired_and_accepted_invitations(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let invited = User::factory().create().await?;
+    let expired = invite(&a, &invited.email, "member", &token('e')).await?;
+    invite(&b, &invited.email, "member", &token('b')).await?;
+    accept_invitation(InvitationRef::Token(&token('b')), invited.id).await?;
+    let (past, expired_id) = (laravel::now().timestamp() - SignedDuration::from_hours(1), expired.id);
+    laravel::db::query!("UPDATE workspace_invitations SET expires_at = {past} WHERE id = {expired_id}")
+        .statement()
+        .await?;
+
+    assert!(pending_invitations(invited.id).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_join_request_notifies_owners_and_admins_only(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let admin = User::factory().create().await?;
+    join(&a.workspace, &admin, "admin").await?;
+    let member = User::factory().create().await?;
+    join(&a.workspace, &member, "member").await?;
+    let joiner = User::factory().create().await?;
+    let id = a.workspace.id;
+    laravel::db::query!("UPDATE workspaces SET join_policy = 'request' WHERE id = {id}")
+        .statement()
+        .await?;
+
+    let JoinOutcome::Requested { notify, .. } = join_workspace(&a.workspace.slug, joiner.id).await? else {
+        panic!("a request workspace takes a join request");
+    };
+
+    let mut ids = notify.iter().map(|recipient| recipient.id).collect::<Vec<_>>();
+    ids.sort_unstable();
+    let mut expected = vec![a.user.id, admin.id];
+    expected.sort_unstable();
+    assert_eq!(ids, expected);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn user_search_returns_at_most_ten(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    for number in 0..12 {
+        create!(User::factory() { name: format!("Limit Person {number:02}") }).await?;
+    }
+
+    assert_eq!(a.door().await?.users_to_invite("limit person").await?.len(), 10);
 
     Ok(())
 }
