@@ -267,8 +267,15 @@ async fn whole_estimates_are_encoded_like_php_on_the_page_and_in_issues_get(app:
         let app = &app;
         let user = &a.user;
         async move {
-            payload(&call_tool(app, user, "issues-get", json!({ "identifier": format!("AAA-{number}") })).await)
-                ["estimate"]
+            payload(
+                &call_tool(
+                    app,
+                    user,
+                    "issues-get",
+                    json!({ "identifier": format!("AAA-{number}") }),
+                )
+                .await,
+            )["estimate"]
                 .clone()
         }
     };
@@ -300,7 +307,11 @@ async fn an_unknown_stored_priority_keeps_each_callers_php_fallback(app: Applica
     // The issue page and its preview: "No priority".
     let props = props_of(&app, &a.user, "/issues/AAA-10").await;
     assert_eq!(props["issue"]["priority_label"], "No priority");
-    let preview = app.get("/issues/AAA-10/preview").acting_as(&a.user).header("accept", "application/json").await;
+    let preview = app
+        .get("/issues/AAA-10/preview")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .await;
     preview.assert_ok();
     assert_eq!(preview.json()["priority_label"], "No priority");
 
@@ -472,7 +483,10 @@ async fn an_upload_is_stored_under_its_media_id_with_a_generated_name(app: Appli
         .assert_redirect();
 
     let resource = IssueResource::query().first().await?.expect("a resource");
-    assert_eq!((resource.kind.as_str(), resource.name.as_str()), ("file", "diagram.png"));
+    assert_eq!(
+        (resource.kind.as_str(), resource.name.as_str()),
+        ("file", "diagram.png")
+    );
     let media = Media::query().first().await?.expect("a media row");
     assert_eq!(media.model_type, ISSUE_RESOURCE_MEDIA);
     assert_eq!(media.model_id, resource.id);
@@ -483,7 +497,11 @@ async fn an_upload_is_stored_under_its_media_id_with_a_generated_name(app: Appli
     assert_eq!(media.name, "diagram.png");
     assert_eq!(media.mime_type.as_deref(), Some("image/png"));
     let (stem, extension) = media.file_name.split_once('.').expect("an extension");
-    assert!(stem.len() == 40 && stem.chars().all(|c| c.is_ascii_alphanumeric()), "{}", media.file_name);
+    assert!(
+        stem.len() == 40 && stem.chars().all(|c| c.is_ascii_alphanumeric()),
+        "{}",
+        media.file_name
+    );
     assert_eq!(extension, "png");
     assert_eq!(path_of(&media), format!("{}/{}", media.id, media.file_name));
     disk.assert_exists(&path_of(&media)).await;
@@ -516,7 +534,10 @@ async fn attaching_plans_counts_versions_and_keeps_one_current(app: Application)
 
     let first = attach(&ws, &issue, "one", "html").await?;
     let second = attach(&ws, &issue, "two", "markdown").await?;
-    assert_eq!((first.version, first.format.as_str(), first.libs.clone()), (1, "html", None));
+    assert_eq!(
+        (first.version, first.format.as_str(), first.libs.clone()),
+        (1, "html", None)
+    );
     assert_eq!((second.version, second.format.as_str()), (2, "md"));
 
     let plans = Plan::query()
