@@ -946,7 +946,10 @@ async fn update_refuses_immutable_columns(app: Application) -> laravel::Result<(
 async fn update_touches_updated_at_like_php(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
     let ws_a = a.door().await?;
-    app.travel(2.hours());
+    // At a whole second, the framework's remedy for stores without fractions: the stamp, the stored
+    // `timestamp` and `now()` cannot land on two sides of a second boundary, however each is
+    // rounded or cut (the test was off by one second under load; close-out item 8).
+    app.travel(2.hours()).freeze_second();
 
     let unchanged = ws_a.update(&a.issues[0], retitle(&a.issues[0].title)).await?;
     assert_eq!(
@@ -1070,7 +1073,7 @@ async fn unknown_and_foreign_parent_ids_are_indistinguishable(app: Application) 
 async fn trash_soft_deletes_a_row_of_the_workspace(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
     let ws_a = a.door().await?;
-    app.travel(1.hours());
+    app.travel(1.hours()).freeze_second(); // whole second, as in `update_touches_updated_at_like_php`
 
     ws_a.trash(&a.issues[0]).await?;
 

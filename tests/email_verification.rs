@@ -288,6 +288,9 @@ async fn expired_verification_link_is_refused(app: Application) -> laravel::Resu
 async fn verification_routes_share_the_6_per_minute_throttle(app: Application) -> laravel::Result<()> {
     let mail = mail::fake();
     let user = User::factory().unverified().create().await?;
+    // The limiter refills one attempt every 10 s on the app's clock: a run slower than that under
+    // load let the seventh request through (close-out item 8). A stopped clock makes it exact.
+    app.freeze_time();
 
     for _ in 0..6 {
         app.post("/email/verification-notification")
