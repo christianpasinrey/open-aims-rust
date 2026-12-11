@@ -26,15 +26,19 @@ use laravel::time::{SignedDuration, Timestamp};
 
 use crate::core::text::slug;
 use crate::models::User;
-use crate::modules::cycles::models::Cycle;
+use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::favourites::models::UserFavourite;
+use crate::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use crate::modules::issues::models::{
     Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
-use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
+use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, ISSUE_RESOURCE_MEDIA, Media, PROJECT_RESOURCE_MEDIA};
 use crate::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
-use crate::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
+use crate::modules::projects::models::{
+    Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
+};
 use crate::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
+use crate::modules::views::models::IssueView;
 use crate::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 
 /// The session key PHP's `ResolveWorkspace` reads and writes.
@@ -1858,9 +1862,14 @@ async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Re
     let refuse = |table: &'static str| -> laravel::Result<()> {
         Err(WorkspaceViolation::PolymorphicDependants { table }.into())
     };
-    if table == IssueResource::META.table {
+    let mediable = [
+        (IssueResource::META.table, ISSUE_RESOURCE_MEDIA),
+        (ProjectResource::META.table, PROJECT_RESOURCE_MEDIA),
+        (CycleResource::META.table, CYCLE_RESOURCE_MEDIA),
+    ];
+    if let Some((_, model_type)) = mediable.into_iter().find(|(mediable, _)| *mediable == table) {
         let media = __query::<Media>()
-            .filter(Media::model_type.eq(ISSUE_RESOURCE_MEDIA) & Media::model_id.is_in(keys.to_vec()))
+            .filter(Media::model_type.eq(model_type) & Media::model_id.is_in(keys.to_vec()))
             .shared_lock()
             .count()
             .await?;
@@ -1979,6 +1988,14 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<Attachment>(),
     owned_table::<Reaction>(),
     owned_table::<Plan>(),
+    owned_table::<ProjectMember>(),
+    owned_table::<ProjectActivity>(),
+    owned_table::<ProjectResource>(),
+    owned_table::<CycleResource>(),
+    owned_table::<Initiative>(),
+    owned_table::<InitiativeMember>(),
+    owned_table::<InitiativeProject>(),
+    owned_table::<IssueView>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.
