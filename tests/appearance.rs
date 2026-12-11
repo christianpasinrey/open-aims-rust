@@ -56,13 +56,22 @@ async fn appearance_cookie_with_an_unexpected_value_falls_back_to_system(app: Ap
         "Dark",
         "",
     ] {
-        app.get("/")
-            .cookie("appearance", hostile)
-            .await
-            .assert_see_html(PLAIN_HTML)
-            .assert_see_html("const appearance = 'system';")
-            .assert_dont_see("alert(1)")
-            .assert_dont_see("onerror");
+        let response = app.get("/").cookie("appearance", hostile).await;
+        let html = response.text();
+
+        // Only the appearance script is judged: the Vite tags around it differ between a built
+        // checkout and one with a stale `public/hot` (a dev server's tags contain `onerror`).
+        let script = html
+            .split("<script")
+            .find(|block| block.contains("const appearance"))
+            .and_then(|block| block.split("</script>").next())
+            .expect("the page inlines the appearance script");
+
+        assert!(script.contains("const appearance = 'system';"), "{hostile:?}");
+        assert!(!script.contains("alert(1)"), "{hostile:?}");
+        assert!(!script.contains("onerror"), "{hostile:?}");
+        assert!(!html.contains("alert(1)"), "{hostile:?}");
+        response.assert_see_html(PLAIN_HTML);
     }
 }
 
