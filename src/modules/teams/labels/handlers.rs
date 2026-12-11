@@ -16,7 +16,7 @@ use crate::modules::teams::handlers::team_by_key;
 use crate::modules::teams::models::{IssueLabel, Label, Team};
 
 /// The column default of `labels.color`, which PHP's `store` writes explicitly.
-const DEFAULT_COLOR: &str = "#64748b";
+pub const DEFAULT_COLOR: &str = "#64748b";
 /// Laravel's `validation.unique` for the `name` attribute.
 const NAME_TAKEN: &str = "The name has already been taken.";
 

@@ -25,7 +25,7 @@ use super::{Tool, ToolError};
 pub type Rules = &'static [(&'static str, &'static str)];
 
 /// The rules this port implements, with Laravel's English messages.
-pub const PORTED: [&str; 12] = [
+pub const PORTED: [&str; 13] = [
     "required",
     "nullable",
     "string",
@@ -38,6 +38,7 @@ pub const PORTED: [&str; 12] = [
     "in",
     "regex",
     "prohibited_unless",
+    "sometimes",
 ];
 
 /// Rules that run even when the field is absent, blank or null, and stop the field's other rules
@@ -210,7 +211,8 @@ impl<'a> Field<'a> {
         let skipped_null = self.nullable && matches!(self.value, Some(Value::Null));
 
         for (name, parameters) in &self.rules {
-            if *name == "nullable" {
+            // `sometimes` only matters for an absent field, which no rule but the implicit ones checks.
+            if matches!(*name, "nullable" | "sometimes") {
                 continue;
             }
             let implicit = IMPLICIT.contains(name);
