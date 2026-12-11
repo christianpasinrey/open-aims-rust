@@ -729,6 +729,46 @@ Illuminate\Support\Facades\DB::table('users')->where('id', $users['user_a']->id)
 app('auth')->forgetGuards();
 
 // ---------------------------------------------------------------------------
+// 7b. Workspace pages: onboarding (a user with no workspace), settings and members
+// ---------------------------------------------------------------------------
+// user_c belongs to no workspace; for the members page they join Alpha Lab for a moment.
+$userC = new App\Models\User(['name' => 'Cy Example', 'email' => 'cy@example.test', 'password' => 'password']);
+$userC->forceFill(['email_verified_at' => Carbon::now()])->save();
+$users['user_c'] = $userC;
+
+app('session')->driver()->flush();
+write_fixture($outDir, 'inertia-onboarding.json', normalize_document($inertia('/onboarding', $users['user_c']), 'root'));
+app('session')->driver()->flush();
+write_fixture($outDir, 'inertia-workspace-settings.json', normalize_document($inertia('/workspace/settings', $users['user_a']), 'root'));
+
+$cyMembership = App\Modules\Workspaces\Models\WorkspaceMember::create([
+    'workspace_id' => $a['workspace']->id,
+    'user_id' => $userC->id,
+    'role' => 'member',
+    'joined_at' => Carbon::now(),
+]);
+app('session')->driver()->flush();
+write_fixture($outDir, 'inertia-workspace-members.json', normalize_document($inertia('/workspace/members', $users['user_a']), 'root'));
+$membersJson = static function (string $uri) use ($kernel, $users): stdClass {
+    app('session')->driver()->flush();
+    $auth = app('auth');
+    $auth->shouldUse('web');
+    $auth->guard('web')->setUser(App\Models\User::findOrFail($users['user_a']->id));
+    $response = http($kernel, 'GET', $uri, ['HTTP_ACCEPT' => 'application/json']);
+    if ($response->getStatusCode() !== 200) {
+        throw new RuntimeException("GET {$uri} returned HTTP {$response->getStatusCode()}");
+    }
+
+    return json_decode((string) $response->getContent());
+};
+write_fixture($outDir, 'workspace-members-json.json', [
+    'query_json' => normalize_document($membersJson('/workspace/members?json=1'), 'root'),
+    'accept_json' => normalize_document($membersJson('/workspace/members'), 'root'),
+]);
+$cyMembership->delete();
+app('auth')->forgetGuards();
+
+// ---------------------------------------------------------------------------
 // 8. Fortify mails: password reset and email verification for user_a
 // ---------------------------------------------------------------------------
 // The sender is pinned to `.env.example`'s defaults so the PHP app's local .env cannot leak into
@@ -927,5 +967,150 @@ $call('confirm_password_again', 'POST', '/user/confirm-password', ['password' =>
 $call('disable', 'DELETE', '/user/two-factor-authentication');
 write_fixture($outDir, 'two-factor-json.json', $cases);
 app('auth')->forgetGuards();
+
+// ---------------------------------------------------------------------------
+// 10. Workspace routes: what each answers (status, redirect, JSON, session, rows written)
+// ---------------------------------------------------------------------------
+// Runs after everything else because the cases write: user_c (no workspace) creates workspaces,
+// user_a edits Alpha Lab. Each case is one request as a signed-in user with a fresh array session.
+$wsCases = [];
+$wsSeen = [];
+$wsState = static function (): array {
+    $rows = [];
+    foreach (App\Modules\Workspaces\Models\Workspace::query()->orderBy('id')->get() as $w) {
+        $rows[] = [
+            'name' => $w->name,
+            'slug' => preg_replace('/-[a-z0-9]{6}$/', '-<suffix>', (string) $w->slug),
+            'join_policy' => $w->join_policy,
+            'owner' => App\Models\User::query()->whereKey($w->owner_user_id)->value('email'),
+            'settings' => Illuminate\Support\Facades\DB::table('workspaces')->where('id', $w->id)->value('settings'),
+            'members' => App\Modules\Workspaces\Models\WorkspaceMember::query()->where('workspace_id', $w->id)->orderBy('id')
+                ->get()->map(fn ($m) => App\Models\User::query()->whereKey($m->user_id)->value('email').':'.$m->role)->all(),
+            'teams' => Illuminate\Support\Facades\DB::table('teams')->where('workspace_id', $w->id)->orderBy('id')
+                ->get()->map(fn ($t) => $t->name.'/'.$t->key.'/'.Illuminate\Support\Facades\DB::table('workflow_states')->where('team_id', $t->id)->count())->all(),
+        ];
+    }
+
+    return $rows;
+};
+$wsCase = static function (string $name, string $as, string $method, string $uri, ?array $json = null, array $headers = []) use (&$wsCases, $kernel, &$users, $wsState, &$wsSeen): void {
+    app('session')->driver()->flush();
+    $auth = app('auth');
+    $auth->forgetGuards();
+    $auth->shouldUse('web');
+    $auth->guard('web')->setUser(App\Models\User::findOrFail($users[$as]->id));
+    app()->forgetInstance('current.workspace');
+    $server = $headers;
+    $body = null;
+    if ($json !== null) {
+        $server['CONTENT_TYPE'] = 'application/json';
+        $body = json_encode($json, JSON_THROW_ON_ERROR);
+    }
+    $request = Request::create(BASE_URL.$uri, $method, [], [], [], $server, $body);
+    $response = $kernel->handle($request);
+    $snapshot = $wsState();
+    $changed = array_values(array_filter($snapshot, static fn (array $row, int $i): bool => ($wsSeen[$i] ?? null) !== $row, ARRAY_FILTER_USE_BOTH));
+    $wsSeen = $snapshot;
+    $contentType = (string) $response->headers->get('Content-Type');
+    $content = (string) $response->getContent();
+    $entry = [
+        'name' => $name,
+        'as' => $as,
+        'request' => ['method' => $method, 'uri' => $uri, 'headers' => $headers, 'body' => $json],
+        'status' => $response->getStatusCode(),
+        'location' => $response->headers->get('Location') !== null
+            ? str_replace('//'.parse_url(BASE_URL, PHP_URL_HOST), '//<host>', (string) $response->headers->get('Location'))
+            : null,
+        'json' => str_contains($contentType, 'json') ? json_decode($content) : null,
+        'session_workspace' => $request->hasSession()
+            ? App\Modules\Workspaces\Models\Workspace::query()->whereKey($request->session()->get('current_workspace_id'))->value('slug')
+            : null,
+        'changed' => $changed,
+    ];
+    $wsCases[] = $entry;
+    $auth->forgetGuards();
+};
+$jsonAccept = ['HTTP_ACCEPT' => 'application/json'];
+$htmlFrom = static fn (string $from): array => ['HTTP_REFERER' => BASE_URL.$from];
+$inertiaHeaders = ['HTTP_ACCEPT' => 'text/html, application/xhtml+xml', 'HTTP_X_INERTIA' => 'true', 'HTTP_X_INERTIA_VERSION' => $inertiaVersion, 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest'];
+
+// A user with no workspace.
+$wsCase('loner_issues_page', 'user_c', 'GET', '/issues', null, ['HTTP_ACCEPT' => 'text/html']);
+$wsCase('loner_issues_inertia', 'user_c', 'GET', '/issues', null, $inertiaHeaders);
+$wsCase('loner_issues_json', 'user_c', 'GET', '/issues', null, $jsonAccept);
+$wsCase('loner_members_query_json', 'user_c', 'GET', '/workspace/members?json=1');
+$wsCase('loner_members_accept_json', 'user_c', 'GET', '/workspace/members', null, $jsonAccept);
+$wsCase('loner_settings', 'user_c', 'GET', '/workspace/settings');
+$wsCase('loner_dashboard', 'user_c', 'GET', '/dashboard');
+$wsCase('loner_unknown_url', 'user_c', 'GET', '/no-such-page');
+$wsCase('loner_oauth_authorize', 'user_c', 'GET', '/oauth/authorize');
+$wsCase('loner_onboarding', 'user_c', 'GET', '/onboarding');
+$wsCase('loner_switch_unknown', 'user_c', 'POST', '/workspace/switch?workspace=alpha-lab');
+$wsCase('loner_patch_alpha', 'user_c', 'PATCH', '/workspace/alpha-lab', ['name' => 'Hijack'], $jsonAccept);
+
+// Creating a workspace.
+$wsCase('store_no_name', 'user_c', 'POST', '/workspaces', [], $jsonAccept);
+$wsCase('store_null_name', 'user_c', 'POST', '/workspaces', ['name' => null], $jsonAccept);
+$wsCase('store_blank_name', 'user_c', 'POST', '/workspaces', ['name' => '   '], $jsonAccept);
+$wsCase('store_long_name', 'user_c', 'POST', '/workspaces', ['name' => str_repeat('a', 61)], $jsonAccept);
+$wsCase('store_name_60', 'user_c', 'POST', '/workspaces', ['name' => str_repeat('é', 60)], $jsonAccept + ['HTTP_X_INERTIA' => 'false']);
+$wsCase('store_name_array', 'user_c', 'POST', '/workspaces', ['name' => ['x']], $jsonAccept);
+$wsCase('store_bad_policy', 'user_c', 'POST', '/workspaces', ['name' => 'X', 'join_policy' => 'superadmin'], $jsonAccept);
+$wsCase('store_null_policy', 'user_c', 'POST', '/workspaces', ['name' => 'X', 'join_policy' => null], $jsonAccept);
+$wsCase('store_long_team_name', 'user_c', 'POST', '/workspaces', ['name' => 'X', 'team_name' => str_repeat('t', 81)], $jsonAccept);
+$wsCase('store_null_team_name', 'user_c', 'POST', '/workspaces', ['name' => 'X', 'team_name' => null], $jsonAccept);
+$wsCase('store_long_team_key', 'user_c', 'POST', '/workspaces', ['name' => 'X', 'team_key' => 'ABCDEFGHI'], $jsonAccept);
+$wsCase('store_ui_payload_empty_optionals', 'user_c', 'POST', '/workspaces', ['name' => 'X', 'join_policy' => 'request', 'team_name' => '', 'team_key' => ''], $jsonAccept);
+$wsCase('store_minimal', 'user_c', 'POST', '/workspaces', ['name' => 'Cy Space'], $htmlFrom('/onboarding'));
+$wsCase('store_same_name_again', 'user_c', 'POST', '/workspaces', ['name' => 'Cy Space', 'join_policy' => 'open', 'team_name' => 'Core', 'team_key' => 'c-o re!'], $htmlFrom('/onboarding'));
+$wsCase('store_accented_name', 'user_a', 'POST', '/workspaces', ['name' => '  Ñandú & Co.  ', 'team_key' => ''], $htmlFrom('/onboarding'));
+$wsCase('store_symbols_name', 'user_a', 'POST', '/workspaces', ['name' => '!!!', 'join_policy' => 'private'], $htmlFrom('/onboarding'));
+for ($i = 0; $i < 9; $i++) {
+    $wsCase('store_fill_'.$i, 'user_b', 'POST', '/workspaces', ['name' => 'Fill '.$i], $htmlFrom('/onboarding'));
+}
+$wsCase('store_limit_reached', 'user_b', 'POST', '/workspaces', ['name' => 'One too many'], $jsonAccept);
+
+// Switching.
+$wsCase('switch_foreign', 'user_a', 'POST', '/workspace/switch?workspace=beta-works');
+$wsCase('switch_unknown', 'user_a', 'POST', '/workspace/switch?workspace=no-such-workspace');
+$wsCase('switch_missing', 'user_a', 'POST', '/workspace/switch');
+$wsCase('switch_blank', 'user_a', 'POST', '/workspace/switch?workspace=');
+$wsCase('switch_own_query', 'user_a', 'POST', '/workspace/switch?workspace=alpha-lab');
+$wsCase('switch_own_body', 'user_a', 'POST', '/workspace/switch', ['workspace' => 'alpha-lab']);
+$wsCase('switch_foreign_body', 'user_a', 'POST', '/workspace/switch', ['workspace' => 'beta-works']);
+$wsCase('switch_get_not_allowed', 'user_a', 'GET', '/workspace/switch?workspace=alpha-lab');
+
+// Editing. user_c is made a plain member of Alpha Lab first.
+App\Modules\Workspaces\Models\WorkspaceMember::create([
+    'workspace_id' => $a['workspace']->id,
+    'user_id' => $userC->id,
+    'role' => 'member',
+    'joined_at' => Carbon::now(),
+]);
+$wsCase('update_as_member', 'user_c', 'PATCH', '/workspace/alpha-lab', ['name' => 'Hijack'], $jsonAccept);
+$wsCase('update_as_member_invalid_body', 'user_c', 'PATCH', '/workspace/alpha-lab', ['name' => ''], $jsonAccept);
+$wsCase('update_foreign_slug', 'user_a', 'PATCH', '/workspace/beta-works', ['name' => 'Hijack'], $jsonAccept);
+$wsCase('update_foreign_slug_invalid_body', 'user_a', 'PATCH', '/workspace/beta-works', ['name' => ''], $jsonAccept);
+$wsCase('update_unknown_slug', 'user_a', 'PATCH', '/workspace/no-such-workspace', ['name' => 'Hijack'], $jsonAccept);
+$wsCase('update_bad_slug_chars', 'user_a', 'PATCH', '/workspace/bad_slug', ['name' => 'Hijack'], $jsonAccept);
+$wsCase('update_empty_body', 'user_a', 'PATCH', '/workspace/alpha-lab', [], $htmlFrom('/workspace/settings'));
+$wsCase('update_rename', 'user_a', 'PATCH', '/workspace/alpha-lab', ['name' => 'Alpha Renamed'], $htmlFrom('/workspace/settings'));
+$wsCase('update_blank_name', 'user_a', 'PATCH', '/workspace/alpha-lab', ['name' => ''], $jsonAccept);
+$wsCase('update_null_name', 'user_a', 'PATCH', '/workspace/alpha-lab', ['name' => null], $jsonAccept);
+$wsCase('update_long_name', 'user_a', 'PATCH', '/workspace/alpha-lab', ['name' => str_repeat('a', 61)], $jsonAccept);
+$wsCase('update_color', 'user_a', 'PATCH', '/workspace/alpha-lab', ['color' => 'abc'], $htmlFrom('/workspace/settings'));
+$wsCase('update_color_hash', 'user_a', 'PATCH', '/workspace/alpha-lab', ['color' => '#AbCdEf12'], $htmlFrom('/workspace/settings'));
+$wsCase('update_color_invalid', 'user_a', 'PATCH', '/workspace/alpha-lab', ['color' => 'zzz'], $jsonAccept);
+$wsCase('update_color_too_long', 'user_a', 'PATCH', '/workspace/alpha-lab', ['color' => '#123456789'], $jsonAccept);
+$wsCase('update_telegram', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_enabled' => true, 'telegram_chat_id' => '-100ABC'], $htmlFrom('/workspace/settings'));
+$wsCase('update_telegram_keeps_color', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_chat_id' => '-200'], $htmlFrom('/workspace/settings'));
+$wsCase('update_telegram_enabled_string_one', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_enabled' => '0'], $htmlFrom('/workspace/settings'));
+$wsCase('update_telegram_enabled_invalid', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_enabled' => 'yes'], $jsonAccept);
+$wsCase('update_telegram_enabled_null', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_enabled' => null], $jsonAccept);
+$wsCase('update_chat_id_too_long', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_chat_id' => str_repeat('1', 65)], $jsonAccept);
+$wsCase('update_chat_id_cleared', 'user_a', 'PATCH', '/workspace/alpha-lab', ['telegram_chat_id' => ''], $htmlFrom('/workspace/settings'));
+$wsCase('update_color_cleared', 'user_a', 'PATCH', '/workspace/alpha-lab', ['color' => null], $htmlFrom('/workspace/settings'));
+$wsCase('update_ignores_slug_and_owner', 'user_a', 'PATCH', '/workspace/alpha-lab', ['slug' => 'taken', 'owner_user_id' => 999, 'join_policy' => 'open', 'id' => 5, 'logo_url' => 'http://x'], $htmlFrom('/workspace/settings'));
+write_fixture($outDir, 'workspaces-http.json', normalize_document($wsCases, 'root'));
 
 fwrite(STDERR, sprintf("Done: %d tools, %d calls.\n", count($toolsList->result->tools), count($calls)));
