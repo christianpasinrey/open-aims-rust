@@ -155,9 +155,12 @@ async fn issues_link(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
             .order_by(IssueRelation::id)
             // A plain read: a locking one takes next-key locks on neighbouring edges and the
             // index's supremum, so links on unrelated pairs deadlocked on insert intention often
-            // enough to exhaust the retries (task 2.9, `links_on_disjoint_pairs_never_fail`). It is
-            // current because both issue locks above are this transaction's first statements: its
-            // snapshot is taken after any call on the same pair committed.
+            // enough to exhaust the retries (task 2.9, `links_on_disjoint_pairs_never_fail`).
+            // PRECONDITION: the two issue locks above must stay this transaction's first statements,
+            // with no plain read before them; only then is this read's snapshot taken after any call
+            // on the same pair committed. A plain read moved above them would let a reverse-direction
+            // `related` duplicate in silently (the unique key only catches the same direction).
+            // `tests/mcp_issues_write_locks.rs` checks the order.
             .get()
             .await?;
 

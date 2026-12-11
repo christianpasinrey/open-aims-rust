@@ -42,6 +42,14 @@ struct Demotion {
 /// ever had, the previous current plans demoted. Call inside the caller's transaction, which this
 /// joins: the issue row is locked first, so two concurrent attaches take turns and there is one
 /// current plan whatever the interleaving (PHP's `lockForUpdate()->max('version')`).
+///
+/// **Precondition: the caller's transaction must have locked this issue's row (`FOR UPDATE`) as its
+/// first statement, with no plain (consistent) read before it.** The plans are read with a plain
+/// read, whose REPEATABLE READ snapshot is taken at the transaction's first consistent read; only
+/// when that comes after the issue lock does it see the plan a competing call committed. Break it
+/// and two calls get the same version and two current plans, which no unique key catches.
+/// `save_edit` (`lock_for_edit` first) is the only caller; `tests/mcp_issues_write_locks.rs` checks
+/// the order. Public only for the real-server lock probe (`tests/real_server.rs`).
 pub async fn attach_issue_plan(ws: &CurrentWorkspace, issue: &Issue, draft: PlanDraft) -> laravel::Result<Plan> {
     // A plan's parent is polymorphic, so the door cannot check it on insert: the lock reads the
     // issue through the door (another workspace's issue, or a trashed one, is `OutsideWorkspace`).
