@@ -1,0 +1,1633 @@
+{
+    "component": "inbox/Index",
+    "props": {
+        "feed": [
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:39:00+00:00",
+                "issue": {
+                    "id": "<id:issue:1>",
+                    "identifier": "ENG-27",
+                    "title": "Bulk 27",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:38:00+00:00",
+                "issue": {
+                    "id": "<id:issue:2>",
+                    "identifier": "ENG-26",
+                    "title": "Bulk 26",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:37:00+00:00",
+                "issue": {
+                    "id": "<id:issue:3>",
+                    "identifier": "ENG-25",
+                    "title": "Bulk 25",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:36:00+00:00",
+                "issue": {
+                    "id": "<id:issue:4>",
+                    "identifier": "ENG-24",
+                    "title": "Bulk 24",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:35:00+00:00",
+                "issue": {
+                    "id": "<id:issue:5>",
+                    "identifier": "ENG-23",
+                    "title": "Bulk 23",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:34:00+00:00",
+                "issue": {
+                    "id": "<id:issue:6>",
+                    "identifier": "ENG-22",
+                    "title": "Bulk 22",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:33:00+00:00",
+                "issue": {
+                    "id": "<id:issue:7>",
+                    "identifier": "ENG-21",
+                    "title": "Bulk 21",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:32:00+00:00",
+                "issue": {
+                    "id": "<id:issue:8>",
+                    "identifier": "ENG-20",
+                    "title": "Bulk 20",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:31:00+00:00",
+                "issue": {
+                    "id": "<id:issue:9>",
+                    "identifier": "ENG-19",
+                    "title": "Bulk 19",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:30:00+00:00",
+                "issue": {
+                    "id": "<id:issue:10>",
+                    "identifier": "ENG-18",
+                    "title": "Bulk 18",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:29:00+00:00",
+                "issue": {
+                    "id": "<id:issue:11>",
+                    "identifier": "ENG-17",
+                    "title": "Bulk 17",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:28:00+00:00",
+                "issue": {
+                    "id": "<id:issue:12>",
+                    "identifier": "ENG-16",
+                    "title": "Bulk 16",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:27:00+00:00",
+                "issue": {
+                    "id": "<id:issue:13>",
+                    "identifier": "ENG-15",
+                    "title": "Bulk 15",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:26:00+00:00",
+                "issue": {
+                    "id": "<id:issue:14>",
+                    "identifier": "ENG-14",
+                    "title": "Bulk 14",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:25:00+00:00",
+                "issue": {
+                    "id": "<id:issue:15>",
+                    "identifier": "ENG-13",
+                    "title": "Bulk 13",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:24:00+00:00",
+                "issue": {
+                    "id": "<id:issue:16>",
+                    "identifier": "ENG-12",
+                    "title": "Bulk 12",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:23:00+00:00",
+                "issue": {
+                    "id": "<id:issue:17>",
+                    "identifier": "ENG-11",
+                    "title": "Bulk 11",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:22:00+00:00",
+                "issue": {
+                    "id": "<id:issue:18>",
+                    "identifier": "ENG-10",
+                    "title": "Bulk 10",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:21:00+00:00",
+                "issue": {
+                    "id": "<id:issue:19>",
+                    "identifier": "ENG-9",
+                    "title": "Bulk 9",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:20:00+00:00",
+                "issue": {
+                    "id": "<id:issue:20>",
+                    "identifier": "ENG-8",
+                    "title": "Bulk 8",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "assigned",
+                "occurred_at": "2026-02-10T10:14:00+00:00",
+                "issue": {
+                    "id": "<id:issue:21>",
+                    "identifier": "ENG-1",
+                    "title": "Set up CI pipeline",
+                    "priority": 2,
+                    "state": {
+                        "name": "In Progress",
+                        "type": "started",
+                        "color": "#facc15"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:2>",
+                    "name": "Ada Example",
+                    "email": "ada@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "created",
+                "occurred_at": "2026-02-10T10:13:00+00:00",
+                "issue": {
+                    "id": "<id:issue:22>",
+                    "identifier": "ENG-6",
+                    "title": "Given to Cleo (retitled)",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T10:12:00+00:00",
+                "issue": {
+                    "id": "<id:issue:23>",
+                    "identifier": "ENG-2",
+                    "title": "Write onboarding guide",
+                    "priority": 3,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "ññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññ…"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T10:11:00+00:00",
+                "issue": {
+                    "id": "<id:issue:23>",
+                    "identifier": "ENG-2",
+                    "title": "Write onboarding guide",
+                    "priority": 3,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:3>",
+                    "name": "Dan Example",
+                    "email": "p25-dan@example.test"
+                },
+                "snippet": ""
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T10:10:00+00:00",
+                "issue": {
+                    "id": "<id:issue:23>",
+                    "identifier": "ENG-2",
+                    "title": "Write onboarding guide",
+                    "priority": 3,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "love"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T10:09:00+00:00",
+                "issue": {
+                    "id": "<id:issue:23>",
+                    "identifier": "ENG-2",
+                    "title": "Write onboarding guide",
+                    "priority": 3,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:3>",
+                    "name": "Dan Example",
+                    "email": "p25-dan@example.test"
+                },
+                "snippet": "unterminated"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T10:08:00+00:00",
+                "issue": {
+                    "id": "<id:issue:23>",
+                    "identifier": "ENG-2",
+                    "title": "Write onboarding guide",
+                    "priority": 3,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "Tom &amp; Jerry x < y and 3 > 2 done"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T10:07:00+00:00",
+                "issue": {
+                    "id": "<id:issue:24>",
+                    "identifier": "ENG-5",
+                    "title": "Archived and mine",
+                    "priority": 0,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "on the archived one"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T10:06:00+00:00",
+                "issue": {
+                    "id": "<id:issue:25>",
+                    "identifier": "ENG-4",
+                    "title": "Assigned by Cleo",
+                    "priority": 2,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:3>",
+                    "name": "Dan Example",
+                    "email": "p25-dan@example.test"
+                },
+                "snippet": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T10:04:00+00:00",
+                "issue": {
+                    "id": "<id:issue:21>",
+                    "identifier": "ENG-1",
+                    "title": "Set up CI pipeline",
+                    "priority": 2,
+                    "state": {
+                        "name": "In Progress",
+                        "type": "started",
+                        "color": "#facc15"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "Hello world there"
+            },
+            {
+                "kind": "assigned",
+                "occurred_at": "2026-02-10T10:01:00+00:00",
+                "issue": {
+                    "id": "<id:issue:25>",
+                    "identifier": "ENG-4",
+                    "title": "Assigned by Cleo",
+                    "priority": 2,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": null
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T10:01:00+00:00",
+                "issue": {
+                    "id": "<id:issue:25>",
+                    "identifier": "ENG-4",
+                    "title": "Assigned by Cleo",
+                    "priority": 2,
+                    "state": {
+                        "name": "Todo",
+                        "type": "unstarted",
+                        "color": "#475569"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:3>",
+                    "name": "Dan Example",
+                    "email": "p25-dan@example.test"
+                },
+                "snippet": "same second as the issue"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:45:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c45"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:44:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c44"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:43:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c43"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:42:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c42"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:41:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c41"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:40:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c40"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:39:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c39"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:38:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c38"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:37:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c37"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:36:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c36"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:35:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c35"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:34:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c34"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:33:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c33"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:32:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c32"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:31:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c31"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:30:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c30"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:29:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c29"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:28:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c28"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:27:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c27"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:26:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c26"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:25:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c25"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:24:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c24"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:23:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c23"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:22:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c22"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:21:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c21"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:20:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c20"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:19:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c19"
+            },
+            {
+                "kind": "commented",
+                "occurred_at": "2026-02-10T09:18:00+00:00",
+                "issue": {
+                    "id": "<id:issue:26>",
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect",
+                    "priority": 0,
+                    "state": {
+                        "name": "Backlog",
+                        "type": "backlog",
+                        "color": "#64748b"
+                    },
+                    "team": {
+                        "key": "ENG",
+                        "name": "Engineering",
+                        "color": "#6366f1"
+                    }
+                },
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Cleo Example",
+                    "email": "p25-cleo@example.test"
+                },
+                "snippet": "c18"
+            }
+        ],
+        "counts": {
+            "total": 60,
+            "assigned": 2,
+            "comments": 40
+        },
+        "preview": {
+            "identifier": "ENG-1",
+            "title": "Set up CI pipeline",
+            "description": null,
+            "priority": 2,
+            "state": {
+                "name": "In Progress",
+                "type": "started",
+                "color": "#facc15"
+            },
+            "assignee": {
+                "id": "<id:assignee:1>",
+                "name": "Ada Example",
+                "email": "ada@example.test"
+            },
+            "creator": {
+                "id": "<id:creator:1>",
+                "name": "Ada Example",
+                "email": "ada@example.test"
+            },
+            "project": {
+                "name": "Platform",
+                "slug": "platform",
+                "color": "#0ea5e9",
+                "icon": "rocket"
+            },
+            "labels": [
+                {
+                    "id": "<id:label:1>",
+                    "name": "backend",
+                    "color": "#22c55e"
+                }
+            ],
+            "comments": [
+                {
+                    "id": "<id:comment:1>",
+                    "body": "<p>Hello   <b>world</b></p>\n there",
+                    "user": {
+                        "name": "Cleo Example",
+                        "email": "p25-cleo@example.test"
+                    },
+                    "created_at": "2026-02-10T10:04:00+00:00"
+                },
+                {
+                    "id": "<id:comment:2>",
+                    "body": "my own comment",
+                    "user": {
+                        "name": "Ada Example",
+                        "email": "ada@example.test"
+                    },
+                    "created_at": "2026-02-10T10:05:00+00:00"
+                }
+            ],
+            "team": {
+                "key": "ENG",
+                "name": "Engineering",
+                "color": "#6366f1"
+            },
+            "updated_at": "2026-02-10T10:14:00+00:00",
+            "created_at": "2026-01-15T09:02:00+00:00"
+        }
+    }
+}

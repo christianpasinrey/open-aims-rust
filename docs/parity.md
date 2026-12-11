@@ -114,11 +114,11 @@ Two numbers must reconcile with `route:list`:
 
 | Method | URI | Name | Handler | Middleware | Returns | Phase | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/inbox` | inbox.index | `Issues\InboxController@index` | web,auth,verified | Inertia `inbox/Index` | P2 | todo |  |
+| GET | `/inbox` | inbox.index | `Issues\InboxController@index` | web,auth,verified | Inertia `inbox/Index` | P2 | done | Replayed against `inertia-inbox.json`, `inertia-inbox-preview.json` and `inbox-cases.json` (`tests/inbox.rs`); fixed query count (`tests/inbox_queries.rs`); leaks in `tests/leaks.rs` (`inbox_and_raw_plans`). Deviation: a user is named only while a member of the workspace (PHP names any user); `?preview=` is read as PHP does after `TrimStrings` (trimmed, array is null). |
 | POST | `/issues/{identifier}/archive` | issues.archive | `Issues\IssueWriteController@archive` | web,auth,verified | redirect | P2 | done | guests may write (PHP quirk, D1). `tests/issues_write.rs` |
+| DELETE | `/issues/{identifier}/resources/{id}` | issues.resources.destroy | `Issues\IssueResourceController@destroy` | web,auth,verified | redirect | P2 | done | Replayed against `issues-resources.json` (`tests/issues_resources.rs`). Removes the media rows and their files with the resource (a file that cannot be removed is logged, not a 500). Any member may, a guest too (D1). A resource of another issue or workspace is 404 "Resource not found." |
+| POST | `/issues/{identifier}/resources` | issues.resources.store | `Issues\IssueResourceController@store` | web,auth,verified | redirect | P2 | done | Replayed against `issues-resources.json`. Route upload limit 26 MB (PHP: 25 MB rule). Deviations in framework-notes "Task 2.4": executable uploads stored as `bin` (D10), `url` accepts http/https only, 10-25 MB files accepted (PHP 500s above 10 MB), a file name over 255 characters is a 422. |
 | GET | `/issues/{identifier}/preview` | issues.preview | `Issues\IssuePreviewController@show` | web,auth,verified | JSON | P2 | done | `src/modules/issues/preview.rs`; `tests/issues_show.rs`, `issues-preview.json`. A user is shown only while a member of the workspace (Task 2.3 deviation). |
-| DELETE | `/issues/{identifier}/resources/{id}` | issues.resources.destroy | `Issues\IssueResourceController@destroy` | web,auth,verified | redirect | P2 | todo |  |
-| POST | `/issues/{identifier}/resources` | issues.resources.store | `Issues\IssueResourceController@store` | web,auth,verified | redirect | P2 | todo |  |
 | POST | `/issues/{identifier}/unarchive` | issues.unarchive | `Issues\IssueWriteController@unarchive` | web,auth,verified | redirect | P2 | done | `tests/issues_write.rs` |
 | DELETE | `/issues/{identifier}` | issues.destroy | `Issues\IssueWriteController@destroy` | web,auth,verified | redirect | P2 | done | soft delete, no activity, as PHP. `tests/issues_write.rs` |
 | GET | `/issues/{identifier}` | issues.show | `Issues\IssueDetailController@show` | web,auth,verified | Inertia `issues/Show` | P2 | done | `src/modules/issues/detail.rs`; the page matches `inertia-issues-show*.json` (whole document, key order). Deviations D5, D6, members-only users; GitHub props wait for Phase 5. 32 queries for a fully filled issue, constant in the number of rows. |
@@ -242,7 +242,7 @@ Two numbers must reconcile with `route:list`:
 |---|---|---|---|---|---|---|---|---|
 | GET | `/` | home | `Closure` | web | redirect / Inertia `Welcome` | - | done | Rust `welcome::show` (src/routes/web.rs); authenticated redirect covered by `home_redirects_authenticated_users`; the `/issues` target renders since Task 7. |
 | GET\|POST\|PUT\|PATCH\|DELETE\|OPTIONS | `/dashboard` | dashboard | `RedirectController` | web,auth,verified | redirect | P2 | done | `route.any` behind `Authenticate`: every verb answers 302 to `/issues` (guest: `/login`); `verified` not ported. Deviation: the framework's forgery check passes a non-GET request that carries `Sec-Fetch-Site: same-origin` (the test client sets it) and otherwise needs the session token (`_token`, `X-CSRF-TOKEN` or `X-XSRF-TOKEN`); without either it answers 403 `X-CSRF-Error: token-mismatch` before the redirect (the test sends `Sec-Fetch-Site: cross-site` and no token), where PHP answers 419. `every_verb_redirects_a_signed_in_user_to_the_issues`, `every_verb_sends_a_guest_to_the_login_page`, `state_changing_verbs_are_csrf_protected` (`tests/dashboard.rs`). |
-| GET | `/plans/{plan}/raw` | plans.raw | `Http\Controllers\PlanRawController` | web,auth,verified | raw html/text | P2 | todo | ⚠ Implicit binding on `Plan` (not workspace scoped); membership checked by hand (PlanRawController.php:20-23). Serves stored HTML as `text/html` from the app origin (line 28): stored-XSS surface for anyone who can attach a plan. A plan of another workspace answers 404, not 403: `$plan->planable` goes through the planable model's workspace scope, comes back null and `abort_if($planable === null, 404)` fires before the membership check (which therefore only ever fails for a model the scope let through: 403 is practically unreachable). |
+| GET | `/plans/{plan}/raw` | plans.raw | `Http\Controllers\PlanRawController` | web,auth,verified | raw html/text | P2 | done | Correction: the 403 branch is unreachable (an issue's or project's scope hides it first), so a member of another workspace gets 404; the port answers 404 for another workspace's plan, a trashed owner's plan, a non-numeric or unknown id (`tests/inbox.rs::every_raw_plan_case_matches_the_php_contract`, leak tests). Deviation D9: also sends `Content-Security-Policy: sandbox allow-scripts allow-popups`. ⚠ Implicit binding on `Plan` (not workspace scoped); membership checked by hand (PlanRawController.php:20-23). Serves stored HTML as `text/html` from the app origin (line 28): stored-XSS surface for anyone who can attach a plan. A plan of another workspace answers 404, not 403: `$plan->planable` goes through the planable model's workspace scope, comes back null and `abort_if($planable === null, 404)` fires before the membership check (which therefore only ever fails for a model the scope let through: 403 is practically unreachable). |
 | GET | `/storage/{path}` | storage.local | `Closure` |  | file | - | n/a | Laravel local-disk serving route (config/filesystems.php:36 `serve => true`, private root). No app code builds temporary URLs, uploads go to the `public` disk. Revisit when media is ported. |
 | PUT | `/storage/{path}` | storage.local.upload | `Closure` |  | file | - | n/a | Same as above (signed upload for temporary URLs); unused by app code. |
 | GET | `/up` |  | `Closure` |  | health | - | n/a | Framework-provided: `.health("/up")` in src/app.rs (answers 200, noted in framework-notes). No dedicated test. |
@@ -273,7 +273,7 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/cycles/Index.vue` | `GET /cycles` | team, cycles, filters ; cycles, team, filters | no | todo |  |
 | `resources/js/pages/cycles/Show.vue` | `GET /cycles/{number}` | team, cycle, progress, assignees, labels_breakdown, priority_breakdown, projects_breakdown, states, issues | no | todo |  |
 | `resources/js/pages/graphs/Map.vue` | `GET /map` | filters, projects, contexts | no | todo |  |
-| `resources/js/pages/inbox/Index.vue` | `GET /inbox` | feed, counts, preview ; feed, counts | no | todo |  |
+| `resources/js/pages/inbox/Index.vue` | `GET /inbox` | feed, counts, preview ; feed, counts | no | done | `tests/inbox.rs` (fixtures from `p2-5-inbox-plans.php`). |
 | `resources/js/pages/initiatives/Index.vue` | `GET /initiatives` | initiatives, states, members, filters | no | todo |  |
 | `resources/js/pages/initiatives/Show.vue` | `GET /initiatives/{slug}` | tab, initiative, projects, available_projects, members, progress | no | todo |  |
 | `resources/js/pages/issues/Index.vue` | `GET /issues` | team, states, labels, projects, issues, priorities, filters ; issues, states, labels, projects, team, priorities, filters | yes | done | Whole page compared with `tests/fixtures/php/inertia-issues-index.json` (`issues_index_matches_the_php_contract`); empty-team branch in `issues_index_honours_each_filter`. |
@@ -392,7 +392,7 @@ Tables: all 48 tables of the PHP schema (`tests/fixtures/php/schema.json`) are m
 | Issue | Issues | `issues` | BelongsToWorkspace, HasFactory, SoftDeletes | IssueObserver; saving | priority:IssuePriority::class, due_date:date, started_at:datetime, completed_at:datetime, canceled_at:datet... | `src/modules/issues/models.rs` | partial | struct + factory + soft-delete flag; `saving` hook, IssueObserver (mail), activity, relations not ported. Scope trait `BelongsToWorkspace` (global `WorkspaceScope`, a no-op when no workspace is bound: WorkspaceScope.php:23-31). Observers: `IssueObserver` (IssuesServiceProvider.php:29). `saving` hook (Issue.php:72-86: nulls `project_milestone_id` when the milestone does not belong to the issue project). |
 | IssueActivity | Issues | `issue_activities` | HasFactory | IssueActivityTelegramObserver | payload:array, occurred_at:datetime | `src/modules/issues/models.rs` | done | Owned through its issue; the `created` row is written by `issues-create`. Observer: `IssueActivityTelegramObserver` (IssuesServiceProvider.php:30) is Phase 5. |
 | IssueRelation | Issues | `issue_relations` | HasFactory |  |  | `src/modules/issues/models.rs` (`IssueRelation`) | partial | Model, factory and door rules (Task 2.0): owned through the source issue, both issues must be in the workspace, source/target immutable; behaviour comes with Tasks 2.x. |
-| IssueResource | Issues | `issue_resources` | InteractsWithMedia |  | is_plan:bool | `src/modules/issues/models.rs` (`IssueResource`) | partial | Model, factory and door rules (Task 2.0): owned through the issue, `issue_id` immutable; uploads and media handling come with Tasks 2.3/2.4. medialibrary collection `attachment` (disk `public`); upload via IssueResourceController.php:54. |
+| IssueResource | Issues | `issue_resources` | InteractsWithMedia |  | is_plan:bool | `src/modules/issues/models.rs` (`IssueResource`) | done | Model, factory and door rules (Task 2.0); created and deleted by `src/modules/issues/resources.rs` (Task 2.4). medialibrary collection `attachment` (disk `public`); upload via IssueResourceController.php:54. |
 | IssueSubscription | Issues | `issue_subscriptions` |  |  |  | `src/modules/issues/models.rs` (`IssueSubscription`) | n/a | Model declared for the delete walk (decision D16), no PHP reader or writer; generic door writes refused. ⚠ Table and relation exist but no PHP code reads or writes subscriptions (only `Issue::subscriptions()`); dead data model. Port the table only. |
 | Reaction | Issues | `reactions` |  |  |  | `src/modules/issues/models.rs` (`Reaction`) | n/a | Model declared for the delete walk (decision D16), no PHP reader or writer; generic door writes refused. ⚠ No PHP code reads or writes reactions (only a relation on `Comment`); dead data model. |
 | Project | Projects | `projects` | BelongsToWorkspace, HasFactory, SoftDeletes | ProjectObserver | state:ProjectState::class, priority:integer, start_date:date, target_date:date, completed_at:datetime, sort... | `src/modules/projects/models.rs` | partial | struct + factory + soft-delete flag; ProjectObserver (mail), activity recorder not ported. Observers: `ProjectObserver` (ProjectsServiceProvider.php:27). |
@@ -414,7 +414,7 @@ Tables: all 48 tables of the PHP schema (`tests/fixtures/php/schema.json`) are m
 | Passport `Token` | MCP/OAuth | oauth_access_tokens | vendor model | event `AccessTokenCreated` -> `CaptureMcpClientMetadata` | scopes | `src/oauth/models.rs` `AccessToken` | partial | Opaque SHA-256-hashed tokens; UA/IP stored on the token row instead of `oauth_client_metadata`. Personal access tokens (Settings -> Developer) not ported. |
 | Passport `RefreshToken` | MCP/OAuth | oauth_refresh_tokens | vendor model |  |  | `src/oauth/models.rs` `RefreshToken` | done | Rotation + family revocation; `refresh_reuse_revokes_the_family`. |
 | (no model) `oauth_client_metadata` | MCP/OAuth | oauth_client_metadata | raw `DB::table` | written by `CaptureMcpClientMetadata` |  | - | n/a | Replaced by columns on `oauth_access_tokens` (deviation list). Read by Settings -> Developer (Phase 6). |
-| spatie `Media` | core | media | vendor model (medialibrary) |  |  | `src/modules/media/models.rs` (`Media`, `media::url`) | partial | Model, factory, polymorphic ownership (only `IssueResource` today, fail closed for any other `model_type`) and `media::url` (PHP's `getFullUrl()` on `public`), Task 2.0; storage code comes with Tasks 2.3/2.4. Needed by IssueResource/ProjectResource/CycleResource uploads; table migrated in Rust, no model or storage code. |
+| spatie `Media` | core | media | vendor model (medialibrary) |  |  | `src/modules/media/models.rs` (`Media`, `media::url`) | partial | Done for issues (Task 2.4): model, polymorphic ownership (only `IssueResource` today, fail closed for any other `model_type`), `media::url` (Task 2.0) and `media::files` (Task 2.4: row, stored file at `{id}/{file_name}`, removal). Projects and cycles come in Phase 3. Needed by IssueResource/ProjectResource/CycleResource uploads. |
 | (no model) `issue_labels` | Issues | issue_labels | pivot |  |  | `IssueLabel` in `src/modules/teams/models.rs` | done | Pivot, no Eloquent model in PHP; in Rust a model owned through its issue with both parents declared, read through the door instead of a `belongs_to_many` (Task 7). `issues_index_honours_each_filter` (labels filter), `leak_issues_index_corrupted_references`. |
 | (no model) `initiative_projects` | Initiatives | initiative_projects | pivot |  |  | migration only | n/a | Pivot, no model; table migrated and schema-tested. |
 | (no model) `project_labels` | Projects | project_labels | pivot |  |  | migration only | n/a | Pivot, no model; table migrated and schema-tested. |
@@ -527,11 +527,11 @@ Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases
 
 | Model | Collection | Upload route | Download | Rust | Status | Notes |
 |---|---|---|---|---|---|---|
-| `IssueResource` (`HasMedia` via `InteractsWithMedia`) | `attachment`, disk `public` | `POST issues/{identifier}/resources` (IssueResourceController.php:54), `DELETE issues/{identifier}/resources/{id}` | URL from `getFirstMedia('attachment')` in `IssueDetailController.php:223` (public disk URL) | - | todo | Rows carry `is_plan`, `url` (link) and optionally one uploaded file. |
+| `IssueResource` (`HasMedia` via `InteractsWithMedia`) | `attachment`, disk `public` | `POST issues/{identifier}/resources` (IssueResourceController.php:54), `DELETE issues/{identifier}/resources/{id}` | URL from `getFirstMedia('attachment')` in `IssueDetailController.php:223` (public disk URL) | - | done | Task 2.4. Rows carry `is_plan`, `url` (link) and optionally one uploaded file. |
 | `ProjectResource` | `attachment`, disk `public` | `POST projects/{slug}/resources` (ProjectResourceController.php:53), `DELETE .../{id}` | `ProjectDetailController.php:270` | - | todo | |
 | `CycleResource` | `attachment`, disk `public` | `POST cycles/{number}/resources` (CycleResourceController.php:46), `DELETE .../{id}` | `CycleDetailController.php:253` | - | todo | |
 | `Attachment` (legacy table) | - | none | none | - | n/a | Unused model (see section 4). |
-| `media` table | - | - | - | migrated | todo | Table exists in Rust schema (schema test); no storage disk or model code. No `config/media-library.php` in PHP (package defaults). |
+| `media` table | - | - | - | migrated | partial | Model, `media::url` and `media::files` serve issue resources (Task 2.4); projects and cycles come in Phase 3. No `config/media-library.php` in PHP (package defaults). |
 
 ### 6.6 Observability
 
@@ -677,7 +677,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Graphs/GraphImpactTest.php` | 8 | Graphs | - | todo |
 | `tests/Feature/Graphs/IngestGraphTest.php` | 12 | Graphs | - | todo |
 | `tests/Feature/Graphs/MapPageTest.php` | 2 | Graphs | - | todo |
-| `tests/Feature/Issues/InboxControllerTest.php` | 5 | Issues | - | todo |
+| `tests/Feature/Issues/InboxControllerTest.php` | 5 | Issues | - | done |
 | `tests/Feature/Issues/IssueDetailControllerTest.php` | 7 | Issues | `tests/issues_show.rs` | partial | 6 ported; the `->todo()` children test is now real (D6); "includes linked PR rows" waits for Phase 5 (D8). |
 | `tests/Feature/Issues/IssueListControllerTest.php` | 13 | Issues | `tests/issues_index.rs` - 12 cases in `issues_index_honours_each_filter` (list, assignee me/unassigned/id, state, priority, project, one and two labels, group, defaults, sort=updated); the onboarding redirect (a user without workspace goes to `/onboarding`, as PHP) and the 403 for a session that points at a workspace the user left are in `issues_index_requires_membership`. The earlier 403 deviation for a workspace-less user was removed by Task 1.4. | partial |
 | `tests/Feature/Issues/IssueWriteControllerTest.php` | 11 | Issues | `tests/issues_write.rs` (the 11 cases are fixture cases: store_minimal, store_missing_title, store_unknown_team, update_title, update_priority, update_state_started/completed/canceled_stamps, update_labels_replace, update_state_of_another_team_aborts) | done |
@@ -704,7 +704,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Mcp/Workspaces/CurrentWorkspaceSafetyTest.php` | 7 | MCP | `tests/mcp_tools.rs` (`current_*` fixtures, `no_slug_uses_first_membership_by_id`), `tests/leaks.rs` (`leak_mcp_current`) - 6 of 7; "same slug-listing error from other tools" does not hold for `issues-list` (PHP quirk). | partial |
 | `tests/Feature/Mcp/Workspaces/WorkspacesCreateTest.php` | 7 | MCP | - | todo |
 | `tests/Feature/Notifications/EmailNotificationsTest.php` | 8 | Notifications | - | todo |
-| `tests/Feature/PlanRawControllerTest.php` | 2 | Core | - | todo |
+| `tests/Feature/PlanRawControllerTest.php` | 2 | Core | - | done |
 | `tests/Feature/Projects/ProjectDetailControllerTest.php` | 4 | Projects | - | todo |
 | `tests/Feature/Projects/ProjectListControllerTest.php` | 9 | Projects | - | todo |
 | `tests/Feature/Projects/ProjectMilestoneDetailTest.php` | 5 | Projects | - | todo |
@@ -783,7 +783,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 858 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 892 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
@@ -795,15 +795,15 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 <!-- parity-summary:start -->
 | Section | Total | done | partial | todo | n/a |
 |---|---|---|---|---|---|
-| 1. Routes | 157 | 73 | 3 | 71 | 10 |
-| 2. Inertia pages | 35 | 16 | 1 | 16 | 2 |
+| 1. Routes | 157 | 77 | 3 | 67 | 10 |
+| 2. Inertia pages | 35 | 17 | 1 | 15 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 11 | 0 | 36 | 0 |
-| 4. Models and tables | 53 | 15 | 11 | 20 | 7 |
+| 4. Models and tables | 53 | 16 | 10 | 20 | 7 |
 | 5. Background work | 23 | 5 | 1 | 12 | 5 |
-| 6. Integrations | 29 | 7 | 1 | 17 | 4 |
+| 6. Integrations | 29 | 8 | 2 | 15 | 4 |
 | 7. Middleware and cross-cutting | 40 | 14 | 8 | 12 | 6 |
-| 8. PHP tests (files) | 94 | 27 | 14 | 53 | 0 |
-| **Total** | **478** | **168** | **39** | **237** | **34** |
+| 8. PHP tests (files) | 94 | 29 | 14 | 51 | 0 |
+| **Total** | **478** | **177** | **39** | **228** | **34** |
 <!-- parity-summary:end -->
 
 ### Suggested port order
