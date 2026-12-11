@@ -91,9 +91,9 @@ fn text_of(head: &[u8]) -> Option<Cow<'_, str>> {
     }
     match std::str::from_utf8(head) {
         Ok(text) => Some(Cow::Borrowed(text)),
-        Err(error) if error.error_len().is_none() => {
-            std::str::from_utf8(&head[..error.valid_up_to()]).ok().map(Cow::Borrowed)
-        }
+        Err(error) if error.error_len().is_none() => std::str::from_utf8(&head[..error.valid_up_to()])
+            .ok()
+            .map(Cow::Borrowed),
         Err(_) if head.iter().all(|byte| single_byte_text(*byte)) => {
             Some(Cow::Owned(head.iter().map(|byte| char::from(*byte)).collect()))
         }
