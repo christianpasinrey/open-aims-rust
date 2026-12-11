@@ -18,7 +18,7 @@ Two numbers must reconcile with `route:list`:
 - Rust `~/.laravel/bin/laravel route:list --json` (run at `01811f6`) lists **21** routes; Task 1.1 adds 7 (28 on `feat/phase-1-task-1`), one per PHP entry of section 1.1 it ports. Task 1.2 adds 12 more, likewise (41 on `feat/phase-1-task-2` after merging Task 7). At `01811f6`, 15 of them correspond to the 16 PHP entries marked `done`/`partial` (the single `GET|PUT|PATCH|DELETE /mcp` 405 row covers PHP's separate `GET /mcp` and `DELETE /mcp`); the other 6 are Rust-only (1.15). `/up` is registered by `.health("/up")` and does not appear in the Rust listing.
 - Vendor routes the app really exposes are included: Fortify (features enabled in `config/fortify.php`: reset passwords, email verification, two-factor with `confirm` and `confirmPassword`; **registration is not enabled**, so there is no `/register`), Passport (authorize, token, device flow, transient token refresh), laravel/mcp (`/mcp`, `.well-known/*`, `/oauth/register`), `/up` and the local-disk `storage/{path}` pair.
 - Telegram has no routes of its own: it is configured through `PATCH /workspace/{slug}` and `PATCH /settings/profile` (section 6.3).
-- Comments, issue relations and subscriptions have no web route: they are written only by MCP tools (section 3). The web app only reads them on the issue detail page.
+- Comments and issue relations have no web route: they are written only by MCP tools (section 3); the web app only reads them on the issue detail page (`comments` and `relations` props). Subscriptions are read by nothing at all: `Issue::subscriptions()` is declared and no code calls it (checked against PHP at `7076386`).
 - "Returns" is read from the controller method body (Inertia component, JSON, redirect). Middleware is as printed by `route:list` (`web` and `api` are groups).
 ### 1.1 Auth (25)
 
@@ -242,7 +242,7 @@ Two numbers must reconcile with `route:list`:
 |---|---|---|---|---|---|---|---|---|
 | GET | `/` | home | `Closure` | web | redirect / Inertia `Welcome` | - | done | Rust `welcome::show` (src/routes/web.rs); authenticated redirect covered by `home_redirects_authenticated_users`; the `/issues` target renders since Task 7. |
 | GET\|POST\|PUT\|PATCH\|DELETE\|OPTIONS | `/dashboard` | dashboard | `RedirectController` | web,auth,verified | redirect | P2 | partial | Rust registers `GET /dashboard` only, and only behind `Authenticate`; PHP `Route::redirect` answers every method. The `/issues` target is ported (`login_redirect_chain_lands_on_the_issues_page`). |
-| GET | `/plans/{plan}/raw` | plans.raw | `Http\Controllers\PlanRawController` | web,auth,verified | raw html/text | P2 | todo | ⚠ Implicit binding on `Plan` (not workspace scoped); membership checked by hand (PlanRawController.php:20-23). Serves stored HTML as `text/html` from the app origin (line 28): stored-XSS surface for anyone who can attach a plan. |
+| GET | `/plans/{plan}/raw` | plans.raw | `Http\Controllers\PlanRawController` | web,auth,verified | raw html/text | P2 | todo | ⚠ Implicit binding on `Plan` (not workspace scoped); membership checked by hand (PlanRawController.php:20-23). Serves stored HTML as `text/html` from the app origin (line 28): stored-XSS surface for anyone who can attach a plan. A plan of another workspace answers 404, not 403: `$plan->planable` goes through the planable model's workspace scope, comes back null and `abort_if($planable === null, 404)` fires before the membership check (which therefore only ever fails for a model the scope let through: 403 is practically unreachable). |
 | GET | `/storage/{path}` | storage.local | `Closure` |  | file | - | n/a | Laravel local-disk serving route (config/filesystems.php:36 `serve => true`, private root). No app code builds temporary URLs, uploads go to the `public` disk. Revisit when media is ported. |
 | PUT | `/storage/{path}` | storage.local.upload | `Closure` |  | file | - | n/a | Same as above (signed upload for temporary URLs); unused by app code. |
 | GET | `/up` |  | `Closure` |  | health | - | n/a | Framework-provided: `.health("/up")` in src/app.rs (answers 200, noted in framework-notes). No dedicated test. |
@@ -277,7 +277,7 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/initiatives/Index.vue` | `GET /initiatives` | initiatives, states, members, filters | no | todo |  |
 | `resources/js/pages/initiatives/Show.vue` | `GET /initiatives/{slug}` | tab, initiative, projects, available_projects, members, progress | no | todo |  |
 | `resources/js/pages/issues/Index.vue` | `GET /issues` | team, states, labels, projects, issues, priorities, filters ; issues, states, labels, projects, team, priorities, filters | yes | done | Whole page compared with `tests/fixtures/php/inertia-issues-index.json` (`issues_index_matches_the_php_contract`); empty-team branch in `issues_index_honours_each_filter`. |
-| `resources/js/pages/issues/Show.vue` | `GET /issues/{identifier}` | team, issue, comments, states, priorities, cycles, labels, projects, legacy_linked_pull_requests, linked_branches, linked_pull_requests, available_github_sources, activities | no | todo |  |
+| `resources/js/pages/issues/Show.vue` | `GET /issues/{identifier}` | team, issue, comments, states, priorities, cycles, labels, projects, legacy_linked_pull_requests, linked_branches, linked_pull_requests, available_github_sources, activities, relations (`blocks`, `blocked_by`, `related`, `duplicate_of`; `IssueDetailController.php:319`) | no | todo |  |
 | `resources/js/pages/projects/Index.vue` | `GET /projects` | team, projects, states, members, filters ; projects, states, team, members, filters | no | todo |  |
 | `resources/js/pages/projects/Show.vue` | `GET /projects/{slug}` | tab, progress, assignees, labels, available_labels, available_members, activities, states, project, issues, linked_branches, linked_pull_requests, available_github_sources | no | todo |  |
 | `resources/js/pages/projects/milestones/Show.vue` | `GET /projects/{slug}/milestones/{milestone}` | project, milestone, progress, state_breakdown, assignees, states, milestones, issues | no | todo |  |
@@ -285,16 +285,16 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/settings/Developer.vue` | `GET /settings/developer` | mcp | no | todo |  |
 | `resources/js/pages/settings/Profile.vue` | `GET /settings/profile` | mustVerifyEmail, status | no | todo |  |
 | `resources/js/pages/settings/Security.vue` | `GET /settings/security` | canManageTwoFactor, twoFactorEnabled, requiresConfirmation (last two only when 2FA feature on); built in `$props` (SecurityController.php:~33-44) | no | todo |  |
-| `resources/js/pages/teams/Labels.vue` | `GET /teams/{key}/labels` | team, labels | no | done | `inertia-team-labels.json`. |
+| `resources/js/pages/teams/Labels.vue` | `GET /teams/{key}/labels` | team, labels | yes | done | `inertia-team-labels.json`. |
 | `resources/js/pages/teams/Members.vue` | `GET /teams/{key}/members` | team, currentRole, members | yes | done |  |
 | `resources/js/pages/teams/Settings.vue` | `GET /teams/{key}/settings` | team | yes | done |  |
 | `resources/js/pages/teams/partials/AddMemberDialog.vue` |  |  | no | n/a | Vue partial component, not an Inertia page. |
 | `resources/js/pages/trash/Index.vue` | `GET /trash` | projects | no | todo |  |
 | `resources/js/pages/views/Index.vue` | `GET /views` | views, teams, filters ; views, teams, filters, scopes | no | todo |  |
 | `resources/js/pages/workspace/Github.vue` | `GET /workspace/github` | configured, installUrl, appName, installations, teams, recentPullRequests, branches, pulls, events | no | todo |  |
-| `resources/js/pages/workspace/Members.vue` | `GET /workspace/members` | members, count ; members, count, currentRole | no | done | Fixture `inertia-workspace-members.json`. |
-| `resources/js/pages/workspace/Onboarding.vue` | `GET /onboarding` | (none) | no | done | Fixture `inertia-onboarding.json`. |
-| `resources/js/pages/workspace/Settings.vue` | `GET /workspace/settings` | ws (workspace payload incl. telegram settings), rendered at WorkspaceSettingsController.php:23 and :28 | no | done | Fixture `inertia-workspace-settings.json`. |
+| `resources/js/pages/workspace/Members.vue` | `GET /workspace/members` | members, count ; members, count, currentRole | yes | done | Fixture `inertia-workspace-members.json`. |
+| `resources/js/pages/workspace/Onboarding.vue` | `GET /onboarding` | (none) | yes | done | Fixture `inertia-onboarding.json`. |
+| `resources/js/pages/workspace/Settings.vue` | `GET /workspace/settings` | ws (workspace payload incl. telegram settings), rendered at WorkspaceSettingsController.php:23 and :28 | yes | done | Fixture `inertia-workspace-settings.json`. |
 | `resources/js/pages/workspace/Teams.vue` | `GET /workspace/teams` | currentRole (page); team list is fetched as JSON from the same route (`?json=1`) | yes | done |  |
 
 ## 3. MCP surface
@@ -400,15 +400,15 @@ Tables: all 48 tables of the PHP schema (`tests/fixtures/php/schema.json`) are m
 | ProjectMember | Projects | `project_members` |  |  |  | - | todo |  |
 | ProjectMilestone | Projects | `project_milestones` | SoftDeletes | deleting | target_date:date, completed_at:datetime, sort_order:integer | `src/modules/projects/models.rs` | partial | struct + factory + soft-delete flag; `deleting` hook (null `project_milestone_id` on issues) not ported. `deleting` hook uses `withoutGlobalScopes` (ProjectMilestone.php:39). No workspace trait: scoped through `project`. |
 | ProjectResource | Projects | `project_resources` | InteractsWithMedia |  | is_plan:bool | - | todo | medialibrary collection `attachment` (disk `public`); upload via ProjectResourceController.php:53. |
-| Label | Teams | `labels` | HasFactory |  |  | `src/modules/teams/models.rs` | partial | Owned through its team (Task 7); read on `issues/Index` (`issues_index_honours_each_filter`, `leak_issues_index_corrupted_references`). `Label::issues()` (belongsToMany) is replaced by `IssueLabel` door queries. |
-| Team | Teams | `teams` | BelongsToWorkspace, HasFactory |  | private:boolean, issue_counter:integer | `src/modules/teams/models.rs` | partial | struct + factory; `issue_counter` allocation, TeamProvisioner is `create_team` in `src/modules/teams/provisioner.rs`. Scoped by `workspace_id` trait; `GithubAppService` reads teams across all workspaces (see 7.6). |
+| Label | Teams | `labels` | HasFactory |  |  | `src/modules/teams/models.rs` | done | Owned through its team (Task 7); read on `issues/Index` (`issues_index_honours_each_filter`, `leak_issues_index_corrupted_references`). `Label::issues()` (belongsToMany) is replaced by `IssueLabel` door queries. |
+| Team | Teams | `teams` | BelongsToWorkspace, HasFactory |  | private:boolean, issue_counter:integer | `src/modules/teams/models.rs` | done | struct + factory; `issue_counter` allocation, TeamProvisioner is `create_team` in `src/modules/teams/provisioner.rs`. Scoped by `workspace_id` trait; `GithubAppService` reads teams across all workspaces (see 7.6). |
 | TeamMember | Teams | `team_members` |  |  |  | `src/modules/teams/models.rs` | done | Join row owned through its team; `JoinRow`, removed with `ws.pivot(..).detach`, created with `ws.create` (carries `role`). |
-| WorkflowState | Teams | `workflow_states` | HasFactory |  | position:integer | `src/modules/teams/models.rs` | partial | struct + factory; the six default states come from `create_team`/`provision`. |
+| WorkflowState | Teams | `workflow_states` | HasFactory |  | position:integer | `src/modules/teams/models.rs` | done | struct + factory; the six default states come from `create_team`/`provision`. |
 | IssueView | Views | `issue_views` | BelongsToWorkspace |  | scope:ViewScope::class, filters:array, is_favorite:boolean, sort_order:integer | - | todo | Trait `BelongsToWorkspace`; enum cast `ViewScope`; `filters` JSON. |
-| Workspace | Workspaces | `workspaces` | HasFactory |  | settings:array | `src/modules/workspaces/models.rs` | partial | struct + factory + `owner` belongs_to; `settings` JSON cast not interpreted; no join-policy logic. `settings` JSON holds `telegram.{enabled,chat_id}`; `join_policy` (open/request/private). No workspace trait (it is the tenant). |
-| WorkspaceInvitation | Workspaces | `workspace_invitations` |  |  | expires_at:datetime, accepted_at:datetime, declined_at:datetime | - | todo |  |
-| WorkspaceJoinRequest | Workspaces | `workspace_join_requests` |  |  |  | - | todo |  |
-| WorkspaceMember | Workspaces | `workspace_members` |  |  | joined_at:datetime | `src/modules/workspaces/models.rs` | partial | struct + factory; PHP model has no workspace scope, Rust treats it as workspace-owned. |
+| Workspace | Workspaces | `workspaces` | HasFactory |  | settings:array | `src/modules/workspaces/models.rs` | done | struct + factory + `owner` belongs_to; `settings` is read and written as JSON for the Telegram keys only (Phase 5 uses them); the join policy is enforced by the discovery and invitation routes (Task 1.5). `settings` JSON holds `telegram.{enabled,chat_id}`; `join_policy` (open/request/private). No workspace trait (it is the tenant). |
+| WorkspaceInvitation | Workspaces | `workspace_invitations` |  |  | expires_at:datetime, accepted_at:datetime, declined_at:datetime | `src/modules/workspaces/models.rs` | done |  |
+| WorkspaceJoinRequest | Workspaces | `workspace_join_requests` |  |  |  | `src/modules/workspaces/models.rs` | done |  |
+| WorkspaceMember | Workspaces | `workspace_members` |  |  | joined_at:datetime | `src/modules/workspaces/models.rs` | done | struct + factory; PHP model has no workspace scope, Rust treats it as workspace-owned. |
 | Passport `Client` | MCP/OAuth | oauth_clients | vendor model |  |  | `src/oauth/models.rs` `Client` | done | Own implementation (deviation "OAuth (Task 9)"); covered by `tests/oauth.rs`. Table excluded from the schema comparison. |
 | Passport `AuthCode` | MCP/OAuth | oauth_auth_codes | vendor model |  |  | `src/oauth/models.rs` `AuthCode` | done | Single-use via conditional UPDATE; `code_cannot_be_used_twice`. |
 | Passport `Token` | MCP/OAuth | oauth_access_tokens | vendor model | event `AccessTokenCreated` -> `CaptureMcpClientMetadata` | scopes | `src/oauth/models.rs` `AccessToken` | partial | Opaque SHA-256-hashed tokens; UA/IP stored on the token row instead of `oauth_client_metadata`. Personal access tokens (Settings -> Developer) not ported. |
@@ -519,7 +519,7 @@ Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases
 
 | Item | PHP source | Behaviour | Rust | Status | Notes |
 |---|---|---|---|---|---|
-| Notification mails | 7 classes in `Modules/*/Notifications` | Queued `MailMessage` with the Blade view `emails.notification`; Spanish copy. | - | todo | Transports exist since Task 1.1 (`log`, `resend`); the Spanish `emails.notification` view is not ported. |
+| Notification mails | 7 classes in `Modules/*/Notifications` | Queued `MailMessage` with the Blade view `emails.notification`; Spanish copy. | `src/modules/workspaces/mails.rs` (3 of 7) | partial | The three workspace mails (invitation, join request, join decision) are done in Task 1.5 with a port of the layout (`resources/views/mail/workspace.html`); the four issue and project mails wait for Phase 5. |
 | Fortify mails | `ResetPassword`, `VerifyEmail` (vendor) | Password reset link; email verification (inert, `User` is not `MustVerifyEmail`). | `src/mail.rs`, `resources/views/mail/notification.html` | done | Sent synchronously, as PHP (not `ShouldQueue`). Subject, sender, recipient and text body equal fixtures `mail-password-reset.json`/`mail-verify-email.json`; HTML equal in visible text and links (framework layout, deviation). |
 | Mailer config | `config/mail.php` | Default mailer `log`. | `MAIL_MAILER=log` default; `MAIL_MAILER=resend` + `RESEND_API_KEY` (framework transport) | done | Same default. Resend configured, not exercised (framework-notes "Mail"). |
 
@@ -633,8 +633,8 @@ The Rust port has no global scope. Each site below is a deliberate unscoped read
 | 13 | `app/Modules/Initiatives/Http/Controllers/InitiativeWriteController.php:171` | Slug uniqueness probe | `workspace_id` + slug | no | Door `exists`. |
 | 14 | `app/Modules/Integrations/Github/GithubAppService.php:462` | ALL teams with a repo mapping (`key` -> repo) | none | ⚠ YES, every workspace | Needs a decision: scope the map by installation/workspace; the key can collide between workspaces. |
 | 15 | `.../GithubAppService.php:483` | Repo for a team `key` | `key` only | ⚠ YES, first match across workspaces | Same as 14: resolve by workspace. |
-| 16 | `app/Modules/Issues/Mcp/Tools/IssuesArchive.php:47` | `Issue` by `team_id` + `number` | team already resolved in the workspace | no (team bounds it) | Door; the reason for `withoutGlobalScope` is not documented (possibly archived/soft-deleted lookup). |
-| 17 | `app/Modules/Issues/Mcp/Tools/IssuesDelete.php:51` | `Issue` by `team_id` + `number` | same as 16 | no | Door with trashed. |
+| 16 | `app/Modules/Issues/Mcp/Tools/IssuesArchive.php:47` | `Issue` by `team_id` + `number` | team already resolved in the workspace | no (team bounds it) | Door. ⚠ The call removes only `WorkspaceScope`; `SoftDeletes` still applies, so a trashed issue is NOT found (it answers "not found"), whatever the missing comment suggests. The bypass is redundant here (the team is already resolved in the workspace). |
+| 17 | `app/Modules/Issues/Mcp/Tools/IssuesDelete.php:51` | `Issue` by `team_id` + `number` | same as 16 | no | Door; as 16, trashed issues are not found (`withoutGlobalScope(WorkspaceScope::class)` leaves `SoftDeletes` on). |
 | 18 | `app/Modules/Projects/Http/Controllers/ProjectWriteController.php:280` | Restore: un-trash issues of a project in a `deleted_at` window | `project_id` only | no if the project is resolved in the workspace | `ws.query_with_trashed::<Issue>()`; keep in one transaction. |
 | 19 | `.../ProjectWriteController.php:490` | Slug uniqueness probe | `workspace_id` + slug | no | Door `exists`. |
 | 20 | `app/Modules/Projects/Http/Controllers/TrashController.php:33` | Count of trashed issues per trashed project | `project_id` only | no (projects come from the scoped query) | `query_with_trashed`; N+1 (one count per project), batch it. |
@@ -678,8 +678,8 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Graphs/IngestGraphTest.php` | 12 | Graphs | - | todo |
 | `tests/Feature/Graphs/MapPageTest.php` | 2 | Graphs | - | todo |
 | `tests/Feature/Issues/InboxControllerTest.php` | 5 | Issues | - | todo |
-| `tests/Feature/Issues/IssueDetailControllerTest.php` | 7 | Issues | - | todo |
-| `tests/Feature/Issues/IssueListControllerTest.php` | 13 | Issues | `tests/issues_index.rs` - 12 cases in `issues_index_honours_each_filter` (list, assignee me/unassigned/id, state, priority, project, one and two labels, group, defaults, sort=updated); the onboarding redirect is a recorded deviation (403, `issues_index_requires_membership`). | partial |
+| `tests/Feature/Issues/IssueDetailControllerTest.php` | 7 | Issues | - (6 real cases plus 1 `->todo()` placeholder at line 101, "children list is missing rows due to omitted parent_issue_id in eager load": a known PHP defect, nothing to port) | todo |
+| `tests/Feature/Issues/IssueListControllerTest.php` | 13 | Issues | `tests/issues_index.rs` - 12 cases in `issues_index_honours_each_filter` (list, assignee me/unassigned/id, state, priority, project, one and two labels, group, defaults, sort=updated); the onboarding redirect (a user without workspace goes to `/onboarding`, as PHP) and the 403 for a session that points at a workspace the user left are in `issues_index_requires_membership`. The earlier 403 deviation for a workspace-less user was removed by Task 1.4. | partial |
 | `tests/Feature/Issues/IssueWriteControllerTest.php` | 11 | Issues | - | todo |
 | `tests/Feature/Mcp/Graphs/GraphsMapTest.php` | 7 | Graphs | - | todo |
 | `tests/Feature/Mcp/Graphs/GraphsSchemaTest.php` | 5 | Graphs | - | todo |
@@ -750,10 +750,10 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 
 | Rust test file | Cases | Covers |
 |---|---|---|
-| `tests/arch_workspace_scope.rs` | 80 | Architecture rules for workspace isolation (framework-notes "rules for new code") |
-| `tests/mcp_tools.rs` | 49 | MCP tools against `mcp-calls.json` (one test per case, 32 cases, generated by `fixture_cases!`) plus ported PHP cases, atomicity and numbering |
+| `tests/arch_workspace_scope.rs` | 81 | Architecture rules for workspace isolation (framework-notes "rules for new code") |
+| `tests/mcp_tools.rs` | 72 | MCP tools against `mcp-calls.json` (one test per case, 32 cases, generated by `fixture_cases!`) plus ported PHP cases, atomicity and numbering |
 | `tests/oauth.rs` | 49 | OAuth server and `/mcp` bearer guard, credential changes ending grants, no-store (PHP has no OAuth tests) |
-| `tests/workspace_scope.rs` | 67 | `CurrentWorkspace` resolution rules, door updates and counters, tenant root, join rows, restore and hard delete, console operators |
+| `tests/workspace_scope.rs` | 92 | `CurrentWorkspace` resolution rules, door updates and counters, tenant root, join rows, restore and hard delete, console operators |
 | `tests/mcp_protocol.rs` | 21 | MCP JSON-RPC protocol against PHP fixtures |
 | `tests/auth.rs` | 11 | Login, logout, throttle, PHP hash, timestamps, error page |
 | `tests/two_factor.rs` | 46 | Two-factor: PHP ports, fixtures (page, JSON shapes), challenge security (bypass, replay, window, recovery codes, throttle, fail closed, concurrency, fixation, remember cookies, no flashed codes, trimming), management endpoints, secrets at rest and in logs |
@@ -763,9 +763,15 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/appearance.rs` | 7 | `appearance` cookie: server-side `dark` class, `system` script, hostile values |
 | `tests/password_reset.rs` | 29 | Password reset: PHP ports, fixtures (pages, mail), token security, throttle, guest/CSRF, rules |
 | `tests/email_verification.rs` | 18 | Email verification: PHP ports, fixtures (page, mail), link security, throttle, guest/CSRF |
-| `tests/leaks.rs` | 12 | Cross-workspace leak cases (`GET /issues`, plans, the three MCP tools) |
-| `tests/mcp_contract.rs` | 6 | Ported tools equal the PHP tool list, in PHP's order; registry checks of rules against schemas; fixture arguments against the schemas |
+| `tests/leaks.rs` | 30 | Cross-workspace leak cases (`GET /issues`, plans, the three MCP tools) |
+| `tests/mcp_contract.rs` | 7 | Ported tools equal the PHP tool list, in PHP's order; registry checks of rules against schemas; fixture arguments against the schemas |
 | `tests/issues_index.rs` | 6 | `GET /issues` and the shared props against PHP fixtures |
+| `tests/github_oauth.rs` | 51 | GitHub sign-in and connect: redirect and failure pages against fixtures, state, adoption rules, two-factor, password confirmation, disconnect |
+| `tests/workspaces.rs` | 31 | Onboarding, create/switch/edit, settings and members pages against fixtures, the replay of the 70 recorded requests (`workspaces-http.json`) |
+| `tests/teams.rs` | 13 | Team write routes (54 recorded cases), members, pages and JSON list against fixtures, provisioning |
+| `tests/labels.rs` | 11 | Labels page and write/preview routes: the 40 recorded calls, the handwritten preview contract, deletes |
+| `tests/workspace_invitations.rs` | 4 | Replay of `invitations-calls.json`, the three guest pages and the four mails against fixtures |
+| `tests/invitations_behaviour.rs` | 20 | What PHP's tests do not cover for invitations, join requests and discovery (verified inbox, session swap, mail content, roles, races) |
 | `tests/schema.rs`, `tests/welcome.rs` | 1 each | Schema parity with PHP, welcome page |
 | `tests/guest_ip_limit.rs` | 3 | Per-address limit on the guest POSTs, per-identity login limit unchanged, `/oauth/revoke` throttle |
 | `tests/identity_switch.rs` | 3 | Sign-in forgets the previous identity's session keys; logout from a `403` workspace |
@@ -774,6 +780,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/actions/two_factor.rs` | 3 | RFC 6238 vectors, otpauth URL |
 | inline `#[test]` in `src/mcp/validation.rs`, `src/modules/issues/mcp/issues_create.rs` | 12 | Laravel validation port, PHP casts, Gherkin matching |
 | inline `#[test]` in `src/modules/issues/handlers.rs` | 1 | PHP `is_numeric` + `(int)` coercion of query values |
+| inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
 Total Rust test functions: 659 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
@@ -791,12 +798,12 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 | 1. Routes | 157 | 65 | 4 | 78 | 10 |
 | 2. Inertia pages | 35 | 16 | 0 | 17 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 5 | 0 | 42 | 0 |
-| 4. Models and tables | 53 | 8 | 12 | 29 | 4 |
+| 4. Models and tables | 53 | 15 | 7 | 27 | 4 |
 | 5. Background work | 23 | 4 | 0 | 14 | 5 |
-| 6. Integrations | 29 | 7 | 0 | 18 | 4 |
+| 6. Integrations | 29 | 7 | 1 | 17 | 4 |
 | 7. Middleware and cross-cutting | 40 | 14 | 8 | 12 | 6 |
 | 8. PHP tests (files) | 94 | 21 | 12 | 61 | 0 |
-| **Total** | **478** | **140** | **36** | **271** | **31** |
+| **Total** | **478** | **147** | **32** | **268** | **31** |
 <!-- parity-summary:end -->
 
 ### Suggested port order
