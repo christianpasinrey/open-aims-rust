@@ -8,9 +8,11 @@
 //!
 //! Safety under two identical concurrent calls (decision D18): the whole find-or-create runs in
 //! one transaction that first locks the team's row (`ws.lock`), so the second call waits, then
-//! finds what the first created. The unique key stays the backstop for a writer that does not lock
-//! the team (the web's quick-create): the insert runs in its own savepoint and a refusal is read
-//! back as "already existed".
+//! finds what the first created. A label insert by any other writer (the web's quick-create included)
+//! takes a shared lock on the team row for its foreign key, so it waits for this transaction too.
+//! The unique key stays the backstop for a writer that would not: each insert runs in its own
+//! savepoint (a unique violation leaves the transaction usable) and a refusal is read back, with a
+//! locking read that sees the other writer's committed row, as "already existed".
 
 use std::collections::HashMap;
 
@@ -187,7 +189,7 @@ async fn ensure(
                 created.push(label.name);
             }
             Err(error) if db::is_unique_violation(&error) => {
-                // A writer that does not lock the team created it first.
+                // Another writer created it first; the read below is a locking one (see the function).
                 let Some(canonical) = same_by_collation(ws, team, name).await? else {
                     return Err(error);
                 };
@@ -203,10 +205,13 @@ async fn ensure(
 }
 
 /// The team's label whose name the column's collation calls equal to `name` (its stored spelling).
+/// A locking read: under REPEATABLE READ a plain read would keep the snapshot taken before another
+/// writer committed, and miss the very row that made the insert fail.
 async fn same_by_collation(ws: &CurrentWorkspace, team: &Team, name: &str) -> laravel::Result<Option<String>> {
     ws.query::<Label>()
         .filter(Label::team_id.eq(team.id) & Label::name.eq(name))
         .order_by(Label::id)
+        .shared_lock()
         .value(Label::name)
         .await
 }
