@@ -115,7 +115,7 @@ Two numbers must reconcile with `route:list`:
 | Method | URI | Name | Handler | Middleware | Returns | Phase | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
 | GET | `/inbox` | inbox.index | `Issues\InboxController@index` | web,auth,verified | Inertia `inbox/Index` | P2 | todo |  |
-| POST | `/issues/{identifier}/archive` | issues.archive | `Issues\IssueWriteController@archive` | web,auth,verified | redirect | P2 | done | D2 ids of other workspaces refused (422), D4 title max 255; guests may write (PHP quirk). `tests/issues_write.rs` |
+| POST | `/issues/{identifier}/archive` | issues.archive | `Issues\IssueWriteController@archive` | web,auth,verified | redirect | P2 | done | guests may write (PHP quirk, D1). `tests/issues_write.rs` |
 | GET | `/issues/{identifier}/preview` | issues.preview | `Issues\IssuePreviewController@show` | web,auth,verified | JSON | P2 | todo |  |
 | DELETE | `/issues/{identifier}/resources/{id}` | issues.resources.destroy | `Issues\IssueResourceController@destroy` | web,auth,verified | redirect | P2 | todo |  |
 | POST | `/issues/{identifier}/resources` | issues.resources.store | `Issues\IssueResourceController@store` | web,auth,verified | redirect | P2 | todo |  |
@@ -680,7 +680,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Issues/InboxControllerTest.php` | 5 | Issues | - | todo |
 | `tests/Feature/Issues/IssueDetailControllerTest.php` | 7 | Issues | - | todo |
 | `tests/Feature/Issues/IssueListControllerTest.php` | 13 | Issues | `tests/issues_index.rs` - 12 cases in `issues_index_honours_each_filter` (list, assignee me/unassigned/id, state, priority, project, one and two labels, group, defaults, sort=updated); the onboarding redirect is `redirects_to_onboarding_when_no_workspace_context_exists`. | done |
-| `tests/Feature/Issues/IssueWriteControllerTest.php` | 11 | Issues | - | done |
+| `tests/Feature/Issues/IssueWriteControllerTest.php` | 11 | Issues | `tests/issues_write.rs` (the 11 cases are fixture cases: store_minimal, store_missing_title, store_unknown_team, update_title, update_priority, update_state_started/completed/canceled_stamps, update_labels_replace, update_state_of_another_team_aborts) | done |
 | `tests/Feature/Mcp/Graphs/GraphsMapTest.php` | 7 | Graphs | - | todo |
 | `tests/Feature/Mcp/Graphs/GraphsSchemaTest.php` | 5 | Graphs | - | todo |
 | `tests/Feature/Mcp/Graphs/GraphsToolsTest.php` | 9 | Graphs | - | todo |
