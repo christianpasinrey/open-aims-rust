@@ -1,0 +1,247 @@
+//! PHP's `TeamProvisioner`: a team and the six workflow states every team starts with.
+//!
+//! [`create_team`] is the one entry point for code that makes a team (the `POST /teams` handler now,
+//! workspace creation and the `teams-create` tool later): the team and its states are written in one
+//! transaction, so a failure while provisioning leaves no team behind.
+
+use laravel::db;
+use laravel::model::Fill;
+
+use crate::core::workspace::CurrentWorkspace;
+use crate::modules::teams::models::{Team, WorkflowState};
+
+/// The colour PHP gives a team created without one.
+const DEFAULT_COLOR: &str = "#6366f1";
+/// `teams.key` is `varchar(8)`.
+const KEY_LENGTH: usize = 8;
+
+/// A workflow state a new team starts with.
+pub struct DefaultState {
+    pub name: &'static str,
+    pub kind: &'static str,
+    pub color: &'static str,
+}
+
+/// `TeamProvisioner::DEFAULT_STATES`, in order: a state's `position` is its index here.
+pub const DEFAULT_STATES: [DefaultState; 6] = [
+    DefaultState {
+        name: "Triage",
+        kind: "triage",
+        color: "#94a3b8",
+    },
+    DefaultState {
+        name: "Backlog",
+        kind: "backlog",
+        color: "#64748b",
+    },
+    DefaultState {
+        name: "Todo",
+        kind: "unstarted",
+        color: "#475569",
+    },
+    DefaultState {
+        name: "In Progress",
+        kind: "started",
+        color: "#facc15",
+    },
+    DefaultState {
+        name: "Done",
+        kind: "completed",
+        color: "#10b981",
+    },
+    DefaultState {
+        name: "Canceled",
+        kind: "canceled",
+        color: "#ef4444",
+    },
+];
+
+/// What PHP's `create($workspace, $name, $key, $color, $icon)` takes.
+#[derive(Debug, Clone)]
+pub struct NewTeam {
+    pub name: String,
+    pub key: Option<String>,
+    pub color: Option<String>,
+    pub icon: Option<String>,
+}
+
+#[derive(Fill)]
+#[fills(Team)]
+struct TeamRow {
+    name: String,
+    key: String,
+    color: String,
+    icon: Option<String>,
+}
+
+#[derive(Fill)]
+#[fills(WorkflowState)]
+struct StateRow {
+    team_id: u64,
+    name: String,
+    kind: String,
+    color: String,
+    position: u16,
+}
+
+/// Creates a team in the door's workspace and provisions it, atomically.
+///
+/// An empty `key` (or none) is generated from the name and made unique within the workspace; an
+/// explicit one is normalised (upper case, letters and digits, at most 8) and not checked here:
+/// the table's unique index refuses a duplicate, and callers that want a friendly error check first
+/// (the form does). The caller decides who may create teams (PHP: workspace `owner` or `admin`).
+pub async fn create_team(ws: &CurrentWorkspace, input: NewTeam) -> laravel::Result<Team> {
+    create_team_with(ws, input, &DEFAULT_STATES).await
+}
+
+/// [`create_team`] with the states to provision spelled out; the seam the rollback test uses.
+pub async fn create_team_with(
+    ws: &CurrentWorkspace,
+    input: NewTeam,
+    states: &[DefaultState],
+) -> laravel::Result<Team> {
+    db::transaction(async |_| {
+        let name = php_trim(&input.name);
+        let name = if name.is_empty() { "Team" } else { name };
+        let key = match input.key.as_deref() {
+            Some(key) if !key.is_empty() => normalize_key(key),
+            _ => unique_key(ws, &generate_key(name)).await?,
+        };
+        let team = ws
+            .create(TeamRow {
+                name: name.to_owned(),
+                key,
+                color: input
+                    .color
+                    .filter(|color| !color.is_empty())
+                    .unwrap_or_else(|| DEFAULT_COLOR.to_owned()),
+                icon: input.icon,
+            })
+            .await?;
+        provision_with(ws, &team, states).await?;
+        Ok(team)
+    })
+    .await
+}
+
+/// Creates the default workflow states of `team` (which must be in the door's workspace).
+pub async fn provision(ws: &CurrentWorkspace, team: &Team) -> laravel::Result<()> {
+    provision_with(ws, team, &DEFAULT_STATES).await
+}
+
+async fn provision_with(ws: &CurrentWorkspace, team: &Team, states: &[DefaultState]) -> laravel::Result<()> {
+    for (position, state) in (0_u16..).zip(states) {
+        ws.create(StateRow {
+            team_id: team.id,
+            name: state.name.to_owned(),
+            kind: state.kind.to_owned(),
+            color: state.color.to_owned(),
+            position,
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+/// PHP's `suggestKey`: the key a team named `name` would get.
+pub async fn suggest_key(ws: &CurrentWorkspace, name: &str) -> laravel::Result<String> {
+    unique_key(ws, &generate_key(name)).await
+}
+
+/// PHP's `trim()` default set.
+fn php_trim(value: &str) -> &str {
+    value.trim_matches([' ', '\t', '\n', '\r', '\0', '\u{b}'])
+}
+
+/// `preg_replace('/[^A-Z0-9]/', '', strtoupper($key))`, cut to 8, or `TEAM` when nothing is left.
+fn normalize_key(key: &str) -> String {
+    let clean: String = key
+        .to_ascii_uppercase()
+        .chars()
+        .filter(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        .collect();
+    if clean.is_empty() {
+        "TEAM".to_owned()
+    } else {
+        clean.chars().take(KEY_LENGTH).collect()
+    }
+}
+
+/// PHP's `generateKey`: the initials of the first words (up to 4), or the first 3 characters of a
+/// single word. PHP's `?: 'TEAM'` also replaces the string `"0"`, which is falsy there.
+fn generate_key(name: &str) -> String {
+    let upper = name.to_ascii_uppercase();
+    let words: Vec<&str> = upper
+        .split(|c: char| !(c.is_ascii_uppercase() || c.is_ascii_digit()))
+        .filter(|word| !word.is_empty())
+        .collect();
+
+    let base: String = if words.len() >= 2 {
+        let mut base = String::new();
+        for word in &words {
+            base.extend(word.chars().next());
+            if base.len() >= 4 {
+                break;
+            }
+        }
+        base
+    } else {
+        words.first().map(|word| word.chars().take(3).collect()).unwrap_or_default()
+    };
+
+    if base.is_empty() || base == "0" {
+        "TEAM".to_owned()
+    } else {
+        base.chars().take(KEY_LENGTH).collect()
+    }
+}
+
+/// PHP's `uniqueKey`: `base`, else `base` cut to leave room for a suffix 2 to 999, else the first 4
+/// characters plus the last 4 digits of the Unix time.
+async fn unique_key(ws: &CurrentWorkspace, base: &str) -> laravel::Result<String> {
+    let base = if base.is_empty() { "TEAM" } else { base };
+    if !key_exists(ws, base).await? {
+        return Ok(base.to_owned());
+    }
+    for number in 2..1000 {
+        let suffix = number.to_string();
+        let keep = KEY_LENGTH.saturating_sub(suffix.len()).max(1);
+        let candidate = format!("{}{suffix}", base.chars().take(keep).collect::<String>());
+        if !key_exists(ws, &candidate).await? {
+            return Ok(candidate);
+        }
+    }
+    let seconds = laravel::now().timestamp().as_second().to_string();
+    let tail = &seconds[seconds.len().saturating_sub(4)..];
+    Ok(format!("{}{tail}", base.chars().take(4).collect::<String>()))
+}
+
+/// Keys are unique per workspace, compared by the column's collation (case-insensitively).
+pub async fn key_exists(ws: &CurrentWorkspace, key: &str) -> laravel::Result<bool> {
+    ws.query::<Team>().filter(Team::key.eq(key)).exists().await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{generate_key, normalize_key};
+
+    #[test]
+    fn keys_follow_php() {
+        for (name, key) in [
+            ("Engineering", "ENG"),
+            ("Design", "DES"),
+            ("Patient Care Platform", "PCP"),
+            ("a b c d e f", "ABCD"),
+            ("!!!", "TEAM"),
+            ("0", "TEAM"),
+            ("00", "00"),
+            ("Ünï", "N"),
+            ("x", "X"),
+        ] {
+            assert_eq!(generate_key(name), key, "{name}");
+        }
+        assert_eq!(normalize_key("my-key!"), "MYKEY");
+        assert_eq!(normalize_key("!!"), "TEAM");
+        assert_eq!(normalize_key("abcdefghijk"), "ABCDEFGH");
+    }
+}

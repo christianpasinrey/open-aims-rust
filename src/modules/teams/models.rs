@@ -177,3 +177,45 @@ impl IssueLabelFactory {
         create!(IssueLabel { .. })
     }
 }
+
+/// `team_members`: owned through its team, and its user must be a member of the workspace. The
+/// table has data of its own (`role`), so a row is created with `ws.create` (after PHP's
+/// `firstOrCreate` check) and removed with `ws.pivot(..).detach`.
+#[model]
+pub struct TeamMember {
+    pub id: u64,
+    pub team_id: u64,
+    pub user_id: u64,
+    #[default]
+    pub role: String,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for TeamMember {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Team, _>(TeamMember::team_id),
+        Reference::member(TeamMember::user_id),
+    ];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Team>(TeamMember::team_id, workspace_id)
+    }
+}
+
+impl JoinRow for TeamMember {
+    const JOINED: [&'static str; 2] = [TeamMember::team_id.name(), TeamMember::user_id.name()];
+}
+
+/// The team and the user must share a workspace, so the definition sets neither: pass both.
+#[factory(TeamMember)]
+pub struct TeamMemberFactory;
+
+impl TeamMemberFactory {
+    fn definition(_fake: &mut Faker) -> impl IntoCreate<TeamMember> {
+        create!(TeamMember { .. })
+    }
+}

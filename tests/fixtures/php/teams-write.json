@@ -1,0 +1,3009 @@
+[
+    {
+        "name": "store_name_only",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "Design"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "DES"
+        ],
+        "snapshot": {
+            "name": "Design",
+            "key": "DES",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 0,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "store_multiword_name",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "Patient Care Platform"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "PCP"
+        ],
+        "snapshot": {
+            "name": "Patient Care Platform",
+            "key": "PCP",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 0,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "store_colliding_generated_key",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "Engineering"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG2"
+        ],
+        "snapshot": {
+            "name": "Engineering",
+            "key": "ENG2",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 0,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "store_explicit_key_is_normalized",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "Whatever",
+            "key": "my-key!"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "MYKEY"
+        ],
+        "snapshot": {
+            "name": "Whatever",
+            "key": "MYKEY",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 0,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "store_symbols_only_name",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "!!!"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "TEAM"
+        ],
+        "snapshot": {
+            "name": "!!!",
+            "key": "TEAM",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 0,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "store_name_zero",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "0"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "TEAM2"
+        ],
+        "snapshot": {
+            "name": "0",
+            "key": "TEAM2",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 0,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "store_color_and_icon",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "Zed",
+            "color": "abc",
+            "icon": "rocket"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ZED"
+        ],
+        "snapshot": {
+            "name": "Zed",
+            "key": "ZED",
+            "description": null,
+            "icon": "rocket",
+            "color": "abc",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 0,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "store_lowercase_key",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "Lower",
+            "key": "low"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "LOW"
+        ],
+        "snapshot": {
+            "name": "Lower",
+            "key": "LOW",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 0,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "store_blank_key_is_generated",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "Blank Key",
+            "key": ""
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "BK"
+        ],
+        "snapshot": {
+            "name": "Blank Key",
+            "key": "BK",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 0,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "store_duplicate_key",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "Another",
+            "key": "eng"
+        },
+        "status": 422,
+        "response": {
+            "message": "The key has already been taken.",
+            "errors": {
+                "key": [
+                    "The key has already been taken."
+                ]
+            }
+        },
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Engineering",
+            "key": "ENG",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "store_same_key_in_another_workspace",
+        "as": "ben",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "Engineering",
+            "key": "ENG"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "b",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Engineering",
+            "key": "ENG",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 0,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "store_every_field_invalid",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "",
+            "key": "TOOLONGKEY",
+            "color": "nothex!",
+            "icon": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field is required. (and 3 more errors)",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ],
+                "key": [
+                    "The key field must not be greater than 8 characters."
+                ],
+                "color": [
+                    "The color field format is invalid."
+                ],
+                "icon": [
+                    "The icon field must not be greater than 32 characters."
+                ]
+            }
+        }
+    },
+    {
+        "name": "store_name_too_long",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field must not be greater than 80 characters.",
+            "errors": {
+                "name": [
+                    "The name field must not be greater than 80 characters."
+                ]
+            }
+        }
+    },
+    {
+        "name": "store_missing_name",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams",
+        "body": [],
+        "status": 422,
+        "response": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        }
+    },
+    {
+        "name": "store_as_admin",
+        "as": "dan",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "Quality"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "QUA"
+        ],
+        "snapshot": {
+            "name": "Quality",
+            "key": "QUA",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 0,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "store_as_member_forbidden",
+        "as": "cleo",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "Nope"
+        },
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can create teams."
+        }
+    },
+    {
+        "name": "store_as_guest_forbidden",
+        "as": "gus",
+        "method": "POST",
+        "uri": "/teams",
+        "body": {
+            "name": "Nope"
+        },
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can create teams."
+        }
+    },
+    {
+        "name": "update_name",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": {
+            "name": "Engineering Renamed"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Engineering Renamed",
+            "key": "ENG",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_color_gets_a_hash",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": {
+            "color": "ff0000"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Engineering Renamed",
+            "key": "ENG",
+            "description": null,
+            "icon": null,
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_icon",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": {
+            "icon": "rocket"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Engineering Renamed",
+            "key": "ENG",
+            "description": null,
+            "icon": "rocket",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_key_is_ignored",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": {
+            "key": "NEW",
+            "name": "still works"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "still works",
+            "key": "ENG",
+            "description": null,
+            "icon": "rocket",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_description_and_repo",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": {
+            "description": "The platform team",
+            "github_repo_full_name": "acme/platform"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "still works",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "rocket",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": "acme/platform",
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_blank_repo_clears_it",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": {
+            "github_repo_full_name": ""
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "still works",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "rocket",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_bad_repo",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": {
+            "github_repo_full_name": "not a repo"
+        },
+        "status": 422,
+        "response": {
+            "message": "The github repo full name field format is invalid.",
+            "errors": {
+                "github_repo_full_name": [
+                    "The github repo full name field format is invalid."
+                ]
+            }
+        },
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "still works",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "rocket",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_description_too_long",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": {
+            "description": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "status": 422,
+        "response": {
+            "message": "The description field must not be greater than 500 characters.",
+            "errors": {
+                "description": [
+                    "The description field must not be greater than 500 characters."
+                ]
+            }
+        },
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "still works",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "rocket",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_every_field_invalid",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": {
+            "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+            "color": "zz",
+            "icon": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field must not be greater than 80 characters. (and 2 more errors)",
+            "errors": {
+                "name": [
+                    "The name field must not be greater than 80 characters."
+                ],
+                "color": [
+                    "The color field format is invalid."
+                ],
+                "icon": [
+                    "The icon field must not be greater than 32 characters."
+                ]
+            }
+        },
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "still works",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "rocket",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_blank_name",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": {
+            "name": ""
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        },
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "still works",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "rocket",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_null_color_fails",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": {
+            "color": null
+        },
+        "status": 500,
+        "response": {
+            "message": "Server Error"
+        },
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "still works",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "rocket",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_empty_body",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": [],
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "still works",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "rocket",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_lowercase_url_key",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/eng",
+        "body": {
+            "icon": "bolt"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "still works",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "bolt",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_as_plain_member",
+        "as": "cleo",
+        "method": "PATCH",
+        "uri": "/teams/ENG",
+        "body": {
+            "name": "Renamed By Member"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Renamed By Member",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "bolt",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_unknown_team",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/XXX",
+        "body": {
+            "name": "doomed"
+        },
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        }
+    },
+    {
+        "name": "update_team_of_another_workspace",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/OPS",
+        "body": {
+            "name": "doomed"
+        },
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "snapshot_of": [
+            "b",
+            "OPS"
+        ],
+        "snapshot": {
+            "name": "Operations",
+            "key": "OPS",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 3,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "update_key_with_a_dash_is_no_route",
+        "as": "ada",
+        "method": "PATCH",
+        "uri": "/teams/E-NG",
+        "body": {
+            "name": "doomed"
+        },
+        "status": 404,
+        "response": {
+            "message": "The route teams/E-NG could not be found."
+        }
+    },
+    {
+        "name": "members_add_lead",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams/ENG/members",
+        "body": {
+            "user_id": "@cleo",
+            "role": "lead"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Renamed By Member",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "bolt",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": [
+                {
+                    "email": "cleo@example.test",
+                    "role": "lead"
+                }
+            ]
+        }
+    },
+    {
+        "name": "members_add_again_keeps_the_first_role",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams/ENG/members",
+        "body": {
+            "user_id": "@cleo",
+            "role": "member"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Renamed By Member",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "bolt",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": [
+                {
+                    "email": "cleo@example.test",
+                    "role": "lead"
+                }
+            ]
+        }
+    },
+    {
+        "name": "members_add_as_admin",
+        "as": "dan",
+        "method": "POST",
+        "uri": "/teams/eng/members",
+        "body": {
+            "user_id": "@dan",
+            "role": "member"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Renamed By Member",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "bolt",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": [
+                {
+                    "email": "cleo@example.test",
+                    "role": "lead"
+                },
+                {
+                    "email": "dan@example.test",
+                    "role": "member"
+                }
+            ]
+        }
+    },
+    {
+        "name": "members_add_user_outside_the_workspace",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams/ENG/members",
+        "body": {
+            "user_id": "@eve",
+            "role": "member"
+        },
+        "status": 422,
+        "response": {
+            "message": "That user is not a member of this workspace.",
+            "errors": {
+                "user_id": [
+                    "That user is not a member of this workspace."
+                ]
+            }
+        },
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Renamed By Member",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "bolt",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": [
+                {
+                    "email": "cleo@example.test",
+                    "role": "lead"
+                },
+                {
+                    "email": "dan@example.test",
+                    "role": "member"
+                }
+            ]
+        }
+    },
+    {
+        "name": "members_add_user_of_another_workspace",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams/ENG/members",
+        "body": {
+            "user_id": "@ben",
+            "role": "member"
+        },
+        "status": 422,
+        "response": {
+            "message": "That user is not a member of this workspace.",
+            "errors": {
+                "user_id": [
+                    "That user is not a member of this workspace."
+                ]
+            }
+        },
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Renamed By Member",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "bolt",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": [
+                {
+                    "email": "cleo@example.test",
+                    "role": "lead"
+                },
+                {
+                    "email": "dan@example.test",
+                    "role": "member"
+                }
+            ]
+        }
+    },
+    {
+        "name": "members_add_unknown_user",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams/ENG/members",
+        "body": {
+            "user_id": 999999,
+            "role": "member"
+        },
+        "status": 422,
+        "response": {
+            "message": "That user is not a member of this workspace.",
+            "errors": {
+                "user_id": [
+                    "That user is not a member of this workspace."
+                ]
+            }
+        }
+    },
+    {
+        "name": "members_add_bad_role",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams/ENG/members",
+        "body": {
+            "user_id": "@gus",
+            "role": "owner"
+        },
+        "status": 422,
+        "response": {
+            "message": "The selected role is invalid.",
+            "errors": {
+                "role": [
+                    "The selected role is invalid."
+                ]
+            }
+        }
+    },
+    {
+        "name": "members_add_nothing",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams/ENG/members",
+        "body": [],
+        "status": 422,
+        "response": {
+            "message": "The user id field is required. (and 1 more error)",
+            "errors": {
+                "user_id": [
+                    "The user id field is required."
+                ],
+                "role": [
+                    "The role field is required."
+                ]
+            }
+        }
+    },
+    {
+        "name": "members_add_zero_user",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams/ENG/members",
+        "body": {
+            "user_id": 0,
+            "role": "member"
+        },
+        "status": 422,
+        "response": {
+            "message": "The user id field must be at least 1.",
+            "errors": {
+                "user_id": [
+                    "The user id field must be at least 1."
+                ]
+            }
+        }
+    },
+    {
+        "name": "members_add_text_user",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams/ENG/members",
+        "body": {
+            "user_id": "abc",
+            "role": "member"
+        },
+        "status": 422,
+        "response": {
+            "message": "The user id field must be an integer.",
+            "errors": {
+                "user_id": [
+                    "The user id field must be an integer."
+                ]
+            }
+        }
+    },
+    {
+        "name": "members_add_as_plain_member",
+        "as": "cleo",
+        "method": "POST",
+        "uri": "/teams/ENG/members",
+        "body": {
+            "user_id": "@gus",
+            "role": "member"
+        },
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can manage team members."
+        }
+    },
+    {
+        "name": "members_add_as_guest",
+        "as": "gus",
+        "method": "POST",
+        "uri": "/teams/ENG/members",
+        "body": {
+            "user_id": "@gus",
+            "role": "member"
+        },
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can manage team members."
+        }
+    },
+    {
+        "name": "members_add_unknown_team",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams/XXX/members",
+        "body": {
+            "user_id": "@gus",
+            "role": "member"
+        },
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        }
+    },
+    {
+        "name": "members_add_to_team_of_another_workspace",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/teams/OPS/members",
+        "body": {
+            "user_id": "@gus",
+            "role": "member"
+        },
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "snapshot_of": [
+            "b",
+            "OPS"
+        ],
+        "snapshot": {
+            "name": "Operations",
+            "key": "OPS",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 3,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "members_add_unknown_team_as_plain_member",
+        "as": "cleo",
+        "method": "POST",
+        "uri": "/teams/XXX/members",
+        "body": {
+            "user_id": "@gus",
+            "role": "member"
+        },
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can manage team members."
+        }
+    },
+    {
+        "name": "members_remove",
+        "as": "ada",
+        "method": "DELETE",
+        "uri": "/teams/ENG/members/@dan",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Renamed By Member",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "bolt",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": [
+                {
+                    "email": "cleo@example.test",
+                    "role": "lead"
+                }
+            ]
+        }
+    },
+    {
+        "name": "members_remove_someone_who_is_not_a_member",
+        "as": "ada",
+        "method": "DELETE",
+        "uri": "/teams/ENG/members/@gus",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Renamed By Member",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "bolt",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": [
+                {
+                    "email": "cleo@example.test",
+                    "role": "lead"
+                }
+            ]
+        }
+    },
+    {
+        "name": "members_remove_the_last_lead",
+        "as": "ada",
+        "method": "DELETE",
+        "uri": "/teams/ENG/members/@cleo",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/teams",
+        "snapshot_of": [
+            "a",
+            "ENG"
+        ],
+        "snapshot": {
+            "name": "Renamed By Member",
+            "key": "ENG",
+            "description": "The platform team",
+            "icon": "bolt",
+            "color": "#ff0000",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 4,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "members_remove_as_plain_member",
+        "as": "cleo",
+        "method": "DELETE",
+        "uri": "/teams/ENG/members/@dan",
+        "body": null,
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can manage team members."
+        }
+    },
+    {
+        "name": "members_remove_non_numeric_user",
+        "as": "ada",
+        "method": "DELETE",
+        "uri": "/teams/ENG/members/abc",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "The route teams/ENG/members/abc could not be found."
+        }
+    },
+    {
+        "name": "members_remove_from_team_of_another_workspace",
+        "as": "ada",
+        "method": "DELETE",
+        "uri": "/teams/OPS/members/@ben",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "snapshot_of": [
+            "b",
+            "OPS"
+        ],
+        "snapshot": {
+            "name": "Operations",
+            "key": "OPS",
+            "description": null,
+            "icon": null,
+            "color": "#6366f1",
+            "private": false,
+            "github_repo_full_name": null,
+            "issue_counter": 3,
+            "states": [
+                {
+                    "name": "Triage",
+                    "type": "triage",
+                    "color": "#94a3b8",
+                    "position": 0,
+                    "description": null
+                },
+                {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b",
+                    "position": 1,
+                    "description": null
+                },
+                {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569",
+                    "position": 2,
+                    "description": null
+                },
+                {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15",
+                    "position": 3,
+                    "description": null
+                },
+                {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981",
+                    "position": 4,
+                    "description": null
+                },
+                {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444",
+                    "position": 5,
+                    "description": null
+                }
+            ],
+            "members": []
+        }
+    },
+    {
+        "name": "members_remove_unknown_team",
+        "as": "ada",
+        "method": "DELETE",
+        "uri": "/teams/XXX/members/@cleo",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        }
+    }
+]
