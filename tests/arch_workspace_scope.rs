@@ -22,7 +22,7 @@ use app::modules::cycles::models::Cycle;
 use app::modules::favourites::models::UserFavourite;
 use app::modules::issues::models::{Issue, IssueActivity};
 use app::modules::plans::models::Plan;
-use app::modules::projects::models::{Project, ProjectMilestone};
+use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
 use app::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use app::modules::workspaces::models::{Workspace, WorkspaceMember};
 use app::oauth::models::{AccessToken, AuthCode, Client, RefreshToken};
@@ -244,6 +244,8 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<Issue>(),
             owned::<Project>(),
             owned::<ProjectMilestone>(),
+            owned::<ProjectLabel>(),
+            owned::<ProjectTeam>(),
             owned::<Label>(),
             owned::<IssueLabel>(),
             owned::<Cycle>(),

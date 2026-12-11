@@ -28,7 +28,7 @@ use crate::modules::cycles::models::Cycle;
 use crate::modules::favourites::models::UserFavourite;
 use crate::modules::issues::models::{Issue, IssueActivity};
 use crate::modules::plans::models::Plan;
-use crate::modules::projects::models::{Project, ProjectMilestone};
+use crate::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use crate::modules::workspaces::models::{Workspace, WorkspaceMember};
 
@@ -1138,6 +1138,8 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<Issue>(),
     owned_table::<Project>(),
     owned_table::<ProjectMilestone>(),
+    owned_table::<ProjectLabel>(),
+    owned_table::<ProjectTeam>(),
     owned_table::<Label>(),
     owned_table::<IssueLabel>(),
     owned_table::<Cycle>(),

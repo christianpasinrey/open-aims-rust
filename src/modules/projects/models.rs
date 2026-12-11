@@ -3,7 +3,8 @@ use laravel::model::{BelongsTo, Column, Faker, IntoCreate, create, factory, mode
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
-use crate::core::workspace::{Reference, WorkspaceOwned, owned_through};
+use crate::core::workspace::{JoinRow, Reference, WorkspaceOwned, owned_through};
+use crate::modules::teams::models::{Label, Team};
 use crate::modules::workspaces::models::Workspace;
 
 #[model]
@@ -111,4 +112,62 @@ impl ProjectMilestoneFactory {
             name: fake.sentence(),
         })
     }
+}
+
+/// The `project_labels` join table (PHP's `Project::labels` many-to-many), owned through its project;
+/// its label must be in the workspace too.
+#[model]
+pub struct ProjectLabel {
+    pub id: u64,
+    pub project_id: u64,
+    pub label_id: u64,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for ProjectLabel {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Project, _>(ProjectLabel::project_id),
+        Reference::parent::<Label, _>(ProjectLabel::label_id),
+    ];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Project>(ProjectLabel::project_id, workspace_id)
+    }
+}
+
+impl JoinRow for ProjectLabel {
+    const JOINED: [&'static str; 2] = [ProjectLabel::project_id.name(), ProjectLabel::label_id.name()];
+}
+
+/// The `project_teams` join table (PHP's `Project::teams` many-to-many), owned through its project;
+/// its team must be in the workspace too.
+#[model]
+pub struct ProjectTeam {
+    pub id: u64,
+    pub project_id: u64,
+    pub team_id: u64,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for ProjectTeam {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Project, _>(ProjectTeam::project_id),
+        Reference::parent::<Team, _>(ProjectTeam::team_id),
+    ];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Project>(ProjectTeam::project_id, workspace_id)
+    }
+}
+
+impl JoinRow for ProjectTeam {
+    const JOINED: [&'static str; 2] = [ProjectTeam::project_id.name(), ProjectTeam::team_id.name()];
 }
