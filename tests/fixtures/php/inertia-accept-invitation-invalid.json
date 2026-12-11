@@ -1,0 +1,15 @@
+{
+    "component": "auth/AcceptInvitation",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": null
+        },
+        "workspace": null,
+        "user_workspaces": null,
+        "sidebarOpen": true,
+        "valid": false
+    },
+    "url": "/invite/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+}

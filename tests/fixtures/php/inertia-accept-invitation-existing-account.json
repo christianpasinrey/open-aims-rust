@@ -1,0 +1,19 @@
+{
+    "component": "auth/AcceptInvitation",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": null
+        },
+        "workspace": null,
+        "user_workspaces": null,
+        "sidebarOpen": true,
+        "valid": true,
+        "token": "<token>",
+        "email": "dan@example.test",
+        "workspaceName": "Alpha Lab",
+        "accountExists": true
+    },
+    "url": "/invite/qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+}
