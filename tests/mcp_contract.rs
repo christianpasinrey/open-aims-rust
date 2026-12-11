@@ -188,42 +188,76 @@ fn production_tools_declare_exactly_their_schema_properties() {
     assert!(!registry.list_tools().is_empty());
 }
 
-/// Arguments PHP accepted although they do not fit the published `inputSchema`, each with why.
-const LENIENT: &[(&str, &str)] = &[(
-    "teams_create_numeric_key",
-    "teams-create runs no Validator: a key that is not a string is ignored and generated",
-)];
+/// Arguments PHP's tool logic accepted although they do not fit the published `inputSchema`, each
+/// with why. "Accepted" means no JSON-RPC error and no Laravel validation refusal: an answer the
+/// tool gives itself (`isError: true` from its own checks) counts.
+const LENIENT: &[(&str, &str)] = &[
+    (
+        "teams_create_numeric_key",
+        "teams-create runs no Validator: a key that is not a string is ignored and generated",
+    ),
+    (
+        "teams_create_missing_name",
+        "teams-create runs no Validator: a missing name reaches its own check, 'name is required.'",
+    ),
+];
 
-/// The `mcp-calls.json` arguments against each registered tool's `inputSchema`: arguments PHP
-/// accepted fit it (save the listed `LENIENT` cases), and arguments Laravel's validation refused
-/// do not. A JSON-RPC failure can come from data as well as from a type error, so it proves nothing.
+/// Checks one `mcp-calls.json` case against its tool's `inputSchema`: arguments PHP accepted fit
+/// it (save the `LENIENT` cases, which must misfit), and arguments Laravel's validation refused do
+/// not. A JSON-RPC failure can come from data as well as from a type error, so it proves nothing.
+fn check_case_against_schema(case: &Value, tool: &dyn Tool) -> Result<(), String> {
+    let name = case["name"].as_str().unwrap();
+    let arguments = &case["arguments"];
+    let schema_problem = schema_problem(arguments, &tool.input_schema());
+    let refused_by_validation = matches!(validate(tool, arguments), Err(ToolError::Message(_)));
+    let accepted_by_php = case["response"].get("error").is_none() && !refused_by_validation;
+    let lenient = LENIENT.iter().any(|(lenient, _)| *lenient == name);
+
+    if accepted_by_php && schema_problem.is_some() != lenient {
+        return Err(format!(
+            "{name}: accepted by PHP, schema says {schema_problem:?}, lenient: {lenient}"
+        ));
+    }
+    if refused_by_validation && schema_problem.is_none() {
+        return Err(format!(
+            "{name}: Laravel refused these arguments, the schema should too"
+        ));
+    }
+    Ok(())
+}
+
 #[test]
 fn fixture_arguments_fit_the_input_schema() {
     let registry = app::mcp_registry();
     let mut checked = 0;
     for case in call_cases() {
-        let Some(tool) = registry.find(case["tool"].as_str().unwrap()) else {
-            continue;
-        };
-        let name = case["name"].as_str().unwrap();
-        let arguments = &case["arguments"];
-        let schema_problem = schema_problem(arguments, &tool.input_schema());
-        let response = &case["response"];
-        let accepted_by_php = response.get("error").is_none() && response["isError"] == false;
-        let lenient = LENIENT.iter().any(|(lenient, _)| *lenient == name);
-
-        if accepted_by_php {
-            assert_eq!(schema_problem.is_some(), lenient, "{name}: {schema_problem:?}");
+        if let Some(tool) = registry.find(case["tool"].as_str().unwrap()) {
+            if let Err(problem) = check_case_against_schema(&case, tool) {
+                panic!("{problem}");
+            }
+            checked += 1;
         }
-        if matches!(validate(tool, arguments), Err(ToolError::Message(_))) {
-            assert!(
-                schema_problem.is_some(),
-                "{name}: Laravel refused these arguments, the schema should too"
-            );
-        }
-        checked += 1;
     }
     assert!(checked > 0);
+}
+
+/// An answer from a tool's own logic (here `issues-create`'s unknown team) does not exempt its
+/// arguments from the schema: a string `priority` passes Laravel's `integer` rule but not the schema.
+#[test]
+fn a_tool_error_does_not_exempt_arguments_from_the_schema() {
+    let registry = app::mcp_registry();
+    let tool = registry.find("issues-create").unwrap();
+    let case = json!({
+        "name": "synthetic",
+        "tool": "issues-create",
+        "arguments": { "team_key": "NOPE", "title": "x", "priority": "2" },
+        "response": { "content": [{ "type": "text", "text": "Team 'NOPE' not found." }], "isError": true },
+    });
+
+    assert!(check_case_against_schema(&case, tool).is_err());
+    let mut fitting = case.clone();
+    fitting["arguments"]["priority"] = json!(2);
+    assert_eq!(check_case_against_schema(&fitting, tool), Ok(()));
 }
 
 /// The JSON Schema subset the tools use: `type`, `required`, `items` and `enum`.

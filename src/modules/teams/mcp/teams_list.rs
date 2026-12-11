@@ -1,7 +1,5 @@
 //! PHP: `App\Modules\Teams\Mcp\Tools\TeamsList`.
 
-use std::collections::HashMap;
-
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
@@ -47,24 +45,19 @@ async fn teams_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
 
     let teams = ws.query::<Team>().order_by(Team::name).get().await?;
-    // PHP's `withCount('issues')` carries `Issue`'s scopes: soft-deleted issues do not count,
-    // archived ones do.
-    let mut issue_counts: HashMap<u64, u64> = HashMap::new();
-    let team_ids: Vec<u64> = ws.query::<Issue>().pluck(Issue::team_id).await?;
-    for team_id in team_ids {
-        *issue_counts.entry(team_id).or_default() += 1;
-    }
 
-    let data: Vec<Value> = teams
-        .iter()
-        .map(|team| {
-            json!({
-                "key": team.key,
-                "name": team.name,
-                "color": team.color,
-                "issue_count": issue_counts.get(&team.id).copied().unwrap_or(0),
-            })
-        })
-        .collect();
+    let mut data = Vec::with_capacity(teams.len());
+    for team in &teams {
+        // PHP's `withCount('issues')` carries `Issue`'s scopes: soft-deleted issues do not count,
+        // archived ones do. Model queries select no aggregate column, so this is one `COUNT(*)`
+        // per team through the door, as `GET /workspace/teams` does.
+        let issue_count = ws.query::<Issue>().filter(Issue::team_id.eq(team.id)).count().await?;
+        data.push(json!({
+            "key": team.key,
+            "name": team.name,
+            "color": team.color,
+            "issue_count": issue_count,
+        }));
+    }
     Ok(json!({ "data": data }))
 }

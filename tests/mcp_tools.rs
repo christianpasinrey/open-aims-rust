@@ -69,10 +69,16 @@ const WRITING_TOOLS: [&str; 2] = ["issues-create", "teams-create"];
 
 /// Cases this port answers differently from PHP on purpose (`docs/framework-notes.md`, "Deliberate
 /// deviations"): PHP's 500 becomes the tool's own error.
-const DEVIATIONS: &[(&str, &str)] = &[(
-    "teams_create_duplicate_after_truncation",
-    "Team key 'DESIGNSY' already exists in this workspace.",
-)];
+const DEVIATIONS: &[(&str, &str)] = &[
+    (
+        "teams_create_duplicate_after_truncation",
+        "Team key 'DESIGNSY' already exists in this workspace.",
+    ),
+    (
+        "teams_create_key_without_letters",
+        "Team key 'TEAM' already exists in this workspace.",
+    ),
+];
 
 /// What `dump-contract.php` does before a case (its `before` closures).
 async fn prepare(data: &mut PhpDataset, case: &Value) -> laravel::Result<()> {
@@ -82,16 +88,21 @@ async fn prepare(data: &mut PhpDataset, case: &Value) -> laravel::Result<()> {
             join(&data.a.workspace, &cam, "member").await?;
             data.c = Some(cam);
         }
-        "teams_create_as_guest" => {
-            let (workspace_id, user_id) = (data.a.workspace.id, data.user("user_c").id);
-            laravel::db::query!(
-                "UPDATE workspace_members SET role = 'guest' WHERE workspace_id = {workspace_id} AND user_id = {user_id}"
-            )
-            .update()
-            .await?;
-        }
+        "teams_create_as_guest" => set_role(data, "guest").await?,
+        "teams_create_as_admin" => set_role(data, "admin").await?,
         _ => {}
     }
+    Ok(())
+}
+
+/// `user_c`'s role in workspace A.
+async fn set_role(data: &PhpDataset, role: &str) -> laravel::Result<()> {
+    let (workspace_id, user_id) = (data.a.workspace.id, data.user("user_c").id);
+    laravel::db::query!(
+        "UPDATE workspace_members SET role = {role} WHERE workspace_id = {workspace_id} AND user_id = {user_id}"
+    )
+    .update()
+    .await?;
     Ok(())
 }
 
@@ -165,6 +176,10 @@ fixture_cases![
     teams_list_explicit_workspace,
     teams_list_foreign_workspace_slug,
     teams_list_user_b,
+    teams_create_as_admin,
+    teams_create_team_key,
+    teams_create_key_without_letters,
+    teams_create_long_name,
 ];
 
 /// Every fixture case of a tool in the production registry has its test above.
@@ -803,6 +818,37 @@ async fn issues_list_orders_labels_by_label_id(app: Application) -> laravel::Res
         .find(|row| row["identifier"] == "ENG-2")
         .unwrap();
     assert_eq!(row["labels"], json!(["zulu", "alpha"]));
+    Ok(())
+}
+
+#[derive(laravel::model::Fill)]
+#[fills(Issue)]
+struct Archive {
+    archived_at: Option<laravel::time::Timestamp>,
+}
+
+/// PHP's `withCount('issues')` applies `Issue`'s global scopes, `SoftDeletes` among them, and no
+/// archive scope exists: a soft-deleted issue does not count, an archived one does.
+#[laravel::test]
+async fn teams_list_counts_archived_issues_but_not_trashed_ones(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let ws = data.a.door().await?;
+    ws.trash(&data.a.issues[2]).await?;
+    ws.update(
+        &data.a.issues[1],
+        Archive {
+            archived_at: Some(laravel::now().into()),
+        },
+    )
+    .await?;
+
+    let listed = payload(&call_tool(&app, &data.a.user, "teams-list", json!({})).await);
+
+    assert_eq!(listed["data"][0]["key"], "ENG");
+    assert_eq!(
+        listed["data"][0]["issue_count"], 2,
+        "3 issues, one trashed, one archived"
+    );
     Ok(())
 }
 
