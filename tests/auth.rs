@@ -135,8 +135,14 @@ async fn logout_ends_the_session(app: Application) -> laravel::Result<()> {
 
 #[laravel::test]
 async fn home_redirects_authenticated_users(app: Application) -> laravel::Result<()> {
+    use app::modules::workspaces::models::{Workspace, WorkspaceMember};
+
     let user = User::factory().create().await?;
 
+    // `/` is not on `RequireWorkspace`'s allow-list: without a workspace the user is sent to onboarding.
+    app.get("/").acting_as(&user).await.assert_redirect_to("/onboarding");
+    let workspace = create!(Workspace::factory() { owner: &user }).await?;
+    create!(WorkspaceMember::factory() { workspace: &workspace, user: &user, role: "owner" }).await?;
     app.get("/").acting_as(&user).await.assert_redirect_to("/issues");
     app.get("/").await.assert_ok().assert_inertia().component("Welcome");
 

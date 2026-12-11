@@ -157,7 +157,7 @@ async fn user_workspaces_payload(user_id: u64) -> laravel::Result<Value> {
 }
 
 /// PHP's `workspaceColor`: a non-empty string `settings.color`, else the default repo purple.
-fn workspace_color(workspace: &Workspace) -> &str {
+pub fn workspace_color(workspace: &Workspace) -> &str {
     workspace
         .settings
         .as_ref()

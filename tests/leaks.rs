@@ -1070,6 +1070,196 @@ async fn leak_workspace_teams_lists_this_workspace_only(app: Application) -> lar
     Ok(())
 }
 
+#[laravel::test]
+async fn leak_workspace_update(app: Application) -> laravel::Result<()> {
+    use app::modules::workspaces::models::Workspace;
+
+    let (a, b) = two_workspaces(&app).await?;
+    let body = serde_json::json!({ "name": "Hijack", "color": "#ff0000", "telegram_enabled": true });
+
+    let foreign = app
+        .patch(format!("/workspace/{}", b.workspace.slug))
+        .json(&body)
+        .acting_as(&a.user)
+        .await;
+    let unknown = app
+        .patch("/workspace/no-such-workspace")
+        .json(&body)
+        .acting_as(&a.user)
+        .await;
+
+    assert_eq!(foreign.status(), unknown.status());
+    foreign.assert_status(404);
+    let untouched = Workspace::find(b.workspace.id).await?.unwrap();
+    assert_eq!(untouched.name, b.workspace.name);
+    assert_eq!(untouched.settings, b.workspace.settings);
+    assert_eq!(untouched.updated_at, b.workspace.updated_at);
+    app.patch(format!("/workspace/{}", a.workspace.slug))
+        .json(&body)
+        .acting_as(&a.user)
+        .await
+        .assert_status(302);
+    assert_eq!(Workspace::find(a.workspace.id).await?.unwrap().name, "Hijack");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_workspace_switch(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let session = serde_json::json!({ "current_workspace_id": a.workspace.id });
+
+    let foreign = app
+        .post(format!("/workspace/switch?workspace={}", b.workspace.slug))
+        .acting_as(&a.user)
+        .with_session(&session)
+        .await;
+    let unknown = app
+        .post("/workspace/switch?workspace=no-such-workspace")
+        .acting_as(&a.user)
+        .with_session(&session)
+        .await;
+
+    assert_eq!(foreign.status(), unknown.status());
+    foreign.assert_status(404);
+    foreign.assert_session_has("current_workspace_id", a.workspace.id);
+    app.post(format!("/workspace/switch?workspace={}", a.workspace.slug))
+        .acting_as(&a.user)
+        .await
+        .assert_status(302);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_workspace_members_and_settings(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+
+    let members = app.get("/workspace/members").acting_as(&a.user).await;
+    members
+        .assert_ok()
+        .assert_inertia()
+        .has_count("members", 1)
+        .equals("count", 1);
+    let json = app.get("/workspace/members?json=1").acting_as(&a.user).await;
+    json.assert_ok().assert_json_count_at("data", 1);
+    for response in [&members, &json] {
+        assert!(!response.text().contains(&b.user.email), "B's member leaked");
+    }
+
+    let settings = app.get("/workspace/settings").acting_as(&a.user).await;
+    settings
+        .assert_ok()
+        .assert_inertia()
+        .equals("ws.slug", a.workspace.slug.as_str());
+    assert!(!settings.text().contains(&b.workspace.slug), "B's workspace leaked");
+
+    // A session that points at B is a 403, with no part of B in it.
+    let stale = app
+        .get("/workspace/members")
+        .acting_as(&a.user)
+        .with_session(serde_json::json!({ "current_workspace_id": b.workspace.id }))
+        .await;
+    stale.assert_status(403);
+    assert!(!stale.text().contains(&b.user.email));
+
+    Ok(())
+}
+
+/// `teams-list` as A's member lists A's teams only, and B's slug answers like a slug that exists
+/// nowhere.
+#[laravel::test]
+async fn leak_mcp_teams_list(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, error_text, payload, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+
+    let own = call_tool(&app, &data.a.user, "teams-list", json!({})).await;
+    assert_eq!(
+        payload(&own),
+        json!({ "data": [{ "key": "ENG", "name": "Engineering", "color": "#6366f1", "issue_count": 3 }] }),
+        "A's one team, with A's issues counted"
+    );
+    assert_nothing_of_b(&data, text(&own));
+
+    let foreign = call_tool(
+        &app,
+        &data.a.user,
+        "teams-list",
+        json!({ "workspace_slug": "beta-works" }),
+    )
+    .await;
+    let unknown = call_tool(&app, &data.a.user, "teams-list", json!({ "workspace_slug": "nowhere" })).await;
+    assert_eq!(
+        error_text(&foreign).replace("beta-works", "nowhere"),
+        error_text(&unknown)
+    );
+    Ok(())
+}
+
+/// `teams-create` as A's owner: B's slug is refused like a missing one, B's key is free in A (the
+/// team is created in A), and B keeps its one team, unchanged.
+#[laravel::test]
+async fn leak_mcp_teams_create(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, error_text, payload};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let (ws_a, ws_b) = (data.a.door().await?, data.b.door().await?);
+    let b_teams = || async { ws_b.query::<Team>().order_by(Team::id).get().await };
+    let before = b_teams().await?;
+
+    let foreign = call_tool(
+        &app,
+        &data.a.user,
+        "teams-create",
+        json!({ "workspace_slug": "beta-works", "name": "Sneaky" }),
+    )
+    .await;
+    let unknown = call_tool(
+        &app,
+        &data.a.user,
+        "teams-create",
+        json!({ "workspace_slug": "nowhere", "name": "Sneaky" }),
+    )
+    .await;
+    assert_eq!(
+        error_text(&foreign).replace("beta-works", "nowhere"),
+        error_text(&unknown)
+    );
+
+    let created = call_tool(
+        &app,
+        &data.a.user,
+        "teams-create",
+        json!({ "name": "Ops Too", "key": "ops" }),
+    )
+    .await;
+    assert_eq!(payload(&created), json!({ "key": "OPS", "name": "Ops Too" }));
+    assert!(ws_a.query::<Team>().filter(Team::key.eq("OPS")).exists().await?);
+    assert_eq!(
+        ws_a.query::<WorkflowState>().count().await?,
+        12,
+        "the new team got PHP's six states, in A"
+    );
+
+    let after = b_teams().await?;
+    assert_eq!(
+        after
+            .iter()
+            .map(|team| (team.id, &team.name, team.updated_at))
+            .collect::<Vec<_>>(),
+        before
+            .iter()
+            .map(|team| (team.id, &team.name, team.updated_at))
+            .collect::<Vec<_>>(),
+        "B's teams are unchanged"
+    );
+    assert_eq!(ws_b.query::<WorkflowState>().count().await?, 6);
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------------------------
 // Task 1.5: invitations, join requests, discovery, user search
 

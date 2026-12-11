@@ -174,12 +174,15 @@ async fn stale_session_workspace_gets_403(app: Application) -> laravel::Result<(
     Ok(())
 }
 
-/// PHP redirects to onboarding (Phase 1); Phase 0 answers 403.
+/// PHP's `RequireWorkspace` sends a user with no workspace to onboarding (`tests/workspaces.rs` covers the rest).
 #[laravel::test(app = app_with_probe)]
-async fn user_without_workspace_gets_403(app: Application) -> laravel::Result<()> {
+async fn user_without_workspace_is_sent_to_onboarding(app: Application) -> laravel::Result<()> {
     let loner = User::factory().create().await?;
 
-    app.get("/__probe/workspace").acting_as(&loner).await.assert_status(403);
+    app.get("/__probe/workspace")
+        .acting_as(&loner)
+        .await
+        .assert_redirect_to("/onboarding");
 
     Ok(())
 }
