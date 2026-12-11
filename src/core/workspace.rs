@@ -26,7 +26,10 @@ use laravel::time::{SignedDuration, Timestamp};
 use crate::models::User;
 use crate::modules::cycles::models::Cycle;
 use crate::modules::favourites::models::UserFavourite;
-use crate::modules::issues::models::{Issue, IssueActivity};
+use crate::modules::issues::models::{
+    Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
+};
+use crate::modules::media::models::Media;
 use crate::modules::plans::models::Plan;
 use crate::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
 use crate::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
@@ -646,6 +649,16 @@ impl CurrentWorkspace {
             Ok(after)
         })
         .await
+    }
+
+    /// `row` read again through the door with `FOR UPDATE`, as stored now; a row of another workspace
+    /// (directly or through its parent) or a soft-deleted one is `OutsideWorkspace`. No events, no
+    /// writes. The lock lasts until the caller's transaction ends, so call it inside the transaction
+    /// that reads and then writes: demoting the current plan before inserting a new one, refusing a
+    /// duplicate relation (lock both issues in id order), ensuring labels (lock the team). Outside a
+    /// transaction the lock is released at once.
+    pub async fn lock<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<M> {
+        self.locked::<M>(M::META.key.get(row).clone()).await
     }
 
     /// The row with `key` in this workspace, not soft-deleted, locked until the transaction ends.
@@ -1878,6 +1891,13 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<Cycle>(),
     owned_table::<UserFavourite>(),
     owned_table::<IssueActivity>(),
+    owned_table::<Comment>(),
+    owned_table::<IssueRelation>(),
+    owned_table::<IssueResource>(),
+    owned_table::<Media>(),
+    owned_table::<IssueSubscription>(),
+    owned_table::<Attachment>(),
+    owned_table::<Reaction>(),
     owned_table::<Plan>(),
 ];
 
