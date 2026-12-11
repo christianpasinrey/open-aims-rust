@@ -4,16 +4,22 @@ use app::core::workspace::{
     CurrentWorkspace, JoinRow, Operator, OperatorRole, Reference, Synced, WorkspaceOwned, WorkspaceViolation,
     add_member_as_operator, list_workspaces_for_operator, memberships_of, owned_through,
 };
+use app::core::workspace::{
+    InvitationError, InvitationPreview, InvitationRef, InviteCandidate, JoinError, JoinOutcome, PendingInvitation,
+    PublicWorkspace, Relationship, accept_invitation, decline_invitation, discover_workspaces, invitation_preview,
+    join_workspace, pending_invitations,
+};
 use app::models::User;
 use app::modules::issues::models::Issue;
 use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
 use app::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
-use app::modules::workspaces::models::{Workspace, WorkspaceMember};
+use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 use laravel::auth::Authenticate;
 use laravel::db::Condition;
 use laravel::model::{Column, Fill, create, model};
 use laravel::prelude::{Json, Router};
 use laravel::testing::prelude::*;
+use laravel::time::SignedDuration;
 use support::{join, two_workspaces};
 
 const NOT_A_MEMBER: &str = "You are not a member of this workspace.";
@@ -2014,6 +2020,386 @@ async fn project_teams_join_only_teams_of_the_workspace(app: Application) -> lar
             model: "Team"
         }
     );
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Invitations, join requests and discovery.
+
+/// An invitation of `fixture`'s workspace, made through its owner's door as a handler would.
+async fn invite(
+    fixture: &support::WsFixture,
+    email: &str,
+    role: &str,
+    token: &str,
+) -> laravel::Result<WorkspaceInvitation> {
+    fixture
+        .door()
+        .await?
+        .create(
+            WorkspaceInvitation::create()
+                .email(email)
+                .role(role)
+                .token(token)
+                .invited_by_user_id(fixture.user.id)
+                .expires_at(laravel::now().timestamp() + SignedDuration::from_hours(72)),
+        )
+        .await
+}
+
+fn token(seed: char) -> String {
+    std::iter::repeat_n(seed, 64).collect()
+}
+
+#[laravel::test]
+async fn an_invitation_token_shows_only_its_workspaces_public_fields(app: Application) -> laravel::Result<()> {
+    let (_a, b) = two_workspaces(&app).await?;
+    let invited = User::factory().create().await?;
+    invite(&b, &invited.email.to_lowercase(), "admin", &token('b')).await?;
+
+    let preview = invitation_preview(&token('b')).await?.expect("a usable token");
+
+    assert_eq!(
+        preview,
+        InvitationPreview {
+            email: invited.email.to_lowercase(),
+            workspace: PublicWorkspace {
+                id: b.workspace.id,
+                name: b.workspace.name.clone(),
+                slug: b.workspace.slug.clone(),
+            },
+            account_exists: true,
+        }
+    );
+    let shown = serde_json::to_value(&preview)?;
+    assert_eq!(
+        shown["workspace"].as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["id", "name", "slug"]
+    );
+    assert!(invitation_preview(&token('z')).await?.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_unusable_invitation_is_unavailable_whatever_the_reason(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let invited = User::factory().create().await?;
+    let ws_a = a.door().await?;
+    let expired = invite(&a, &invited.email, "member", &token('e')).await?;
+    let accepted = invite(&a, "accepted@example.com", "member", &token('c')).await?;
+    let declined = invite(&a, "declined@example.com", "member", &token('d')).await?;
+    let _ = &ws_a;
+    let (past, now) = (
+        laravel::now().timestamp() - SignedDuration::from_hours(1),
+        laravel::now().timestamp(),
+    );
+    let (expired_id, accepted_id, declined_id) = (expired.id, accepted.id, declined.id);
+    laravel::db::query!("UPDATE workspace_invitations SET expires_at = {past} WHERE id = {expired_id}")
+        .statement()
+        .await?;
+    laravel::db::query!("UPDATE workspace_invitations SET accepted_at = {now} WHERE id = {accepted_id}")
+        .statement()
+        .await?;
+    laravel::db::query!("UPDATE workspace_invitations SET declined_at = {now} WHERE id = {declined_id}")
+        .statement()
+        .await?;
+
+    for seed in ['e', 'c', 'd', 'x'] {
+        assert!(invitation_preview(&token(seed)).await?.is_none(), "{seed}");
+        let error = accept_invitation(InvitationRef::Token(&token(seed)), invited.id)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<InvitationError>(),
+            Some(&InvitationError::Unavailable)
+        );
+        assert_eq!(error.status(), 404);
+    }
+    assert!(memberships_of(invited.id).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn accepting_an_invitation_makes_a_member_with_its_role_once(app: Application) -> laravel::Result<()> {
+    let (_a, b) = two_workspaces(&app).await?;
+    let invited = create!(User::factory() { email: "Invited@Example.com" }).await?;
+    let invitation = invite(&b, "invited@example.com", "admin", &token('b')).await?;
+
+    let door = accept_invitation(InvitationRef::Token(&token('b')), invited.id).await?;
+
+    assert_eq!(door.workspace().id, b.workspace.id);
+    assert_eq!(door.role(), "admin");
+    app.assert_database_has(
+        "workspace_invitations",
+        json!({ "id": invitation.id, "declined_at": null }),
+    )
+    .await;
+    let stored = b
+        .door()
+        .await?
+        .query::<WorkspaceInvitation>()
+        .find(invitation.id)
+        .await?
+        .expect("the invitation");
+    assert!(stored.accepted_at.is_some());
+    // Consumed: a second use is unavailable, and the membership stays single.
+    let error = accept_invitation(InvitationRef::Id(invitation.id), invited.id)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.downcast_ref::<InvitationError>(),
+        Some(&InvitationError::Unavailable)
+    );
+    assert_eq!(memberships_of(invited.id).await?.len(), 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_invitation_is_only_for_its_email(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let invitation = invite(&b, "someone@example.com", "member", &token('b')).await?;
+
+    // A's owner holding B's token, or B's invitation id, gets nothing in B.
+    for reference in [InvitationRef::Token(&token('b')), InvitationRef::Id(invitation.id)] {
+        let error = accept_invitation(reference, a.user.id).await.unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<InvitationError>(),
+            Some(&InvitationError::NotAddressedToYou)
+        );
+        assert_eq!(error.status(), 403);
+        let error = decline_invitation(reference, a.user.id).await.unwrap_err();
+        assert_eq!(
+            error.downcast_ref::<InvitationError>(),
+            Some(&InvitationError::NotAddressedToYou)
+        );
+    }
+    assert!(
+        CurrentWorkspace::for_member(b.workspace.clone(), a.user.id)
+            .await?
+            .is_none()
+    );
+    app.assert_database_has(
+        "workspace_invitations",
+        json!({ "id": invitation.id, "accepted_at": null, "declined_at": null }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_inbox_lists_only_usable_invitations_to_the_users_email(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let invited = create!(User::factory() { email: "Inbox@Example.com" }).await?;
+    let to_b = invite(&b, "inbox@example.com", "guest", &token('b')).await?;
+    let to_a = invite(&a, "inbox@example.com", "member", &token('a')).await?;
+    invite(&a, "other@example.com", "member", &token('o')).await?;
+    decline_invitation(InvitationRef::Id(to_a.id), invited.id).await?;
+
+    let inbox = pending_invitations(invited.id).await?;
+
+    assert_eq!(
+        inbox,
+        [PendingInvitation {
+            id: to_b.id,
+            role: "guest".into(),
+            expires_at: to_b.expires_at,
+            workspace: PublicWorkspace::from(&b.workspace),
+            invited_by: Some(b.user.name.clone()),
+        }]
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_member_of_a_cannot_list_bs_invitations_or_requests(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let outsider = User::factory().create().await?;
+    invite(&b, "x@example.com", "member", &token('b')).await?;
+    let ws_b = b.door().await?;
+    let b_id = b.workspace.id;
+    laravel::db::query!("UPDATE workspaces SET join_policy = 'request' WHERE id = {b_id}")
+        .statement()
+        .await?;
+    join_workspace(&b.workspace.slug, outsider.id).await?;
+
+    let ws_a = a.door().await?;
+    assert_eq!(ws_a.query::<WorkspaceInvitation>().count().await?, 0);
+    assert_eq!(ws_a.query::<WorkspaceJoinRequest>().count().await?, 0);
+    assert_eq!(ws_b.query::<WorkspaceInvitation>().count().await?, 1);
+    assert_eq!(ws_b.query::<WorkspaceJoinRequest>().count().await?, 1);
+
+    // A's door cannot decide B's request: it is not a row of A.
+    let request = ws_b.query::<WorkspaceJoinRequest>().first().await?.unwrap();
+    let error = ws_a.decide_join_request(&request, true).await.unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    assert!(memberships_of(outsider.id).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn joining_follows_the_join_policy(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let joiner = User::factory().create().await?;
+    let set_policy = async |policy: &str| {
+        let id = a.workspace.id;
+        laravel::db::query!("UPDATE workspaces SET join_policy = {policy} WHERE id = {id}")
+            .statement()
+            .await
+    };
+
+    set_policy("private").await?;
+    let error = join_workspace(&a.workspace.slug, joiner.id).await.unwrap_err();
+    assert_eq!(error.downcast_ref::<JoinError>(), Some(&JoinError::Private));
+    let error = join_workspace("no-such-slug", joiner.id).await.unwrap_err();
+    assert_eq!(error.downcast_ref::<JoinError>(), Some(&JoinError::NotFound));
+
+    set_policy("request").await?;
+    let JoinOutcome::Requested { workspace, notify } = join_workspace(&a.workspace.slug, joiner.id).await? else {
+        panic!("a request workspace takes a join request");
+    };
+    assert_eq!(workspace, PublicWorkspace::from(&a.workspace));
+    assert_eq!(notify.iter().map(|user| user.id).collect::<Vec<_>>(), [a.user.id]);
+    assert!(memberships_of(joiner.id).await?.is_empty());
+
+    // The owner rejects, the user asks again (reset to pending), the owner approves.
+    let ws_a = a.door().await?;
+    let request = ws_a.query::<WorkspaceJoinRequest>().first().await?.unwrap();
+    ws_a.decide_join_request(&request, false).await?;
+    join_workspace(&a.workspace.slug, joiner.id).await?;
+    let request = ws_a.query::<WorkspaceJoinRequest>().first().await?.unwrap();
+    assert_eq!(
+        (request.status.as_str(), request.responded_by_user_id),
+        ("pending", None)
+    );
+    let decision = ws_a
+        .decide_join_request(&request, true)
+        .await?
+        .expect("a pending request");
+    assert!(decision.approved);
+    assert_eq!(decision.requester.map(|user| user.id), Some(joiner.id));
+    assert!(
+        ws_a.decide_join_request(&request, false).await?.is_none(),
+        "decided once"
+    );
+    let roles = memberships_of(joiner.id)
+        .await?
+        .into_iter()
+        .map(|membership| (membership.workspace_id, membership.role))
+        .collect::<Vec<_>>();
+    assert_eq!(roles, [(a.workspace.id, "member".to_owned())]);
+
+    // Open: straight in as a member; joining again is a no-op.
+    let newcomer = User::factory().create().await?;
+    set_policy("open").await?;
+    let JoinOutcome::Member(door) = join_workspace(&a.workspace.slug, newcomer.id).await? else {
+        panic!("an open workspace lets the user in");
+    };
+    assert_eq!(door.role(), "member");
+    assert!(matches!(
+        join_workspace(&a.workspace.slug, newcomer.id).await?,
+        JoinOutcome::Member(_)
+    ));
+    assert_eq!(memberships_of(newcomer.id).await?.len(), 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_owners_and_admins_decide_join_requests_or_search_users(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let member = User::factory().create().await?;
+    join(&a.workspace, &member, "member").await?;
+    let guest = User::factory().create().await?;
+    join(&a.workspace, &guest, "guest").await?;
+    let joiner = User::factory().create().await?;
+    let id = a.workspace.id;
+    laravel::db::query!("UPDATE workspaces SET join_policy = 'request' WHERE id = {id}")
+        .statement()
+        .await?;
+    join_workspace(&a.workspace.slug, joiner.id).await?;
+
+    for user in [&member, &guest] {
+        let door = CurrentWorkspace::for_member(a.workspace.clone(), user.id)
+            .await?
+            .unwrap();
+        let error = door.users_to_invite("someone").await.unwrap_err();
+        assert_eq!(error.status(), 403);
+        let request = door.query::<WorkspaceJoinRequest>().first().await?.unwrap();
+        let error = door.decide_join_request(&request, true).await.unwrap_err();
+        assert_eq!(error.status(), 403);
+    }
+    assert!(memberships_of(joiner.id).await?.is_empty());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn user_search_finds_non_members_and_marks_the_invited(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ana = create!(User::factory() { name: "Zana Uno", email: "zana1@example.com" }).await?;
+    let bea = create!(User::factory() { name: "Zana Dos", email: "zana2@example.com" }).await?;
+    join(&a.workspace, &ana, "member").await?;
+    invite(&a, "zana2@example.com", "member", &token('a')).await?;
+    let ws_a = a.door().await?;
+
+    assert_eq!(ws_a.users_to_invite("z").await?, Vec::<InviteCandidate>::new());
+    let found = ws_a.users_to_invite("  zana ").await?;
+
+    assert_eq!(
+        found,
+        [InviteCandidate {
+            id: bea.id,
+            name: "Zana Dos".into(),
+            email: "zana2@example.com".into(),
+            invited: true,
+        }]
+    );
+    // B's invitation to the same email does not count for A.
+    let ws_b = b.door().await?;
+    let in_b = ws_b.users_to_invite("zana").await?;
+    assert!(in_b.iter().all(|candidate| !candidate.invited), "{in_b:?}");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn discovery_lists_open_and_request_workspaces_with_the_users_relationship(
+    app: Application,
+) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let mine = create!(Workspace::factory() { name: "Qx Mine", join_policy: "open" }).await?;
+    join(&mine, &user, "member").await?;
+    let asked = create!(Workspace::factory() { name: "Qx Asked", join_policy: "request" }).await?;
+    let open = create!(Workspace::factory() { name: "Qx Open", join_policy: "open" }).await?;
+    let request = create!(Workspace::factory() { name: "Qx Request", join_policy: "request" }).await?;
+    create!(Workspace::factory() { name: "Qx Private", join_policy: "private" }).await?;
+    join_workspace(&asked.slug, user.id).await?;
+    let _ = &app;
+
+    let found = discover_workspaces(user.id, " qx ").await?;
+
+    assert_eq!(
+        found
+            .iter()
+            .map(|row| (row.name.as_str(), row.relationship))
+            .collect::<Vec<_>>(),
+        [
+            ("Qx Asked", Relationship::Pending),
+            ("Qx Mine", Relationship::Member),
+            ("Qx Open", Relationship::Open),
+            ("Qx Request", Relationship::Request),
+        ]
+    );
+    assert_eq!(found[2].slug, open.slug);
+    assert_eq!(found[3].slug, request.slug);
+    assert!(discover_workspaces(user.id, "   ").await?.is_empty());
 
     Ok(())
 }

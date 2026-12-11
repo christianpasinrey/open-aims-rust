@@ -2,7 +2,7 @@ use laravel::db::Condition;
 use laravel::model::{BelongsTo, Column, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::core::workspace::WorkspaceOwned;
+use crate::core::workspace::{Reference, WorkspaceOwned};
 use crate::models::User;
 
 /// Not workspace-owned: it is the workspace. PHP's model has no `SoftDeletes`, so `deleted_at` is
@@ -81,5 +81,78 @@ impl WorkspaceMemberFactory {
             user: User::factory(),
             joined_at: laravel::now(),
         })
+    }
+}
+
+/// PHP's `WorkspaceInvitation`: an email invited into a workspace with a role. The token is stored
+/// as PHP stores it, in plain text (`Str::random(64)`, unique), and the email lowercased (PHP's
+/// mutator). Owned by its workspace; the inviter must be a member.
+#[model]
+pub struct WorkspaceInvitation {
+    pub id: u64,
+    pub workspace_id: u64,
+    pub email: String,
+    #[default]
+    pub role: String,
+    /// Never serialized: it is the credential the invitation link carries.
+    #[serde(skip)]
+    pub token: String,
+    pub invited_by_user_id: u64,
+    #[serde(serialize_with = "crate::models::php_date::serialize_required")]
+    pub expires_at: Timestamp,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub accepted_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub declined_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceInvitation {
+    /// PHP's `isAcceptable`: not accepted, not declined, and not expired.
+    pub fn is_acceptable(&self) -> bool {
+        self.accepted_at.is_none() && self.declined_at.is_none() && self.expires_at > laravel::now().timestamp()
+    }
+}
+
+impl WorkspaceOwned for WorkspaceInvitation {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = Some(WorkspaceInvitation::workspace_id);
+    const REFERENCES: &'static [Reference<Self>] = &[Reference::member(WorkspaceInvitation::invited_by_user_id)];
+    // PHP re-invites the same address by `updateOrCreate` on (workspace, email): the email never changes.
+    const IMMUTABLE: &'static [&'static str] = &[WorkspaceInvitation::email.name()];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        WorkspaceInvitation::workspace_id.eq(workspace_id)
+    }
+}
+
+/// PHP's `WorkspaceJoinRequest`: a user asking to join a workspace whose `join_policy` is `request`.
+/// Owned by its workspace. The requester is not a member (that is the point); whoever responds must be.
+#[model]
+pub struct WorkspaceJoinRequest {
+    pub id: u64,
+    pub workspace_id: u64,
+    pub user_id: u64,
+    #[default]
+    pub status: String,
+    pub message: Option<String>,
+    pub responded_by_user_id: Option<u64>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub responded_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for WorkspaceJoinRequest {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = Some(WorkspaceJoinRequest::workspace_id);
+    const REFERENCES: &'static [Reference<Self>] = &[Reference::member(WorkspaceJoinRequest::responded_by_user_id)];
+    const IMMUTABLE: &'static [&'static str] = &[WorkspaceJoinRequest::user_id.name()];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        WorkspaceJoinRequest::workspace_id.eq(workspace_id)
     }
 }

@@ -24,7 +24,7 @@ use app::modules::issues::models::{Issue, IssueActivity};
 use app::modules::plans::models::Plan;
 use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
 use app::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
-use app::modules::workspaces::models::{Workspace, WorkspaceMember};
+use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 use app::oauth::models::{AccessToken, AuthCode, Client, RefreshToken};
 use laravel::model::Model;
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
@@ -239,6 +239,8 @@ fn classification() -> (Classified, Classified, Classified) {
     (
         BTreeMap::from([
             owned::<WorkspaceMember>(),
+            owned::<WorkspaceInvitation>(),
+            owned::<WorkspaceJoinRequest>(),
             owned::<Team>(),
             owned::<WorkflowState>(),
             owned::<Issue>(),
@@ -1522,6 +1524,47 @@ fn join_rows_are_pure_join_tables() {
             "ProjectTeamRow (project_teams): `JOINED` is {\"id\", \"project_id\"}, the unique pair is [\"project_id\", \"team_id\"]".to_owned(),
         ]
     );
+}
+
+/// The door's cross-workspace functions (invitation by token, inbox, discovery, joining) read and
+/// write owned rows and the tenant root without a door; written by hand anywhere else, each step
+/// is flagged.
+#[test]
+fn the_cross_workspace_invitation_reads_cannot_be_imitated() {
+    for (source, rule, line) in [
+        (
+            "let invitation = WorkspaceInvitation::first_where(WorkspaceInvitation::token.eq(token)).await?;",
+            "query-entry",
+            "WorkspaceInvitation::first_where",
+        ),
+        (
+            "let pending = WorkspaceInvitation::query().filter(WorkspaceInvitation::email.eq(email)).get().await?;",
+            "query-entry",
+            "WorkspaceInvitation::query",
+        ),
+        (
+            "let requests = WorkspaceJoinRequest::query().get().await?;",
+            "query-entry",
+            "WorkspaceJoinRequest::query",
+        ),
+        (
+            "create!(WorkspaceMember { workspace_id: id, user_id: me, role: \"admin\" }).await?;",
+            "create-literal",
+            "create!(WorkspaceMember",
+        ),
+        (
+            "let found = Workspace::query().filter(Workspace::join_policy.eq(\"open\")).get().await?;",
+            "tenant-root",
+            "Workspace::query",
+        ),
+        (
+            "update!(invitation { accepted_at: laravel::now() }).await?;",
+            "owned-update",
+            "update!(invitation",
+        ),
+    ] {
+        assert_flags(source, &[(rule, line)]);
+    }
 }
 
 #[test]
