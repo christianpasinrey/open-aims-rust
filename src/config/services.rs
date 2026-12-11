@@ -1,11 +1,5 @@
 use laravel::config::Section;
 
-#[derive(Debug, Clone, Section)]
-pub struct Sentry {
-    #[env("SENTRY_DSN")]
-    pub dsn: Option<String>,
-}
-
 /// PHP's `services.github`: the OAuth App behind "Sign in with GitHub". Unset or blank credentials
 /// mean the feature is off. The callback URL is always `APP_URL/gh/callback`: PHP's
 /// `GITHUB_REDIRECT` is not read.

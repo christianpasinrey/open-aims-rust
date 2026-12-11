@@ -1697,3 +1697,24 @@ async fn json_shapes_match_the_php_reference(app: Application) -> laravel::Resul
 
     Ok(())
 }
+
+/// The QR code, the setup key and the recovery codes are secrets: no cache may keep them.
+#[laravel::test]
+async fn two_factor_secrets_are_not_cacheable(app: Application) -> laravel::Result<()> {
+    let user = two_factor_user(true).await?;
+
+    for path in [
+        "/user/two-factor-qr-code",
+        "/user/two-factor-secret-key",
+        "/user/two-factor-recovery-codes",
+    ] {
+        app.get(path)
+            .acting_as(&user)
+            .with_session(confirmed_session())
+            .await
+            .assert_ok()
+            .assert_header_contains("cache-control", "no-store");
+    }
+
+    Ok(())
+}

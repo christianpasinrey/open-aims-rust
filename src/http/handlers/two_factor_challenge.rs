@@ -75,6 +75,7 @@ pub async fn store(auth: Auth<User>, challenge: ValidRequest<Challenge>) -> lara
     let session = request.session()?;
     session.forget(PENDING_USER);
     let remember = session.pull::<bool>(PENDING_REMEMBER).unwrap_or(false);
+    auth::forget_previous_identity(session);
     auth.login(&user).remember(remember).await?;
     // A GitHub adoption waited for this: the second factor has passed, so it is written now.
     github_link::apply_held(session, user.id).await?;

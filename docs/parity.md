@@ -223,7 +223,7 @@ Two numbers must reconcile with `route:list`:
 | GET | `/.well-known/oauth-protected-resource` | mcp.oauth.protected-resource | `Closure` |  | JSON | - | done | `metadata_matches_the_php_fixture_fields`. |
 | DELETE | `/mcp` |  | `Closure` | api | 405 | - | done | 405 handler, `get_and_delete_are_405`. |
 | GET | `/mcp` |  | `Closure` | api | 405 | - | done | 405 handler, `get_and_delete_are_405`. |
-| POST | `/mcp` |  | `Closure` | api,ReorderJsonAccept,AddWwwAuthenticateHeader,auth:api | JSON-RPC | P2-P6 | partial | JSON-RPC core done and tested (`tests/mcp_protocol.rs`), Bearer guard done; the registry is empty (`mcp_registry()` in src/app.rs): 0 of 40 tools, 0 of 4 resources, 0 of 3 prompts. |
+| POST | `/mcp` |  | `Closure` | api,ReorderJsonAccept,AddWwwAuthenticateHeader,auth:api | JSON-RPC | P2-P6 | partial | JSON-RPC core done and tested (`tests/mcp_protocol.rs`), Bearer guard done; the registry holds 3 of 40 tools (`current`, `issues-list`, `issues-create`; `mcp_registry()` in src/app.rs), 0 of 4 resources, 0 of 3 prompts. |
 | DELETE | `/oauth/authorize` | passport.authorizations.deny | `Laravel\Passport\DenyAuthorizationController@deny` | web,auth:web | JSON / redirect (Passport) | - | n/a | Replaced by design: deny is `POST /oauth/authorize` with `decision=deny` (deviation "OAuth (Task 9)"). |
 | GET | `/oauth/authorize` | passport.authorizations.authorize | `Laravel\Passport\AuthorizationController@authorize` | web | Blade `mcp::authorize` | - | done | `oauth::show`, Inertia `oauth/Authorize` (replaces laravel/mcp Blade view). Errors render a 400 page instead of redirecting (deviation list). |
 | POST | `/oauth/authorize` | passport.authorizations.approve | `Laravel\Passport\ApproveAuthorizationController@approve` | web,auth:web | JSON / redirect (Passport) | - | done | `oauth::store` (approve, and deny via `decision=deny`). |
@@ -249,8 +249,7 @@ Two numbers must reconcile with `route:list`:
 
 ### 1.15 Rust-only routes (not in the PHP table, not counted)
 
-- `GET /api/version` (`src/routes/api.rs`): scaffold route reporting the framework version (not in PHP).
-- `POST /broadcasting/auth`, `GET|POST /_workflow/resume`, `GET /api/{fallback}`: framework-provided.
+- `POST /broadcasting/auth`, `GET|POST /_workflow/resume`: framework-provided. (The scaffold's `GET /api/version` and `/api` group were removed: PHP has neither.)
 - `POST /oauth/revoke` (RFC 7009), `GET /.well-known/*` extra keys: additions documented in framework-notes ("Additions with no PHP counterpart").
 - `GET|PUT|PATCH|DELETE /mcp` answers 405 for the non-POST methods in one handler; PHP lists `GET` and `DELETE` separately.
 - `GET /up` is registered by `.health("/up")` (`src/app.rs`) and is absent from `route:list`.
@@ -479,7 +478,7 @@ Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases
 | Command | PHP file | What it does | Rust | Status | Notes |
 |---|---|---|---|---|---|
 | `user:create` | `app/Console/Commands/CreateUserCommand.php` | Interactive (Laravel Prompts): name, email, password + confirmation, optional workspace and role (`admin`/`member`/`guest`); creates user with `email_verified_at` set and a `workspace_members` row, in one transaction. Refuses to run non-interactively. | `src/console/user_create.rs` | partial | Prompts (`Nombre`, `Email`, `Contraseña` hidden, `Confirma la contraseña` hidden, `¿Crear el usuario?`), rules (name, email unique, `password` default rule), `email_verified_at` set, bcrypt at `BCRYPT_ROUNDS`, exit codes and `--no-interaction` refusal as PHP. **Missing: the workspace and role step and the `workspace_members` row.** A console has no `CurrentWorkspace`, and the door has no capability to list workspaces or to add a member who is not one yet; the command prints "Workspace attachment is not available yet in this build; attach the user from the app once invitations are ported." and creates the user without membership (`attach_to_workspace` in the command is the single place to fill in). Needs two operator-level door functions, specified in `docs/framework-notes.md` under the workspace-isolation "Phase 1, first" list. Password strength = the app's default `password` rule; production strictness comes from `password_defaults` in `src/app.rs` (pinned by `tests/user_create_password_rule.rs`). Success and notice lines go to stdout as in PHP; errors and warnings go to stderr (PHP writes them to stdout). Messages for failed rules are the framework's (`The email field must be a valid email address.`). PHP test: `tests/Feature/Console/CreateUserCommandTest.php` (6 cases); Rust: `tests/user_create.rs`. |
-| `inspire` | `routes/console.php` | Prints a quote | `src/console/inspire.rs` | n/a | Framework scaffold demo command, no contract. |
+| `inspire` | `routes/console.php` | Prints a quote | - | n/a | Stock scaffold demo command, no contract; not ported (the scaffold copy and its hourly schedule were removed). |
 
 ## 6. Integrations
 
@@ -550,7 +549,7 @@ Web group in PHP (`bootstrap/app.php`): Laravel defaults plus, appended in this 
 
 | Middleware | PHP file / where | What it does | Rust | Status | Notes |
 |---|---|---|---|---|---|
-| `ResolveWorkspace` | `app/Core/Http/Middleware/ResolveWorkspace.php` | For authenticated users picks the workspace from route `{workspace}` slug, else session `current_workspace_id`, else first membership (by `workspace_members.id`); 403 when not a member; binds `current.workspace` in the container and stores the id in the session. | `CurrentWorkspace` extractor + middleware, `src/core/workspace.rs` | done | `tests/workspace_scope.rs` (24 cases). PHP route `{workspace}` slug resolution: no PHP route uses it today. Left-workspace 403 deviation is documented. |
+| `ResolveWorkspace` | `app/Core/Http/Middleware/ResolveWorkspace.php` | For authenticated users picks the workspace from route `{workspace}` slug, else session `current_workspace_id`, else first membership (by `workspace_members.id`); 403 when not a member; binds `current.workspace` in the container and stores the id in the session. | `CurrentWorkspace` extractor + middleware, `src/core/workspace.rs` | done | `tests/workspace_scope.rs` (24 cases). PHP route `{workspace}` slug resolution: no PHP route uses it today. Left-workspace 403 deviation is documented (logout is exempt here). |
 | `RequireWorkspace` | `app/Core/Http/Middleware/RequireWorkspace.php` | Authenticated user with no workspace is redirected to `onboarding`, except route names `onboarding, workspaces.store, workspace.switch, invitations.accept(.show), logout, dashboard` and prefixes `login, register, logout, forgot-password, reset-password, email, user/confirm-password, two-factor-challenge, invite, invitations, onboarding, workspaces, gh, build, storage, settings`; JSON requests pass through. | `CurrentWorkspace` answers 403 | partial | Deviation "No workspace": 403 instead of the onboarding redirect until Phase 1. |
 | `HandleAppearance` | `app/Http/Middleware/HandleAppearance.php` | Shares the `appearance` cookie (`light`/`dark`/`system`) with Blade. | `handle_appearance` (`src/http/middleware/appearance.rs`) + `resources/views/app.html` | done | Cookie value selects one of three fixed strings (anything else is `system`), shared with the root view; `dark` class server-side, inline media-query script for `system`. `tests/appearance.rs` (7, includes the 404 page). |
 | `EncryptCookies` exceptions | `bootstrap/app.php` `encryptCookies(except: ['appearance','sidebar_state'])` | Two cookies stay readable by JS/Blade. | `EncryptCookies::except(["appearance", "sidebar_state"])` in `src/app.rs` | done | Both exempt; `sidebar_state` is read for `sidebarOpen` (`shared_props_have_the_php_shape`), `appearance` by `handle_appearance` (`appearance_cookie_is_not_encrypted`). |
@@ -609,7 +608,7 @@ There are no `Policy` classes and no `Gate::define` calls (`grep` over `app/`). 
 | `Password::defaults` | `AppServiceProvider.php` | Production only: min 12, mixed case, letters, numbers, symbols, uncompromised. | `password_defaults` in `src/app.rs` (`PasswordRule` instance) | partial | Same split by environment; `uncompromised` omitted (framework has none; deviation). `production_requires_strong_passwords`, `password_rules_run_only_after_the_token_is_accepted`. |
 | `DB::prohibitDestructiveCommands` | `AppServiceProvider.php` | In production blocks `migrate:fresh` etc. | - | n/a | Rust migrations are forward-only; no equivalent commands. |
 | `Date::use(CarbonImmutable)` | `AppServiceProvider.php` | Immutable dates. | `Timestamp` | n/a | Language-level difference. |
-| Module discovery | `app/Core/Support/ModuleDiscovery.php`, `ModuleRegistry`, `*ModuleManifest` | Auto-registers 10 modules and their MCP tools (`ProvidesMcpTools`) and route files. | `src/modules/*`, `mcp_registry()` | partial | Rust modules registered by hand; registry empty. |
+| Module discovery | `app/Core/Support/ModuleDiscovery.php`, `ModuleRegistry`, `*ModuleManifest` | Auto-registers 10 modules and their MCP tools (`ProvidesMcpTools`) and route files. | `src/modules/*`, `mcp_registry()` | partial | Rust modules registered by hand; the registry holds 3 of 40 tools (`current`, `issues-list`, `issues-create`). |
 | `WorkspaceScope` | `app/Core/Scopes/WorkspaceScope.php` via `BelongsToWorkspace` | Global `where workspace_id = current` on 8 models (Issue, Project, Team, Graph, GraphNode, Initiative, IssueView, UserFavourite). ⚠ It adds NOTHING when `current.workspace` is not bound (lines 23-31): queue jobs, observers run from jobs, console and any code before `ResolveWorkspace` read all workspaces. | `CurrentWorkspace` door (`src/core/workspace.rs`) | done | Replaced by design; `tests/workspace_scope.rs`, `leaks.rs`, `arch_workspace_scope.rs`. PHP `tests/Unit/Core/WorkspaceScopeTest.php` (5 cases) re-expressed. |
 | Route constraint `identifier` | `app/Modules/Issues/routes.php` | `[A-Za-z]+-\d+` on all `issues/{identifier}` routes; `whereNumber` on ids. | - | todo | Keep when porting routes. |
 
@@ -751,13 +750,13 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 
 | Rust test file | Cases | Covers |
 |---|---|---|
-| `tests/arch_workspace_scope.rs` | 69 | Architecture rules for workspace isolation (framework-notes "rules for new code") |
+| `tests/arch_workspace_scope.rs` | 74 | Architecture rules for workspace isolation (framework-notes "rules for new code") |
 | `tests/mcp_tools.rs` | 49 | MCP tools against `mcp-calls.json` (one test per case, 32 cases, generated by `fixture_cases!`) plus ported PHP cases, atomicity and numbering |
-| `tests/oauth.rs` | 43 | OAuth server and `/mcp` bearer guard (PHP has no OAuth tests) |
-| `tests/workspace_scope.rs` | 47 | `CurrentWorkspace` resolution rules, door updates and counters |
+| `tests/oauth.rs` | 49 | OAuth server and `/mcp` bearer guard, credential changes ending grants, no-store (PHP has no OAuth tests) |
+| `tests/workspace_scope.rs` | 48 | `CurrentWorkspace` resolution rules, door updates and counters |
 | `tests/mcp_protocol.rs` | 21 | MCP JSON-RPC protocol against PHP fixtures |
 | `tests/auth.rs` | 11 | Login, logout, throttle, PHP hash, timestamps, error page |
-| `tests/two_factor.rs` | 45 | Two-factor: PHP ports, fixtures (page, JSON shapes), challenge security (bypass, replay, window, recovery codes, throttle, fail closed, concurrency, fixation, remember cookies, no flashed codes, trimming), management endpoints, secrets at rest and in logs |
+| `tests/two_factor.rs` | 46 | Two-factor: PHP ports, fixtures (page, JSON shapes), challenge security (bypass, replay, window, recovery codes, throttle, fail closed, concurrency, fixation, remember cookies, no flashed codes, trimming), management endpoints, secrets at rest and in logs |
 | `tests/password_confirmation.rs` | 12 | Password confirmation: PHP ports, fixture, expiry, status, throttle, no rehash, CSRF |
 | `tests/user_create.rs` | 11 | `user:create` (prompts, rules, hidden password, verified user, bcrypt) |
 | `tests/user_create_password_rule.rs` | 1 | `user:create` honours the container's default (production) password rule |
@@ -767,14 +766,17 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/leaks.rs` | 12 | Cross-workspace leak cases (`GET /issues`, plans, the three MCP tools) |
 | `tests/mcp_contract.rs` | 6 | Ported tools equal the PHP tool list, in PHP's order; registry checks of rules against schemas; fixture arguments against the schemas |
 | `tests/issues_index.rs` | 6 | `GET /issues` and the shared props against PHP fixtures |
-| `tests/api.rs`, `tests/schema.rs`, `tests/welcome.rs` | 1 each | Version route, schema parity with PHP, welcome page |
+| `tests/schema.rs`, `tests/welcome.rs` | 1 each | Schema parity with PHP, welcome page |
+| `tests/guest_ip_limit.rs` | 3 | Per-address limit on the guest POSTs, per-identity login limit unchanged, `/oauth/revoke` throttle |
+| `tests/identity_switch.rs` | 3 | Sign-in forgets the previous identity's session keys; logout from a `403` workspace |
+| `tests/boot_guard.rs` | 1 | Refuses to boot with debug on in production |
 | inline `#[test]` in `src/oauth/*.rs` | 4 | PKCE, redirect URI, handlers |
 | inline `#[test]` in `src/actions/two_factor.rs` | 3 | RFC 6238 vectors, otpauth URL |
 | inline `#[test]` in `src/mcp/validation.rs`, `src/modules/issues/mcp/issues_create.rs` | 12 | Laravel validation port, PHP casts, Gherkin matching |
 | inline `#[test]` in `src/modules/issues/handlers.rs` | 1 | PHP `is_numeric` + `(int)` coercion of query values |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 460 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 482 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
