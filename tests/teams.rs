@@ -170,6 +170,13 @@ async fn snapshot(world: &World, which: &str, key: &str) -> laravel::Result<Valu
 /// A refused or failed request must answer as PHP did. Messages are compared for every answer the
 /// controllers write themselves; the framework's own "route not found" text is not PHP's.
 fn assert_same_answer(name: &str, response: &TestResponse, case: &Value) {
+    // Deliberate deviation (docs/framework-notes.md): PHP's 500 for `color: null` is a 422 on `color` here.
+    if name == "update_null_color_fails" {
+        assert_eq!(case["status"], 500, "the fixture still records PHP's 500");
+        assert_eq!(response.status().as_u16(), 422, "{name}: status");
+        assert_eq!(response.json()["errors"]["color"][0], "The color field is required.");
+        return;
+    }
     let status = case["status"].as_u64().unwrap();
     assert_eq!(u64::from(response.status().as_u16()), status, "{name}: status");
     if status == 302 {
@@ -593,6 +600,116 @@ async fn the_write_routes_by_role_follow_php(app: Application) -> laravel::Resul
         assert_eq!(team.name, format!("Edited by {role}"));
         assert_eq!(team.github_repo_full_name, Some(format!("acme/{role}")));
     }
+
+    Ok(())
+}
+
+/// Deliberate deviation: PHP answers `color: null` with a 500 (the rule is `nullable`, the column is
+/// not); here it is a validation error on `color` and nothing is saved.
+#[laravel::test]
+async fn a_null_color_is_a_validation_error_not_a_500(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+
+    app.patch("/teams/ENG")
+        .acting_as(world.user("ada"))
+        .header("accept", "application/json")
+        .json(json!({ "color": null, "name": "Not saved" }))
+        .await
+        .assert_status(422)
+        .assert_json_path("errors.color.0", "The color field is required.");
+
+    let team = Team::find_or_fail(world.a.team.id).await?;
+    assert_eq!(team.name, "Engineering");
+    assert_eq!(team.color, "#6366f1");
+
+    Ok(())
+}
+
+/// Deliberate deviation: PHP checks the typed key but stores the normalised one, so `my-key!` could
+/// pass the form and then hit the unique index (a 500). The normalised key is what is checked.
+#[laravel::test]
+async fn a_key_that_normalises_onto_an_existing_one_is_a_validation_error(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    let teams = || {
+        Team::query()
+            .filter(Team::workspace_id.eq(world.a.workspace.id))
+            .count()
+    };
+    app.post("/teams")
+        .acting_as(world.user("ada"))
+        .json(json!({ "name": "First", "key": "my-key" }))
+        .await
+        .assert_redirect();
+    let before = teams().await?;
+
+    for (typed, name) in [("my-key!", "Second"), ("MY_KEY", "Third"), ("e-n-g", "Fourth")] {
+        app.post("/teams")
+            .acting_as(world.user("ada"))
+            .header("accept", "application/json")
+            .json(json!({ "name": name, "key": typed }))
+            .await
+            .assert_status(422)
+            .assert_json_path("errors.key.0", "The key has already been taken.");
+    }
+    assert_eq!(teams().await?, before, "nothing was created");
+
+    Ok(())
+}
+
+/// The unique index stays as the backstop and answers like the form does.
+#[laravel::test]
+async fn create_team_answers_a_duplicate_key_with_a_validation_error(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    let ws = world.a.door().await?;
+
+    let error = create_team(
+        &ws,
+        NewTeam {
+            name: "Again".into(),
+            key: Some("ENG".into()),
+            color: None,
+            icon: None,
+        },
+    )
+    .await
+    .unwrap_err();
+
+    let invalid = error
+        .downcast_ref::<laravel::validation::InvalidInput>()
+        .expect("a validation error");
+    assert_eq!(
+        invalid.errors().get("key").map(Vec::as_slice),
+        Some(["The key has already been taken.".to_owned()].as_slice())
+    );
+    assert_eq!(snapshot(&world, "a", "ENG").await?["name"], "Engineering");
+
+    Ok(())
+}
+
+/// PHP's `firstOrCreate` when the pair is already there (a concurrent add, as far as one connection
+/// can show it): one row, the first role, and the same redirect.
+#[laravel::test]
+async fn adding_a_member_who_is_already_on_the_team_is_what_first_or_create_answers(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    create!(TeamMember::factory() {
+        team_id: world.a.team.id,
+        user_id: world.user("cleo").id,
+        role: "member",
+    })
+    .await?;
+
+    app.post("/teams/ENG/members")
+        .acting_as(world.user("ada"))
+        .json(json!({ "user_id": world.user("cleo").id, "role": "lead" }))
+        .await
+        .assert_redirect();
+
+    let rows = TeamMember::query()
+        .filter(TeamMember::team_id.eq(world.a.team.id))
+        .get()
+        .await?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].role, "member");
 
     Ok(())
 }

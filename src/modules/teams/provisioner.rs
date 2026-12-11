@@ -6,6 +6,7 @@
 
 use laravel::db;
 use laravel::model::Fill;
+use laravel::validation::InvalidInput;
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::teams::models::{Team, WorkflowState};
@@ -103,7 +104,7 @@ pub async fn create_team_with(ws: &CurrentWorkspace, input: NewTeam, states: &[D
             Some(key) if !key.is_empty() => normalize_key(key),
             _ => unique_key(ws, &generate_key(name)).await?,
         };
-        let team = ws
+        let created = ws
             .create(TeamRow {
                 name: name.to_owned(),
                 key,
@@ -113,11 +114,38 @@ pub async fn create_team_with(ws: &CurrentWorkspace, input: NewTeam, states: &[D
                     .unwrap_or_else(|| DEFAULT_COLOR.to_owned()),
                 icon: input.icon,
             })
-            .await?;
+            .await;
+        let team = match created {
+            Ok(team) => team,
+            // The unique index is the backstop for what the form's check missed (PHP: a 500).
+            Err(error) if db::is_unique_violation(&error) => return Err(key_taken(None).into()),
+            Err(error) => return Err(error),
+        };
         provision_with(ws, &team, states).await?;
         Ok(team)
     })
     .await
+}
+
+/// The validation errors plus `The key has already been taken.`, in the order of PHP's rules
+/// (`name`, `key`, `color`, `icon`; a field's own messages first).
+pub fn key_taken(errors: Option<InvalidInput>) -> InvalidInput {
+    let mut merged = InvalidInput::new();
+    for field in ["name", "key", "color", "icon"] {
+        if let Some(errors) = &errors {
+            for (name, messages) in errors.errors() {
+                if name == field {
+                    for message in messages {
+                        merged.add(field, message.clone());
+                    }
+                }
+            }
+        }
+        if field == "key" {
+            merged.add("key", "The key has already been taken.");
+        }
+    }
+    merged
 }
 
 /// Creates the default workflow states of `team` (which must be in the door's workspace).
@@ -150,7 +178,7 @@ fn php_trim(value: &str) -> &str {
 }
 
 /// `preg_replace('/[^A-Z0-9]/', '', strtoupper($key))`, cut to 8, or `TEAM` when nothing is left.
-fn normalize_key(key: &str) -> String {
+pub fn normalize_key(key: &str) -> String {
     let clean: String = key
         .to_ascii_uppercase()
         .chars()
