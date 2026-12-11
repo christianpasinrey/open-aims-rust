@@ -15,11 +15,13 @@ async-trait = "0.1"
 base64 = "0.23"
 getrandom = "0.4"
 hex = "0.4"
+hmac = "0.13"
 mimalloc = "0.1"
+qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-serde_urlencoded = "0.7"
+sha1 = "0.11"
 sha2 = "0.11"
 subtle = "2.6"
 thiserror = "2"
@@ -29,6 +31,7 @@ tracing = "0.1"
 url = "2.5"
 
 [dev-dependencies]
+serde_urlencoded = "0.7"
 # Tests build a captured `Console` to hold an `Operator`; `src/` cannot (the arch test keeps this
 # crate out of `[dependencies]`).
 laravel_console = { package = "laravel-rust-console", version = "=0.3.0", default-features = false }

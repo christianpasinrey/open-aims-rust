@@ -9,7 +9,7 @@ Framework details that were checked against this codebase are in [docs/framework
 - Rust 1.99 or later (rustup, stable). On Windows, use the MSVC toolchain with the Visual Studio Build Tools (C++ workload).
 - The Laravel CLI (`laravel new`, `laravel dev`, `laravel migrate`). If another `laravel` binary is first on your PATH, call this one by its full path, `~/.laravel/bin/laravel`.
 - Node.js (LTS) and npm.
-- MySQL 8.4.
+- MySQL 8.4. Never older than 8.0.19: the password-reset token upsert uses `INSERT … AS new ON DUPLICATE KEY UPDATE`, which older servers reject.
 
 ## Getting started
 
@@ -19,6 +19,7 @@ npm install
 # create the databases open_aims_rust and open_aims_rust_test in MySQL
 laravel key:generate     # writes APP_KEY to .env
 laravel migrate
+npm run build            # needed before serving without `laravel dev`: the OAuth consent page needs the built assets
 laravel dev              # http://127.0.0.1:8000, health check at /up
 ```
 

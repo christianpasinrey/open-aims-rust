@@ -172,7 +172,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
         HeaderValue::from_static("frame-ancestors 'none'"),
     );
 
-    Ok(response)
+    Ok(no_store(response))
 }
 
 #[laravel::input]
@@ -349,7 +349,7 @@ fn back_to_client(redirect_uri: &str, params: &[(&str, &str)], state: Option<&st
     }
 
     // An Inertia visit can't follow a redirect to another origin, or to a custom scheme...
-    Ok(Response::new(inertia::location(url.as_str())?))
+    Ok(no_store(Response::new(inertia::location(url.as_str())?)))
 }
 
 fn error_params(error: &OAuthError) -> [(&'static str, &'static str); 2] {

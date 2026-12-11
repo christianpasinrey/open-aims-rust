@@ -1,0 +1,277 @@
+[
+    {
+        "name": "login",
+        "request": {
+            "method": "POST",
+            "uri": "/login",
+            "body": {
+                "email": "ada@example.test",
+                "password": "password"
+            }
+        },
+        "status": 200,
+        "body": {
+            "two_factor": false
+        }
+    },
+    {
+        "name": "password_confirmation_required",
+        "request": {
+            "method": "GET",
+            "uri": "/user/two-factor-qr-code",
+            "body": null
+        },
+        "status": 423,
+        "body": {
+            "message": "Password confirmation required."
+        }
+    },
+    {
+        "name": "confirmed_password_status_unconfirmed",
+        "request": {
+            "method": "GET",
+            "uri": "/user/confirmed-password-status",
+            "body": null
+        },
+        "status": 200,
+        "body": {
+            "confirmed": false
+        }
+    },
+    {
+        "name": "confirm_password_wrong",
+        "request": {
+            "method": "POST",
+            "uri": "/user/confirm-password",
+            "body": {
+                "password": "wrong"
+            }
+        },
+        "status": 422,
+        "body": {
+            "message": "The provided password was incorrect.",
+            "errors": {
+                "password": [
+                    "The provided password was incorrect."
+                ]
+            }
+        }
+    },
+    {
+        "name": "confirm_password",
+        "request": {
+            "method": "POST",
+            "uri": "/user/confirm-password",
+            "body": {
+                "password": "password"
+            }
+        },
+        "status": 201,
+        "body": ""
+    },
+    {
+        "name": "qr_code_disabled",
+        "request": {
+            "method": "GET",
+            "uri": "/user/two-factor-qr-code",
+            "body": null
+        },
+        "status": 200,
+        "body": []
+    },
+    {
+        "name": "secret_key_disabled",
+        "request": {
+            "method": "GET",
+            "uri": "/user/two-factor-secret-key",
+            "body": null
+        },
+        "status": 404,
+        "body": {
+            "message": "Two factor authentication has not been enabled."
+        }
+    },
+    {
+        "name": "recovery_codes_disabled",
+        "request": {
+            "method": "GET",
+            "uri": "/user/two-factor-recovery-codes",
+            "body": null
+        },
+        "status": 200,
+        "body": []
+    },
+    {
+        "name": "enable",
+        "request": {
+            "method": "POST",
+            "uri": "/user/two-factor-authentication",
+            "body": null
+        },
+        "status": 200,
+        "body": ""
+    },
+    {
+        "name": "qr_code",
+        "request": {
+            "method": "GET",
+            "uri": "/user/two-factor-qr-code",
+            "body": null
+        },
+        "status": 200,
+        "body": {
+            "svg": "<svg>",
+            "url": "otpauth://totp/<app_name>:ada%40example.test?secret=<secret>&issuer=<app_name>&algorithm=SHA1&digits=6&period=30"
+        }
+    },
+    {
+        "name": "secret_key",
+        "request": {
+            "method": "GET",
+            "uri": "/user/two-factor-secret-key",
+            "body": null
+        },
+        "status": 200,
+        "body": {
+            "secretKey": "<secret>"
+        }
+    },
+    {
+        "name": "recovery_codes",
+        "request": {
+            "method": "GET",
+            "uri": "/user/two-factor-recovery-codes",
+            "body": null
+        },
+        "status": 200,
+        "body": [
+            "<recovery_code>",
+            "<recovery_code>",
+            "<recovery_code>",
+            "<recovery_code>",
+            "<recovery_code>",
+            "<recovery_code>",
+            "<recovery_code>",
+            "<recovery_code>"
+        ]
+    },
+    {
+        "name": "regenerate_recovery_codes",
+        "request": {
+            "method": "POST",
+            "uri": "/user/two-factor-recovery-codes",
+            "body": null
+        },
+        "status": 200,
+        "body": ""
+    },
+    {
+        "name": "confirm_wrong_code",
+        "request": {
+            "method": "POST",
+            "uri": "/user/confirmed-two-factor-authentication",
+            "body": {
+                "code": "000000"
+            }
+        },
+        "status": 422,
+        "body": {
+            "message": "The provided two factor authentication code was invalid.",
+            "errors": {
+                "code": [
+                    "The provided two factor authentication code was invalid."
+                ]
+            }
+        }
+    },
+    {
+        "name": "confirm",
+        "request": {
+            "method": "POST",
+            "uri": "/user/confirmed-two-factor-authentication",
+            "body": {
+                "code": "<code>"
+            }
+        },
+        "status": 200,
+        "body": ""
+    },
+    {
+        "name": "logout",
+        "request": {
+            "method": "POST",
+            "uri": "/logout",
+            "body": null
+        },
+        "status": 204,
+        "body": ""
+    },
+    {
+        "name": "login_two_factor",
+        "request": {
+            "method": "POST",
+            "uri": "/login",
+            "body": {
+                "email": "ada@example.test",
+                "password": "password"
+            }
+        },
+        "status": 200,
+        "body": {
+            "two_factor": true
+        }
+    },
+    {
+        "name": "challenge_wrong_code",
+        "request": {
+            "method": "POST",
+            "uri": "/two-factor-challenge",
+            "body": {
+                "code": "000000"
+            }
+        },
+        "status": 422,
+        "body": {
+            "message": "The provided two factor authentication code was invalid.",
+            "errors": {
+                "code": [
+                    "The provided two factor authentication code was invalid."
+                ]
+            }
+        }
+    },
+    {
+        "name": "challenge_recovery_code",
+        "request": {
+            "method": "POST",
+            "uri": "/two-factor-challenge",
+            "body": {
+                "recovery_code": "<recovery_code>"
+            }
+        },
+        "status": 204,
+        "body": ""
+    },
+    {
+        "name": "confirm_password_again",
+        "request": {
+            "method": "POST",
+            "uri": "/user/confirm-password",
+            "body": {
+                "password": "password"
+            }
+        },
+        "status": 201,
+        "body": ""
+    },
+    {
+        "name": "disable",
+        "request": {
+            "method": "DELETE",
+            "uri": "/user/two-factor-authentication",
+            "body": null
+        },
+        "status": 200,
+        "body": ""
+    }
+]

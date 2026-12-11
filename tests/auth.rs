@@ -273,28 +273,6 @@ async fn inertia_404_renders_the_error_page(app: Application) {
         .equals("error.message", "Not Found");
 }
 
-#[laravel::test]
-async fn login_is_refused_for_users_with_two_factor_enabled(app: Application) -> laravel::Result<()> {
-    let user = create!(User::factory() { two_factor_confirmed_at: php_dump_instant() }).await?;
-
-    app.post("/login")
-        .from("/login")
-        .form([("email", user.email.as_str()), ("password", "password")])
-        .await
-        .assert_redirect_back_with_errors(&["email"])
-        .assert_invalid_messages(&[("email", "Two-factor sign-in is not available yet.")])
-        .assert_guest();
-
-    app.post("/login")
-        .from("/login")
-        .form([("email", user.email.as_str()), ("password", "wrong-password")])
-        .await
-        .assert_invalid_messages(&[("email", CREDENTIALS_FAILED)])
-        .assert_guest();
-
-    Ok(())
-}
-
 /// Expected strings follow the PHP model: `datetime` casts serialise through `serializeDate`,
 /// `TelegramUsername::jsonSerialize` adds the `@`, and the `github_*` columns are plain strings.
 #[laravel::test]

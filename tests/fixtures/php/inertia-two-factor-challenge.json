@@ -1,0 +1,14 @@
+{
+    "component": "auth/TwoFactorChallenge",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": null
+        },
+        "workspace": null,
+        "user_workspaces": null,
+        "sidebarOpen": true
+    },
+    "url": "/two-factor-challenge"
+}

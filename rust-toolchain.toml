@@ -1,0 +1,5 @@
+# The toolchain every gate in docs/framework-notes.md was run with; CI installs the same one.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

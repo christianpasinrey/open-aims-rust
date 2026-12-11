@@ -45,9 +45,9 @@ jobs:
         steps:
             - uses: actions/checkout@v7
 
-            - uses: dtolnay/rust-toolchain@stable
-              with:
-                  components: rustfmt, clippy
+            # The toolchain, components included, comes from rust-toolchain.toml.
+            - name: Install the pinned Rust toolchain
+              run: rustup toolchain install
 
             - uses: Swatinem/rust-cache@v2
               with:
@@ -58,7 +58,11 @@ jobs:
                   node-version: 22
                   cache: npm
 
-            # Not `npm ci`: the lockfile is generated on Windows and misses Linux optional dependencies.
+            # Not `npm ci`: tried on this runner with the committed lockfile and it fails with
+            # `Missing: @emnapi/core@1.11.3 from lock file` (and `@emnapi/runtime`): the lockfile was
+            # generated on Windows and omits optional dependencies other platforms resolve. It passes
+            # on Windows, so only the Linux runner shows it. Fixing it means regenerating the lockfile
+            # in a way that can only be verified here, so this stays `npm install` until then.
             - name: Install frontend dependencies
               run: npm install
 
