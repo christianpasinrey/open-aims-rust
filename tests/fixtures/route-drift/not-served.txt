@@ -25,8 +25,6 @@ GET /graphs/{graph}/impact
 GET /inbox
 GET /initiatives
 GET /initiatives/{slug}
-GET /issues/{identifier}
-GET /issues/{identifier}/preview
 GET /map
 GET /plans/{plan}/raw
 GET /projects
@@ -55,8 +53,6 @@ HEAD /graphs/{graph}/impact
 HEAD /inbox
 HEAD /initiatives
 HEAD /initiatives/{slug}
-HEAD /issues/{identifier}
-HEAD /issues/{identifier}/preview
 HEAD /map
 HEAD /plans/{plan}/raw
 HEAD /projects

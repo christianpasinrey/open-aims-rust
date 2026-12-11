@@ -1,0 +1,50 @@
+[
+    {
+        "name": "relation_to_a_trashed_issue",
+        "uri": "/issues/SHW-11",
+        "status": 500,
+        "body": {
+            "message": "Server Error"
+        }
+    },
+    {
+        "name": "trashed_issue",
+        "uri": "/issues/SHW-10",
+        "status": 404,
+        "body": {
+            "message": "Issue not found."
+        }
+    },
+    {
+        "name": "unknown_number",
+        "uri": "/issues/SHW-999",
+        "status": 404,
+        "body": {
+            "message": "Issue not found."
+        }
+    },
+    {
+        "name": "unknown_team",
+        "uri": "/issues/ZZZ-1",
+        "status": 404,
+        "body": {
+            "message": "Team not found."
+        }
+    },
+    {
+        "name": "team_of_another_workspace",
+        "uri": "/issues/ENG-1",
+        "status": 404,
+        "body": {
+            "message": "Team not found."
+        }
+    },
+    {
+        "name": "bad_identifier",
+        "uri": "/issues/nonsense",
+        "status": 404,
+        "body": {
+            "message": "The route issues/nonsense could not be found."
+        }
+    }
+]
