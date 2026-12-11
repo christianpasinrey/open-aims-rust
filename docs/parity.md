@@ -241,7 +241,7 @@ Two numbers must reconcile with `route:list`:
 | Method | URI | Name | Handler | Middleware | Returns | Phase | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
 | GET | `/` | home | `Closure` | web | redirect / Inertia `Welcome` | - | done | Rust `welcome::show` (src/routes/web.rs); authenticated redirect covered by `home_redirects_authenticated_users`; the `/issues` target renders since Task 7. |
-| GET\|POST\|PUT\|PATCH\|DELETE\|OPTIONS | `/dashboard` | dashboard | `RedirectController` | web,auth,verified | redirect | P2 | partial | Rust registers `GET /dashboard` only, and only behind `Authenticate`; PHP `Route::redirect` answers every method. The `/issues` target is ported (`login_redirect_chain_lands_on_the_issues_page`). |
+| GET\|POST\|PUT\|PATCH\|DELETE\|OPTIONS | `/dashboard` | dashboard | `RedirectController` | web,auth,verified | redirect | P2 | done | `route.any` behind `Authenticate`: every verb answers 302 to `/issues` (guest: `/login`); `verified` not ported. Deviation: the framework's forgery check passes a non-GET request that carries `Sec-Fetch-Site: same-origin` (the test client sets it) and otherwise needs the session token (`_token`, `X-CSRF-TOKEN` or `X-XSRF-TOKEN`); without either it answers 403 `X-CSRF-Error: token-mismatch` before the redirect (the test sends `Sec-Fetch-Site: cross-site` and no token), where PHP answers 419. `every_verb_redirects_a_signed_in_user_to_the_issues`, `every_verb_sends_a_guest_to_the_login_page`, `state_changing_verbs_are_csrf_protected` (`tests/dashboard.rs`). |
 | GET | `/plans/{plan}/raw` | plans.raw | `Http\Controllers\PlanRawController` | web,auth,verified | raw html/text | P2 | todo | ⚠ Implicit binding on `Plan` (not workspace scoped); membership checked by hand (PlanRawController.php:20-23). Serves stored HTML as `text/html` from the app origin (line 28): stored-XSS surface for anyone who can attach a plan. |
 | GET | `/storage/{path}` | storage.local | `Closure` |  | file | - | n/a | Laravel local-disk serving route (config/filesystems.php:36 `serve => true`, private root). No app code builds temporary URLs, uploads go to the `public` disk. Revisit when media is ported. |
 | PUT | `/storage/{path}` | storage.local.upload | `Closure` |  | file | - | n/a | Same as above (signed upload for temporary URLs); unused by app code. |
@@ -539,7 +539,7 @@ Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases
 |---|---|---|---|---|---|
 | Nightwatch | `laravel/nightwatch` in `composer.json`, `NIGHTWATCH_TOKEN` in `.env.example` | Server-side APM agent. | - | n/a | Dropped by design (port brief). |
 | Cronitor RUM | `resources/js/lib/cronitorRum.ts`, `resources/js/app.ts`, env `VITE_CRONITOR_CLIENT_KEY` | Browser-only real-user monitoring snippet; no server code. | frontend files copied verbatim | n/a | Frontend only; nothing to port server-side. |
-| Wayfinder | `laravel/wayfinder` -> `resources/js/routes`, `actions` | Generated typed route helpers. | Committed static files; generator proposed in framework-notes | n/a | Handled by the frontend route generator proposal (framework-notes "Typed routes"). |
+| Wayfinder | `laravel/wayfinder` -> `resources/js/routes`, `actions` | Generated typed route helpers. | Committed static files; generator proposed in framework-notes | n/a | No generator. Drift check in CI: `tests/route_drift.rs` compares the route table with these files (framework-notes "Issues (Phase 2)", Task 2.10). |
 
 ## 7. Middleware and cross-cutting
 
@@ -679,7 +679,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Graphs/MapPageTest.php` | 2 | Graphs | - | todo |
 | `tests/Feature/Issues/InboxControllerTest.php` | 5 | Issues | - | todo |
 | `tests/Feature/Issues/IssueDetailControllerTest.php` | 7 | Issues | - | todo |
-| `tests/Feature/Issues/IssueListControllerTest.php` | 13 | Issues | `tests/issues_index.rs` - 12 cases in `issues_index_honours_each_filter` (list, assignee me/unassigned/id, state, priority, project, one and two labels, group, defaults, sort=updated); the onboarding redirect is a recorded deviation (403, `issues_index_requires_membership`). | partial |
+| `tests/Feature/Issues/IssueListControllerTest.php` | 13 | Issues | `tests/issues_index.rs` - 12 cases in `issues_index_honours_each_filter` (list, assignee me/unassigned/id, state, priority, project, one and two labels, group, defaults, sort=updated); the onboarding redirect is `redirects_to_onboarding_when_no_workspace_context_exists`. | done |
 | `tests/Feature/Issues/IssueWriteControllerTest.php` | 11 | Issues | - | todo |
 | `tests/Feature/Mcp/Graphs/GraphsMapTest.php` | 7 | Graphs | - | todo |
 | `tests/Feature/Mcp/Graphs/GraphsSchemaTest.php` | 5 | Graphs | - | todo |

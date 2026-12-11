@@ -10,7 +10,7 @@ pub fn routes(route: &mut Router) {
     route.get("/workspace/teams", teams::index);
     route.get("/teams/{key}/members", members::index);
     route.post("/teams/{key}/members", members::store);
-    route.delete("/teams/{key}/members/{user_id}", members::destroy);
+    route.delete("/teams/{key}/members/{userId}", members::destroy);
     route.get("/teams/{key}/settings", teams::settings);
     route.patch("/teams/{key}", teams::update);
 }
