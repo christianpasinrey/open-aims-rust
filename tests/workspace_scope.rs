@@ -4017,4 +4017,53 @@ mod trashed_parents {
         ws_a.force_delete(&milestone).await?;
         Ok(())
     }
+
+    /// Door-2 review M1: the with-trashed path of `force_delete` widens every level, not only the
+    /// first. A media row two levels under a trashed issue (issue, resource, media) is deleted, then
+    /// the trashed issue itself, whose reply has a reaction (issue, comment, reaction) and which a
+    /// live issue points at; and a trashed project with a milestone. Were the widening one level
+    /// deep, each would be refused as `OutsideWorkspace`.
+    #[laravel::test]
+    async fn force_delete_widens_every_level_under_a_trashed_parent(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let (trashed, live) = (&a.issues[0], &a.issues[1]);
+        let comment = create!(Comment::factory() { issue_id: trashed.id, user_id: a.user.id }).await?;
+        let reply = create!(Comment::factory() {
+            issue_id: trashed.id,
+            user_id: a.user.id,
+            parent_comment_id: comment.id,
+        })
+        .await?;
+        let reaction = create!(Reaction::factory() { comment_id: reply.id, user_id: a.user.id }).await?;
+        let incoming =
+            create!(IssueRelation::factory() { source_issue_id: live.id, target_issue_id: trashed.id }).await?;
+        let resource = create!(IssueResource::factory() { issue_id: trashed.id }).await?;
+        let media = create!(Media::factory() { model_id: resource.id }).await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let milestone = create!(ProjectMilestone::factory() { project: &project }).await?;
+        ws_a.trash(trashed).await?;
+        ws_a.trash(&project).await?;
+
+        ws_a.force_delete(&media).await?;
+        ws_a.force_delete(trashed).await?;
+        for (table, id) in [
+            ("media", media.id),
+            ("issue_resources", resource.id),
+            ("comments", reply.id),
+            ("reactions", reaction.id),
+            ("issue_relations", incoming.id),
+            ("issues", trashed.id),
+        ] {
+            app.assert_database_missing(table, json!({ "id": id })).await;
+        }
+        app.assert_database_has("issues", json!({ "id": live.id })).await;
+
+        ws_a.force_delete(&project).await?;
+        app.assert_database_missing("project_milestones", json!({ "id": milestone.id }))
+            .await;
+        app.assert_database_missing("projects", json!({ "id": project.id }))
+            .await;
+        Ok(())
+    }
 }
