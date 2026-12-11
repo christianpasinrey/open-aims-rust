@@ -96,9 +96,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
     let relations = relations_of(&ws, &issue).await?;
     let plan = ws
         .query::<Plan>()
-        .filter(
-            Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id) & Plan::is_current.eq(true),
-        )
+        .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id) & Plan::is_current.eq(true))
         .order_by(Plan::id.desc())
         .first()
         .await?;
@@ -221,7 +219,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
             activities => activities.iter().map(|activity| json!({
                 "id": activity.id,
                 "kind": activity.kind,
-                "payload": activity.payload,
+                "payload": activity_payload(activity),
                 "occurred_at": iso8601(&activity.occurred_at),
                 "actor": user(activity.actor_user_id),
             })).collect::<Vec<_>>(),
@@ -242,6 +240,19 @@ fn php_number(value: f64) -> Value {
     } else {
         json!(value)
     }
+}
+
+/// An `estimate_changed` payload holds floats; PHP encoded `3.0` as `3`, and so does the page.
+fn activity_payload(activity: &IssueActivity) -> Option<Value> {
+    let mut payload = activity.payload.clone()?;
+    if activity.kind == "estimate_changed" {
+        for key in ["from", "to"] {
+            if let Some(number) = payload.get(key).and_then(Value::as_f64) {
+                payload[key] = php_number(number);
+            }
+        }
+    }
+    Some(payload)
 }
 
 fn user_json(user: &User) -> Value {

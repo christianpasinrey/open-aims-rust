@@ -29,7 +29,7 @@ use laravel::time::{Timestamp, ToSpan};
 use laravel::validation::Sometimes;
 use regex::Regex;
 use serde_json::{Map, Value, json};
-use support::{join, php_dump::php_dump_dataset};
+use support::{join, php_dump::php_dump_dataset, two_workspaces};
 
 /// The Inertia `name` prop is the app name; the PHP fixtures were captured with `APP_NAME=Dermolinear`.
 fn app_named_like_php() -> Application {
@@ -145,7 +145,7 @@ impl Show {
         if let Present(state_id) = changes.workflow_state_id {
             let state = self.states.iter().find(|state| state.id == state_id).unwrap();
             let stamps = transitions::stamps(&state.kind, &issue);
-            changes.started_at = stamps.started_at.map_or(Sometimes::Absent, |at| Present(Some(at)));
+            changes.started_at = stamps.started_at.map_or(Sometimes::Missing, |at| Present(Some(at)));
         }
         if let Present(project) = changes.project_id {
             let milestone = milestone::effective(&ws, Some(&issue), project, issue.project_milestone_id).await?;
@@ -416,7 +416,7 @@ impl Show {
             .await?;
         self.issues.insert(4, child);
         for (number, title) in [
-            (5, "Blocker"),
+            (5_u64, "Blocker"),
             (6, "Downstream"),
             (7, "Related A"),
             (8, "Related B"),
@@ -426,7 +426,7 @@ impl Show {
             (12, "Left author"),
             (13, "Big plan"),
         ] {
-            at(app, 16 + number);
+            at(app, 16 + i64::try_from(number).unwrap());
             let state = if number % 2 == 0 { "Todo" } else { "In Progress" };
             let issue = self.plain_issue(number, title, state).await?;
             self.issues.insert(number, issue);
@@ -469,7 +469,8 @@ impl Show {
 
         let full = i(1);
         at(app, 32);
-        let first = create!(Comment::factory() { issue_id: full.id, user_id: self.sam.id, body: "First comment" }).await?;
+        let first =
+            create!(Comment::factory() { issue_id: full.id, user_id: self.sam.id, body: "First comment" }).await?;
         at(app, 33);
         create!(Comment::factory() {
             issue_id: full.id,
@@ -497,8 +498,16 @@ impl Show {
             created_by_user_id: self.sam.id,
         })
         .await?;
-        activity::resource_added(&ws, &full, Some(self.sam.id), link.id, "link", "Design doc", Some("https://example.com/design"))
-            .await?;
+        activity::resource_added(
+            &ws,
+            &full,
+            Some(self.sam.id),
+            link.id,
+            "link",
+            "Design doc",
+            Some("https://example.com/design"),
+        )
+        .await?;
         at(app, 36);
         let file = create!(IssueResource::factory() {
             issue_id: full.id,
@@ -539,4 +548,512 @@ impl Show {
         .await;
         Ok(())
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Comparing with the fixtures
+
+fn fixture(name: &str) -> Value {
+    let path = format!("{}/tests/fixtures/php/{name}", env!("CARGO_MANIFEST_DIR"));
+    let json = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("cannot read {path}: {error}"));
+    serde_json::from_str(&json).expect("the fixture is valid JSON")
+}
+
+fn page_document(response: &TestResponse) -> Value {
+    let page = response.assert_inertia();
+    let page = page.page();
+    let mut props = page.props.clone();
+    props.shift_remove("head");
+    json!({ "component": page.component, "props": props, "url": page.url })
+}
+
+/// The dump's `normalize_document`, plus what the fixtures cannot hold stably: the host, the media
+/// id and file name of a URL and the plan id of a plan URL (`$p23_scrub`).
+fn normalize(document: &Value) -> Value {
+    let mut ids = HashMap::new();
+    scrub(&walk(document, None, "root", &mut ids))
+}
+
+thread_local! {
+    static HOST: Regex = Regex::new(r"^https?://[^/]+").unwrap();
+    static MEDIA: Regex = Regex::new(r"/storage/\d+/[^/]+$").unwrap();
+    static PLAN: Regex = Regex::new(r"/plans/\d+/raw$").unwrap();
+}
+
+fn scrub_text(text: &str) -> String {
+    let text = HOST.with(|re| re.replace(text, "http://<host>").into_owned());
+    let text = MEDIA.with(|re| re.replace(&text, "/storage/<media>/<file>").into_owned());
+    PLAN.with(|re| re.replace(&text, "/plans/<plan>/raw").into_owned())
+}
+
+/// Applied to both sides: the actual page (whose host is the test app's) and the fixture (whose
+/// host is already `<host>`).
+fn scrub(value: &Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(scrub_text(text)),
+        Value::Array(items) => Value::Array(items.iter().map(scrub).collect()),
+        Value::Object(map) => Value::Object(map.iter().map(|(k, v)| (k.clone(), scrub(v))).collect()),
+        other => other.clone(),
+    }
+}
+
+fn expected(name: &str) -> Value {
+    scrub(&fixture(name))
+}
+
+fn walk(value: &Value, key: Option<&str>, parent_name: &str, ids: &mut HashMap<String, Vec<i64>>) -> Value {
+    match value {
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| {
+                    let name = if v.is_object() || v.is_array() {
+                        k.as_str()
+                    } else {
+                        parent_name
+                    };
+                    (k.clone(), walk(v, Some(k), name, ids))
+                })
+                .collect::<Map<_, _>>(),
+        ),
+        Value::Array(items) => Value::Array(items.iter().map(|v| walk(v, None, parent_name, ids)).collect()),
+        Value::Number(number) if number.is_i64() || number.is_u64() => match key {
+            Some(key) if key == "id" || key.ends_with("_id") => {
+                let kind = singular(if key == "id" {
+                    parent_name
+                } else {
+                    &key[..key.len() - 3]
+                });
+                let raw = number.as_i64().unwrap();
+                let seen = ids.entry(kind.clone()).or_default();
+                let ordinal = match seen.iter().position(|id| *id == raw) {
+                    Some(index) => index + 1,
+                    None => {
+                        seen.push(raw);
+                        seen.len()
+                    }
+                };
+                Value::String(format!("<id:{kind}:{ordinal}>"))
+            }
+            _ => value.clone(),
+        },
+        _ => value.clone(),
+    }
+}
+
+fn singular(word: &str) -> String {
+    if let Some(stem) = word.strip_suffix("ies") {
+        format!("{stem}y")
+    } else if word.ends_with('s') && !word.ends_with("ss") {
+        word[..word.len() - 1].to_owned()
+    } else {
+        word.to_owned()
+    }
+}
+
+/// Asserts equality of values and then of key order (the pretty JSON).
+fn assert_same(actual: &Value, expected: &Value, what: &str) {
+    assert_eq!(actual, expected, "{what}: differs from the PHP fixture");
+    assert_eq!(
+        serde_json::to_string_pretty(actual).unwrap(),
+        serde_json::to_string_pretty(expected).unwrap(),
+        "{what}: same values, but the keys are not in PHP's order"
+    );
+}
+
+async fn page(app: &Application, user: &User, identifier: &str) -> Value {
+    let response = app.get(format!("/issues/{identifier}")).acting_as(user).await;
+    response.assert_ok();
+    normalize(&page_document(&response))
+}
+
+/// D6: PHP renders `children` as `[]` (its eager load omits `parent_issue_id`); the port lists the
+/// real children, shaped as PHP's map.
+fn with_real_children(expected: &mut Value) {
+    assert_eq!(expected["props"]["issue"]["children"], json!([]), "PHP's bug");
+    expected["props"]["issue"]["children"] = json!([
+        {
+            "id": "<id:children:1>", "identifier": "SHW-3", "title": "Child one", "priority": 1,
+            "state": { "name": "Todo", "type": "unstarted", "color": "#475569" },
+            "assignee": { "id": "<id:assignee:1>", "name": "Mia Member" },
+        },
+        {
+            "id": "<id:children:2>", "identifier": "SHW-4", "title": "Child two", "priority": 0,
+            "state": { "name": "Done", "type": "completed", "color": "#10b981" },
+            "assignee": null,
+        },
+    ]);
+}
+
+#[laravel::test(app = app_named_like_php)]
+async fn the_page_of_a_full_issue_matches_php(app: Application) -> laravel::Result<()> {
+    let show = show_dataset(&app).await?;
+    at(&app, 40);
+
+    let mut expected = expected("inertia-issues-show.json");
+    with_real_children(&mut expected);
+
+    assert_same(&page(&app, &show.sam, "SHW-1").await, &expected, "SHW-1");
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The rest of the section, step by step
+
+fn case<'a>(cases: &'a Value, name: &str) -> &'a Value {
+    cases
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|case| case["name"] == name)
+        .unwrap_or_else(|| panic!("no case {name}"))
+}
+
+/// A JSON request: its status and decoded body.
+async fn json_get(app: &Application, user: &User, uri: &str) -> (u16, Value) {
+    let response = app.get(uri).acting_as(user).header("accept", "application/json").await;
+    (response.status().into(), response.json())
+}
+
+/// One case of `issues-preview.json`.
+async fn assert_preview(app: &Application, user: &User, name: &str) {
+    let cases = fixture("issues-preview.json");
+    let case = case(&cases, name);
+    let (status, body) = json_get(app, user, case["uri"].as_str().unwrap()).await;
+    assert_eq!(i64::from(status), case["status"].as_i64().unwrap(), "{name}: status");
+    if status == 200 {
+        assert_same(&normalize(&body), &scrub(&case["body"]), &format!("preview {name}"));
+    } else if name != "bad_identifier" {
+        // PHP's router answers an identifier that does not match its route pattern with its own text.
+        assert_eq!(body["message"], case["body"]["message"], "{name}: message");
+    }
+}
+
+async fn second_round(app: &Application, show: &Show) -> laravel::Result<()> {
+    let (sam, mia) = (&show.sam, &show.mia);
+    let _ = mia;
+    let ws = show.door(sam).await?;
+    // Second round: every remaining activity kind, then archive.
+    at(app, 41);
+    show.patch(
+        sam,
+        1,
+        Changes {
+            assignee_user_id: Present(None),
+            project_id: Present(None),
+            cycle_id: Present(None),
+            priority: Present(0),
+            estimate: Present(None),
+            due_date: Present(None),
+            ..Changes::default()
+        },
+        Some(vec![show.labels["feature"].id]),
+    )
+    .await?;
+    at(app, 42);
+    let link = ws
+        .query::<IssueResource>()
+        .filter(IssueResource::name.eq("Design doc"))
+        .first()
+        .await?
+        .expect("the link");
+    ws.force_delete(&link).await?;
+    activity::resource_removed(&ws, &show.issues[&1], Some(sam.id), "link", "Design doc").await?;
+    for (minute, actor, archive) in [(43, sam, true), (44, sam, false), (45, mia, true)] {
+        at(app, minute);
+        let issue = show.issue(&ws, 1).await?;
+        let archived_at = archive.then(|| laravel::now().into());
+        ws.update(
+            &issue,
+            Changes {
+                archived_at: Present(archived_at),
+                ..Changes::default()
+            },
+        )
+        .await?;
+        activity::archived(&ws, &issue, Some(actor.id), archive).await?;
+    }
+    at(app, 46);
+    let mut archived = expected("inertia-issues-show-archived.json");
+    with_real_children(&mut archived);
+    assert_same(&page(app, sam, "SHW-1").await, &archived, "archived SHW-1");
+    Ok(())
+}
+
+async fn left_author(app: &Application, show: &Show) -> laravel::Result<()> {
+    let (sam, mia) = (&show.sam, &show.mia);
+    let _ = mia;
+    // An author who has left the workspace.
+    at(app, 47);
+    show.patch(
+        &show.leo,
+        12,
+        Changes {
+            title: Present("Left author (renamed)".to_owned()),
+            ..Changes::default()
+        },
+        None,
+    )
+    .await?;
+    at(app, 48);
+    create!(Comment::factory() { issue_id: show.issues[&12].id, user_id: show.leo.id, body: "Goodbye" }).await?;
+    WorkspaceMember::query()
+        .filter(WorkspaceMember::workspace_id.eq(show.workspace.id) & WorkspaceMember::user_id.eq(show.leo.id))
+        .delete()
+        .await?;
+    at(app, 49);
+    // Deviation: PHP shows a departed member as the author and actor; the port shows `null` (a user
+    // is shown only while a member of the workspace).
+    let mut left = expected("inertia-issues-show-left-author.json");
+    assert_eq!(left["props"]["comments"][0]["user"]["name"], "Leo Leaver");
+    left["props"]["comments"][0]["user"] = Value::Null;
+    left["props"]["activities"][0]["actor"] = Value::Null;
+    assert_same(&page(app, sam, "SHW-12").await, &left, "SHW-12 (left author)");
+    Ok(())
+}
+
+async fn big_plan_and_minimal(app: &Application, show: &Show) -> laravel::Result<()> {
+    let (sam, mia) = (&show.sam, &show.mia);
+    let _ = mia;
+    let ws = show.door(sam).await?;
+    // A plan over 200 KiB is not sent inline.
+    at(app, 50);
+    show.plan(13, &"x".repeat(205 * 1024), Some(json!(["mermaid"])), 1, true)
+        .await;
+    assert_same(
+        &page(app, sam, "SHW-13").await,
+        &expected("inertia-issues-show-big-plan.json"),
+        "SHW-13 (big plan)",
+    );
+
+    // An issue with nothing optional.
+    at(app, 51);
+    let minimal = Issue::factory()
+        .in_team(&show.core, show.state("Triage"), sam)
+        .create()
+        .number(14_u64)
+        .title("Minimal issue")
+        .await?;
+    activity::created(&ws, &minimal, Some(sam.id)).await?;
+    at(app, 52);
+    assert_same(
+        &page(app, sam, "SHW-14").await,
+        &expected("inertia-issues-show-minimal.json"),
+        "SHW-14 (minimal)",
+    );
+    assert_preview(app, sam, "minimal").await;
+    Ok(())
+}
+
+async fn trashed(app: &Application, show: &Show) -> laravel::Result<()> {
+    let (sam, mia) = (&show.sam, &show.mia);
+    let _ = mia;
+    let ws = show.door(sam).await?;
+    // A relation to an issue deleted afterwards, and the trashed issue itself.
+    at(app, 53);
+    show.relate(&show.issues[&11], &show.issues[&10], "blocks").await?;
+    ws.trash(&show.issues[&10]).await?;
+    at(app, 54);
+    assert_preview(app, sam, "trashed").await;
+
+    let errors = fixture("issues-show-errors.json");
+    for name in [
+        "trashed_issue",
+        "unknown_number",
+        "unknown_team",
+        "team_of_another_workspace",
+    ] {
+        let case = case(&errors, name);
+        let (status, body) = json_get(app, sam, case["uri"].as_str().unwrap()).await;
+        assert_eq!(i64::from(status), case["status"].as_i64().unwrap(), "{name}");
+        assert_eq!(body["message"], case["body"]["message"], "{name}");
+    }
+    let (status, _) = json_get(app, sam, "/issues/nonsense").await;
+    assert_eq!(status, 404, "bad_identifier");
+
+    // Deviation D5: PHP answers 500 for a relation whose other issue was deleted (its `target` is
+    // null); the port skips the relation and renders the page.
+    let case = case(&errors, "relation_to_a_trashed_issue");
+    assert_eq!(case["status"], 500, "PHP's answer");
+    let page = page(app, sam, "SHW-11").await;
+    assert_eq!(page["props"]["issue"]["title"], "Points at trashed");
+    assert_eq!(
+        page["props"]["relations"],
+        json!({ "blocks": [], "blocked_by": [], "related": [], "duplicate_of": [] })
+    );
+    Ok(())
+}
+
+#[laravel::test(app = app_named_like_php)]
+async fn every_other_page_and_the_preview_match_php(app: Application) -> laravel::Result<()> {
+    // The workspace of `ENG-1` in the errors fixture: another workspace's team.
+    php_dump_dataset(&app).await?;
+    let show = show_dataset(&app).await?;
+    let (sam, mia) = (&show.sam, &show.mia);
+
+    // Previews, before the second round of writes.
+    at(&app, 40);
+    for name in [
+        "full",
+        "lowercase_key",
+        "other_team_issue",
+        "unknown_team",
+        "unknown_number",
+        "team_of_another_workspace",
+        "bad_identifier",
+    ] {
+        assert_preview(&app, sam, name).await;
+    }
+    assert_preview(&app, mia, "state_only").await;
+    Box::pin(second_round(&app, &show)).await?;
+    Box::pin(left_author(&app, &show)).await?;
+    Box::pin(big_plan_and_minimal(&app, &show)).await?;
+    Box::pin(trashed(&app, &show)).await
+}
+
+// ---------------------------------------------------------------------------------------------
+// PHP's `IssueDetailControllerTest.php` and `tests/Unit/PlanModelTest.php`
+
+async fn props_of(app: &Application, user: &User, identifier: &str) -> Value {
+    let response = app.get(format!("/issues/{identifier}")).acting_as(user).await;
+    response.assert_ok();
+    Value::Object(response.assert_inertia().page().props.clone())
+}
+
+#[laravel::test]
+async fn returns_200_for_an_existing_issue(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let response = app.get("/issues/AAA-2").acting_as(&a.user).await;
+    response.assert_ok();
+    let page = response.assert_inertia();
+    assert_eq!(page.page().component, "issues/Show");
+    let props = Value::Object(page.page().props.clone());
+    assert_eq!(props["issue"]["title"], "AAA-2");
+    assert_eq!(props["issue"]["identifier"], "AAA-2");
+    Ok(())
+}
+
+#[laravel::test]
+async fn returns_404_for_a_non_existent_issue(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    app.get("/issues/AAA-9999").acting_as(&a.user).await.assert_not_found();
+    Ok(())
+}
+
+/// PHP's "payload includes ... children" test, and its `->todo()` one: the real children are listed
+/// (decision D6; PHP's `has('issue.children')` assertion is the relaxed one, because its eager load
+/// drops them).
+#[laravel::test]
+async fn payload_includes_state_priority_assignee_creator_project_labels_parent_and_children(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, creator_user_id: a.user.id }).await?;
+    let label = create!(Label::factory() { team: &a.team }).await?;
+    let parent = &a.issues[0];
+    let issue = Issue::factory()
+        .in_team(&a.team, &a.states[3], &a.user)
+        .create()
+        .number(10_u64)
+        .title("detail-target")
+        .priority(1_u8)
+        .assignee_user_id(a.user.id)
+        .project_id(project.id)
+        .parent_issue_id(parent.id)
+        .await?;
+    create!(IssueLabel::factory() { issue_id: issue.id, label_id: label.id }).await?;
+    let grandchild = Issue::factory()
+        .in_team(&a.team, &a.states[1], &a.user)
+        .create()
+        .number(11_u64)
+        .title("grandchild")
+        .parent_issue_id(issue.id)
+        .await?;
+    // PHP's sanity check on the relation.
+    assert_eq!(
+        a.door()
+            .await?
+            .query::<Issue>()
+            .filter(Issue::parent_issue_id.eq(issue.id))
+            .count()
+            .await?,
+        1
+    );
+
+    let props = props_of(&app, &a.user, "AAA-10").await;
+    let issue = &props["issue"];
+    assert_eq!(issue["title"], "detail-target");
+    assert_eq!(issue["priority"], 1);
+    assert_eq!(issue["state"]["type"], "started");
+    assert_eq!(issue["assignee"]["id"], a.user.id);
+    assert_eq!(issue["creator"]["id"], a.user.id);
+    assert_eq!(issue["project"]["id"], project.id);
+    assert_eq!(issue["labels"].as_array().unwrap().len(), 1);
+    assert_eq!(issue["parent"], json!({ "identifier": "AAA-1", "title": "AAA-1" }));
+    assert_eq!(
+        issue["children"].as_array().unwrap().len(),
+        1,
+        "the todo test: PHP renders none"
+    );
+    assert_eq!(issue["children"][0]["id"], grandchild.id);
+    assert_eq!(issue["children"][0]["identifier"], "AAA-11");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_github_props_are_empty_until_phase_5(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let props = props_of(&app, &a.user, "AAA-1").await;
+    for key in [
+        "legacy_linked_pull_requests",
+        "linked_branches",
+        "linked_pull_requests",
+        "available_github_sources",
+    ] {
+        assert_eq!(props[key], json!([]), "{key}");
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn passes_the_current_plan_props_with_libs_to_the_issue_page(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    create!(Plan::factory() {
+        planable_type: ISSUE_PLANABLE,
+        planable_id: a.issues[0].id,
+        format: "html",
+        content: "<p>plan body</p>",
+        libs: json!(["mermaid"]),
+        version: 1_u32,
+    })
+    .await?;
+
+    let issue = &props_of(&app, &a.user, "AAA-1").await["issue"];
+    assert_eq!(issue["latest_plan"]["format"], "html");
+    assert_eq!(issue["latest_plan"]["libs"], json!(["mermaid"]));
+    assert_eq!(issue["latest_plan_content"], "<p>plan body</p>");
+    Ok(())
+}
+
+/// `tests/Unit/PlanModelTest.php`: only the current plan is the issue's plan, and a plan without
+/// libs has `null`.
+#[laravel::test]
+async fn returns_only_the_current_plan_via_the_issue(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    for (content, version, current) in [("<p>v1</p>", 1_u32, false), ("<p>v2</p>", 2_u32, true)] {
+        create!(Plan::factory() {
+            planable_type: ISSUE_PLANABLE,
+            planable_id: a.issues[0].id,
+            format: "html",
+            content: content,
+            version: version,
+            is_current: current,
+        })
+        .await?;
+    }
+
+    let issue = &props_of(&app, &a.user, "AAA-1").await["issue"];
+    assert_eq!(issue["latest_plan_content"], "<p>v2</p>");
+    assert_eq!(issue["latest_plan"]["libs"], Value::Null);
+    assert_eq!(issue["latest_plan"]["version"], 2);
+    Ok(())
 }

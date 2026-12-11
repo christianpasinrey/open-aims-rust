@@ -12,7 +12,10 @@ use crate::modules::issues::identifier;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::WorkflowState;
 
-pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> laravel::Result<Json<serde_json::Value>> {
+pub async fn show(
+    ws: CurrentWorkspace,
+    Params(identifier): Params<String>,
+) -> laravel::Result<Json<serde_json::Value>> {
     let (team, issue) = identifier::resolve(&ws, &identifier).await??;
 
     let state = ws

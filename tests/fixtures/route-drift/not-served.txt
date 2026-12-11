@@ -28,8 +28,6 @@ GET /initiatives
 GET /initiatives/{slug}
 GET /invitations/pending
 GET /invite/{token}
-GET /issues/{identifier}
-GET /issues/{identifier}/preview
 GET /map
 GET /plans/{plan}/raw
 GET /projects
@@ -63,8 +61,6 @@ HEAD /initiatives
 HEAD /initiatives/{slug}
 HEAD /invitations/pending
 HEAD /invite/{token}
-HEAD /issues/{identifier}
-HEAD /issues/{identifier}/preview
 HEAD /map
 HEAD /plans/{plan}/raw
 HEAD /projects
