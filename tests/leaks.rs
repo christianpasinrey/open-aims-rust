@@ -1334,6 +1334,354 @@ async fn leak_issue_activity_never_copies_names_of_another_workspace(app: Applic
     Ok(())
 }
 
+// ---- Phase 2 task 3 ----
+
+/// `GET /issues/{identifier}` and its preview: B's identifier answers like an unknown one, and rows of
+/// B reached through corrupt references of A's issue never reach the page.
+mod issue_show {
+    use app::models::User;
+    use app::modules::cycles::models::Cycle;
+    use app::modules::issues::models::{Comment, Issue, IssueActivity, IssueRelation, IssueResource};
+    use app::modules::media::models::Media;
+    use app::modules::plans::models::{ISSUE_PLANABLE, Plan};
+    use app::modules::projects::models::Project;
+    use app::modules::teams::models::{IssueLabel, Label};
+    use laravel::db;
+    use laravel::model::create;
+    use laravel::testing::prelude::*;
+    use serde_json::{Value, json};
+
+    use super::support::two_workspaces;
+
+    async fn get(app: &Application, user: &User, uri: &str) -> (u16, Value) {
+        let response = app.get(uri).acting_as(user).header("accept", "application/json").await;
+        let status: u16 = response.status().into();
+        let json = if status == 200 && !uri.ends_with("/preview") {
+            Value::Null
+        } else {
+            response.json()
+        };
+        (status, json)
+    }
+
+    #[laravel::test]
+    async fn leak_issue_show_and_preview_answer_b_identifiers_like_unknown_ones(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        for suffix in ["", "/preview"] {
+            let foreign = get(&app, &a.user, &format!("/issues/BBB-1{suffix}")).await;
+            let unknown = get(&app, &a.user, &format!("/issues/QQQ-1{suffix}")).await;
+            assert_eq!(foreign, unknown, "{suffix}");
+            assert_eq!(foreign.0, 404);
+            let own = get(&app, &a.user, &format!("/issues/AAA-1{suffix}")).await;
+            assert_eq!(own.0, 200, "A's own issue{suffix}");
+        }
+        // A's number in B's team, and B's number under A's key.
+        assert_eq!(get(&app, &a.user, "/issues/AAA-99").await.0, 404);
+        assert_eq!(
+            get(&app, &b.user, "/issues/AAA-1").await.0,
+            404,
+            "and the other way round"
+        );
+        assert_eq!(
+            b.door().await?.query::<Issue>().count().await?,
+            3,
+            "B's issues are untouched"
+        );
+        Ok(())
+    }
+
+    /// Everything of B that could be reached from A's issue through a corrupt copied row, with names
+    /// no row of A has.
+    #[laravel::test]
+    async fn leak_issue_show_never_renders_rows_of_another_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let issue = &a.issues[0];
+        let b_issue = &b.issues[0];
+
+        let b_label = create!(Label::factory() { team: &b.team, name: "Bsecret label" }).await?;
+        let b_project =
+            create!(Project::factory() { workspace: &b.workspace, name: "Bsecret project", slug: "bsecret-project" })
+                .await?;
+        let b_cycle = create!(Cycle::factory() { team: &b.team, name: "Bsecret cycle" }).await?;
+        let b_resource = create!(IssueResource::factory() {
+            issue_id: b_issue.id,
+            kind: "file",
+            name: "Bsecret resource",
+            url: Option::<String>::None,
+            created_by_user_id: b.user.id,
+        })
+        .await?;
+        create!(Media::factory() { model_id: b_resource.id, file_name: "bsecret-file.pdf" }).await?;
+        create!(Comment::factory() { issue_id: b_issue.id, user_id: b.user.id, body: "Bsecret comment" }).await?;
+        create!(Plan::factory() {
+            planable_type: ISSUE_PLANABLE,
+            planable_id: b_issue.id,
+            content: "Bsecret plan",
+        })
+        .await?;
+        create!(IssueActivity::factory() { issue_id: b_issue.id, actor_user_id: b.user.id }).await?;
+
+        // The corrupt rows: A's issue points at B's label, project, cycle, state, parent and
+        // assignee; relations, children, a comment, an activity and a resource tie it to B.
+        let (b_state, b_child) = (b.states[1].id, b.issues[1].id);
+        db::query!(
+            "UPDATE issues SET project_id = {b_project.id}, cycle_id = {b_cycle.id}, parent_issue_id = {b_issue.id},
+             workflow_state_id = {b_state}, assignee_user_id = {b.user.id} WHERE id = {issue.id}"
+        )
+        .update()
+        .await?;
+        create!(IssueLabel::factory() { issue_id: issue.id, label_id: b_label.id }).await?;
+        for (source, target, kind) in [
+            (issue.id, b_issue.id, "blocks"),
+            (b_issue.id, issue.id, "blocks"),
+            (issue.id, b_issue.id, "related"),
+        ] {
+            create!(IssueRelation::factory() { source_issue_id: source, target_issue_id: target, kind: kind }).await?;
+        }
+        db::query!("UPDATE issues SET parent_issue_id = {issue.id} WHERE id = {b_child}")
+            .update()
+            .await?;
+        create!(Comment::factory() { issue_id: issue.id, user_id: b.user.id, body: "A's own comment text" }).await?;
+        create!(IssueActivity::factory() { issue_id: issue.id, actor_user_id: b.user.id }).await?;
+        // A's own file resource, created by a user of B's only.
+        let a_resource = create!(IssueResource::factory() {
+            issue_id: issue.id,
+            kind: "file",
+            name: "A's file",
+            url: Option::<String>::None,
+            created_by_user_id: b.user.id,
+        })
+        .await?;
+        create!(Media::factory() { model_id: a_resource.id, file_name: "a-file.pdf" }).await?;
+
+        let response = app.get("/issues/AAA-1").acting_as(&a.user).await;
+        response.assert_ok();
+        let props = Value::Object(response.assert_inertia().page().props.clone());
+        let page = &props["issue"];
+
+        assert_eq!(page["title"], "AAA-1", "A's own issue is there");
+        assert_eq!(page["state"], Value::Null, "B's state");
+        assert_eq!(page["project"], Value::Null, "B's project");
+        assert_eq!(page["cycle"], Value::Null, "B's cycle");
+        assert_eq!(page["parent"], Value::Null, "B's parent issue");
+        assert_eq!(page["labels"], json!([]), "B's label");
+        assert_eq!(page["assignee"], Value::Null, "an assignee who is not a member");
+        assert_eq!(page["children"], json!([]), "a child of B's");
+        assert_eq!(
+            props["relations"],
+            json!({ "blocks": [], "blocked_by": [], "related": [], "duplicate_of": [] }),
+            "relations to B's issue"
+        );
+        assert_eq!(props["comments"].as_array().unwrap().len(), 1, "A's own comment row");
+        assert_eq!(
+            props["comments"][0]["user"],
+            Value::Null,
+            "a comment author of B's only"
+        );
+        assert_eq!(props["activities"].as_array().unwrap().len(), 1);
+        assert_eq!(props["activities"][0]["actor"], Value::Null, "an actor of B's only");
+        assert_eq!(page["resources"][0]["creator"], Value::Null);
+        assert_eq!(
+            page["resources"][0]["url"].as_str().unwrap().rsplit('/').next(),
+            Some("a-file.pdf"),
+            "A's own file"
+        );
+
+        let text = props.to_string();
+        for secret in [
+            "BBB-1",
+            "BBB-2",
+            "BBB-3",
+            "Bsecret",
+            "bsecret",
+            &b.user.name,
+            &b.user.email,
+        ] {
+            assert!(!text.contains(secret), "{secret} leaked into the page: {text}");
+        }
+
+        // The preview of A's issue: B's state, project and assignee are absent too.
+        let (status, preview) = get(&app, &a.user, "/issues/AAA-1/preview").await;
+        assert_eq!(status, 200);
+        assert_eq!(preview["state"], Value::Null);
+        assert_eq!(preview["project"], Value::Null);
+        assert_eq!(preview["assignee"], Value::Null);
+        let text = preview.to_string();
+        for secret in ["Bsecret", &b.user.name, &b.user.email] {
+            assert!(!text.contains(secret), "{secret} leaked into the preview");
+        }
+
+        // B's rows are untouched and still B's.
+        assert_eq!(b.door().await?.query::<Comment>().count().await?, 1);
+        assert_eq!(b.door().await?.query::<Plan>().count().await?, 1);
+        Ok(())
+    }
+}
+
+// ---- Phase 2 task 3, fix round 1 ----
+
+mod issue_show_payloads {
+    use app::modules::cycles::models::Cycle;
+    use app::modules::issues::models::IssueActivity;
+    use app::modules::projects::models::{Project, ProjectMilestone};
+    use app::modules::teams::models::{Label, WorkflowState};
+    use laravel::model::create;
+    use laravel::testing::prelude::*;
+    use serde_json::{Value, json};
+
+    use super::support::two_workspaces;
+
+    /// Activities copied from PHP before decision D2 can name rows of another workspace next to
+    /// their ids. The page blanks those names and keeps the names of A's own rows.
+    #[laravel::test]
+    async fn leak_issue_show_blanks_names_in_activity_payloads_of_another_workspace(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let issue = &a.issues[0];
+        let a_label = create!(Label::factory() { team: &a.team, name: "Alabel", color: "#111111" }).await?;
+        let b_label = create!(Label::factory() { team: &b.team, name: "Bsecret label", color: "#bbbbbb" }).await?;
+        let b_project =
+            create!(Project::factory() { workspace: &b.workspace, name: "Bsecret project", slug: "bsecret-slug" })
+                .await?;
+        let b_cycle = create!(Cycle::factory() { team: &b.team, name: "Bsecret cycle" }).await?;
+        let b_milestone =
+            create!(ProjectMilestone::factory() { project: &b_project, name: "Bsecret milestone" }).await?;
+        let b_state =
+            create!(WorkflowState::factory() { team: &b.team, name: "Bsecret state", color: "#bbbbbb" }).await?;
+
+        let rows = [
+            (
+                "assigned",
+                json!({ "user_id": b.user.id, "user_name": "Bsecret person" }),
+            ),
+            (
+                "project_set",
+                json!({ "project_id": b_project.id, "project_name": "Bsecret project", "project_slug": "bsecret-slug" }),
+            ),
+            (
+                "cycle_set",
+                json!({ "cycle_id": b_cycle.id, "cycle_name": "Bsecret cycle", "cycle_number": 9 }),
+            ),
+            (
+                "milestone_set",
+                json!({ "milestone_id": b_milestone.id, "milestone_name": "Bsecret milestone" }),
+            ),
+            (
+                "label_added",
+                json!({ "label_id": b_label.id, "label_name": "Bsecret label", "label_color": "#bbbbbb" }),
+            ),
+            (
+                "label_removed",
+                json!({ "label_id": b_label.id, "label_name": "Bsecret label", "label_color": "#bbbbbb" }),
+            ),
+            (
+                "status_changed",
+                json!({
+                    "to": { "id": b_state.id, "name": "Bsecret state", "type": "started", "color": "#bbbbbb" },
+                    "from": { "id": a.states[1].id, "name": "Backlog", "type": "backlog", "color": "#64748b" },
+                }),
+            ),
+            (
+                "label_added",
+                json!({ "label_id": a_label.id, "label_name": "Alabel", "label_color": "#111111" }),
+            ),
+            // An id that is a numeric string, one that is missing and one that is not a number: the
+            // name is shown only when its id was found in the workspace.
+            (
+                "assigned",
+                json!({ "user_id": b.user.id.to_string(), "user_name": "Bsecret person string" }),
+            ),
+            (
+                "project_set",
+                json!({ "project_name": "Bsecret missing id", "project_slug": "bsecret-missing" }),
+            ),
+            (
+                "label_added",
+                json!({ "label_id": "abc", "label_name": "Bsecret abc", "label_color": "#bbbbbb" }),
+            ),
+            // A kind the page does not know fails closed: its keys stay, its values are `null`.
+            (
+                "invented_kind",
+                json!({ "thing_id": b.user.id, "thing_name": "Bsecret invented", "nested": { "name": "Bsecret nested" } }),
+            ),
+            // A numeric string that names A's own row is found, as a number would be.
+            (
+                "label_removed",
+                json!({ "label_id": a_label.id.to_string(), "label_name": "Alabel", "label_color": "#111111" }),
+            ),
+        ];
+        for (kind, payload) in rows {
+            create!(IssueActivity::factory() { issue_id: issue.id, kind: kind, payload: payload }).await?;
+        }
+
+        let response = app.get("/issues/AAA-1").acting_as(&a.user).await;
+        response.assert_ok();
+        let props = Value::Object(response.assert_inertia().page().props.clone());
+        let payloads: Vec<&Value> = props["activities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| &row["payload"])
+            .collect();
+
+        assert_eq!(payloads[0], &json!({ "user_id": b.user.id, "user_name": null }));
+        assert_eq!(
+            payloads[1],
+            &json!({ "project_id": b_project.id, "project_name": null, "project_slug": null })
+        );
+        assert_eq!(
+            payloads[2],
+            &json!({ "cycle_id": b_cycle.id, "cycle_name": null, "cycle_number": null }),
+            "every field but the id is hidden"
+        );
+        assert_eq!(
+            payloads[8],
+            &json!({ "user_id": b.user.id.to_string(), "user_name": null }),
+            "a string id"
+        );
+        assert_eq!(
+            payloads[9],
+            &json!({ "project_name": null, "project_slug": null }),
+            "a missing id"
+        );
+        assert_eq!(
+            payloads[10],
+            &json!({ "label_id": "abc", "label_name": null, "label_color": null }),
+            "an id that is not a number"
+        );
+        assert_eq!(
+            payloads[12]["label_name"], "Alabel",
+            "a string id found in the workspace"
+        );
+        assert_eq!(
+            payloads[11],
+            &json!({ "thing_id": null, "thing_name": null, "nested": null }),
+            "an unknown kind"
+        );
+        assert_eq!(payloads[3]["milestone_name"], Value::Null);
+        assert_eq!(payloads[4]["label_name"], Value::Null);
+        assert_eq!(payloads[4]["label_id"], b_label.id, "the id stays, as stored");
+        assert_eq!(payloads[5]["label_name"], Value::Null);
+        assert_eq!(
+            payloads[6]["to"],
+            json!({ "id": b_state.id, "name": null, "type": null, "color": null })
+        );
+        assert_eq!(payloads[6]["from"]["name"], "Backlog", "A's own state keeps its name");
+        assert_eq!(payloads[7]["label_name"], "Alabel", "A's own label keeps its name");
+        let keys: Vec<&String> = payloads[6]["to"].as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["id", "name", "type", "color"], "keys and order as stored");
+
+        let text = props.to_string();
+        for secret in ["Bsecret", "bsecret", &b.user.name] {
+            assert!(!text.contains(secret), "{secret} leaked into the page: {text}");
+        }
+        Ok(())
+    }
+}
+
 // ---- Phase 2 task 2 ----
 
 /// Everything the issue writes can change, in workspace B and in A: rows, history, labels, counters.

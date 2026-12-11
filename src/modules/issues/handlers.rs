@@ -14,7 +14,7 @@ use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 
 /// `IssuePriority::cases()` labels, indexed by value.
-const PRIORITIES: [&str; 5] = ["No priority", "Urgent", "High", "Medium", "Low"];
+pub(super) const PRIORITIES: [&str; 5] = ["No priority", "Urgent", "High", "Medium", "Low"];
 const GROUPS: [&str; 4] = ["status", "priority", "assignee", "project"];
 const SORTS: [&str; 3] = ["priority", "updated", "created"];
 const LIMIT: u64 = 500;
@@ -245,11 +245,11 @@ async fn labels_by_issue(ws: &CurrentWorkspace, issues: &[Issue]) -> laravel::Re
     Ok(by_issue)
 }
 
-fn label_json(label: &Label) -> Value {
+pub(super) fn label_json(label: &Label) -> Value {
     json!({ "id": label.id, "name": label.name, "color": label.color })
 }
 
-fn project_json(project: &Project) -> Value {
+pub(super) fn project_json(project: &Project) -> Value {
     json!({
         "id": project.id, "name": project.name, "slug": project.slug,
         "color": project.color, "icon": project.icon,
