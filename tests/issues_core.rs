@@ -1,15 +1,31 @@
 //! The shared issue rules the web handlers and the MCP tools both call: identifier resolution
-//! (PHP's `resolveIssue`), `Issue::saving`'s milestone rule and the state-type timestamps.
+//! (PHP's `resolveIssue`), `Issue::saving`'s milestone rule and the state-type timestamps; and
+//! (task 3.1) the seams projects and cycles reuse, pinned before the duplicated helpers were merged:
+//! number encoding, priority names, member lookups, the MCP issue lookup texts, uploads and plan
+//! versions. Each of those tests names every caller of one helper.
 
 mod support;
 
+use app::core::workspace::CurrentWorkspace;
+use app::models::User;
 use app::modules::issues::identifier::{IssueNotFound, resolve};
 use app::modules::issues::milestone;
+use app::modules::issues::models::{Issue, IssueActivity, IssueResource};
 use app::modules::issues::transitions::{StateStamps, stamps};
+use app::modules::media::files::path_of;
+use app::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
+use app::modules::plans::attach::{PlanDraft, attach_issue_plan};
+use app::modules::plans::models::{ISSUE_PLANABLE, Plan};
 use app::modules::projects::models::{Project, ProjectMilestone};
+use app::modules::workspaces::models::WorkspaceMember;
+use laravel::db;
+use laravel::http::client::Attachment;
 use laravel::model::create;
+use laravel::storage;
 use laravel::testing::prelude::*;
-use support::two_workspaces;
+use serde_json::{Value, json};
+use support::mcp::{call_tool, error_text, payload};
+use support::{WsFixture, join, two_workspaces};
 
 // ---------------------------------------------------------------------------------------------
 // Identifier
@@ -204,5 +220,319 @@ async fn state_types_stamp_their_timestamp(app: Application) -> laravel::Result<
     for other in ["triage", "backlog", "unstarted", "anything"] {
         assert_eq!(stamps(other, &fresh), StateStamps::default(), "{other}");
     }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Task 3.1: the shared core's seams
+
+async fn props_of(app: &Application, user: &User, uri: &str) -> Value {
+    let response = app.get(uri).acting_as(user).await;
+    response.assert_ok();
+    Value::Object(response.assert_inertia().page().props.clone())
+}
+
+async fn issue_numbered(a: &WsFixture, number: u64) -> laravel::Result<Issue> {
+    Issue::factory()
+        .in_team(&a.team, &a.states[1], &a.user)
+        .create()
+        .number(number)
+        .title(format!("AAA-{number}"))
+        .await
+}
+
+// ---------------------------------------------------------------------------------------------
+// php_number: the issue page and `issues-get`
+
+#[laravel::test]
+async fn whole_estimates_are_encoded_like_php_on_the_page_and_in_issues_get(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let cases: [(u64, f64); 3] = [(10, 3.0), (11, 2e15), (12, 9_007_199_254_740_993_f64)];
+    for (number, estimate) in cases {
+        Issue::factory()
+            .in_team(&a.team, &a.states[1], &a.user)
+            .create()
+            .number(number)
+            .title(format!("AAA-{number}"))
+            .estimate(estimate)
+            .await?;
+    }
+
+    let page = |number: u64| {
+        let app = &app;
+        let user = &a.user;
+        async move { props_of(app, user, &format!("/issues/AAA-{number}")).await["issue"]["estimate"].clone() }
+    };
+    let tool = |number: u64| {
+        let app = &app;
+        let user = &a.user;
+        async move {
+            payload(&call_tool(app, user, "issues-get", json!({ "identifier": format!("AAA-{number}") })).await)
+                ["estimate"]
+                .clone()
+        }
+    };
+
+    assert_eq!(page(10).await, json!(3_i64));
+    assert_eq!(tool(10).await, json!(3_i64));
+    // Two cut-offs today: 2^53 on the page, 1e15 in the tool.
+    assert_eq!(page(11).await, json!(2_000_000_000_000_000_i64));
+    assert_eq!(tool(11).await, json!(2e15_f64));
+    assert_eq!(page(12).await, json!(9_007_199_254_740_992_f64));
+    assert_eq!(tool(12).await, json!(9_007_199_254_740_992_f64));
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Priority names: one table, each caller with PHP's own fallback
+
+#[laravel::test]
+async fn an_unknown_stored_priority_keeps_each_callers_php_fallback(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    Issue::factory()
+        .in_team(&a.team, &a.states[1], &a.user)
+        .create()
+        .number(10_u64)
+        .title("odd priority")
+        .priority(7_u8)
+        .await?;
+
+    // The issue page and its preview: "No priority".
+    let props = props_of(&app, &a.user, "/issues/AAA-10").await;
+    assert_eq!(props["issue"]["priority_label"], "No priority");
+    let preview = app.get("/issues/AAA-10/preview").acting_as(&a.user).header("accept", "application/json").await;
+    preview.assert_ok();
+    assert_eq!(preview.json()["priority_label"], "No priority");
+
+    // The board shape (`board-issue`) and `issues-get`: no label.
+    let board = payload(&call_tool(&app, &a.user, "board-issue", json!({ "identifier": "AAA-10" })).await);
+    assert_eq!(board["priority"], json!({ "value": 7, "label": null }));
+    let got = payload(&call_tool(&app, &a.user, "issues-get", json!({ "identifier": "AAA-10" })).await);
+    assert_eq!(got["priority"], Value::Null);
+
+    // The activity row of a change away from it: "—".
+    app.patch("/issues/AAA-10")
+        .acting_as(&a.user)
+        .form([("priority", "1")])
+        .await
+        .assert_redirect();
+    let row = IssueActivity::query()
+        .filter(IssueActivity::kind.eq("priority_changed"))
+        .first()
+        .await?
+        .expect("a priority_changed row");
+    assert_eq!(
+        row.payload,
+        Some(json!({ "from": 7, "from_label": "—", "to": 1, "to_label": "Urgent" }))
+    );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Member lookups: a user who left is shown by none of them
+
+#[laravel::test]
+async fn a_member_who_left_is_null_on_every_page_and_tool(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let leaver = User::factory().create().await?;
+    join(&a.workspace, &leaver, "member").await?;
+    // Assigned to the leaver, so the issue lists and pages name them; created by the leaver and
+    // assigned to the owner, so the owner's inbox names them.
+    Issue::factory()
+        .in_team(&a.team, &a.states[1], &a.user)
+        .create()
+        .number(10_u64)
+        .title("assigned to the leaver")
+        .assignee_user_id(leaver.id)
+        .await?;
+    Issue::factory()
+        .in_team(&a.team, &a.states[1], &leaver)
+        .create()
+        .number(11_u64)
+        .title("created by the leaver")
+        .assignee_user_id(a.user.id)
+        .await?;
+
+    // While a member, every loader shows them; once gone, none does.
+    let before = shown_people(&app, &a.user).await;
+    for (place, person) in &before {
+        assert!(!person.is_null(), "{place} shows the member: {person}");
+    }
+
+    WorkspaceMember::query()
+        .filter(WorkspaceMember::workspace_id.eq(a.workspace.id) & WorkspaceMember::user_id.eq(leaver.id))
+        .delete()
+        .await?;
+
+    for (place, person) in shown_people(&app, &a.user).await {
+        assert_eq!(person, Value::Null, "{place}");
+    }
+    Ok(())
+}
+
+/// Where each member loader shows the leaver: `detail::members_by_id` (page, preview),
+/// `inbox::members` (feed), `board::member_users` (issue list, `board-issue`, `issues-get`).
+async fn shown_people(app: &Application, user: &User) -> Vec<(&'static str, Value)> {
+    let page = props_of(app, user, "/issues/AAA-10").await;
+    let created = props_of(app, user, "/issues/AAA-11").await;
+    let preview = app
+        .get("/issues/AAA-10/preview")
+        .acting_as(user)
+        .header("accept", "application/json")
+        .await
+        .json();
+    let inbox = props_of(app, user, "/inbox").await;
+    let assigned = inbox["feed"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["kind"] == "assigned" && entry["issue"]["identifier"] == "AAA-11")
+        .expect("the assigned entry")["actor"]
+        .clone();
+    let index = props_of(app, user, "/issues").await;
+    let row = index["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|issue| issue["identifier"] == "AAA-10")
+        .expect("AAA-10 is listed")["assignee"]
+        .clone();
+    let board = payload(&call_tool(app, user, "board-issue", json!({ "identifier": "AAA-10" })).await);
+    let got = payload(&call_tool(app, user, "issues-get", json!({ "identifier": "AAA-10" })).await);
+    vec![
+        ("page assignee", page["issue"]["assignee"].clone()),
+        ("page creator", created["issue"]["creator"].clone()),
+        ("preview assignee", preview["assignee"].clone()),
+        ("inbox actor", assigned),
+        ("index assignee", row),
+        ("board-issue assignee", board["assignee"].clone()),
+        ("issues-get assignee", got["assignee"].clone()),
+    ]
+}
+
+// ---------------------------------------------------------------------------------------------
+// The MCP issue lookup texts
+
+#[laravel::test]
+async fn the_issue_tools_name_an_unknown_team_and_issue_the_same_way(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let cases = [
+        ("issues-get", json!({})),
+        ("issues-update", json!({ "skip_plan": true, "title": "x" })),
+        ("issues-transition", json!({ "to": "Todo" })),
+    ];
+    for (tool, extra) in cases {
+        let with = |identifier: &str| {
+            let mut arguments = extra.clone();
+            arguments["identifier"] = json!(identifier);
+            arguments
+        };
+        // Another workspace's key answers like an unknown one.
+        for (identifier, expected) in [
+            ("ZZZ-1", "Team 'ZZZ' not found."),
+            ("bbb-1", "Team 'BBB' not found."),
+            ("aaa-99", "Issue aaa-99 not found."),
+            ("AAA-0099", "Issue AAA-0099 not found."),
+        ] {
+            let result = call_tool(&app, &a.user, tool, with(identifier)).await;
+            assert_eq!(error_text(&result), expected, "{tool} {identifier}");
+        }
+    }
+    let _ = b;
+
+    // `issues-transition` looks the state up between the team and the issue, as PHP does.
+    let result = call_tool(
+        &app,
+        &a.user,
+        "issues-transition",
+        json!({ "identifier": "AAA-99", "to": "Nope" }),
+    )
+    .await;
+    assert!(
+        error_text(&result).starts_with("State 'Nope' not found. Available: "),
+        "{result}"
+    );
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Uploads and plans
+
+#[laravel::test]
+async fn an_upload_is_stored_under_its_media_id_with_a_generated_name(app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("public")?;
+    let (a, _b) = two_workspaces(&app).await?;
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89".to_vec();
+    app.post("/issues/AAA-1/resources")
+        .acting_as(&a.user)
+        .attach("file", Attachment::from_data(png, "diagram.png"))
+        .form([("type", "file")])
+        .header("accept", "application/json")
+        .await
+        .assert_redirect();
+
+    let resource = IssueResource::query().first().await?.expect("a resource");
+    assert_eq!((resource.kind.as_str(), resource.name.as_str()), ("file", "diagram.png"));
+    let media = Media::query().first().await?.expect("a media row");
+    assert_eq!(media.model_type, ISSUE_RESOURCE_MEDIA);
+    assert_eq!(media.model_id, resource.id);
+    assert_eq!(
+        (media.collection_name.as_str(), media.disk.as_str(), media.order_column),
+        ("attachment", "public", Some(1))
+    );
+    assert_eq!(media.name, "diagram.png");
+    assert_eq!(media.mime_type.as_deref(), Some("image/png"));
+    let (stem, extension) = media.file_name.split_once('.').expect("an extension");
+    assert!(stem.len() == 40 && stem.chars().all(|c| c.is_ascii_alphanumeric()), "{}", media.file_name);
+    assert_eq!(extension, "png");
+    assert_eq!(path_of(&media), format!("{}/{}", media.id, media.file_name));
+    disk.assert_exists(&path_of(&media)).await;
+    Ok(())
+}
+
+async fn attach(ws: &CurrentWorkspace, issue: &Issue, content: &str, format: &str) -> laravel::Result<Plan> {
+    db::transaction(async |_| {
+        ws.lock(issue).await?;
+        attach_issue_plan(
+            ws,
+            issue,
+            PlanDraft {
+                content: content.to_owned(),
+                format: format.to_owned(),
+                libs: Vec::new(),
+                created_by_user_id: Some(ws.user_id()),
+            },
+        )
+        .await
+    })
+    .await
+}
+
+#[laravel::test]
+async fn attaching_plans_counts_versions_and_keeps_one_current(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let issue = issue_numbered(&a, 10).await?;
+
+    let first = attach(&ws, &issue, "one", "html").await?;
+    let second = attach(&ws, &issue, "two", "markdown").await?;
+    assert_eq!((first.version, first.format.as_str(), first.libs.clone()), (1, "html", None));
+    assert_eq!((second.version, second.format.as_str()), (2, "md"));
+
+    let plans = Plan::query()
+        .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id))
+        .order_by(Plan::version)
+        .get()
+        .await?;
+    assert_eq!(
+        plans
+            .iter()
+            .map(|plan| (plan.version, plan.is_current, plan.content.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, false, "one"), (2, true, "two")]
+    );
+    // Another issue starts at 1.
+    let other = issue_numbered(&a, 11).await?;
+    assert_eq!(attach(&ws, &other, "x", "md").await?.version, 1);
     Ok(())
 }
