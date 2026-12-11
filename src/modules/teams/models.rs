@@ -164,7 +164,9 @@ impl WorkspaceOwned for IssueLabel {
     }
 }
 
-impl JoinRow for IssueLabel {}
+impl JoinRow for IssueLabel {
+    const JOINED: [&'static str; 2] = [IssueLabel::issue_id.name(), IssueLabel::label_id.name()];
+}
 
 /// The issue and the label must share a workspace, so the definition sets neither: pass both.
 #[factory(IssueLabel)]

@@ -49,7 +49,7 @@ pub async fn create_user(console: &mut Console) -> laravel::Result<u8> {
         })
         .await?;
         if let Membership::In { workspace, role, .. } = &membership {
-            add_member_as_operator(operator, *workspace, user.id, *role).await?;
+            add_member_as_operator(&operator, *workspace, user.id, *role).await?;
         }
         Ok(user)
     })
@@ -194,7 +194,7 @@ impl Membership {
 
 /// PHP's `askForMembership`: every workspace by name (or none), then the role.
 async fn ask_for_membership(console: &mut Console) -> laravel::Result<Membership> {
-    let workspaces = list_workspaces_for_operator(Operator::of(console)).await?;
+    let workspaces = list_workspaces_for_operator(&Operator::of(console)).await?;
     if workspaces.is_empty() {
         info(
             console,

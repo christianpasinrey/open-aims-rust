@@ -67,7 +67,11 @@ pub trait WorkspaceOwned: Model {
 /// (`issue_labels`). Only these are written through [`CurrentWorkspace::pivot`]. The architecture
 /// test checks each implementation's table: a unique key over exactly two columns, both foreign keys
 /// to workspace tables, and every other column the key, a timestamp, nullable or defaulted.
-pub trait JoinRow: WorkspaceOwned + Model<Key = u64> {}
+pub trait JoinRow: WorkspaceOwned + Model<Key = u64> {
+    /// The two joined columns (the schema's unique pair): `pivot`'s owner and related columns
+    /// must be exactly these, in either order.
+    const JOINED: [&'static str; 2];
+}
 
 /// A foreign key of `M` that [`CurrentWorkspace::verify_references`] checks.
 pub struct Reference<M> {
@@ -218,6 +222,9 @@ pub enum WorkspaceViolation {
     #[error("`{column}` is not a counter.")]
     #[status(403)]
     NotACounter { column: &'static str },
+    #[error("`{column}` references this row from a table whose workspace cannot be checked.")]
+    #[status(403)]
+    Unjudged { column: String },
 }
 
 /// A foreign-key failure on a declared reference column (an id that names no row) reads as the
@@ -474,19 +481,11 @@ impl CurrentWorkspace {
             }
             for inbound in inbound_foreign_keys(table).await? {
                 let Some(owned) = OWNED_TABLES.iter().find(|owned| owned.table == inbound.table) else {
-                    let referenced = db::query!(
-                        "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = {inbound.table}"
-                    )
-                    .scalar::<i64>()
-                    .await?
-                    .unwrap_or(0)
-                        > 0
-                        && unclassified_rows_reference(&inbound, &keys).await?;
-                    if referenced {
-                        return Err(laravel::Error::msg(format!(
-                            "`{}.{}` references this row and has no classified model, so its workspace cannot be checked",
-                            inbound.table, inbound.column
-                        )));
+                    if unclassified_rows_reference(&inbound, &keys).await? {
+                        return Err(WorkspaceViolation::Unjudged {
+                            column: format!("{}.{}", inbound.table, inbound.column),
+                        }
+                        .into());
                     }
                     continue;
                 };
@@ -808,6 +807,14 @@ impl<P: JoinRow> Pivot<'_, P> {
                 self.owner.name()
             )));
         }
+        let pair = [self.owner.name(), self.related.name()];
+        if !P::JOINED.iter().all(|joined| pair.contains(joined)) {
+            return Err(laravel::Error::msg(format!(
+                "`{}` joins {:?}, not {pair:?}",
+                P::META.name,
+                P::JOINED
+            )));
+        }
         let owner = self.reference(self.owner)?;
         self.reference(self.related)?;
         if !owner.admits_locked(self.door, self.owner_id).await? {
@@ -950,14 +957,15 @@ fn slug(title: &str) -> String {
 /// The only constructor takes the [`Console`] the framework hands a command handler, and the
 /// application cannot construct a `Console` (the framework keeps its constructors internal), so an
 /// HTTP handler or a job can never hold one.
-#[derive(Clone, Copy, Debug)]
-pub struct Operator {
-    _private: (),
-}
+///
+/// It borrows that console and is neither `Clone` nor `Copy`, so it cannot outlive the command or
+/// be kept in a `static` or in application state.
+#[derive(Debug)]
+pub struct Operator<'c>(PhantomData<&'c ()>);
 
-impl Operator {
-    pub fn of(_console: &Console) -> Self {
-        Self { _private: () }
+impl<'c> Operator<'c> {
+    pub fn of(_console: &'c Console) -> Self {
+        Self(PhantomData)
     }
 }
 
@@ -984,7 +992,7 @@ impl OperatorRole {
 /// Every workspace as `(id, name)`, ordered by name: a deliberate cross-tenant read for console
 /// operators (PHP: `Workspace::orderBy('name')->pluck('name', 'id')`). The architecture test lets
 /// only `src/console/**` reference it.
-pub async fn list_workspaces_for_operator(_operator: Operator) -> laravel::Result<Vec<(u64, String)>> {
+pub async fn list_workspaces_for_operator(_operator: &Operator<'_>) -> laravel::Result<Vec<(u64, String)>> {
     let workspaces = Workspace::query().order_by(Workspace::name).get().await?;
     Ok(workspaces
         .into_iter()
@@ -996,7 +1004,7 @@ pub async fn list_workspaces_for_operator(_operator: Operator) -> laravel::Resul
 /// membership is left untouched (PHP's `firstOrCreate`). Both must exist. Runs in one transaction
 /// that joins the caller's. The architecture test lets only `src/console/**` reference it.
 pub async fn add_member_as_operator(
-    _operator: Operator,
+    _operator: &Operator<'_>,
     workspace_id: u64,
     user_id: u64,
     role: OperatorRole,
@@ -1061,10 +1069,12 @@ async fn inbound_foreign_keys(table: &str) -> laravel::Result<Vec<Inbound>> {
 async fn unclassified_rows_reference(inbound: &Inbound, keys: &[u64]) -> laravel::Result<bool> {
     let table = inbound.table.as_str();
     let column = col(format!("{table}.{}", inbound.column));
-    db::table(table.to_owned())
+    let referencing = db::table(table.to_owned())
         .filter(column.is_in(keys.to_vec()))
-        .exists()
-        .await
+        .shared_lock()
+        .count()
+        .await?;
+    Ok(referencing > 0)
 }
 
 /// The rows of an owned table that point at some keys: whether any lies outside the workspace,
@@ -1095,21 +1105,27 @@ fn dependants<C: WorkspaceOwned + Model<Key = u64>>(
     keys: Vec<u64>,
 ) -> Pin<Box<dyn Future<Output = laravel::Result<Dependants>> + Send>> {
     Box::pin(async move {
+        // Counted rather than negated: a row whose ownership predicate is NULL (unknown) is
+        // neither inside nor `NOT inside`, and must count as outside.
         let column = col(format!("{}.{column}", C::META.table));
-        let outside = __query::<C>()
+        let all = __query::<C>()
             .filter(column.clone().is_in(keys.clone()))
-            .filter(!C::in_workspace(workspace_id))
-            .exists()
+            .shared_lock()
+            .count()
             .await?;
         let inside = __query::<C>()
             .filter(column.is_in(keys))
             .filter(C::in_workspace(workspace_id))
+            .shared_lock()
             .get()
             .await?
             .iter()
             .map(|row| *C::META.key.get(row))
-            .collect();
-        Ok(Dependants { outside, inside })
+            .collect::<Vec<_>>();
+        Ok(Dependants {
+            outside: all != inside.len() as u64,
+            inside,
+        })
     })
 }
 

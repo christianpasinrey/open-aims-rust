@@ -1513,19 +1513,21 @@ async fn update_workspace_with_builds_the_changes_from_the_locked_row(app: Appli
 // Console operators.
 
 /// What a running command is handed; `src/` cannot build one, tests can through the console crate.
-fn operator() -> Operator {
+fn captured_console() -> laravel_console::console::Console {
     use laravel_console::console::{Console, ConsoleInternals};
-    Operator::of(&Console::captured())
+    Console::captured()
 }
 
 #[laravel::test]
 async fn operators_list_every_workspace_by_name(app: Application) -> laravel::Result<()> {
+    let console = captured_console();
+    let operator = Operator::of(&console);
     let _ = &app;
     let zeta = create!(Workspace::factory() { name: "Zeta" }).await?;
     let alpha = create!(Workspace::factory() { name: "Alpha" }).await?;
 
     assert_eq!(
-        list_workspaces_for_operator(operator()).await?,
+        list_workspaces_for_operator(&operator).await?,
         [(alpha.id, "Alpha".to_owned()), (zeta.id, "Zeta".to_owned())]
     );
 
@@ -1534,12 +1536,14 @@ async fn operators_list_every_workspace_by_name(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn operators_add_a_member_once_and_never_touch_an_existing_one(app: Application) -> laravel::Result<()> {
+    let console = captured_console();
+    let operator = Operator::of(&console);
     let (a, _b) = two_workspaces(&app).await?;
     let newcomer = User::factory().create().await?;
 
-    add_member_as_operator(operator(), a.workspace.id, newcomer.id, OperatorRole::Guest).await?;
-    add_member_as_operator(operator(), a.workspace.id, newcomer.id, OperatorRole::Admin).await?;
-    add_member_as_operator(operator(), a.workspace.id, a.user.id, OperatorRole::Member).await?;
+    add_member_as_operator(&operator, a.workspace.id, newcomer.id, OperatorRole::Guest).await?;
+    add_member_as_operator(&operator, a.workspace.id, newcomer.id, OperatorRole::Admin).await?;
+    add_member_as_operator(&operator, a.workspace.id, a.user.id, OperatorRole::Member).await?;
 
     let roles = memberships_of(newcomer.id)
         .await?
@@ -1558,21 +1562,23 @@ async fn operators_add_a_member_once_and_never_touch_an_existing_one(app: Applic
 
 #[laravel::test]
 async fn operators_cannot_add_to_a_missing_workspace_or_a_missing_user(app: Application) -> laravel::Result<()> {
+    let console = captured_console();
+    let operator = Operator::of(&console);
     let (a, _b) = two_workspaces(&app).await?;
     let newcomer = User::factory().create().await?;
 
     assert!(
-        add_member_as_operator(operator(), a.workspace.id + 1000, newcomer.id, OperatorRole::Member)
+        add_member_as_operator(&operator, a.workspace.id + 1000, newcomer.id, OperatorRole::Member)
             .await
             .is_err()
     );
     assert!(
-        add_member_as_operator(operator(), a.workspace.id, newcomer.id + 1000, OperatorRole::Member)
+        add_member_as_operator(&operator, a.workspace.id, newcomer.id + 1000, OperatorRole::Member)
             .await
             .is_err()
     );
     let failed: laravel::Result<()> = laravel::db::transaction(async |_| {
-        add_member_as_operator(operator(), a.workspace.id, newcomer.id, OperatorRole::Member).await?;
+        add_member_as_operator(&operator, a.workspace.id, newcomer.id, OperatorRole::Member).await?;
         Err(laravel::Error::msg("the user creation failed after the membership"))
     })
     .await;
@@ -1733,7 +1739,9 @@ impl WorkspaceOwned for TeamMemberRow {
     }
 }
 
-impl JoinRow for TeamMemberRow {}
+impl JoinRow for TeamMemberRow {
+    const JOINED: [&'static str; 2] = [TeamMemberRow::team_id.name(), TeamMemberRow::user_id.name()];
+}
 
 #[laravel::test]
 async fn pivot_to_users_takes_only_members_of_the_workspace(app: Application) -> laravel::Result<()> {
@@ -1762,7 +1770,7 @@ async fn pivot_needs_declared_references_at_both_ends(app: Application) -> larav
         ws_a.pivot(IssueLabel::id, a.issues[0].id, IssueLabel::label_id),
     ] {
         let error = pivot.attach(&[1]).await.unwrap_err();
-        assert!(error.to_string().contains("is not a declared reference"), "{error}");
+        assert!(error.to_string().contains("`IssueLabel` joins"), "{error}");
     }
     let error = ws_a
         .pivot(IssueLabel::issue_id, a.issues[0].id, IssueLabel::issue_id)
@@ -1887,7 +1895,12 @@ async fn force_delete_refuses_when_an_unclassified_table_points_at_the_row(app: 
 
     let error = ws_a.force_delete(&a.issues[0]).await.unwrap_err();
 
-    assert!(error.to_string().contains("issue_subscriptions.issue_id"), "{error}");
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::Unjudged {
+            column: "issue_subscriptions.issue_id".into()
+        }
+    );
     app.assert_database_has("issues", json!({ "id": a.issues[0].id })).await;
 
     // Another issue, with no such row, is deleted, and its own children inside A go with it.
