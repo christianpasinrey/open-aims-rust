@@ -7,6 +7,9 @@ mod support;
 use std::collections::HashMap;
 
 use app::models::User;
+use app::modules::teams::models::{Team, WorkflowState};
+use app::modules::teams::provisioner::{DefaultState, NewTeam};
+use app::modules::workspaces::handlers::create_with_first_team;
 use app::modules::workspaces::models::{Workspace, WorkspaceMember};
 use laravel::model::create;
 use laravel::testing::TestResponse;
@@ -336,7 +339,12 @@ async fn every_workspace_case_of_the_php_dump_answers_alike(app: Application) ->
             .map(|(_, row)| row.clone())
             .collect();
         seen = snapshot;
-        let expected: Vec<Value> = case["changed"].as_array().unwrap().iter().map(without_teams).collect();
+        let expected: Vec<Value> = case["changed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(settings_decoded)
+            .collect();
         assert_eq!(changed, expected, "{name}: workspaces written");
     }
 
@@ -372,7 +380,7 @@ async fn send(app: &Application, user: &User, request: &Value) -> TestResponse {
         match name.as_str() {
             "HTTP_ACCEPT" if !accept_json => pending = pending.header("accept", value),
             "HTTP_ACCEPT" => {}
-            "HTTP_REFERER" => pending = pending.from(&value.replace("http://<host>", "http://localhost:8000")),
+            "HTTP_REFERER" => pending = pending.from(&value.replace("http://localhost", "http://localhost:8000")),
             "HTTP_X_INERTIA" if value == "true" => pending = pending.header("x-inertia", value),
             "HTTP_X_REQUESTED_WITH" => pending = pending.header("x-requested-with", value),
             _ => {}
@@ -398,6 +406,19 @@ async fn snapshot() -> laravel::Result<Vec<Value>> {
             let email = User::find(member.user_id).await?.unwrap().email;
             members.push(format!("{email}:{}", member.role));
         }
+        let mut teams = Vec::new();
+        for team in Team::query()
+            .filter(Team::workspace_id.eq(workspace.id))
+            .order_by(Team::id)
+            .get()
+            .await?
+        {
+            let states = WorkflowState::query()
+                .filter(WorkflowState::team_id.eq(team.id))
+                .count()
+                .await?;
+            teams.push(format!("{}/{}/{states}", team.name, team.key));
+        }
         rows.push(json!({
             "name": workspace.name,
             "slug": normalize_slug(&workspace.slug),
@@ -405,6 +426,7 @@ async fn snapshot() -> laravel::Result<Vec<Value>> {
             "owner": owner,
             "settings": workspace.settings,
             "members": members,
+            "teams": teams,
         }));
     }
     Ok(rows)
@@ -425,10 +447,9 @@ fn normalize_slug(slug: &str) -> String {
     }
 }
 
-/// A fixture row without `teams`, with `settings` (stored as JSON text by PHP) decoded.
-fn without_teams(row: &Value) -> Value {
+/// A fixture row with `settings` (stored as JSON text by PHP) decoded.
+fn settings_decoded(row: &Value) -> Value {
     let mut row = row.as_object().unwrap().clone();
-    row.remove("teams");
     if let Some(Value::String(text)) = row.get("settings").cloned() {
         row.insert("settings".to_owned(), serde_json::from_str(&text).unwrap());
     }
@@ -459,6 +480,78 @@ async fn creating_a_workspace_makes_the_creator_its_owner(app: Application) -> l
     .await?
     .unwrap();
     assert_eq!(membership.role, "owner");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_new_workspace_gets_its_first_team_with_the_six_default_states(app: Application) -> laravel::Result<()> {
+    let cy = loner().await?;
+
+    app.post("/workspaces")
+        .json(json!({ "name": "Team Space", "team_name": "Core", "team_key": "c-o re!" }))
+        .acting_as(&cy)
+        .await
+        .assert_redirect_to("/issues");
+
+    let workspace = Workspace::first_where(Workspace::name.eq("Team Space")).await?.unwrap();
+    let teams = Team::query().filter(Team::workspace_id.eq(workspace.id)).get().await?;
+    assert_eq!(teams.len(), 1);
+    assert_eq!((teams[0].name.as_str(), teams[0].key.as_str()), ("Core", "CORE"));
+    let states = WorkflowState::query()
+        .filter(WorkflowState::team_id.eq(teams[0].id))
+        .order_by(WorkflowState::position)
+        .get()
+        .await?;
+    let names: Vec<&str> = states.iter().map(|state| state.name.as_str()).collect();
+    assert_eq!(names, ["Triage", "Backlog", "Todo", "In Progress", "Done", "Canceled"]);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_team_name_and_key_default_as_in_php(app: Application) -> laravel::Result<()> {
+    let cy = loner().await?;
+
+    app.post("/workspaces")
+        .json(json!({ "name": "Solo Space" }))
+        .acting_as(&cy)
+        .await
+        .assert_redirect_to("/issues");
+
+    let workspace = Workspace::first_where(Workspace::name.eq("Solo Space")).await?.unwrap();
+    let team = Team::first_where(Team::workspace_id.eq(workspace.id)).await?.unwrap();
+    assert_eq!((team.name.as_str(), team.key.as_str()), ("Solo Space", "SS"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failure_creating_the_team_leaves_no_workspace_and_no_membership(app: Application) -> laravel::Result<()> {
+    let cy = loner().await?;
+    let bad = [DefaultState {
+        name: "Broken",
+        kind: "not-a-state-type",
+        color: "#000000",
+    }];
+    let team = NewTeam {
+        name: "Doomed".into(),
+        key: None,
+        color: None,
+        icon: None,
+    };
+
+    let result = create_with_first_team(cy.id, "Doomed Space", "request", team, &bad).await;
+
+    assert!(result.is_err());
+    assert!(
+        Workspace::first_where(Workspace::name.eq("Doomed Space"))
+            .await?
+            .is_none()
+    );
+    app.assert_database_missing("workspace_members", json!({ "user_id": cy.id }))
+        .await;
+    app.assert_database_missing("teams", json!({ "name": "Doomed" })).await;
 
     Ok(())
 }

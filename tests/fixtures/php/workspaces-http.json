@@ -671,7 +671,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "Cy Space"
@@ -704,7 +704,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "Cy Space",
@@ -740,7 +740,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "  Ñandú & Co.  ",
@@ -774,7 +774,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "!!!",
@@ -808,7 +808,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "Fill 0"
@@ -841,7 +841,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "Fill 1"
@@ -874,7 +874,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "Fill 2"
@@ -907,7 +907,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "Fill 3"
@@ -940,7 +940,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "Fill 4"
@@ -973,7 +973,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "Fill 5"
@@ -1006,7 +1006,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "Fill 6"
@@ -1039,7 +1039,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "Fill 7"
@@ -1072,7 +1072,7 @@
             "method": "POST",
             "uri": "/workspaces",
             "headers": {
-                "HTTP_REFERER": "http://<host>/onboarding"
+                "HTTP_REFERER": "http://localhost/onboarding"
             },
             "body": {
                 "name": "Fill 8"
@@ -1413,7 +1413,7 @@
             "method": "PATCH",
             "uri": "/workspace/alpha-lab",
             "headers": {
-                "HTTP_REFERER": "http://<host>/workspace/settings"
+                "HTTP_REFERER": "http://localhost/workspace/settings"
             },
             "body": []
         },
@@ -1430,7 +1430,7 @@
             "method": "PATCH",
             "uri": "/workspace/alpha-lab",
             "headers": {
-                "HTTP_REFERER": "http://<host>/workspace/settings"
+                "HTTP_REFERER": "http://localhost/workspace/settings"
             },
             "body": {
                 "name": "Alpha Renamed"
@@ -1542,7 +1542,7 @@
             "method": "PATCH",
             "uri": "/workspace/alpha-lab",
             "headers": {
-                "HTTP_REFERER": "http://<host>/workspace/settings"
+                "HTTP_REFERER": "http://localhost/workspace/settings"
             },
             "body": {
                 "color": "abc"
@@ -1576,7 +1576,7 @@
             "method": "PATCH",
             "uri": "/workspace/alpha-lab",
             "headers": {
-                "HTTP_REFERER": "http://<host>/workspace/settings"
+                "HTTP_REFERER": "http://localhost/workspace/settings"
             },
             "body": {
                 "color": "#AbCdEf12"
@@ -1663,7 +1663,7 @@
             "method": "PATCH",
             "uri": "/workspace/alpha-lab",
             "headers": {
-                "HTTP_REFERER": "http://<host>/workspace/settings"
+                "HTTP_REFERER": "http://localhost/workspace/settings"
             },
             "body": {
                 "telegram_enabled": true,
@@ -1698,7 +1698,7 @@
             "method": "PATCH",
             "uri": "/workspace/alpha-lab",
             "headers": {
-                "HTTP_REFERER": "http://<host>/workspace/settings"
+                "HTTP_REFERER": "http://localhost/workspace/settings"
             },
             "body": {
                 "telegram_chat_id": "-200"
@@ -1732,7 +1732,7 @@
             "method": "PATCH",
             "uri": "/workspace/alpha-lab",
             "headers": {
-                "HTTP_REFERER": "http://<host>/workspace/settings"
+                "HTTP_REFERER": "http://localhost/workspace/settings"
             },
             "body": {
                 "telegram_enabled": "0"
@@ -1875,7 +1875,7 @@
                 "HTTP_ACCEPT": "application/json"
             },
             "body": {
-                "telegram_chat_id": "<id:telegram_chat:1>"
+                "telegram_chat_id": 123
             }
         },
         "status": 422,
@@ -1952,7 +1952,7 @@
             "method": "PATCH",
             "uri": "/workspace/alpha-lab",
             "headers": {
-                "HTTP_REFERER": "http://<host>/workspace/settings"
+                "HTTP_REFERER": "http://localhost/workspace/settings"
             },
             "body": {
                 "telegram_chat_id": ""
@@ -1986,7 +1986,7 @@
             "method": "PATCH",
             "uri": "/workspace/alpha-lab",
             "headers": {
-                "HTTP_REFERER": "http://<host>/workspace/settings"
+                "HTTP_REFERER": "http://localhost/workspace/settings"
             },
             "body": {
                 "color": null
@@ -2020,13 +2020,13 @@
             "method": "PATCH",
             "uri": "/workspace/alpha-lab",
             "headers": {
-                "HTTP_REFERER": "http://<host>/workspace/settings"
+                "HTTP_REFERER": "http://localhost/workspace/settings"
             },
             "body": {
                 "slug": "taken",
-                "owner_user_id": "<id:owner_user:1>",
+                "owner_user_id": 999,
                 "join_policy": "open",
-                "id": "<id:body:1>",
+                "id": 5,
                 "logo_url": "http://x"
             }
         },

@@ -18,6 +18,7 @@ use crate::http::handlers::auth::intended_or;
 use crate::http::middleware::workspace_color;
 use crate::models::{User, php_date};
 use crate::modules::issues::handlers as issues;
+use crate::modules::teams::provisioner::{DEFAULT_STATES, DefaultState, NewTeam, create_team_with};
 use crate::modules::workspaces::models::{Workspace, WorkspaceMember};
 
 /// `WorkspaceProvisioner::DEFAULT_JOIN_POLICY`.
@@ -26,12 +27,17 @@ const DEFAULT_JOIN_POLICY: &str = "request";
 const MAX_OWNED_WORKSPACES: usize = 10;
 const NOT_FOUND: &str = "Workspace not found.";
 
+/// The JSON body as sent. The framework reads a number into an `Option<String>` as its text, where
+/// PHP's `string` rule refuses it, so those fields are checked on the raw value.
+fn raw_body(request: &Request) -> Value {
+    request.json::<Value>().unwrap_or(Value::Null)
+}
+
 pub async fn onboarding() -> Page {
     inertia::render("workspace/Onboarding", props! {})
 }
 
 #[laravel::input]
-#[validate(authenticated)]
 pub struct NewWorkspace {
     #[validate(required, max_length(60), invalid = "The name field must be a string.")]
     name: String,
@@ -41,6 +47,22 @@ pub struct NewWorkspace {
     team_name: Sometimes<Option<String>>,
     #[validate(max_length(8), invalid = "The team key field must be a string.")]
     team_key: Sometimes<Option<String>>,
+}
+
+impl ValidatesRequest for NewWorkspace {
+    async fn authorize(request: &Request) -> laravel::Result<bool> {
+        if !request.authenticated().await? {
+            return Ok(false);
+        }
+        let body = raw_body(request);
+        if body["team_name"].is_number() {
+            invalid!(team_name => "The team name field must be a string.");
+        }
+        if body["team_key"].is_number() {
+            invalid!(team_key => "The team key field must be a string.");
+        }
+        Ok(true)
+    }
 }
 
 pub async fn store(
@@ -69,30 +91,39 @@ pub async fn store(
         _ => name.to_owned(),
     };
     let team_key = match &form.team_key {
-        Sometimes::Present(team_key) => team_key.clone(),
+        Sometimes::Present(team_key) => team_key.clone().filter(|key| !key.is_empty()),
         Sometimes::Missing => None,
     };
 
-    let ws = db::transaction(async |_| {
-        let ws = CurrentWorkspace::create_workspace(user.id, name, policy).await?;
-        provision_first_team(&ws, &team_name, team_key.as_deref()).await?;
-        Ok(ws)
-    })
-    .await?;
+    let team = NewTeam {
+        name: team_name,
+        key: team_key,
+        color: None,
+        icon: None,
+    };
+    let ws = create_with_first_team(user.id, name, policy, team, &DEFAULT_STATES).await?;
 
     request.session()?.put(SESSION_KEY, ws.workspace().id);
 
     Ok(Redirect::route(issues::index, ()).into_response())
 }
 
-/// PHP's `TeamProvisioner::create($workspace, $teamName, $teamKey)`: the first team and its six
-/// workflow states. Task 1.6 ports the provisioner and fills this in.
-async fn provision_first_team(
-    _ws: &CurrentWorkspace,
-    _team_name: &str,
-    _team_key: Option<&str>,
-) -> laravel::Result<()> {
-    Ok(())
+/// PHP's `WorkspaceProvisioner::create`: the workspace, its owner membership and its first team with
+/// the default workflow states, in one transaction, so a failure in any step leaves nothing behind.
+/// `states` is a seam for the rollback test; the route passes `DEFAULT_STATES`.
+pub async fn create_with_first_team(
+    owner_user_id: u64,
+    name: &str,
+    join_policy: &str,
+    team: NewTeam,
+    states: &[DefaultState],
+) -> laravel::Result<CurrentWorkspace> {
+    db::transaction(async |_| {
+        let ws = CurrentWorkspace::create_workspace(owner_user_id, name, join_policy).await?;
+        create_team_with(&ws, team, states).await?;
+        Ok(ws)
+    })
+    .await
 }
 
 #[laravel::input]
@@ -170,6 +201,13 @@ pub struct EditWorkspace {
 impl ValidatesRequest for EditWorkspace {
     async fn authorize(request: &Request) -> laravel::Result<bool> {
         editable_workspace(request).await?;
+        let body = raw_body(request);
+        if body["color"].is_number() {
+            invalid!(color => "The color field must be a string.");
+        }
+        if body["telegram_chat_id"].is_number() {
+            invalid!(telegram_chat_id => "The telegram chat id field must be a string.");
+        }
         Ok(true)
     }
 }

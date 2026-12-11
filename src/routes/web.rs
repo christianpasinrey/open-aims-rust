@@ -10,8 +10,8 @@ use crate::http::handlers::{
 };
 use crate::http::middleware::{require_password, resolve_workspace};
 use crate::modules::issues::routes as issues;
-use crate::modules::workspaces::routes as workspaces;
 use crate::modules::teams::routes as teams;
+use crate::modules::workspaces::routes as workspaces;
 use crate::oauth::handlers as oauth;
 
 /// One counter per client address for the four guest POSTs that cost a hash, a mail or a code check.
