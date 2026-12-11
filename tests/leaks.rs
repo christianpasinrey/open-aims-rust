@@ -2385,3 +2385,77 @@ async fn leak_mcp_read_tools_with_corrupt_rows(app: Application) -> laravel::Res
     );
     Ok(())
 }
+
+// ---- Phase 2 door 2 ----
+
+/// A comment or a plan hanging off a trashed issue, and a plan of a trashed project, reach neither
+/// `GET /issues/{identifier}` nor `issues-get`, as in PHP (the parent is reached through a
+/// `SoftDeletes` relation there): A's live issue sits in the trashed project and under the trashed
+/// issue, and the trashed issue's identifier answers like an unknown one.
+#[laravel::test]
+async fn leak_rows_under_a_trashed_parent_reach_neither_the_issue_page_nor_issues_get(
+    app: Application,
+) -> laravel::Result<()> {
+    use app::modules::issues::models::Comment;
+    use support::mcp::{call_tool, text};
+
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let (live, trashed) = (&a.issues[0], &a.issues[1]);
+    let project = create!(Project::factory() { workspace: &a.workspace, name: "Hidden project" }).await?;
+    create!(Comment::factory() { issue_id: live.id, user_id: a.user.id, body: "Live comment" }).await?;
+    create!(Plan::factory() { planable_type: ISSUE_PLANABLE, planable_id: live.id, content: "Live plan" }).await?;
+    create!(Comment::factory() { issue_id: trashed.id, user_id: a.user.id, body: "Hidden comment" }).await?;
+    create!(Plan::factory() { planable_type: ISSUE_PLANABLE, planable_id: trashed.id, content: "Hidden issue plan" })
+        .await?;
+    create!(Plan::factory() { planable_type: PROJECT_PLANABLE, planable_id: project.id, content: "Hidden project plan" })
+        .await?;
+    db::query!("UPDATE issues SET project_id = {project.id}, parent_issue_id = {trashed.id} WHERE id = {live.id}")
+        .update()
+        .await?;
+    ws_a.trash(trashed).await?;
+    ws_a.trash(&project).await?;
+    let hidden = ["Hidden", "AAA-2"];
+
+    let response = app.get("/issues/AAA-1").acting_as(&a.user).await;
+    response.assert_ok();
+    let page = serde_json::Value::Object(response.assert_inertia().page().props.clone()).to_string();
+    assert!(page.contains("Live comment") && page.contains("Live plan"), "{page}");
+    for secret in hidden {
+        assert!(!page.contains(secret), "{secret} reached the page: {page}");
+    }
+    let json_get = async |uri: &str| {
+        let response = app
+            .get(uri)
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        let status: u16 = response.status().into();
+        let json: serde_json::Value = response.json();
+        (status, json)
+    };
+    let gone = json_get("/issues/AAA-2").await;
+    assert_eq!(gone.0, 404);
+    assert_eq!(
+        gone,
+        json_get("/issues/AAA-99").await,
+        "a trashed issue answers like an unknown one"
+    );
+
+    let own = call_tool(&app, &a.user, "issues-get", json!({ "identifier": "AAA-1" })).await;
+    assert_eq!(own["isError"], false, "{own}");
+    let shown = text(&own);
+    assert!(shown.contains("Live comment") && shown.contains("Live plan"), "{shown}");
+    for secret in hidden {
+        assert!(!shown.contains(secret), "{secret} reached issues-get: {shown}");
+    }
+    let gone = call_tool(&app, &a.user, "issues-get", json!({ "identifier": "AAA-2" })).await;
+    let unknown = call_tool(&app, &a.user, "issues-get", json!({ "identifier": "AAA-99" })).await;
+    assert_eq!(gone["isError"], true);
+    assert_eq!(text(&gone).replace("AAA-2", "AAA-99"), text(&unknown));
+
+    // The rows are still there: only `query_with_trashed` sees them.
+    assert_eq!(ws_a.query::<Plan>().count().await?, 1);
+    assert_eq!(ws_a.query_with_trashed::<Plan>().count().await?, 3);
+    Ok(())
+}
