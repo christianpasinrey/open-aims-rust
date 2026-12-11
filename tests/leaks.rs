@@ -2091,6 +2091,7 @@ async fn leak_joining_a_private_or_unknown_slug_changes_nothing(app: Application
 /// row that names A's user), a preview of B's identifier is `null`, a user who is not a member is never
 /// named, and B's plans answer like an id that does not exist.
 mod inbox_and_raw_plans {
+    use crate::support::{join, two_workspaces};
     use app::models::User;
     use app::modules::issues::models::{Comment, Issue};
     use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
@@ -2099,7 +2100,6 @@ mod inbox_and_raw_plans {
     use laravel::model::{create, update};
     use laravel::testing::prelude::*;
     use serde_json::Value;
-    use crate::support::{join, two_workspaces};
 
     fn props(response: &laravel::testing::TestResponse) -> serde_json::Map<String, Value> {
         let page = response.assert_inertia();
@@ -2125,10 +2125,20 @@ mod inbox_and_raw_plans {
         response.assert_ok();
         let feed = props(&response)["feed"].clone();
         let feed = feed.as_array().unwrap();
-        let titles: Vec<_> = feed.iter().map(|entry| entry["issue"]["title"].as_str().unwrap()).collect();
+        let titles: Vec<_> = feed
+            .iter()
+            .map(|entry| entry["issue"]["title"].as_str().unwrap())
+            .collect();
         assert!(!titles.contains(&"Secret of B"), "B's issue never shows: {titles:?}");
-        assert!(titles.iter().all(|title| title.starts_with("AAA-")), "only A's issues: {titles:?}");
-        assert_eq!(props(&response)["counts"]["assigned"], 0, "B's issue is not an assigned entry");
+        assert!(
+            titles.iter().all(|title| title.starts_with("AAA-")),
+            "only A's issues: {titles:?}"
+        );
+        assert_eq!(
+            props(&response)["counts"]["assigned"],
+            0,
+            "B's issue is not an assigned entry"
+        );
         let text = response.text();
         for forbidden in ["Secret of B", "B comment on B", &b.user.email, &b.user.name] {
             assert!(!text.contains(forbidden), "the page names {forbidden}");
@@ -2136,7 +2146,10 @@ mod inbox_and_raw_plans {
 
         // A's own rows are there: three created entries, and the comment of the outsider with no actor.
         assert_eq!(feed.iter().filter(|entry| entry["kind"] == "created").count(), 3);
-        let outside = feed.iter().find(|entry| entry["kind"] == "commented").expect("the comment on A's issue");
+        let outside = feed
+            .iter()
+            .find(|entry| entry["kind"] == "commented")
+            .expect("the comment on A's issue");
         assert_eq!(outside["snippet"], "from outside");
         assert_eq!(outside["actor"], Value::Null, "a user who is not a member is not named");
         Ok(())
@@ -2155,24 +2168,56 @@ mod inbox_and_raw_plans {
             .title("By the leaver")
             .assignee_user_id(a.user.id)
             .await?;
-        update!(issue { title: "By the leaver, edited" }).await?;
+        update!(issue {
+            title: "By the leaver, edited"
+        })
+        .await?;
 
         let named = props(&app.get("/inbox?preview=AAA-1").acting_as(&a.user).await);
-        let comment = named["feed"].as_array().unwrap().iter().find(|e| e["kind"] == "commented").unwrap().clone();
+        let comment = named["feed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == "commented")
+            .unwrap()
+            .clone();
         assert_eq!(comment["actor"]["email"], leaver.email, "a member is named");
-        let assigned = named["feed"].as_array().unwrap().iter().find(|e| e["kind"] == "assigned").unwrap().clone();
+        let assigned = named["feed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == "assigned")
+            .unwrap()
+            .clone();
         assert_eq!(assigned["actor"]["email"], leaver.email);
 
-        db::query!("DELETE FROM workspace_members WHERE user_id = {leaver.id}").statement().await?;
+        db::query!("DELETE FROM workspace_members WHERE user_id = {leaver.id}")
+            .statement()
+            .await?;
         let response = app.get("/inbox?preview=AAA-1").acting_as(&a.user).await;
         let gone = props(&response);
-        let comment = gone["feed"].as_array().unwrap().iter().find(|e| e["kind"] == "commented").unwrap().clone();
+        let comment = gone["feed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == "commented")
+            .unwrap()
+            .clone();
         assert_eq!(comment["actor"], Value::Null);
         assert_eq!(comment["snippet"], "bye", "the comment itself stays");
-        let assigned = gone["feed"].as_array().unwrap().iter().find(|e| e["kind"] == "assigned").unwrap().clone();
+        let assigned = gone["feed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == "assigned")
+            .unwrap()
+            .clone();
         assert_eq!(assigned["actor"], Value::Null);
         assert_eq!(gone["preview"]["comments"][0]["user"], Value::Null);
-        assert!(!response.text().contains(&leaver.email), "the page never names the user who left");
+        assert!(
+            !response.text().contains(&leaver.email),
+            "the page never names the user who left"
+        );
         Ok(())
     }
 
@@ -2189,7 +2234,10 @@ mod inbox_and_raw_plans {
         assert_eq!(props(&unknown)["preview"], Value::Null);
         assert_eq!(props(&foreign)["feed"], props(&unknown)["feed"]);
         let shown = serde_json::to_string(&props(&foreign)).unwrap();
-        assert!(!shown.contains(&b.issues[0].title), "the page's props never name B's issue");
+        assert!(
+            !shown.contains(&b.issues[0].title),
+            "the page's props never name B's issue"
+        );
         Ok(())
     }
 
@@ -2223,7 +2271,10 @@ mod inbox_and_raw_plans {
             assert!(response.header("content-security-policy").is_none());
         }
         // B's plans stay as they were.
-        let still = Plan::query().filter(Plan::id.is_in([foreign.id, foreign_project.id])).count().await?;
+        let still = Plan::query()
+            .filter(Plan::id.is_in([foreign.id, foreign_project.id]))
+            .count()
+            .await?;
         assert_eq!(still, 2);
         Ok(())
     }
@@ -2236,10 +2287,19 @@ mod inbox_and_raw_plans {
             planable_type: ISSUE_PLANABLE, planable_id: a.issues[1].id, format: "html", content: "<p>gone</p>",
         })
         .await?;
-        app.get(&format!("/plans/{}/raw", plan.id)).acting_as(&a.user).await.assert_ok();
+        app.get(&format!("/plans/{}/raw", plan.id))
+            .acting_as(&a.user)
+            .await
+            .assert_ok();
         let mut issue = a.issues[1].clone();
-        update!(issue { deleted_at: laravel::now().timestamp() }).await?;
-        app.get(&format!("/plans/{}/raw", plan.id)).acting_as(&a.user).await.assert_not_found();
+        update!(issue {
+            deleted_at: laravel::now().timestamp()
+        })
+        .await?;
+        app.get(&format!("/plans/{}/raw", plan.id))
+            .acting_as(&a.user)
+            .await
+            .assert_not_found();
         Ok(())
     }
 }
