@@ -110,7 +110,7 @@ async fn issues_start(ctx: &McpContext, arguments: &Value) -> Result<Value, Tool
     };
 
     let (issue, changed) = match write_start(&ws, &issue, started.as_ref(), &identifier, ctx.user.id).await? {
-        Start::Written { issue, changed } => (issue, changed),
+        Start::Written { issue, changed } => (*issue, changed),
         Start::Archived => return Err(archived(&identifier)),
     };
 
@@ -160,7 +160,7 @@ pub enum Start {
     /// The issue was archived when the lock was taken: nothing was written.
     Archived,
     /// The row as stored, and whether this call moved it.
-    Written { issue: Issue, changed: bool },
+    Written { issue: Box<Issue>, changed: bool },
 }
 
 fn archived(identifier: &str) -> ToolError {
@@ -202,7 +202,10 @@ pub async fn write_start(
 
         let Some(state) = started else {
             if matches!(git_branch_name, Sometimes::Missing) {
-                return Ok(Start::Written { issue, changed: false });
+                return Ok(Start::Written {
+                    issue: Box::new(issue),
+                    changed: false,
+                });
             }
             let only_the_branch = StartFill {
                 workflow_state_id: Sometimes::Missing,
@@ -211,7 +214,10 @@ pub async fn write_start(
                 git_branch_name,
             };
             let issue = ws.update(&issue, only_the_branch).await?;
-            return Ok(Start::Written { issue, changed: false });
+            return Ok(Start::Written {
+                issue: Box::new(issue),
+                changed: false,
+            });
         };
 
         let snapshot = activity::snapshot(ws, &issue).await?;
@@ -232,7 +238,7 @@ pub async fn write_start(
             .await?;
         activity::record(ws, &updated, &snapshot, Some(user_id)).await?;
         Ok(Start::Written {
-            issue: updated,
+            issue: Box::new(updated),
             changed: true,
         })
     })

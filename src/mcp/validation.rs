@@ -54,6 +54,11 @@ pub fn check_rules(rules: Rules) -> Result<(), String> {
                 "pattern `{pattern}` is not ported (only `field` and `field.*`)"
             ));
         }
+        let names: Vec<&str> = field_rules.split('|').map(|rule| parse_rule(rule).0).collect();
+        if names.contains(&"sometimes") && names.iter().any(|name| IMPLICIT.contains(name)) {
+            // Laravel skips an absent field before its implicit rules; only that half is ported.
+            return Err(format!("`sometimes` with an implicit rule is not ported (`{pattern}`)"));
+        }
         for rule in field_rules.split('|') {
             let (name, parameters) = parse_rule(rule);
             let well_formed = match name {
@@ -624,6 +629,13 @@ mod tests {
                 "{refused}"
             );
         }
+    }
+
+    #[test]
+    fn sometimes_with_an_implicit_rule_is_refused() {
+        assert!(check_rules(&[("x", "sometimes|required|string")]).is_err());
+        assert!(check_rules(&[("x", "sometimes|prohibited_unless:y,1")]).is_err());
+        assert!(check_rules(&[("x", "sometimes|string|max:3")]).is_ok());
     }
 
     #[test]
