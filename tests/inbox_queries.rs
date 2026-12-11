@@ -51,7 +51,7 @@ async fn the_inbox_runs_the_same_queries_for_one_row_and_for_twenty_one(app: App
     let count = async |preview: &str| {
         app.get("/inbox").acting_as(&a.user).await.assert_ok();
         let before = queries.load(Ordering::SeqCst);
-        let response = app.get(&format!("/inbox{preview}")).acting_as(&a.user).await;
+        let response = app.get(format!("/inbox{preview}")).acting_as(&a.user).await;
         response.assert_ok();
         queries.load(Ordering::SeqCst) - before
     };

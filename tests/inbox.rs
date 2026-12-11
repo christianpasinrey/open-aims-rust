@@ -386,7 +386,7 @@ async fn a_member_reads_the_raw_plan(app: Application) -> laravel::Result<()> {
         planable_type: ISSUE_PLANABLE, planable_id: a.issues[0].id, format: "html", content: "<h1>hi</h1>",
     })
     .await?;
-    let response = app.get(&format!("/plans/{}/raw", plan.id)).acting_as(&a.user).await;
+    let response = app.get(format!("/plans/{}/raw", plan.id)).acting_as(&a.user).await;
     response.assert_ok();
     assert_eq!(response.text(), "<h1>hi</h1>");
     Ok(())
@@ -402,7 +402,7 @@ async fn a_non_member_gets_the_answer_of_a_plan_that_does_not_exist(app: Applica
     })
     .await?;
     let outsider = support::user_in_workspace().await?;
-    let real = app.get(&format!("/plans/{}/raw", plan.id)).acting_as(&outsider).await;
+    let real = app.get(format!("/plans/{}/raw", plan.id)).acting_as(&outsider).await;
     let missing = app.get("/plans/999999999/raw").acting_as(&outsider).await;
     assert_eq!(real.status(), missing.status());
     assert_eq!(real.status().as_u16(), 404);

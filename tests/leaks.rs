@@ -2258,13 +2258,13 @@ mod inbox_and_raw_plans {
         })
         .await?;
 
-        let served = app.get(&format!("/plans/{}/raw", own.id)).acting_as(&a.user).await;
+        let served = app.get(format!("/plans/{}/raw", own.id)).acting_as(&a.user).await;
         served.assert_ok();
         assert_eq!(served.text(), "<p>A's plan</p>");
 
         let unknown = app.get("/plans/999999999/raw").acting_as(&a.user).await;
         for plan in [&foreign, &foreign_project] {
-            let response = app.get(&format!("/plans/{}/raw", plan.id)).acting_as(&a.user).await;
+            let response = app.get(format!("/plans/{}/raw", plan.id)).acting_as(&a.user).await;
             assert_eq!(response.status().as_u16(), 404);
             assert_eq!(response.status(), unknown.status());
             assert!(!response.text().contains("secret of B") && !response.text().contains("B project plan"));
@@ -2287,7 +2287,7 @@ mod inbox_and_raw_plans {
             planable_type: ISSUE_PLANABLE, planable_id: a.issues[1].id, format: "html", content: "<p>gone</p>",
         })
         .await?;
-        app.get(&format!("/plans/{}/raw", plan.id))
+        app.get(format!("/plans/{}/raw", plan.id))
             .acting_as(&a.user)
             .await
             .assert_ok();
@@ -2296,7 +2296,7 @@ mod inbox_and_raw_plans {
             deleted_at: laravel::now().timestamp()
         })
         .await?;
-        app.get(&format!("/plans/{}/raw", plan.id))
+        app.get(format!("/plans/{}/raw", plan.id))
             .acting_as(&a.user)
             .await
             .assert_not_found();
