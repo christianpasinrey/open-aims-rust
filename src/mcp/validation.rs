@@ -25,7 +25,7 @@ use super::{Tool, ToolError};
 pub type Rules = &'static [(&'static str, &'static str)];
 
 /// The rules this port implements, with Laravel's English messages.
-pub const PORTED: [&str; 12] = [
+pub const PORTED: [&str; 14] = [
     "required",
     "nullable",
     "string",
@@ -38,6 +38,8 @@ pub const PORTED: [&str; 12] = [
     "in",
     "regex",
     "prohibited_unless",
+    "sometimes",
+    "date",
 ];
 
 /// Rules that run even when the field is absent, blank or null, and stop the field's other rules
@@ -208,9 +210,13 @@ impl<'a> Field<'a> {
             Some(_) => true,
         };
         let skipped_null = self.nullable && matches!(self.value, Some(Value::Null));
+        // `sometimes`: a field the request does not carry is not validated at all, `required` included.
+        if self.value.is_none() && self.rules.iter().any(|(name, _)| *name == "sometimes") {
+            return;
+        }
 
         for (name, parameters) in &self.rules {
-            if *name == "nullable" {
+            if *name == "nullable" || *name == "sometimes" {
                 continue;
             }
             let implicit = IMPLICIT.contains(name);
@@ -239,6 +245,7 @@ impl<'a> Field<'a> {
                     || matches!(value.as_str(), Some("0" | "1"))
             }
             "array" => value.is_array() || value.is_object(),
+            "date" => is_valid_date(value),
             "min" => self.size() >= number(parameters[0]),
             "max" => self.size() <= number(parameters[0]),
             "in" => !(value.is_array() || value.is_object()) && parameters.contains(&php_string(value).as_str()),
@@ -281,6 +288,7 @@ impl<'a> Field<'a> {
             ("numeric", _) => format!("The {label} field must be a number."),
             ("boolean", _) => format!("The {label} field must be true or false."),
             ("array", _) => format!("The {label} field must be an array."),
+            ("date", _) => format!("The {label} field must be a valid date."),
             ("in", _) => format!("The selected {label} is invalid."),
             ("regex", _) => format!("The {label} field format is invalid."),
             ("prohibited_unless", _) => format!(
@@ -300,6 +308,35 @@ impl<'a> Field<'a> {
             _ => unreachable!("rule `{rule}` passed check_rules"),
         }
     }
+}
+
+/// Laravel's `date` rule, narrowed: PHP accepts whatever `strtotime` reads ("tomorrow", "next monday",
+/// "5 Jan 2026"); this accepts `YYYY-MM-DD`, optionally followed by a time (`HH:MM[:SS[.fraction]]`,
+/// after a space or a `T`), and the day must exist (`checkdate`). Recorded as a deviation.
+pub fn is_valid_date(value: &Value) -> bool {
+    static DATE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ T](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]+)?)?)?$",
+        )
+        .expect("a valid pattern")
+    });
+    let Some(text) = value.as_str() else {
+        return false;
+    };
+    let Some(parts) = DATE.captures(text) else {
+        return false;
+    };
+    let number = |index: usize| parts[index].parse::<u32>().unwrap_or(0);
+    let (year, month, day) = (number(1), number(2), number(3));
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let longest = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    year >= 1 && (1..=longest).contains(&day)
 }
 
 /// Laravel's `validateRequired`: not null, not blank text, not an empty list.
@@ -672,10 +709,10 @@ mod tests {
     /// An unported rule is refused before any argument is read, whatever the request sends.
     #[test]
     fn unported_rules_are_refused_up_front() {
-        const RULES: Rules = &[("title", "required|string"), ("due_date", "nullable|date")];
+        const RULES: Rules = &[("title", "required|string"), ("contact", "nullable|email")];
 
         assert!(check_rules(RULES).is_err());
-        for arguments in [json!({}), json!({ "title": "x", "due_date": "2026-01-01" })] {
+        for arguments in [json!({}), json!({ "title": "x", "contact": "a@example.test" })] {
             assert!(
                 matches!(validate_rules(&arguments, RULES), Err(ToolError::Failed(_))),
                 "{arguments}"
@@ -734,6 +771,60 @@ mod tests {
         assert_eq!(numeric_prefix("."), 0.0);
         assert_eq!(numeric_prefix("+"), 0.0);
         assert_eq!(numeric_prefix("abc"), 0.0);
+    }
+
+    /// `sometimes` skips a field the request does not carry (`required` included); a key that is
+    /// there, null or not, is validated.
+    #[test]
+    fn sometimes_validates_only_the_keys_that_are_present() {
+        const RULES: Rules = &[
+            ("title", "sometimes|required|string|max:5"),
+            ("priority", "sometimes|integer|min:0"),
+            ("due_date", "sometimes|nullable|date"),
+        ];
+
+        assert!(validate_rules(&json!({}), RULES).is_ok());
+        assert_eq!(
+            message(&json!({ "title": null, "priority": null }), RULES),
+            "The title field is required. The priority field must be an integer."
+        );
+        assert_eq!(
+            message(&json!({ "title": "too long" }), RULES),
+            "The title field must not be greater than 5 characters."
+        );
+        assert!(validate_rules(&json!({ "due_date": null }), RULES).is_ok());
+    }
+
+    /// The `date` rule here is narrower than PHP's `strtotime`: ISO dates that exist, with an
+    /// optional time. Everything else is "a valid date" refused.
+    #[test]
+    fn date_accepts_iso_dates_that_exist() {
+        for valid in [
+            "2026-03-01",
+            "2024-02-29",
+            "2026-03-01 14:30",
+            "2026-03-01T14:30:05",
+            "2026-03-01 14:30:05.25",
+        ] {
+            assert!(is_valid_date(&json!(valid)), "{valid}");
+        }
+        for invalid in [
+            json!("2026-02-29"),
+            json!("2026-13-01"),
+            json!("2026-00-10"),
+            json!("2026-3-1"),
+            json!("tomorrow"),
+            json!("2026-03-01 25:00"),
+            json!(20_260_301),
+            json!(""),
+        ] {
+            assert!(!is_valid_date(&invalid), "{invalid}");
+        }
+        const RULES: Rules = &[("due_date", "nullable|date")];
+        assert_eq!(
+            message(&json!({ "due_date": "someday" }), RULES),
+            "The due date field must be a valid date."
+        );
     }
 
     #[test]
