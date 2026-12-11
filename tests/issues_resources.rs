@@ -441,6 +441,285 @@ async fn the_resource_routes_answer_and_write_like_php(app: Application) -> lara
     Ok(())
 }
 
+// ---- Beyond PHP's fixture ----
+
+async fn upload(
+    app: &Application,
+    user: &User,
+    identifier: &str,
+    name: &str,
+    bytes: Vec<u8>,
+) -> TestResponse {
+    app.post(format!("/issues/{identifier}/resources"))
+        .acting_as(user)
+        .attach("file", Attachment::from_data(bytes, name))
+        .form([("type", "file")])
+        .header("accept", "application/json")
+        .await
+}
+
+async fn all_files(disk: &FakeDisk) -> laravel::Result<Vec<String>> {
+    use laravel::stream::TryStreamExt;
+    let mut files: Vec<String> = disk.all_files("").try_collect().await?;
+    files.sort();
+    Ok(files)
+}
+
+/// Hard requirement, not PHP parity: whatever the client calls the file, it lands in
+/// `{media id}/{generated name}` on the public disk and nowhere else.
+#[laravel::test]
+async fn a_client_file_name_never_reaches_the_stored_path(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    for (index, name) in [
+        "../../x.php",
+        "..\\..\\evil.txt",
+        "/etc/passwd",
+        "C:\\Windows\\system.ini",
+        "....//....//x",
+        "..",
+        "a/../../b.txt",
+        "%2e%2e%2fencoded.txt",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let response = upload(&app, &world.a.user, "ENG-1", name, b"plain text\n".to_vec()).await;
+        assert_eq!(response.status().as_u16(), 302, "{name:?}");
+
+        let media = Media::query().order_by(Media::id).get().await?;
+        assert_eq!(media.len(), index + 1, "{name:?}");
+        let row = media.last().unwrap();
+        assert!(
+            !row.file_name.contains(['/', '\\', '%', '\0']) && !row.file_name.contains(".."),
+            "{name:?}: the stored name is generated: {}",
+            row.file_name
+        );
+        assert!(
+            !row.name.contains(['/', '\\']),
+            "{name:?}: the display name is only the last part: {}",
+            row.name
+        );
+        world.disk.assert_exists(&format!("{}/{}", row.id, row.file_name)).await;
+    }
+
+    let files = all_files(&world.disk).await?;
+    let media = Media::query().get().await?;
+    assert_eq!(files.len(), media.len(), "one file per upload and nothing else: {files:?}");
+    for path in &files {
+        let (directory, file) = path.split_once('/').expect("{id}/{name}");
+        assert!(
+            media
+                .iter()
+                .any(|row| row.id.to_string() == directory && row.file_name == file),
+            "{path} belongs to a media row"
+        );
+        assert!(!file.contains('/'), "{path}");
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_body_over_the_route_limit_is_refused_before_it_is_validated(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    let before = rows().await?;
+
+    let response = app
+        .post("/issues/ENG-1/resources")
+        .acting_as(&world.a.user)
+        .attach("file", Attachment::fake("big.bin", 30 * 1024))
+        .form([("type", "file")])
+        .header("accept", "application/json")
+        .await;
+
+    assert_eq!(response.status().as_u16(), 413, "30 MB is over the route's 26 MB");
+    assert_eq!(rows().await?.resources.len(), before.resources.len());
+    assert!(all_files(&world.disk).await?.is_empty());
+    Ok(())
+}
+
+/// Decision D1: PHP checks no role here, so every member adds and removes, a guest too.
+#[laravel::test]
+async fn the_resource_routes_by_role_follow_php(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    for role in ["owner", "admin", "member", "guest"] {
+        let user = if role == "owner" {
+            world.a.user.clone()
+        } else {
+            let user = User::factory().create().await?;
+            join(&world.a.workspace, &user, role).await?;
+            user
+        };
+        let link = app
+            .post("/issues/ENG-1/resources")
+            .acting_as(&user)
+            .header("accept", "application/json")
+            .json(json!({ "type": "link", "name": format!("by {role}"), "url": "https://example.test/x" }))
+            .await;
+        assert_eq!(link.status().as_u16(), 302, "{role}: add a link");
+        let file = upload(&app, &user, "ENG-1", "notes.txt", b"hello\n".to_vec()).await;
+        assert_eq!(file.status().as_u16(), 302, "{role}: add a file");
+
+        for resource in IssueResource::query()
+            .filter(IssueResource::created_by_user_id.eq(user.id))
+            .get()
+            .await?
+        {
+            let removed = app
+                .delete(format!("/issues/ENG-1/resources/{}", resource.id))
+                .acting_as(&user)
+                .header("accept", "application/json")
+                .await;
+            assert_eq!(removed.status().as_u16(), 302, "{role}: remove a {}", resource.kind);
+        }
+    }
+    assert_eq!(IssueResource::query().count().await?, 0);
+    assert_eq!(Media::query().count().await?, 0);
+    assert!(all_files(&world.disk).await?.is_empty(), "every file went with its resource");
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_a_file_resource_removes_the_row_the_media_and_the_file(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    upload(&app, &world.a.user, "ENG-1", "keep.txt", b"keep\n".to_vec()).await;
+    upload(&app, &world.a.user, "ENG-1", "drop.txt", b"drop\n".to_vec()).await;
+    let resources = IssueResource::query().order_by(IssueResource::id).get().await?;
+    let media = Media::query().order_by(Media::id).get().await?;
+    assert_eq!((resources.len(), media.len()), (2, 2));
+
+    app.delete(format!("/issues/ENG-1/resources/{}", resources[1].id))
+        .acting_as(&world.a.user)
+        .header("accept", "application/json")
+        .await
+        .assert_redirect();
+
+    let left = IssueResource::query().get().await?;
+    assert_eq!(left.iter().map(|row| row.id).collect::<Vec<_>>(), vec![resources[0].id]);
+    let left_media = Media::query().get().await?;
+    assert_eq!(left_media.iter().map(|row| row.id).collect::<Vec<_>>(), vec![media[0].id]);
+    world.disk.assert_exists(&path_of(&media[0])).await;
+    world.disk.assert_missing(&path_of(&media[1])).await;
+    assert_eq!(all_files(&world.disk).await?, vec![path_of(&media[0])], "the other file is untouched");
+    Ok(())
+}
+
+/// A route that exists only in this test: it runs the media layer's own transaction (`files::attach`
+/// inside `files::transaction`) and fails after the file was written, which no request to the real
+/// route can make happen. `?fail=0` lets the same work commit.
+mod probe {
+    use app::core::workspace::CurrentWorkspace;
+    use app::modules::issues::models::IssueResource;
+    use app::modules::media::files;
+    use laravel::http::UploadedFile;
+    use laravel::model::create;
+    use laravel::prelude::*;
+
+    #[laravel::input]
+    #[validate(anyone)]
+    pub struct Form {
+        workspace_id: u64,
+        user_id: u64,
+        issue_id: u64,
+        fail: bool,
+        file: UploadedFile,
+    }
+
+    pub async fn attach(Valid(form): Valid<Form>) -> laravel::Result<Redirect> {
+        let workspace = app::modules::workspaces::models::Workspace::find_or_fail(form.workspace_id).await?;
+        let ws = CurrentWorkspace::for_member(workspace, form.user_id).await?.expect("a member");
+        files::transaction(async |written| {
+            let resource = create!(IssueResource::factory() { issue_id: form.issue_id, kind: "file", url: None::<String> }).await?;
+            files::attach(&ws, &resource, &form.file, written).await?;
+            if form.fail {
+                return Err(laravel::abort(500));
+            }
+            Ok(())
+        })
+        .await?;
+        Ok(Redirect::to("/"))
+    }
+}
+
+fn app_with_the_probe() -> Application {
+    app::testing::configure()
+        .with_routing(|routing, _| {
+            routing.routes(|route| {
+                route.post("/p24-probe", probe::attach);
+            });
+        })
+        .create()
+}
+
+/// A failure after the file was written undoes the rows and removes the stored file.
+#[laravel::test(app = app_with_the_probe)]
+async fn a_failure_after_the_file_was_written_leaves_no_file(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    let attempt = |fail: bool| {
+        app.post("/p24-probe")
+            .attach("file", Attachment::from_data("hello\n", "notes.txt"))
+            .form([
+                ("workspace_id", world.a.workspace.id.to_string()),
+                ("user_id", world.a.user.id.to_string()),
+                ("issue_id", world.a.issues[0].id.to_string()),
+                ("fail", u8::from(fail).to_string()),
+            ])
+            .header("accept", "application/json")
+    };
+
+    let failed = attempt(true).await;
+    assert_eq!(failed.status().as_u16(), 500);
+    let after = rows().await?;
+    assert_eq!(after.resources.len(), 0, "no resource row");
+    assert_eq!(after.media.len(), 0, "no media row");
+    assert!(all_files(&world.disk).await?.is_empty(), "no file, no directory left behind");
+
+    let kept = attempt(false).await;
+    assert_eq!(kept.status().as_u16(), 302, "the same work commits when nothing fails");
+    assert_eq!(all_files(&world.disk).await?.len(), 1);
+    assert_eq!(rows().await?.media.len(), 1);
+    Ok(())
+}
+
+/// Browser-executable content is stored under a neutral extension and served so it cannot run in
+/// the app's origin: an octet stream, `nosniff`, and the framework's sandboxing policy.
+#[laravel::test]
+async fn an_uploaded_page_is_served_as_a_download_not_as_a_page(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    for (name, content) in [
+        ("plan.html", "<!doctype html><script>alert(document.domain)</script>"),
+        ("logo.svg", "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"),
+        ("data.xml", "<?xml version='1.0'?><root/>"),
+        ("page.html", "just text that is called html"),
+    ] {
+        assert_eq!(
+            upload(&app, &world.a.user, "ENG-1", name, content.as_bytes().to_vec())
+                .await
+                .status()
+                .as_u16(),
+            302,
+            "{name}"
+        );
+        let media = Media::query().order_by(Media::id).get().await?.pop().unwrap();
+        let served_html = !content.starts_with("just");
+        if served_html {
+            assert!(media.file_name.ends_with(".bin"), "{name}: {}", media.file_name);
+            assert_eq!(media.mime_type.as_deref(), Some("application/octet-stream"), "{name}");
+        } else {
+            assert!(media.file_name.ends_with(".txt"), "plain text keeps a text name: {}", media.file_name);
+        }
+        let url = app::modules::media::url(&media)?;
+        let served = app.get(path_of_location(&url)).await;
+        assert_eq!(served.status().as_u16(), 200, "{name}: {url}");
+        let content_type = served.header("content-type").unwrap_or_default().to_owned();
+        assert!(
+            !content_type.contains("html") && !content_type.contains("svg") && !content_type.contains("xml"),
+            "{name}: served as {content_type}"
+        );
+        assert_eq!(served.header("x-content-type-options"), Some("nosniff"), "{name}");
+    }
+    Ok(())
+}
+
 /// The page the dump's request came from: the issue the URI names.
 fn referer(uri: &str) -> String {
     let identifier = uri.trim_start_matches("/issues/").split('/').next().unwrap();

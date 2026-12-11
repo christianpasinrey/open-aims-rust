@@ -1736,3 +1736,121 @@ async fn leak_joining_a_private_or_unknown_slug_changes_nothing(app: Application
 
     Ok(())
 }
+
+// ---- Phase 2 task 4 ----
+
+/// A resource of B's issue: a link, and a file with its media row and its stored file.
+struct P24Foreign {
+    link: u64,
+    file: u64,
+    media: app::modules::media::models::Media,
+}
+
+async fn p24_foreign(b: &support::WsFixture, disk: &laravel::storage::FakeDisk) -> laravel::Result<P24Foreign> {
+    use app::modules::issues::models::IssueResource;
+    use app::modules::media::models::Media;
+    let link = create!(IssueResource::factory() { issue_id: b.issues[0].id, name: "B link" }).await?;
+    let file = create!(IssueResource::factory() {
+        issue_id: b.issues[0].id,
+        kind: "file",
+        name: "B secret.pdf",
+        url: None::<String>,
+    })
+    .await?;
+    let media = create!(Media::factory() { model_id: file.id, file_name: "secret.pdf", name: "B secret.pdf" }).await?;
+    disk.put(&app::modules::media::files::path_of(&media), "B's file")
+        .await?;
+    Ok(P24Foreign {
+        link: link.id,
+        file: file.id,
+        media,
+    })
+}
+
+/// Every resource, media row, activity and stored file there is, for a before/after comparison.
+async fn p24_state(disk: &laravel::storage::FakeDisk) -> laravel::Result<serde_json::Value> {
+    use app::modules::issues::models::{IssueActivity, IssueResource};
+    use app::modules::media::models::Media;
+    use laravel::stream::TryStreamExt;
+    let mut files: Vec<String> = disk.all_files("").try_collect().await?;
+    files.sort();
+    Ok(json!({
+        "resources": IssueResource::query().order_by(IssueResource::id).get().await?,
+        "media": Media::query().order_by(Media::id).get().await?,
+        "activities": IssueActivity::query().count().await?,
+        "files": files,
+    }))
+}
+
+/// A user of A, with B's identifiers and B's resource ids: the answer is the one for something that
+/// names nothing, and no row or file of B changes.
+#[laravel::test]
+async fn leak_issue_resources_with_identifiers_and_ids_of_another_workspace(app: Application) -> laravel::Result<()> {
+    use app::modules::media::models::Media;
+    use laravel::http::client::Attachment;
+    let disk = laravel::storage::fake("public")?;
+    let (a, b) = two_workspaces(&app).await?;
+    let foreign = p24_foreign(&b, &disk).await?;
+    let before = p24_state(&disk).await?;
+
+    let mut answers = Vec::new();
+    for identifier in ["BBB-1", "ZZZ-1"] {
+        let link = app
+            .post(format!("/issues/{identifier}/resources"))
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .json(json!({ "type": "link", "name": "x", "url": "https://example.test/x" }))
+            .await;
+        let file = app
+            .post(format!("/issues/{identifier}/resources"))
+            .acting_as(&a.user)
+            .attach("file", Attachment::from_data("x", "x.txt"))
+            .form([("type", "file")])
+            .header("accept", "application/json")
+            .await;
+        answers.push((link.status().as_u16(), link.json(), file.status().as_u16(), file.json()));
+    }
+    assert_eq!(answers[0], answers[1], "B's key answers like an unknown key");
+    assert_eq!(answers[0].0, 404);
+
+    // B's resource ids through B's identifier, through A's own, and an id that exists nowhere.
+    let mut deletes = Vec::new();
+    for uri in [
+        format!("/issues/BBB-1/resources/{}", foreign.link),
+        format!("/issues/BBB-1/resources/{}", foreign.file),
+        format!("/issues/AAA-1/resources/{}", foreign.link),
+        format!("/issues/AAA-1/resources/{}", foreign.file),
+        "/issues/AAA-1/resources/999999".to_owned(),
+    ] {
+        let response = app
+            .delete(&uri)
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        deletes.push((response.status().as_u16(), response.json()["message"].clone()));
+    }
+    assert_eq!(deletes[0].0, 404);
+    assert_eq!(deletes[2], deletes[4], "B's resource on A's issue is one that does not exist");
+    assert_eq!(deletes[3], deletes[4]);
+    assert_eq!(deletes[4].1, json!("Resource not found."));
+
+    assert_eq!(
+        p24_state(&disk).await?,
+        before,
+        "nothing of B changed, no file was stored or removed"
+    );
+    disk.assert_exists(&app::modules::media::files::path_of(&foreign.media))
+        .await;
+
+    assert_eq!(
+        a.door().await?.query::<Media>().count().await?,
+        0,
+        "B's media row is invisible from A's door"
+    );
+    assert_eq!(
+        b.door().await?.query::<Media>().count().await?,
+        1,
+        "and visible from B's own"
+    );
+    Ok(())
+}
