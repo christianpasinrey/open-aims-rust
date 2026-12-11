@@ -8,6 +8,7 @@ pub mod milestone;
 pub mod models;
 pub mod preview;
 pub mod refs;
+pub mod resources;
 pub mod routes;
 pub mod transitions;
 pub mod write;
