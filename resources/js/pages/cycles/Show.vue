@@ -42,6 +42,7 @@ import ProjectChip from '@/components/repo/ProjectChip.vue';
 import ProjectIcon from '@/components/repo/ProjectIcon.vue';
 import StatusIcon from '@/components/repo/StatusIcon.vue';
 import { useFavourites } from '@/composables/useFavourites';
+import { safeHref } from '@/lib/safeHref';
 import { startedProgressByState } from '@/lib/states';
 
 type Team = { id: number; name: string; key: string; color: string | null };
@@ -1037,8 +1038,8 @@ function priorityRowColor(p: number): string {
                             class="size-3.5 text-muted-foreground"
                         />
                         <a
-                            v-if="r.url"
-                            :href="r.url"
+                            v-if="safeHref(r.url)"
+                            :href="safeHref(r.url)"
                             target="_blank"
                             rel="noopener noreferrer"
                             class="min-w-0 truncate text-[12.5px] text-foreground hover:underline"
