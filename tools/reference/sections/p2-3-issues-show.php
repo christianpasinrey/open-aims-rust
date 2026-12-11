@@ -318,4 +318,5 @@ write_fixture($outDir, 'issues-show-errors.json', $p23_errors);
 DB::rollBack();
 app()->forgetInstance('current.workspace');
 app('auth')->forgetGuards();
-Carbon::setTestNow(Carbon::parse('2026-01-15 12:00:00', 'UTC'));
+app('cache')->store()->flush();
+Carbon::setTestNow('2026-01-15 12:00:00');

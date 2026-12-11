@@ -43,6 +43,7 @@ fn placeholders(value: &str, user_id: u64) -> String {
 
     let value = replace_hosts(value);
     let value = replace_after(&value, "/reset-password/", |c| c.is_ascii_hexdigit(), "<token>");
+    let value = replace_after(&value, "/invite/", |c| c.is_ascii_alphanumeric(), "<token>");
     let value = replace_after(&value, "expires=", |c| c.is_ascii_digit(), "<expires>");
     let value = replace_after(&value, "signature=", |c| c.is_ascii_hexdigit(), "<signature>");
     value

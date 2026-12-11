@@ -37,7 +37,10 @@ A section must, in this order:
    cases go to `mcp-calls-<group>.json` (an array of `{name, tool, as, arguments, response}` like
    `mcp-calls.json`; `mcp_cases($kernel, $users, [..])` builds the array), never to `mcp-calls.json`. Case names
    are unique across all `mcp-calls*.json` files;
-4. finish with `DB::rollBack()` and `app('auth')->forgetGuards()`.
+4. finish with `DB::rollBack()`, `app('auth')->forgetGuards()`, flush the array cache it filled
+   (`app('cache')->store()->flush()`) and restore the core's frozen clock
+   (`Carbon::setTestNow('2026-01-15 12:00:00')`): the loader runs `$checkpoint` after every section
+   and stops the dump when a table changed, the cache holds keys or the clock moved.
 
 Prefix your own variables with the section's name (`$p27_cases`): every section shares one scope.
 
@@ -49,6 +52,7 @@ MySQL does not roll back auto-increment counters. Ids in fixtures are normalised
 After each section the loader throws, and the dump stops, when
 
 - the database transaction level differs from before the section (a missing `rollBack`), or
+- the dataset hygiene `$checkpoint` fails (changed tables, cache keys, clock), or
 - any fixture the core script wrote has changed by a single byte (a section touched a file that is
   not its own, `mcp-calls.json` included).
 

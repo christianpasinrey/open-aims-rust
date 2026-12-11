@@ -1,0 +1,2332 @@
+[
+    {
+        "name": "invite_as_owner",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": {
+            "email": "  Newbie.Mixed@Example.TEST ",
+            "role": "member"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [
+            {
+                "to": [
+                    "newbie.mixed@example.test"
+                ],
+                "subject": "Invitación a Alpha Lab en <app_name>"
+            }
+        ],
+        "changes": {
+            "invitations": {
+                "added": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "newbie.mixed@example.test",
+                        "role": "member",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": false
+                    }
+                ],
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "invite_as_admin",
+        "as": "dan",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": {
+            "email": "second@example.test",
+            "role": "admin"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "dan@example.test",
+        "mails": [
+            {
+                "to": [
+                    "second@example.test"
+                ],
+                "subject": "Invitación a Alpha Lab en <app_name>"
+            }
+        ],
+        "changes": {
+            "invitations": {
+                "added": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "second@example.test",
+                        "role": "admin",
+                        "invited_by": "dan@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": false
+                    }
+                ],
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "invite_again_reissues",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": {
+            "email": "second@example.test",
+            "role": "guest"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [
+            {
+                "to": [
+                    "second@example.test"
+                ],
+                "subject": "Invitación a Alpha Lab en <app_name>"
+            }
+        ],
+        "changes": {
+            "invitations": {
+                "added": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "second@example.test",
+                        "role": "guest",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": false
+                    }
+                ],
+                "removed": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "second@example.test",
+                        "role": "admin",
+                        "invited_by": "dan@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": false
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "invite_again_after_decline",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": {
+            "email": "lou@example.test",
+            "role": "member"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [
+            {
+                "to": [
+                    "lou@example.test"
+                ],
+                "subject": "Invitación a Alpha Lab en <app_name>"
+            }
+        ],
+        "changes": {
+            "invitations": {
+                "added": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "lou@example.test",
+                        "role": "member",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": false
+                    }
+                ],
+                "removed": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "lou@example.test",
+                        "role": "member",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": true
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "invite_an_existing_member",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": {
+            "email": "cleo@example.test",
+            "role": "member"
+        },
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [
+            {
+                "to": [
+                    "cleo@example.test"
+                ],
+                "subject": "Invitación a Alpha Lab en <app_name>"
+            }
+        ],
+        "changes": {
+            "invitations": {
+                "added": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "cleo@example.test",
+                        "role": "member",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": false
+                    }
+                ],
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "invite_as_member",
+        "as": "cleo",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": {
+            "email": "x@example.test",
+            "role": "member"
+        },
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can invite."
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "cleo@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "invite_as_guest",
+        "as": "gus",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": {
+            "email": "x@example.test",
+            "role": "member"
+        },
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can invite."
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "gus@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "invite_as_member_with_an_invalid_body_is_still_forbidden",
+        "as": "cleo",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": [],
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can invite."
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "cleo@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "invite_without_a_workspace",
+        "as": "eve",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": {
+            "email": "x@example.test",
+            "role": "member"
+        },
+        "status": 404,
+        "response": {
+            "message": "No active workspace."
+        },
+        "session_workspace": null,
+        "authenticated_as": "eve@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "invite_missing_fields",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": [],
+        "status": 422,
+        "response": {
+            "message": "The email field is required. (and 1 more error)",
+            "errors": {
+                "email": [
+                    "The email field is required."
+                ],
+                "role": [
+                    "The role field is required."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "invite_invalid_email",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": {
+            "email": "not-an-email",
+            "role": "member"
+        },
+        "status": 422,
+        "response": {
+            "message": "The email field must be a valid email address.",
+            "errors": {
+                "email": [
+                    "The email field must be a valid email address."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "invite_role_owner",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": {
+            "email": "x@example.test",
+            "role": "owner"
+        },
+        "status": 422,
+        "response": {
+            "message": "The selected role is invalid.",
+            "errors": {
+                "role": [
+                    "The selected role is invalid."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "invite_email_too_long",
+        "as": "ada",
+        "method": "POST",
+        "uri": "/workspace/invitations",
+        "body": {
+            "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example.test",
+            "role": "member"
+        },
+        "status": 422,
+        "response": {
+            "message": "The email field must not be greater than 255 characters.",
+            "errors": {
+                "email": [
+                    "The email field must not be greater than 255 characters."
+                ]
+            }
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "users_search_finds_an_invited_user",
+        "as": "ada",
+        "method": "GET",
+        "uri": "/workspace/users/search?q=gil",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "id": "<id:data:1>",
+                    "name": "Gil Example",
+                    "email": "gil@example.test",
+                    "invited": true
+                }
+            ]
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "users_search_other_workspace_sees_its_own_invitations",
+        "as": "ben",
+        "method": "GET",
+        "uri": "/workspace/users/search?q=gil",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "id": "<id:data:1>",
+                    "name": "Gil Example",
+                    "email": "gil@example.test",
+                    "invited": true
+                }
+            ]
+        },
+        "session_workspace": "beta-works",
+        "authenticated_as": "ben@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "users_search_not_invited",
+        "as": "ada",
+        "method": "GET",
+        "uri": "/workspace/users/search?q=hal",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "id": "<id:data:1>",
+                    "name": "Hal Example",
+                    "email": "hal@example.test",
+                    "invited": false
+                }
+            ]
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "users_search_excludes_members",
+        "as": "ada",
+        "method": "GET",
+        "uri": "/workspace/users/search?q=cleo",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "users_search_limits_to_ten_by_name",
+        "as": "dan",
+        "method": "GET",
+        "uri": "/workspace/users/search?q=exa",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "id": "<id:data:1>",
+                    "name": "Ben Example",
+                    "email": "ben@example.test",
+                    "invited": false
+                },
+                {
+                    "id": "<id:data:2>",
+                    "name": "Eve Example",
+                    "email": "eve@example.test",
+                    "invited": false
+                },
+                {
+                    "id": "<id:data:3>",
+                    "name": "Fay Example",
+                    "email": "fay@example.test",
+                    "invited": true
+                },
+                {
+                    "id": "<id:data:4>",
+                    "name": "Gil Example",
+                    "email": "gil@example.test",
+                    "invited": true
+                },
+                {
+                    "id": "<id:data:5>",
+                    "name": "Hal Example",
+                    "email": "hal@example.test",
+                    "invited": false
+                },
+                {
+                    "id": "<id:data:6>",
+                    "name": "Ivy Example",
+                    "email": "ivy@example.test",
+                    "invited": false
+                },
+                {
+                    "id": "<id:data:7>",
+                    "name": "Jon Example",
+                    "email": "jon@example.test",
+                    "invited": false
+                },
+                {
+                    "id": "<id:data:8>",
+                    "name": "Kay Example",
+                    "email": "kay@example.test",
+                    "invited": false
+                },
+                {
+                    "id": "<id:data:9>",
+                    "name": "Lou Example",
+                    "email": "lou@example.test",
+                    "invited": true
+                },
+                {
+                    "id": "<id:data:10>",
+                    "name": "Mia Example",
+                    "email": "mia@example.test",
+                    "invited": false
+                }
+            ]
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "dan@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "users_search_wildcards_are_not_escaped",
+        "as": "ada",
+        "method": "GET",
+        "uri": "/workspace/users/search?q=%25%25",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "id": "<id:data:1>",
+                    "name": "Ben Example",
+                    "email": "ben@example.test",
+                    "invited": false
+                },
+                {
+                    "id": "<id:data:2>",
+                    "name": "Eve Example",
+                    "email": "eve@example.test",
+                    "invited": false
+                },
+                {
+                    "id": "<id:data:3>",
+                    "name": "Fay Example",
+                    "email": "fay@example.test",
+                    "invited": true
+                },
+                {
+                    "id": "<id:data:4>",
+                    "name": "Gil Example",
+                    "email": "gil@example.test",
+                    "invited": true
+                },
+                {
+                    "id": "<id:data:5>",
+                    "name": "Hal Example",
+                    "email": "hal@example.test",
+                    "invited": false
+                },
+                {
+                    "id": "<id:data:6>",
+                    "name": "Ivy Example",
+                    "email": "ivy@example.test",
+                    "invited": false
+                },
+                {
+                    "id": "<id:data:7>",
+                    "name": "Jon Example",
+                    "email": "jon@example.test",
+                    "invited": false
+                },
+                {
+                    "id": "<id:data:8>",
+                    "name": "Kay Example",
+                    "email": "kay@example.test",
+                    "invited": false
+                },
+                {
+                    "id": "<id:data:9>",
+                    "name": "Lou Example",
+                    "email": "lou@example.test",
+                    "invited": true
+                },
+                {
+                    "id": "<id:data:10>",
+                    "name": "Mia Example",
+                    "email": "mia@example.test",
+                    "invited": false
+                }
+            ]
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "users_search_short_query",
+        "as": "ada",
+        "method": "GET",
+        "uri": "/workspace/users/search?q=a",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "users_search_trimmed_short_query",
+        "as": "ada",
+        "method": "GET",
+        "uri": "/workspace/users/search?q=%20g%20",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "users_search_no_query",
+        "as": "ada",
+        "method": "GET",
+        "uri": "/workspace/users/search",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "users_search_as_member",
+        "as": "cleo",
+        "method": "GET",
+        "uri": "/workspace/users/search?q=gil",
+        "body": null,
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can search users."
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "cleo@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "users_search_as_guest",
+        "as": "gus",
+        "method": "GET",
+        "uri": "/workspace/users/search?q=gil",
+        "body": null,
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can search users."
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "gus@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "users_search_without_a_workspace",
+        "as": "eve",
+        "method": "GET",
+        "uri": "/workspace/users/search?q=gil",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": null,
+        "authenticated_as": "eve@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_new_account_empty_body",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "body": [],
+        "status": 422,
+        "response": {
+            "message": "The name field is required. (and 1 more error)",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ],
+                "password": [
+                    "The password field is required."
+                ]
+            }
+        },
+        "session_workspace": null,
+        "authenticated_as": null,
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_new_account_weak_password",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "body": {
+            "name": "N",
+            "password": "short",
+            "password_confirmation": "short"
+        },
+        "status": 422,
+        "response": {
+            "message": "The password field must be at least 8 characters.",
+            "errors": {
+                "password": [
+                    "The password field must be at least 8 characters."
+                ]
+            }
+        },
+        "session_workspace": null,
+        "authenticated_as": null,
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_new_account_password_mismatch",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "body": {
+            "name": "N",
+            "password": "Sup3r-secret-pw!",
+            "password_confirmation": "Sup3r-secret-pw!x"
+        },
+        "status": 422,
+        "response": {
+            "message": "The password field confirmation does not match.",
+            "errors": {
+                "password": [
+                    "The password field confirmation does not match."
+                ]
+            }
+        },
+        "session_workspace": null,
+        "authenticated_as": null,
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_new_account_name_too_long",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "body": {
+            "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+            "password": "Sup3r-secret-pw!",
+            "password_confirmation": "Sup3r-secret-pw!"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field must not be greater than 255 characters.",
+            "errors": {
+                "name": [
+                    "The name field must not be greater than 255 characters."
+                ]
+            }
+        },
+        "session_workspace": null,
+        "authenticated_as": null,
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_new_account_ignores_a_posted_email",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "body": {
+            "name": "Newbie Two",
+            "email": "attacker@example.test",
+            "password": "Sup3r-secret-pw!",
+            "password_confirmation": "Sup3r-secret-pw!"
+        },
+        "status": 302,
+        "location": "http://localhost/issues",
+        "errors": null,
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "newbie2@example.test",
+        "mails": [],
+        "changes": {
+            "members": {
+                "added": [
+                    "alpha-lab: newbie2@example.test:admin"
+                ],
+                "removed": []
+            },
+            "invitations": {
+                "added": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "newbie2@example.test",
+                        "role": "admin",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": true,
+                        "declined": false
+                    }
+                ],
+                "removed": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "newbie2@example.test",
+                        "role": "admin",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": false
+                    }
+                ]
+            },
+            "users": {
+                "added": [
+                    {
+                        "email": "newbie2@example.test",
+                        "name": "Newbie Two",
+                        "verified": true
+                    }
+                ],
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "accept_new_account",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "body": {
+            "name": "Newbie One",
+            "password": "Sup3r-secret-pw!",
+            "password_confirmation": "Sup3r-secret-pw!"
+        },
+        "status": 302,
+        "location": "http://localhost/issues",
+        "errors": null,
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "newbie@example.test",
+        "mails": [],
+        "changes": {
+            "members": {
+                "added": [
+                    "alpha-lab: newbie@example.test:member"
+                ],
+                "removed": []
+            },
+            "invitations": {
+                "added": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "newbie@example.test",
+                        "role": "member",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": true,
+                        "declined": false
+                    }
+                ],
+                "removed": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "newbie@example.test",
+                        "role": "member",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": false
+                    }
+                ]
+            },
+            "users": {
+                "added": [
+                    {
+                        "email": "newbie@example.test",
+                        "name": "Newbie One",
+                        "verified": true
+                    }
+                ],
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "accept_a_used_token",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "body": {
+            "name": "Again",
+            "password": "Sup3r-secret-pw!",
+            "password_confirmation": "Sup3r-secret-pw!"
+        },
+        "status": 302,
+        "location": "http://localhost/login",
+        "errors": {
+            "invitation": [
+                "Invitación inválida o caducada."
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": null,
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_an_already_accepted_token",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "body": {
+            "name": "X",
+            "password": "Sup3r-secret-pw!",
+            "password_confirmation": "Sup3r-secret-pw!"
+        },
+        "status": 302,
+        "location": "http://localhost/login",
+        "errors": {
+            "invitation": [
+                "Invitación inválida o caducada."
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": null,
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_an_expired_token",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "body": {
+            "name": "X",
+            "password": "Sup3r-secret-pw!",
+            "password_confirmation": "Sup3r-secret-pw!"
+        },
+        "status": 302,
+        "location": "http://localhost/login",
+        "errors": {
+            "invitation": [
+                "Invitación inválida o caducada."
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": null,
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_a_declined_token",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "body": {
+            "name": "X",
+            "password": "Sup3r-secret-pw!",
+            "password_confirmation": "Sup3r-secret-pw!"
+        },
+        "status": 302,
+        "location": "http://localhost/login",
+        "errors": {
+            "invitation": [
+                "Invitación inválida o caducada."
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": null,
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_an_unknown_token",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+        "body": {
+            "name": "X",
+            "password": "Sup3r-secret-pw!",
+            "password_confirmation": "Sup3r-secret-pw!"
+        },
+        "status": 302,
+        "location": "http://localhost/login",
+        "errors": {
+            "invitation": [
+                "Invitación inválida o caducada."
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": null,
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_a_short_token_is_no_route",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/short",
+        "body": {
+            "name": "X"
+        },
+        "status": 404,
+        "response": {
+            "message": "The route invite/short could not be found."
+        },
+        "session_workspace": null,
+        "authenticated_as": null,
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_an_existing_account_as_a_guest",
+        "as": null,
+        "method": "POST",
+        "uri": "/invite/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "body": {
+            "name": "Fay",
+            "password": "Hijack-attempt-1!",
+            "password_confirmation": "Hijack-attempt-1!"
+        },
+        "status": 302,
+        "location": "http://localhost/login",
+        "errors": {
+            "invitation": [
+                "Inicia sesión con fay@example.test para aceptar la invitación."
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": null,
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_an_existing_account_as_another_user",
+        "as": "hal",
+        "method": "POST",
+        "uri": "/invite/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/login",
+        "errors": {
+            "invitation": [
+                "Inicia sesión con fay@example.test para aceptar la invitación."
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": "hal@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "accept_as_the_invited_user",
+        "as": "fay",
+        "method": "POST",
+        "uri": "/invite/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/issues",
+        "errors": null,
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "fay@example.test",
+        "mails": [],
+        "changes": {
+            "members": {
+                "added": [
+                    "alpha-lab: fay@example.test:admin"
+                ],
+                "removed": []
+            },
+            "invitations": {
+                "added": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "fay@example.test",
+                        "role": "admin",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": true,
+                        "declined": false
+                    }
+                ],
+                "removed": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "fay@example.test",
+                        "role": "admin",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": false
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "accept_as_the_invited_user_twice",
+        "as": "fay",
+        "method": "POST",
+        "uri": "/invite/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/login",
+        "errors": {
+            "invitation": [
+                "Invitación inválida o caducada."
+            ]
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "fay@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_lists_my_pending_invitations_newest_first",
+        "as": "gil",
+        "method": "GET",
+        "uri": "/invitations/pending",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "id": "<id:data:1>",
+                    "role": "member",
+                    "expires_at": "2026-01-18T14:00:00+00:00",
+                    "workspace": {
+                        "name": "Beta Works",
+                        "slug": "beta-works"
+                    },
+                    "invited_by": {
+                        "name": "Ben Example"
+                    }
+                },
+                {
+                    "id": "<id:data:2>",
+                    "role": "admin",
+                    "expires_at": "2026-01-18T14:00:00+00:00",
+                    "workspace": {
+                        "name": "Alpha Lab",
+                        "slug": "alpha-lab"
+                    },
+                    "invited_by": {
+                        "name": "Ada Example"
+                    }
+                }
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": "gil@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_of_a_user_with_none",
+        "as": "eve",
+        "method": "GET",
+        "uri": "/invitations/pending",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": null,
+        "authenticated_as": "eve@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_of_an_unverified_user_in_php",
+        "as": "ivy",
+        "method": "GET",
+        "uri": "/invitations/pending",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "id": "<id:data:1>",
+                    "role": "member",
+                    "expires_at": "2026-01-18T14:00:00+00:00",
+                    "workspace": {
+                        "name": "Beta Works",
+                        "slug": "beta-works"
+                    },
+                    "invited_by": {
+                        "name": "Ben Example"
+                    }
+                }
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": "ivy@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_decline",
+        "as": "gil",
+        "method": "POST",
+        "uri": "/invitations/{inv:gil_b}/decline",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": null,
+        "authenticated_as": "gil@example.test",
+        "mails": [],
+        "changes": {
+            "invitations": {
+                "added": [
+                    {
+                        "workspace": "beta-works",
+                        "email": "gil@example.test",
+                        "role": "member",
+                        "invited_by": "ben@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": true
+                    }
+                ],
+                "removed": [
+                    {
+                        "workspace": "beta-works",
+                        "email": "gil@example.test",
+                        "role": "member",
+                        "invited_by": "ben@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": false
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "inbox_after_declining",
+        "as": "gil",
+        "method": "GET",
+        "uri": "/invitations/pending",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "id": "<id:data:1>",
+                    "role": "admin",
+                    "expires_at": "2026-01-18T14:00:00+00:00",
+                    "workspace": {
+                        "name": "Alpha Lab",
+                        "slug": "alpha-lab"
+                    },
+                    "invited_by": {
+                        "name": "Ada Example"
+                    }
+                }
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": "gil@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_accept_addressed_to_someone_else",
+        "as": "hal",
+        "method": "POST",
+        "uri": "/invitations/{inv:gil_a}/accept",
+        "body": null,
+        "status": 403,
+        "response": {
+            "message": "This invitation is not addressed to you."
+        },
+        "session_workspace": null,
+        "authenticated_as": "hal@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_decline_addressed_to_someone_else",
+        "as": "hal",
+        "method": "POST",
+        "uri": "/invitations/{inv:gil_a}/decline",
+        "body": null,
+        "status": 403,
+        "response": {
+            "message": "This invitation is not addressed to you."
+        },
+        "session_workspace": null,
+        "authenticated_as": "hal@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_accept",
+        "as": "gil",
+        "method": "POST",
+        "uri": "/invitations/{inv:gil_a}/accept",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": null,
+        "authenticated_as": "gil@example.test",
+        "mails": [],
+        "changes": {
+            "members": {
+                "added": [
+                    "alpha-lab: gil@example.test:admin"
+                ],
+                "removed": []
+            },
+            "invitations": {
+                "added": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "gil@example.test",
+                        "role": "admin",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": true,
+                        "declined": false
+                    }
+                ],
+                "removed": [
+                    {
+                        "workspace": "alpha-lab",
+                        "email": "gil@example.test",
+                        "role": "admin",
+                        "invited_by": "ada@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": false
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "inbox_accept_twice",
+        "as": "gil",
+        "method": "POST",
+        "uri": "/invitations/{inv:gil_a}/accept",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Invitation not available."
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "gil@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_accept_an_expired_one",
+        "as": "gil",
+        "method": "POST",
+        "uri": "/invitations/{inv:gil_private}/accept",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Invitation not available."
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "gil@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_accept_a_declined_one",
+        "as": "gil",
+        "method": "POST",
+        "uri": "/invitations/{inv:gil_open}/accept",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Invitation not available."
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "gil@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_accept_an_unknown_id",
+        "as": "gil",
+        "method": "POST",
+        "uri": "/invitations/999999/accept",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Invitation not available."
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "gil@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_accept_a_non_numeric_id",
+        "as": "gil",
+        "method": "POST",
+        "uri": "/invitations/abc/accept",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "The route invitations/abc/accept could not be found."
+        },
+        "session_workspace": null,
+        "authenticated_as": "gil@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_decline_a_non_numeric_id",
+        "as": "gil",
+        "method": "POST",
+        "uri": "/invitations/abc/decline",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "The route invitations/abc/decline could not be found."
+        },
+        "session_workspace": null,
+        "authenticated_as": "gil@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "search_open_and_request_workspaces",
+        "as": "hal",
+        "method": "GET",
+        "uri": "/workspaces/search?q=door",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "name": "Door Open",
+                    "slug": "door-open",
+                    "relationship": "open"
+                },
+                {
+                    "name": "Door Request",
+                    "slug": "door-request",
+                    "relationship": "request"
+                }
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": "hal@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "search_by_slug",
+        "as": "hal",
+        "method": "GET",
+        "uri": "/workspaces/search?q=door-req",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "name": "Door Request",
+                    "slug": "door-request",
+                    "relationship": "request"
+                }
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": "hal@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "search_blank",
+        "as": "hal",
+        "method": "GET",
+        "uri": "/workspaces/search?q=",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": null,
+        "authenticated_as": "hal@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "search_whitespace_only",
+        "as": "hal",
+        "method": "GET",
+        "uri": "/workspaces/search?q=%20%20",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": null,
+        "authenticated_as": "hal@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "search_without_a_query",
+        "as": "hal",
+        "method": "GET",
+        "uri": "/workspaces/search",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": null,
+        "authenticated_as": "hal@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "search_wildcards_are_not_escaped",
+        "as": "hal",
+        "method": "GET",
+        "uri": "/workspaces/search?q=%25",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "name": "Alpha Lab",
+                    "slug": "alpha-lab",
+                    "relationship": "request"
+                },
+                {
+                    "name": "Beta Works",
+                    "slug": "beta-works",
+                    "relationship": "request"
+                },
+                {
+                    "name": "Door Open",
+                    "slug": "door-open",
+                    "relationship": "open"
+                },
+                {
+                    "name": "Door Request",
+                    "slug": "door-request",
+                    "relationship": "request"
+                }
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": "hal@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "search_marks_my_workspace",
+        "as": "ada",
+        "method": "GET",
+        "uri": "/workspaces/search?q=alpha",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "name": "Alpha Lab",
+                    "slug": "alpha-lab",
+                    "relationship": "member"
+                }
+            ]
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "join_an_open_workspace",
+        "as": "mia",
+        "method": "POST",
+        "uri": "/workspaces/door-open/join",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/issues",
+        "errors": null,
+        "session_workspace": "door-open",
+        "authenticated_as": "mia@example.test",
+        "mails": [],
+        "changes": {
+            "members": {
+                "added": [
+                    "door-open: mia@example.test:member"
+                ],
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "join_an_open_workspace_again",
+        "as": "mia",
+        "method": "POST",
+        "uri": "/workspaces/door-open/join",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/issues",
+        "errors": null,
+        "session_workspace": "door-open",
+        "authenticated_as": "mia@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "join_a_request_workspace",
+        "as": "jon",
+        "method": "POST",
+        "uri": "/workspaces/door-request/join",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": null,
+        "authenticated_as": "jon@example.test",
+        "mails": [
+            {
+                "to": [
+                    "olga@example.test"
+                ],
+                "subject": "Solicitud para unirse a Door Request"
+            },
+            {
+                "to": [
+                    "ned@example.test"
+                ],
+                "subject": "Solicitud para unirse a Door Request"
+            }
+        ],
+        "changes": {
+            "requests": {
+                "added": [
+                    {
+                        "workspace": "door-request",
+                        "email": "jon@example.test",
+                        "status": "pending",
+                        "responded_by": null,
+                        "responded": false
+                    }
+                ],
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "search_marks_a_pending_request",
+        "as": "jon",
+        "method": "GET",
+        "uri": "/workspaces/search?q=door",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "name": "Door Open",
+                    "slug": "door-open",
+                    "relationship": "open"
+                },
+                {
+                    "name": "Door Request",
+                    "slug": "door-request",
+                    "relationship": "pending"
+                }
+            ]
+        },
+        "session_workspace": null,
+        "authenticated_as": "jon@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "join_a_request_workspace_again",
+        "as": "jon",
+        "method": "POST",
+        "uri": "/workspaces/door-request/join",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": null,
+        "authenticated_as": "jon@example.test",
+        "mails": [
+            {
+                "to": [
+                    "olga@example.test"
+                ],
+                "subject": "Solicitud para unirse a Door Request"
+            },
+            {
+                "to": [
+                    "ned@example.test"
+                ],
+                "subject": "Solicitud para unirse a Door Request"
+            }
+        ],
+        "changes": {}
+    },
+    {
+        "name": "join_a_request_workspace_as_kay",
+        "as": "kay",
+        "method": "POST",
+        "uri": "/workspaces/door-request/join",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": null,
+        "authenticated_as": "kay@example.test",
+        "mails": [
+            {
+                "to": [
+                    "olga@example.test"
+                ],
+                "subject": "Solicitud para unirse a Door Request"
+            },
+            {
+                "to": [
+                    "ned@example.test"
+                ],
+                "subject": "Solicitud para unirse a Door Request"
+            }
+        ],
+        "changes": {
+            "requests": {
+                "added": [
+                    {
+                        "workspace": "door-request",
+                        "email": "kay@example.test",
+                        "status": "pending",
+                        "responded_by": null,
+                        "responded": false
+                    }
+                ],
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "join_again_after_a_rejection",
+        "as": "lou",
+        "method": "POST",
+        "uri": "/workspaces/door-request/join",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": null,
+        "authenticated_as": "lou@example.test",
+        "mails": [
+            {
+                "to": [
+                    "olga@example.test"
+                ],
+                "subject": "Solicitud para unirse a Door Request"
+            },
+            {
+                "to": [
+                    "ned@example.test"
+                ],
+                "subject": "Solicitud para unirse a Door Request"
+            }
+        ],
+        "changes": {
+            "requests": {
+                "added": [
+                    {
+                        "workspace": "door-request",
+                        "email": "lou@example.test",
+                        "status": "pending",
+                        "responded_by": null,
+                        "responded": false
+                    }
+                ],
+                "removed": [
+                    {
+                        "workspace": "door-request",
+                        "email": "lou@example.test",
+                        "status": "rejected",
+                        "responded_by": "ned@example.test",
+                        "responded": true
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "join_a_private_workspace",
+        "as": "hal",
+        "method": "POST",
+        "uri": "/workspaces/door-private/join",
+        "body": null,
+        "status": 403,
+        "response": {
+            "message": "This workspace is private."
+        },
+        "session_workspace": null,
+        "authenticated_as": "hal@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "join_an_unknown_workspace",
+        "as": "hal",
+        "method": "POST",
+        "uri": "/workspaces/nowhere/join",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Workspace not found."
+        },
+        "session_workspace": null,
+        "authenticated_as": "hal@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "join_a_slug_with_other_characters_is_no_route",
+        "as": "hal",
+        "method": "POST",
+        "uri": "/workspaces/bad_slug/join",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "The route workspaces/bad_slug/join could not be found."
+        },
+        "session_workspace": null,
+        "authenticated_as": "hal@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "join_as_a_member",
+        "as": "olga",
+        "method": "POST",
+        "uri": "/workspaces/door-request/join",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/issues",
+        "errors": null,
+        "session_workspace": "door-request",
+        "authenticated_as": "olga@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "requests_as_owner",
+        "as": "olga",
+        "method": "GET",
+        "uri": "/workspace/requests",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "id": "<id:data:1>",
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Lou Example",
+                        "email": "lou@example.test"
+                    },
+                    "created_at": "2026-01-15T14:00:00+00:00"
+                },
+                {
+                    "id": "<id:data:2>",
+                    "user": {
+                        "id": "<id:user:2>",
+                        "name": "Jon Example",
+                        "email": "jon@example.test"
+                    },
+                    "created_at": "2026-01-15T14:00:00+00:00"
+                },
+                {
+                    "id": "<id:data:3>",
+                    "user": {
+                        "id": "<id:user:3>",
+                        "name": "Kay Example",
+                        "email": "kay@example.test"
+                    },
+                    "created_at": "2026-01-15T14:00:00+00:00"
+                }
+            ]
+        },
+        "session_workspace": "door-request",
+        "authenticated_as": "olga@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "requests_as_admin",
+        "as": "ned",
+        "method": "GET",
+        "uri": "/workspace/requests",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": [
+                {
+                    "id": "<id:data:1>",
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Lou Example",
+                        "email": "lou@example.test"
+                    },
+                    "created_at": "2026-01-15T14:00:00+00:00"
+                },
+                {
+                    "id": "<id:data:2>",
+                    "user": {
+                        "id": "<id:user:2>",
+                        "name": "Jon Example",
+                        "email": "jon@example.test"
+                    },
+                    "created_at": "2026-01-15T14:00:00+00:00"
+                },
+                {
+                    "id": "<id:data:3>",
+                    "user": {
+                        "id": "<id:user:3>",
+                        "name": "Kay Example",
+                        "email": "kay@example.test"
+                    },
+                    "created_at": "2026-01-15T14:00:00+00:00"
+                }
+            ]
+        },
+        "session_workspace": "door-request",
+        "authenticated_as": "ned@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "requests_as_member",
+        "as": "rae",
+        "method": "GET",
+        "uri": "/workspace/requests",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": "door-request",
+        "authenticated_as": "rae@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "requests_without_a_workspace",
+        "as": "eve",
+        "method": "GET",
+        "uri": "/workspace/requests",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": null,
+        "authenticated_as": "eve@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "requests_of_another_workspace",
+        "as": "ada",
+        "method": "GET",
+        "uri": "/workspace/requests",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": "alpha-lab",
+        "authenticated_as": "ada@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "approve_as_member",
+        "as": "rae",
+        "method": "POST",
+        "uri": "/workspace/requests/{req:jon}/approve",
+        "body": null,
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can decide join requests."
+        },
+        "session_workspace": "door-request",
+        "authenticated_as": "rae@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "approve_as_the_owner_of_another_workspace",
+        "as": "ben",
+        "method": "POST",
+        "uri": "/workspace/requests/{req:jon}/approve",
+        "body": null,
+        "status": 403,
+        "response": {
+            "message": "Only owners or admins can decide join requests."
+        },
+        "session_workspace": "beta-works",
+        "authenticated_as": "ben@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "approve",
+        "as": "olga",
+        "method": "POST",
+        "uri": "/workspace/requests/{req:jon}/approve",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": "door-request",
+        "authenticated_as": "olga@example.test",
+        "mails": [
+            {
+                "to": [
+                    "jon@example.test"
+                ],
+                "subject": "Aceptado en Door Request"
+            }
+        ],
+        "changes": {
+            "members": {
+                "added": [
+                    "door-request: jon@example.test:member"
+                ],
+                "removed": []
+            },
+            "requests": {
+                "added": [
+                    {
+                        "workspace": "door-request",
+                        "email": "jon@example.test",
+                        "status": "approved",
+                        "responded_by": "olga@example.test",
+                        "responded": true
+                    }
+                ],
+                "removed": [
+                    {
+                        "workspace": "door-request",
+                        "email": "jon@example.test",
+                        "status": "pending",
+                        "responded_by": null,
+                        "responded": false
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "approve_again",
+        "as": "olga",
+        "method": "POST",
+        "uri": "/workspace/requests/{req:jon}/approve",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": "door-request",
+        "authenticated_as": "olga@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "reject_as_admin",
+        "as": "ned",
+        "method": "POST",
+        "uri": "/workspace/requests/{req:kay}/reject",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": "door-request",
+        "authenticated_as": "ned@example.test",
+        "mails": [
+            {
+                "to": [
+                    "kay@example.test"
+                ],
+                "subject": "Solicitud no aceptada — Door Request"
+            }
+        ],
+        "changes": {
+            "requests": {
+                "added": [
+                    {
+                        "workspace": "door-request",
+                        "email": "kay@example.test",
+                        "status": "rejected",
+                        "responded_by": "ned@example.test",
+                        "responded": true
+                    }
+                ],
+                "removed": [
+                    {
+                        "workspace": "door-request",
+                        "email": "kay@example.test",
+                        "status": "pending",
+                        "responded_by": null,
+                        "responded": false
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "approve_after_rejecting",
+        "as": "olga",
+        "method": "POST",
+        "uri": "/workspace/requests/{req:kay}/approve",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": "door-request",
+        "authenticated_as": "olga@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "approve_a_reset_request",
+        "as": "olga",
+        "method": "POST",
+        "uri": "/workspace/requests/{req:lou}/approve",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": "door-request",
+        "authenticated_as": "olga@example.test",
+        "mails": [
+            {
+                "to": [
+                    "lou@example.test"
+                ],
+                "subject": "Aceptado en Door Request"
+            }
+        ],
+        "changes": {
+            "members": {
+                "added": [
+                    "door-request: lou@example.test:member"
+                ],
+                "removed": []
+            },
+            "requests": {
+                "added": [
+                    {
+                        "workspace": "door-request",
+                        "email": "lou@example.test",
+                        "status": "approved",
+                        "responded_by": "olga@example.test",
+                        "responded": true
+                    }
+                ],
+                "removed": [
+                    {
+                        "workspace": "door-request",
+                        "email": "lou@example.test",
+                        "status": "pending",
+                        "responded_by": null,
+                        "responded": false
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "approve_an_unknown_id",
+        "as": "olga",
+        "method": "POST",
+        "uri": "/workspace/requests/999999/approve",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Request not found."
+        },
+        "session_workspace": "door-request",
+        "authenticated_as": "olga@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "approve_a_non_numeric_id",
+        "as": "olga",
+        "method": "POST",
+        "uri": "/workspace/requests/abc/approve",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "The route workspace/requests/abc/approve could not be found."
+        },
+        "session_workspace": null,
+        "authenticated_as": "olga@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "reject_a_non_numeric_id",
+        "as": "olga",
+        "method": "POST",
+        "uri": "/workspace/requests/abc/reject",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "The route workspace/requests/abc/reject could not be found."
+        },
+        "session_workspace": null,
+        "authenticated_as": "olga@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "requests_once_decided",
+        "as": "olga",
+        "method": "GET",
+        "uri": "/workspace/requests",
+        "body": null,
+        "status": 200,
+        "response": {
+            "data": []
+        },
+        "session_workspace": "door-request",
+        "authenticated_as": "olga@example.test",
+        "mails": [],
+        "changes": {}
+    },
+    {
+        "name": "inbox_accept_as_an_unverified_user_in_php",
+        "as": "ivy",
+        "method": "POST",
+        "uri": "/invitations/{inv:ivy_b}/accept",
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/workspace/members",
+        "errors": null,
+        "session_workspace": null,
+        "authenticated_as": "ivy@example.test",
+        "mails": [],
+        "changes": {
+            "members": {
+                "added": [
+                    "beta-works: ivy@example.test:member"
+                ],
+                "removed": []
+            },
+            "invitations": {
+                "added": [
+                    {
+                        "workspace": "beta-works",
+                        "email": "ivy@example.test",
+                        "role": "member",
+                        "invited_by": "ben@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": true,
+                        "declined": false
+                    }
+                ],
+                "removed": [
+                    {
+                        "workspace": "beta-works",
+                        "email": "ivy@example.test",
+                        "role": "member",
+                        "invited_by": "ben@example.test",
+                        "expires_at": "2026-01-18 14:00:00",
+                        "accepted": false,
+                        "declined": false
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "link_routes_are_throttled_after_ten_requests",
+        "statuses": [
+            200,
+            200,
+            200,
+            200,
+            200,
+            200,
+            200,
+            200,
+            200,
+            200,
+            429
+        ]
+    }
+]

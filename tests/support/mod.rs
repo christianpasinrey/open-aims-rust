@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod mail;
+pub mod normalize;
 
 use app::core::workspace::CurrentWorkspace;
 use app::models::User;
