@@ -18,19 +18,29 @@ use support::php_dataset::{PhpDataset, php_dataset};
 /// Runs fixture case `name`, after replaying the `issues-create` cases that precede it in the file
 /// (the dump runs every case in order on one dataset), and compares the result with the fixture.
 async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
-    let data = php_dataset(app).await?;
+    let mut data = php_dataset(app).await?;
     let cases = call_cases();
     let position = cases
         .iter()
         .position(|case| case["name"] == name)
         .unwrap_or_else(|| panic!("no fixture case {name}"));
-    for earlier in cases[..position].iter().filter(|case| case["tool"] == "issues-create") {
-        run(app, &data, earlier).await;
+    for earlier in &cases[..position] {
+        prepare(&mut data, earlier).await?;
+        if WRITING_TOOLS.contains(&earlier["tool"].as_str().unwrap()) {
+            run(app, &data, earlier).await;
+        }
     }
 
     let case = &cases[position];
+    prepare(&mut data, case).await?;
     let reply = run(app, &data, case).await;
     let expected = &case["response"];
+
+    if let Some((_, answer)) = DEVIATIONS.iter().find(|(case, _)| *case == name) {
+        assert_eq!(reply["result"]["isError"], true, "{name}: {reply}");
+        assert_eq!(text(&reply["result"]), *answer, "{name}: the documented deviation");
+        return Ok(());
+    }
 
     // PHP answered with a JSON-RPC error instead of a tool result.
     if let Some(error) = expected.get("error") {
@@ -50,6 +60,37 @@ async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
             assert_eq!(keys(&actual_payload), keys(&expected_payload), "{name}: key order");
         }
         _ => assert_eq!(text(actual), expected_text, "{name}"),
+    }
+    Ok(())
+}
+
+/// The tools whose earlier cases change the dataset the later ones see.
+const WRITING_TOOLS: [&str; 2] = ["issues-create", "teams-create"];
+
+/// Cases this port answers differently from PHP on purpose (`docs/framework-notes.md`, "Deliberate
+/// deviations"): PHP's 500 becomes the tool's own error.
+const DEVIATIONS: &[(&str, &str)] = &[(
+    "teams_create_duplicate_after_truncation",
+    "Team key 'DESIGNSY' already exists in this workspace.",
+)];
+
+/// What `dump-contract.php` does before a case (its `before` closures).
+async fn prepare(data: &mut PhpDataset, case: &Value) -> laravel::Result<()> {
+    match case["name"].as_str().unwrap() {
+        "teams_create_as_member" => {
+            let cam = create!(User::factory() { name: "Cam Example", email: "cam@example.test" }).await?;
+            join(&data.a.workspace, &cam, "member").await?;
+            data.c = Some(cam);
+        }
+        "teams_create_as_guest" => {
+            let (workspace_id, user_id) = (data.a.workspace.id, data.user("user_c").id);
+            laravel::db::query!(
+                "UPDATE workspace_members SET role = 'guest' WHERE workspace_id = {workspace_id} AND user_id = {user_id}"
+            )
+            .update()
+            .await?;
+        }
+        _ => {}
     }
     Ok(())
 }
@@ -106,6 +147,24 @@ fixture_cases![
     issues_create_validation_errors_dotted_key,
     issues_create_non_string_workspace_slug,
     issues_create_blank_priority,
+    teams_list_single,
+    teams_create_minimal,
+    teams_create_with_key,
+    teams_create_numeric_key,
+    teams_create_duplicate_key,
+    teams_create_long_key,
+    teams_create_duplicate_after_truncation,
+    teams_create_missing_name,
+    teams_create_blank_name,
+    teams_create_array_name,
+    teams_create_foreign_workspace_slug,
+    teams_create_as_member,
+    teams_create_as_guest,
+    teams_list_as_guest,
+    teams_list,
+    teams_list_explicit_workspace,
+    teams_list_foreign_workspace_slug,
+    teams_list_user_b,
 ];
 
 /// Every fixture case of a tool in the production registry has its test above.

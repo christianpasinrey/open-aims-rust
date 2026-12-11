@@ -188,8 +188,15 @@ fn production_tools_declare_exactly_their_schema_properties() {
     assert!(!registry.list_tools().is_empty());
 }
 
-/// Every `mcp-calls.json` case of a registered tool fits its `inputSchema` unless PHP refused the
-/// arguments themselves: a validation error, or the JSON-RPC failure PHP gives on a type error.
+/// Arguments PHP accepted although they do not fit the published `inputSchema`, each with why.
+const LENIENT: &[(&str, &str)] = &[(
+    "teams_create_numeric_key",
+    "teams-create runs no Validator: a key that is not a string is ignored and generated",
+)];
+
+/// The `mcp-calls.json` arguments against each registered tool's `inputSchema`: arguments PHP
+/// accepted fit it (save the listed `LENIENT` cases), and arguments Laravel's validation refused
+/// do not. A JSON-RPC failure can come from data as well as from a type error, so it proves nothing.
 #[test]
 fn fixture_arguments_fit_the_input_schema() {
     let registry = app::mcp_registry();
@@ -198,19 +205,21 @@ fn fixture_arguments_fit_the_input_schema() {
         let Some(tool) = registry.find(case["tool"].as_str().unwrap()) else {
             continue;
         };
+        let name = case["name"].as_str().unwrap();
         let arguments = &case["arguments"];
         let schema_problem = schema_problem(arguments, &tool.input_schema());
-        let refused_by_php =
-            case["response"].get("error").is_some() || matches!(validate(tool, arguments), Err(ToolError::Message(_)));
+        let response = &case["response"];
+        let accepted_by_php = response.get("error").is_none() && response["isError"] == false;
+        let lenient = LENIENT.iter().any(|(lenient, _)| *lenient == name);
 
-        if refused_by_php {
+        if accepted_by_php {
+            assert_eq!(schema_problem.is_some(), lenient, "{name}: {schema_problem:?}");
+        }
+        if matches!(validate(tool, arguments), Err(ToolError::Message(_))) {
             assert!(
                 schema_problem.is_some(),
-                "{}: PHP refused these arguments, the schema should too",
-                case["name"]
+                "{name}: Laravel refused these arguments, the schema should too"
             );
-        } else {
-            assert_eq!(schema_problem, None, "{}", case["name"]);
         }
         checked += 1;
     }
