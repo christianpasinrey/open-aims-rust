@@ -3031,10 +3031,12 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
+ "deunicode",
  "getrandom 0.4.4",
  "hex",
  "hmac",
  "laravel-rust",
+ "laravel-rust-console",
  "mimalloc",
  "pluralizer",
  "proc-macro2",

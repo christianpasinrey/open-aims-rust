@@ -2,7 +2,7 @@ use laravel::db::Condition;
 use laravel::model::{BelongsTo, Column, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
-use crate::core::workspace::{Reference, WorkspaceOwned, owned_through};
+use crate::core::workspace::{JoinRow, Reference, WorkspaceOwned, owned_through};
 use crate::modules::issues::models::Issue;
 use crate::modules::workspaces::models::Workspace;
 
@@ -162,6 +162,10 @@ impl WorkspaceOwned for IssueLabel {
     fn in_workspace(workspace_id: u64) -> Condition {
         owned_through::<Self, Issue>(IssueLabel::issue_id, workspace_id)
     }
+}
+
+impl JoinRow for IssueLabel {
+    const JOINED: [&'static str; 2] = [IssueLabel::issue_id.name(), IssueLabel::label_id.name()];
 }
 
 /// The issue and the label must share a workspace, so the definition sets neither: pass both.

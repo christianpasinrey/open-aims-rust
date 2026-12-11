@@ -1,8 +1,10 @@
-use laravel::console::{Console, PromptError, command};
+use laravel::console::{Choice, Console, PromptError, command};
+use laravel::db;
 use laravel::hash::Password;
 use laravel::model::create;
 use laravel::validation::{Validate, ValidationError};
 
+use crate::core::workspace::{Operator, OperatorRole, add_member_as_operator, list_workspaces_for_operator};
 use crate::models::User;
 
 /// Create a user account interactively (registration is disabled by design).
@@ -24,12 +26,12 @@ pub async fn create_user(console: &mut Console) -> laravel::Result<u8> {
         return Ok(1);
     };
 
-    let membership = attach_to_workspace(console);
+    let membership = ask_for_membership(console).await?;
 
     console.new_line();
     detail(console, "Nombre", &name);
     detail(console, "Email", &email);
-    detail(console, "Workspace", membership.label());
+    detail(console, "Workspace", &membership.label());
 
     if !console.confirm("¿Crear el usuario?").default(true).await? {
         console.warn("Cancelado, no se ha creado nada.");
@@ -37,11 +39,19 @@ pub async fn create_user(console: &mut Console) -> laravel::Result<u8> {
         return Ok(1);
     }
 
-    let user = create!(User {
-        name: &name,
-        email: &email,
-        password: &password,
-        email_verified_at: laravel::now(),
+    let operator = Operator::of(console);
+    let user = db::transaction(async |_| {
+        let user = create!(User {
+            name: &name,
+            email: &email,
+            password: &password,
+            email_verified_at: laravel::now(),
+        })
+        .await?;
+        if let Membership::In { workspace, role, .. } = &membership {
+            add_member_as_operator(&operator, *workspace, user.id, *role).await?;
+        }
+        Ok(user)
     })
     .await?;
 
@@ -166,23 +176,51 @@ fn detail(console: &mut Console, label: &str, value: &str) {
 
 enum Membership {
     None,
+    In {
+        workspace: u64,
+        name: String,
+        role: OperatorRole,
+    },
 }
 
 impl Membership {
-    fn label(&self) -> &str {
+    fn label(&self) -> String {
         match self {
-            Self::None => "ninguno",
+            Self::None => "ninguno".to_owned(),
+            Self::In { name, role, .. } => format!("{name} ({})", role.as_str()),
         }
     }
 }
 
-/// PHP lists the workspaces, asks for one and a role, and inserts the `workspace_members` row.
-/// Both steps need door capabilities that do not exist yet (`docs/parity.md`, 5.6).
-fn attach_to_workspace(console: &mut Console) -> Membership {
-    info(
-        console,
-        "Workspace attachment is not available yet in this build; attach the user from the app once invitations are ported.",
-    );
+/// PHP's `askForMembership`: every workspace by name (or none), then the role.
+async fn ask_for_membership(console: &mut Console) -> laravel::Result<Membership> {
+    let workspaces = list_workspaces_for_operator(&Operator::of(console)).await?;
+    if workspaces.is_empty() {
+        info(
+            console,
+            "No hay workspaces todavía: el usuario se creará sin pertenencia.",
+        );
 
-    Membership::None
+        return Ok(Membership::None);
+    }
+
+    let options = std::iter::once(Choice::new(None, "Ninguno"))
+        .chain(workspaces.iter().map(|(id, name)| Choice::new(Some(*id), name.clone())));
+    let Some(chosen) = console.choice("Workspace", options).await? else {
+        return Ok(Membership::None);
+    };
+    let role = console
+        .choice("Rol", OperatorRole::ALL.map(|role| Choice::new(role, role.as_str())))
+        .default(OperatorRole::Member)
+        .await?;
+    let name = workspaces
+        .into_iter()
+        .find_map(|(id, name)| (id == chosen).then_some(name))
+        .unwrap_or_default();
+
+    Ok(Membership::In {
+        workspace: chosen,
+        name,
+        role,
+    })
 }
