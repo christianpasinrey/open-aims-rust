@@ -9,7 +9,13 @@
 //! hook (the bound values are not visible to it): the pair is locked by ONE statement,
 //! `... WHERE id IN (?, ?) ORDER BY id FOR UPDATE`, which InnoDB serves in ascending primary key
 //! order whichever of the two is the parent, and that statement runs before the first `UPDATE`.
-//! The hook is process-wide: its own test binary.
+//!
+//! It also checks that the issue lock is the FIRST statement of the transaction of `issues-update`
+//! (with a plan) and of `issues-link` (task 2.9): the plan-version read and the existing-edge read
+//! are plain reads, which are current only when no plain read opened the transaction's snapshot
+//! before the lock (`plans::attach::attach_issue_plan`'s precondition).
+//!
+//! The hooks are process-wide: its own test binary, one test.
 
 mod support;
 
@@ -22,8 +28,41 @@ use serde_json::json;
 use support::mcp::call_tool;
 use support::php_dataset::php_dataset;
 
-/// The statements that matter, in the order they ran: locking reads of `issues` and writes to it.
+/// Every statement, in the order it ran: `lock: ..` for a locking read of `issues`, `write` for an
+/// update of it, `begin {level}` when a transaction or savepoint starts, `query: ..` otherwise.
 static STATEMENTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Panics unless the first issue lock of the call is the first statement of its transaction: no
+/// statement between the `begin` that opened that transaction (the outermost one the call started)
+/// and the lock.
+fn assert_issue_lock_comes_first(statements: &[String], what: &str) {
+    let lock = statements
+        .iter()
+        .position(|statement| statement.starts_with("lock:"))
+        .unwrap_or_else(|| panic!("{what}: no issue lock: {statements:#?}"));
+    let level = |statement: &String| {
+        statement
+            .strip_prefix("begin ")
+            .map(|level| level.parse::<usize>().unwrap())
+    };
+    let outermost = statements
+        .iter()
+        .filter_map(level)
+        .min()
+        .unwrap_or_else(|| panic!("{what}: no transaction"));
+    let begin = statements[..lock]
+        .iter()
+        .rposition(|statement| level(statement) == Some(outermost))
+        .unwrap_or_else(|| panic!("{what}: the issue lock is outside the call's transaction: {statements:#?}"));
+    let between: Vec<&String> = statements[begin + 1..lock]
+        .iter()
+        .filter(|statement| level(statement).is_none())
+        .collect();
+    assert!(
+        between.is_empty(),
+        "{what}: statements ran in the transaction before the issue lock: {between:#?}"
+    );
+}
 
 #[laravel::test]
 async fn issues_update_with_a_parent_locks_both_issues_in_ascending_id_order(app: Application) -> laravel::Result<()> {
@@ -43,7 +82,13 @@ async fn issues_update_with_a_parent_locks_both_issues_in_ascending_id_order(app
             STATEMENTS.lock().unwrap().push(format!("lock: {sql}"));
         } else if sql.starts_with("update `issues`") {
             STATEMENTS.lock().unwrap().push("write".to_owned());
+        } else {
+            STATEMENTS.lock().unwrap().push(format!("query: {sql}"));
         }
+        Ok(())
+    });
+    db::manager().before_starting_transaction(|_, level| {
+        STATEMENTS.lock().unwrap().push(format!("begin {level}"));
         Ok(())
     });
 
@@ -87,8 +132,32 @@ async fn issues_update_with_a_parent_locks_both_issues_in_ascending_id_order(app
             .lock()
             .unwrap()
             .iter()
-            .any(|statement| statement.contains(" in (")),
+            .any(|statement| statement.starts_with("lock:") && statement.contains(" in (")),
         "no pair lock without a parent"
     );
+
+    // The issue lock opens the transaction that reads the plan versions, and the one that reads
+    // the existing edge.
+    STATEMENTS.lock().unwrap().clear();
+    let reply = call_tool(
+        &app,
+        &data.a.user,
+        "issues-update",
+        json!({ "identifier": "ENG-50", "plan_content": "A plan", "plan_format": "md" }),
+    )
+    .await;
+    assert_eq!(reply["isError"], false, "{reply}");
+    assert_issue_lock_comes_first(&STATEMENTS.lock().unwrap().clone(), "issues-update with a plan");
+
+    STATEMENTS.lock().unwrap().clear();
+    let reply = call_tool(
+        &app,
+        &data.a.user,
+        "issues-link",
+        json!({ "from": "ENG-51", "to": "ENG-50", "type": "related" }),
+    )
+    .await;
+    assert_eq!(reply["isError"], false, "{reply}");
+    assert_issue_lock_comes_first(&STATEMENTS.lock().unwrap().clone(), "issues-link");
     Ok(())
 }

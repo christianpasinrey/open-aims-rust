@@ -42,6 +42,14 @@ struct Demotion {
 /// ever had, the previous current plans demoted. Call inside the caller's transaction, which this
 /// joins: the issue row is locked first, so two concurrent attaches take turns and there is one
 /// current plan whatever the interleaving (PHP's `lockForUpdate()->max('version')`).
+///
+/// **Precondition: the caller's transaction must have locked this issue's row (`FOR UPDATE`) as its
+/// first statement, with no plain (consistent) read before it.** The plans are read with a plain
+/// read, whose REPEATABLE READ snapshot is taken at the transaction's first consistent read; only
+/// when that comes after the issue lock does it see the plan a competing call committed. Break it
+/// and two calls get the same version and two current plans, which no unique key catches.
+/// `save_edit` (`lock_for_edit` first) is the only caller; `tests/mcp_issues_write_locks.rs` checks
+/// the order. Public only for the real-server lock probe (`tests/real_server.rs`).
 pub async fn attach_issue_plan(ws: &CurrentWorkspace, issue: &Issue, draft: PlanDraft) -> laravel::Result<Plan> {
     // A plan's parent is polymorphic, so the door cannot check it on insert: the lock reads the
     // issue through the door (another workspace's issue, or a trashed one, is `OutsideWorkspace`).
@@ -51,9 +59,12 @@ pub async fn attach_issue_plan(ws: &CurrentWorkspace, issue: &Issue, draft: Plan
         .query::<Plan>()
         .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id))
         .order_by(Plan::id)
-        // PHP's `lockForUpdate()->max('version')`: the read that decides the next version is a
-        // locking one, so it never relies on the issue lock having been granted before its snapshot.
-        .lock_for_update()
+        // A plain read, unlike PHP's `lockForUpdate()->max('version')`: under REPEATABLE READ a
+        // locking read of this range takes next-key locks up to the index's supremum, which every
+        // attach to an issue without later plans shares, and two such attaches deadlock on insert
+        // intention often enough to exhaust the retries (task 2.9, `plan_updates_on_different_issues_never_fail`).
+        // It is still current: every caller takes the issue's row lock as its transaction's first
+        // statement, so the snapshot this read opens is taken after the previous attach committed.
         .get()
         .await?;
     let next_version = plans.iter().map(|plan| plan.version).max().unwrap_or(0) + 1;

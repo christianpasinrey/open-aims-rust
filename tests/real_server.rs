@@ -1,0 +1,2096 @@
+//! Concurrency against the real server (Phase 2, task 2.9).
+//!
+//! Every other test runs a test's queries on one connection inside one transaction
+//! (`refresh_database`), so two requests there can never hold row locks against each other. Here
+//! each test migrates its own database, seeds it through the app's factories, starts the built
+//! binary (`serve`) on a free port and fires real HTTP requests at it at the same time: each request
+//! runs on its own pooled connection, in its own committed transaction, so the locks of the write
+//! paths (D18) really contend.
+//!
+//! The tests are `#[ignore]`d so `cargo test` stays as it was; run them serially:
+//!
+//! ```text
+//! cargo test --test real_server -- --ignored --test-threads=1
+//! ```
+//!
+//! **Database safety.** The only database these tests create, migrate and drop is
+//! [`database_name`]: `open_aims_rust_test_p2t9_real_<process id>`, so two runs on one MySQL
+//! server never share it. The server, user and password come from `DATABASE_URL` (environment,
+//! then `.env.testing`, then `.env`, as the test suite reads them), but the database name in it is
+//! always replaced, [`assert_harness_database`] refuses any name outside [`PREFIX`] before anything
+//! runs, and [`refuse_other_database_urls`] refuses to run when `DB_WRITE_URL` or `DB_READ_HOSTS`
+//! (which the app would honour beside `DATABASE_URL`) is set.
+//!
+//! **Clean-up.** [`Guard`] kills the server it started (by its own `Child`, never anything else) and
+//! drops the database when the test ends, whether it passed, failed or panicked.
+//!
+//! **Lock errors.** Every test prints how many deadlocks and lock wait timeouts InnoDB counted
+//! during it (`LockErrors`, from `information_schema.INNODB_METRICS`), so a green run says how many
+//! were absorbed. The counters cover the whole MySQL server: exact on CI, approximate on a shared
+//! one.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::File;
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use app::core::workspace::CurrentWorkspace;
+use app::models::User;
+use app::modules::issues::models::{Issue, IssueRelation};
+use app::modules::issues::write;
+use app::modules::projects::models::{Project, ProjectMilestone};
+use app::modules::teams::models::{Label, Team, WorkflowState};
+use app::modules::workspaces::models::{Workspace, WorkspaceMember};
+use app::oauth::models::Client as OAuthClient;
+use app::oauth::tokens::{self, Approval};
+use base64::Engine as _;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use laravel::Application;
+use laravel::db::{self, AssertSqlSafe};
+use laravel::http::client::{Client, reqwest};
+use laravel::model::create;
+use laravel::stream::{self, StreamExt};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+/// The one database these tests use: one per test process, dropped by each test's [`Guard`].
+fn database_name() -> String {
+    format!("{PREFIX}_real_{}", std::process::id())
+}
+/// Every database the harness may create or drop starts with this.
+const PREFIX: &str = "open_aims_rust_test_p2t9";
+
+const REDIRECT_URI: &str = "http://127.0.0.1/callback";
+const VERIFIER: &str = "p2t9-real-server-verifier-0123456789-abcdefghijklmnop";
+
+const STATES: [(&str, &str); 7] = [
+    ("Triage", "triage"),
+    ("Backlog", "backlog"),
+    ("Todo", "unstarted"),
+    ("In Progress", "started"),
+    ("Done", "completed"),
+    ("Canceled", "canceled"),
+    // A second started state, so a transition and an update can both move an issue to "started"
+    // with two different states and their `status_changed` rows can be told apart.
+    ("In Review", "started"),
+];
+
+// ---------------------------------------------------------------------------------------------
+// Database name and environment
+// ---------------------------------------------------------------------------------------------
+
+/// Panics unless `name` is one of the harness's databases.
+fn assert_harness_database(name: &str) {
+    assert!(
+        name.starts_with(PREFIX) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'),
+        "refusing to touch database {name:?}: the real-server tests only use databases starting with `{PREFIX}`"
+    );
+}
+
+/// The database name in a `mysql://` URL.
+fn database_in(url: &str) -> Option<&str> {
+    let rest = url.split(['?', '#']).next()?.split_once("://")?.1;
+    let path = rest.split_once('/')?.1;
+    (!path.is_empty()).then_some(path)
+}
+
+/// `url` pointing at [`database_name`] on the same server, with the same credentials.
+fn harness_url(url: &str) -> String {
+    let (scheme, rest) = url.split_once("://").expect("DATABASE_URL has a scheme");
+    let rest = rest.split(['?', '#']).next().unwrap_or(rest);
+    let server = rest.split_once('/').map_or(rest, |(server, _)| server);
+    let url = format!("{scheme}://{server}/{}", database_name());
+    assert_harness_database(database_in(&url).expect("the harness URL names a database"));
+    url
+}
+
+fn manifest_dir() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// `DATABASE_URL` as the test suite reads it: the environment, then `.env.testing`, then `.env`.
+fn configured_database_url() -> String {
+    if let Ok(url) = std::env::var("DATABASE_URL") {
+        return url;
+    }
+    for file in [".env.testing", ".env"] {
+        let Ok(text) = std::fs::read_to_string(manifest_dir().join(file)) else {
+            continue;
+        };
+        if let Some(url) = text.lines().find_map(|line| line.trim().strip_prefix("DATABASE_URL=")) {
+            return url.trim().trim_matches('"').to_owned();
+        }
+    }
+    "mysql://root@127.0.0.1:3306/open_aims_rust_test".to_owned()
+}
+
+/// The app reads `DB_WRITE_URL` and `DB_READ_HOSTS` beside `DATABASE_URL` (`apply_env`): either
+/// would send queries to a database whose name this harness does not control. Refuse to run when
+/// one is set in the environment or in the `.env` files the server and the tests read.
+fn refuse_other_database_urls() {
+    for key in ["DB_WRITE_URL", "DB_READ_HOSTS"] {
+        let in_environment = std::env::var(key).is_ok_and(|value| !value.trim().is_empty());
+        let in_files = [".env.testing", ".env"].iter().any(|file| {
+            std::fs::read_to_string(manifest_dir().join(file)).is_ok_and(|text| {
+                text.lines().any(|line| {
+                    line.trim()
+                        .strip_prefix(key)
+                        .and_then(|rest| rest.strip_prefix('='))
+                        .is_some_and(|value| !value.trim().trim_matches('"').is_empty())
+                })
+            })
+        });
+        assert!(
+            !in_environment && !in_files,
+            "refusing to run: `{key}` is set, and the app would use it beside the harness's own database"
+        );
+    }
+}
+
+fn random_app_key() -> String {
+    let mut bytes = [0_u8; 32];
+    getrandom::fill(&mut bytes).expect("random bytes");
+    format!("base64:{}", STANDARD.encode(bytes))
+}
+
+/// What the server process and the test's own application share. The server also reads `.env` from
+/// the project directory; these win over it.
+fn environment(database_url: &str, app_url: &str, app_key: &str) -> Vec<(&'static str, String)> {
+    vec![
+        ("APP_ENV", "testing".into()),
+        ("APP_DEBUG", "true".into()),
+        ("APP_KEY", app_key.into()),
+        ("APP_URL", app_url.into()),
+        // As in `.env.example`: without it the default connection is not the `mysql` one that
+        // `src/config/database.rs` configures (whole-second timestamps, the lock wait bound).
+        ("DB_CONNECTION", "mysql".into()),
+        ("DATABASE_URL", database_url.into()),
+        ("BCRYPT_ROUNDS", "4".into()),
+        ("BROADCAST_CONNECTION", "discard".into()),
+        ("CACHE_STORE", "memory".into()),
+        ("FEATURE_STORE", "memory".into()),
+        ("INERTIA_SSR", "false".into()),
+        ("MAIL_MAILER", "log".into()),
+        ("OTEL_SDK_DISABLED", "true".into()),
+        ("QUEUE_CONNECTION", "sync".into()),
+        ("SEARCH_ENGINE", "database".into()),
+        ("SESSION_DRIVER", "memory".into()),
+        ("SMS_SENDER", "log".into()),
+        ("WORKFLOW_STORE", "memory".into()),
+        ("LOG_CHANNEL", "stderr".into()),
+        ("LOG_LEVEL", "warn".into()),
+    ]
+}
+
+fn test_application(env: &[(&'static str, String)]) -> Application {
+    app::configure()
+        .for_testing(manifest_dir())
+        .with_envs(env.iter().map(|(key, value)| (*key, value.clone())))
+        .create()
+}
+
+fn binary() -> &'static str {
+    env!("CARGO_BIN_EXE_open-aims-rust")
+}
+
+fn log_path(name: &str) -> PathBuf {
+    let dir = manifest_dir().join("target").join("real_server");
+    std::fs::create_dir_all(&dir).expect("target/real_server");
+    dir.join(format!("{name}.log"))
+}
+
+fn tail(path: &Path) -> String {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(40)..].join("\n")
+}
+
+// ---------------------------------------------------------------------------------------------
+// The guard: the server process and the database
+// ---------------------------------------------------------------------------------------------
+
+/// Kills the server this test started and drops [`database_name`], on every way out of the test.
+struct Guard {
+    child: Option<Child>,
+    env: Vec<(&'static str, String)>,
+    log: PathBuf,
+}
+
+impl Guard {
+    fn stop_server(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            eprintln!("--- server log ({}) ---\n{}", self.log.display(), tail(&self.log));
+        }
+        self.stop_server();
+        // `Drop` cannot await, and this may run inside the test's runtime: a thread of its own,
+        // with its own runtime and application, drops the database.
+        let env = self.env.clone();
+        let dropped = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime");
+            runtime.block_on(drop_database(&env))
+        })
+        .join();
+        match dropped {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => eprintln!("could not drop {}: {error}", database_name()),
+            Err(_) => eprintln!("could not drop {}: the clean-up thread panicked", database_name()),
+        }
+    }
+}
+
+async fn drop_database(env: &[(&'static str, String)]) -> laravel::Result<()> {
+    let url = env
+        .iter()
+        .find(|(key, _)| *key == "DATABASE_URL")
+        .map(|(_, value)| value.clone())
+        .expect("DATABASE_URL");
+    let name = database_in(&url).expect("a database name").to_owned();
+    assert_harness_database(&name);
+    let app = test_application(env);
+    app.scope(async || {
+        // One connection for both statements; never wait forever on a metadata lock that a dying
+        // connection still holds.
+        db::default_connection()?
+            .query(AssertSqlSafe(format!(
+                "SET SESSION lock_wait_timeout = 10; DROP DATABASE IF EXISTS `{name}`"
+            )))
+            .unprepared()
+            .await
+            .map(|_| ())
+    })
+    .await
+}
+
+fn free_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .expect("a free port")
+        .local_addr()
+        .expect("its address")
+        .port()
+}
+
+// ---------------------------------------------------------------------------------------------
+// The world
+// ---------------------------------------------------------------------------------------------
+
+struct Member {
+    user: User,
+    token: String,
+}
+
+struct World {
+    app: Application,
+    guard: Guard,
+    base: String,
+    http: Client,
+    workspace: Workspace,
+    team: Team,
+    states: Vec<WorkflowState>,
+    /// ENG-1 .. ENG-n, in Backlog, by number.
+    issues: Vec<Issue>,
+    labels: Vec<Label>,
+    ada: Member,
+    ben: Member,
+}
+
+async fn seed(env: &[(&'static str, String)], pool: u64) -> laravel::Result<(Application, Seeded)> {
+    let app = test_application(env);
+    let seeded = app
+        .scope(async || -> laravel::Result<Seeded> {
+            let ada = User::factory().create().await?;
+            let ben = User::factory().create().await?;
+            let workspace = create!(Workspace::factory() { owner: &ada }).await?;
+            create!(WorkspaceMember::factory() { workspace: &workspace, user: &ada, role: "owner" }).await?;
+            create!(WorkspaceMember::factory() { workspace: &workspace, user: &ben, role: "member" }).await?;
+            let team = create!(Team::factory() {
+                workspace: &workspace,
+                key: "ENG",
+                name: "Engineering",
+                issue_counter: pool,
+            })
+            .await?;
+            let mut states = Vec::new();
+            for (position, (name, kind)) in (0_u16..).zip(STATES) {
+                states.push(
+                    create!(WorkflowState::factory() { team: &team, name: name, kind: kind, position: position })
+                        .await?,
+                );
+            }
+            let mut issues = Vec::new();
+            for number in 1..=pool {
+                issues.push(
+                    Issue::factory()
+                        .in_team(&team, &states[1], &ada)
+                        .create()
+                        .number(number)
+                        .title(format!("ENG-{number}"))
+                        .await?,
+                );
+            }
+            let mut labels = Vec::new();
+            for name in ["alpha", "beta", "gamma", "delta"] {
+                labels.push(create!(Label::factory() { team: &team, name: name, color: "#64748b" }).await?);
+            }
+            Ok(Seeded {
+                ada,
+                ben,
+                workspace,
+                team,
+                states,
+                issues,
+                labels,
+            })
+        })
+        .await?;
+    Ok((app, seeded))
+}
+
+struct Seeded {
+    ada: User,
+    ben: User,
+    workspace: Workspace,
+    team: Team,
+    states: Vec<WorkflowState>,
+    issues: Vec<Issue>,
+    labels: Vec<Label>,
+}
+
+impl World {
+    /// A fresh world whose team ENG has `issues` Backlog issues (ENG-1 .. ENG-`issues`).
+    async fn start(name: &str, issues: u64) -> World {
+        refuse_other_database_urls();
+        let database_url = harness_url(&configured_database_url());
+        let started = Instant::now();
+        let port = free_port();
+        let base = format!("http://127.0.0.1:{port}");
+        let env = environment(&database_url, &base, &random_app_key());
+        let log = log_path(name);
+        // The guard exists before anything is created, so a failure from here on still cleans up.
+        let mut guard = Guard {
+            child: None,
+            env: env.clone(),
+            log: log.clone(),
+        };
+
+        // A fresh database, created and migrated by the binary itself.
+        let migrated = Command::new(binary())
+            .args(["migrate:fresh", "--force"])
+            .current_dir(manifest_dir())
+            .envs(env.iter().map(|(key, value)| (*key, value.as_str())))
+            .output()
+            .expect("the binary runs");
+        assert!(
+            migrated.status.success(),
+            "migrate:fresh failed:\n{}\n{}",
+            String::from_utf8_lossy(&migrated.stdout),
+            String::from_utf8_lossy(&migrated.stderr)
+        );
+
+        let migrated_at = started.elapsed();
+        let (app, seeded) = seed(&env, issues).await.expect("the seed runs");
+        let seeded_at = started.elapsed();
+
+        let file = File::create(&log).expect("a log file");
+        guard.child = Some(
+            Command::new(binary())
+                .args(["serve", "--host", "127.0.0.1", "--port", &port.to_string()])
+                .current_dir(manifest_dir())
+                .envs(env.iter().map(|(key, value)| (*key, value.as_str())))
+                .stdout(Stdio::from(file.try_clone().expect("the log file")))
+                .stderr(Stdio::from(file))
+                .spawn()
+                .expect("the server starts"),
+        );
+
+        let http = Client::new().configure_transport(|transport| transport.redirect(reqwest::redirect::Policy::none()));
+        let mut world = World {
+            app,
+            guard,
+            base,
+            http,
+            workspace: seeded.workspace,
+            team: seeded.team,
+            states: seeded.states,
+            issues: seeded.issues,
+            labels: seeded.labels,
+            ada: Member {
+                user: seeded.ada,
+                token: String::new(),
+            },
+            ben: Member {
+                user: seeded.ben,
+                token: String::new(),
+            },
+        };
+        let app = world.app.clone();
+        app.scope(async || {
+            world.wait_until_up().await;
+            let client_id = world.register_client().await;
+            world.ada.token = world.access_token(&client_id, world.ada.user.id).await;
+            world.ben.token = world.access_token(&client_id, world.ben.user.id).await;
+        })
+        .await;
+        eprintln!(
+            "[real_server] {name}: setup {:.1} s (migrate {:.1} s, seed of {issues} issues {:.1} s, server and tokens {:.1} s)",
+            started.elapsed().as_secs_f64(),
+            migrated_at.as_secs_f64(),
+            (seeded_at - migrated_at).as_secs_f64(),
+            (started.elapsed() - seeded_at).as_secs_f64(),
+        );
+        world
+    }
+
+    async fn wait_until_up(&mut self) {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            if let Some(child) = self.guard.child.as_mut()
+                && let Ok(Some(status)) = child.try_wait()
+            {
+                panic!("the server exited with {status}:\n{}", tail(&self.guard.log));
+            }
+            let up = self
+                .http
+                .get(format!("{}/up", self.base))
+                .timeout(Duration::from_secs(2))
+                .send()
+                .await;
+            if up.is_ok_and(|response| response.status() == 200) {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the server did not answer /up within 60 s:\n{}",
+                tail(&self.guard.log)
+            );
+            laravel::task::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    /// A public client, registered through the app's own `POST /oauth/register`.
+    async fn register_client(&self) -> String {
+        let response = self
+            .http
+            .post(format!("{}/oauth/register", self.base))
+            .json(json!({ "client_name": "real-server test", "redirect_uris": [REDIRECT_URI] }))
+            .send()
+            .await
+            .expect("the registration request");
+        assert_eq!(response.status(), 200, "registration: {}", response.text());
+        let body: Value = response.json().expect("JSON");
+        body["client_id"].as_str().expect("a client id").to_owned()
+    }
+
+    /// An access token for `user_id`: the code the consent screen would issue
+    /// (`tokens::create_code`, the function `POST /oauth/authorize` calls), exchanged at the
+    /// app's own `POST /oauth/token` with PKCE.
+    async fn access_token(&self, client_id: &str, user_id: u64) -> String {
+        let client = OAuthClient::first_where(OAuthClient::id.eq(client_id))
+            .await
+            .expect("the client query")
+            .expect("the registered client");
+        let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(VERIFIER.as_bytes()));
+        let code = tokens::create_code(Approval {
+            client: &client,
+            user_id,
+            redirect_uri: REDIRECT_URI,
+            code_challenge: &challenge,
+        })
+        .await
+        .expect("a code");
+        let response = self
+            .http
+            .post(format!("{}/oauth/token", self.base))
+            .form([
+                ("grant_type", "authorization_code"),
+                ("code", code.as_str()),
+                ("redirect_uri", REDIRECT_URI),
+                ("client_id", client_id),
+                ("code_verifier", VERIFIER),
+            ])
+            .send()
+            .await
+            .expect("the token request");
+        assert_eq!(response.status(), 200, "token: {}", response.text());
+        let body: Value = response.json().expect("JSON");
+        body["access_token"].as_str().expect("an access token").to_owned()
+    }
+
+    fn issue(&self, number: u64) -> &Issue {
+        &self.issues[usize::try_from(number - 1).expect("a small number")]
+    }
+
+    fn state(&self, name: &str) -> &WorkflowState {
+        self.states
+            .iter()
+            .find(|state| state.name == name)
+            .expect("a seeded state")
+    }
+
+    /// The door for `user`, for the test's own reads and side transactions.
+    async fn door(&self, user: &User) -> CurrentWorkspace {
+        CurrentWorkspace::for_member(self.workspace.clone(), user.id)
+            .await
+            .expect("the door")
+            .expect("a member")
+    }
+
+    /// One `tools/call` as `member`.
+    async fn tool(&self, member: &Member, name: &str, arguments: Value) -> Answer {
+        let body = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": { "name": name, "arguments": arguments },
+        });
+        let response = self
+            .http
+            .post(format!("{}/mcp", self.base))
+            .token(&member.token)
+            .header("accept", "application/json, text/event-stream")
+            .json(body)
+            .timeout(Duration::from_secs(240))
+            .send()
+            .await;
+        let response = match response {
+            Ok(response) => response,
+            Err(error) => return Answer::Http(0, error.to_string()),
+        };
+        if response.status() != 200 {
+            return Answer::Http(response.status().as_u16(), response.text().into_owned());
+        }
+        let reply: Value = match response.json() {
+            Ok(reply) => reply,
+            Err(_) => return Answer::Http(200, response.text().into_owned()),
+        };
+        if let Some(error) = reply.get("error") {
+            return Answer::Rpc(error["code"].as_i64().unwrap_or(0), error.to_string());
+        }
+        let text = reply["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        if reply["result"]["isError"] == true {
+            return Answer::Refused(text);
+        }
+        Answer::Done(serde_json::from_str(&text).unwrap_or(Value::String(text)))
+    }
+
+    /// `calls` sent at once (every request is built first, then all are polled together).
+    async fn all_at_once(&self, calls: Vec<(&Member, &str, Value)>) -> Vec<Answer> {
+        let futures: Vec<_> = calls
+            .into_iter()
+            .map(|(member, name, arguments)| self.tool(member, name, arguments))
+            .collect();
+        let count = futures.len();
+        stream::iter(futures).buffered(count.max(1)).collect().await
+    }
+
+    /// A signed-in browser session for `user` (`POST /login`, as the login form sends it).
+    async fn web_session(&self, user: &User) -> Web {
+        let response = self
+            .http
+            .post(format!("{}/login", self.base))
+            .header("accept", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .json(json!({ "email": user.email, "password": "password" }))
+            .send()
+            .await
+            .expect("the login request");
+        assert_eq!(response.status(), 200, "login: {}", response.text());
+        let mut cookies = BTreeMap::new();
+        for value in response.headers().get_all("set-cookie") {
+            let value = value.to_str().expect("an ASCII cookie");
+            if let Some((name, value)) = value.split(';').next().and_then(|pair| pair.split_once('=')) {
+                cookies.insert(name.trim().to_owned(), value.trim().to_owned());
+            }
+        }
+        assert!(!cookies.is_empty(), "the login set no cookie");
+        Web {
+            cookie: cookies
+                .iter()
+                .map(|(name, value)| format!("{name}={value}"))
+                .collect::<Vec<_>>()
+                .join("; "),
+        }
+    }
+
+    /// A same-origin JSON `POST` from `web`'s browser; the status and the body.
+    async fn web_post(&self, web: &Web, path: &str, body: Value) -> (u16, String) {
+        let response = self
+            .http
+            .post(format!("{}{path}", self.base))
+            .header("accept", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .header("cookie", &web.cookie)
+            .json(body)
+            .timeout(Duration::from_secs(240))
+            .send()
+            .await;
+        match response {
+            Ok(response) => (response.status().as_u16(), response.text().into_owned()),
+            Err(error) => (0, error.to_string()),
+        }
+    }
+
+    /// Deadlocks and lock wait timeouts so far, from InnoDB's own counters (`INNODB_METRICS`). They
+    /// count for the whole MySQL server, so another client of a shared server could add to them
+    /// (exact on CI, whose MySQL serves only this job). Per-connection error counts
+    /// (`performance_schema`) cannot replace them: the framework discards a connection after a
+    /// deadlock, and its counts go with it.
+    async fn lock_errors(&self) -> LockErrors {
+        let metric = async |name: &str| -> u64 {
+            db::query!("SELECT CAST(COUNT AS UNSIGNED) FROM information_schema.INNODB_METRICS WHERE NAME = {name}")
+                .scalar::<u64>()
+                .await
+                .expect("INNODB_METRICS is readable")
+                .unwrap_or(0)
+        };
+        LockErrors {
+            deadlocks: metric("lock_deadlocks").await,
+            timeouts: metric("lock_timeouts").await,
+        }
+    }
+
+    async fn count(&self, sql: AssertSqlSafe<String>) -> i64 {
+        db::default_connection()
+            .expect("a connection")
+            .query(sql)
+            .scalar::<i64>()
+            .await
+            .expect("the count")
+            .unwrap_or(0)
+    }
+
+    async fn issue_row(&self, id: u64) -> laravel::db::Row {
+        db::query!(
+            "SELECT id, number, workflow_state_id, assignee_user_id, project_id, project_milestone_id,
+                    parent_issue_id, archived_at, started_at
+             FROM issues WHERE id = {id}"
+        )
+        .select_one()
+        .await
+        .expect("the issue query")
+        .expect("the issue")
+    }
+
+    /// `(kind, payload)` of the issue's history, in order.
+    async fn activities(&self, issue_id: u64) -> Vec<(String, Value)> {
+        db::query!("SELECT kind, payload FROM issue_activities WHERE issue_id = {issue_id} ORDER BY id")
+            .select()
+            .await
+            .expect("the activity query")
+            .into_iter()
+            .map(|row| {
+                let kind: String = row.try_get("kind").expect("kind");
+                let payload: Option<String> = row.try_get("payload").expect("payload");
+                let payload = payload.map_or(Value::Null, |text| serde_json::from_str(&text).expect("JSON"));
+                (kind, payload)
+            })
+            .collect()
+    }
+}
+
+struct Web {
+    cookie: String,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct LockErrors {
+    deadlocks: u64,
+    timeouts: u64,
+}
+
+impl std::ops::Sub for LockErrors {
+    type Output = Self;
+
+    fn sub(self, before: Self) -> Self {
+        Self {
+            deadlocks: self.deadlocks.saturating_sub(before.deadlocks),
+            timeouts: self.timeouts.saturating_sub(before.timeouts),
+        }
+    }
+}
+
+/// What a `tools/call` came back with. The texts and codes are read through `Debug`, in the
+/// failure messages.
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+enum Answer {
+    /// The tool's payload (decoded JSON, or the text as a string).
+    Done(Value),
+    /// The tool refused (`isError: true`) with this text.
+    Refused(String),
+    /// A JSON-RPC error envelope (`-32603` for an unexpected failure).
+    Rpc(i64, String),
+    /// Anything but a `200` (0: no answer at all).
+    Http(u16, String),
+}
+
+impl Answer {
+    fn is_failure(&self) -> bool {
+        matches!(self, Answer::Rpc(..) | Answer::Http(..))
+    }
+
+    fn done(&self) -> &Value {
+        match self {
+            Answer::Done(value) => value,
+            other => panic!("expected a successful call, got {other:?}"),
+        }
+    }
+}
+
+fn assert_no_failure(answers: &[Answer], what: &str) {
+    let failures: Vec<&Answer> = answers.iter().filter(|answer| answer.is_failure()).collect();
+    assert!(
+        failures.is_empty(),
+        "{what}: {} call(s) failed: {failures:#?}",
+        failures.len()
+    );
+}
+
+/// Runs `body` against a fresh world on a runtime of its own, then reports the lock errors the
+/// server absorbed and how long it took.
+fn real_test(name: &str, issues: u64, body: impl AsyncFnOnce(&World)) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    runtime.block_on(async {
+        let world = World::start(name, issues).await;
+        let app = world.app.clone();
+        let started = Instant::now();
+        app.scope(async || {
+            let before = world.lock_errors().await;
+            body(&world).await;
+            let seen = world.lock_errors().await - before;
+            // Reached only when every answer passed its checks: whatever happened was absorbed.
+            eprintln!(
+                "[real_server] {name}: {:.1} s; InnoDB deadlocks {}, lock wait timeouts {}, every answer as expected",
+                started.elapsed().as_secs_f64(),
+                seen.deadlocks,
+                seen.timeouts,
+            );
+        })
+        .await;
+        drop(world);
+    });
+}
+
+fn identifier(issue: &Issue) -> String {
+    format!("ENG-{}", issue.number)
+}
+
+fn sql(text: String) -> AssertSqlSafe<String> {
+    AssertSqlSafe(text)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The harness refuses other databases
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_harness_only_touches_its_own_databases() {
+    for url in [
+        "mysql://root@127.0.0.1:3306/open_aims_rust",
+        "mysql://root:secret@db.example:3307/dermolinear?ssl-mode=DISABLED",
+        "mysql://root@127.0.0.1:3306/aims_reference",
+        "mysql://root@127.0.0.1:3306",
+    ] {
+        let url = harness_url(url);
+        assert_eq!(database_in(&url), Some(database_name().as_str()), "{url}");
+    }
+    assert_eq!(
+        harness_url("mysql://root:secret@db.example:3307/dermolinear?ssl-mode=DISABLED"),
+        format!(
+            "mysql://root:secret@db.example:3307/open_aims_rust_test_p2t9_real_{}",
+            std::process::id()
+        )
+    );
+    for name in [
+        "open_aims_rust",
+        "open_aims_rust_test",
+        "dermolinear",
+        "aims_reference",
+        "open_aims_rust_test_p2t9`; DROP",
+    ] {
+        let refused = std::panic::catch_unwind(|| assert_harness_database(name));
+        assert!(refused.is_err(), "{name} must be refused");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Brief case 5: comments
+// ---------------------------------------------------------------------------------------------
+
+/// No lock is involved: each comment is one insert. Twenty at once on one issue must all be kept.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn twenty_comments_on_one_issue_are_all_kept() {
+    real_test("comments", 1, async |w| {
+        let issue = w.issue(1);
+        let calls = (0..20)
+            .map(|n| {
+                let member = if n % 2 == 0 { &w.ada } else { &w.ben };
+                (
+                    member,
+                    "issues-comment",
+                    json!({ "identifier": identifier(issue), "body": format!("comment {n}") }),
+                )
+            })
+            .collect();
+        let answers = w.all_at_once(calls).await;
+        assert_no_failure(&answers, "issues-comment");
+        let bodies = db::query!("SELECT body FROM comments WHERE issue_id = {issue.id} ORDER BY id")
+            .select()
+            .await
+            .expect("comments")
+            .into_iter()
+            .map(|row| row.try_get::<String>("body").expect("body"))
+            .collect::<BTreeSet<_>>();
+        let expected = (0..20).map(|n| format!("comment {n}")).collect::<BTreeSet<_>>();
+        assert_eq!(bodies, expected);
+    });
+}
+
+fn either(w: &World, n: usize) -> &Member {
+    if n.is_multiple_of(2) { &w.ada } else { &w.ben }
+}
+
+fn refused_with<'a>(answers: &'a [Answer], fragment: &str) -> Vec<&'a Answer> {
+    answers
+        .iter()
+        .filter(|answer| matches!(answer, Answer::Refused(text) if text.contains(fragment)))
+        .collect()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Brief case 1: numbering from both transports (`ws.increment`)
+// ---------------------------------------------------------------------------------------------
+
+/// Ten web `POST /issues` and ten `issues-create` on one team at once: numbers 1..20, no gap, no
+/// duplicate, and the team's counter at 20. Three teams, one after the other.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn numbering_from_web_and_mcp_has_no_gap_or_duplicate() {
+    real_test("numbering", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        for round in 0..3 {
+            let key = format!("N{round}");
+            let team = create!(Team::factory() { workspace: &w.workspace, key: key.as_str(), name: key.as_str() })
+                .await
+                .expect("a team");
+            for (position, (name, kind)) in (0_u16..).zip(STATES) {
+                create!(WorkflowState::factory() { team: &team, name: name, kind: kind, position: position })
+                    .await
+                    .expect("a state");
+            }
+
+            let web_calls =
+                (0..10).map(|n| w.web_post(&web, "/issues", json!({ "title": format!("web {n}"), "team_key": key })));
+            let mcp_calls = (0..10).map(|n| {
+                w.tool(
+                    either(w, n),
+                    "issues-create",
+                    json!({ "team_key": key, "title": format!("mcp {n}"), "skip_plan": true, "skip_scrum": true }),
+                )
+            });
+            let (web_answers, mcp_answers) = tokio::join!(
+                stream::iter(web_calls.collect::<Vec<_>>())
+                    .buffered(10)
+                    .collect::<Vec<_>>(),
+                stream::iter(mcp_calls.collect::<Vec<_>>())
+                    .buffered(10)
+                    .collect::<Vec<_>>(),
+            );
+
+            let web_failures: Vec<_> = web_answers.iter().filter(|(status, _)| *status != 302).collect();
+            assert!(
+                web_failures.is_empty(),
+                "round {round}: web creates failed: {web_failures:#?}"
+            );
+            assert_no_failure(&mcp_answers, "issues-create");
+            assert!(
+                mcp_answers.iter().all(|answer| matches!(answer, Answer::Done(_))),
+                "{mcp_answers:#?}"
+            );
+
+            let numbers: Vec<u64> = db::query!("SELECT number FROM issues WHERE team_id = {team.id} ORDER BY number")
+                .select()
+                .await
+                .expect("numbers")
+                .into_iter()
+                .map(|row| row.try_get("number").expect("number"))
+                .collect();
+            assert_eq!(numbers, (1..=20).collect::<Vec<u64>>(), "round {round}");
+            let counter: u64 = db::query!("SELECT issue_counter FROM teams WHERE id = {team.id}")
+                .scalar()
+                .await
+                .expect("the counter")
+                .expect("the team");
+            assert_eq!(counter, 20, "round {round}");
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Brief case 2 and review 2.7 #1: plans of one issue (issue lock in `save_edit`, plan lock)
+// ---------------------------------------------------------------------------------------------
+
+/// Twenty `issues-update` with a plan on one issue at once: one current plan, versions 1..20.
+/// Three issues, one after the other.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn plan_updates_on_one_issue_leave_one_current_plan() {
+    real_test("plans_one_issue", 3, async |w| {
+        for round in 0..3_u64 {
+            let issue = w.issue(1 + round);
+            let calls = (0..20)
+                .map(|n| {
+                    (
+                        either(w, n),
+                        "issues-update",
+                        json!({ "identifier": identifier(issue), "plan_content": format!("plan {n}"), "plan_format": "md" }),
+                    )
+                })
+                .collect();
+            let answers = w.all_at_once(calls).await;
+            assert_no_failure(&answers, "issues-update with a plan");
+
+            let rows =
+                db::query!("SELECT version, is_current FROM plans WHERE planable_id = {issue.id} ORDER BY version")
+                    .select()
+                    .await
+                    .expect("plans");
+            let versions: Vec<u32> = rows
+                .iter()
+                .map(|row| row.try_get("version").expect("version"))
+                .collect();
+            let current = rows
+                .iter()
+                .filter(|row| row.try_get::<bool>("is_current").expect("is_current"))
+                .count();
+            assert_eq!(versions, (1..=20).collect::<Vec<u32>>(), "round {round}: versions");
+            assert_eq!(current, 1, "round {round}: current plans");
+        }
+    });
+}
+
+/// Review 2.7, N2: twenty plans attached at once to twenty issues that have none: no call fails,
+/// each issue has exactly its one plan. With the `FOR UPDATE` plan read of task 2.7 these deadlocked
+/// on the `plans` index's supremum gap and some ran out of retries (red on `b22ebb8`); the read is
+/// plain since task 2.9.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn plan_updates_on_different_issues_never_fail() {
+    real_test("plans_many_issues", 89, async |w| {
+        for round in 0..4_u64 {
+            let issues: Vec<&Issue> = (0..20).map(|n| w.issue(10 + round * 20 + n)).collect();
+            let calls = issues
+                .iter()
+                .enumerate()
+                .map(|(n, issue)| {
+                    (
+                        either(w, n),
+                        "issues-update",
+                        json!({ "identifier": identifier(issue), "plan_content": "plan", "plan_format": "md" }),
+                    )
+                })
+                .collect();
+            let answers = w.all_at_once(calls).await;
+            assert_no_failure(&answers, "issues-update with a plan, many issues");
+            for issue in issues {
+                let plans = w
+                    .count(sql(format!(
+                        "SELECT COUNT(*) FROM plans WHERE planable_id = {} AND is_current = 1 AND version = 1",
+                        issue.id
+                    )))
+                    .await;
+                assert_eq!(plans, 1, "round {round}: {}", identifier(issue));
+            }
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Brief case 3 and review 2.7 #2-#5, N2: `issues-link` (both issues locked in id order)
+// ---------------------------------------------------------------------------------------------
+
+async fn relation_count(w: &World, a: &Issue, b: &Issue, kind: &str) -> i64 {
+    w.count(sql(format!(
+        "SELECT COUNT(*) FROM issue_relations WHERE type = '{kind}' AND \
+         ((source_issue_id = {a} AND target_issue_id = {b}) OR (source_issue_id = {b} AND target_issue_id = {a}))",
+        a = a.id,
+        b = b.id
+    )))
+    .await
+}
+
+/// Ten `related` A→B and ten B→A at once: one row (the unique key cannot catch this pair, only
+/// the lock can), one call creates it and every other answer is "already exists". Five pairs.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn related_links_in_both_directions_make_one_row() {
+    real_test("links_related_both_ways", 10, async |w| {
+        for round in 0..5_u64 {
+            let (a, b) = (w.issue(1 + 2 * round), w.issue(2 + 2 * round));
+            let calls = (0..20)
+                .map(|n| {
+                    let (from, to) = if n % 2 == 0 { (a, b) } else { (b, a) };
+                    (
+                        either(w, n / 2),
+                        "issues-link",
+                        json!({ "from": identifier(from), "to": identifier(to), "type": "related" }),
+                    )
+                })
+                .collect();
+            let answers = w.all_at_once(calls).await;
+            assert_no_failure(&answers, "issues-link related");
+            let created = answers
+                .iter()
+                .filter(|answer| matches!(answer, Answer::Done(_)))
+                .count();
+            assert_eq!(created, 1, "round {round}: {answers:#?}");
+            assert_eq!(
+                refused_with(&answers, "already exists").len(),
+                19,
+                "round {round}: {answers:#?}"
+            );
+            assert_eq!(relation_count(w, a, b, "related").await, 1, "round {round}");
+        }
+    });
+}
+
+/// Review 2.7 #3: twenty identical `blocks` A→B at once: one row, nineteen "already exists".
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn identical_blocks_links_make_one_row() {
+    real_test("links_identical", 10, async |w| {
+        for round in 0..5_u64 {
+            let (a, b) = (w.issue(1 + 2 * round), w.issue(2 + 2 * round));
+            let calls = (0..20)
+                .map(|n| {
+                    (
+                        either(w, n),
+                        "issues-link",
+                        json!({ "from": identifier(a), "to": identifier(b), "type": "blocks" }),
+                    )
+                })
+                .collect();
+            let answers = w.all_at_once(calls).await;
+            assert_no_failure(&answers, "issues-link blocks");
+            assert_eq!(
+                answers
+                    .iter()
+                    .filter(|answer| matches!(answer, Answer::Done(_)))
+                    .count(),
+                1
+            );
+            assert_eq!(
+                refused_with(&answers, "already exists").len(),
+                19,
+                "round {round}: {answers:#?}"
+            );
+            assert_eq!(relation_count(w, a, b, "blocks").await, 1, "round {round}");
+        }
+    });
+}
+
+/// Review 2.7 #4: creating and removing one edge at once, from no edge and from an existing edge.
+/// The end state is the one a serial order gives, and nothing fails.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn link_and_unlink_of_one_edge_follow_one_serial_order() {
+    real_test("links_create_remove", 40, async |w| {
+        let mut orders = BTreeMap::new();
+        for round in 0..20_u64 {
+            let (a, b) = (w.issue(1 + 2 * round), w.issue(2 + 2 * round));
+            let link = json!({ "from": identifier(a), "to": identifier(b), "type": "blocks" });
+            let existed = round % 2 == 1;
+            if existed {
+                w.tool(&w.ada, "issues-link", link.clone()).await.done();
+            }
+            let mut remove = link.clone();
+            remove["remove"] = json!(true);
+            let answers = w
+                .all_at_once(vec![(&w.ada, "issues-link", link), (&w.ben, "issues-link", remove)])
+                .await;
+            assert_no_failure(&answers, "link ‖ unlink");
+            let rows = relation_count(w, a, b, "blocks").await;
+            let create = match &answers[0] {
+                Answer::Done(_) => "created",
+                Answer::Refused(text) if text.contains("already exists") => "already exists",
+                other => panic!("round {round}: create answered {other:?}"),
+            };
+            let removal = match &answers[1] {
+                Answer::Done(_) => "removed",
+                Answer::Refused(text) if text.contains("No 'blocks' link exists") => "no link",
+                other => panic!("round {round}: remove answered {other:?}"),
+            };
+            // The serial orders: create then remove, or remove then create.
+            let order = match (existed, create, removal, rows) {
+                (false, "created", "removed", 0) | (true, "already exists", "removed", 0) => "create, remove",
+                (false, "created", "no link", 1) | (true, "created", "removed", 1) => "remove, create",
+                outcome => panic!("round {round}: no serial order gives {outcome:?}"),
+            };
+            *orders.entry(order).or_insert(0) += 1;
+        }
+        eprintln!("[real_server] serial orders seen: {orders:?}");
+    });
+}
+
+/// Review 2.7 #5: two removals at once of a `related` pair stored both ways (a legacy pair: the
+/// tool itself never stores both): one call removes both rows, the other answers "No 'related'
+/// link", nothing fails, no row is left.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn two_removals_of_a_related_pair_stored_both_ways() {
+    real_test("links_double_remove", 30, async |w| {
+        for round in 0..15_u64 {
+            let (a, b) = (w.issue(1 + 2 * round), w.issue(2 + 2 * round));
+            for (source, target) in [(a, b), (b, a)] {
+                create!(IssueRelation::factory() {
+                    source_issue_id: source.id,
+                    target_issue_id: target.id,
+                    kind: "related",
+                    created_by_user_id: w.ada.user.id,
+                })
+                .await
+                .expect("a relation");
+            }
+            let remove = |from: &Issue, to: &Issue| json!({ "from": identifier(from), "to": identifier(to), "type": "related", "remove": true });
+            let answers = w
+                .all_at_once(vec![
+                    (&w.ada, "issues-link", remove(a, b)),
+                    (&w.ben, "issues-link", remove(b, a)),
+                ])
+                .await;
+            assert_no_failure(&answers, "two removals");
+            assert_eq!(
+                answers
+                    .iter()
+                    .filter(|answer| matches!(answer, Answer::Done(_)))
+                    .count(),
+                1,
+                "round {round}: {answers:#?}"
+            );
+            assert_eq!(
+                refused_with(&answers, "No 'related' link exists").len(),
+                1,
+                "round {round}: {answers:#?}"
+            );
+            assert_eq!(relation_count(w, a, b, "related").await, 0, "round {round}");
+        }
+    });
+}
+
+/// Review 2.7, N2: twenty links at once on twenty disjoint pairs: no call fails. With the
+/// `FOR UPDATE` edge read of task 2.7 these deadlocked on gaps of `issue_relations_unique` and some
+/// ran out of retries (red on `b22ebb8`); the read is plain since task 2.9.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn links_on_disjoint_pairs_never_fail() {
+    real_test("links_disjoint", 120, async |w| {
+        for round in 0..3_u64 {
+            let pairs: Vec<(&Issue, &Issue)> = (0..20)
+                .map(|n| (w.issue(1 + round * 40 + 2 * n), w.issue(2 + round * 40 + 2 * n)))
+                .collect();
+            let calls = pairs
+                .iter()
+                .enumerate()
+                .map(|(n, (a, b))| {
+                    (
+                        either(w, n),
+                        "issues-link",
+                        json!({ "from": identifier(a), "to": identifier(b), "type": "blocks" }),
+                    )
+                })
+                .collect();
+            let answers = w.all_at_once(calls).await;
+            assert_no_failure(&answers, "links on disjoint pairs");
+            for (a, b) in pairs {
+                assert_eq!(relation_count(w, a, b, "blocks").await, 1, "round {round}");
+            }
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review 2.7 I1 and #6: parent updates against links (`lock_for_edit`, retries)
+// ---------------------------------------------------------------------------------------------
+
+/// `issues-update X parent=P` against `issues-link P→X`, the same with the parent the higher id,
+/// and crosswise parent updates (A under B ‖ B under A), twenty rounds each: no call fails.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn parent_updates_against_links_never_fail() {
+    real_test("parent_vs_link", 120, async |w| {
+        let update = |issue: &Issue, parent: &Issue| json!({ "identifier": identifier(issue), "parent": identifier(parent), "skip_plan": true });
+        let link =
+            |from: &Issue, to: &Issue| json!({ "from": identifier(from), "to": identifier(to), "type": "blocks" });
+        for round in 0..20_u64 {
+            let (low, high) = (w.issue(1 + 6 * round), w.issue(2 + 6 * round));
+            let (low2, high2) = (w.issue(3 + 6 * round), w.issue(4 + 6 * round));
+            let (a, b) = (w.issue(5 + 6 * round), w.issue(6 + 6 * round));
+            let answers = w
+                .all_at_once(vec![
+                    // The review's scenario: X = the higher id under P = the lower id, link P→X.
+                    (&w.ada, "issues-update", update(high, low)),
+                    (&w.ben, "issues-link", link(low, high)),
+                    // The other direction: the parent has the higher id, link from it.
+                    (&w.ada, "issues-update", update(low2, high2)),
+                    (&w.ben, "issues-link", link(high2, low2)),
+                    // Crosswise parent updates (PHP deadlocks here too; both are accepted).
+                    (&w.ada, "issues-update", update(a, b)),
+                    (&w.ben, "issues-update", update(b, a)),
+                ])
+                .await;
+            assert_no_failure(&answers, &format!("round {round}"));
+            let parent_of = |row: laravel::db::Row| row.try_get::<Option<u64>>("parent_issue_id").expect("parent");
+            assert_eq!(parent_of(w.issue_row(high.id).await), Some(low.id), "round {round}");
+            assert_eq!(parent_of(w.issue_row(low2.id).await), Some(high2.id), "round {round}");
+            assert_eq!(parent_of(w.issue_row(a.id).await), Some(b.id), "round {round}");
+            assert_eq!(parent_of(w.issue_row(b.id).await), Some(a.id), "round {round}");
+            assert_eq!(relation_count(w, low, high, "blocks").await, 1, "round {round}");
+            assert_eq!(relation_count(w, low2, high2, "blocks").await, 1, "round {round}");
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review 2.7 #7-#9: what `save_edit` decides on the locked row
+// ---------------------------------------------------------------------------------------------
+
+/// `issues-transition` to "In Progress" against `issues-update state="In Review"` (both started
+/// types) on one Backlog issue: two `status_changed` rows that chain (the second starts where the
+/// first ended), and `started_at` set. Twenty issues.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn transition_and_update_to_started_chain_their_history() {
+    real_test("transition_vs_update", 20, async |w| {
+        let backlog = w.state("Backlog").id;
+        for round in 0..20_u64 {
+            let issue = w.issue(1 + round);
+            let answers = w
+                .all_at_once(vec![
+                    (
+                        &w.ada,
+                        "issues-transition",
+                        json!({ "identifier": identifier(issue), "to": "In Progress" }),
+                    ),
+                    (
+                        &w.ben,
+                        "issues-update",
+                        json!({ "identifier": identifier(issue), "state": "In Review", "skip_plan": true }),
+                    ),
+                ])
+                .await;
+            assert_no_failure(&answers, "transition ‖ update");
+            let moves: Vec<Value> = w
+                .activities(issue.id)
+                .await
+                .into_iter()
+                .filter(|(kind, _)| kind == "status_changed")
+                .map(|(_, payload)| payload)
+                .collect();
+            assert_eq!(moves.len(), 2, "round {round}: {moves:#?}");
+            assert_eq!(moves[0]["from"]["id"], json!(backlog), "round {round}: {moves:#?}");
+            assert_eq!(
+                moves[1]["from"]["id"], moves[0]["to"]["id"],
+                "round {round}: the history does not chain: {moves:#?}"
+            );
+            let row = w.issue_row(issue.id).await;
+            assert_eq!(
+                row.try_get::<u64>("workflow_state_id").expect("state"),
+                moves[1]["to"]["id"].as_u64().expect("an id"),
+                "round {round}"
+            );
+            assert!(
+                row.try_get::<Option<laravel::time::Timestamp>>("started_at")
+                    .expect("started_at")
+                    .is_some()
+            );
+        }
+    });
+}
+
+/// Two `issues-update` with different label sets on one issue: the final set is exactly one call's
+/// set, and replaying the `label_added`/`label_removed` rows from an empty set gives it (each row was
+/// computed from the state the other call left). Twenty issues.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn two_label_updates_leave_one_calls_set() {
+    real_test("labels_update", 20, async |w| {
+        let id_of = |name: &str| {
+            w.labels
+                .iter()
+                .find(|label| label.name == name)
+                .expect("a seeded label")
+                .id
+        };
+        let first: BTreeSet<u64> = [id_of("alpha"), id_of("beta")].into();
+        let second: BTreeSet<u64> = [id_of("gamma"), id_of("delta")].into();
+        for round in 0..20_u64 {
+            let issue = w.issue(1 + round);
+            let answers = w
+                .all_at_once(vec![
+                    (
+                        &w.ada,
+                        "issues-update",
+                        json!({ "identifier": identifier(issue), "labels": ["alpha", "beta"], "skip_plan": true }),
+                    ),
+                    (
+                        &w.ben,
+                        "issues-update",
+                        json!({ "identifier": identifier(issue), "labels": ["gamma", "delta"], "skip_plan": true }),
+                    ),
+                ])
+                .await;
+            assert_no_failure(&answers, "two label updates");
+            let stored: BTreeSet<u64> = db::query!("SELECT label_id FROM issue_labels WHERE issue_id = {issue.id}")
+                .select()
+                .await
+                .expect("labels")
+                .into_iter()
+                .map(|row| row.try_get("label_id").expect("label_id"))
+                .collect();
+            assert!(
+                stored == first || stored == second,
+                "round {round}: a mix of both calls: {stored:?}"
+            );
+            let mut replayed = BTreeSet::new();
+            for (kind, payload) in w.activities(issue.id).await {
+                let id = payload["label_id"].as_u64();
+                match (kind.as_str(), id) {
+                    ("label_added", Some(id)) => assert!(replayed.insert(id), "round {round}: {id} added twice"),
+                    ("label_removed", Some(id)) => {
+                        assert!(replayed.remove(&id), "round {round}: {id} removed while absent")
+                    }
+                    _ => {}
+                }
+            }
+            assert_eq!(
+                replayed, stored,
+                "round {round}: the history does not lead to the stored labels"
+            );
+        }
+    });
+}
+
+/// `issues-update project_slug=p2` against `issues-update milestone=M1` (a milestone of p1) on an
+/// issue in p1: whatever the order, the stored milestone belongs to the stored project (or is
+/// none). Twenty issues.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn project_and_milestone_updates_keep_the_milestone_rule() {
+    real_test("project_vs_milestone", 20, async |w| {
+        let p1 = create!(Project::factory() {
+            workspace: &w.workspace,
+            name: "P1",
+            slug: "p1",
+            creator_user_id: w.ada.user.id,
+        })
+        .await
+        .expect("p1");
+        create!(Project::factory() {
+            workspace: &w.workspace,
+            name: "P2",
+            slug: "p2",
+            creator_user_id: w.ada.user.id,
+        })
+        .await
+        .expect("p2");
+        create!(ProjectMilestone::factory() { project: &p1, name: "M1", sort_order: 0_u32 })
+            .await
+            .expect("M1");
+        for round in 0..20_u64 {
+            let issue = w.issue(1 + round);
+            w.tool(
+                &w.ada,
+                "issues-update",
+                json!({ "identifier": identifier(issue), "project_slug": "p1", "skip_plan": true }),
+            )
+            .await
+            .done();
+            let answers = w
+                .all_at_once(vec![
+                    (
+                        &w.ada,
+                        "issues-update",
+                        json!({ "identifier": identifier(issue), "project_slug": "p2", "skip_plan": true }),
+                    ),
+                    (
+                        &w.ben,
+                        "issues-update",
+                        json!({ "identifier": identifier(issue), "milestone": "M1", "skip_plan": true }),
+                    ),
+                ])
+                .await;
+            assert_no_failure(&answers, "project ‖ milestone");
+            let stray = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM issues i JOIN project_milestones m ON m.id = i.project_milestone_id \
+                     WHERE i.id = {} AND NOT (i.project_id <=> m.project_id)",
+                    issue.id
+                )))
+                .await;
+            assert_eq!(
+                stray, 0,
+                "round {round}: the issue keeps a milestone of a project it does not have"
+            );
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review 2.8 I2: `issues-start` decides again on the locked row
+// ---------------------------------------------------------------------------------------------
+
+/// Two users start one Backlog issue at once: exactly one `changed: true`, the assignee is that
+/// caller, one `status_changed` and one `assigned` row. Twenty issues.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn two_starts_from_two_users_give_one_change() {
+    real_test("two_starts", 20, async |w| {
+        for round in 0..20_u64 {
+            let issue = w.issue(1 + round);
+            let answers = w
+                .all_at_once(vec![
+                    (&w.ada, "issues-start", json!({ "identifier": identifier(issue) })),
+                    (&w.ben, "issues-start", json!({ "identifier": identifier(issue) })),
+                ])
+                .await;
+            assert_no_failure(&answers, "two starts");
+            let changed: Vec<usize> = answers
+                .iter()
+                .enumerate()
+                .filter(|(_, answer)| answer.done()["changed"] == true)
+                .map(|(n, _)| n)
+                .collect();
+            assert_eq!(changed.len(), 1, "round {round}: {answers:#?}");
+            let winner = if changed[0] == 0 { &w.ada } else { &w.ben };
+            let row = w.issue_row(issue.id).await;
+            assert_eq!(
+                row.try_get::<Option<u64>>("assignee_user_id").expect("assignee"),
+                Some(winner.user.id)
+            );
+            let kinds: Vec<String> = w.activities(issue.id).await.into_iter().map(|(kind, _)| kind).collect();
+            assert_eq!(
+                kinds.iter().filter(|kind| *kind == "status_changed").count(),
+                1,
+                "round {round}: {kinds:?}"
+            );
+            assert_eq!(
+                kinds.iter().filter(|kind| *kind == "assigned").count(),
+                1,
+                "round {round}: {kinds:?}"
+            );
+        }
+    });
+}
+
+/// A start against an archive of one Backlog issue, twenty times at once: nothing fails, and a
+/// refused start left the issue as it was. Then the order the free race cannot force: the archive
+/// commits while the start waits for the issue's lock (the test holds it, archives through
+/// `write::write_archived`, the function `issues-archive` calls, and commits): the start must be
+/// refused and must not move the archived issue.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_start_never_starts_an_archived_issue() {
+    real_test("start_vs_archive", 52, async |w| {
+        let backlog = w.state("Backlog").id;
+        let mut refused = 0;
+        for round in 0..20_u64 {
+            let issue = w.issue(1 + round);
+            let answers = w
+                .all_at_once(vec![
+                    (&w.ada, "issues-start", json!({ "identifier": identifier(issue) })),
+                    (&w.ben, "issues-archive", json!({ "identifier": identifier(issue) })),
+                ])
+                .await;
+            assert_no_failure(&answers, "start ‖ archive");
+            let row = w.issue_row(issue.id).await;
+            if let Answer::Refused(text) = &answers[0] {
+                assert!(text.contains("is archived"), "round {round}: {text}");
+                refused += 1;
+                assert_eq!(
+                    row.try_get::<u64>("workflow_state_id").expect("state"),
+                    backlog,
+                    "round {round}"
+                );
+                assert!(w.activities(issue.id).await.is_empty(), "round {round}");
+            }
+        }
+        eprintln!("[real_server] free race: {refused} of 20 starts came after the archive");
+
+        // The forced order.
+        let door = w.door(&w.ada.user).await;
+        for round in 0..3_u64 {
+            let issue = w.issue(50 + round);
+            let (locked_tx, locked_rx) = tokio::sync::oneshot::channel();
+            let side = db::transaction(async |_| {
+                let locked = door.lock(issue).await?;
+                let _ = locked_tx.send(());
+                // Long enough for the start to have read the issue (not archived) and to be waiting.
+                laravel::task::sleep(Duration::from_millis(800)).await;
+                write::write_archived(&door, &locked, Some(laravel::now().timestamp())).await?;
+                Ok(Instant::now())
+            });
+            let start = async {
+                locked_rx.await.expect("the side transaction locked the issue");
+                let answer = w
+                    .tool(&w.ben, "issues-start", json!({ "identifier": identifier(issue) }))
+                    .await;
+                (answer, Instant::now())
+            };
+            let (committed, (answer, answered)) = tokio::join!(Box::pin(side), start);
+            let committed = committed.expect("the side transaction");
+            assert!(
+                answered >= committed,
+                "round {round}: the start did not wait for the lock"
+            );
+            match &answer {
+                Answer::Refused(text) => assert!(text.contains("is archived"), "round {round}: {text}"),
+                other => panic!("round {round}: a start that waited for an archive answered {other:?}"),
+            }
+            let row = w.issue_row(issue.id).await;
+            assert_eq!(
+                row.try_get::<u64>("workflow_state_id").expect("state"),
+                backlog,
+                "round {round}"
+            );
+            assert!(w.activities(issue.id).await.is_empty(), "round {round}");
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Brief case 4 and review 2.8 M1: `labels-ensure` (team lock, savepoint fallback)
+// ---------------------------------------------------------------------------------------------
+
+async fn label_rows(w: &World, team_id: u64, name: &str) -> i64 {
+    // The column's collation decides "the same name", as the unique key does.
+    w.count(sql(format!(
+        "SELECT COUNT(*) FROM labels WHERE team_id = {team_id} AND name = '{name}'"
+    )))
+    .await
+}
+
+/// Twenty `labels-ensure` of one new name written in different cases, at once: one label, one call
+/// created it, nineteen found it, none failed. Three names.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn labels_ensure_of_one_name_in_any_case_makes_one_label() {
+    real_test("labels_one_name", 0, async |w| {
+        for name in ["urgent", "needs review", "árbol"] {
+            let spellings = [
+                name.to_owned(),
+                name.to_uppercase(),
+                format!(" {name} "),
+                name.chars()
+                    .enumerate()
+                    .map(|(n, c)| {
+                        if n % 2 == 0 {
+                            c.to_uppercase().next().unwrap()
+                        } else {
+                            c
+                        }
+                    })
+                    .collect(),
+            ];
+            let calls = (0..20)
+                .map(|n| {
+                    (
+                        either(w, n),
+                        "labels-ensure",
+                        json!({ "team_key": "ENG", "labels": [spellings[n % 4]] }),
+                    )
+                })
+                .collect();
+            let answers = w.all_at_once(calls).await;
+            assert_no_failure(&answers, "labels-ensure");
+            let created = answers
+                .iter()
+                .filter(|answer| !answer.done()["created"].as_array().expect("created").is_empty())
+                .count();
+            assert_eq!(created, 1, "{name}: {answers:#?}");
+            assert_eq!(label_rows(w, w.team.id, name).await, 1, "{name}");
+        }
+    });
+}
+
+/// Review 2.8 M1 (a): eight calls at once, each ensuring the same three names in a different order:
+/// every call succeeds, every name is created by exactly one call, one row per name.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn labels_ensure_of_several_names_in_different_orders() {
+    real_test("labels_several", 0, async |w| {
+        for round in 0..5 {
+            let names: Vec<String> = ["one", "two", "three"]
+                .iter()
+                .map(|name| format!("{name}-{round}"))
+                .collect();
+            let calls = (0..8)
+                .map(|n| {
+                    let mut order = names.clone();
+                    order.rotate_left(n % 3);
+                    if n % 2 == 1 {
+                        order.reverse();
+                    }
+                    (
+                        either(w, n),
+                        "labels-ensure",
+                        json!({ "team_key": "ENG", "labels": order }),
+                    )
+                })
+                .collect();
+            let answers = w.all_at_once(calls).await;
+            assert_no_failure(&answers, "labels-ensure, several names");
+            let mut created: Vec<String> = answers
+                .iter()
+                .flat_map(|answer| answer.done()["created"].as_array().expect("created").clone())
+                .map(|name| name.as_str().expect("a name").to_owned())
+                .collect();
+            created.sort();
+            let mut expected = names.clone();
+            expected.sort();
+            assert_eq!(created, expected, "round {round}: each name created exactly once");
+            for name in &names {
+                assert_eq!(label_rows(w, w.team.id, name).await, 1, "round {round}: {name}");
+            }
+        }
+    });
+}
+
+/// Review 2.8 M1 (b): ten `labels-ensure` and ten web quick-creates (`POST /teams/ENG/labels`) of
+/// one name at once: no tool call fails, one row. The web route has no lock (PHP's
+/// `firstOrCreate`); what it answers is reported, not asserted.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn labels_ensure_alongside_web_quick_creates() {
+    real_test("labels_with_web", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let mut web_statuses = BTreeMap::new();
+        for round in 0..5 {
+            let name = format!("shared-{round}");
+            let tool_calls: Vec<_> = (0..10)
+                .map(|n| {
+                    w.tool(
+                        either(w, n),
+                        "labels-ensure",
+                        json!({ "team_key": "ENG", "labels": [name] }),
+                    )
+                })
+                .collect();
+            let web_calls: Vec<_> = (0..10)
+                .map(|_| w.web_post(&web, "/teams/ENG/labels", json!({ "name": name })))
+                .collect();
+            let (answers, web_answers) = tokio::join!(
+                stream::iter(tool_calls).buffered(10).collect::<Vec<_>>(),
+                stream::iter(web_calls).buffered(10).collect::<Vec<_>>(),
+            );
+            assert_no_failure(&answers, "labels-ensure beside web creates");
+            for (status, _) in &web_answers {
+                *web_statuses.entry(*status).or_insert(0) += 1;
+            }
+            assert_eq!(label_rows(w, w.team.id, &name).await, 1, "round {round}");
+        }
+        eprintln!("[real_server] web quick-create statuses: {web_statuses:?}");
+    });
+}
+
+/// Review 2.8 M1 (c): while the team row is locked (the test holds it), a `labels-ensure` waits for
+/// it, then succeeds.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn labels_ensure_waits_for_a_held_team_lock() {
+    real_test("labels_held_lock", 0, async |w| {
+        let door = w.door(&w.ada.user).await;
+        let (locked_tx, locked_rx) = tokio::sync::oneshot::channel();
+        let side = db::transaction(async |_| {
+            door.lock(&w.team).await?;
+            let _ = locked_tx.send(());
+            laravel::task::sleep(Duration::from_millis(1500)).await;
+            Ok(Instant::now())
+        });
+        let call = async {
+            locked_rx.await.expect("the side transaction locked the team");
+            let answer = w
+                .tool(
+                    &w.ben,
+                    "labels-ensure",
+                    json!({ "team_key": "ENG", "labels": ["held"] }),
+                )
+                .await;
+            (answer, Instant::now())
+        };
+        let (released, (answer, answered)) = tokio::join!(Box::pin(side), call);
+        let released = released.expect("the side transaction");
+        assert!(answered >= released, "the call did not wait for the team lock");
+        assert_eq!(answer.done()["created"], json!(["held"]));
+        assert_eq!(label_rows(w, w.team.id, "held").await, 1);
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review 2.7 U1: what the reads of `plans` and `issue_relations` lock
+// ---------------------------------------------------------------------------------------------
+
+/// The InnoDB locks one statement holds, read from `performance_schema.data_locks` while its
+/// transaction is still open: `(table, index, lock mode, lock data)`.
+async fn locks_held_by(statement: impl AsyncFnOnce() -> laravel::Result<()>) -> Vec<(String, String, String, String)> {
+    Box::pin(db::transaction(async |_| {
+        let thread = db::query!("SELECT PS_CURRENT_THREAD_ID()")
+            .scalar::<u64>()
+            .await?
+            .expect("a thread id");
+        statement().await?;
+        let outside = db::default_connection()?.outside_transaction();
+        let rows = db::query!(
+            outside,
+            "SELECT OBJECT_NAME AS object, COALESCE(INDEX_NAME, '') AS index_name, LOCK_MODE AS mode,
+                    COALESCE(LOCK_DATA, '') AS data
+             FROM performance_schema.data_locks
+             WHERE THREAD_ID = {thread} AND LOCK_TYPE = 'RECORD'
+             ORDER BY OBJECT_NAME, INDEX_NAME, LOCK_DATA"
+        )
+        .select()
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                (
+                    row.try_get("object").expect("object"),
+                    row.try_get("index_name").expect("index"),
+                    row.try_get("mode").expect("mode"),
+                    row.try_get("data").expect("data"),
+                )
+            })
+            .collect())
+    }))
+    .await
+    .expect("the probe transaction")
+}
+
+/// What a plan attach locks, observed on the real function (`plans::attach::attach_issue_plan`)
+/// inside an open transaction: the issue's own row, the plan rows it demotes, and nothing else. In
+/// particular no other issue row (the review asked whether the door's `IN (SELECT … issues …)`
+/// scoping locks issue rows) and no next-key or gap lock on `plans`: those are what made attaches
+/// to unrelated issues deadlock (`plan_updates_on_different_issues_never_fail`).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_plan_attach_locks_only_its_issue_and_its_plans() {
+    use app::modules::plans::attach::{PlanDraft, attach_issue_plan};
+
+    real_test("attach_probe", 2, async |w| {
+        let door = w.door(&w.ada.user).await;
+        let (planned, unplanned) = (w.issue(1), w.issue(2));
+        for n in 0..2 {
+            w.tool(
+                &w.ada,
+                "issues-update",
+                json!({ "identifier": identifier(planned), "plan_content": format!("plan {n}"), "plan_format": "md" }),
+            )
+            .await
+            .done();
+        }
+        for issue in [planned, unplanned] {
+            let locks = locks_held_by(async || {
+                let draft = PlanDraft {
+                    content: "probe".into(),
+                    format: "md".into(),
+                    libs: Vec::new(),
+                    created_by_user_id: Some(w.ada.user.id),
+                };
+                attach_issue_plan(&door, issue, draft).await.map(|_| ())
+            })
+            .await;
+            eprintln!("[real_server] attach to {}:", identifier(issue));
+            for lock in &locks {
+                eprintln!("[real_server]     {lock:?}");
+            }
+            for (object, index, mode, data) in &locks {
+                match object.as_str() {
+                    "issues" => assert!(
+                        index == "PRIMARY" && mode == "X,REC_NOT_GAP" && *data == issue.id.to_string(),
+                        "{}: an issue lock beyond its own row: {locks:?}",
+                        identifier(issue)
+                    ),
+                    "plans" => assert!(
+                        mode.ends_with("REC_NOT_GAP"),
+                        "{}: a next-key or gap lock on plans: {locks:?}",
+                        identifier(issue)
+                    ),
+                    _ => {}
+                }
+            }
+        }
+    });
+}
+
+/// Review 2.7 U1, answered once for the statements as task 2.7 wrote them (`FOR UPDATE` reads of
+/// an issue's plans and of an edge). Kept as a record: they lock no issue row, but they take
+/// next-key locks up to the supremum of `plans` and on neighbouring edges of `issue_relations`,
+/// which is why task 2.9 made both reads plain.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn locking_reads_of_plans_and_relations_lock_no_issue_row() {
+    use app::modules::plans::models::{ISSUE_PLANABLE, Plan};
+
+    real_test("lock_probe", 5, async |w| {
+        let door = w.door(&w.ada.user).await;
+        let (planned, unplanned) = (w.issue(1), w.issue(2));
+        for n in 0..2 {
+            w.tool(
+                &w.ada,
+                "issues-update",
+                json!({ "identifier": identifier(planned), "plan_content": format!("plan {n}"), "plan_format": "md" }),
+            )
+            .await
+            .done();
+        }
+        let (a, b, c) = (w.issue(3), w.issue(4), w.issue(5));
+        w.tool(
+            &w.ada,
+            "issues-link",
+            json!({ "from": identifier(a), "to": identifier(b), "type": "related" }),
+        )
+        .await
+        .done();
+
+        let plans_of = |issue: &Issue| {
+            let id = issue.id;
+            let door = &door;
+            async move || {
+                door.query::<Plan>()
+                    .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(id))
+                    .order_by(Plan::id)
+                    .lock_for_update()
+                    .get()
+                    .await
+                    .map(|_| ())
+            }
+        };
+        let edge = |from: &Issue, to: &Issue| {
+            let (from, to) = (from.id, to.id);
+            let door = &door;
+            async move || {
+                let ends = (IssueRelation::source_issue_id.eq(from) & IssueRelation::target_issue_id.eq(to))
+                    | (IssueRelation::source_issue_id.eq(to) & IssueRelation::target_issue_id.eq(from));
+                door.query::<IssueRelation>()
+                    .filter(IssueRelation::kind.eq("related") & ends)
+                    .order_by(IssueRelation::id)
+                    .lock_for_update()
+                    .get()
+                    .await
+                    .map(|_| ())
+            }
+        };
+
+        let probes = [
+            (
+                "plans of an issue with two plans",
+                locks_held_by(plans_of(planned)).await,
+            ),
+            ("plans of an issue with none", locks_held_by(plans_of(unplanned)).await),
+            ("an edge that exists", locks_held_by(edge(a, b)).await),
+            ("an edge that does not", locks_held_by(edge(a, c)).await),
+        ];
+        for (what, locks) in &probes {
+            eprintln!("[real_server] FOR UPDATE read of {what}:");
+            for lock in locks {
+                eprintln!("[real_server]     {lock:?}");
+            }
+            let issue_rows: Vec<_> = locks.iter().filter(|(object, ..)| object == "issues").collect();
+            assert!(
+                issue_rows.is_empty(),
+                "{what}: the read locks issue rows: {issue_rows:?}"
+            );
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review 2.7 U2: a deadlock inside a nested savepoint is still retried
+// ---------------------------------------------------------------------------------------------
+
+/// `issues-update ENG-1 assignee=Ben` while the test's own transaction holds Ben's user row and
+/// then asks for ENG-1's row. The tool's `UPDATE issues` runs inside `ws.update`'s savepoint and
+/// needs a shared lock on Ben's row for the foreign key, so the two wait for each other: MySQL
+/// picks the lighter transaction (the tool's; the test's has written many rows) and rolls it back
+/// with 1213 from inside the savepoint. The tool must start again and succeed once the test's
+/// transaction commits. When MySQL picks the test's transaction instead, the round is repeated.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_deadlock_inside_a_savepoint_is_retried() {
+    real_test("savepoint_deadlock", 139, async |w| {
+        let heavy: Vec<u64> = (100..140).map(|n| w.issue(n).id).collect();
+        for round in 0..5_u64 {
+            let issue = w.issue(1 + round);
+            let before = w.lock_errors().await;
+            let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+            let ben = w.ben.user.id;
+            let side = async {
+                let mut transaction = db::begin().await.expect("a transaction");
+                // Weight: forty rows written, so MySQL rolls back the tool's transaction, not this one.
+                db::query!(
+                    transaction,
+                    "UPDATE issues SET title = CONCAT(title, '.') WHERE id IN ({...heavy})"
+                )
+                .update()
+                .await
+                .expect("the heavy update");
+                db::query!(transaction, "UPDATE users SET remember_token = 'p2t9' WHERE id = {ben}")
+                    .update()
+                    .await
+                    .expect("Ben's row");
+                let _ = ready_tx.send(());
+                // The tool locks ENG-n, then waits for Ben's row inside its savepoint.
+                laravel::task::sleep(Duration::from_millis(1000)).await;
+                let id = issue.id;
+                let survived = db::query!(transaction, "SELECT id FROM issues WHERE id = {id} FOR UPDATE")
+                    .select()
+                    .await
+                    .is_ok();
+                // Hold the issue a moment, so the retried attempt has to wait for it.
+                laravel::task::sleep(Duration::from_millis(300)).await;
+                if survived {
+                    transaction.commit().await.expect("the commit");
+                } else {
+                    let _ = transaction.rollback().await;
+                }
+                survived
+            };
+            let call = async {
+                ready_rx.await.expect("the side transaction is ready");
+                w.tool(
+                    &w.ada,
+                    "issues-update",
+                    json!({ "identifier": identifier(issue), "assignee": w.ben.user.email, "skip_plan": true }),
+                )
+                .await
+            };
+            let (side_survived, answer) = tokio::join!(side, call);
+            let seen = w.lock_errors().await - before;
+            eprintln!(
+                "[real_server] round {round}: test transaction survived: {side_survived}, deadlocks {seen:?}, answer {answer:?}"
+            );
+            assert!(!answer.is_failure(), "round {round}: the tool failed: {answer:?}");
+            if side_survived && seen.deadlocks > 0 {
+                answer.done();
+                let row = w.issue_row(issue.id).await;
+                assert_eq!(
+                    row.try_get::<Option<u64>>("assignee_user_id").expect("assignee"),
+                    Some(ben)
+                );
+                let status = db::query!("SHOW ENGINE INNODB STATUS")
+                    .select_one()
+                    .await
+                    .expect("status")
+                    .expect("a row");
+                let text: String = status.try_get("Status").expect("the status text");
+                if let Some(section) = text.split("LATEST DETECTED DEADLOCK").nth(1) {
+                    let section = section.split("TRANSACTIONS\n------------").next().unwrap_or(section);
+                    eprintln!("[real_server] LATEST DETECTED DEADLOCK{section}");
+                }
+                return;
+            }
+        }
+        panic!("MySQL never chose the tool's transaction as the deadlock victim in 5 rounds");
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Measurement (a): how long a call waits behind a lock that is never released in time
+// ---------------------------------------------------------------------------------------------
+
+/// The test holds ENG-1's row lock; `issues-update ENG-1` waits. How long until it answers, and
+/// with what? Then the lock is released and the next call on ENG-1 is timed too (does a request the
+/// server gave up on keep holding anything?).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_call_behind_a_held_lock_answers_within_a_bound() {
+    real_test("held_issue_lock", 1, async |w| {
+        let door = w.door(&w.ada.user).await;
+        let issue = w.issue(1);
+        let (locked_tx, locked_rx) = tokio::sync::oneshot::channel();
+        let (answered_tx, answered_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = db::transaction(async |_| {
+            door.lock(issue).await?;
+            let _ = locked_tx.send(());
+            let _ = tokio::time::timeout(Duration::from_secs(200), answered_rx).await;
+            Ok(())
+        });
+        let call = async {
+            locked_rx.await.expect("the side transaction locked the issue");
+            let started = Instant::now();
+            let answer = w
+                .tool(
+                    &w.ada,
+                    "issues-update",
+                    json!({ "identifier": identifier(issue), "title": "waited", "skip_plan": true }),
+                )
+                .await;
+            let waited = started.elapsed();
+            let _ = answered_tx.send(());
+            (answer, waited)
+        };
+        let (held, (answer, waited)) = tokio::join!(Box::pin(side), call);
+        held.expect("the side transaction");
+        eprintln!(
+            "[real_server] blocked call answered after {:.1} s: {answer:?}",
+            waited.as_secs_f64()
+        );
+
+        let started = Instant::now();
+        let next = w
+            .tool(
+                &w.ada,
+                "issues-update",
+                json!({ "identifier": identifier(issue), "title": "after", "skip_plan": true }),
+            )
+            .await;
+        eprintln!(
+            "[real_server] the next call answered after {:.1} s: {next:?}",
+            started.elapsed().as_secs_f64()
+        );
+
+        // Whatever the blocked call answered, it committed nothing.
+        let kinds: Vec<Value> = w
+            .activities(issue.id)
+            .await
+            .into_iter()
+            .map(|(_, payload)| payload)
+            .collect();
+        assert!(
+            !kinds.iter().any(|payload| payload["to"] == "waited"),
+            "the abandoned call wrote: {kinds:?}"
+        );
+        assert!(
+            waited < Duration::from_secs(BLOCKED_CALL_BOUND_SECONDS),
+            "a blocked call waited {waited:?}"
+        );
+        assert!(
+            matches!(answer, Answer::Rpc(-32603, _)),
+            "a blocked call must fail cleanly: {answer:?}"
+        );
+        next.done();
+    });
+}
+
+/// See `a_call_behind_a_held_lock_answers_within_a_bound`.
+const BLOCKED_CALL_BOUND_SECONDS: u64 = 25;

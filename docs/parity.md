@@ -776,6 +776,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/guest_ip_limit.rs` | 3 | Per-address limit on the guest POSTs, per-identity login limit unchanged, `/oauth/revoke` throttle |
 | `tests/identity_switch.rs` | 3 | Sign-in forgets the previous identity's session keys; logout from a `403` workspace |
 | `tests/boot_guard.rs` | 1 | Refuses to boot with debug on in production |
+| `tests/real_server.rs` | 24 | `#[ignore]`d, run by the CI step "Real-server concurrency tests" (`cargo test --test real_server -- --ignored --test-threads=1`): the built binary on a real port and its own database, concurrent HTTP requests on real connections (numbering, plans, links, parent updates, transitions, labels, starts, archives, `labels-ensure`, comments), lock probes from `performance_schema.data_locks`, a deadlock inside a savepoint, the lock wait bound (task 2.9) |
 | inline `#[test]` in `src/oauth/*.rs` | 4 | PKCE, redirect URI, handlers |
 | inline `#[test]` in `src/actions/two_factor.rs` | 3 | RFC 6238 vectors, otpauth URL |
 | inline `#[test]` in `src/mcp/validation.rs`, `src/modules/issues/mcp/issues_create.rs` | 12 | Laravel validation port, PHP casts, Gherkin matching |
