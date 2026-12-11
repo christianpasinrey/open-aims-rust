@@ -188,7 +188,24 @@ fn host_placeholder(text: &str) -> String {
             return format!("{scheme}<host>{}", &rest[slash..]);
         }
     }
-    text.to_owned()
+    local_host_placeholder(text)
+}
+
+/// The dump's `str_replace('//<app host>', '//<host>')` over a whole text (`issues-start`'s brief
+/// holds the issue URL in the middle of it): the test app's own host is `localhost`, with its port.
+fn local_host_placeholder(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find("//localhost") {
+        out.push_str(&rest[..at]);
+        out.push_str("//<host>");
+        rest = &rest[at + "//localhost".len()..];
+        if let Some(after_colon) = rest.strip_prefix(':') {
+            rest = after_colon.trim_start_matches(|c: char| c.is_ascii_digit());
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn replace_plan_ids(value: Value, ids: &Ordinals) -> Value {

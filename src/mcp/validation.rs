@@ -25,7 +25,7 @@ use super::{Tool, ToolError};
 pub type Rules = &'static [(&'static str, &'static str)];
 
 /// The rules this port implements, with Laravel's English messages.
-pub const PORTED: [&str; 12] = [
+pub const PORTED: [&str; 13] = [
     "required",
     "nullable",
     "string",
@@ -38,6 +38,7 @@ pub const PORTED: [&str; 12] = [
     "in",
     "regex",
     "prohibited_unless",
+    "sometimes",
 ];
 
 /// Rules that run even when the field is absent, blank or null, and stop the field's other rules
@@ -52,6 +53,11 @@ pub fn check_rules(rules: Rules) -> Result<(), String> {
             return Err(format!(
                 "pattern `{pattern}` is not ported (only `field` and `field.*`)"
             ));
+        }
+        let names: Vec<&str> = field_rules.split('|').map(|rule| parse_rule(rule).0).collect();
+        if names.contains(&"sometimes") && names.iter().any(|name| IMPLICIT.contains(name)) {
+            // Laravel skips an absent field before its implicit rules; only that half is ported.
+            return Err(format!("`sometimes` with an implicit rule is not ported (`{pattern}`)"));
         }
         for rule in field_rules.split('|') {
             let (name, parameters) = parse_rule(rule);
@@ -210,7 +216,8 @@ impl<'a> Field<'a> {
         let skipped_null = self.nullable && matches!(self.value, Some(Value::Null));
 
         for (name, parameters) in &self.rules {
-            if *name == "nullable" {
+            // `sometimes` only matters for an absent field, which no rule but the implicit ones checks.
+            if matches!(*name, "nullable" | "sometimes") {
                 continue;
             }
             let implicit = IMPLICIT.contains(name);
@@ -604,6 +611,31 @@ mod tests {
             message(&json!({ "priority": "x" }), RULES),
             "The priority field must be an integer."
         );
+    }
+
+    /// `sometimes` changes nothing for a field that is absent and nothing for one that is given: the
+    /// rest of its rules run on a present value, an explicit `null` included (Laravel).
+    #[test]
+    fn sometimes_skips_an_absent_field_only() {
+        const RULES: Rules = &[("unarchive", "sometimes|boolean")];
+
+        assert!(validate_rules(&json!({}), RULES).is_ok());
+        assert!(validate_rules(&json!({ "unarchive": true }), RULES).is_ok());
+        assert!(validate_rules(&json!({ "unarchive": "0" }), RULES).is_ok());
+        for refused in [json!(null), json!("maybe"), json!(2)] {
+            assert_eq!(
+                message(&json!({ "unarchive": refused }), RULES),
+                "The unarchive field must be true or false.",
+                "{refused}"
+            );
+        }
+    }
+
+    #[test]
+    fn sometimes_with_an_implicit_rule_is_refused() {
+        assert!(check_rules(&[("x", "sometimes|required|string")]).is_err());
+        assert!(check_rules(&[("x", "sometimes|prohibited_unless:y,1")]).is_err());
+        assert!(check_rules(&[("x", "sometimes|string|max:3")]).is_ok());
     }
 
     #[test]
