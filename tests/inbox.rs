@@ -449,3 +449,32 @@ fn the_snippet_collapses_whitespace_and_cuts_at_160_characters() {
     assert_eq!(snippet(&"ñ".repeat(160)), "ñ".repeat(160));
     assert_eq!(snippet(&"ñ".repeat(161)), format!("{}…", "ñ".repeat(160)));
 }
+
+// ---- the detail page's plan link ----
+
+/// The URL the issue page gives for the current plan (`{APP_URL}/plans/{id}/raw`) is answered by the raw route.
+#[laravel::test]
+async fn the_plan_url_of_the_issue_page_is_served_by_the_raw_route(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    create!(Plan::factory() {
+        planable_type: ISSUE_PLANABLE,
+        planable_id: a.issues[0].id,
+        format: "html",
+        content: "<p>the plan</p>",
+        is_current: true,
+    })
+    .await?;
+    let page = app.get("/issues/AAA-1").acting_as(&a.user).await;
+    page.assert_ok();
+    let url = page.assert_inertia().page().props["issue"]["latest_plan"]["url"]
+        .as_str()
+        .expect("the page names the plan's URL")
+        .to_owned();
+    let path = url::Url::parse(&url).expect("an absolute URL").path().to_owned();
+
+    let raw = app.get(&path).acting_as(&a.user).await;
+    raw.assert_ok();
+    assert_eq!(raw.text(), "<p>the plan</p>");
+    assert_eq!(raw.header("content-type"), Some("text/html; charset=UTF-8"));
+    Ok(())
+}
