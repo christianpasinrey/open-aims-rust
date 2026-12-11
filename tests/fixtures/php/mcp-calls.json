@@ -907,5 +907,69 @@
             ],
             "isError": false
         }
+    },
+    {
+        "name": "teams_create_as_admin",
+        "tool": "teams-create",
+        "as": "user_c",
+        "arguments": {
+            "name": "Admin Team"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"key\":\"AT\",\"name\":\"Admin Team\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_create_team_key",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "Team Team",
+            "key": "team"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"key\":\"TEAM\",\"name\":\"Team Team\"}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "teams_create_key_without_letters",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "Bang",
+            "key": "!!!"
+        },
+        "response": {
+            "error": {
+                "code": -32603,
+                "message": "Something went wrong while processing the request."
+            }
+        }
+    },
+    {
+        "name": "teams_create_long_name",
+        "tool": "teams-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+        },
+        "response": {
+            "error": {
+                "code": -32603,
+                "message": "Something went wrong while processing the request."
+            }
+        }
     }
 ]

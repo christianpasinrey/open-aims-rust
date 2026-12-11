@@ -727,6 +727,15 @@ $add('teams_list', 'teams-list', 'user_a', []);
 $add('teams_list_explicit_workspace', 'teams-list', 'user_a', ['workspace_slug' => 'alpha-lab']);
 $add('teams_list_foreign_workspace_slug', 'teams-list', 'user_a', ['workspace_slug' => 'beta-works']);
 $add('teams_list_user_b', 'teams-list', 'user_b', []);
+$add('teams_create_as_admin', 'teams-create', 'user_c', ['name' => 'Admin Team'], static function () use (&$users, $a): void {
+    App\Modules\Workspaces\Models\WorkspaceMember::query()
+        ->where('workspace_id', $a['workspace']->id)
+        ->where('user_id', $users['user_c']->id)
+        ->update(['role' => 'admin']);
+});
+$add('teams_create_team_key', 'teams-create', 'user_a', ['name' => 'Team Team', 'key' => 'team']);
+$add('teams_create_key_without_letters', 'teams-create', 'user_a', ['name' => 'Bang', 'key' => '!!!']);
+$add('teams_create_long_name', 'teams-create', 'user_a', ['name' => str_repeat('n', 256)]);
 
 $calls = [];
 foreach ($cases as $i => $case) {
