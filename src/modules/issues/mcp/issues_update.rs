@@ -4,6 +4,7 @@
 //! The write, the labels, the activity and the plan are one `write::save_edit` (one transaction,
 //! decision D17): the same function the web route's `save_update` is, so the two cannot drift.
 
+use super::lookup;
 use async_trait::async_trait;
 use laravel::time::civil::Date;
 use laravel::validation::Sometimes;
@@ -12,14 +13,12 @@ use serde_json::{Value, json};
 use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
-use crate::modules::issues::identifier;
-use crate::modules::issues::models::Issue;
 use crate::modules::issues::refs::{find_issue_by_identifier, project_milestone, team_labels, workspace_member};
 use crate::modules::issues::write::{IssueEdit, save_edit};
 use crate::modules::plans::attach::PlanDraft;
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::projects::models::Project;
-use crate::modules::teams::models::{Team, WorkflowState};
+use crate::modules::teams::models::WorkflowState;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "Partial update of an issue. Send only the fields you want to change. State transitions \
@@ -190,19 +189,10 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     }
 
     let raw_identifier = args.get("identifier").map(php_string).unwrap_or_default();
-    let (key, number) = identifier::parse(&raw_identifier)
-        .ok_or_else(|| ToolError::failed("the identifier rule admitted a malformed identifier"))?;
-    let Some(team) = ws.query::<Team>().filter(Team::key.eq(&key)).first().await? else {
-        return Err(ToolError::message(format!("Team '{key}' not found.")));
-    };
-    let Some(issue) = ws
-        .query::<Issue>()
-        .filter(Issue::team_id.eq(team.id) & Issue::number.eq(number))
-        .first()
-        .await?
-    else {
-        return Err(ToolError::message(format!("Issue {raw_identifier} not found.")));
-    };
+    // The typed key, not the team's own, names the team in a later message, as in PHP.
+    let (key, number) = lookup::parse(&raw_identifier)?;
+    let team = lookup::team(&ws, &key).await?;
+    let issue = lookup::issue(&ws, &team, number, &raw_identifier).await?;
 
     // PHP's `$changes`, in the order PHP fills it: this is also the order of `updated_fields`.
     let mut edit = IssueEdit::default();

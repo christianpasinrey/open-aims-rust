@@ -5,11 +5,11 @@ use serde_json::{Value, json};
 
 use super::board::by_id;
 use super::graph::issue_graph;
+use super::lookup;
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::models::php_date;
 use crate::modules::cycles::models::Cycle;
-use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, Issue};
 use crate::modules::issues::priority::priority_name;
 use crate::modules::plans::mcp::plan_summary;
@@ -78,20 +78,7 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
     let args = validate(&IssuesGet, arguments)?;
     let typed = args.get("identifier").map(php_string).unwrap_or_default();
-    let (key, number) =
-        identifier::parse(&typed).ok_or_else(|| ToolError::failed("a validated identifier does not parse"))?;
-
-    let Some(team) = ws.query::<Team>().filter(Team::key.eq(&key)).first().await? else {
-        return Err(ToolError::message(format!("Team '{key}' not found.")));
-    };
-    let Some(issue) = ws
-        .query::<Issue>()
-        .filter(Issue::team_id.eq(team.id) & Issue::number.eq(number))
-        .first()
-        .await?
-    else {
-        return Err(ToolError::message(format!("Issue {typed} not found.")));
-    };
+    let (team, issue) = lookup::team_and_issue(&ws, &typed).await?;
 
     let state = ws
         .query::<WorkflowState>()
