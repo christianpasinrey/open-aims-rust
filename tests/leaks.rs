@@ -2884,6 +2884,317 @@ async fn leak_rows_under_a_trashed_parent_reach_neither_the_issue_page_nor_issue
     Ok(())
 }
 
+// ---- Phase 2 task 7 ----
+// The MCP write tools `issues-update`, `issues-transition` and `issues-link`, on the PHP dump's
+// dataset. B's values answer like values that name nothing, and B's rows do not change.
+
+/// Everything the three tools can write in one workspace, as JSON, to compare before and after.
+async fn write_tools_state(ws: &CurrentWorkspace) -> laravel::Result<serde_json::Value> {
+    use app::modules::issues::models::{IssueActivity, IssueRelation};
+    use app::modules::teams::models::IssueLabel;
+
+    Ok(json!({
+        "issues": ws.query_with_trashed::<Issue>().order_by(Issue::id).get().await?,
+        "labels": ws.query::<IssueLabel>().get().await?.len(),
+        "activities": ws.query::<IssueActivity>().order_by(IssueActivity::id).get().await?,
+        "plans": ws.query::<Plan>().order_by(Plan::id).get().await?,
+        "relations": ws.query::<IssueRelation>().order_by(IssueRelation::id).get().await?,
+    }))
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_update(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, payload, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let (a, b) = (&data.a, &data.b);
+    let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+    let b_before = write_tools_state(&ws_b).await?;
+    let a_before = write_tools_state(&ws_a).await?;
+
+    let (milestone_id, user_id) = (b.milestone.id.to_string(), b.user.id.to_string());
+    let probe = |extra: serde_json::Value| {
+        let mut arguments = json!({ "identifier": "ENG-2", "skip_plan": true });
+        arguments
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        arguments
+    };
+    let pairs = [
+        ("identifier", "OPS-1", "ZZZ-1", json!({})),
+        ("parent", "OPS-1", "ZZZ-1", json!({})),
+        (
+            "milestone",
+            milestone_id.as_str(),
+            "999999999",
+            json!({ "project_slug": "platform" }),
+        ),
+        ("assignee", b.user.email.as_str(), "nobody@example.test", json!({})),
+        ("assignee", user_id.as_str(), "999999999", json!({})),
+        (
+            "workspace_slug",
+            "beta-works",
+            "nowhere",
+            json!({ "identifier": "OPS-1" }),
+        ),
+    ];
+    let mut cases = Vec::new();
+    for (field, b_value, nothing_value, extra) in pairs {
+        let with = |value: &str| {
+            let mut arguments = probe(extra.clone());
+            arguments[field] = json!(value);
+            arguments
+        };
+        cases.push((with(b_value), with(nothing_value)));
+    }
+    // What the caller typed is echoed back inside quotes; those spellings are swapped, nothing else.
+    let (quoted_milestone, quoted_user) = (format!("'{milestone_id}'"), format!("'{user_id}'"));
+    assert_like_nothing(
+        &app,
+        &data,
+        "issues-update",
+        cases,
+        &[
+            ("OPS", "ZZZ"),
+            ("beta-works", "nowhere"),
+            (quoted_milestone.as_str(), "'999999999'"),
+            (quoted_user.as_str(), "'999999999'"),
+            (b.user.email.as_str(), "nobody@example.test"),
+        ],
+    )
+    .await;
+    assert_eq!(
+        write_tools_state(&ws_a).await?,
+        a_before,
+        "a refused call writes nothing"
+    );
+    assert_eq!(write_tools_state(&ws_b).await?, b_before, "B is unchanged");
+
+    // Accepted as PHP accepts them: B's project and labels name nothing in A.
+    let done = payload(
+        &call_tool(
+            &app,
+            &a.user,
+            "issues-update",
+            probe(json!({ "project_slug": "rollout", "labels": ["infra"], "cycle_number": 1, "state": "Done" })),
+        )
+        .await,
+    );
+    assert_eq!(done["labels_unknown"], json!(["infra"]));
+    let issue = ws_a
+        .query::<Issue>()
+        .filter(Issue::team_id.eq(a.team.id) & Issue::number.eq(2_u64))
+        .first()
+        .await?
+        .expect("A's issue");
+    assert_eq!(issue.project_id, None, "B's project is not attached");
+    assert_eq!(issue.workflow_state_id, a.state("Done").id);
+    // No name of B's reaches the history written for the call.
+    let activities = serde_json::to_string(&write_tools_state(&ws_a).await?["activities"]).unwrap();
+    assert_nothing_of_b(&data, &activities);
+    assert_eq!(
+        write_tools_state(&ws_b).await?,
+        b_before,
+        "B is unchanged after the accepted call"
+    );
+
+    // The tool shows A's plan summary and nothing of B.
+    let planned = call_tool(
+        &app,
+        &a.user,
+        "issues-update",
+        json!({ "identifier": "ENG-2", "plan_content": "A plan", "assignee": "me" }),
+    )
+    .await;
+    assert_nothing_of_b(&data, text(&planned));
+    assert_eq!(write_tools_state(&ws_b).await?, b_before, "B is unchanged after a plan");
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_update_milestones_of_a_trashed_project_answer_like_missing_ones(
+    app: Application,
+) -> laravel::Result<()> {
+    use support::mcp::{call_tool, error_text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    let a = &data.a;
+    let ws_a = a.door().await?;
+    let mut issue = a.issues[0].clone();
+    laravel::model::update!(issue {
+        project_id: a.project.id,
+        project_milestone_id: a.milestone.id
+    })
+    .await?;
+    ws_a.trash(&a.milestone).await?;
+    ws_a.trash(&a.project).await?;
+
+    let by_name = |name: &str| json!({ "identifier": "ENG-1", "milestone": name, "skip_plan": true });
+    let existing = call_tool(&app, &a.user, "issues-update", by_name("Alpha")).await;
+    let missing = call_tool(&app, &a.user, "issues-update", by_name("Nowhere")).await;
+    assert_eq!(
+        error_text(&existing).replace("Alpha", "Nowhere"),
+        error_text(&missing),
+        "the trashed project's milestone is not there"
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_transition(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, error_text, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let (a, b) = (&data.a, &data.b);
+    let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+    // A state only B's team has: it must not be offered, nor found.
+    create!(WorkflowState::factory() { team: &b.team, name: "B only", kind: "started", position: 9_u16 }).await?;
+    let (a_before, b_before) = (write_tools_state(&ws_a).await?, write_tools_state(&ws_b).await?);
+
+    assert_like_nothing(
+        &app,
+        &data,
+        "issues-transition",
+        vec![
+            (
+                json!({ "identifier": "OPS-1", "to": "Done" }),
+                json!({ "identifier": "ZZZ-1", "to": "Done" }),
+            ),
+            (
+                json!({ "identifier": "ENG-1", "to": "B only" }),
+                json!({ "identifier": "ENG-1", "to": "Nowhere" }),
+            ),
+        ],
+        &[("OPS", "ZZZ"), ("B only", "Nowhere")],
+    )
+    .await;
+    let workspace_error = call_tool(
+        &app,
+        &a.user,
+        "issues-transition",
+        json!({ "identifier": "OPS-1", "to": "Done", "workspace_slug": "beta-works" }),
+    )
+    .await;
+    let nowhere = call_tool(
+        &app,
+        &a.user,
+        "issues-transition",
+        json!({ "identifier": "OPS-1", "to": "Done", "workspace_slug": "nowhere" }),
+    )
+    .await;
+    assert_eq!(error_text(&workspace_error), error_text(&nowhere));
+    assert_nothing_of_b(&data, text(&workspace_error));
+
+    // A trashed issue answers like a number that was never used.
+    ws_a.trash(&a.issues[2]).await?;
+    let trashed = call_tool(
+        &app,
+        &a.user,
+        "issues-transition",
+        json!({ "identifier": "ENG-3", "to": "Done" }),
+    )
+    .await;
+    let unknown = call_tool(
+        &app,
+        &a.user,
+        "issues-transition",
+        json!({ "identifier": "ENG-99", "to": "Done" }),
+    )
+    .await;
+    assert_eq!(error_text(&trashed).replace("ENG-3", "ENG-99"), error_text(&unknown));
+
+    let a_after = write_tools_state(&ws_a).await?;
+    assert_eq!(a_after["activities"], a_before["activities"], "nothing written in A");
+    assert_eq!(write_tools_state(&ws_b).await?, b_before, "B is unchanged");
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_link(app: Application) -> laravel::Result<()> {
+    use app::modules::issues::models::IssueRelation;
+    use support::mcp::{call_tool, error_text, payload, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let (a, b) = (&data.a, &data.b);
+    let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+    // A corrupt row, as rows copied from PHP can be: A's issue related to B's.
+    create!(IssueRelation::factory() {
+        source_issue_id: a.issues[0].id,
+        target_issue_id: b.issues[0].id,
+        kind: "related",
+    })
+    .await?;
+    let (a_before, b_before) = (write_tools_state(&ws_a).await?, write_tools_state(&ws_b).await?);
+
+    let mut cases = Vec::new();
+    for kind in ["blocks", "related", "duplicate"] {
+        for remove in [false, true] {
+            cases.push((
+                json!({ "from": "ENG-1", "to": "OPS-1", "type": kind, "remove": remove }),
+                json!({ "from": "ENG-1", "to": "ZZZ-1", "type": kind, "remove": remove }),
+            ));
+            cases.push((
+                json!({ "from": "OPS-1", "to": "ENG-1", "type": kind, "remove": remove }),
+                json!({ "from": "ZZZ-1", "to": "ENG-1", "type": kind, "remove": remove }),
+            ));
+        }
+    }
+    cases.push((
+        json!({ "from": "OPS-1", "to": "OPS-2", "type": "blocks", "workspace_slug": "beta-works" }),
+        json!({ "from": "ZZZ-1", "to": "ZZZ-2", "type": "blocks", "workspace_slug": "nowhere" }),
+    ));
+    assert_like_nothing(
+        &app,
+        &data,
+        "issues-link",
+        cases,
+        &[("OPS", "ZZZ"), ("beta-works", "nowhere")],
+    )
+    .await;
+    assert_eq!(write_tools_state(&ws_a).await?, a_before, "nothing written in A");
+    assert_eq!(write_tools_state(&ws_b).await?, b_before, "B is unchanged");
+
+    // The corrupt row is invisible from A's side: a link made next to it shows A's graph only.
+    let linked = payload(
+        &call_tool(
+            &app,
+            &a.user,
+            "issues-link",
+            json!({ "from": "ENG-1", "to": "ENG-2", "type": "related" }),
+        )
+        .await,
+    );
+    assert_eq!(linked["action"], "created");
+    assert_eq!(linked["relations"]["related"][0]["identifier"], "ENG-2");
+    assert_eq!(linked["relations"]["related"].as_array().unwrap().len(), 1);
+    assert_nothing_of_b(&data, &linked.to_string());
+
+    // A trashed issue answers like a number that was never used.
+    ws_a.trash(&a.issues[2]).await?;
+    for (trashed, unknown) in [
+        (
+            json!({ "from": "ENG-1", "to": "ENG-3", "type": "blocks" }),
+            json!({ "from": "ENG-1", "to": "ENG-99", "type": "blocks" }),
+        ),
+        (
+            json!({ "from": "ENG-3", "to": "ENG-1", "type": "blocks", "remove": true }),
+            json!({ "from": "ENG-99", "to": "ENG-1", "type": "blocks", "remove": true }),
+        ),
+    ] {
+        let trashed = call_tool(&app, &a.user, "issues-link", trashed).await;
+        let unknown = call_tool(&app, &a.user, "issues-link", unknown).await;
+        assert_eq!(error_text(&trashed).replace("ENG-3", "ENG-99"), error_text(&unknown));
+        assert!(!text(&trashed).contains("OPS"));
+    }
+    assert_eq!(write_tools_state(&ws_b).await?, b_before, "B is unchanged at the end");
+    Ok(())
+}
+// ---- end task 7 ----
+
 // ---- Phase 2 task 8 ----
 // The MCP action tools `issues-start`, `issues-archive`, `issues-delete`, `issues-comment` and
 // `labels-ensure`, on the PHP dump's dataset. B's values answer like values that name nothing, and

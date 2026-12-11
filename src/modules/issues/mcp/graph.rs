@@ -28,12 +28,18 @@ pub struct IssueGraph {
 
 /// PHP's `issueGraph($issue)`.
 pub async fn issue_graph(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Result<IssueGraph> {
-    let relations = ws
+    let mut relations = ws
         .query::<IssueRelation>()
         .filter(IssueRelation::source_issue_id.eq(issue.id) | IssueRelation::target_issue_id.eq(issue.id))
         .order_by(IssueRelation::id)
         .get()
         .await?;
+    // MySQL reads PHP's `where source_issue_id = ?` through the unique key (source, target, type), so
+    // the rows this issue is the source of come in target order, whatever order they were made in
+    // (the rows it is the target of come in id order, through `(target, type)`). The sort is stable.
+    // PHP's query has no ORDER BY, so this order is the optimizer's choice there, not a contract: the
+    // fixtures pin what it chose; if MySQL ever plans it differently the fixture, not PHP's intent, moves.
+    relations.sort_by_key(|relation| (relation.source_issue_id == issue.id).then_some(relation.target_issue_id));
 
     let others: Vec<u64> = relations
         .iter()
@@ -76,8 +82,7 @@ pub async fn issue_graph(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Resul
             "state": states.get(&other.workflow_state_id).map(|state| &state.name),
         }))
     };
-    // Rows this issue is the source of, then those it is the target of: PHP reads them in two
-    // queries, each in id order.
+    // Rows this issue is the source of, then those it is the target of: PHP reads them in two queries.
     let outgoing = |kind: &str| -> Vec<Value> {
         relations
             .iter()

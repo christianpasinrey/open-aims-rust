@@ -11,10 +11,12 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use laravel::validation::{InvalidInput, Sometimes};
 
-use crate::core::workspace::CurrentWorkspace;
+use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::models::Issue;
 use crate::modules::issues::{activity, identifier, milestone, transitions};
+use crate::modules::plans::attach::{PlanDraft, attach_issue_plan};
+use crate::modules::plans::models::Plan;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use crate::modules::workspaces::models::WorkspaceMember;
@@ -142,6 +144,7 @@ struct IssueChanges {
     cycle_id: Sometimes<Option<u64>>,
     estimate: Sometimes<Option<f64>>,
     due_date: Sometimes<Option<Date>>,
+    parent_issue_id: Sometimes<Option<u64>>,
     started_at: Sometimes<Option<Timestamp>>,
     completed_at: Sometimes<Option<Timestamp>>,
     canceled_at: Sometimes<Option<Timestamp>>,
@@ -217,15 +220,21 @@ pub async fn update(
         cycle_id: form.cycle_id,
         estimate: form.estimate,
         due_date: form.due_date,
+        ..IssueEdit::default()
     };
     save_update(&ws, &issue, edit, new_state.as_ref(), labels.as_deref()).await?;
 
     Ok(Redirect::back())
 }
 
-/// What `PATCH /issues/{identifier}` may set (PHP's validated keys but `labels`, which is no column).
-#[derive(Default)]
+/// What `PATCH /issues/{identifier}` may set (PHP's validated keys but `labels`, which is no column),
+/// and what the MCP tools set beyond it (`parent_issue_id`, `project_milestone_id`).
+#[derive(Clone, Default)]
 pub struct IssueEdit {
+    /// MCP only. Set the milestone the caller asks for; the milestone rule still decides what is stored.
+    pub project_milestone_id: Sometimes<Option<u64>>,
+    /// MCP only (`issues-update`'s `parent`).
+    pub parent_issue_id: Sometimes<Option<u64>>,
     pub title: Sometimes<String>,
     pub description: Sometimes<Option<String>>,
     pub workflow_state_id: Sometimes<u64>,
@@ -247,9 +256,26 @@ pub async fn save_update(
     new_state: Option<&WorkflowState>,
     labels: Option<&[u64]>,
 ) -> laravel::Result<()> {
+    save_edit(ws, issue, edit, new_state, labels, None).await.map(|_| ())
+}
+
+/// [`save_update`], plus a plan attached as the issue's current one after the history is written, in
+/// the same transaction (`issues-update`: write, labels, activity, plan, as PHP, but atomic).
+pub async fn save_edit(
+    ws: &CurrentWorkspace,
+    issue: &Issue,
+    edit: IssueEdit,
+    new_state: Option<&WorkflowState>,
+    labels: Option<&[u64]>,
+    plan: Option<PlanDraft>,
+) -> laravel::Result<Option<Plan>> {
     let user_id = ws.user_id();
-    db::transaction(async |_| {
-        let issue = ws.lock(issue).await?;
+    // Run again from the start when MySQL picks this transaction as a deadlock victim (three
+    // attempts). The closure only borrows what it needs and clones what it consumes, and nothing it
+    // does reaches outside the database (events wait for the commit), so a second run is safe.
+    Box::pin(db::transaction_with_attempts(3, async |_| {
+        let (edit, plan) = (edit.clone(), plan.clone());
+        let issue = lock_for_edit(ws, issue, edit.parent_issue_id).await?;
         let snapshot = activity::snapshot(ws, &issue).await?;
 
         let stamps = new_state
@@ -259,7 +285,11 @@ pub async fn save_update(
             Sometimes::Present(id) => id,
             Sometimes::Missing => issue.project_id,
         };
-        let effective = milestone::effective(ws, Some(&issue), project_id, issue.project_milestone_id).await?;
+        let wanted = match edit.project_milestone_id {
+            Sometimes::Present(id) => id,
+            Sometimes::Missing => issue.project_milestone_id,
+        };
+        let effective = milestone::effective(ws, Some(&issue), project_id, wanted).await?;
         let stamp = |at: Option<Timestamp>| match at {
             Some(at) => Sometimes::Present(Some(at)),
             None => Sometimes::Missing,
@@ -283,6 +313,7 @@ pub async fn save_update(
                     cycle_id: edit.cycle_id,
                     estimate: edit.estimate,
                     due_date: edit.due_date,
+                    parent_issue_id: edit.parent_issue_id,
                     started_at: stamp(stamps.started_at),
                     completed_at: stamp(stamps.completed_at),
                     canceled_at: stamp(stamps.canceled_at),
@@ -296,9 +327,44 @@ pub async fn save_update(
                 .await?;
         }
 
-        activity::record(ws, &updated, &snapshot, Some(user_id)).await
-    })
+        activity::record(ws, &updated, &snapshot, Some(user_id)).await?;
+
+        match plan {
+            Some(draft) => attach_issue_plan(ws, &updated, draft).await.map(Some),
+            None => Ok(None),
+        }
+    }))
     .await
+}
+
+/// Locks the issue about to be written, and the parent it is about to get, in ascending id order and
+/// in one statement, as `issues-link` takes its two locks: the foreign key on `parent_issue_id`
+/// needs a shared lock on the parent row when the issue is updated, so an update that held the issue
+/// and then asked for the parent could wait for a link that holds the parent and asks for the issue
+/// (MySQL kills one of the two with error 1213). `WHERE id IN (..) ORDER BY id FOR UPDATE` takes the
+/// rows in primary key order whichever of the two is the parent.
+async fn lock_for_edit(ws: &CurrentWorkspace, issue: &Issue, parent: Sometimes<Option<u64>>) -> laravel::Result<Issue> {
+    let Sometimes::Present(Some(parent_id)) = parent else {
+        return ws.lock(issue).await;
+    };
+    if parent_id == issue.id {
+        return ws.lock(issue).await;
+    }
+    let rows = ws
+        .query::<Issue>()
+        .filter(Issue::id.is_in(vec![issue.id, parent_id]))
+        .order_by(Issue::id)
+        .lock_for_update()
+        .get()
+        .await?;
+    // A parent the door cannot see (another workspace's, a trashed one) is refused by the update
+    // itself; here the pair is missing one row.
+    if rows.len() != 2 {
+        return Err(WorkspaceViolation::OutsideWorkspace.into());
+    }
+    rows.into_iter()
+        .find(|row| row.id == issue.id)
+        .ok_or_else(|| WorkspaceViolation::OutsideWorkspace.into())
 }
 
 #[derive(Fill)]
