@@ -71,30 +71,42 @@ pub fn state_matches(expected: Option<&str>, given: Option<&str>) -> bool {
 }
 
 /// The callback URL on `APP_URL`, never on the request's host (see `password_reset_link`).
-pub fn callback_url() -> String {
-    format!("{}{CALLBACK_PATH}", laravel::config().app.url.trim_end_matches('/'))
+/// `None` unless `APP_URL` is an absolute http(s) URL: GitHub is never sent a relative callback.
+pub fn callback_url() -> Option<String> {
+    let config = laravel::config();
+    let base = config.app.url.trim_end_matches('/');
+    let url = url::Url::parse(base).ok()?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return None;
+    }
+
+    Some(format!("{base}{CALLBACK_PATH}"))
 }
 
 /// GitHub's authorize URL, with Socialite's parameters in its order.
-pub fn authorize_url(client_id: &str, state: &str) -> laravel::Result<String> {
+pub fn authorize_url(client_id: &str, state: &str) -> laravel::Result<Option<String>> {
+    let Some(callback) = callback_url() else {
+        return Ok(None);
+    };
     let url = url::Url::parse_with_params(
         AUTHORIZE_URL,
         [
             ("client_id", client_id),
-            ("redirect_uri", callback_url().as_str()),
+            ("redirect_uri", callback.as_str()),
             ("scope", SCOPES),
             ("response_type", "code"),
             ("state", state),
         ],
     )?;
 
-    Ok(url.into())
+    Ok(Some(url.into()))
 }
 
 /// Exchanges the authorization code and reads the account behind it.
 pub async fn profile(github: &Github, code: &str) -> Result<Profile, Failure> {
     let (client_id, client_secret) = github.credentials().ok_or(Failure::NotConfigured)?;
-    let token = access_token(client_id, client_secret, code)
+    let callback = callback_url().ok_or(Failure::NotConfigured)?;
+    let token = access_token(client_id, client_secret, code, &callback)
         .await
         .ok_or(Failure::Token)?;
 
@@ -115,14 +127,14 @@ pub async fn profile(github: &Github, code: &str) -> Result<Profile, Failure> {
     })
 }
 
-async fn access_token(client_id: &str, client_secret: &str, code: &str) -> Option<String> {
+async fn access_token(client_id: &str, client_secret: &str, code: &str, callback: &str) -> Option<String> {
     let response = client::post(TOKEN_URL)
         .accept_json()
         .form([
             ("client_id", client_id),
             ("client_secret", client_secret),
             ("code", code),
-            ("redirect_uri", callback_url().as_str()),
+            ("redirect_uri", callback),
         ])
         .timeout(10.seconds())
         .ensure_successful()

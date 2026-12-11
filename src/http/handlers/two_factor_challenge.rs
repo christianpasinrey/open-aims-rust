@@ -8,7 +8,7 @@ use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::validation::{InvalidInput, ValidRequest};
 
-use crate::actions::two_factor;
+use crate::actions::{github_link, two_factor};
 use crate::http::handlers::auth;
 use crate::models::User;
 
@@ -76,6 +76,8 @@ pub async fn store(auth: Auth<User>, challenge: ValidRequest<Challenge>) -> lara
     session.forget(PENDING_USER);
     let remember = session.pull::<bool>(PENDING_REMEMBER).unwrap_or(false);
     auth.login(&user).remember(remember).await?;
+    // A GitHub adoption waited for this: the second factor has passed, so it is written now.
+    github_link::apply_held(session, user.id).await?;
 
     if request.wants_json() {
         return Ok(StatusCode::NO_CONTENT.into_response());
@@ -110,6 +112,7 @@ fn forget_pending(request: &Request) -> laravel::Result<()> {
     let session = request.session()?;
     session.forget(PENDING_USER);
     session.forget(PENDING_REMEMBER);
+    session.forget(github_link::PENDING);
 
     Ok(())
 }

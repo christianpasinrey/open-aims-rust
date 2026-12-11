@@ -566,17 +566,33 @@ async fn github_sign_in_of_a_two_factor_account_waits_for_the_challenge(app: App
 #[laravel::test(app = configured)]
 async fn adoption_by_email_does_not_skip_the_challenge_either(app: Application) -> laravel::Result<()> {
     let _http = github(octocat(), verified_primary("two@example.test"));
-    let mut user = two_factor_user("").await?;
+    let user = two_factor_user("").await?;
+    let mut user = user;
     update!(user {
         email: "two@example.test",
         github_id: None::<String>,
     })
     .await?;
 
-    call_back(&app, "login")
+    let pending = call_back(&app, "login").await;
+    pending.assert_redirect_to("/two-factor-challenge").assert_guest();
+
+    // Nothing is written before the second factor: an abandoned challenge leaves no link.
+    assert!(reload(&user).await?.github_id.is_none());
+    pending.assert_session_present("login.github");
+
+    // Passing the challenge applies it.
+    let code = app::actions::two_factor::code_at(SECRET, laravel::now().timestamp().as_second()).unwrap();
+    app.post("/two-factor-challenge")
+        .from("/two-factor-challenge")
+        .with_cookies_from(&pending)
+        .form([("code", code.as_str())])
         .await
-        .assert_redirect_to("/two-factor-challenge")
-        .assert_guest();
+        .assert_authenticated_as(&user)
+        .assert_session_missing("login.github");
+    let user = reload(&user).await?;
+    assert_eq!(user.github_id.as_deref(), Some("583231"));
+    assert_eq!(user.github_login.as_deref(), Some("octocat"));
 
     Ok(())
 }
@@ -801,6 +817,240 @@ async fn a_connect_callback_without_a_recent_confirmation_links_nothing(app: App
         assert!(reload(&user).await?.github_id.is_none());
     }
     http.assert_nothing_sent();
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fix round 1
+
+async fn linkless_two_factor_user(email: &str, secret: &str) -> laravel::Result<User> {
+    let mut user = two_factor_user("").await?;
+    update!(user {
+        email: email.to_owned(),
+        github_id: None::<String>,
+        two_factor_secret: secret.to_owned(),
+    })
+    .await?;
+
+    Ok(user)
+}
+
+#[laravel::test(app = configured)]
+async fn a_failed_challenge_after_adoption_links_nothing_and_the_pending_link_is_not_reusable(
+    app: Application,
+) -> laravel::Result<()> {
+    let _http = github(octocat(), verified_primary("two@example.test"));
+    let user = linkless_two_factor_user("two@example.test", &crypt::encrypt_string(SECRET)?).await?;
+
+    let pending = call_back(&app, "login").await;
+    app.post("/two-factor-challenge")
+        .from("/two-factor-challenge")
+        .with_cookies_from(&pending)
+        .form([("code", "000000")])
+        .await
+        .assert_guest();
+    assert!(reload(&user).await?.github_id.is_none());
+
+    // Another user's password sign-in in that session never picks the pending link up.
+    let other = User::factory().create().await?;
+    app.post("/login")
+        .from("/login")
+        .with_cookies_from(&pending)
+        .form([("email", other.email.as_str()), ("password", "password")])
+        .await
+        .assert_session_missing("login.github");
+    assert!(reload(&other).await?.github_id.is_none());
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn adoption_of_an_account_with_an_unusable_secret_links_nothing(app: Application) -> laravel::Result<()> {
+    let _http = github(octocat(), verified_primary("two@example.test"));
+    let user = linkless_two_factor_user("two@example.test", "eyJpdiI6IngiLCJ2YWx1ZSI6IngiLCJtYWMiOiJ4In0=").await?;
+
+    let response = call_back(&app, "login").await;
+
+    response.assert_redirect_to("/login").assert_guest();
+    assert_eq!(error_of(&response), UNUSABLE);
+    assert!(reload(&user).await?.github_id.is_none());
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn a_collation_match_with_an_accent_does_not_adopt_an_account(app: Application) -> laravel::Result<()> {
+    // `utf8mb4_unicode_ci` equates the two; only an email equal up to ASCII case adopts.
+    let user = create!(User::factory() { email: "josé@x.test" }).await?;
+    let _http = github(octocat(), verified_primary("jose@x.test"));
+
+    let response = call_back(&app, "login").await;
+
+    response.assert_redirect_to("/login").assert_guest();
+    assert!(error_of(&response).starts_with("No account in this workspace"));
+    assert!(reload(&user).await?.github_id.is_none());
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn a_collation_match_with_a_sharp_s_does_not_adopt_an_account(app: Application) -> laravel::Result<()> {
+    let user = create!(User::factory() { email: "strasse@x.test" }).await?;
+    let _http = github(octocat(), verified_primary("straße@x.test"));
+
+    call_back(&app, "login")
+        .await
+        .assert_redirect_to("/login")
+        .assert_guest();
+    assert!(reload(&user).await?.github_id.is_none());
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn the_linked_account_wins_over_an_email_match(app: Application) -> laravel::Result<()> {
+    let _http = github(octocat(), verified_primary("v@example.test"));
+    let linked = linked_user("583231").await?;
+    let by_email = create!(User::factory() { email: "v@example.test" }).await?;
+
+    call_back(&app, "login")
+        .await
+        .assert_redirect_to("/issues")
+        .assert_authenticated_as(&linked);
+
+    let by_email = reload(&by_email).await?;
+    assert!(by_email.github_id.is_none() && by_email.github_login.is_none());
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn the_callback_ignores_an_intent_in_its_query(app: Application) -> laravel::Result<()> {
+    let _http = github(octocat(), json!([]));
+    let linked = linked_user("583231").await?;
+    let victim = User::factory().create().await?;
+
+    // The intent is the session's, never the query's: this is a login, not a connect for `victim`.
+    app.get(format!("/gh/callback?code=c&state={STATE}&intent=connect"))
+        .acting_as(&victim)
+        .with_session(json!({ "gh_intent": "login", "gh_state": STATE }))
+        .await
+        .assert_redirect_to("/issues")
+        .assert_authenticated_as(&linked);
+    assert!(reload(&victim).await?.github_id.is_none());
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn the_state_is_spent_on_every_path(app: Application) -> laravel::Result<()> {
+    let session = json!({ "gh_intent": "login", "gh_state": STATE });
+
+    let _http = github(octocat(), json!([]));
+    for query in [
+        format!("error=access_denied&state={STATE}"),
+        format!("code=c&state={STATE}"),
+        "code=c&state=wrong".to_owned(),
+    ] {
+        app.get(format!("/gh/callback?{query}"))
+            .with_session(session.clone())
+            .await
+            .assert_session_missing("gh_state")
+            .assert_session_missing("gh_intent");
+    }
+    drop(_http);
+
+    let _http = client::fake().with("github.com/*", client::failed_connection());
+    app.get(format!("/gh/callback?code=c&state={STATE}"))
+        .with_session(session)
+        .await
+        .assert_session_missing("gh_state");
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn connect_overwrites_a_different_link_of_the_same_user_behind_the_confirmation(
+    app: Application,
+) -> laravel::Result<()> {
+    let _http = github(octocat(), json!([]));
+    let user = linked_user("111").await?;
+
+    app.get(format!("/gh/callback?code=c&state={STATE}"))
+        .acting_as(&user)
+        .with_session(json!({ "gh_intent": "connect", "gh_state": STATE, "auth": confirmed()["auth"].clone() }))
+        .await
+        .assert_session_has("status", "github-linked");
+    assert_eq!(reload(&user).await?.github_id.as_deref(), Some("583231"));
+
+    Ok(())
+}
+
+#[laravel::test(app = configured)]
+async fn the_code_exchange_carries_the_credentials_and_asks_for_json(app: Application) -> laravel::Result<()> {
+    let http = github(octocat(), json!([]));
+    linked_user("583231").await?;
+
+    call_back(&app, "login").await.assert_authenticated();
+
+    http.assert_sent(|request| {
+        request.url().ends_with("login/oauth/access_token")
+            && request.data()["client_id"] == "fake-client-id"
+            && request.data()["client_secret"] == "fake-secret"
+            && request.data()["redirect_uri"] == "https://aims.example.test/gh/callback"
+            && request.has_header("accept", "application/json")
+    });
+
+    Ok(())
+}
+
+fn with_relative_app_url() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("GITHUB_CLIENT_ID", "fake-client-id"),
+            ("GITHUB_CLIENT_SECRET", "fake-secret"),
+            ("APP_URL", "/relative"),
+        ])
+        .create()
+}
+
+#[laravel::test(app = with_relative_app_url)]
+async fn a_relative_app_url_is_not_sent_to_github(app: Application) {
+    let http = client::fake();
+
+    let response = app.get("/gh/redirect").await;
+    response.assert_redirect_to("/login").assert_session_missing("gh_state");
+    assert_eq!(error_of(&response), NOT_CONFIGURED);
+    http.assert_nothing_sent();
+}
+
+#[laravel::test]
+async fn the_link_writes_refuse_an_id_another_user_holds(_app: Application) -> laravel::Result<()> {
+    use app::actions::github_link::{self, Link};
+
+    let link = Link {
+        id: "583231".to_owned(),
+        login: Some("octocat".to_owned()),
+        avatar: None,
+    };
+    let holder = linked_user("583231").await?;
+    let free = User::factory().create().await?;
+    let linked_elsewhere = linked_user("111").await?;
+
+    assert!(!github_link::adopt(free.id, &link).await?);
+    assert!(!github_link::connect(free.id, &link).await?);
+    assert!(reload(&free).await?.github_id.is_none());
+    // Adoption never replaces a link; connect does, but only for a free id.
+    let other = Link {
+        id: "222".to_owned(),
+        ..link
+    };
+    assert!(!github_link::adopt(linked_elsewhere.id, &other).await?);
+    assert_eq!(reload(&linked_elsewhere).await?.github_id.as_deref(), Some("111"));
+    assert!(github_link::connect(linked_elsewhere.id, &other).await?);
+    assert_eq!(reload(&linked_elsewhere).await?.github_id.as_deref(), Some("222"));
+    assert_eq!(reload(&holder).await?.github_id.as_deref(), Some("583231"));
 
     Ok(())
 }

@@ -9,6 +9,7 @@ use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
+use crate::actions::github_link::{self, Link};
 use crate::actions::github_oauth::{self, Failure, Profile};
 use crate::actions::two_factor;
 use crate::config::auth::PasswordConfirmation;
@@ -78,11 +79,14 @@ pub async fn redirect(
 
     // A new state for every attempt: the callback is only honoured in the session that started it.
     let state = github_oauth::new_state();
+    let Some(url) = github_oauth::authorize_url(client_id, &state)? else {
+        return Ok(failure_to("/login", NOT_CONFIGURED));
+    };
     let session = request.session()?;
     session.put(INTENT, intent.as_str());
     session.put(STATE, state.as_str());
 
-    Ok(Redirect::to(github_oauth::authorize_url(client_id, &state)?))
+    Ok(Redirect::to(url))
 }
 
 #[laravel::query]
@@ -144,48 +148,73 @@ pub async fn callback(
 }
 
 async fn connect(auth: &Auth<User>, profile: &Profile) -> laravel::Result<Redirect> {
-    let Some(mut user) = auth.user().await? else {
+    let Some(user) = auth.user().await? else {
         return Ok(Redirect::to("/login"));
     };
 
-    let taken = User::first_where(User::github_id.eq(&profile.id) & User::id.ne(user.id)).await?;
-    if taken.is_some() {
+    if !github_link::connect(user.id, &Link::from(profile)).await? {
         return Ok(failure(Intent::Connect, ALREADY_LINKED));
     }
-
-    link(&mut user, profile).await?;
 
     Ok(Redirect::to(PROFILE_PAGE).with("status", "github-linked"))
 }
 
 async fn sign_in(auth: &Auth<User>, request: &Request, profile: &Profile) -> laravel::Result<Redirect> {
-    let Some(user) = account_of(profile).await? else {
-        let login = profile.login.as_deref().unwrap_or_default();
-        return Ok(failure(
-            Intent::Login,
-            &format!("No account in this workspace matches GitHub user @{login}. Ask an admin to invite you first."),
-        ));
+    let Some(account) = account_of(profile).await? else {
+        return Ok(no_account(profile));
     };
 
+    let user = &account.user;
+    let challenged = two_factor::requires_challenge(user);
+
     // `sign_in` refuses the same case, but with an error meant for the password form; a callback has
-    // no form to go back to.
-    if two_factor::requires_challenge(&user) && two_factor::secret(&user).is_err() {
+    // no form to go back to. Nothing is linked for such an account.
+    if challenged && two_factor::secret(user).is_err() {
         return Ok(failure(Intent::Login, two_factor::UNUSABLE));
+    }
+
+    // An adoption is written now, or, for an account that must pass the challenge, only once it has.
+    let adoption = account.adoption.as_ref();
+    if let Some(link) = adoption.filter(|_| !challenged)
+        && !github_link::adopt(user.id, link).await?
+    {
+        return Ok(no_account(profile));
     }
 
     // The one place a session is established: an account with confirmed two-factor waits for the
     // challenge, GitHub or not. PHP's `Auth::login($user, remember: true)`.
-    match auth::sign_in(auth, request, &user, true).await? {
+    match auth::sign_in(auth, request, user, true).await? {
         SignIn::Authenticated => Ok(auth::intended_or(request, || Redirect::to("/issues"))),
-        SignIn::TwoFactorChallenge => Ok(Redirect::route(two_factor_challenge::create, ())),
+        SignIn::TwoFactorChallenge => {
+            if let Some(link) = adoption {
+                github_link::hold_for_challenge(request.session()?, user.id, link);
+            }
+            Ok(Redirect::route(two_factor_challenge::create, ()))
+        }
     }
+}
+
+fn no_account(profile: &Profile) -> Redirect {
+    let login = profile.login.as_deref().unwrap_or_default();
+
+    failure(
+        Intent::Login,
+        &format!("No account in this workspace matches GitHub user @{login}. Ask an admin to invite you first."),
+    )
+}
+
+/// The user a GitHub account signs in as, and the link to write if it was matched by email.
+struct Account {
+    user: User,
+    adoption: Option<Link>,
 }
 
 /// The user this GitHub account signs in as, never a new one.
 ///
 /// The account already linked to the GitHub id; else the one whose email is the one GitHub has
 /// verified as primary, and only if it is not linked to a GitHub account yet (PHP would relink it).
-async fn account_of(profile: &Profile) -> laravel::Result<Option<User>> {
+/// Nothing is written here.
+async fn account_of(profile: &Profile) -> laravel::Result<Option<Account>> {
     let mut linked = User::query()
         .filter(User::github_id.eq(&profile.id))
         .limit(2)
@@ -196,34 +225,24 @@ async fn account_of(profile: &Profile) -> laravel::Result<Option<User>> {
         return Ok(None);
     }
     if let Some(user) = linked.pop() {
-        return Ok(Some(user));
+        return Ok(Some(Account { user, adoption: None }));
     }
 
     let Some(email) = profile.email.as_deref() else {
         return Ok(None);
     };
     // MySQL's collation already ignores case; the extra check also rules out its accent folding.
-    let Some(mut user) = User::first_where(User::email.eq(email)).await? else {
+    let Some(user) = User::first_where(User::email.eq(email)).await? else {
         return Ok(None);
     };
     if user.github_id.is_some() || !user.email.eq_ignore_ascii_case(email) {
         return Ok(None);
     }
 
-    link(&mut user, profile).await?;
-
-    Ok(Some(user))
-}
-
-async fn link(user: &mut User, profile: &Profile) -> laravel::Result<()> {
-    update!(user {
-        github_id: Some(profile.id.clone()),
-        github_login: profile.login.clone(),
-        github_avatar_url: profile.avatar.clone(),
-    })
-    .await?;
-
-    Ok(())
+    Ok(Some(Account {
+        user,
+        adoption: Some(Link::from(profile)),
+    }))
 }
 
 pub async fn disconnect(auth: Auth<User>) -> laravel::Result<Redirect> {
