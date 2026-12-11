@@ -687,6 +687,7 @@ async fn a_replaced_token_cannot_be_claimed(app: Application) -> laravel::Result
     let checked = password_broker::validate_reset(&user.email, &first)
         .await?
         .expect("a valid token");
+    let before = stored_hash(&user).await?;
 
     app.travel(61.seconds());
     let second = reset_token(&app, &mail, &user.email).await;
@@ -694,6 +695,11 @@ async fn a_replaced_token_cannot_be_claimed(app: Application) -> laravel::Result
     assert!(
         !password_broker::claim_token(&checked).await?,
         "the checked row was replaced"
+    );
+    assert_eq!(
+        stored_hash(&user).await?,
+        before,
+        "a refused claim leaves the password alone"
     );
     reset(&app, &second, &user.email, "new-password")
         .await

@@ -15,7 +15,7 @@
                 "github_avatar_url": null,
                 "two_factor_confirmed_at": null,
                 "created_at": "2026-01-15T09:01:00.000000Z",
-                "updated_at": "2026-01-15T12:00:00.000000Z"
+                "updated_at": "2026-01-15T09:01:00.000000Z"
             }
         },
         "workspace": {
@@ -60,14 +60,14 @@
                 "name": "backend",
                 "color": "#22c55e",
                 "description": null,
-                "issues_count": 2
+                "issues_count": 1
             },
             {
                 "id": "<id:label:2>",
                 "name": "Bug",
                 "color": "#ef4444",
                 "description": null,
-                "issues_count": 3
+                "issues_count": 2
             },
             {
                 "id": "<id:label:3>",
