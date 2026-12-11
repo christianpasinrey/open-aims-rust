@@ -1713,6 +1713,117 @@ fn labels_ensure_alongside_web_quick_creates() {
     });
 }
 
+/// Close-out (2.9 finding): twenty web quick-creates (`POST /teams/{key}/labels`) of one new name,
+/// from two users at once: every caller gets the one label back as a success (`201` with its id),
+/// none a `500`, and the team has one row. Three names, the second and third in mixed case.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn web_quick_creates_of_one_name_all_answer_the_one_label() {
+    real_test("labels_web_race", 0, async |w| {
+        let sessions = [w.web_session(&w.ada.user).await, w.web_session(&w.ben.user).await];
+        for (round, name) in ["quick", "Quick-Two", "QUICK-THREE"].into_iter().enumerate() {
+            let calls: Vec<_> = (0..20)
+                .map(|n| {
+                    let spelling = if n % 3 == 0 { name.to_lowercase() } else { name.to_owned() };
+                    w.web_post(&sessions[n % 2], "/teams/ENG/labels", json!({ "name": spelling }))
+                })
+                .collect();
+            let answers = stream::iter(calls).buffered(20).collect::<Vec<_>>().await;
+            let ids: BTreeSet<u64> = answers
+                .iter()
+                .map(|(status, body)| {
+                    assert_eq!(*status, 201, "round {round}: {body}");
+                    serde_json::from_str::<Value>(body).expect("a JSON label")["id"]
+                        .as_u64()
+                        .expect("an id")
+                })
+                .collect();
+            assert_eq!(ids.len(), 1, "round {round}: every caller got the same label");
+            assert_eq!(label_rows(w, w.team.id, name).await, 1, "round {round}");
+        }
+    });
+}
+
+/// Close-out (Phase 1 review B-M3): ten `POST /workspace/invitations` of one new address at once.
+/// Each locks the empty `(workspace, email)` range and then inserts, so two of them can deadlock;
+/// the loser is retried and re-issues the winner's invitation, as a sequential second invite does.
+/// No `500`, one invitation row. Three addresses.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn concurrent_invites_of_one_address_never_fail() {
+    real_test("invites_race", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        for round in 0..3 {
+            let email = format!("guest-{round}@example.test");
+            let calls: Vec<_> = (0..10)
+                .map(|_| {
+                    w.web_post(
+                        &web,
+                        "/workspace/invitations",
+                        json!({ "email": email, "role": "member" }),
+                    )
+                })
+                .collect();
+            let answers = stream::iter(calls).buffered(10).collect::<Vec<_>>().await;
+            for (status, body) in &answers {
+                assert!(*status < 400, "round {round}: {status} {body}");
+            }
+            let rows = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM workspace_invitations WHERE email = '{email}'"
+                )))
+                .await;
+            assert_eq!(rows, 1, "round {round}");
+        }
+    });
+}
+
+/// Close-out (Phase 1 review B-M3): two users adopt, then connect, one GitHub id at the same time.
+/// Both lock the empty range of rows holding the id and then write, so they can deadlock; the
+/// loser is retried, finds the winner's row and is refused (`false`, "already linked"), never an
+/// error. Twenty rounds of each, called directly on the real database (GitHub cannot be faked in
+/// the served binary).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn concurrent_github_links_of_one_id_refuse_the_loser() {
+    use app::actions::github_link::{self, Link};
+
+    let link_of = |kind: &str, round: usize| Link {
+        id: format!("{kind}-{round}"),
+        login: Some(format!("{kind}{round}")),
+        avatar: None,
+    };
+    real_test("github_link_race", 0, async |_w| {
+        for round in 0..20 {
+            let first = User::factory().create().await.expect("a user");
+            let second = User::factory().create().await.expect("a user");
+            let link = link_of("adopt", round);
+            let (one, two) = tokio::join!(
+                Box::pin(github_link::adopt(first.id, &link)),
+                Box::pin(github_link::adopt(second.id, &link)),
+            );
+            let mut outcomes = vec![
+                one.unwrap_or_else(|error| panic!("adopt round {round}: {error:#}")),
+                two.unwrap_or_else(|error| panic!("adopt round {round}: {error:#}")),
+            ];
+            outcomes.sort();
+            assert_eq!(outcomes, [false, true], "adopt round {round}: one holder");
+
+            let link = link_of("connect", round);
+            let (one, two) = tokio::join!(
+                Box::pin(github_link::connect(first.id, &link)),
+                Box::pin(github_link::connect(second.id, &link)),
+            );
+            let mut outcomes = vec![
+                one.unwrap_or_else(|error| panic!("connect round {round}: {error:#}")),
+                two.unwrap_or_else(|error| panic!("connect round {round}: {error:#}")),
+            ];
+            outcomes.sort();
+            assert_eq!(outcomes, [false, true], "connect round {round}: one holder");
+        }
+    });
+}
+
 /// Review 2.8 M1 (c): while the team row is locked (the test holds it), a `labels-ensure` waits for
 /// it, then succeeds.
 #[test]
