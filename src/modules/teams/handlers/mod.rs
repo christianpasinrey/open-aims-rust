@@ -15,7 +15,7 @@ fn route_key(key: &str) -> laravel::Result<String> {
 }
 
 /// The team the URL names, in this workspace only: a key of another workspace is a missing team.
-async fn team_by_key(ws: &CurrentWorkspace, key: &str) -> laravel::Result<Team> {
+pub(in crate::modules::teams) async fn team_by_key(ws: &CurrentWorkspace, key: &str) -> laravel::Result<Team> {
     let key = route_key(key)?;
     ws.query::<Team>()
         .filter(Team::key.eq(key))

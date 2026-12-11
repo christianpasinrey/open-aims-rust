@@ -1,4 +1,5 @@
 pub mod handlers;
+pub mod labels;
 pub mod models;
 pub mod provisioner;
 pub mod routes;

@@ -757,6 +757,99 @@ async fn props_without_filters(app: &Application, user: &User, query: &str) -> s
     serde_json::Value::Object(props)
 }
 
+/// Every label route, with B's label id or B's team key: the answer is the one for ids that name
+/// nothing, and B's rows are untouched.
+#[laravel::test]
+async fn leak_label_routes(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let a_label = create!(Label::factory() { team: &a.team, name: "mine" }).await?;
+    let b_label = create!(Label::factory() { team: &b.team, name: "theirs", color: "#abcdef" }).await?;
+    let ws_b = b.door().await?;
+    let nothing = 9_999_999_u64;
+
+    for (b_uri, none_uri, method) in [
+        (
+            format!("/labels/{}/preview", b_label.id),
+            format!("/labels/{nothing}/preview"),
+            "GET",
+        ),
+        (format!("/labels/{}", b_label.id), format!("/labels/{nothing}"), "PATCH"),
+        (
+            format!("/labels/{}", b_label.id),
+            format!("/labels/{nothing}"),
+            "DELETE",
+        ),
+        ("/teams/BBB/labels".to_owned(), "/teams/ZZZ/labels".to_owned(), "GET"),
+        ("/teams/BBB/labels".to_owned(), "/teams/ZZZ/labels".to_owned(), "POST"),
+    ] {
+        let ask = |uri: &str| match method {
+            "GET" => app.get(uri),
+            "PATCH" => app.patch(uri),
+            "DELETE" => app.delete(uri),
+            _ => app.post(uri),
+        };
+        let body = json!({ "name": "hacked", "color": "#000000" });
+        let foreign = ask(&b_uri).acting_as(&a.user).json(&body).await;
+        let unknown = ask(&none_uri).acting_as(&a.user).json(&body).await;
+        assert_eq!(foreign.status(), unknown.status(), "{method} {b_uri}");
+        assert_eq!(foreign.status().as_u16(), 404, "{method} {b_uri}");
+        assert_eq!(
+            foreign.text(),
+            unknown.text(),
+            "{method} {b_uri}: same body as a missing one"
+        );
+    }
+
+    let rows = ws_b.query::<Label>().order_by(Label::id).get().await?;
+    assert_eq!(rows.len(), 1, "nothing was created in B");
+    assert_eq!((rows[0].name.as_str(), rows[0].color.as_str()), ("theirs", "#abcdef"));
+    assert!(
+        a.door()
+            .await?
+            .query::<Label>()
+            .filter(Label::id.eq(a_label.id))
+            .first()
+            .await?
+            .is_some()
+    );
+
+    Ok(())
+}
+
+/// A corrupt `project_labels` row links A's label to B's project: deleting the label is refused
+/// rather than cascading into B's row.
+#[laravel::test]
+async fn leak_label_delete_with_a_corrupt_project_label(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let label = create!(Label::factory() { team: &a.team, name: "linked" }).await?;
+    let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
+    let (label_id, project_id) = (label.id, b_project.id);
+    db::query!("INSERT INTO project_labels (project_id, label_id) VALUES ({project_id}, {label_id})")
+        .update()
+        .await?;
+
+    app.delete(format!("/labels/{label_id}"))
+        .acting_as(&a.user)
+        .await
+        .assert_status(403);
+
+    assert!(
+        a.door()
+            .await?
+            .query::<Label>()
+            .filter(Label::id.eq(label_id))
+            .first()
+            .await?
+            .is_some()
+    );
+    let kept: Option<i64> = db::query!("SELECT COUNT(*) FROM project_labels WHERE label_id = {label_id}")
+        .scalar()
+        .await?;
+    assert_eq!(kept, Some(1), "B's link is untouched");
+
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------------------------
 // Teams (Task 1.6): the key in the URL is a key of the current workspace or nothing.
 
@@ -871,6 +964,51 @@ async fn leak_teams_store_checks_the_key_in_this_workspace_only(app: Application
         .await?;
     assert_eq!(b_teams.len(), 1);
     b_team_is_untouched(&b).await?;
+
+    Ok(())
+}
+
+/// A corrupt `issue_labels` row links A's label to B's issue: the preview and the labels page count
+/// only A's issues, and deleting the label is refused instead of cascading into B.
+#[laravel::test]
+async fn leak_label_preview_and_delete_with_a_corrupt_issue_label(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let label = create!(Label::factory() { team: &a.team, name: "linked" }).await?;
+    let (mine, theirs) = (a.issues[0].id, b.issues[0].id);
+    let label_id = label.id;
+    db::query!("INSERT INTO issue_labels (issue_id, label_id) VALUES ({mine}, {label_id})")
+        .update()
+        .await?;
+    db::query!("INSERT INTO issue_labels (issue_id, label_id) VALUES ({theirs}, {label_id})")
+        .update()
+        .await?;
+
+    app.get(format!("/labels/{label_id}/preview"))
+        .acting_as(&a.user)
+        .await
+        .assert_ok()
+        .assert_json_path("issues.total", 1);
+    let page = app.get("/teams/AAA/labels").acting_as(&a.user).await;
+    page.assert_ok();
+    assert_eq!(page.assert_inertia().page().props["labels"][0]["issues_count"], 1);
+
+    app.delete(format!("/labels/{label_id}"))
+        .acting_as(&a.user)
+        .await
+        .assert_status(403);
+    assert!(
+        a.door()
+            .await?
+            .query::<Label>()
+            .filter(Label::id.eq(label_id))
+            .first()
+            .await?
+            .is_some()
+    );
+    let linked: Option<i64> = db::query!("SELECT COUNT(*) FROM issue_labels WHERE label_id = {label_id}")
+        .scalar()
+        .await?;
+    assert_eq!(linked, Some(2), "the delete changed nothing");
 
     Ok(())
 }

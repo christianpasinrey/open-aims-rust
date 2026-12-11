@@ -97,11 +97,11 @@ Two numbers must reconcile with `route:list`:
 
 | Method | URI | Name | Handler | Middleware | Returns | Phase | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/labels/{id}/preview` | labels.preview | `Teams\LabelPreviewController@show` | web,auth,verified | JSON | P1 | todo | ⚠ BUG in PHP: counts from table `issue_label` (LabelPreviewController.php:34) but the table is `issue_labels`; the endpoint 500s. Do not port the typo; use `issue_labels`. |
-| DELETE | `/labels/{id}` | labels.destroy | `Teams\LabelWriteController@destroy` | web,auth,verified | redirect | P1 | todo |  |
-| PATCH | `/labels/{id}` | labels.update | `Teams\LabelWriteController@update` | web,auth,verified | redirect | P1 | todo |  |
-| GET | `/teams/{key}/labels` | teams.labels.index | `Teams\LabelWriteController@index` | web,auth,verified | Inertia `teams/Labels` | P1 | todo |  |
-| POST | `/teams/{key}/labels` | teams.labels.store | `Teams\LabelWriteController@store` | web,auth,verified | JSON / redirect | P1 | todo |  |
+| GET | `/labels/{id}/preview` | labels.preview | `Teams\LabelPreviewController@show` | web,auth,verified | JSON | P1 | done | ⚠ PHP answers 500 (counts from table `issue_label`, LabelPreviewController.php:34). Ported working: `issues.total` = the label's live issues of the workspace (the labels page's `issues_count`). Hand-written fixture `tests/fixtures/handwritten/label-preview.json` (`the_preview_answers_the_handwritten_contract`); PHP's 500 is recorded in `labels-calls.json`. Leak: `leak_label_routes`, `leak_label_preview_and_delete_with_a_corrupt_issue_label`. |
+| DELETE | `/labels/{id}` | labels.destroy | `Teams\LabelWriteController@destroy` | web,auth,verified | redirect | P1 | done | `labels-calls.json` (`the_label_requests_answer_like_php`). Hard delete through `ws.force_delete`; `issue_labels` and `project_labels` rows cascade (`deleting_a_label_a_project_uses_cascades_its_project_labels`); a corrupt cross-workspace row refuses the delete (`leak_label_delete_with_a_corrupt_project_label`). |
+| PATCH | `/labels/{id}` | labels.update | `Teams\LabelWriteController@update` | web,auth,verified | redirect | P1 | done | `labels-calls.json`. Renaming onto a taken name is a validation error on `name` (PHP: 500 from the unique index): deliberate deviation, see framework-notes. |
+| GET | `/teams/{key}/labels` | teams.labels.index | `Teams\LabelWriteController@index` | web,auth,verified | Inertia `teams/Labels` | P1 | done | `the_labels_page_matches_the_php_contract` against `inertia-team-labels.json`. |
+| POST | `/teams/{key}/labels` | teams.labels.store | `Teams\LabelWriteController@store` | web,auth,verified | JSON / redirect | P1 | done | `labels-calls.json`: 201 JSON `{id, team_id, name, color}` for JSON requests, redirect back otherwise; `firstOrCreate` on (team, name), case-insensitive. |
 | DELETE | `/teams/{key}/members/{userId}` | teams.members.destroy | `Teams\TeamMemberWriteController@destroy` | web,auth,verified | redirect | P1 | done | Owner/admin only; removing a non-member, the last member or yourself is a no-op, as PHP. Replayed against PHP in `tests/teams.rs` (`the_write_routes_answer_like_php`, `the_write_routes_by_role_follow_php`), leak tests in `tests/leaks.rs`. |
 | GET | `/teams/{key}/members` | teams.members | `Teams\TeamMemberListController@index` | web,auth,verified | Inertia `teams/Members` | P1 | done | No role check (as PHP); rows in `user_id` order. Fixtures `inertia-teams-members*.json`. |
 | POST | `/teams/{key}/members` | teams.members.store | `Teams\TeamMemberWriteController@store` | web,auth,verified | redirect | P1 | done | Owner/admin only; `firstOrCreate` keeps the first role; user must be in the workspace (422 on `user_id`). Replayed against PHP in `tests/teams.rs` (`the_write_routes_answer_like_php`, `the_write_routes_by_role_follow_php`), leak tests in `tests/leaks.rs`. |
@@ -285,7 +285,7 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/settings/Developer.vue` | `GET /settings/developer` | mcp | no | todo |  |
 | `resources/js/pages/settings/Profile.vue` | `GET /settings/profile` | mustVerifyEmail, status | no | todo |  |
 | `resources/js/pages/settings/Security.vue` | `GET /settings/security` | canManageTwoFactor, twoFactorEnabled, requiresConfirmation (last two only when 2FA feature on); built in `$props` (SecurityController.php:~33-44) | no | todo |  |
-| `resources/js/pages/teams/Labels.vue` | `GET /teams/{key}/labels` | team, labels | no | todo |  |
+| `resources/js/pages/teams/Labels.vue` | `GET /teams/{key}/labels` | team, labels | no | done | `inertia-team-labels.json`. |
 | `resources/js/pages/teams/Members.vue` | `GET /teams/{key}/members` | team, currentRole, members | yes | done |  |
 | `resources/js/pages/teams/Settings.vue` | `GET /teams/{key}/settings` | team | yes | done |  |
 | `resources/js/pages/teams/partials/AddMemberDialog.vue` |  |  | no | n/a | Vue partial component, not an Inertia page. |

@@ -929,6 +929,137 @@ write_fixture($outDir, 'two-factor-json.json', $cases);
 app('auth')->forgetGuards();
 
 // ---------------------------------------------------------------------------
+// 9b. Team labels: the management page and the write/preview endpoints (user_a)
+// ---------------------------------------------------------------------------
+// Runs before the teams section, which adds teams to Alpha Lab (the sidebar of this page would list
+// them) and after the two-factor section. It adds labels and soft-deletes an issue of Alpha Lab, which
+// no earlier fixture may see. Requests go through the kernel as user_a (guard set directly).
+app('auth')->forgetGuards();
+app()->forgetInstance('current.workspace');
+app('session.store')->flush(); // `back()` without a Referer falls back to the session's previous URL
+Carbon::setTestNow(Carbon::parse('2026-01-15 13:00:00', 'UTC'));
+$teamA = $a['team'];
+$labelBackend = App\Modules\Teams\Models\Label::query()->where('team_id', $teamA->id)->where('name', 'backend')->firstOrFail();
+$labelFrontend = App\Modules\Teams\Models\Label::create(['team_id' => $teamA->id, 'name' => 'frontend', 'color' => '#3b82f6', 'description' => 'UI work']);
+$labelBug = App\Modules\Teams\Models\Label::create(['team_id' => $teamA->id, 'name' => 'Bug', 'color' => '#ef4444']);
+$issuesA = App\Modules\Issues\Models\Issue::query()->where('team_id', $teamA->id)->orderBy('number')->get();
+$labelBug->issues()->sync($issuesA->pluck('id')->all());
+$issuesA[2]->delete(); // soft delete: `withCount('issues')` must not count it
+$labelOtherTeam = App\Modules\Teams\Models\Label::query()->where('team_id', $b['team']->id)->firstOrFail();
+
+write_fixture($outDir, 'inertia-team-labels.json', normalize_document($inertia('/teams/ENG/labels', $users['user_a']), 'root'));
+
+$labelCalls = [];
+/** The default error bag of the flashed `errors` (a ViewErrorBag, or its array form), as plain arrays. */
+$flashErrors = static function (mixed $flashed): mixed {
+    $bag = $flashed instanceof Illuminate\Support\ViewErrorBag ? $flashed->getBag('default') : (is_array($flashed) ? ($flashed['default'] ?? $flashed) : $flashed);
+
+    $plain = json_decode(json_encode($bag, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+
+    return $plain['messages'] ?? $plain;
+};
+/**
+ * One request as user_a. `$mode` is `json` (Accept: application/json, JSON body) or `inertia` (the
+ * headers of an Inertia visit); a redirect's target is kept as `location`.
+ */
+$labelCall = static function (string $name, string $mode, string $method, string $uri, ?array $json = null, ?string $referer = 'http://localhost/teams/ENG/labels') use ($kernel, $users, $inertiaVersion, $flashErrors, &$labelCalls): HttpResponse {
+    $auth = app('auth');
+    $auth->shouldUse('web');
+    $auth->guard('web')->setUser(App\Models\User::findOrFail($users['user_a']->id));
+    $server = $mode === 'json'
+        ? ['HTTP_ACCEPT' => 'application/json']
+        : [
+            'HTTP_ACCEPT' => 'text/html, application/xhtml+xml',
+            'HTTP_X_INERTIA' => 'true',
+            'HTTP_X_INERTIA_VERSION' => $inertiaVersion,
+            'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest',
+        ];
+    $body = null;
+    if ($json !== null) {
+        $server['CONTENT_TYPE'] = 'application/json';
+        $body = json_encode($json, JSON_THROW_ON_ERROR);
+    }
+    if ($referer !== null) {
+        $server['HTTP_REFERER'] = $referer;
+    }
+    // One request per fresh session: `back()` without a Referer reads the session's previous URL,
+    // and errors flashed by an earlier request must not show up here.
+    app('session.store')->flush();
+    $response = http($kernel, $method, $uri, $server, $body);
+    $raw = (string) $response->getContent();
+    $decoded = json_decode($raw);
+    $flashed = app('session.store')->get('errors');
+    $entry = [
+        'name' => $name,
+        'mode' => $mode,
+        'request' => ['method' => $method, 'uri' => $uri, 'body' => $json],
+        'status' => $response->getStatusCode(),
+        'location' => $response->headers->get('Location'),
+        'errors' => $response->isRedirection() && $flashed !== null ? $flashErrors($flashed) : null,
+        'body' => $decoded !== null && str_contains((string) $response->headers->get('Content-Type'), 'json')
+            ? normalize_document($decoded, 'label')
+            : '',
+    ];
+    $labelCalls[] = $entry;
+
+    return $response;
+};
+
+$longName = str_repeat('n', 81);
+$labelCall('store_json_creates', 'json', 'POST', '/teams/ENG/labels', ['name' => 'Feature', 'color' => '#10b981', 'description' => 'New things']);
+$labelCall('store_json_default_color', 'json', 'POST', '/teams/ENG/labels', ['name' => 'Docs']);
+$labelCall('store_json_existing_name_returns_it', 'json', 'POST', '/teams/ENG/labels', ['name' => 'Feature', 'color' => '#000000']);
+$labelCall('store_json_name_is_case_insensitive', 'json', 'POST', '/teams/ENG/labels', ['name' => 'BUG', 'color' => '#000000']);
+$labelCall('store_json_lowercase_team_key', 'json', 'POST', '/teams/eng/labels', ['name' => 'Chore']);
+$labelCall('store_json_name_is_trimmed', 'json', 'POST', '/teams/ENG/labels', ['name' => '  Spaced  ']);
+$labelCall('store_json_validation_empty', 'json', 'POST', '/teams/ENG/labels', []);
+$labelCall('store_json_validation_blank_name', 'json', 'POST', '/teams/ENG/labels', ['name' => '   ']);
+$labelCall('store_json_validation_too_long', 'json', 'POST', '/teams/ENG/labels', ['name' => $longName, 'color' => '#1234567890', 'description' => str_repeat('d', 256)]);
+$labelCall('store_json_validation_null_color', 'json', 'POST', '/teams/ENG/labels', ['name' => 'Nullcolor', 'color' => null]);
+$labelCall('store_json_validation_non_string', 'json', 'POST', '/teams/ENG/labels', ['name' => ['x'], 'color' => 5, 'description' => 5]);
+$labelCall('store_json_null_description_is_fine', 'json', 'POST', '/teams/ENG/labels', ['name' => 'Nodesc', 'description' => null]);
+$labelCall('store_json_unknown_team', 'json', 'POST', '/teams/ZZZ/labels', ['name' => 'X']);
+$labelCall('store_json_team_of_another_workspace', 'json', 'POST', '/teams/OPS/labels', ['name' => 'X']);
+$labelCall('store_inertia_redirects_back', 'inertia', 'POST', '/teams/ENG/labels', ['name' => 'Viapage', 'color' => '#6366f1', 'description' => null]);
+$labelCall('store_inertia_redirects_to_root_without_referer', 'inertia', 'POST', '/teams/ENG/labels', ['name' => 'Viapage2'], null);
+$labelCall('store_inertia_validation_redirects_back', 'inertia', 'POST', '/teams/ENG/labels', ['name' => '']);
+$labelCall('update_changes_fields', 'inertia', 'PATCH', '/labels/'.$labelFrontend->id, ['name' => 'front', 'color' => '#111111', 'description' => null]);
+$labelCall('update_partial_only_color', 'inertia', 'PATCH', '/labels/'.$labelFrontend->id, ['color' => '#222222']);
+$labelCall('update_empty_body_is_a_noop', 'inertia', 'PATCH', '/labels/'.$labelFrontend->id, []);
+$labelCall('update_json_still_redirects', 'json', 'PATCH', '/labels/'.$labelFrontend->id, ['description' => 'again']);
+$labelCall('update_json_validation_blank_name', 'json', 'PATCH', '/labels/'.$labelFrontend->id, ['name' => '']);
+$labelCall('update_json_validation_null_color', 'json', 'PATCH', '/labels/'.$labelFrontend->id, ['color' => null]);
+$labelCall('update_json_validation_too_long', 'json', 'PATCH', '/labels/'.$labelFrontend->id, ['name' => $longName, 'color' => '#1234567890', 'description' => str_repeat('d', 256)]);
+$labelCall('update_inertia_validation_redirects_back', 'inertia', 'PATCH', '/labels/'.$labelFrontend->id, ['name' => '']);
+$labelCall('update_to_a_taken_name_is_a_server_error', 'json', 'PATCH', '/labels/'.$labelFrontend->id, ['name' => 'backend']);
+$labelCall('update_to_a_name_differing_in_case_only_is_a_server_error', 'json', 'PATCH', '/labels/'.$labelFrontend->id, ['name' => 'BACKEND']);
+$labelCall('update_own_name_with_other_case_is_fine', 'json', 'PATCH', '/labels/'.$labelFrontend->id, ['name' => 'FRONT']);
+$labelCall('update_unknown_label', 'json', 'PATCH', '/labels/999999', ['name' => 'x']);
+$labelCall('update_label_of_another_workspace', 'json', 'PATCH', '/labels/'.$labelOtherTeam->id, ['name' => 'hacked']);
+$labelCall('update_non_numeric_id', 'json', 'PATCH', '/labels/abc', ['name' => 'x']);
+$labelCall('preview_is_a_server_error_in_php', 'json', 'GET', '/labels/'.$labelBug->id.'/preview');
+$labelCall('preview_label_of_another_workspace', 'json', 'GET', '/labels/'.$labelOtherTeam->id.'/preview');
+$labelCall('preview_unknown_label', 'json', 'GET', '/labels/999999/preview');
+$labelCall('destroy_redirects_back', 'inertia', 'DELETE', '/labels/'.$labelFrontend->id);
+$labelCall('destroy_again_is_not_found', 'json', 'DELETE', '/labels/'.$labelFrontend->id);
+$labelCall('destroy_attached_label_removes_its_issue_labels', 'inertia', 'DELETE', '/labels/'.$labelBug->id);
+$labelCall('destroy_label_of_another_workspace', 'json', 'DELETE', '/labels/'.$labelOtherTeam->id);
+$labelCall('destroy_unknown_label', 'json', 'DELETE', '/labels/999999');
+$labelCalls[] = [
+    'name' => 'issue_labels_left_after_destroy',
+    'mode' => 'db',
+    'request' => ['method' => 'SELECT', 'uri' => 'issue_labels where label_id = <Bug>', 'body' => null],
+    'status' => 200,
+    'location' => null,
+    'errors' => null,
+    'body' => ['rows' => DB::table('issue_labels')->where('label_id', $labelBug->id)->count()],
+];
+write_fixture($outDir, 'labels-calls.json', $labelCalls);
+$issuesA[2]->restore(); // the sections after this one count issues
+Carbon::setTestNow(Carbon::parse('2026-01-15 12:00:00', 'UTC'));
+app('auth')->forgetGuards();
+
+// ---------------------------------------------------------------------------
 // 10. Teams (Task 1.6): the write routes, the member routes and their pages
 // ---------------------------------------------------------------------------
 // Runs after everything else because it creates teams and workspace members, which the shared
