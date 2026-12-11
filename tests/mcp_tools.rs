@@ -12,18 +12,22 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
 use support::join;
-use support::mcp::{call, call_cases, call_tool, error_text, keys, normalize, payload, text};
+use support::mcp::{
+    call, call_case_files, call_cases, call_cases_by_file, call_tool, error_text, keys, normalize, order_case_files,
+    payload, text,
+};
 use support::php_dataset::{PhpDataset, php_dataset};
 
-/// Runs fixture case `name`, after replaying the `issues-create` cases that precede it in the file
-/// (the dump runs every case in order on one dataset), and compares the result with the fixture.
+/// Runs fixture case `name`, after replaying the writing cases that precede it in its own file (the
+/// dump runs the cases of one file in order on one dataset), and compares the result with the fixture.
 async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
     let mut data = php_dataset(app).await?;
-    let cases = call_cases();
-    let position = cases
-        .iter()
-        .position(|case| case["name"] == name)
+    let cases = call_cases_by_file()
+        .into_iter()
+        .map(|(_, cases)| cases)
+        .find(|cases| cases.iter().any(|case| case["name"] == name))
         .unwrap_or_else(|| panic!("no fixture case {name}"));
+    let position = cases.iter().position(|case| case["name"] == name).expect("found above");
     for earlier in &cases[..position] {
         prepare(&mut data, earlier).await?;
         if WRITING_TOOLS.contains(&earlier["tool"].as_str().unwrap()) {
@@ -202,14 +206,50 @@ async fn every_case_of_the_ported_tools_has_a_test(app: Application) -> laravel:
         .collect();
 
     let cases = call_cases();
-    let expected: Vec<&str> = cases
+    let mut expected: Vec<&str> = cases
         .iter()
         .filter(|case| ported.contains(&case["tool"].as_str().unwrap()))
         .map(|case| case["name"].as_str().unwrap())
         .collect();
+    // Task branches each append to `fixture_cases!` in parallel: compare as sets, not in file order.
+    let mut listed = CASES.to_vec();
+    listed.sort_unstable();
+    expected.sort_unstable();
 
-    assert_eq!(CASES, expected.as_slice());
+    assert_eq!(listed, expected);
     Ok(())
+}
+
+/// `mcp-calls.json` is read first, then the `mcp-calls-<group>.json` files in name order; anything
+/// else in the fixture directory is not a case file.
+#[test]
+fn case_files_are_ordered_and_filtered() {
+    let names = [
+        "mcp-calls-zeta.json",
+        "mcp-tools-list.json",
+        "mcp-calls.json",
+        "mcp-calls-alpha.json",
+        "mcp-calls-x.txt",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+
+    assert_eq!(
+        order_case_files(names),
+        ["mcp-calls.json", "mcp-calls-alpha.json", "mcp-calls-zeta.json"]
+    );
+}
+
+/// The loader finds the files that exist today (only `mcp-calls.json`) and keeps its cases in order.
+#[test]
+fn the_loader_reads_the_existing_case_files() {
+    let files = call_case_files();
+
+    assert_eq!(files[0], "mcp-calls.json");
+    let by_file = call_cases_by_file();
+    assert_eq!(by_file[0].0, "mcp-calls.json");
+    assert_eq!(by_file[0].1[0]["name"], "current_default");
+    assert!(by_file[0].1.iter().any(|case| case["name"] == "issues_create_valid"));
 }
 
 // ---------------------------------------------------------------------------------------------
