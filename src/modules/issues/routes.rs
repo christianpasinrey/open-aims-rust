@@ -1,7 +1,7 @@
 use laravel::http::middleware::LimitUploads;
 use laravel::prelude::*;
 
-use crate::modules::issues::{handlers, resources, write};
+use crate::modules::issues::{detail, handlers, preview, resources, write};
 
 /// PHP accepts a file of 25 MB (`max:25600`); the framework's own limit for a form is 16 MB.
 const UPLOAD_LIMIT_MB: usize = 26;
@@ -15,6 +15,9 @@ pub fn routes(route: &mut Router) {
     route.post("/issues/{identifier}/archive", write::archive);
     route.post("/issues/{identifier}/unarchive", write::unarchive);
     route.delete("/issues/{identifier}", write::destroy);
+    // Task 2.3
+    route.get("/issues/{identifier}", detail::show);
+    route.get("/issues/{identifier}/preview", preview::show);
 
     // ---- Phase 2 task 4 ----
     route

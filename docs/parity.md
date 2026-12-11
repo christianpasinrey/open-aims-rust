@@ -116,12 +116,12 @@ Two numbers must reconcile with `route:list`:
 |---|---|---|---|---|---|---|---|---|
 | GET | `/inbox` | inbox.index | `Issues\InboxController@index` | web,auth,verified | Inertia `inbox/Index` | P2 | todo |  |
 | POST | `/issues/{identifier}/archive` | issues.archive | `Issues\IssueWriteController@archive` | web,auth,verified | redirect | P2 | done | guests may write (PHP quirk, D1). `tests/issues_write.rs` |
-| GET | `/issues/{identifier}/preview` | issues.preview | `Issues\IssuePreviewController@show` | web,auth,verified | JSON | P2 | todo |  |
 | DELETE | `/issues/{identifier}/resources/{id}` | issues.resources.destroy | `Issues\IssueResourceController@destroy` | web,auth,verified | redirect | P2 | done | Replayed against `issues-resources.json` (`tests/issues_resources.rs`). Removes the media rows and their files with the resource (a file that cannot be removed is logged, not a 500). Any member may, a guest too (D1). A resource of another issue or workspace is 404 "Resource not found." |
 | POST | `/issues/{identifier}/resources` | issues.resources.store | `Issues\IssueResourceController@store` | web,auth,verified | redirect | P2 | done | Replayed against `issues-resources.json`. Route upload limit 26 MB (PHP: 25 MB rule). Deviations in framework-notes "Task 2.4": executable uploads stored as `bin` (D10), `url` accepts http/https only, 10-25 MB files accepted (PHP 500s above 10 MB), a file name over 255 characters is a 422. |
+| GET | `/issues/{identifier}/preview` | issues.preview | `Issues\IssuePreviewController@show` | web,auth,verified | JSON | P2 | done | `src/modules/issues/preview.rs`; `tests/issues_show.rs`, `issues-preview.json`. A user is shown only while a member of the workspace (Task 2.3 deviation). |
 | POST | `/issues/{identifier}/unarchive` | issues.unarchive | `Issues\IssueWriteController@unarchive` | web,auth,verified | redirect | P2 | done | `tests/issues_write.rs` |
 | DELETE | `/issues/{identifier}` | issues.destroy | `Issues\IssueWriteController@destroy` | web,auth,verified | redirect | P2 | done | soft delete, no activity, as PHP. `tests/issues_write.rs` |
-| GET | `/issues/{identifier}` | issues.show | `Issues\IssueDetailController@show` | web,auth,verified | Inertia `issues/Show` | P2 | todo |  |
+| GET | `/issues/{identifier}` | issues.show | `Issues\IssueDetailController@show` | web,auth,verified | Inertia `issues/Show` | P2 | done | `src/modules/issues/detail.rs`; the page matches `inertia-issues-show*.json` (whole document, key order). Deviations D5, D6, members-only users; GitHub props wait for Phase 5. 32 queries for a fully filled issue, constant in the number of rows. |
 | PATCH | `/issues/{identifier}` | issues.update | `Issues\IssueWriteController@update` | web,auth,verified | redirect | P2 | done | D2, D4, D13 (state of another team: 422 "Invalid state for this team."). `tests/issues_write.rs` |
 | GET | `/issues` | issues.index | `Issues\IssueListController@index` | web,auth,verified | Inertia `issues/Index` | P2 | done | Task 7: `src/modules/issues/handlers.rs` (`Authenticate` + `resolve_workspace`; `verified` not ported). `issues_index_matches_the_php_contract`, `issues_index_honours_each_filter`, `issues_index_requires_membership`, `leak_issues_index*` (3). |
 | POST | `/issues` | issues.store | `Issues\IssueWriteController@store` | web,auth,verified | redirect | P2 | done | D2, D4; a team without states is a 422 (PHP: 500). `tests/issues_write.rs` |
@@ -277,7 +277,7 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/initiatives/Index.vue` | `GET /initiatives` | initiatives, states, members, filters | no | todo |  |
 | `resources/js/pages/initiatives/Show.vue` | `GET /initiatives/{slug}` | tab, initiative, projects, available_projects, members, progress | no | todo |  |
 | `resources/js/pages/issues/Index.vue` | `GET /issues` | team, states, labels, projects, issues, priorities, filters ; issues, states, labels, projects, team, priorities, filters | yes | done | Whole page compared with `tests/fixtures/php/inertia-issues-index.json` (`issues_index_matches_the_php_contract`); empty-team branch in `issues_index_honours_each_filter`. |
-| `resources/js/pages/issues/Show.vue` | `GET /issues/{identifier}` | team, issue, comments, states, priorities, cycles, labels, projects, legacy_linked_pull_requests, linked_branches, linked_pull_requests, available_github_sources, activities, relations (`blocks`, `blocked_by`, `related`, `duplicate_of`; `IssueDetailController.php:319`) | no | todo |  |
+| `resources/js/pages/issues/Show.vue` | `GET /issues/{identifier}` | team, issue, comments, states, priorities, cycles, labels, projects, legacy_linked_pull_requests, linked_branches, linked_pull_requests, available_github_sources, activities, relations (`blocks`, `blocked_by`, `related`, `duplicate_of`; `IssueDetailController.php:319`) | no | partial | The four GitHub props (`legacy_linked_pull_requests`, `linked_branches`, `linked_pull_requests`, `available_github_sources`) are `[]` until Phase 5 (D8). `children` lists the real children (D6; the page renders them as "Sub-issues"). |
 | `resources/js/pages/projects/Index.vue` | `GET /projects` | team, projects, states, members, filters ; projects, states, team, members, filters | no | todo |  |
 | `resources/js/pages/projects/Show.vue` | `GET /projects/{slug}` | tab, progress, assignees, labels, available_labels, available_members, activities, states, project, issues, linked_branches, linked_pull_requests, available_github_sources | no | todo |  |
 | `resources/js/pages/projects/milestones/Show.vue` | `GET /projects/{slug}/milestones/{milestone}` | project, milestone, progress, state_breakdown, assignees, states, milestones, issues | no | todo |  |
@@ -678,7 +678,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Graphs/IngestGraphTest.php` | 12 | Graphs | - | todo |
 | `tests/Feature/Graphs/MapPageTest.php` | 2 | Graphs | - | todo |
 | `tests/Feature/Issues/InboxControllerTest.php` | 5 | Issues | - | todo |
-| `tests/Feature/Issues/IssueDetailControllerTest.php` | 7 | Issues | - (6 real cases plus 1 `->todo()` placeholder at line 101, "children list is missing rows due to omitted parent_issue_id in eager load": a known PHP defect, nothing to port) | todo |
+| `tests/Feature/Issues/IssueDetailControllerTest.php` | 7 | Issues | `tests/issues_show.rs` | partial | 6 ported; the `->todo()` children test is now real (D6); "includes linked PR rows" waits for Phase 5 (D8). |
 | `tests/Feature/Issues/IssueListControllerTest.php` | 13 | Issues | `tests/issues_index.rs` - 12 cases in `issues_index_honours_each_filter` (list, assignee me/unassigned/id, state, priority, project, one and two labels, group, defaults, sort=updated); the onboarding redirect (a user without workspace goes to `/onboarding`, as PHP) and the 403 for a session that points at a workspace the user left are in `issues_index_requires_membership`. The earlier 403 deviation for a workspace-less user was removed by Task 1.4. | partial |
 | `tests/Feature/Issues/IssueWriteControllerTest.php` | 11 | Issues | `tests/issues_write.rs` (the 11 cases are fixture cases: store_minimal, store_missing_title, store_unknown_team, update_title, update_priority, update_state_started/completed/canceled_stamps, update_labels_replace, update_state_of_another_team_aborts) | done |
 | `tests/Feature/Mcp/Graphs/GraphsMapTest.php` | 7 | Graphs | - | todo |
@@ -742,7 +742,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Workspaces/WorkspaceWriteControllerTest.php` | 6 | Workspaces | - | todo |
 | `tests/Unit/Core/WorkspaceScopeTest.php` | 5 | Core | `tests/workspace_scope.rs, tests/leaks.rs, tests/arch_workspace_scope.rs` - The Rust design differs (no global scope, a door instead), so the cases are re-expressed, not ported. | partial |
 | `tests/Unit/ExampleTest.php` | 1 | Core | - | todo |
-| `tests/Unit/PlanModelTest.php` | 1 | Core | - | todo |
+| `tests/Unit/PlanModelTest.php` | 1 | Core | `tests/issues_show.rs::returns_only_the_current_plan_via_the_issue` | done | Through the page: the current plan only, `libs` null. |
 | `tests/Unit/Telegram/TelegramBatchMessageTest.php` | 5 | Telegram | - | todo |
 | `tests/Unit/TelegramUsernameTest.php` | 2 | Telegram | - | todo |
 
@@ -783,7 +783,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 713 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 728 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
@@ -795,15 +795,15 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 <!-- parity-summary:start -->
 | Section | Total | done | partial | todo | n/a |
 |---|---|---|---|---|---|
-| 1. Routes | 157 | 71 | 3 | 73 | 10 |
-| 2. Inertia pages | 35 | 16 | 0 | 17 | 2 |
+| 1. Routes | 157 | 73 | 3 | 71 | 10 |
+| 2. Inertia pages | 35 | 16 | 1 | 16 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 5 | 0 | 42 | 0 |
 | 4. Models and tables | 53 | 15 | 11 | 20 | 7 |
 | 5. Background work | 23 | 5 | 1 | 12 | 5 |
 | 6. Integrations | 29 | 7 | 1 | 17 | 4 |
 | 7. Middleware and cross-cutting | 40 | 14 | 8 | 12 | 6 |
-| 8. PHP tests (files) | 94 | 22 | 13 | 59 | 0 |
-| **Total** | **478** | **155** | **37** | **252** | **34** |
+| 8. PHP tests (files) | 94 | 23 | 14 | 57 | 0 |
+| **Total** | **478** | **158** | **39** | **247** | **34** |
 <!-- parity-summary:end -->
 
 ### Suggested port order

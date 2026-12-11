@@ -1,0 +1,175 @@
+[
+    {
+        "name": "full",
+        "uri": "/issues/SHW-1/preview",
+        "status": 200,
+        "body": {
+            "identifier": "SHW-1",
+            "title": "Full issue, renamed",
+            "priority": 2,
+            "priority_label": "High",
+            "state": {
+                "name": "In Progress",
+                "type": "started",
+                "color": "#facc15"
+            },
+            "assignee": {
+                "id": "<id:assignee:1>",
+                "name": "Mia Member",
+                "email": "mia@show.test"
+            },
+            "project": {
+                "name": "Platform",
+                "slug": "platform",
+                "color": "#0ea5e9",
+                "icon": "rocket"
+            },
+            "team": {
+                "key": "SHW",
+                "name": "Core",
+                "color": "#6366f1"
+            }
+        }
+    },
+    {
+        "name": "lowercase_key",
+        "uri": "/issues/shw-1/preview",
+        "status": 200,
+        "body": {
+            "identifier": "SHW-1",
+            "title": "Full issue, renamed",
+            "priority": 2,
+            "priority_label": "High",
+            "state": {
+                "name": "In Progress",
+                "type": "started",
+                "color": "#facc15"
+            },
+            "assignee": {
+                "id": "<id:assignee:1>",
+                "name": "Mia Member",
+                "email": "mia@show.test"
+            },
+            "project": {
+                "name": "Platform",
+                "slug": "platform",
+                "color": "#0ea5e9",
+                "icon": "rocket"
+            },
+            "team": {
+                "key": "SHW",
+                "name": "Core",
+                "color": "#6366f1"
+            }
+        }
+    },
+    {
+        "name": "other_team_issue",
+        "uri": "/issues/DSG-1/preview",
+        "status": 200,
+        "body": {
+            "identifier": "DSG-1",
+            "title": "Design review",
+            "priority": 0,
+            "priority_label": "No priority",
+            "state": {
+                "name": "Backlog",
+                "type": "backlog",
+                "color": "#64748b"
+            },
+            "assignee": null,
+            "project": null,
+            "team": {
+                "key": "DSG",
+                "name": "Design",
+                "color": "#ec4899"
+            }
+        }
+    },
+    {
+        "name": "state_only",
+        "uri": "/issues/SHW-2/preview",
+        "status": 200,
+        "body": {
+            "identifier": "SHW-2",
+            "title": "Parent issue",
+            "priority": 0,
+            "priority_label": "No priority",
+            "state": {
+                "name": "Backlog",
+                "type": "backlog",
+                "color": "#64748b"
+            },
+            "assignee": null,
+            "project": null,
+            "team": {
+                "key": "SHW",
+                "name": "Core",
+                "color": "#6366f1"
+            }
+        }
+    },
+    {
+        "name": "unknown_team",
+        "uri": "/issues/ZZZ-1/preview",
+        "status": 404,
+        "body": {
+            "message": "Team not found."
+        }
+    },
+    {
+        "name": "unknown_number",
+        "uri": "/issues/SHW-999/preview",
+        "status": 404,
+        "body": {
+            "message": "Issue not found."
+        }
+    },
+    {
+        "name": "team_of_another_workspace",
+        "uri": "/issues/ENG-1/preview",
+        "status": 404,
+        "body": {
+            "message": "Team not found."
+        }
+    },
+    {
+        "name": "bad_identifier",
+        "uri": "/issues/nonsense/preview",
+        "status": 404,
+        "body": {
+            "message": "The route issues/nonsense/preview could not be found."
+        }
+    },
+    {
+        "name": "minimal",
+        "uri": "/issues/SHW-14/preview",
+        "status": 200,
+        "body": {
+            "identifier": "SHW-14",
+            "title": "Minimal issue",
+            "priority": 0,
+            "priority_label": "No priority",
+            "state": {
+                "name": "Triage",
+                "type": "triage",
+                "color": "#94a3b8"
+            },
+            "assignee": null,
+            "project": null,
+            "team": {
+                "key": "SHW",
+                "name": "Core",
+                "color": "#6366f1"
+            }
+        }
+    },
+    {
+        "name": "trashed",
+        "uri": "/issues/SHW-10/preview",
+        "status": 404,
+        "body": {
+            "message": "Issue not found."
+        }
+    }
+]
