@@ -17,16 +17,20 @@ use support::mcp::{
     payload, text,
 };
 use support::php_dataset::{PhpDataset, php_dataset};
+use support::read_world::{ISSUES_READ_FILE, issues_read_world};
 
 /// Runs fixture case `name`, after replaying the writing cases that precede it in its own file (the
 /// dump runs the cases of one file in order on one dataset), and compares the result with the fixture.
 async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
-    let mut data = php_dataset(app).await?;
-    let cases = call_cases_by_file()
+    let (file, cases) = call_cases_by_file()
         .into_iter()
-        .map(|(_, cases)| cases)
-        .find(|cases| cases.iter().any(|case| case["name"] == name))
+        .find(|(_, cases)| cases.iter().any(|case| case["name"] == name))
         .unwrap_or_else(|| panic!("no fixture case {name}"));
+    let mut data = if file == ISSUES_READ_FILE {
+        issues_read_world(app).await?
+    } else {
+        php_dataset(app).await?
+    };
     let position = cases.iter().position(|case| case["name"] == name).expect("found above");
     for earlier in &cases[..position] {
         prepare(&mut data, earlier).await?;
@@ -57,7 +61,8 @@ async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
     assert_eq!(actual["isError"], expected["isError"], "{name}: isError of {actual}");
     let expected_text = text(expected);
     match serde_json::from_str::<Value>(expected_text) {
-        Ok(expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
+        Ok(mut expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
+            adjust_for_membership(name, &mut expected_payload);
             let root = if case["tool"] == "current" { "workspace" } else { "root" };
             let actual_payload = normalize(&payload(actual), root);
             assert_eq!(actual_payload, expected_payload, "{name}");
@@ -83,6 +88,16 @@ const DEVIATIONS: &[(&str, &str)] = &[
         "Team key 'TEAM' already exists in this workspace.",
     ),
 ];
+
+/// Users are shown only while members of the workspace (the addendum's rule). In the read-tools
+/// fixture ENG-4 is assigned to a user who is not a member, which PHP shows by name; the port
+/// answers `null`. These two cases are PHP's answer with that one value overridden.
+fn adjust_for_membership(case: &str, expected: &mut Value) {
+    if matches!(case, "issues_get_archived" | "board_issue_archived") {
+        assert!(expected["assignee"].is_object(), "{case}: PHP names the non-member");
+        expected["assignee"] = Value::Null;
+    }
+}
 
 /// What `dump-contract.php` does before a case (its `before` closures).
 async fn prepare(data: &mut PhpDataset, case: &Value) -> laravel::Result<()> {
@@ -184,6 +199,118 @@ fixture_cases![
     teams_create_team_key,
     teams_create_key_without_letters,
     teams_create_long_name,
+    issues_get_rich,
+    issues_get_lowercase_identifier,
+    issues_get_plain,
+    issues_get_child,
+    issues_get_archived,
+    issues_get_as_user_b,
+    issues_get_explicit_workspace,
+    issues_get_unknown_issue,
+    issues_get_unknown_team,
+    issues_get_deleted_issue,
+    issues_get_foreign_identifier,
+    issues_get_foreign_workspace_slug,
+    issues_get_missing_identifier,
+    issues_get_invalid_identifier,
+    board_issues_no_filters,
+    board_issues_no_filters_user_b,
+    board_issues_view_mine,
+    board_issues_view_mine_user_c,
+    board_issues_view_all,
+    board_issues_query_text,
+    board_issues_query_uppercase,
+    board_issues_query_without_accent,
+    board_issues_query_accent,
+    board_issues_query_percent,
+    board_issues_query_lone_percent,
+    board_issues_query_underscore,
+    board_issues_query_lone_underscore,
+    board_issues_query_bang,
+    board_issues_query_backslash,
+    board_issues_query_identifier,
+    board_issues_query_identifier_padded,
+    board_issues_query_unknown_identifier,
+    board_issues_query_foreign_identifier,
+    board_issues_query_blank,
+    board_issues_query_no_match,
+    board_issues_query_too_long,
+    board_issues_team,
+    board_issues_team_unknown,
+    board_issues_team_foreign,
+    board_issues_state_started,
+    board_issues_state_invalid,
+    board_issues_assignee_me,
+    board_issues_assignee_email,
+    board_issues_assignee_unassigned,
+    board_issues_assignee_unknown_email,
+    board_issues_priority_zero,
+    board_issues_priority_urgent,
+    board_issues_labels_two,
+    board_issues_labels_one,
+    board_issues_labels_unknown,
+    board_issues_labels_foreign,
+    board_issues_project,
+    board_issues_project_foreign,
+    board_issues_cycle_number,
+    board_issues_cycle_number_one,
+    board_issues_limit_one,
+    board_issues_limit_max,
+    board_issues_limit_zero,
+    board_issues_limit_over_max,
+    board_issues_combined,
+    board_issues_validation_errors,
+    board_issues_foreign_workspace_slug,
+    board_issues_explicit_workspace,
+    board_issue_rich,
+    board_issue_child,
+    board_issue_stored_branch,
+    board_issue_long_title_branch,
+    board_issue_accented_title_branch,
+    board_issue_archived,
+    board_issue_as_user_b,
+    board_issue_unknown_issue,
+    board_issue_unknown_team,
+    board_issue_deleted_issue,
+    board_issue_foreign_identifier,
+    board_issue_foreign_workspace_slug,
+    board_issue_missing_identifier,
+    board_issue_invalid_identifier,
+    inbox_list_user_a,
+    inbox_list_user_b,
+    inbox_list_user_c,
+    inbox_list_explicit_workspace,
+    inbox_list_foreign_workspace_slug,
+    labels_list_eng,
+    labels_list_lowercase_key,
+    labels_list_as_user_b,
+    labels_list_team_without_labels,
+    labels_list_unknown_team,
+    labels_list_foreign_team,
+    labels_list_foreign_workspace_slug,
+    labels_list_missing_team_key,
+    labels_list_team_key_too_long,
+    search_issue_title,
+    search_case_insensitive,
+    search_description,
+    search_percent_is_literal,
+    search_lone_percent,
+    search_underscore_is_literal,
+    search_backslash_quirk,
+    search_project_and_cycle,
+    search_project_description,
+    search_everything,
+    search_limit_one,
+    search_limit_slices_the_mix,
+    search_no_results,
+    search_as_user_b,
+    search_foreign_term,
+    search_missing_query,
+    search_query_too_long,
+    search_limit_zero,
+    search_limit_over_max,
+    search_validation_errors,
+    search_foreign_workspace_slug,
 ];
 
 /// Every fixture case of a tool in the production registry has its test above.

@@ -110,6 +110,7 @@ async fn workspace_fixture(key: &str) -> laravel::Result<WsFixture> {
 pub mod mcp;
 pub mod php_dataset;
 pub mod php_dump;
+pub mod read_world;
 
 /// Makes `user` the owner of a workspace of their own, so that `RequireWorkspace` does not send
 /// them to onboarding. For tests of routes that have nothing to do with workspaces.
