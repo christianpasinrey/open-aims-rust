@@ -152,7 +152,7 @@ fn registry_with(probe: Probe) -> std::thread::Result<Registry> {
 #[test]
 fn registry_refuses_a_tool_with_an_unported_rule() {
     let refused = registry_with(Probe {
-        rules: &[("title", "required|string"), ("slug", "nullable|date")],
+        rules: &[("title", "required|string"), ("slug", "nullable|email")],
         unvalidated: &[],
     });
     assert!(refused.is_err());
@@ -199,7 +199,64 @@ const LENIENT: &[(&str, &str)] = &[
     (
         "teams_create_missing_name",
         "teams-create runs no Validator: a missing name reaches its own check, 'name is required.'",
+    ), // ---- Phase 2 task 7 ----
+    (
+        "issues_update_description_null",
+        "issues-update: `sometimes|nullable` accepts null (clears the field), which the published schema does not say",
     ),
+    (
+        "issues_update_estimate_null",
+        "issues-update: `sometimes|nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "issues_update_due_date_null",
+        "issues-update: `sometimes|nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "issues_update_state_null",
+        "issues-update: `sometimes|nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "issues_update_assignee_null",
+        "issues-update: `sometimes|nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "issues_update_parent_clear",
+        "issues-update: `sometimes|nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "issues_update_project_null",
+        "issues-update: `sometimes|nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "issues_update_milestone_null",
+        "issues-update: `sometimes|nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "issues_update_cycle_null",
+        "issues-update: `sometimes|nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "issues_update_priority_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "issues_update_priority_blank",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "issues_update_estimate_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "issues_update_cycle_set_by_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "issues_link_remove_as_a_string_one",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    // ---- end task 7 ----
 ];
 
 /// Cases Laravel's validation refused for a value rule (`regex`, `in`, `min`, `max`, a blank
@@ -216,6 +273,30 @@ const REFUSED_FOR_ITS_VALUE: &[&str] = &[
     "search_limit_zero",
     "search_limit_over_max",
     "search_validation_errors",
+    // ---- Phase 2 task 7 ----
+    "issues_update_priority_out_of_range",
+    "issues_update_estimate_negative",
+    "issues_update_due_date_tomorrow",
+    "issues_update_due_date_not_a_date",
+    "issues_update_due_date_does_not_exist",
+    "issues_update_title_with_a_blank_title",
+    "issues_update_title_256_is_a_500_in_php",
+    "issues_update_title_501_is_refused",
+    "issues_update_state_too_long",
+    "issues_update_parent_malformed",
+    "issues_update_cycle_zero",
+    "issues_update_labels_too_long",
+    "issues_update_plan_libs_with_md",
+    "issues_update_plan_libs_without_a_format",
+    "issues_update_plan_libs_unknown_library",
+    "issues_update_plan_format_invalid",
+    "issues_update_plan_failing_title_saves_no_plan",
+    "issues_update_invalid_identifier",
+    "issues_transition_to_too_long",
+    "issues_transition_validation_errors",
+    "issues_link_unknown_type",
+    "issues_link_malformed_identifiers",
+    // ---- end task 7 ----
 ];
 
 /// Checks one `mcp-calls.json` case against its tool's `inputSchema`: arguments PHP accepted fit
@@ -246,14 +327,16 @@ fn check_case_against_schema(case: &Value, tool: &dyn Tool) -> Result<(), String
 fn fixture_arguments_fit_the_input_schema() {
     let registry = app::mcp_registry();
     let mut checked = 0;
+    let mut problems = Vec::new();
     for case in call_cases() {
         if let Some(tool) = registry.find(case["tool"].as_str().unwrap()) {
             if let Err(problem) = check_case_against_schema(&case, tool) {
-                panic!("{problem}");
+                problems.push(problem);
             }
             checked += 1;
         }
     }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
     assert!(checked > 0);
 }
 
