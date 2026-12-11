@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
+use crate::core::text::slug;
 use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::validation::php_trim;
 use crate::models::{User, php_date};
@@ -87,22 +88,6 @@ pub fn branch_name(stored: Option<&str>, title: &str, identifier: &str) -> Strin
     }
     let joined: String = format!("{prefix}-{slug}").chars().take(BRANCH_NAME_MAX).collect();
     joined.trim_end_matches('-').to_owned()
-}
-
-/// Laravel's `Str::slug`, as the port spells it (decision D19): transliterated to ASCII with
-/// `deunicode`, where Laravel uses `voku/portable-ascii` (see "Deliberate deviations" in
-/// `docs/framework-notes.md`). `@` reads as `at`, anything but letters, digits, whitespace, `-` and
-/// `_` is dropped, and runs of those separators collapse to one `-`.
-pub fn slug(title: &str) -> String {
-    let ascii = deunicode::deunicode(title).replace('@', "-at-").to_lowercase();
-    let kept: String = ascii
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || c.is_whitespace() || matches!(c, '-' | '_'))
-        .collect();
-    kept.split(|c: char| c.is_whitespace() || matches!(c, '-' | '_'))
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("-")
 }
 
 /// What [`row`](Board::row) needs for a list of issues, read once for the whole list.
