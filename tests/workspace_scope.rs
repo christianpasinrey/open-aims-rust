@@ -6,7 +6,7 @@ use app::core::workspace::{
 };
 use app::models::User;
 use app::modules::issues::models::Issue;
-use app::modules::projects::models::{Project, ProjectMilestone};
+use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
 use app::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use app::modules::workspaces::models::{Workspace, WorkspaceMember};
 use laravel::auth::Authenticate;
@@ -1955,6 +1955,65 @@ async fn force_delete_removes_only_a_row_of_the_workspace(app: Application) -> l
     let error = ws_a.force_delete(&b.issues[0]).await.unwrap_err();
     assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
     app.assert_database_has("issues", json!({ "id": b.issues[0].id })).await;
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Join models of projects.
+
+/// PHP deletes a label and `project_labels` cascades. With its model classified, the door judges
+/// those rows: one of another workspace still refuses, the workspace's own cascade.
+#[laravel::test]
+async fn force_delete_judges_project_labels(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let [bug] = <[Label; 1]>::try_from(labels(&a, &["bug"]).await?).unwrap();
+    let project_a = create!(Project::factory() { workspace: &a.workspace }).await?;
+    let project_b = create!(Project::factory() { workspace: &b.workspace }).await?;
+    ws_a.pivot(ProjectLabel::project_id, project_a.id, ProjectLabel::label_id)
+        .attach(&[bug.id])
+        .await?;
+    let (project_b_id, bug_id) = (project_b.id, bug.id);
+    laravel::db::query!("INSERT INTO project_labels (project_id, label_id) VALUES ({project_b_id}, {bug_id})")
+        .statement()
+        .await?;
+
+    let error = ws_a.force_delete(&bug).await.unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    app.assert_database_has(
+        "project_labels",
+        json!({ "project_id": project_b.id, "label_id": bug.id }),
+    )
+    .await;
+
+    laravel::db::query!("DELETE FROM project_labels WHERE project_id = {project_b_id}")
+        .statement()
+        .await?;
+    ws_a.force_delete(&bug).await?;
+    app.assert_database_missing("project_labels", json!({ "label_id": bug.id }))
+        .await;
+    app.assert_database_missing("labels", json!({ "id": bug.id })).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn project_teams_join_only_teams_of_the_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+    let teams_of = ws_a.pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id);
+
+    assert_eq!(teams_of.attach(&[a.team.id]).await?, [a.team.id]);
+    let error = teams_of.attach(&[b.team.id]).await.unwrap_err();
+    assert_eq!(
+        violation(&error),
+        &WorkspaceViolation::ForeignParent {
+            column: "team_id",
+            model: "Team"
+        }
+    );
 
     Ok(())
 }
