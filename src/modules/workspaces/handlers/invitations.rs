@@ -3,7 +3,7 @@
 use laravel::mail;
 use laravel::prelude::*;
 
-use super::is_admin;
+use super::{door_if_any, is_admin};
 use crate::core::workspace::{CurrentWorkspace, InviteRole};
 use crate::modules::workspaces::mails::WorkspaceInvitationMail;
 
@@ -22,7 +22,7 @@ struct SendInvitation {
 /// it again. Re-inviting an address re-issues its invitation (a new token, which kills the old
 /// link) and sends the mail again.
 pub async fn store(ws: Result<CurrentWorkspace, laravel::Error>, request: Request) -> laravel::Result<Redirect> {
-    let ws = ws.map_err(|_| laravel::abort_with(404, "No active workspace."))?;
+    let ws = door_if_any(ws)?.ok_or_else(|| laravel::abort_with(404, "No active workspace."))?;
     if !is_admin(&ws) {
         return Err(laravel::abort_with(403, ONLY_ADMINS));
     }

@@ -7,7 +7,7 @@ use laravel::mail;
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use super::{is_admin, no_data, route_id};
+use super::{door_if_any, is_admin, no_data, route_id};
 use crate::core::workspace::{CurrentWorkspace, JoinDecision};
 use crate::models::{User, php_date};
 use crate::modules::workspaces::mails::WorkspaceJoinDecisionMail;
@@ -16,7 +16,9 @@ use crate::modules::workspaces::models::WorkspaceJoinRequest;
 /// `GET /workspace/requests`: the pending requests, oldest first; nothing for anyone who is not an
 /// owner or admin, or who has no workspace.
 pub async fn index(ws: Result<CurrentWorkspace, laravel::Error>) -> laravel::Result<Json<Value>> {
-    let Ok(ws) = ws else { return Ok(no_data()) };
+    let Some(ws) = door_if_any(ws)? else {
+        return Ok(no_data());
+    };
     if !is_admin(&ws) {
         return Ok(no_data());
     }

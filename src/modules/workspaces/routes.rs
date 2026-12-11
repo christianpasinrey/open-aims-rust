@@ -1,7 +1,9 @@
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::modules::workspaces::handlers::{self, accept, discovery, inbox, invitations, join_requests, user_search};
+use crate::modules::workspaces::handlers::{
+    accept, discovery, inbox, invitations, join_requests, user_search, workspaces,
+};
 
 /// PHP's `['web', 'throttle:10,1']` routes, open to guests: the page of an invitation link and the
 /// form that accepts it (which may create the account, so it also draws on the per-address bucket of
@@ -20,12 +22,12 @@ pub fn guest_routes(route: &mut Router, per_address: Throttle) {
 /// (`verified` is not ported, see `docs/framework-notes.md`), with the workspace resolved by the
 /// `web` group.
 pub fn routes(route: &mut Router) {
-    route.get("/onboarding", handlers::onboarding);
-    route.get("/workspace/members", handlers::members);
-    route.get("/workspace/settings", handlers::settings);
-    route.post("/workspaces", handlers::store);
-    route.post("/workspace/switch", handlers::switch);
-    route.patch("/workspace/{slug}", handlers::update);
+    route.get("/onboarding", workspaces::onboarding);
+    route.get("/workspace/members", workspaces::members);
+    route.get("/workspace/settings", workspaces::settings);
+    route.post("/workspaces", workspaces::store);
+    route.post("/workspace/switch", workspaces::switch);
+    route.patch("/workspace/{slug}", workspaces::update);
 
     route.post("/workspace/invitations", invitations::store);
     route.get("/workspace/users/search", user_search::index);

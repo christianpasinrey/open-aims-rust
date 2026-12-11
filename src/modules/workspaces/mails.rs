@@ -23,6 +23,12 @@ fn escaped(url: &str) -> String {
         .replace('\'', "&#039;")
 }
 
+/// A subject without control characters: a workspace or user name with a line break would make the
+/// header invalid, and the send would fail after the row it announces was written.
+fn one_line(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control()).collect()
+}
+
 /// What `emails.notification` takes (`badge` and the status change are unused by these mails).
 struct Layout<'a> {
     subject: String,
@@ -51,7 +57,7 @@ impl Layout<'_> {
             },
         );
 
-        Ok(Message::new().subject(self.subject.as_str()).html(html))
+        Ok(Message::new().subject(one_line(&self.subject)).html(html))
     }
 }
 
@@ -60,13 +66,26 @@ fn app_name() -> String {
 }
 
 /// `WorkspaceInvitationNotification`, to the invited address (an on-demand route in PHP).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct WorkspaceInvitationMail {
     pub token: String,
     pub workspace_name: String,
     pub inviter_name: String,
     pub email: String,
     pub expires_at: Timestamp,
+}
+
+/// The token is the credential of the link: it never reaches a log or a failed test's output.
+impl std::fmt::Debug for WorkspaceInvitationMail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WorkspaceInvitationMail")
+            .field("token", &"[redacted]")
+            .field("workspace_name", &self.workspace_name)
+            .field("inviter_name", &self.inviter_name)
+            .field("email", &self.email)
+            .field("expires_at", &self.expires_at)
+            .finish()
+    }
 }
 
 impl Mailable for WorkspaceInvitationMail {

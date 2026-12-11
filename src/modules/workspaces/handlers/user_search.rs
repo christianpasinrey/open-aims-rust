@@ -4,7 +4,7 @@
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use super::no_data;
+use super::{door_if_any, no_data};
 use crate::core::workspace::CurrentWorkspace;
 
 #[laravel::query]
@@ -18,7 +18,9 @@ pub async fn index(
     ws: Result<CurrentWorkspace, laravel::Error>,
     Query(query): Query<UserSearch>,
 ) -> laravel::Result<Json<Value>> {
-    let Ok(ws) = ws else { return Ok(no_data()) };
+    let Some(ws) = door_if_any(ws)? else {
+        return Ok(no_data());
+    };
     let found = ws.users_to_invite(query.q.as_deref().unwrap_or("")).await?;
 
     Ok(Json(json!({ "data": found })))
