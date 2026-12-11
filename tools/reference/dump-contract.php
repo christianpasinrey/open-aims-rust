@@ -376,6 +376,48 @@ $users = ['user_a' => $a['user'], 'user_b' => $b['user']];
 /** @var HttpKernel $kernel */
 $kernel = $app->make(HttpKernel::class);
 
+// Hygiene guard. Every section must leave the reference dataset as it found it (so a fixture never
+// depends on what an earlier section wrote, and a section can be re-ordered or skipped). The dataset
+// is checksummed table by table right after it is seeded; `$checkpoint` runs at each section boundary
+// and stops the dump naming the tables that changed, the cache if it still holds limiter or claim keys
+// and the clock if it is not the frozen one. A section that writes runs inside a transaction it rolls
+// back (`DB::beginTransaction()` ... `DB::rollBack()`) and flushes the cache it filled.
+$datasetChecksums = static function (): array {
+    $tables = array_map(static fn (object $row): string => (string) array_values((array) $row)[0], Illuminate\Support\Facades\DB::select('SHOW TABLES'));
+    $sums = [];
+    foreach ($tables as $table) {
+        $row = Illuminate\Support\Facades\DB::selectOne('CHECKSUM TABLE `'.$table.'`');
+        $sums[$table] = (string) ($row->Checksum ?? '');
+    }
+
+    return $sums;
+};
+$datasetBaseline = $datasetChecksums();
+$checkpoint = static function (string $reachedSection) use ($datasetChecksums, $datasetBaseline): void {
+    $problems = [];
+    if (Illuminate\Support\Facades\DB::transactionLevel() !== 0) {
+        $problems[] = 'a transaction is still open';
+    }
+    $now = Carbon::getTestNow();
+    if ($now === null || $now->format('Y-m-d H:i:s') !== '2026-01-15 12:00:00') {
+        $problems[] = 'the frozen clock is '.($now?->toDateTimeString() ?? 'not set').', not 2026-01-15 12:00:00';
+    }
+    // The array cache holds the rate limiters and the replay claims of the requests made so far.
+    $store = app('cache')->store()->getStore();
+    $held = $store instanceof Illuminate\Cache\ArrayStore ? array_keys((new ReflectionProperty($store, 'storage'))->getValue($store)) : [];
+    if ($held !== []) {
+        $problems[] = 'the cache still holds '.implode(', ', array_slice($held, 0, 5));
+    }
+    $changed = array_keys(array_diff_assoc($datasetChecksums(), $datasetBaseline));
+    if ($changed !== []) {
+        $problems[] = 'tables changed: '.implode(', ', $changed);
+    }
+    if ($problems !== []) {
+        throw new RuntimeException("The section before \"{$reachedSection}\" left the dataset dirty: ".implode('; ', $problems));
+    }
+};
+
+$checkpoint('2. password-hash.json (bcrypt salts are random: keep the existing hash while it verifies)');
 // ---------------------------------------------------------------------------
 // 2. password-hash.json (bcrypt salts are random: keep the existing hash while it verifies)
 // ---------------------------------------------------------------------------
@@ -390,6 +432,7 @@ if (is_file($hashFile)) {
 fwrite(STDERR, "Writing fixtures to {$outDir}\n");
 write_fixture($outDir, 'password-hash.json', ['plain' => 'password', 'hash' => $hash ?? Hash::make('password')]);
 
+$checkpoint('3. MCP: initialize and listings');
 // ---------------------------------------------------------------------------
 // 3. MCP: initialize and listings
 // ---------------------------------------------------------------------------
@@ -405,6 +448,7 @@ write_fixture($outDir, 'mcp-tools-list.json', normalize_document($toolsList->res
 write_fixture($outDir, 'mcp-resources-list.json', normalize_document(mcp($kernel, $users['user_a'], 'resources/list')->result, 'root'));
 write_fixture($outDir, 'mcp-prompts-list.json', normalize_document(mcp($kernel, $users['user_a'], 'prompts/list')->result, 'root'));
 
+$checkpoint('4. Inertia pages (login first: it needs a guest)');
 // ---------------------------------------------------------------------------
 // 4. Inertia pages (login first: it needs a guest)
 // ---------------------------------------------------------------------------
@@ -435,9 +479,11 @@ $inertia = static function (string $uri, ?App\Models\User $user) use ($kernel, $
 write_fixture($outDir, 'inertia-login.json', normalize_document($inertia('/login', null), 'root'));
 write_fixture($outDir, 'inertia-issues-index.json', normalize_document($inertia('/issues', $users['user_a']), 'root'));
 
+$checkpoint('5. OAuth discovery + dynamic client registration');
 // ---------------------------------------------------------------------------
 // 5. OAuth discovery + dynamic client registration
 // ---------------------------------------------------------------------------
+DB::beginTransaction(); // registers an OAuth client
 $registerRequest = [
     'client_name' => 'Fixture Client',
     'redirect_uris' => ['https://client.example.test/callback'],
@@ -456,6 +502,8 @@ write_fixture($outDir, 'oauth-metadata.json', normalize_document((object) [
     'register_response' => json_decode((string) $registerResponse->getContent()),
 ], 'root'));
 
+DB::rollBack();
+$checkpoint('5b. HTTP-level behaviour of POST/GET/DELETE /mcp (mcp-transport.json)');
 // ---------------------------------------------------------------------------
 // 5b. HTTP-level behaviour of POST/GET/DELETE /mcp (mcp-transport.json)
 // ---------------------------------------------------------------------------
@@ -547,6 +595,7 @@ $transport('tools_call_unknown_tool', 'POST', $json + $bearer + $session, json_e
 app('auth')->forgetGuards();
 write_fixture($outDir, 'mcp-transport.json', $transportCases);
 
+$checkpoint('6. MCP tool calls over the seeded data');
 // ---------------------------------------------------------------------------
 // 6. MCP tool calls over the seeded data
 // ---------------------------------------------------------------------------
@@ -690,10 +739,10 @@ $add('issues_create_blank_priority', 'issues-create', 'user_a', [
     'skip_scrum' => true,
 ]);
 
-// Teams tools (Phase 1, Task 1.7b). They create teams and a third user, so they run inside a
-// transaction that is rolled back after the last of them: the later fixtures see the dataset as
-// before. Cases run in order on one dataset, like the ones above.
-$rolledBackFrom = count($cases);
+// Teams tools (Phase 1, Task 1.7b). They create teams and a third user. Every case of this section
+// runs inside one transaction rolled back after the last of them (the valid `issues-create` above
+// and the teams tools write): the later fixtures see the dataset as before. Cases run in order on
+// one dataset, like the ones above.
 $add('teams_list_single', 'teams-list', 'user_a', []);
 $add('teams_create_minimal', 'teams-create', 'user_a', ['name' => 'Design Systems']);
 $add('teams_create_with_key', 'teams-create', 'user_a', ['name' => ' Zeta Ops ', 'key' => 'zz-9']);
@@ -738,10 +787,8 @@ $add('teams_create_key_without_letters', 'teams-create', 'user_a', ['name' => 'B
 $add('teams_create_long_name', 'teams-create', 'user_a', ['name' => str_repeat('n', 256)]);
 
 $calls = [];
+DB::beginTransaction();
 foreach ($cases as $i => $case) {
-    if ($i === $rolledBackFrom) {
-        Illuminate\Support\Facades\DB::beginTransaction();
-    }
     if ($case['before'] !== null) {
         ($case['before'])();
     }
@@ -762,11 +809,11 @@ foreach ($cases as $i => $case) {
         'response' => $response,
     ];
 }
-if (Illuminate\Support\Facades\DB::transactionLevel() > 0) {
-    Illuminate\Support\Facades\DB::rollBack();
-}
+DB::rollBack();
+unset($users['user_c']); // the user the teams cases made is gone
 write_fixture($outDir, 'mcp-calls.json', $calls);
 
+$checkpoint('7. Fortify pages: forgot password, reset password, verify email');
 // ---------------------------------------------------------------------------
 // 7. Fortify pages: forgot password, reset password, verify email
 // ---------------------------------------------------------------------------
@@ -784,10 +831,12 @@ write_fixture($outDir, 'inertia-verify-email.json', normalize_document($inertia(
 Illuminate\Support\Facades\DB::table('users')->where('id', $users['user_a']->id)->update(['email_verified_at' => $verifiedAt]);
 app('auth')->forgetGuards();
 
+$checkpoint('7b. Workspace pages: onboarding (a user with no workspace), settings and members');
 // ---------------------------------------------------------------------------
 // 7b. Workspace pages: onboarding (a user with no workspace), settings and members
 // ---------------------------------------------------------------------------
-// user_c belongs to no workspace; for the members page they join Alpha Lab for a moment.
+// user_c belongs to no workspace; for the members page they join Alpha Lab for a moment (rolled back).
+DB::beginTransaction(); // creates user_c and a membership
 $userC = new App\Models\User(['name' => 'Cy Example', 'email' => 'cy@example.test', 'password' => 'password']);
 $userC->forceFill(['email_verified_at' => Carbon::now()])->save();
 $users['user_c'] = $userC;
@@ -797,7 +846,7 @@ write_fixture($outDir, 'inertia-onboarding.json', normalize_document($inertia('/
 app('session')->driver()->flush();
 write_fixture($outDir, 'inertia-workspace-settings.json', normalize_document($inertia('/workspace/settings', $users['user_a']), 'root'));
 
-$cyMembership = App\Modules\Workspaces\Models\WorkspaceMember::create([
+App\Modules\Workspaces\Models\WorkspaceMember::create([
     'workspace_id' => $a['workspace']->id,
     'user_id' => $userC->id,
     'role' => 'member',
@@ -821,9 +870,11 @@ write_fixture($outDir, 'workspace-members-json.json', [
     'query_json' => normalize_document($membersJson('/workspace/members?json=1'), 'root'),
     'accept_json' => normalize_document($membersJson('/workspace/members'), 'root'),
 ]);
-$cyMembership->delete();
+DB::rollBack();
+unset($users['user_c']);
 app('auth')->forgetGuards();
 
+$checkpoint('8. Fortify mails: password reset and email verification for user_a');
 // ---------------------------------------------------------------------------
 // 8. Fortify mails: password reset and email verification for user_a
 // ---------------------------------------------------------------------------
@@ -880,6 +931,7 @@ $mailPlaceholders = static function (array $mail, int $userId): array {
     return $mail;
 };
 
+DB::beginTransaction(); // the reset link writes a password_reset_tokens row
 $capturedMails();
 $userA = App\Models\User::findOrFail($users['user_a']->id);
 $status = Illuminate\Support\Facades\Password::broker()->sendResetLink(['email' => $userA->email]);
@@ -898,13 +950,16 @@ if (count($verifyMails) !== 1) {
     throw new RuntimeException('expected one verification mail, got '.count($verifyMails));
 }
 write_fixture($outDir, 'mail-verify-email.json', $mailPlaceholders($verifyMails[0], $userA->id));
+DB::rollBack();
 
+$checkpoint('9. Fortify password confirmation and two-factor: pages and JSON answers (user_a)');
 // ---------------------------------------------------------------------------
 // 9. Fortify password confirmation and two-factor: pages and JSON answers (user_a)
 // ---------------------------------------------------------------------------
 // Runs last: it turns two-factor on for user_a, which no earlier fixture may see. Requests go
 // through the HTTP kernel with a cookie jar, so the session (login, password confirmation, pending
 // two-factor login) carries from one request to the next as in a browser.
+DB::beginTransaction(); // two-factor is turned on and off again for user_a
 write_fixture($outDir, 'inertia-confirm-password.json', normalize_document($inertia('/user/confirm-password', $users['user_a']), 'root'));
 app('auth')->forgetGuards();
 
@@ -1022,14 +1077,18 @@ $call('challenge_recovery_code', 'POST', '/two-factor-challenge', ['recovery_cod
 $call('confirm_password_again', 'POST', '/user/confirm-password', ['password' => 'password']);
 $call('disable', 'DELETE', '/user/two-factor-authentication');
 write_fixture($outDir, 'two-factor-json.json', $cases);
+DB::rollBack();
+app('cache')->flush(); // the login and two-factor limiters
 app('auth')->forgetGuards();
 
+$checkpoint('9b. Team labels: the management page and the write/preview endpoints (user_a)');
 // ---------------------------------------------------------------------------
 // 9b. Team labels: the management page and the write/preview endpoints (user_a)
 // ---------------------------------------------------------------------------
 // Runs before the teams section, which adds teams to Alpha Lab (the sidebar of this page would list
 // them) and after the two-factor section. It adds labels and soft-deletes an issue of Alpha Lab, which
 // no earlier fixture may see. Requests go through the kernel as user_a (guard set directly).
+DB::beginTransaction(); // labels are created, edited and deleted, an issue is trashed
 app('auth')->forgetGuards();
 app()->forgetInstance('current.workspace');
 app('session.store')->flush(); // `back()` without a Referer falls back to the session's previous URL
@@ -1151,20 +1210,21 @@ $labelCalls[] = [
     'body' => ['rows' => DB::table('issue_labels')->where('label_id', $labelBug->id)->count()],
 ];
 write_fixture($outDir, 'labels-calls.json', $labelCalls);
-$issuesA[2]->restore(); // the sections after this one count issues
+DB::rollBack(); // the sections after this one count issues and labels
 Carbon::setTestNow(Carbon::parse('2026-01-15 12:00:00', 'UTC'));
 app('auth')->forgetGuards();
 
+$checkpoint('9c. Workspace routes: what each answers (status, redirect, JSON, session, rows written)');
 // ---------------------------------------------------------------------------
 // 9c. Workspace routes: what each answers (status, redirect, JSON, session, rows written)
 // ---------------------------------------------------------------------------
-// Runs after everything else because the cases write: user_c (no workspace) creates workspaces,
-// user_a edits Alpha Lab. Each case is one request as a signed-in user with a fresh array session.
+// The cases write: user_c (no workspace) creates workspaces, user_a edits Alpha Lab; all of it is
+// rolled back at the end. Each case is one request as a signed-in user with a fresh array session.
+DB::beginTransaction(); // user_c, the workspaces the cases create and the edits of Alpha Lab are rolled back
+$userC = new App\Models\User(['name' => 'Cy Example', 'email' => 'cy@example.test', 'password' => 'password']);
+$userC->forceFill(['email_verified_at' => Carbon::now()])->save();
+$users['user_c'] = $userC;
 $wsCases = [];
-$wsBaseline = [
-    'alpha' => Illuminate\Support\Facades\DB::table('workspaces')->where('id', $a['workspace']->id)->first(),
-    'keep' => [$a['workspace']->id, $b['workspace']->id],
-];
 $wsSeen = [];
 $wsState = static function (): array {
     $rows = [];
@@ -1320,21 +1380,11 @@ foreach ($wsCases as $i => $case) {
 }
 write_fixture($outDir, 'workspaces-http.json', $wsFixture);
 
-// Put the dataset back as it was, so the sections after this one produce what they did before it.
-$wsDb = Illuminate\Support\Facades\DB::connection();
-$wsDb->table('workspace_members')->where('user_id', $userC->id)->delete();
-$wsExtra = $wsDb->table('workspaces')->whereNotIn('id', $wsBaseline['keep'])->pluck('id')->all();
-$wsDb->table('workflow_states')->whereIn('team_id', $wsDb->table('teams')->whereIn('workspace_id', $wsExtra)->select('id'))->delete();
-$wsDb->table('teams')->whereIn('workspace_id', $wsExtra)->delete();
-$wsDb->table('workspace_members')->whereIn('workspace_id', $wsExtra)->delete();
-$wsDb->table('workspaces')->whereIn('id', $wsExtra)->delete();
-$wsDb->table('workspaces')->where('id', $wsBaseline['alpha']->id)->update([
-    'name' => $wsBaseline['alpha']->name,
-    'settings' => $wsBaseline['alpha']->settings,
-    'updated_at' => $wsBaseline['alpha']->updated_at,
-]);
+DB::rollBack();
+unset($users['user_c']);
 app('auth')->forgetGuards();
 
+$checkpoint('10. Teams (Task 1.6): the write routes, the member routes and their pages');
 // ---------------------------------------------------------------------------
 // 10. Teams (Task 1.6): the write routes, the member routes and their pages
 // ---------------------------------------------------------------------------
@@ -1350,18 +1400,25 @@ $makeUser = static function (string $name, string $email): App\Models\User {
 
     return $user;
 };
-$cleo = $makeUser('Cleo Example', 'cleo@example.test');
-$dan = $makeUser('Dan Example', 'dan@example.test');
-$eve = $makeUser('Eve Example', 'eve@example.test');
-$gus = $makeUser('Gus Example', 'gus@example.test');
-foreach ([[$cleo, 'member'], [$dan, 'admin'], [$gus, 'guest']] as [$member, $role]) {
-    App\Modules\Workspaces\Models\WorkspaceMember::create([
-        'workspace_id' => $a['workspace']->id,
-        'user_id' => $member->id,
-        'role' => $role,
-        'joined_at' => Carbon::now(),
-    ]);
-}
+/** Four more users: cleo (member of Alpha Lab), dan (admin), eve (no workspace) and gus (guest). The invitations section builds the same cast. */
+$seedAlphaCast = static function () use ($makeUser, $a): array {
+    $cleo = $makeUser('Cleo Example', 'cleo@example.test');
+    $dan = $makeUser('Dan Example', 'dan@example.test');
+    $eve = $makeUser('Eve Example', 'eve@example.test');
+    $gus = $makeUser('Gus Example', 'gus@example.test');
+    foreach ([[$cleo, 'member'], [$dan, 'admin'], [$gus, 'guest']] as [$member, $role]) {
+        App\Modules\Workspaces\Models\WorkspaceMember::create([
+            'workspace_id' => $a['workspace']->id,
+            'user_id' => $member->id,
+            'role' => $role,
+            'joined_at' => Carbon::now(),
+        ]);
+    }
+
+    return [$cleo, $dan, $eve, $gus];
+};
+DB::beginTransaction(); // the cast, the teams and the memberships are rolled back
+[$cleo, $dan, $eve, $gus] = $seedAlphaCast();
 $teamUsers = ['ada' => $a['user'], 'ben' => $b['user'], 'cleo' => $cleo, 'dan' => $dan, 'eve' => $eve, 'gus' => $gus];
 
 // The in-process session store keeps its attributes from one request to the next (a new id does not
@@ -1523,8 +1580,11 @@ foreach ([
     app('session.store')->flush();
     write_fixture($outDir, $file, normalize_document($inertia($uri, $teamUsers[$who]), 'root'));
 }
+DB::rollBack();
+app('cache')->flush();
 app('auth')->forgetGuards();
 
+$checkpoint('10b. Invitations, join requests, discovery and user search (Task 1.5)');
 // ---------------------------------------------------------------------------
 // 10b. Invitations, join requests, discovery and user search (Task 1.5)
 // ---------------------------------------------------------------------------
@@ -1535,6 +1595,8 @@ app('auth')->forgetGuards();
 // messages, a redirect is recorded as its `location` and the errors it flashed. After each case the
 // relevant state is read back (`state`), with the mails the request sent and what the session holds.
 fwrite(STDERR, "Workspace invitations, join requests, discovery...\n");
+DB::beginTransaction(); // everything below, including the cast, is rolled back
+[$cleo, $dan, $eve, $gus] = $seedAlphaCast();
 Carbon::setTestNow(Carbon::parse('2026-01-15 14:00:00', 'UTC'));
 $InvWorkspace = App\Modules\Workspaces\Models\Workspace::class;
 $InvMember = App\Modules\Workspaces\Models\WorkspaceMember::class;
@@ -1848,10 +1910,13 @@ $mkInvite('page_existing', $a['workspace'], 'cleo@example.test', 'member', 'q', 
 write_fixture($outDir, 'inertia-accept-invitation.json', normalize_document($inertia('/invite/'.str_repeat('p', 64), null), 'root'));
 write_fixture($outDir, 'inertia-accept-invitation-existing-account.json', normalize_document($inertia('/invite/'.str_repeat('q', 64), null), 'root'));
 write_fixture($outDir, 'inertia-accept-invitation-invalid.json', normalize_document($inertia('/invite/'.str_repeat('d', 64), null), 'root'));
+DB::rollBack();
+app('cache')->flush();
 app('auth')->forgetGuards();
 Carbon::setTestNow(Carbon::parse('2026-01-15 12:00:00', 'UTC'));
 
 
+$checkpoint('11. GitHub sign-in (Socialite): the authorize redirect and the failure page');
 // ---------------------------------------------------------------------------
 // 11. GitHub sign-in (Socialite): the authorize redirect and the failure page
 // ---------------------------------------------------------------------------
@@ -1888,4 +1953,5 @@ write_fixture($outDir, 'inertia-login-github-error.json', normalize_document(
 ));
 app('auth')->forgetGuards();
 
+$checkpoint('the end of the script');
 fwrite(STDERR, sprintf("Done: %d tools, %d calls.\n", count($toolsList->result->tools), count($calls)));

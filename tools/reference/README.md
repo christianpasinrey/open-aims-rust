@@ -50,6 +50,20 @@ time frozen at 2026-01-15 (no Faker): users `Ada Example <ada@example.test>` and
 | label / project / milestone / cycle | `backend` / `platform` / Alpha / Cycle 1 | `infra` / `rollout` / Alpha / Cycle 1 |
 | issues | 1 "Set up CI pipeline" (priority 1, In Progress, assigned, label+project+milestone+cycle), 2 "Write onboarding guide" (priority 3, Todo), 3 "Fix login redirect" (priority 0, Backlog) | same shape: "Provision staging cluster", "Document runbooks", "Rotate API credentials" |
 
+### Every section leaves the dataset as it found it
+
+The sections run in file order on one database, so a section that wrote rows used to change what
+the next one saw (user `cy`, the issue the valid `issues-create` call made, a registered OAuth
+client, a reset token, the labels, ...). Now every section that writes opens
+`DB::beginTransaction()` and ends with `DB::rollBack()` (and `app('cache')->flush()` if it filled
+the array cache with limiter keys), and a guard enforces it: right after seeding, the script
+`CHECKSUM TABLE`s every table; at each section boundary (`$checkpoint(..)`) it stops with the names
+of the tables that changed, an open transaction, a cache that still holds keys, or a clock that is
+not the frozen 2026-01-15 12:00:00. A section that needs a user or a cast (`user_c` in 9c, the
+`cleo`/`dan`/`eve`/`gus` cast in 10 and 10b) creates it itself inside its own transaction. MySQL does
+not roll AUTO_INCREMENT back, so ids keep growing across sections; fixtures only carry them
+normalised. Two consecutive full re-dumps leave `tests/fixtures/php` byte-identical.
+
 ## Fixtures
 
 | File | Content |

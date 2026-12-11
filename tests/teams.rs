@@ -8,7 +8,6 @@ use std::collections::HashMap;
 
 use app::core::workspace::WorkspaceViolation;
 use app::models::User;
-use app::modules::issues::models::Issue;
 use app::modules::teams::models::{Team, TeamMember, WorkflowState};
 use app::modules::teams::provisioner::{DefaultState, NewTeam, create_team, create_team_with};
 use laravel::db;
@@ -55,15 +54,6 @@ impl World {
             }
             users.insert(who, user);
         }
-        // By the time the teams cases run, the dump's valid `issues-create` has added a fourth issue
-        // to ENG (`mcp-calls.json`), which the issue counts and the counter show.
-        Issue::factory()
-            .in_team(&a.team, a.state("Todo"), &a.user)
-            .create()
-            .number(4_u64)
-            .await?;
-        let mut eng = a.team.clone();
-        update!(eng { issue_counter: 4_u64 }).await?;
         Ok(Self { a, b, users })
     }
 
@@ -268,14 +258,7 @@ async fn the_json_list_and_the_pages_match_php(app: Application) -> laravel::Res
         let uri = uri.as_str();
         let response = app.get(uri).acting_as(world.user(who)).await;
         response.assert_ok();
-        let mut actual = normalize(&page_document(&response));
-        let mut expected = expected;
-        // The dump touched the signed-in user (two-factor cases) after seeding: not what this checks.
-        for page in [&mut actual, &mut expected] {
-            if let Some(user) = page.pointer_mut("/props/auth/user").and_then(Value::as_object_mut) {
-                user.remove("updated_at");
-            }
-        }
+        let actual = normalize(&page_document(&response));
         let mut differences = Vec::new();
         differences_between("", &actual, &expected, &mut differences);
         assert!(

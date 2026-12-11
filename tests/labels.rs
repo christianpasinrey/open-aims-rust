@@ -27,26 +27,19 @@ fn app_named_like_php() -> Application {
         .create()
 }
 
-/// The state `dump-contract.php` section 11 builds before its label requests: the dump's dataset
-/// plus a fourth issue of ENG carrying `backend` (the dump's `issues-create` call made it), the
-/// labels `frontend` and `Bug` (on all four issues), and the third issue soft-deleted.
+/// The state section 9b of `dump-contract.php` builds before its label requests: the dump's dataset
+/// plus the labels `frontend` and `Bug` (`Bug` on all three issues of ENG), and the third issue
+/// soft-deleted.
 struct Labelled {
     a: DumpWorkspace,
     b: DumpWorkspace,
     frontend: Label,
     bug: Label,
-    fourth: Issue,
 }
 
 async fn labelled(app: &Application) -> laravel::Result<Labelled> {
     let (a, b) = php_dump_dataset(app).await?;
     let ws = a.door().await?;
-    let fourth = Issue::factory()
-        .in_team(&a.team, a.state("Todo"), &a.user)
-        .create()
-        .number(4)
-        .title("Created through MCP")
-        .await?;
     let frontend = ws
         .create(NewLabel {
             team_id: a.team.id,
@@ -63,20 +56,13 @@ async fn labelled(app: &Application) -> laravel::Result<Labelled> {
             description: None,
         })
         .await?;
-    create!(IssueLabel::factory() { issue_id: fourth.id, label_id: a.label.id }).await?;
-    let all = [a.issues[0].id, a.issues[1].id, a.issues[2].id, fourth.id];
+    let all = [a.issues[0].id, a.issues[1].id, a.issues[2].id];
     ws.pivot(IssueLabel::label_id, bug.id, IssueLabel::issue_id)
         .attach(&all)
         .await?;
     ws.trash(&a.issues[2]).await?;
 
-    Ok(Labelled {
-        a,
-        b,
-        frontend,
-        bug,
-        fourth,
-    })
+    Ok(Labelled { a, b, frontend, bug })
 }
 
 #[derive(laravel::model::Fill)]
@@ -96,10 +82,7 @@ async fn the_labels_page_matches_the_php_contract(app: Application) -> laravel::
     let response = app.get("/teams/ENG/labels").acting_as(&state.a.user).await;
 
     response.assert_ok();
-    let mut actual = normalize(&page_document(&response));
-    // The dump switched two-factor on and off for this user before this capture, which touched the
-    // row's `updated_at`; nothing of the labels page depends on it.
-    actual["props"]["auth"]["user"]["updated_at"] = expected["props"]["auth"]["user"]["updated_at"].clone();
+    let actual = normalize(&page_document(&response));
     assert_eq!(actual, expected, "GET /teams/ENG/labels differs from the PHP fixture");
     assert_eq!(
         serde_json::to_string_pretty(&actual).unwrap(),
@@ -224,19 +207,19 @@ async fn the_preview_counts_live_issues_of_the_workspace(app: Application) -> la
     let state = labelled(&app).await?;
     let ws = state.a.door().await?;
 
-    // Bug is on four issues, one of them trashed.
+    // Bug is on three issues, one of them trashed.
     let response = app
         .get(format!("/labels/{}/preview", state.bug.id))
         .acting_as(&state.a.user)
         .await;
-    response.assert_ok().assert_json_path("issues.total", 3);
+    response.assert_ok().assert_json_path("issues.total", 2);
 
-    ws.trash(&state.fourth).await?;
+    ws.trash(&state.a.issues[1]).await?;
     let response = app
         .get(format!("/labels/{}/preview", state.bug.id))
         .acting_as(&state.a.user)
         .await;
-    response.assert_json_path("issues.total", 2);
+    response.assert_json_path("issues.total", 1);
 
     let response = app
         .get(format!("/labels/{}/preview", state.frontend.id))
@@ -434,8 +417,8 @@ async fn deleting_a_label_removes_its_issue_labels_and_nothing_else(app: Applica
         .filter(IssueLabel::label_id.eq(state.a.label.id))
         .count()
         .await?;
-    assert_eq!(backend, 2);
-    assert_eq!(ws.query_with_trashed::<Issue>().count().await?, 4);
+    assert_eq!(backend, 1);
+    assert_eq!(ws.query_with_trashed::<Issue>().count().await?, 3);
     assert!(
         ws.query::<Label>()
             .filter(Label::id.eq(state.frontend.id))
