@@ -149,18 +149,21 @@ pub struct Written {
 }
 
 impl Written {
-    fn new() -> Self {
+    /// Fails with a 503 while the application is shutting down: the cleanup could not be admitted.
+    fn new() -> laravel::Result<Self> {
         let (cleaner, removal) = tokio::sync::oneshot::channel::<Vec<String>>();
         // Waits until the guard is dropped armed (it receives the paths) or disarmed (the sender is dropped).
-        laravel::task::spawn(async move {
+        // `background`, not `spawn`: graceful shutdown waits for it, so a cleanup that is pending then is not lost.
+        laravel::task::background(async move {
             if let Ok(paths) = removal.await {
                 remove_paths(paths).await;
             }
-        });
-        Self {
+            Ok(())
+        })?;
+        Ok(Self {
             paths: Mutex::new(Vec::new()),
             cleaner: Mutex::new(Some(cleaner)),
-        }
+        })
     }
 
     fn record(&self, path: String) {
@@ -275,7 +278,7 @@ async fn remove_paths(paths: Vec<String>) {
 /// It must be the outermost transaction: inside another one, the guard is disarmed when this one
 /// ends, and a rollback of the outer one would leave the files.
 pub async fn transaction<T>(work: impl AsyncFnOnce(&Written) -> laravel::Result<T>) -> laravel::Result<T> {
-    let written = Written::new();
+    let written = Written::new()?;
     let result = db::transaction(async |_| work(&written).await).await;
     match &result {
         Ok(_) => written.disarm(),
