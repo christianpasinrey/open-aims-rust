@@ -240,6 +240,20 @@ $p37_page = static function (string $name, App\Models\User $user, string $uri) u
         }
     }
     $page->url = preg_replace('~owner=\d+~', 'owner=<id>', $page->url);
+    // The random suffix of a slug the writes made is not stable.
+    $scrub = static function (mixed $value) use (&$scrub): mixed {
+        if (is_array($value)) {
+            return array_map($scrub, $value);
+        }
+        if ($value instanceof stdClass) {
+            foreach (get_object_vars($value) as $k => $v) {
+                $value->{$k} = $k === 'slug' && is_string($v) ? preg_replace('~-[a-z0-9]{6}$~', '-<rand>', $v) : $scrub($v);
+            }
+        }
+
+        return $value;
+    };
+    $page->props = $scrub($page->props);
 
     return ['name' => $name, 'uri' => $shown, 'status' => 200, 'page' => normalize_document((object) ['component' => $page->component, 'props' => $page->props, 'url' => $page->url], 'root')];
 };

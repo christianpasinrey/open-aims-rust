@@ -261,7 +261,7 @@
                         {
                             "id": "<id:children:2>",
                             "name": "Full",
-                            "slug": "full-hrzozm",
+                            "slug": "full-<rand>",
                             "state": "active",
                             "color": "#112233",
                             "icon": "bolt"
