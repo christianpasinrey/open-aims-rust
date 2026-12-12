@@ -1,0 +1,851 @@
+{
+    "component": "projects/Show",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": {
+                "id": "<id:user:1>",
+                "name": "Sam Owner",
+                "email": "sam@proj.test",
+                "telegram_username": null,
+                "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                "github_id": null,
+                "github_login": null,
+                "github_avatar_url": null,
+                "two_factor_confirmed_at": null,
+                "created_at": "2026-03-02T09:01:00.000000Z",
+                "updated_at": "2026-03-02T09:01:00.000000Z"
+            }
+        },
+        "workspace": {
+            "id": "<id:workspace:1>",
+            "name": "Proj Lab",
+            "slug": "p34-proj-lab",
+            "color": "#6366f1",
+            "logo_url": null,
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Core",
+                    "key": "PRJ",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:2>",
+                    "name": "Design",
+                    "key": "DSG",
+                    "icon": null,
+                    "color": "#ec4899",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                }
+            ],
+            "favourites": []
+        },
+        "user_workspaces": [
+            {
+                "id": "<id:user_workspace:1>",
+                "name": "Proj Lab",
+                "slug": "p34-proj-lab",
+                "color": "#6366f1",
+                "logo_url": null,
+                "role": "owner"
+            }
+        ],
+        "sidebarOpen": true,
+        "tab": "overview",
+        "progress": {
+            "total": 8,
+            "completed": 4,
+            "started": 1,
+            "percent": 50
+        },
+        "assignees": [
+            {
+                "user": {
+                    "id": "<id:user:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                },
+                "total": 3,
+                "completed": 1,
+                "percent": 33
+            },
+            {
+                "user": null,
+                "total": 2,
+                "completed": 1,
+                "percent": 50
+            },
+            {
+                "user": {
+                    "id": "<id:user:2>",
+                    "name": "Mia Member",
+                    "email": "mia@proj.test"
+                },
+                "total": 2,
+                "completed": 1,
+                "percent": 50
+            },
+            {
+                "user": {
+                    "id": "<id:user:3>",
+                    "name": "Leo Leaver",
+                    "email": "leo@proj.test"
+                },
+                "total": 1,
+                "completed": 1,
+                "percent": 100
+            }
+        ],
+        "labels": [
+            {
+                "id": "<id:label:1>",
+                "name": "bug",
+                "color": "#ef4444"
+            }
+        ],
+        "available_labels": [
+            {
+                "id": "<id:available_label:1>",
+                "name": "feature",
+                "color": "#22c55e"
+            }
+        ],
+        "available_members": [
+            {
+                "id": "<id:available_member:1>",
+                "name": "Dan Dev",
+                "email": "dan@proj.test"
+            }
+        ],
+        "activities": [
+            {
+                "id": "<id:activity:1>",
+                "kind": "created",
+                "payload": null,
+                "occurred_at": "2026-03-02T09:40:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:2>",
+                "kind": "milestone_added",
+                "payload": {
+                    "milestone_id": "<id:milestone:1>",
+                    "milestone_name": "Alpha"
+                },
+                "occurred_at": "2026-03-02T09:41:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:3>",
+                "kind": "milestone_updated",
+                "payload": {
+                    "fields": [
+                        "name",
+                        "target_date"
+                    ],
+                    "milestone_id": "<id:milestone:2>",
+                    "milestone_name": "Beta"
+                },
+                "occurred_at": "2026-03-02T09:42:00+00:00",
+                "actor": {
+                    "id": "<id:actor:2>",
+                    "name": "Mia Member",
+                    "email": "mia@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:4>",
+                "kind": "milestone_completed",
+                "payload": {
+                    "milestone_id": "<id:milestone:1>",
+                    "milestone_name": "Alpha"
+                },
+                "occurred_at": "2026-03-02T09:43:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:5>",
+                "kind": "milestone_reopened",
+                "payload": {
+                    "milestone_id": "<id:milestone:1>",
+                    "milestone_name": "Alpha"
+                },
+                "occurred_at": "2026-03-02T09:44:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:6>",
+                "kind": "name_changed",
+                "payload": {
+                    "to": "Platform",
+                    "from": "Platform v0"
+                },
+                "occurred_at": "2026-03-02T09:45:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:7>",
+                "kind": "description_changed",
+                "payload": null,
+                "occurred_at": "2026-03-02T09:46:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:8>",
+                "kind": "state_changed",
+                "payload": {
+                    "to": "started",
+                    "from": "planned"
+                },
+                "occurred_at": "2026-03-02T09:47:00+00:00",
+                "actor": {
+                    "id": "<id:actor:2>",
+                    "name": "Mia Member",
+                    "email": "mia@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:9>",
+                "kind": "priority_changed",
+                "payload": {
+                    "to": 2,
+                    "from": 0,
+                    "to_label": "High",
+                    "from_label": "No priority"
+                },
+                "occurred_at": "2026-03-02T09:48:00+00:00",
+                "actor": {
+                    "id": "<id:actor:2>",
+                    "name": "Mia Member",
+                    "email": "mia@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:10>",
+                "kind": "lead_set",
+                "payload": {
+                    "user_id": "<id:user:2>",
+                    "user_name": "Mia Member"
+                },
+                "occurred_at": "2026-03-02T09:49:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:11>",
+                "kind": "lead_unset",
+                "payload": null,
+                "occurred_at": "2026-03-02T09:50:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:12>",
+                "kind": "lead_set",
+                "payload": {
+                    "user_id": "<id:user:1>",
+                    "user_name": "Sam Owner"
+                },
+                "occurred_at": "2026-03-02T09:51:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:13>",
+                "kind": "start_date_changed",
+                "payload": {
+                    "to": "2026-02-01",
+                    "from": null
+                },
+                "occurred_at": "2026-03-02T09:52:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:14>",
+                "kind": "target_date_changed",
+                "payload": {
+                    "to": "2026-04-01",
+                    "from": "2026-03-01"
+                },
+                "occurred_at": "2026-03-02T09:53:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:15>",
+                "kind": "member_added",
+                "payload": {
+                    "user_id": "<id:user:3>",
+                    "user_name": "Leo Leaver"
+                },
+                "occurred_at": "2026-03-02T09:54:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:16>",
+                "kind": "member_removed",
+                "payload": {
+                    "user_id": "<id:user:2>",
+                    "user_name": "Mia Member"
+                },
+                "occurred_at": "2026-03-02T09:55:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:17>",
+                "kind": "label_added",
+                "payload": {
+                    "label_id": "<id:label:1>",
+                    "label_name": "bug",
+                    "label_color": "#ef4444"
+                },
+                "occurred_at": "2026-03-02T09:56:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:18>",
+                "kind": "label_removed",
+                "payload": {
+                    "label_id": "<id:label:2>",
+                    "label_name": "feature",
+                    "label_color": "#22c55e"
+                },
+                "occurred_at": "2026-03-02T09:57:00+00:00",
+                "actor": {
+                    "id": "<id:actor:2>",
+                    "name": "Mia Member",
+                    "email": "mia@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:19>",
+                "kind": "trashed",
+                "payload": null,
+                "occurred_at": "2026-03-02T09:58:00+00:00",
+                "actor": {
+                    "id": "<id:actor:3>",
+                    "name": "Leo Leaver",
+                    "email": "leo@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:20>",
+                "kind": "restored",
+                "payload": null,
+                "occurred_at": "2026-03-02T09:59:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:21>",
+                "kind": "mystery",
+                "payload": {
+                    "note": "unknown kind"
+                },
+                "occurred_at": "2026-03-02T10:00:00+00:00",
+                "actor": null
+            },
+            {
+                "id": "<id:activity:22>",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id:resource:1>",
+                    "resource_url": "https://example.com/design",
+                    "resource_name": "Design doc",
+                    "resource_type": "link"
+                },
+                "occurred_at": "2026-03-02T10:01:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:23>",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id:resource:2>",
+                    "resource_name": "spec.pdf",
+                    "resource_type": "file"
+                },
+                "occurred_at": "2026-03-02T10:02:00+00:00",
+                "actor": {
+                    "id": "<id:actor:2>",
+                    "name": "Mia Member",
+                    "email": "mia@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:24>",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id:resource:3>",
+                    "resource_url": "https://example.com/notes",
+                    "resource_name": "Old notes",
+                    "resource_type": "link"
+                },
+                "occurred_at": "2026-03-02T10:03:00+00:00",
+                "actor": {
+                    "id": "<id:actor:3>",
+                    "name": "Leo Leaver",
+                    "email": "leo@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:25>",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id:resource:4>",
+                    "resource_url": "https://example.com/temp",
+                    "resource_name": "Temp",
+                    "resource_type": "link"
+                },
+                "occurred_at": "2026-03-02T10:04:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            },
+            {
+                "id": "<id:activity:26>",
+                "kind": "resource_removed",
+                "payload": {
+                    "resource_name": "Temp",
+                    "resource_type": "link"
+                },
+                "occurred_at": "2026-03-02T10:05:00+00:00",
+                "actor": {
+                    "id": "<id:actor:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                }
+            }
+        ],
+        "states": [
+            {
+                "id": "<id:state:1>",
+                "name": "Triage",
+                "type": "triage",
+                "color": "#94a3b8",
+                "position": 0
+            },
+            {
+                "id": "<id:state:2>",
+                "name": "Backlog",
+                "type": "backlog",
+                "color": "#64748b",
+                "position": 1
+            },
+            {
+                "id": "<id:state:3>",
+                "name": "Todo",
+                "type": "unstarted",
+                "color": "#475569",
+                "position": 2
+            },
+            {
+                "id": "<id:state:4>",
+                "name": "In Progress",
+                "type": "started",
+                "color": "#facc15",
+                "position": 3
+            },
+            {
+                "id": "<id:state:5>",
+                "name": "Done",
+                "type": "completed",
+                "color": "#10b981",
+                "position": 4
+            },
+            {
+                "id": "<id:state:6>",
+                "name": "Canceled",
+                "type": "canceled",
+                "color": "#ef4444",
+                "position": 5
+            }
+        ],
+        "project": {
+            "id": "<id:project:1>",
+            "name": "Platform",
+            "slug": "platform-core",
+            "description": "The platform rebuild, <b>phase one</b>: a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. The end of it.",
+            "state": "started",
+            "priority": 2,
+            "color": "#0ea5e9",
+            "icon": "rocket",
+            "start_date": "2026-02-01",
+            "target_date": "2026-04-01",
+            "completed_at": null,
+            "lead": {
+                "id": "<id:lead:1>",
+                "name": "Sam Owner",
+                "email": "sam@proj.test"
+            },
+            "members": [
+                {
+                    "id": "<id:member:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test",
+                    "role": "lead"
+                },
+                {
+                    "id": "<id:member:2>",
+                    "name": "Mia Member",
+                    "email": "mia@proj.test",
+                    "role": "contributor"
+                },
+                {
+                    "id": "<id:member:3>",
+                    "name": "Leo Leaver",
+                    "email": "leo@proj.test",
+                    "role": "contributor"
+                }
+            ],
+            "milestones": [
+                {
+                    "id": "<id:milestone:1>",
+                    "name": "Alpha",
+                    "description": "First cut",
+                    "target_date": "2026-02-15T00:00:00.000000Z",
+                    "completed_at": "2026-02-20T09:00:00+00:00",
+                    "issue_count": 0,
+                    "completed_count": 0,
+                    "percent": 0
+                },
+                {
+                    "id": "<id:milestone:2>",
+                    "name": "Beta",
+                    "description": "Public beta",
+                    "target_date": "2026-03-25T00:00:00.000000Z",
+                    "completed_at": null,
+                    "issue_count": 3,
+                    "completed_count": 1,
+                    "percent": 33
+                },
+                {
+                    "id": "<id:milestone:3>",
+                    "name": "Pilot",
+                    "description": null,
+                    "target_date": "2026-03-05T00:00:00.000000Z",
+                    "completed_at": null,
+                    "issue_count": 2,
+                    "completed_count": 1,
+                    "percent": 50
+                },
+                {
+                    "id": "<id:milestone:4>",
+                    "name": "Launch",
+                    "description": null,
+                    "target_date": "2026-03-20T00:00:00.000000Z",
+                    "completed_at": null,
+                    "issue_count": 2,
+                    "completed_count": 2,
+                    "percent": 100
+                },
+                {
+                    "id": "<id:milestone:5>",
+                    "name": "Someday",
+                    "description": null,
+                    "target_date": null,
+                    "completed_at": null,
+                    "issue_count": 0,
+                    "completed_count": 0,
+                    "percent": 0
+                }
+            ],
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Core",
+                    "key": "PRJ",
+                    "color": "#6366f1"
+                }
+            ],
+            "resources": [
+                {
+                    "id": "<id:resource:3>",
+                    "type": "link",
+                    "is_plan": false,
+                    "name": "Old notes",
+                    "url": "https://example.com/notes",
+                    "mime_type": null,
+                    "size": null,
+                    "created_at": "2026-03-02T10:03:00+00:00",
+                    "creator": {
+                        "id": "<id:creator:1>",
+                        "name": "Leo Leaver",
+                        "email": "leo@proj.test"
+                    }
+                },
+                {
+                    "id": "<id:resource:2>",
+                    "type": "file",
+                    "is_plan": false,
+                    "name": "spec.pdf",
+                    "url": "http://<host>/storage/27/<file>",
+                    "mime_type": "application/x-empty",
+                    "size": 0,
+                    "created_at": "2026-03-02T10:02:00+00:00",
+                    "creator": {
+                        "id": "<id:creator:2>",
+                        "name": "Mia Member",
+                        "email": "mia@proj.test"
+                    }
+                },
+                {
+                    "id": "<id:resource:1>",
+                    "type": "link",
+                    "is_plan": false,
+                    "name": "Design doc",
+                    "url": "https://example.com/design",
+                    "mime_type": null,
+                    "size": null,
+                    "created_at": "2026-03-02T10:01:00+00:00",
+                    "creator": {
+                        "id": "<id:creator:3>",
+                        "name": "Sam Owner",
+                        "email": "sam@proj.test"
+                    }
+                }
+            ],
+            "latest_plan": {
+                "id": "<id:latest_plan:1>",
+                "format": "html",
+                "libs": [
+                    "mermaid"
+                ],
+                "version": 2,
+                "name": "plan.html",
+                "url": "http://<host>/plans/<plan>/raw",
+                "uploaded_at": "2026-03-02T10:07:00+00:00"
+            },
+            "latest_plan_content": "<h1>Plan v2</h1><p>Mermaid &amp; charts</p>",
+            "plan_too_large": false
+        },
+        "issues": [
+            {
+                "id": "<id:issue:1>",
+                "identifier": "DSG-2",
+                "title": "Design done",
+                "priority": 1,
+                "state_name": "Done",
+                "state": {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981"
+                },
+                "assignee": null,
+                "labels": [],
+                "updated_at": "2026-03-02T09:29:00+00:00"
+            },
+            {
+                "id": "<id:issue:2>",
+                "identifier": "PRJ-1",
+                "title": "Ship API",
+                "priority": 1,
+                "state_name": "In Progress",
+                "state": {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15"
+                },
+                "assignee": {
+                    "id": "<id:assignee:1>",
+                    "name": "Mia Member"
+                },
+                "labels": [
+                    {
+                        "id": "<id:label:1>",
+                        "name": "bug",
+                        "color": "#ef4444"
+                    },
+                    {
+                        "id": "<id:label:2>",
+                        "name": "feature",
+                        "color": "#22c55e"
+                    }
+                ],
+                "updated_at": "2026-03-02T09:20:00+00:00"
+            },
+            {
+                "id": "<id:issue:3>",
+                "identifier": "DSG-1",
+                "title": "Design pass",
+                "priority": 2,
+                "state_name": "Backlog",
+                "state": {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b"
+                },
+                "assignee": {
+                    "id": "<id:assignee:2>",
+                    "name": "Sam Owner"
+                },
+                "labels": [
+                    {
+                        "id": "<id:label:3>",
+                        "name": "ux",
+                        "color": "#a855f7"
+                    }
+                ],
+                "updated_at": "2026-03-02T09:28:00+00:00"
+            },
+            {
+                "id": "<id:issue:4>",
+                "identifier": "PRJ-3",
+                "title": "Fix auth",
+                "priority": 2,
+                "state_name": "Done",
+                "state": {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981"
+                },
+                "assignee": {
+                    "id": "<id:assignee:1>",
+                    "name": "Mia Member"
+                },
+                "labels": [],
+                "updated_at": "2026-03-02T09:22:00+00:00"
+            },
+            {
+                "id": "<id:issue:5>",
+                "identifier": "PRJ-6",
+                "title": "Overdue work",
+                "priority": 3,
+                "state_name": "Todo",
+                "state": {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569"
+                },
+                "assignee": {
+                    "id": "<id:assignee:2>",
+                    "name": "Sam Owner"
+                },
+                "labels": [],
+                "updated_at": "2026-03-02T09:25:00+00:00"
+            },
+            {
+                "id": "<id:issue:6>",
+                "identifier": "PRJ-4",
+                "title": "Old task",
+                "priority": 3,
+                "state_name": "Done",
+                "state": {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981"
+                },
+                "assignee": {
+                    "id": "<id:assignee:3>",
+                    "name": "Leo Leaver"
+                },
+                "labels": [],
+                "updated_at": "2026-03-02T09:23:00+00:00"
+            },
+            {
+                "id": "<id:issue:7>",
+                "identifier": "PRJ-5",
+                "title": "Another done",
+                "priority": 4,
+                "state_name": "Done",
+                "state": {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981"
+                },
+                "assignee": {
+                    "id": "<id:assignee:2>",
+                    "name": "Sam Owner"
+                },
+                "labels": [],
+                "updated_at": "2026-03-02T09:24:00+00:00"
+            },
+            {
+                "id": "<id:issue:8>",
+                "identifier": "PRJ-2",
+                "title": "Write docs",
+                "priority": 0,
+                "state_name": "Todo",
+                "state": {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569"
+                },
+                "assignee": null,
+                "labels": [],
+                "updated_at": "2026-03-02T09:21:00+00:00"
+            }
+        ],
+        "linked_branches": [],
+        "linked_pull_requests": [],
+        "available_github_sources": []
+    },
+    "url": "/projects/platform-core"
+}

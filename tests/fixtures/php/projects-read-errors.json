@@ -1,0 +1,74 @@
+[
+    {
+        "name": "show_unknown",
+        "uri": "/projects/nope",
+        "status": 404,
+        "body": {
+            "message": "Project not found."
+        }
+    },
+    {
+        "name": "show_trashed",
+        "uri": "/projects/gone",
+        "status": 404,
+        "body": {
+            "message": "Project not found."
+        }
+    },
+    {
+        "name": "show_other_workspace",
+        "uri": "/projects/platform",
+        "status": 404,
+        "body": {
+            "message": "Project not found."
+        }
+    },
+    {
+        "name": "milestone_unknown_project",
+        "uri": "/projects/nope/milestones/<id>",
+        "status": 404,
+        "body": {
+            "message": "Project not found."
+        }
+    },
+    {
+        "name": "milestone_trashed_project",
+        "uri": "/projects/gone/milestones/<id>",
+        "status": 404,
+        "body": {
+            "message": "Project not found."
+        }
+    },
+    {
+        "name": "milestone_unknown",
+        "uri": "/projects/platform-core/milestones/<id>",
+        "status": 404,
+        "body": {
+            "message": "Milestone not found."
+        }
+    },
+    {
+        "name": "milestone_trashed",
+        "uri": "/projects/platform-core/milestones/<id>",
+        "status": 404,
+        "body": {
+            "message": "Milestone not found."
+        }
+    },
+    {
+        "name": "milestone_of_another_project",
+        "uri": "/projects/legacy/milestones/<id>",
+        "status": 404,
+        "body": {
+            "message": "Milestone not found."
+        }
+    },
+    {
+        "name": "milestone_not_numeric",
+        "uri": "/projects/platform-core/milestones/abc",
+        "status": 404,
+        "body": {
+            "message": "The route projects/platform-core/milestones/abc could not be found."
+        }
+    }
+]

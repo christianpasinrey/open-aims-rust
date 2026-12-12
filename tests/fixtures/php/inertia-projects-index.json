@@ -1,0 +1,244 @@
+{
+    "component": "projects/Index",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": {
+                "id": "<id:user:1>",
+                "name": "Sam Owner",
+                "email": "sam@proj.test",
+                "telegram_username": null,
+                "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                "github_id": null,
+                "github_login": null,
+                "github_avatar_url": null,
+                "two_factor_confirmed_at": null,
+                "created_at": "2026-03-02T09:01:00.000000Z",
+                "updated_at": "2026-03-02T09:01:00.000000Z"
+            }
+        },
+        "workspace": {
+            "id": "<id:workspace:1>",
+            "name": "Proj Lab",
+            "slug": "p34-proj-lab",
+            "color": "#6366f1",
+            "logo_url": null,
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Core",
+                    "key": "PRJ",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:2>",
+                    "name": "Design",
+                    "key": "DSG",
+                    "icon": null,
+                    "color": "#ec4899",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                }
+            ],
+            "favourites": []
+        },
+        "user_workspaces": [
+            {
+                "id": "<id:user_workspace:1>",
+                "name": "Proj Lab",
+                "slug": "p34-proj-lab",
+                "color": "#6366f1",
+                "logo_url": null,
+                "role": "owner"
+            }
+        ],
+        "sidebarOpen": true,
+        "team": null,
+        "projects": [
+            {
+                "id": "<id:project:1>",
+                "name": "Platform",
+                "slug": "platform-core",
+                "state": "started",
+                "color": "#0ea5e9",
+                "icon": "rocket",
+                "description": "The platform rebuild, <b>phase one</b>: a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. ",
+                "start_date": "2026-02-01",
+                "target_date": "2026-04-01",
+                "completed_at": null,
+                "lead": {
+                    "id": "<id:lead:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Sam Owner",
+                        "email": "sam@proj.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Mia Member",
+                        "email": "mia@proj.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@proj.test"
+                    }
+                ],
+                "total_issues": 9,
+                "completed_issues": 5,
+                "progress": 56
+            },
+            {
+                "id": "<id:project:2>",
+                "name": "Website",
+                "slug": "website",
+                "state": "planned",
+                "color": "#f97316",
+                "icon": "globe",
+                "description": null,
+                "start_date": null,
+                "target_date": "2026-03-01",
+                "completed_at": null,
+                "lead": {
+                    "id": "<id:lead:2>",
+                    "name": "Mia Member",
+                    "email": "mia@proj.test"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Mia Member",
+                        "email": "mia@proj.test"
+                    }
+                ],
+                "total_issues": 0,
+                "completed_issues": 0,
+                "progress": 0
+            },
+            {
+                "id": "<id:project:3>",
+                "name": "Big plan",
+                "slug": "bigplan",
+                "state": "paused",
+                "color": "#6366f1",
+                "icon": null,
+                "description": null,
+                "start_date": null,
+                "target_date": null,
+                "completed_at": null,
+                "lead": null,
+                "members": [],
+                "total_issues": 0,
+                "completed_issues": 0,
+                "progress": 0
+            },
+            {
+                "id": "<id:project:4>",
+                "name": "Ideas",
+                "slug": "ideas",
+                "state": "backlog",
+                "color": "#a855f7",
+                "icon": null,
+                "description": "Short and sweet",
+                "start_date": null,
+                "target_date": null,
+                "completed_at": null,
+                "lead": null,
+                "members": [],
+                "total_issues": 0,
+                "completed_issues": 0,
+                "progress": 0
+            },
+            {
+                "id": "<id:project:5>",
+                "name": "Minimal",
+                "slug": "minimal",
+                "state": "backlog",
+                "color": "#6366f1",
+                "icon": null,
+                "description": null,
+                "start_date": null,
+                "target_date": null,
+                "completed_at": null,
+                "lead": null,
+                "members": [],
+                "total_issues": 0,
+                "completed_issues": 0,
+                "progress": 0
+            },
+            {
+                "id": "<id:project:6>",
+                "name": "Legacy",
+                "slug": "legacy",
+                "state": "completed",
+                "color": "#64748b",
+                "icon": null,
+                "description": "Wrap it up",
+                "start_date": "2026-01-05",
+                "target_date": "2026-02-20",
+                "completed_at": "2026-02-20T10:00:00+00:00",
+                "lead": {
+                    "id": "<id:lead:3>",
+                    "name": "Leo Leaver",
+                    "email": "leo@proj.test"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@proj.test"
+                    }
+                ],
+                "total_issues": 1,
+                "completed_issues": 1,
+                "progress": 100
+            }
+        ],
+        "states": {
+            "backlog": "Backlog",
+            "planned": "Planned",
+            "started": "Started",
+            "paused": "Paused",
+            "completed": "Completed",
+            "canceled": "Canceled"
+        },
+        "members": [
+            {
+                "id": "<id:member:4>",
+                "name": "Dan Dev",
+                "email": "dan@proj.test"
+            },
+            {
+                "id": "<id:member:3>",
+                "name": "Leo Leaver",
+                "email": "leo@proj.test"
+            },
+            {
+                "id": "<id:member:2>",
+                "name": "Mia Member",
+                "email": "mia@proj.test"
+            },
+            {
+                "id": "<id:member:1>",
+                "name": "Sam Owner",
+                "email": "sam@proj.test"
+            }
+        ],
+        "filters": {
+            "team": null,
+            "status": null,
+            "lead": null,
+            "group": "none",
+            "sort": "status"
+        }
+    },
+    "url": "/projects"
+}

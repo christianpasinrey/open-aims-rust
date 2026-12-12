@@ -1,0 +1,218 @@
+{
+    "component": "projects/Show",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": {
+                "id": "<id:user:1>",
+                "name": "Sam Owner",
+                "email": "sam@proj.test",
+                "telegram_username": null,
+                "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                "github_id": null,
+                "github_login": null,
+                "github_avatar_url": null,
+                "two_factor_confirmed_at": null,
+                "created_at": "2026-03-02T09:01:00.000000Z",
+                "updated_at": "2026-03-02T09:01:00.000000Z"
+            }
+        },
+        "workspace": {
+            "id": "<id:workspace:1>",
+            "name": "Proj Lab",
+            "slug": "p34-proj-lab",
+            "color": "#6366f1",
+            "logo_url": null,
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Core",
+                    "key": "PRJ",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:2>",
+                    "name": "Design",
+                    "key": "DSG",
+                    "icon": null,
+                    "color": "#ec4899",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                }
+            ],
+            "favourites": []
+        },
+        "user_workspaces": [
+            {
+                "id": "<id:user_workspace:1>",
+                "name": "Proj Lab",
+                "slug": "p34-proj-lab",
+                "color": "#6366f1",
+                "logo_url": null,
+                "role": "owner"
+            }
+        ],
+        "sidebarOpen": true,
+        "tab": "overview",
+        "progress": {
+            "total": 1,
+            "completed": 1,
+            "started": 0,
+            "percent": 100
+        },
+        "assignees": [
+            {
+                "user": {
+                    "id": "<id:user:2>",
+                    "name": "Leo Leaver",
+                    "email": "leo@proj.test"
+                },
+                "total": 1,
+                "completed": 1,
+                "percent": 100
+            }
+        ],
+        "labels": [],
+        "available_labels": [
+            {
+                "id": "<id:available_label:1>",
+                "name": "bug",
+                "color": "#ef4444"
+            },
+            {
+                "id": "<id:available_label:2>",
+                "name": "feature",
+                "color": "#22c55e"
+            }
+        ],
+        "available_members": [
+            {
+                "id": "<id:available_member:1>",
+                "name": "Dan Dev",
+                "email": "dan@proj.test"
+            },
+            {
+                "id": "<id:available_member:2>",
+                "name": "Mia Member",
+                "email": "mia@proj.test"
+            },
+            {
+                "id": "<id:available_member:3>",
+                "name": "Sam Owner",
+                "email": "sam@proj.test"
+            }
+        ],
+        "activities": [],
+        "states": [
+            {
+                "id": "<id:state:1>",
+                "name": "Triage",
+                "type": "triage",
+                "color": "#94a3b8",
+                "position": 0
+            },
+            {
+                "id": "<id:state:2>",
+                "name": "Backlog",
+                "type": "backlog",
+                "color": "#64748b",
+                "position": 1
+            },
+            {
+                "id": "<id:state:3>",
+                "name": "Todo",
+                "type": "unstarted",
+                "color": "#475569",
+                "position": 2
+            },
+            {
+                "id": "<id:state:4>",
+                "name": "In Progress",
+                "type": "started",
+                "color": "#facc15",
+                "position": 3
+            },
+            {
+                "id": "<id:state:5>",
+                "name": "Done",
+                "type": "completed",
+                "color": "#10b981",
+                "position": 4
+            },
+            {
+                "id": "<id:state:6>",
+                "name": "Canceled",
+                "type": "canceled",
+                "color": "#ef4444",
+                "position": 5
+            }
+        ],
+        "project": {
+            "id": "<id:project:1>",
+            "name": "Legacy",
+            "slug": "legacy",
+            "description": "Wrap it up",
+            "state": "completed",
+            "priority": 0,
+            "color": "#64748b",
+            "icon": null,
+            "start_date": "2026-01-05",
+            "target_date": "2026-02-20",
+            "completed_at": "2026-02-20T10:00:00+00:00",
+            "lead": {
+                "id": "<id:lead:1>",
+                "name": "Leo Leaver",
+                "email": "leo@proj.test"
+            },
+            "members": [
+                {
+                    "id": "<id:member:1>",
+                    "name": "Leo Leaver",
+                    "email": "leo@proj.test",
+                    "role": "lead"
+                }
+            ],
+            "milestones": [],
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Core",
+                    "key": "PRJ",
+                    "color": "#6366f1"
+                }
+            ],
+            "resources": [],
+            "latest_plan": null,
+            "latest_plan_content": null,
+            "plan_too_large": false
+        },
+        "issues": [
+            {
+                "id": "<id:issue:1>",
+                "identifier": "PRJ-9",
+                "title": "Legacy cleanup",
+                "priority": 0,
+                "state_name": "Done",
+                "state": {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981"
+                },
+                "assignee": {
+                    "id": "<id:assignee:1>",
+                    "name": "Leo Leaver"
+                },
+                "labels": [],
+                "updated_at": "2026-03-02T09:30:00+00:00"
+            }
+        ],
+        "linked_branches": [],
+        "linked_pull_requests": [],
+        "available_github_sources": []
+    },
+    "url": "/projects/legacy?tab=bogus"
+}

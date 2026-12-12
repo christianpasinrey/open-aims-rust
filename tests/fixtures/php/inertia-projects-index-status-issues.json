@@ -1,0 +1,139 @@
+{
+    "component": "projects/Index",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": {
+                "id": "<id:user:1>",
+                "name": "Sam Owner",
+                "email": "sam@proj.test",
+                "telegram_username": null,
+                "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                "github_id": null,
+                "github_login": null,
+                "github_avatar_url": null,
+                "two_factor_confirmed_at": null,
+                "created_at": "2026-03-02T09:01:00.000000Z",
+                "updated_at": "2026-03-02T09:01:00.000000Z"
+            }
+        },
+        "workspace": {
+            "id": "<id:workspace:1>",
+            "name": "Proj Lab",
+            "slug": "p34-proj-lab",
+            "color": "#6366f1",
+            "logo_url": null,
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Core",
+                    "key": "PRJ",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:2>",
+                    "name": "Design",
+                    "key": "DSG",
+                    "icon": null,
+                    "color": "#ec4899",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                }
+            ],
+            "favourites": []
+        },
+        "user_workspaces": [
+            {
+                "id": "<id:user_workspace:1>",
+                "name": "Proj Lab",
+                "slug": "p34-proj-lab",
+                "color": "#6366f1",
+                "logo_url": null,
+                "role": "owner"
+            }
+        ],
+        "sidebarOpen": true,
+        "team": null,
+        "projects": [
+            {
+                "id": "<id:project:1>",
+                "name": "Platform",
+                "slug": "platform-core",
+                "state": "started",
+                "color": "#0ea5e9",
+                "icon": "rocket",
+                "description": "The platform rebuild, <b>phase one</b>: a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. ",
+                "start_date": "2026-02-01",
+                "target_date": "2026-04-01",
+                "completed_at": null,
+                "lead": {
+                    "id": "<id:lead:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@proj.test"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Sam Owner",
+                        "email": "sam@proj.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Mia Member",
+                        "email": "mia@proj.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@proj.test"
+                    }
+                ],
+                "total_issues": 9,
+                "completed_issues": 5,
+                "progress": 56
+            }
+        ],
+        "states": {
+            "backlog": "Backlog",
+            "planned": "Planned",
+            "started": "Started",
+            "paused": "Paused",
+            "completed": "Completed",
+            "canceled": "Canceled"
+        },
+        "members": [
+            {
+                "id": "<id:member:4>",
+                "name": "Dan Dev",
+                "email": "dan@proj.test"
+            },
+            {
+                "id": "<id:member:3>",
+                "name": "Leo Leaver",
+                "email": "leo@proj.test"
+            },
+            {
+                "id": "<id:member:2>",
+                "name": "Mia Member",
+                "email": "mia@proj.test"
+            },
+            {
+                "id": "<id:member:1>",
+                "name": "Sam Owner",
+                "email": "sam@proj.test"
+            }
+        ],
+        "filters": {
+            "team": null,
+            "status": "started",
+            "lead": null,
+            "group": "lead",
+            "sort": "issues"
+        }
+    },
+    "url": "/projects?group=lead&sort=issues&status=Started"
+}
