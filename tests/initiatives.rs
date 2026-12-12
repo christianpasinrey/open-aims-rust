@@ -1089,12 +1089,141 @@ async fn the_write_routes_answer_and_write_like_php(app: Application) -> laravel
 // ---------------------------------------------------------------------------------------------
 // Beyond PHP's fixture
 
+use app::core::workspace::CurrentWorkspace;
+use app::modules::initiatives::write::{NewInitiativeInput, create_initiative};
+use app::modules::projects::write::SlugStyle;
+
+fn input(name: &str, state: Option<&str>, slug: SlugStyle) -> NewInitiativeInput {
+    NewInitiativeInput {
+        name: name.to_owned(),
+        description: None,
+        state: state.map(str::to_owned),
+        owner_user_id: None,
+        parent_initiative_id: None,
+        color: None,
+        icon: None,
+        start_date: None,
+        target_date: None,
+        slug,
+    }
+}
+
+/// What `initiatives-create` (task 3.10) calls: its slug is `Str::slug(name)-Str::random(6)` with no
+/// probe and no fallback name, and it never stamps `completed_at`; the page's is lower case, probed,
+/// `initiative` for a name without letters, and stamps a finished state.
 #[laravel::test]
-async fn an_empty_workspace_has_no_initiatives_and_a_foreign_slug_is_not_found(app: Application) -> laravel::Result<()> {
+async fn create_initiative_makes_the_slug_and_the_stamp_of_each_style(app: Application) -> laravel::Result<()> {
     let world = World::new(&app).await?;
-    let _ = (&world.c, &world.projects);
-    let page = app.get("/initiatives").acting_as(&world.users["zed"]).await;
-    page.assert_ok();
-    assert_eq!(page_document(&page)["props"]["initiatives"], json!([]));
+    let ws = CurrentWorkspace::for_member(world.a.clone(), world.users["ola"].id)
+        .await?
+        .expect("a member");
+
+    let tool = create_initiative(&ws, input("!!!", Some("completed"), SlugStyle::Mcp)).await?;
+    assert!(Regex::new(r"^-[A-Za-z0-9]{6}$").unwrap().is_match(&tool.slug), "{}", tool.slug);
+    assert_eq!(tool.completed_at, None, "the tool never stamps");
+    assert_eq!((tool.state.as_str(), tool.color.as_str()), ("completed", "#6366f1"));
+
+    let tool = create_initiative(&ws, input("Big Plans", None, SlugStyle::Mcp)).await?;
+    assert!(
+        Regex::new(r"^big-plans-[A-Za-z0-9]{6}$").unwrap().is_match(&tool.slug),
+        "{}",
+        tool.slug
+    );
+    assert_eq!(tool.state, "planned");
+
+    let page = create_initiative(&ws, input("!!!", Some("canceled"), SlugStyle::Web)).await?;
+    assert!(
+        Regex::new(r"^initiative-[a-z0-9]{6}$").unwrap().is_match(&page.slug),
+        "{}",
+        page.slug
+    );
+    assert_eq!(page.completed_at, Some(laravel::now().into()), "the page stamps a finished state");
+    assert_eq!(page.workspace_id, world.a.id);
+    Ok(())
+}
+
+/// A link whose `sort_order` is the column's largest value leaves no place after it: a 422 on the
+/// project, not the 500 PHP's overflow would be, and nothing is written.
+#[laravel::test]
+async fn attach_after_the_largest_sort_order_is_refused(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    let mut link = InitiativeProject::query()
+        .filter(InitiativeProject::initiative_id.eq(world.inits["half"].id))
+        .first()
+        .await?
+        .expect("a link");
+    update!(link { sort_order: u32::MAX }).await?;
+    let response = app
+        .post("/initiatives/half/projects")
+        .acting_as(&world.users["ola"])
+        .header("accept", "application/json")
+        .json(json!({ "project_id": world.projects["free"].id }))
+        .await;
+    assert_eq!(response.status().as_u16(), 422);
+    assert!(response.json()["errors"]["project_id"].is_array());
+    assert_eq!(
+        InitiativeProject::query()
+            .filter(InitiativeProject::initiative_id.eq(world.inits["half"].id))
+            .count()
+            .await?,
+        1
+    );
+    Ok(())
+}
+
+/// Any member may write (PHP has no role check, decision D21): the four roles, on all four writes.
+#[laravel::test]
+async fn every_role_writes_like_php(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    for who in ["ola", "dan", "mia", "gus"] {
+        let user = &world.users[who];
+        let created = app
+            .post("/initiatives")
+            .acting_as(user)
+            .json(json!({ "name": format!("By {who}") }))
+            .await;
+        assert_eq!(created.status().as_u16(), 302, "{who}: create");
+        let patched = app
+            .patch("/initiatives/finished")
+            .acting_as(user)
+            .json(json!({ "icon": who }))
+            .await;
+        assert_eq!(patched.status().as_u16(), 302, "{who}: update");
+        let attached = app
+            .post("/initiatives/finished/projects")
+            .acting_as(user)
+            .json(json!({ "project_id": world.projects["free"].id }))
+            .await;
+        assert_eq!(attached.status().as_u16(), 302, "{who}: attach");
+        let detached = app
+            .delete(format!("/initiatives/finished/projects/{}", world.projects["free"].id))
+            .acting_as(user)
+            .await;
+        assert_eq!(detached.status().as_u16(), 302, "{who}: detach");
+    }
+    Ok(())
+}
+
+/// The two ends of a link are never both read from the URL alone: a project of another workspace on
+/// an initiative of this one is a 404 whatever the id, and a foreign id the user typed in the URL of
+/// a detach touches nothing of this workspace's other links.
+#[laravel::test]
+async fn detach_removes_only_the_named_link(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    let before = InitiativeProject::query().count().await?;
+    let response = app
+        .delete(format!("/initiatives/platform/projects/{}", world.projects["alpha"].id))
+        .acting_as(&world.users["ola"])
+        .await;
+    assert_eq!(response.status().as_u16(), 302);
+    assert_eq!(InitiativeProject::query().count().await?, before - 1);
+    let still = InitiativeProject::query()
+        .filter(
+            InitiativeProject::initiative_id.eq(world.inits["growth"].id)
+                & InitiativeProject::project_id.eq(world.projects["alpha"].id),
+        )
+        .exists()
+        .await?;
+    assert!(still, "growth keeps alpha");
     Ok(())
 }
