@@ -173,7 +173,7 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         "state_type": state.as_ref().map(|state| &state.kind),
         "priority": priority_name(issue.priority),
         "priority_value": issue.priority,
-        "estimate": issue.estimate.map(php_number),
+        "estimate": issue.estimate.map(crate::core::text::php_number),
         "due_date": issue.due_date.as_ref().map(|day| day.strftime("%Y-%m-%d").to_string()),
         "started_at": iso(&issue.started_at),
         "completed_at": iso(&issue.completed_at),
@@ -214,11 +214,6 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         "plan_full_content": plan_full_content,
         "url": format!("/issues/{identifier}"),
     }))
-}
-
-/// The tool's cut-off for [`php_number`]: 1e15.
-fn php_number(number: f64) -> Value {
-    crate::core::text::php_number(number, 1e15)
 }
 
 /// The names of the issue's labels, in label id order (PHP's `belongsToMany` load has no `ORDER BY`).

@@ -84,14 +84,43 @@ pub fn strip_tags(text: &str) -> String {
     out
 }
 
-/// A float the way PHP's `json_encode` writes it without `JSON_PRESERVE_ZERO_FRACTION`: a whole
-/// number is an integer (`3`, not `3.0`). `integer_below` is the magnitude from which a whole number
-/// stays a float: the issue page and `issues-get` were ported with different values.
-#[allow(clippy::cast_possible_truncation)]
-pub fn php_number(value: f64, integer_below: f64) -> serde_json::Value {
-    if value.fract() == 0.0 && value.abs() < integer_below {
-        serde_json::json!(value as i64)
-    } else {
-        serde_json::json!(value)
+/// Below this magnitude PHP writes a whole float without an exponent (`serialize_precision = -1`
+/// prints up to 17 digits before switching to `1.0e+17`).
+const PHP_WHOLE_FLOAT_BELOW: f64 = 1e17;
+
+/// A float the way PHP's `json_encode` writes it without `JSON_PRESERVE_ZERO_FRACTION` (decision
+/// D56, fixture `p3-1-core-numbers.json`): a whole number below 1e17 is an integer token of its
+/// shortest round-trip digits (`3`, `2000000000000000`, `9007199254741000`), anything else a float
+/// (`1.0e+17`, `2.5`), which a client reads as the same number.
+pub fn php_number(value: f64) -> serde_json::Value {
+    if value.fract() == 0.0 && value.abs() < PHP_WHOLE_FLOAT_BELOW {
+        // Rust's `Display` writes the shortest digits that round-trip, padded with zeros, as PHP does.
+        if let Ok(whole) = value.to_string().parse::<i64>() {
+            return serde_json::json!(whole);
+        }
+    }
+    serde_json::json!(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::php_number;
+
+    /// The tokens PHP wrote (`p3-1-core-numbers.json`) and the edges around its 1e17 switch.
+    #[test]
+    fn php_number_writes_what_php_writes() {
+        assert_eq!(php_number(3.0), json!(3));
+        assert_eq!(php_number(-4.0), json!(-4));
+        assert_eq!(php_number(2.5), json!(2.5));
+        assert_eq!(php_number(1e15), json!(1_000_000_000_000_000_i64));
+        assert_eq!(php_number(2e15), json!(2_000_000_000_000_000_i64));
+        assert_eq!(php_number(9_007_199_254_741_000.0), json!(9_007_199_254_741_000_i64));
+        assert_eq!(php_number(9_007_199_254_740_993.0), json!(9_007_199_254_740_992_i64));
+        // Not exactly representable: PHP prints the shortest digits, `99999999999999980`.
+        assert_eq!(php_number(99_999_999_999_999_984.0), json!(99_999_999_999_999_980_i64));
+        assert_eq!(php_number(1e17), json!(1e17));
+        assert!(php_number(1e17).is_f64());
     }
 }

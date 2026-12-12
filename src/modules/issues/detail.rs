@@ -169,7 +169,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         "git_branch_name": issue.git_branch_name,
         "priority": issue.priority,
         "priority_label": priority_label(issue.priority),
-        "estimate": issue.estimate.map(php_number),
+        "estimate": issue.estimate.map(text::php_number),
         "due_date": issue.due_date.map(|day| day.to_string()),
         "started_at": issue.started_at.as_ref().map(iso8601),
         "completed_at": issue.completed_at.as_ref().map(iso8601),
@@ -242,13 +242,6 @@ fn priority_label(priority: u8) -> &'static str {
     priority_name(priority).unwrap_or("No priority")
 }
 
-/// The page's cut-off for [`php_number`]: 2^53.
-const INTEGER_BELOW: f64 = 9_007_199_254_740_992.0;
-
-fn php_number(value: f64) -> Value {
-    text::php_number(value, INTEGER_BELOW)
-}
-
 /// An `estimate_changed` payload holds floats; PHP encoded `3.0` as `3`, and so does the page.
 /// Names in the payload of a row the workspace does not have are blanked (see [`Known`]).
 fn activity_payload(activity: &IssueActivity, known: &Known) -> Option<Value> {
@@ -256,7 +249,7 @@ fn activity_payload(activity: &IssueActivity, known: &Known) -> Option<Value> {
     if activity.kind == "estimate_changed" {
         for key in ["from", "to"] {
             if let Some(number) = payload.get(key).and_then(Value::as_f64) {
-                payload[key] = php_number(number);
+                payload[key] = text::php_number(number);
             }
         }
     }

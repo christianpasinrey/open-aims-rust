@@ -282,11 +282,11 @@ async fn whole_estimates_are_encoded_like_php_on_the_page_and_in_issues_get(app:
 
     assert_eq!(page(10).await, json!(3_i64));
     assert_eq!(tool(10).await, json!(3_i64));
-    // Two cut-offs today: 2^53 on the page, 1e15 in the tool.
+    // One rule since D56: a whole float below 1e17 is an integer on both.
     assert_eq!(page(11).await, json!(2_000_000_000_000_000_i64));
-    assert_eq!(tool(11).await, json!(2e15_f64));
-    assert_eq!(page(12).await, json!(9_007_199_254_740_992_f64));
-    assert_eq!(tool(12).await, json!(9_007_199_254_740_992_f64));
+    assert_eq!(tool(11).await, json!(2_000_000_000_000_000_i64));
+    assert_eq!(page(12).await, json!(9_007_199_254_740_992_i64));
+    assert_eq!(tool(12).await, json!(9_007_199_254_740_992_i64));
     Ok(())
 }
 
@@ -600,5 +600,34 @@ async fn a_project_gets_its_own_plan_versions_and_current_plan(app: Application)
             .await?,
         1
     );
+    Ok(())
+}
+
+/// Decision D56: PHP writes a stored estimate the same way on the issue page and in `issues-get`
+/// (`p3-1-core-numbers.json`, raw tokens): both Rust outputs must parse to the same JSON value.
+#[laravel::test]
+async fn estimates_replay_phps_tokens_on_the_page_and_in_issues_get(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let cases = support::mcp::fixture("p3-1-core-numbers.json");
+    let cases = cases.as_array().expect("a list of cases");
+    assert!(cases.len() >= 8, "every recorded estimate");
+    for (number, case) in (10_u64..).zip(cases) {
+        let token = |key: &str| case[key].as_str().expect("a raw token").to_owned();
+        assert_eq!(token("page"), token("issues_get"), "PHP writes both alike: {case}");
+        let expected: Value = serde_json::from_str(&token("page")).expect("a JSON number");
+        Issue::factory()
+            .in_team(&a.team, &a.states[1], &a.user)
+            .create()
+            .number(number)
+            .title(format!("AAA-{number}"))
+            .estimate(expected.as_f64().expect("a number"))
+            .await?;
+        let identifier = format!("AAA-{number}");
+
+        let page = props_of(&app, &a.user, &format!("/issues/{identifier}")).await;
+        assert_eq!(page["issue"]["estimate"], expected, "page, {case}");
+        let got = payload(&call_tool(&app, &a.user, "issues-get", json!({ "identifier": identifier })).await);
+        assert_eq!(got["estimate"], expected, "issues-get, {case}");
+    }
     Ok(())
 }
