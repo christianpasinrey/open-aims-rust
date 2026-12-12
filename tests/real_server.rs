@@ -1999,13 +1999,19 @@ fn concurrent_github_links_of_one_id_refuse_the_loser() {
 
 /// Close-out fix wave (task review I2), the order forced: a rename onto X is written and not yet
 /// committed (the test holds it in a transaction) when a create of X starts. The create does not
-/// get between the rename and its commit: renaming changes the unique index `(team_id, name)`,
-/// which holds the foreign key column, so InnoDB checks the foreign key and the rename holds a
-/// shared lock on the team row until it commits; the create's team lock waits for it, then reads
-/// the renamed label and answers it. So no writer of today reaches the unique-key fallback of the
-/// quick-create or of `labels-ensure` (seen: both fallbacks disabled, this test and
-/// `label_renames_against_creates_of_one_name_never_fail` stay green). Once for the web quick-create
-/// (`201` with the renamed label's id), once for `labels-ensure` (reported existing).
+/// get between the rename and its commit: it waits on a row lock (observed; consistent with InnoDB's
+/// foreign-key check, since renaming changes the unique index `(team_id, name)`, which holds the
+/// foreign key column, and the rename keeps a shared lock on the team row until it commits, which
+/// the create's team lock waits for), then reads the renamed label and answers it. So no writer of
+/// today reaches the unique-key fallback of the quick-create or of `labels-ensure`. Once for the web
+/// quick-create (`201` with the renamed label's id), once for `labels-ensure` (reported existing).
+///
+/// Task 3.11 (review 2.11 N2): the outcome alone cannot tell the wait from the fallback (an insert
+/// refused by the unique key, then read back, answers the same). So each round also asserts, on the
+/// server's counters, that the call waited on a row lock (`Innodb_row_lock_waits`) and that no
+/// duplicate-key error was raised (`performance_schema`, error 1062): the fallback raises one. Seen
+/// red with the quick-create's team lock removed (the insert then meets the rename's uncommitted
+/// key, waits, and is refused with 1062). Both counters are whole-server.
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn a_create_waits_for_a_pending_rename_and_answers_the_renamed_label() {
@@ -2019,6 +2025,8 @@ fn a_create_waits_for_a_pending_rename_and_answers_the_renamed_label() {
                     .expect("a label to rename");
             let (renamed_tx, renamed_rx) = tokio::sync::oneshot::channel();
             let (old_id, new_name) = (old.id, name.clone());
+            let waits_before = global_status("Innodb_row_lock_waits").await;
+            let duplicates_before = errors_raised(DUPLICATE_ENTRY).await;
             let side = db::transaction(async |_| {
                 db::query!("UPDATE labels SET name = {new_name} WHERE id = {old_id}")
                     .update()
@@ -2049,6 +2057,14 @@ fn a_create_waits_for_a_pending_rename_and_answers_the_renamed_label() {
             assert!(
                 answered >= committed,
                 "round {round}: the create waited for the rename's commit"
+            );
+            let waits = global_status("Innodb_row_lock_waits").await - waits_before;
+            let duplicates = errors_raised(DUPLICATE_ENTRY).await - duplicates_before;
+            eprintln!("[real_server] round {round}: row lock waits {waits}, duplicate-key errors {duplicates}");
+            assert!(
+                waits >= 1 && duplicates == 0,
+                "round {round}: the create must wait on a lock ({waits} waits) and never reach the \
+                 unique-key fallback ({duplicates} duplicate-key errors)"
             );
             assert_eq!(label_rows(w, w.team.id, &name).await, 1, "round {round}");
         }
@@ -2450,6 +2466,21 @@ async fn global_status(name: &str) -> u64 {
         .expect("Value")
         .parse()
         .expect("a number")
+}
+
+/// MySQL's `ER_DUP_ENTRY`, raised when an insert or update meets the unique key.
+const DUPLICATE_ENTRY: u64 = 1062;
+
+/// How many times the server raised error `number`, from `performance_schema` (whole server).
+async fn errors_raised(number: u64) -> u64 {
+    db::query!(
+        "SELECT CAST(SUM_ERROR_RAISED AS UNSIGNED) FROM performance_schema.events_errors_summary_global_by_error
+         WHERE ERROR_NUMBER = {number}"
+    )
+    .scalar::<u64>()
+    .await
+    .expect("performance_schema is readable")
+    .unwrap_or(0)
 }
 
 /// Task 3.11, review M11, the order forced: `issues-update ENG-1 milestone=Alpha` reads ENG-1 in
