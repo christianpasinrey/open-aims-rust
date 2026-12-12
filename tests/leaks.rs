@@ -5127,3 +5127,12 @@ mod phase_3_task_9 {
     }
 }
 // ---- end Phase 3 task 9 ----
+
+// ---- Phase 3 task 8: views and favourites ----
+// The leak tests live in `tests/views.rs`, module `leaks` (one binary with the replay):
+// `the_view_routes_answer_alike_for_b_another_members_and_missing_views`,
+// `the_favourites_toggle_answers_alike_for_views_the_caller_cannot_see`,
+// `the_favourite_routes_answer_alike_for_other_peoples_and_missing_favourites`,
+// `a_team_key_of_b_names_no_team_in_a`, `the_views_page_shows_nothing_of_b_or_other_members`,
+// `a_view_with_a_team_of_b_shows_no_team`.
+// ---- end Phase 3 task 8 ----
