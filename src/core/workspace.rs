@@ -953,9 +953,24 @@ impl<P: JoinRow> Pivot<'_, P> {
         .await
     }
 
-    /// The ids joined to the owner now, locked until the transaction ends, after checking that both
-    /// columns are declared references and that the owner is in the workspace.
+    /// The ids joined to the owner now, locked until the transaction ends, after
+    /// [`lock_owner`](Self::lock_owner).
     async fn joined(&self) -> laravel::Result<Vec<u64>> {
+        self.lock_owner().await?;
+        let rows = self
+            .door
+            .query::<P>()
+            .filter(self.owner.eq(self.owner_id))
+            .lock_for_update()
+            .get()
+            .await?;
+        Ok(rows.iter().map(|row| *self.related.get(row)).collect())
+    }
+
+    /// Checks that both columns are declared references and the table's joined pair, and that the
+    /// owner is in the workspace, and locks the owner row (or, for a user owner, their membership)
+    /// until the transaction ends.
+    async fn lock_owner(&self) -> laravel::Result<()> {
         if self.owner.name() == self.related.name() {
             return Err(laravel::Error::msg(format!(
                 "`{}.{}` cannot be both ends of a join",
@@ -976,14 +991,7 @@ impl<P: JoinRow> Pivot<'_, P> {
         if !owner.admits_locked(self.door, self.owner_id).await? {
             return Err(owner.violation().into());
         }
-        let rows = self
-            .door
-            .query::<P>()
-            .filter(self.owner.eq(self.owner_id))
-            .lock_for_update()
-            .get()
-            .await?;
-        Ok(rows.iter().map(|row| *self.related.get(row)).collect())
+        Ok(())
     }
 
     async fn insert(&self, ids: impl Iterator<Item = u64>) -> laravel::Result<Vec<u64>> {
