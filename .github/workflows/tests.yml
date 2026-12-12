@@ -21,6 +21,10 @@ env:
     CARGO_INCREMENTAL: 0
     # Overrides .cargo/config.toml's shared local build-dir so rust-cache finds target/.
     CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+    # No debug info in CI: the job links one binary per file under tests/ (over fifty), and with debug
+    # info the runner ran out of room (`ld terminated with signal 7 [Bus error]`). Panic locations
+    # do not need it.
+    CARGO_PROFILE_DEV_DEBUG: 0
     # Throwaway password for the MySQL service container that only lives for this job.
     # It protects nothing and is not a secret.
     MYSQL_ROOT_PASSWORD: ci-only-password
@@ -95,6 +99,10 @@ jobs:
 
             - name: Test
               run: cargo test
+
+            - name: Disk after the build
+              if: always()
+              run: df -h / && du -sh target || true
 
             # The `#[ignore]`d real-server tests (tests/real_server.rs): each starts the binary that
             # `cargo test` already built, on its own database (`open_aims_rust_test_p2t9_real_<process id>`, created
