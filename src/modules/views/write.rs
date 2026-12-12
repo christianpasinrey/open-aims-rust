@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::teams::models::Team;
 use crate::modules::views::filters::{FiltersShape, MaxBytes, as_php_array};
-use crate::modules::views::lookup::{not_found, own_view, route_id, visible_view};
+use crate::modules::views::lookup::{gone_since_read, not_found, own_view, route_id, visible_view};
 use crate::modules::views::models::IssueView;
 
 /// The `text` column's size in bytes: PHP's insert past it is a `500`.
@@ -161,7 +161,8 @@ pub async fn update(ws: CurrentWorkspace, Params(view): Params<String>, request:
             sorting: form.sorting,
         },
     )
-    .await?;
+    .await
+    .map_err(|error| gone_since_read(error, not_found))?;
     Ok(Redirect::back())
 }
 
@@ -169,8 +170,16 @@ pub async fn update(ws: CurrentWorkspace, Params(view): Params<String>, request:
 pub async fn destroy(ws: CurrentWorkspace, Params(view): Params<String>) -> laravel::Result<Redirect> {
     let id = route_id(&view)?;
     let view = own_view(&ws, id).await?.ok_or_else(not_found)?;
-    ws.force_delete(&view).await?;
+    delete_view(&ws, &view).await?;
     Ok(Redirect::to("/views"))
+}
+
+/// The delete of a view the caller read through this door: one deleted since (another tab) is
+/// `404 View not found.`, not the door's `403` (final review m1).
+pub async fn delete_view(ws: &CurrentWorkspace, view: &IssueView) -> laravel::Result<()> {
+    ws.force_delete(view)
+        .await
+        .map_err(|error| gone_since_read(error, not_found))
 }
 
 #[derive(Fill)]
@@ -188,7 +197,11 @@ pub async fn set_favorite_flag(ws: &CurrentWorkspace, id: u64, value: Option<boo
         return Ok(false);
     };
     db::transaction(async |_| {
-        let locked = ws.lock(&view).await?;
+        // Deleted since the read above: the route's `404 View not found.`, not the door's `403`.
+        let locked = ws
+            .lock(&view)
+            .await
+            .map_err(|error| gone_since_read(error, not_found))?;
         ws.update(
             &locked,
             Flag {

@@ -1340,6 +1340,24 @@ mod behaviour {
             .await
     }
 
+    /// Final review m1: a view deleted after the request read it (the owner's other tab) is the
+    /// route's `404 View not found.`, as task 3.12 made the same race for issues and projects; the
+    /// door's `403` before. The stale read is the `IssueView` passed in.
+    #[laravel::test]
+    async fn a_view_deleted_since_it_was_read_is_not_found(app: Application) -> laravel::Result<()> {
+        use app::modules::views::write::delete_view;
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws = a.door().await?;
+        let stale = view(&a, &a.user, "Twice", "personal").await?;
+        delete_view(&ws, &stale).await?;
+        let again = delete_view(&ws, &stale).await.expect_err("gone");
+        assert_eq!(
+            (again.status().as_u16(), again.to_string()),
+            (404, "View not found.".to_owned())
+        );
+        Ok(())
+    }
+
     // ---- ToggleTest ----
 
     #[laravel::test]

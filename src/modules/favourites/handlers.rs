@@ -15,7 +15,7 @@ use serde_json::json;
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::favourites::models::UserFavourite;
-use crate::modules::views::lookup::{not_found as view_not_found, visible_view};
+use crate::modules::views::lookup::{gone_since_read, not_found as view_not_found, visible_view};
 use crate::modules::views::write::set_favorite_flag;
 use crate::modules::workspaces::models::WorkspaceMember;
 
@@ -183,7 +183,10 @@ pub async fn update(ws: CurrentWorkspace, Params(id): Params<String>, request: R
         })?),
         Sometimes::Missing => Sometimes::Missing,
     };
-    ws.update(&favourite, FavouriteChanges { sort_order }).await?;
+    // Removed since the read above (a toggle, another tab): `404 Favourite not found.` (final review m1).
+    ws.update(&favourite, FavouriteChanges { sort_order })
+        .await
+        .map_err(|error| gone_since_read(error, || laravel::abort_with(404, NOT_FOUND)))?;
     Ok(Redirect::back())
 }
 
