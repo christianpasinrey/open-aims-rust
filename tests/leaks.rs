@@ -5268,3 +5268,264 @@ mod phase_3_task_9 {
 // `a_team_key_of_b_names_no_team_in_a`, `the_views_page_shows_nothing_of_b_or_other_members`,
 // `a_view_with_a_team_of_b_shows_no_team`.
 // ---- end Phase 3 task 8 ----
+
+// ---- Phase 3 task 10 ----
+// The planning tools (`cycles-list`, `cycles-get`, `cycles-create`, `initiatives-list`,
+// `initiatives-create`, `views-list`, `board-overview`): B's keys, numbers, people and rows answer
+// like values that name nothing, nothing of B shows in an answer to A (also through corrupt rows
+// that point from A's rows at B's), and B's rows are the same afterwards.
+mod phase_3_task_10 {
+    use super::*;
+    use app::modules::cycles::models::Cycle;
+    use app::modules::initiatives::models::{Initiative, InitiativeProject};
+    use app::modules::projects::models::ProjectTeam;
+    use app::modules::views::models::IssueView;
+    use laravel::time::ToSpan;
+    use serde_json::Value;
+    use support::mcp::{call_tool, error_text, payload, text};
+
+    fn now() -> laravel::time::ZonedDateTime {
+        laravel::now()
+    }
+
+    #[laravel::test]
+    async fn leak_mcp_cycles_list(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        create!(Cycle::factory() { team: &b.team, number: 1_u32, name: "Beta secret sprint", starts_at: now(), ends_at: now() + 3.days() })
+            .await?;
+
+        let foreign = call_tool(&app, &a.user, "cycles-list", json!({ "team_key": "BBB" })).await;
+        let nothing = call_tool(&app, &a.user, "cycles-list", json!({ "team_key": "ZZZ" })).await;
+        assert_eq!(error_text(&foreign).replace("BBB", "ZZZ"), error_text(&nothing));
+        let own = call_tool(&app, &a.user, "cycles-list", json!({ "team_key": "AAA" })).await;
+        assert!(!text(&own).contains("Beta secret sprint"));
+        assert_eq!(payload(&own)["count"], 0);
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_mcp_cycles_get(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let theirs = create!(Cycle::factory() { team: &b.team, number: 1_u32, name: "Beta secret sprint", starts_at: now(), ends_at: now() + 3.days() })
+            .await?;
+        let mine = create!(Cycle::factory() { team: &a.team, number: 2_u32, name: "Mine", starts_at: now() - 1.days(), ends_at: now() + 3.days() })
+            .await?;
+
+        // B's team, and B's number under A's team, answer like ones that name nothing.
+        let foreign = call_tool(&app, &a.user, "cycles-get", json!({ "team_key": "BBB", "number": 1 })).await;
+        let nothing = call_tool(&app, &a.user, "cycles-get", json!({ "team_key": "ZZZ", "number": 1 })).await;
+        assert_eq!(error_text(&foreign).replace("BBB", "ZZZ"), error_text(&nothing));
+        let foreign = call_tool(&app, &a.user, "cycles-get", json!({ "team_key": "AAA", "number": 1 })).await;
+        let nothing = call_tool(&app, &a.user, "cycles-get", json!({ "team_key": "AAA", "number": 99 })).await;
+        assert_eq!(error_text(&foreign).replace(" 1 ", " 99 "), error_text(&nothing));
+
+        // Corrupt rows in A's cycle: an issue of B (team, state and assignee all B's), an issue of A
+        // assigned to B's user and one in a state of B's.
+        let secret = create!(WorkflowState::factory() { team: &b.team, name: "Beta secret state", kind: "completed", position: 9_u16 })
+            .await?;
+        Issue::factory()
+            .in_team(&b.team, &b.states[4], &b.user)
+            .create()
+            .number(40_u64)
+            .title("Beta stray issue")
+            .cycle_id(mine.id)
+            .assignee_user_id(b.user.id)
+            .await?;
+        Issue::factory()
+            .in_team(&a.team, &a.states[2], &a.user)
+            .create()
+            .number(41_u64)
+            .title("Alpha assigned to B's user")
+            .cycle_id(mine.id)
+            .assignee_user_id(b.user.id)
+            .await?;
+        Issue::factory()
+            .in_team(&a.team, &a.states[2], &a.user)
+            .create()
+            .number(42_u64)
+            .title("Alpha in B's state")
+            .cycle_id(mine.id)
+            .workflow_state_id(secret.id)
+            .await?;
+        let got = call_tool(&app, &a.user, "cycles-get", json!({ "team_key": "AAA", "number": 2 })).await;
+        let body = text(&got).to_owned();
+        for private in ["Beta stray issue", "Beta secret state", b.user.name.as_str(), "BBB-"] {
+            assert!(!body.contains(private), "{private} in {body}");
+        }
+        let got = payload(&got);
+        assert_eq!(got["progress"], json!({ "total": 2, "started": 0, "completed": 0, "percent": 0 }));
+        assert_eq!(got["assignees"], json!([{ "name": "Unassigned", "total": 2, "completed": 0 }]));
+        let titles: Vec<&Value> = got["issues"].as_array().unwrap().iter().map(|issue| &issue["title"]).collect();
+        assert_eq!(titles, [&json!("Alpha assigned to B's user"), &json!("Alpha in B's state")]);
+        assert_eq!(got["issues"][1]["state"], Value::Null);
+        assert_eq!(theirs.number, 1);
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_mcp_cycles_create(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let theirs = create!(Cycle::factory() { team: &b.team, number: 1_u32, name: "Beta sprint", starts_at: now(), ends_at: now() + 3.days() })
+            .await?;
+        let dates = json!({ "starts_at": "2026-08-03", "ends_at": "2026-08-14" });
+        for key in ["BBB", "ZZZ"] {
+            let mut arguments = dates.clone();
+            arguments["team_key"] = json!(key);
+            let answer = call_tool(&app, &a.user, "cycles-create", arguments).await;
+            assert_eq!(error_text(&answer), format!("Team '{key}' not found."));
+        }
+        // B's number 1 does not make A's number 1 taken, and A's create leaves B's rows alone.
+        let mut arguments = dates.clone();
+        arguments["team_key"] = json!("AAA");
+        arguments["number"] = json!(1);
+        let made = call_tool(&app, &a.user, "cycles-create", arguments).await;
+        assert_eq!(made["isError"], false, "{made}");
+        assert_eq!(Cycle::query().filter(Cycle::team_id.eq(b.team.id)).count().await?, 1);
+        let again = Cycle::query().filter(Cycle::id.eq(theirs.id)).first().await?.unwrap();
+        assert_eq!((again.name.as_str(), again.number), ("Beta sprint", 1));
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_mcp_initiatives_list(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        create!(Initiative::factory() { workspace_id: b.workspace.id, name: "Beta secret plan", slug: "beta-secret" }).await?;
+        let mine = create!(Initiative::factory() {
+            workspace_id: a.workspace.id, name: "Mine", slug: "mine", owner_user_id: b.user.id,
+        })
+        .await?;
+        // A live project of A, a trashed one of A and one of B, all linked to A's initiative.
+        let live = create!(Project::factory() { workspace: &a.workspace, name: "Live" }).await?;
+        let trashed = create!(Project::factory() { workspace: &a.workspace, name: "Trashed" }).await?;
+        a.door().await?.trash(&trashed).await?;
+        let foreign = create!(Project::factory() { workspace: &b.workspace, name: "Beta secret project" }).await?;
+        for project in [&live, &trashed, &foreign] {
+            create!(InitiativeProject::factory() { initiative_id: mine.id, project_id: project.id }).await?;
+        }
+        let listed = call_tool(&app, &a.user, "initiatives-list", json!({})).await;
+        for private in ["Beta secret", b.user.name.as_str(), b.user.email.as_str()] {
+            assert!(!text(&listed).contains(private), "{private} in {}", text(&listed));
+        }
+        let listed = payload(&listed);
+        assert_eq!(listed["count"], 1);
+        assert_eq!(listed["initiatives"][0]["project_count"], 1, "the live project of this workspace only");
+        assert_eq!(listed["initiatives"][0]["owner"], Value::Null, "an owner who is not a member is not named");
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_mcp_initiatives_create(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let before = Initiative::query().count().await?;
+        for owner in [b.user.email.clone(), b.user.id.to_string(), "nobody@example.test".to_owned(), "999999".to_owned()] {
+            let answer = call_tool(&app, &a.user, "initiatives-create", json!({ "name": "Stolen", "owner": owner })).await;
+            assert_eq!(
+                error_text(&answer),
+                format!("Owner '{owner}' is not a member of workspace '{}'.", a.workspace.slug)
+            );
+        }
+        assert_eq!(Initiative::query().count().await?, before, "nothing was written");
+        // With a slug of B, a member of A only: refused, and B gets nothing.
+        let answer = call_tool(
+            &app,
+            &a.user,
+            "initiatives-create",
+            json!({ "name": "Into B", "workspace_slug": b.workspace.slug }),
+        )
+        .await;
+        assert!(error_text(&answer).contains("not found or you are not a member"));
+        assert_eq!(Initiative::query().count().await?, before);
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_mcp_views_list(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let other = create!(User::factory() {}).await?;
+        support::join(&a.workspace, &other, "member").await?;
+        let view = |workspace_id: u64, owner: u64, name: &'static str, scope: &'static str| {
+            create!(IssueView::factory() { workspace_id: workspace_id, owner_user_id: owner, name: name, scope: scope })
+        };
+        view(a.workspace.id, a.user.id, "Mine", "personal").await?;
+        view(a.workspace.id, other.id, "Someone else's private", "personal").await?;
+        view(a.workspace.id, other.id, "Shared", "workspace").await?;
+        view(b.workspace.id, b.user.id, "Beta personal", "personal").await?;
+        view(b.workspace.id, b.user.id, "Beta everyone", "workspace").await?;
+        // A corrupt personal view of A owned by B's user: not the caller's, not shown.
+        view(a.workspace.id, b.user.id, "Owned by B's user", "personal").await?;
+
+        let listed = call_tool(&app, &a.user, "views-list", json!({})).await;
+        let names: Vec<String> = payload(&listed)["views"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|view| view["name"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, ["Mine", "Shared"]);
+        assert!(!text(&listed).contains("Beta"));
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_mcp_board_overview(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let project = create!(Project::factory() { workspace: &a.workspace, name: "Alpha project" }).await?;
+        let ws_a = a.door().await?;
+        ws_a.pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
+            .attach(&[a.team.id])
+            .await?;
+        // Corrupt rows: B's team linked to A's project, B's issue and a trashed one in it.
+        let (project_id, team_id) = (project.id, b.team.id);
+        laravel::db::query!("INSERT INTO project_teams (project_id, team_id) VALUES ({project_id}, {team_id})")
+            .update()
+            .await?;
+        Issue::factory()
+            .in_team(&a.team, &a.states[4], &a.user)
+            .create()
+            .number(20_u64)
+            .project_id(project.id)
+            .await?;
+        let gone = Issue::factory()
+            .in_team(&a.team, &a.states[4], &a.user)
+            .create()
+            .number(21_u64)
+            .project_id(project.id)
+            .await?;
+        ws_a.trash(&gone).await?;
+        Issue::factory()
+            .in_team(&b.team, &b.states[4], &b.user)
+            .create()
+            .number(40_u64)
+            .project_id(project.id)
+            .await?;
+        // A trashed project with issues, and B's projects and cycles.
+        let old = create!(Project::factory() { workspace: &a.workspace, name: "Trashed project" }).await?;
+        Issue::factory()
+            .in_team(&a.team, &a.states[4], &a.user)
+            .create()
+            .number(22_u64)
+            .project_id(old.id)
+            .await?;
+        ws_a.trash(&old).await?;
+        create!(Project::factory() { workspace: &b.workspace, name: "Beta secret project" }).await?;
+        create!(Cycle::factory() { team: &b.team, number: 1_u32, name: "Beta secret sprint", starts_at: now() - 1.days(), ends_at: now() + 1.days() })
+            .await?;
+
+        let got = call_tool(&app, &a.user, "board-overview", json!({})).await;
+        let body = text(&got).to_owned();
+        for private in ["Beta", "BBB", b.workspace.slug.as_str(), b.user.email.as_str(), "Trashed project"] {
+            assert!(!body.contains(private), "{private} in {body}");
+        }
+        let got = payload(&got);
+        assert_eq!(got["workspaces"].as_array().unwrap().len(), 1);
+        assert_eq!(got["teams"].as_array().unwrap().len(), 1);
+        assert_eq!(got["teams"][0]["active_cycle"], Value::Null);
+        let projects = got["projects"].as_array().unwrap();
+        assert_eq!(projects.len(), 1, "A's live project only");
+        let alpha = projects.iter().find(|project| project["name"] == "Alpha project").unwrap();
+        assert_eq!(alpha["team_keys"], json!(["AAA"]));
+        assert_eq!((&alpha["total_issues"], &alpha["completed_issues"]), (&json!(1), &json!(1)));
+        Ok(())
+    }
+}
+// ---- end Phase 3 task 10 ----
