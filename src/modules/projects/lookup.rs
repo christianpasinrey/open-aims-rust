@@ -113,15 +113,18 @@ pub struct IssueRows {
 }
 
 impl IssueRows {
-    pub async fn load(ws: &CurrentWorkspace, issues: &[Issue], extra_team_ids: &[u64]) -> laravel::Result<Self> {
-        let team_ids: Vec<u64> = issues
+    /// `known_teams` are teams the caller already read (the project's): only the issues' other
+    /// teams are queried, and none when there are none.
+    pub async fn load(ws: &CurrentWorkspace, issues: &[Issue], known_teams: &[Team]) -> laravel::Result<Self> {
+        let missing: Vec<u64> = issues
             .iter()
             .map(|issue| issue.team_id)
-            .chain(extra_team_ids.iter().copied())
+            .filter(|id| !known_teams.iter().any(|team| team.id == *id))
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
-        let teams = teams_by_ids(ws, team_ids).await?;
+        let mut teams = known_teams.to_vec();
+        teams.extend(teams_by_ids(ws, missing).await?);
         let state_ids: Vec<u64> = issues
             .iter()
             .map(|issue| issue.workflow_state_id)
@@ -167,6 +170,52 @@ impl IssueRows {
             "updated_at": issue.updated_at.as_ref().map(iso8601),
         })
     }
+}
+
+/// The issues grouped by assignee, biggest group first (ties keep the order the groups appeared).
+/// An assignee who is no longer a member of the workspace is not named (D46), so their issues count
+/// with the unassigned ones in the single bucket whose `user` is `null`: PHP gives such a user a
+/// bucket of their own, with their name. Both project pages use this one rule.
+pub fn assignee_buckets(issues: &[Issue], rows: &IssueRows) -> Vec<Value> {
+    struct Bucket<'a> {
+        key: u64,
+        user: Option<&'a User>,
+        total: u64,
+        completed: u64,
+    }
+    let mut buckets: Vec<Bucket> = Vec::new();
+    for issue in issues {
+        let assignee = rows.assignee(issue);
+        let key = assignee.map_or(0, |user| user.id);
+        let index = match buckets.iter().position(|bucket| bucket.key == key) {
+            Some(index) => index,
+            None => {
+                buckets.push(Bucket {
+                    key,
+                    user: assignee,
+                    total: 0,
+                    completed: 0,
+                });
+                buckets.len() - 1
+            }
+        };
+        buckets[index].total += 1;
+        if rows.state(issue).is_some_and(|state| state.kind == "completed") {
+            buckets[index].completed += 1;
+        }
+    }
+    buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
+    buckets
+        .into_iter()
+        .map(|bucket| {
+            json!({
+                "user": bucket.user.map(user_json),
+                "total": bucket.total,
+                "completed": bucket.completed,
+                "percent": percent(bucket.completed, bucket.total),
+            })
+        })
+        .collect()
 }
 
 /// `(int) round(done / total * 100)`, `0` for no issues.

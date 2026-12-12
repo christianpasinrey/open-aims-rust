@@ -1345,6 +1345,12 @@ async fn php_milestone_cases(app: Application) -> laravel::Result<()> {
     assert_eq!(done["status"], "done");
     assert!(done["days_left"].as_i64().unwrap() < 0);
 
+    // D37: an id that does not fit the column is a 404 too (PHP's `whereNumber` accepts it, then fails).
+    app.get(format!("/projects/{}/milestones/99999999999999999999", project.slug))
+        .acting_as(&a.user)
+        .await
+        .assert_not_found();
+
     // 404s: another project's milestone, another workspace's project.
     app.get(format!("/projects/{}/milestones/{}", project.slug, foreign.id))
         .acting_as(&a.user)
@@ -1376,6 +1382,56 @@ async fn php_milestone_cases(app: Application) -> laravel::Result<()> {
         .find(|milestone| milestone["name"] == "Beta")
         .unwrap();
     assert_eq!(beta_row["issue_count"], 1);
+    Ok(())
+}
+
+/// D46, one rule on both pages: the issues of an assignee who left the workspace count with the
+/// unassigned ones, in a single bucket with `user: null` (PHP names the leaver in a bucket of their
+/// own). The milestone page's Vue list is keyed by `user?.id ?? 0`, so two such buckets would clash.
+#[laravel::test]
+async fn a_leavers_issues_join_the_unassigned_bucket_on_both_pages(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let leaver = make_user("Lena Leaver", "lena@leaver.test").await?;
+    join(&a.workspace, &leaver, "member").await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "buckets" }).await?;
+    let milestone = create!(ProjectMilestone::factory() { project: &project, name: "M" }).await?;
+    let done = a.states.iter().find(|state| state.name == "Done").unwrap();
+    let todo = a.states.iter().find(|state| state.name == "Todo").unwrap();
+    for (n, state, assignee) in [
+        (10_u64, todo, None),
+        (11, done, Some(leaver.id)),
+        (12, todo, Some(a.user.id)),
+    ] {
+        let mut draft = Issue::factory()
+            .in_team(&a.team, state, &a.user)
+            .create()
+            .number(n)
+            .project_id(project.id)
+            .project_milestone_id(milestone.id);
+        if let Some(user) = assignee {
+            draft = draft.assignee_user_id(user);
+        }
+        draft.await?;
+    }
+    WorkspaceMember::query()
+        .filter(WorkspaceMember::workspace_id.eq(a.workspace.id) & WorkspaceMember::user_id.eq(leaver.id))
+        .delete()
+        .await?;
+
+    let uris = [
+        "/projects/buckets".to_owned(),
+        format!("/projects/buckets/milestones/{}", milestone.id),
+    ];
+    for uri in uris {
+        let page = raw_page(&app, &a.user, &uri).await;
+        let buckets = page["props"]["assignees"].as_array().unwrap();
+        let unassigned: Vec<&Value> = buckets.iter().filter(|bucket| bucket["user"].is_null()).collect();
+        assert_eq!(unassigned.len(), 1, "{uri}: exactly one unassigned bucket: {buckets:?}");
+        assert_eq!(unassigned[0]["total"], 2, "{uri}: the unassigned and the leaver's issue");
+        assert_eq!(unassigned[0]["completed"], 1, "{uri}");
+        assert_eq!(buckets.len(), 2, "{uri}");
+        assert!(!page.to_string().contains(&leaver.email), "{uri}");
+    }
     Ok(())
 }
 

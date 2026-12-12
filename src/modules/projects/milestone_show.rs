@@ -13,7 +13,7 @@ use crate::models::php_date::iso8601;
 use crate::modules::issues::models::Issue;
 use crate::modules::projects::counts::milestone_counts;
 use crate::modules::projects::lookup::{
-    IssueRows, NotFound, page_issues, percent, project_by_slug, state_json, states_by_name, team_json, teams_of,
+    IssueRows, NotFound, assignee_buckets, page_issues, percent, project_by_slug, state_json, states_by_name, team_json, teams_of,
 };
 use crate::modules::projects::models::ProjectMilestone;
 
@@ -43,7 +43,7 @@ pub async fn show(ws: CurrentWorkspace, Params((slug, milestone)): Params<(Strin
     )
     .await?;
     let project_team_ids: Vec<u64> = teams.iter().map(|team| team.id).collect();
-    let rows = IssueRows::load(&ws, &issues, &project_team_ids).await?;
+    let rows = IssueRows::load(&ws, &issues, &teams).await?;
     // The states of the project's teams plus those of any team an issue lives in, so a group always
     // has a known position and colour.
     let team_ids: Vec<u64> = project_team_ids
@@ -93,7 +93,7 @@ pub async fn show(ws: CurrentWorkspace, Params((slug, milestone)): Params<(Strin
                 "percent": percent(completed, total),
             }),
             state_breakdown => state_breakdown(&issues, &rows),
-            assignees => assignees(&issues, &rows),
+            assignees => assignee_buckets(&issues, &rows),
             states => states.iter().map(state_json).collect::<Vec<_>>(),
             milestones => milestones.iter().map(|item| {
                 let (total, completed) = counts.get(&item.id).copied().unwrap_or((0, 0));
@@ -164,49 +164,6 @@ fn state_breakdown(issues: &[Issue], rows: &IssueRows) -> Vec<Value> {
                 "color": group.color,
                 "position": group.position,
                 "count": group.count,
-            })
-        })
-        .collect()
-}
-
-/// One bucket per `assignee_user_id` (`0` for none), biggest first. A bucket whose user is not a
-/// member of the workspace any more has `user: null`.
-fn assignees(issues: &[Issue], rows: &IssueRows) -> Vec<Value> {
-    struct Bucket<'a> {
-        key: u64,
-        user: Option<&'a crate::models::User>,
-        total: u64,
-        completed: u64,
-    }
-    let mut buckets: Vec<Bucket> = Vec::new();
-    for issue in issues {
-        let key = issue.assignee_user_id.unwrap_or(0);
-        let index = match buckets.iter().position(|bucket| bucket.key == key) {
-            Some(index) => index,
-            None => {
-                buckets.push(Bucket {
-                    key,
-                    user: rows.assignee(issue),
-                    total: 0,
-                    completed: 0,
-                });
-                buckets.len() - 1
-            }
-        };
-        buckets[index].total += 1;
-        if rows.state(issue).is_some_and(|state| state.kind == "completed") {
-            buckets[index].completed += 1;
-        }
-    }
-    buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
-    buckets
-        .into_iter()
-        .map(|bucket| {
-            json!({
-                "user": bucket.user.map(crate::modules::projects::lookup::user_json),
-                "total": bucket.total,
-                "completed": bucket.completed,
-                "percent": percent(bucket.completed, bucket.total),
             })
         })
         .collect()

@@ -22,7 +22,7 @@ use crate::modules::plans::attach::{Planable, current_plan};
 use crate::modules::projects::counts::milestone_counts;
 use crate::modules::projects::list::workspace_users;
 use crate::modules::projects::lookup::{
-    IssueRows, page_issues, percent, project_by_slug, state_json, states_by_name, team_json, teams_of, user_json,
+    IssueRows, assignee_buckets, page_issues, percent, project_by_slug, state_json, states_by_name, team_json, teams_of, user_json,
 };
 use crate::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource,
@@ -89,7 +89,7 @@ pub async fn show(
     let plan = current_plan(&ws, Planable::Project(&project)).await?;
 
     let issues = page_issues(&ws, Issue::project_id.eq(project.id)).await?;
-    let rows = IssueRows::load(&ws, &issues, &[]).await?;
+    let rows = IssueRows::load(&ws, &issues, &teams).await?;
     let states = states_by_name(&ws, team_ids.clone()).await?;
 
     let available_labels = if team_ids.is_empty() {
@@ -301,49 +301,6 @@ async fn files_of(ws: &CurrentWorkspace, resources: &[ProjectResource]) -> larav
         files.entry(media.model_id).or_insert(media);
     }
     Ok(files)
-}
-
-/// One bucket per assignee (`0` for none or for one who is no longer a member), biggest first.
-fn assignee_buckets(issues: &[crate::modules::issues::models::Issue], rows: &IssueRows) -> Vec<Value> {
-    struct Bucket<'a> {
-        key: u64,
-        user: Option<&'a crate::models::User>,
-        total: u64,
-        completed: u64,
-    }
-    let mut buckets: Vec<Bucket> = Vec::new();
-    for issue in issues {
-        let assignee = rows.assignee(issue);
-        let key = assignee.map_or(0, |user| user.id);
-        let index = match buckets.iter().position(|bucket| bucket.key == key) {
-            Some(index) => index,
-            None => {
-                buckets.push(Bucket {
-                    key,
-                    user: assignee,
-                    total: 0,
-                    completed: 0,
-                });
-                buckets.len() - 1
-            }
-        };
-        buckets[index].total += 1;
-        if rows.state(issue).is_some_and(|state| state.kind == "completed") {
-            buckets[index].completed += 1;
-        }
-    }
-    buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
-    buckets
-        .into_iter()
-        .map(|bucket| {
-            json!({
-                "user": bucket.user.map(user_json),
-                "total": bucket.total,
-                "completed": bucket.completed,
-                "percent": percent(bucket.completed, bucket.total),
-            })
-        })
-        .collect()
 }
 
 /// The ids the payloads of the page's activities name, by kind of row.
