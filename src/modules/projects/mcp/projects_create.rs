@@ -7,8 +7,6 @@
 //! `team_keys` has at most 100 items (PHP has no cap: the placeholder limit of MySQL and the work a
 //! caller can ask for are the reasons, recorded as a deliberate deviation).
 
-use std::collections::HashSet;
-
 use async_trait::async_trait;
 use laravel::db;
 use serde_json::{Value, json};
@@ -18,8 +16,7 @@ use crate::mcp::validation::{Rules, php_bool, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::plans::attach::{Planable, attach_plan};
 use crate::modules::plans::mcp::plan_summary;
-use crate::modules::projects::write::{NewProjectInput, SlugStyle, create_project};
-use crate::modules::teams::models::Team;
+use crate::modules::projects::write::{NewProjectInput, SlugStyle, create_project, team_ids_of};
 use crate::modules::workspaces::mcp::members::workspace_member;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
@@ -210,20 +207,8 @@ async fn projects_create(ctx: &McpContext, arguments: &Value) -> Result<Value, T
     let plan = PlanArgs::read(&args);
     plan.require()?;
 
-    // At most 100 keys (the rule), each once: linear in the input, whatever order it came in.
-    let mut seen = HashSet::new();
-    let keys: Vec<String> = args
-        .items("team_keys")
-        .into_iter()
-        .map(|key| php_string(key).to_ascii_uppercase())
-        .filter(|key| seen.insert(key.clone()))
-        .collect();
-    let team_ids = ws
-        .query::<Team>()
-        .filter(Team::key.is_in(keys))
-        .order_by(Team::id)
-        .pluck(Team::id)
-        .await?;
+    // At most 100 keys (the rule), each once: the web route's reading (`team_ids_of`).
+    let team_ids = team_ids_of(&ws, args.items("team_keys").into_iter().map(php_string)).await?;
     if team_ids.is_empty() {
         return Err(ToolError::message("No valid teams found for the given keys."));
     }

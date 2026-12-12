@@ -30,7 +30,8 @@ depending on `$a` and `$b` being untouched.
 
 A section must, in this order:
 
-1. open `DB::beginTransaction()` (`Illuminate\Support\Facades\DB`);
+1. open `DB::beginTransaction()` (`Illuminate\Support\Facades\DB`) — never `START TRANSACTION`, `BEGIN` or `COMMIT` as raw SQL: Laravel would not see that
+   transaction, and the loader's `ALTER TABLE ... AUTO_INCREMENT` after the section would commit it;
 2. freeze the clock at an instant of its own (`Carbon::setTestNow(..)`), so its timestamps do not
    depend on how many sections ran before;
 3. write only its own fixture files with `write_fixture($outDir, '<name>.json', ..)`. MCP tool
@@ -54,6 +55,8 @@ section starts from the same ids whatever ran before it. Still, normalise ids to
 After each section the loader throws, and the dump stops, when
 
 - the database transaction level differs from before the section (a missing `rollBack`), or
+- a transaction is still open when the counters are put back (Laravel's level is not 0, or the server
+  lists a transaction on the connection in `information_schema.INNODB_TRX`: raw SQL), or
 - the dataset hygiene `$checkpoint` fails (changed tables, cache keys, clock, or `AUTO_INCREMENT`
   counters that are not back where they were before the section), or
 - any fixture written before the section (by the core script or by an earlier section) has changed

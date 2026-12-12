@@ -258,3 +258,32 @@ async fn projects_update(ctx: &McpContext, arguments: &Value) -> Result<Value, T
         "plan": plan_summary(stored.as_ref()),
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Review 3.9 m-a: the three rule sets a null `state` or `color` picks are the registered
+    /// [`RULES`] with only those two rules swapped, `nullable` for `required`, so they cannot drift
+    /// from the rules the registry checked.
+    #[test]
+    fn the_variant_rule_sets_differ_from_the_rules_only_where_a_null_is_required() {
+        assert_eq!(STATE_REQUIRED, STATE.replacen("nullable", "required", 1));
+        assert_eq!(COLOR_REQUIRED, COLOR.replacen("nullable", "required", 1));
+        for (variant, state, color) in [
+            (RULES_STATE_REQUIRED, STATE_REQUIRED, COLOR),
+            (RULES_COLOR_REQUIRED, STATE, COLOR_REQUIRED),
+            (RULES_BOTH_REQUIRED, STATE_REQUIRED, COLOR_REQUIRED),
+        ] {
+            let expected: Vec<(&str, &str)> = RULES
+                .iter()
+                .map(|&(field, rules)| match field {
+                    "state" => (field, state),
+                    "color" => (field, color),
+                    _ => (field, rules),
+                })
+                .collect();
+            assert_eq!(variant.to_vec(), expected);
+        }
+    }
+}

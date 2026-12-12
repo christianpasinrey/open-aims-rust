@@ -13,12 +13,13 @@ use laravel::validation::{
 };
 use serde_json::{Map, Value, json};
 
+use crate::actions::deadlocks::{outermost, retrying_deadlocks};
 use crate::core::workspace::{CurrentWorkspace, SESSION_KEY, memberships_of};
 use crate::http::handlers::auth::intended_or;
 use crate::http::middleware::workspace_color;
 use crate::models::{User, php_date};
 use crate::modules::issues::handlers as issues;
-use crate::modules::teams::provisioner::{DEFAULT_STATES, DefaultState, NewTeam, create_team_with, retrying_deadlocks};
+use crate::modules::teams::provisioner::{DEFAULT_STATES, DefaultState, NewTeam, create_team_with};
 use crate::modules::workspaces::models::{Workspace, WorkspaceMember};
 
 /// `WorkspaceProvisioner::DEFAULT_JOIN_POLICY`.
@@ -124,7 +125,8 @@ pub async fn create_with_first_team(
     retrying_deadlocks(|| {
         let team = team.clone();
         async move {
-            db::transaction(async |_| {
+            db::transaction(async |transaction| {
+                outermost(transaction.level())?;
                 let ws = CurrentWorkspace::create_workspace(owner_user_id, name, join_policy).await?;
                 create_team_with(&ws, team.clone(), states).await?;
                 Ok(ws)

@@ -10,12 +10,13 @@
 //! last number says so (PHP: `-32603`).
 
 use async_trait::async_trait;
+use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
 use super::{cycle_url, team_by_key};
 use crate::mcp::validation::{Rules, php_int, php_string, validate, wall_clock_timestamp};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
-use crate::modules::cycles::write::{NewCycleError, NewCycleInput, create_cycle};
+use crate::modules::cycles::write::{NewCycleError, NewCycleInput, create_cycle, in_range, out_of_range_text};
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "Create a new cycle for a team. A CYCLE IS A SPRINT: a fixed time window (starts_at → \
@@ -89,6 +90,17 @@ async fn cycles_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         Some(number) => Some(u32::try_from(number).map_err(|_| ToolError::failed("cycle number beyond the column"))?),
         None => None,
     };
+    // A day the column cannot hold is the web route's refusal (final security review M4; PHP's insert
+    // fails with `-32603`). The rule accepted the text, so it starts with its `YYYY-MM-DD`.
+    for (field, label) in [("starts_at", "starts at"), ("ends_at", "ends at")] {
+        let day = args
+            .get(field)
+            .map(php_string)
+            .and_then(|text| text.get(..10)?.parse::<Date>().ok());
+        if day.is_some_and(|day| !in_range(day)) {
+            return Err(ToolError::message(out_of_range_text(label)));
+        }
+    }
     // A date the rule accepted that this port cannot read is a failure too, as an insert PHP cannot make.
     let instant = |field: &str| {
         args.get(field)

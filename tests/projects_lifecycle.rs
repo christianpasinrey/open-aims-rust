@@ -1432,6 +1432,145 @@ async fn a_write_on_a_project_trashed_meanwhile_is_not_found(app: Application) -
     Ok(())
 }
 
+/// Task 3.12 review r2: the shared project writes take `lookup::lock_project` themselves, so a project
+/// trashed after the caller read it is `404 Project not found.` for the web and the tools alike, not
+/// the door's `403` of a plain `ws.lock`. The real-server probe `project_writes_behind_a_trash_answer_not_found`
+/// shows the race; this pins the answer in the ordinary suite with a project read before a committed trash.
+#[laravel::test]
+async fn the_shared_project_writes_answer_not_found_for_a_project_trashed_since_read(
+    app: Application,
+) -> laravel::Result<()> {
+    use app::modules::projects::lifecycle::trash_project;
+    use app::modules::projects::milestones::{
+        MilestoneEdit, MilestoneOrder, NewMilestoneInput, add_milestone, save_milestone_edit,
+    };
+    use app::modules::projects::write::{CompletionRule, ProjectEdit, save_project_edit};
+    use laravel::validation::Sometimes;
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "raced-edit" }).await?;
+    let found = milestone(&project, "m1", None).await?;
+    let stale = project.clone();
+    trash_project(&ws, &project).await?;
+
+    let answer = |result: laravel::Result<()>| result.err().map(|error| (error.status().as_u16(), error.to_string()));
+    let not_found = Some((404, "Project not found.".to_owned()));
+    let edit = ProjectEdit {
+        name: Sometimes::Present("Renamed".into()),
+        ..ProjectEdit::default()
+    };
+    for rule in [CompletionRule::Web, CompletionRule::Mcp] {
+        let result = save_project_edit(&ws, &stale, edit.clone(), rule).await;
+        assert_eq!(answer(result.map(|_| ())), not_found, "project edit, {rule:?}");
+    }
+    for order in [MilestoneOrder::Next, MilestoneOrder::Zero] {
+        let input = NewMilestoneInput {
+            name: "late".into(),
+            description: None,
+            target_date: None,
+            sort_order: None,
+        };
+        let result = add_milestone(&ws, &stale, input, order).await;
+        assert_eq!(answer(result.map(|_| ())), not_found, "milestone add, {order:?}");
+    }
+    let milestone_edit = MilestoneEdit {
+        name: Sometimes::Present("late".into()),
+        ..MilestoneEdit::default()
+    };
+    let result = save_milestone_edit(&ws, &stale, &found, milestone_edit).await;
+    assert_eq!(answer(result.map(|_| ())), not_found, "milestone edit");
+
+    let row = Project::query()
+        .filter(Project::id.eq(project.id))
+        .first()
+        .await?
+        .expect("the project");
+    assert_eq!(row.name, project.name, "nothing written");
+    assert_eq!(
+        ProjectMilestone::query()
+            .filter(ProjectMilestone::project_id.eq(project.id))
+            .count()
+            .await?,
+        1,
+        "no milestone added"
+    );
+    Ok(())
+}
+
+/// Task 3.12 review r2: the shared issue writes map the door's refusal on the issue's own row, for an
+/// issue read before a project trash took it, to `IssueNotFound::Issue` (the page's `404 Issue not
+/// found.`, each tool's lookup text), writing nothing. The race itself is the real-server probe
+/// `issue_writes_behind_a_project_trash_answer_not_found`; this pins the mapping in the ordinary suite.
+/// (The comment, link and resource inserts map inside their handlers and stay pinned by that probe.)
+#[laravel::test]
+async fn the_shared_issue_writes_answer_not_found_for_an_issue_trashed_since_read(
+    app: Application,
+) -> laravel::Result<()> {
+    use app::modules::issues::identifier::IssueNotFound;
+    use app::modules::issues::mcp::issues_start::write_start;
+    use app::modules::issues::write::{IssueEdit, save_update, trash_issue, write_archived};
+    use app::modules::projects::lifecycle::trash_project;
+    use laravel::validation::Sometimes;
+    let (fixture, _b) = two_workspaces(&app).await?;
+    let ws = fixture.door().await?;
+    let project = create!(Project::factory() { workspace: &fixture.workspace, slug: "raced-issue" }).await?;
+    let issue = issue_in(&fixture, "Read before the trash", Some(project.id), None).await?;
+    trash_project(&ws, &project).await?;
+    assert!(
+        issue_row(issue.id).await?.deleted_at.is_some(),
+        "the trash took the issue"
+    );
+
+    let gone = |result: laravel::Result<()>| {
+        result
+            .err()
+            .and_then(|error| error.downcast_ref::<IssueNotFound>().copied())
+    };
+    let edit = IssueEdit {
+        title: Sometimes::Present("Written into the trash".into()),
+        ..IssueEdit::default()
+    };
+    assert_eq!(
+        gone(save_update(&ws, &issue, edit, None, None).await),
+        Some(IssueNotFound::Issue),
+        "edit"
+    );
+    let now = Some(laravel::now().into());
+    assert_eq!(
+        gone(write_archived(&ws, &issue, now).await.map(|_| ())),
+        Some(IssueNotFound::Issue),
+        "archive"
+    );
+    assert_eq!(
+        gone(write_archived(&ws, &issue, None).await.map(|_| ())),
+        Some(IssueNotFound::Issue),
+        "unarchive"
+    );
+    assert_eq!(
+        gone(trash_issue(&ws, &issue).await),
+        Some(IssueNotFound::Issue),
+        "delete"
+    );
+    let started = fixture.states.iter().find(|state| state.kind == "started");
+    assert_eq!(
+        gone(
+            write_start(&ws, &issue, started, "ENG-1", fixture.user.id)
+                .await
+                .map(|_| ())
+        ),
+        Some(IssueNotFound::Issue),
+        "start"
+    );
+
+    let row = issue_row(issue.id).await?;
+    assert_eq!(
+        (row.title.as_str(), row.archived_at, row.workflow_state_id),
+        (issue.title.as_str(), issue.archived_at, issue.workflow_state_id),
+        "nothing written"
+    );
+    Ok(())
+}
+
 /// M5: the force delete removes files after its own commit, so it refuses to run inside another
 /// transaction (whose rollback would leave media rows without their files).
 #[laravel::test]

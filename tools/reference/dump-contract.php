@@ -2061,7 +2061,16 @@ foreach ($__sections as $__section) {
     foreach (array_keys(array_diff_key($GLOBALS['dump_written_fixtures'] ?? [], $__before)) as $__name) {
         $__written[$__name] = ['section '.basename($__section), md5_file($outDir.'/'.$__name)];
     }
-    // Outside any transaction (checked above): each ALTER commits on its own.
+    // Outside any transaction: each ALTER commits on its own, so an open transaction here would be
+    // committed by it. Laravel's level must be 0 (not only back to what it was), and the server must
+    // see no transaction on this connection: a section that ran `START TRANSACTION` as raw SQL is
+    // invisible to `transactionLevel()` but not to `INNODB_TRX`.
+    if (app('db')->transactionLevel() !== 0) {
+        throw new RuntimeException('A transaction is open before the AUTO_INCREMENT reset after '.basename($__section).'.');
+    }
+    if (app('db')->selectOne('SELECT COUNT(*) AS open FROM information_schema.INNODB_TRX WHERE trx_mysql_thread_id = CONNECTION_ID()')->open > 0) {
+        throw new RuntimeException(basename($__section).' left a raw-SQL transaction open: sections use DB::beginTransaction()/DB::rollBack() only.');
+    }
     foreach ($__counters as $__table => $__next) {
         Illuminate\Support\Facades\DB::statement("ALTER TABLE `{$__table}` AUTO_INCREMENT = {$__next}");
     }

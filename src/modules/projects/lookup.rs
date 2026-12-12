@@ -206,8 +206,9 @@ pub struct AssigneeBucket<'a> {
     pub completed: u64,
 }
 
-/// The issues grouped by assignee in the order the groups first appear (the `cycles-get` tool lists
-/// them so); [`bucket_by_assignee`] is the same grouping, biggest group first.
+/// The issues grouped by assignee in the order the groups first appear; [`bucket_by_assignee`] is the
+/// same grouping, biggest group first (its only caller). `cycles-get` groups assignee ids itself
+/// (`assignee_groups`, task 3.10 I2) with the same leaver rule.
 /// `assignee` is the user to name for an issue, `None` when it has none or the user is no longer a
 /// member of the workspace (D46): those issues count together in the single bucket whose `user` is
 /// `None`, where PHP gives such a user a bucket of their own, with their name. The project pages and

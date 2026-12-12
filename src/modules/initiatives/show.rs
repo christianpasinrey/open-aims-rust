@@ -51,9 +51,12 @@ pub async fn show(
         .order_by(Initiative::id)
         .get()
         .await?;
+    // PHP's eager load has no ORDER BY and MySQL walks the unique index (initiative_id, user_id):
+    // by user id (recorded: `initiatives-members-order.json`, review 3.7 M4).
     let member_rows = ws
         .query::<InitiativeMember>()
         .filter(InitiativeMember::initiative_id.eq(initiative.id))
+        .order_by(InitiativeMember::user_id)
         .order_by(InitiativeMember::id)
         .get()
         .await?;

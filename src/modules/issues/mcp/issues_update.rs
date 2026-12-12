@@ -13,8 +13,10 @@ use serde_json::{Value, json};
 use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
-use crate::modules::issues::refs::{find_issue_by_identifier, milestone_not_found, project_milestone, team_labels};
-use crate::modules::issues::write::{IssueEdit, MilestoneNotInProject, save_edit};
+use crate::modules::issues::refs::{
+    find_issue_by_identifier, issue_not_found_text, milestone_not_found, project_milestone, team_labels,
+};
+use crate::modules::issues::write::{IssueEdit, MilestoneNotInProject, ParentGone, save_edit};
 use crate::modules::plans::attach::PlanDraft;
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::projects::models::Project;
@@ -264,7 +266,9 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         updated.push("assignee_user_id");
     }
 
+    let mut parent_typed = None;
     if let Some(parent) = args.present("parent") {
+        parent_typed = Some(php_string(parent));
         let parent_id = match args.filled("parent") {
             None => None,
             Some(_) => {
@@ -368,6 +372,15 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
                 return Err(ToolError::Message(
                     milestone_not_found(&ws, refused.project_id, reference).await?,
                 ));
+            }
+            // The parent resolved above was trashed since (a project trash takes it): the parent
+            // lookup's own answer, as if it had not been found then.
+            _ if error.downcast_ref::<ParentGone>().is_some() => {
+                let typed = parent_typed.as_deref().unwrap_or_default();
+                return Err(ToolError::Message(format!(
+                    "Parent issue: {}",
+                    issue_not_found_text(typed)
+                )));
             }
             // Trashed since the lookup above (a project trash takes its issues): the lookup's answer.
             _ => {

@@ -1351,6 +1351,28 @@ async fn php_milestone_cases(app: Application) -> laravel::Result<()> {
         .await
         .assert_not_found();
 
+    // PHP's `whereNumber`: only ASCII digits name a milestone (final review m8: a `u64` parse took
+    // `+5`); leading zeros are digits and name the same one.
+    for id in [
+        format!("+{}", late.id),
+        format!("{}.0", late.id),
+        format!("-{}", late.id),
+    ] {
+        app.get(format!("/projects/{}/milestones/{id}", project.slug))
+            .acting_as(&a.user)
+            .await
+            .assert_not_found();
+    }
+    assert_eq!(
+        raw_page(
+            &app,
+            &a.user,
+            &format!("/projects/{}/milestones/00{}", project.slug, late.id)
+        )
+        .await["props"]["milestone"]["status"],
+        "overdue"
+    );
+
     // 404s: another project's milestone, another workspace's project.
     app.get(format!("/projects/{}/milestones/{}", project.slug, foreign.id))
         .acting_as(&a.user)
@@ -1483,6 +1505,20 @@ async fn the_project_page_shows_every_activity_the_recorder_writes(app: Applicat
         .acting_as(&a.user)
         .await
         .assert_redirect();
+    // Review 3.4 N1: the two kinds the steps above do not produce, a milestone completed and the
+    // lead cleared.
+    let mut done = create!(ProjectMilestone::factory() { project: &project, name: "Done milestone" }).await?;
+    laravel::model::update!(done {
+        completed_at: Some(laravel::now())
+    })
+    .await?;
+    activity::milestone_updated(&ws, &project, &done, &[], false, Some(a.user.id)).await?;
+    let with_lead = activity::snapshot(&project);
+    laravel::model::update!(project {
+        lead_user_id: None::<u64>
+    })
+    .await?;
+    activity::record(&ws, &project, &with_lead, Some(a.user.id)).await?;
 
     let page = raw_page(&app, &a.user, "/projects/recorded").await;
     let activities = page["props"]["activities"].as_array().unwrap();
@@ -1502,6 +1538,8 @@ async fn the_project_page_shows_every_activity_the_recorder_writes(app: Applicat
         "milestone_added",
         "milestone_updated",
         "milestone_reopened",
+        "milestone_completed",
+        "lead_unset",
         "trashed",
         "restored",
         "member_added",
@@ -1515,7 +1553,10 @@ async fn the_project_page_shows_every_activity_the_recorder_writes(app: Applicat
     }
     for activity in activities {
         let kind = activity["kind"].as_str().unwrap();
-        if matches!(kind, "created" | "description_changed" | "trashed" | "restored") {
+        if matches!(
+            kind,
+            "created" | "description_changed" | "trashed" | "restored" | "lead_unset"
+        ) {
             assert!(activity["payload"].is_null(), "{kind}");
         } else {
             let payload = activity["payload"].as_object().unwrap();

@@ -6,6 +6,8 @@
 //! write, its team links and its activity run in one transaction (decision D32), and `slug`,
 //! `workspace_id` and `creator_user_id` are never in an edit.
 
+use std::collections::HashSet;
+
 use laravel::db;
 use laravel::model::Fill;
 use laravel::prelude::*;
@@ -47,6 +49,42 @@ pub struct NewProjectInput {
     pub start_date: Option<Date>,
     pub target_date: Option<Date>,
     pub slug: SlugStyle,
+}
+
+/// What an edit writes to `completed_at` under `rule`, given the requested `state` and
+/// `completed_at` and the stamp `stored` on the locked row (`Missing`: leave it). One rule for the
+/// project page, `projects-update` and the initiative page (`PATCH /initiatives/{slug}` follows
+/// [`CompletionRule::Web`], review 3.7 M8).
+pub(crate) fn completion_stamp(
+    state: &Sometimes<String>,
+    requested: &Sometimes<Option<Timestamp>>,
+    stored: Option<Timestamp>,
+    rule: CompletionRule,
+) -> Sometimes<Option<Timestamp>> {
+    match (state, requested, rule) {
+        (_, Sometimes::Present(at), _) => Sometimes::Present(*at),
+        (Sometimes::Present(state), Sometimes::Missing, CompletionRule::Web) => {
+            if matches!(state.as_str(), "completed" | "canceled") {
+                if stored.is_none() {
+                    Sometimes::Present(Some(laravel::now().into()))
+                } else {
+                    Sometimes::Missing
+                }
+            } else {
+                Sometimes::Present(None)
+            }
+        }
+        (Sometimes::Present(state), Sometimes::Missing, CompletionRule::Mcp) => {
+            if state == "completed" {
+                Sometimes::Present(Some(laravel::now().into()))
+            } else if stored.is_some() {
+                Sometimes::Present(None)
+            } else {
+                Sometimes::Missing
+            }
+        }
+        _ => Sometimes::Missing,
+    }
 }
 
 #[derive(Fill)]
@@ -137,7 +175,8 @@ struct StoreProject {
     name: String,
     #[validate(invalid = "The description field must be a string.")]
     description: Option<String>,
-    #[validate(each(max_length(16)))]
+    // At most 100, as `projects-create` (deviation: PHP has no cap; security review I1).
+    #[validate(max_items(100), each(max_length(16)))]
     team_keys: Option<Vec<String>>,
     lead_user_id: Option<u64>,
     #[validate(one_of("backlog", "planned", "started", "paused", "completed", "canceled"))]
@@ -174,16 +213,20 @@ pub async fn store(ws: CurrentWorkspace, request: Request) -> laravel::Result<Re
     Ok(Redirect::to(format!("/projects/{}", project.slug)))
 }
 
-/// PHP: `strtoupper`, unique, then the workspace's teams with those keys; a key that names no team
-/// of this workspace is dropped without a word.
-async fn team_ids_of(ws: &CurrentWorkspace, keys: Vec<String>) -> laravel::Result<Vec<u64>> {
-    let mut upper: Vec<String> = Vec::new();
-    for key in keys {
-        let key = key.to_ascii_uppercase();
-        if !upper.contains(&key) {
-            upper.push(key);
-        }
-    }
+/// PHP: `strtoupper`, unique, then the workspace's teams with those keys, in id order; a key that
+/// names no team of this workspace is dropped without a word. The one reading of `team_keys` for
+/// `POST /projects` and `projects-create`: each caps the list at 100 in its own rules, and the
+/// de-duplication is linear (a set, first-seen order), whatever the input.
+pub(crate) async fn team_ids_of(
+    ws: &CurrentWorkspace,
+    keys: impl IntoIterator<Item = String>,
+) -> laravel::Result<Vec<u64>> {
+    let mut seen = HashSet::new();
+    let upper: Vec<String> = keys
+        .into_iter()
+        .map(|key| key.to_ascii_uppercase())
+        .filter(|key| seen.insert(key.clone()))
+        .collect();
     if upper.is_empty() {
         return Ok(Vec::new());
     }
@@ -321,30 +364,7 @@ pub async fn save_project_edit(
         let before = activity::snapshot(&locked);
         let edit = edit.clone();
 
-        let completed_at = match (&edit.state, &edit.completed_at, rule) {
-            (_, Sometimes::Present(at), _) => Sometimes::Present(*at),
-            (Sometimes::Present(state), Sometimes::Missing, CompletionRule::Web) => {
-                if matches!(state.as_str(), "completed" | "canceled") {
-                    if locked.completed_at.is_none() {
-                        Sometimes::Present(Some(laravel::now().into()))
-                    } else {
-                        Sometimes::Missing
-                    }
-                } else {
-                    Sometimes::Present(None)
-                }
-            }
-            (Sometimes::Present(state), Sometimes::Missing, CompletionRule::Mcp) => {
-                if state == "completed" {
-                    Sometimes::Present(Some(laravel::now().into()))
-                } else if locked.completed_at.is_some() {
-                    Sometimes::Present(None)
-                } else {
-                    Sometimes::Missing
-                }
-            }
-            _ => Sometimes::Missing,
-        };
+        let completed_at = completion_stamp(&edit.state, &edit.completed_at, locked.completed_at, rule);
 
         let mut fields: Vec<&'static str> = Vec::new();
         let mut note = |present: bool, name: &'static str| {

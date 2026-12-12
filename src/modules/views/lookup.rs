@@ -4,13 +4,25 @@
 
 use laravel::db::Condition;
 
-use crate::core::workspace::CurrentWorkspace;
+use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use crate::modules::views::models::IssueView;
 
 pub const NOT_FOUND: &str = "View not found.";
 
 pub fn not_found() -> laravel::Error {
     laravel::abort_with(404, NOT_FOUND)
+}
+
+/// The door's refusal of a call on the row this request just read through the same door
+/// (`ws.lock`, `ws.update`, `ws.force_delete` of the view or favourite it looked up): the row was
+/// deleted since (another tab, the owner), so the route answers its own `not_found` instead of the
+/// door's `403` (task 3.12's rule for issues and projects; final review m1). Every other error,
+/// a reference refusal included, passes through unchanged.
+pub fn gone_since_read(error: laravel::Error, not_found: impl FnOnce() -> laravel::Error) -> laravel::Error {
+    match error.downcast_ref::<WorkspaceViolation>() {
+        Some(WorkspaceViolation::OutsideWorkspace) => not_found(),
+        _ => error,
+    }
 }
 
 /// The `{view}` of a URL: digits only (PHP's `whereNumber`; anything else is the router's plain
@@ -45,4 +57,30 @@ pub async fn own_view(ws: &CurrentWorkspace, id: Option<u64>) -> laravel::Result
         .filter(IssueView::id.eq(id) & IssueView::owner_user_id.eq(ws.user_id()))
         .first()
         .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NOT_FOUND, WorkspaceViolation, gone_since_read, not_found};
+
+    #[test]
+    fn only_the_rows_own_refusal_becomes_not_found() {
+        let mapped = gone_since_read(WorkspaceViolation::OutsideWorkspace.into(), not_found);
+        assert_eq!(
+            (mapped.status().as_u16(), mapped.to_string()),
+            (404, NOT_FOUND.to_owned())
+        );
+        let foreign_team = WorkspaceViolation::ForeignParent {
+            column: "team_id",
+            model: "Team",
+        };
+        assert!(
+            gone_since_read(foreign_team.into(), not_found)
+                .downcast_ref::<WorkspaceViolation>()
+                .is_some(),
+            "a reference refusal stays the door's"
+        );
+        let other = gone_since_read(laravel::Error::msg("connection lost"), not_found);
+        assert_eq!(other.to_string(), "connection lost");
+    }
 }

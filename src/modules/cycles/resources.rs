@@ -138,9 +138,15 @@ pub async fn destroy(
 
     let removed = db::transaction(async |_| {
         let locked = ws.lock(&cycle).await?;
+        // A current read (`FOR UPDATE`), not a plain one: the cycle's lock statement carries the
+        // door's scope as a subquery on `teams`, a consistent read that may open this transaction's
+        // snapshot before the lock wait ends, and a plain read in that snapshot would still see a
+        // resource a concurrent delete removed while this one waited (final review m7). The
+        // project's lock has no subquery (`projects.workspace_id` is its own column).
         let Some(resource) = ws
             .query::<CycleResource>()
             .filter(CycleResource::cycle_id.eq(locked.id) & CycleResource::id.eq(id.unwrap_or(0)))
+            .lock_for_update()
             .first()
             .await?
         else {

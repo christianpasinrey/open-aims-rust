@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::core::workspace::CurrentWorkspace;
 use crate::models::php_date::iso8601;
 use crate::modules::issues::models::Issue;
+use crate::modules::media::forms::route_id;
 use crate::modules::projects::counts::milestone_counts;
 use crate::modules::projects::lookup::{
     IssueRows, NotFound, assignee_buckets, page_issues, percent, project_by_slug, state_json, states_by_name,
@@ -18,7 +19,9 @@ use crate::modules::projects::lookup::{
 };
 use crate::modules::projects::models::ProjectMilestone;
 
-pub async fn show(ws: CurrentWorkspace, Params((slug, milestone)): Params<(String, u64)>) -> laravel::Result<Page> {
+pub async fn show(ws: CurrentWorkspace, Params((slug, milestone)): Params<(String, String)>) -> laravel::Result<Page> {
+    // PHP's `whereNumber`: digits only (a `u64` parse would take `+5`); past `u64`, no milestone.
+    let milestone = route_id(&milestone)?.unwrap_or(0);
     let project = project_by_slug(&ws, &slug).await?;
     let teams = teams_of(&ws, &project).await?;
     let milestones = ws

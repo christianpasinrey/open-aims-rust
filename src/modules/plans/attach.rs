@@ -83,8 +83,9 @@ struct Demotion {
 /// plain read, whose REPEATABLE READ snapshot is taken at the transaction's first consistent read;
 /// only when that comes after the lock does it see the plan a competing call committed. Break it and
 /// two calls get the same version and two current plans, which no unique key catches. The callers:
-/// `save_edit` (`lock_for_edit` first; `tests/mcp_issues_write_locks.rs` checks the order) and
-/// `issues-create` (a new issue).
+/// `save_edit` (`lock_for_edit` first; `tests/mcp_issues_write_locks.rs` checks the order),
+/// `issues-create` (a new issue), `projects-create` (a new project) and `projects-update`
+/// (`save_project_edit` takes `lock_project` first; `tests/projects_write_locks.rs`).
 pub async fn attach_plan(ws: &CurrentWorkspace, planable: Planable<'_>, draft: PlanDraft) -> laravel::Result<Plan> {
     // A plan's parent is polymorphic, so the door cannot check it on insert: the lock reads the
     // planable through the door.

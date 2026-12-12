@@ -3726,6 +3726,79 @@ fn member_adds_of_one_user_make_one_row_and_one_activity() {
     });
 }
 
+/// Final consistency review I2 (Phase 3 close-out): the first label of twenty projects that have
+/// none, attached at once, five rounds. `attach_label` holds its own project's row, then
+/// `ws.pivot(..).attach` reads `project_labels WHERE project_id = ? FOR UPDATE`: for a project with
+/// no links that read locks the gap after the last existing entry, which every label-less project
+/// above the highest labelled one shares, and each insert then waits for the others' gap locks: a
+/// deadlock, a `500` for the victim. The root now runs under `transaction_with_attempts(3, ..)`
+/// (re-runnable: nothing leaves the database). No answer may fail; every project gets its label.
+/// Prints the deadlocks InnoDB counted (absorbed by the retry).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn first_label_attaches_on_different_projects_never_fail() {
+    real_test("first_labels", 0, async |w| {
+        let label = create!(Label::factory() { team: &w.team, name: "probe" })
+            .await
+            .expect("a label");
+        let before = w.lock_errors().await;
+        let web = w.web_session(&w.ada.user).await;
+        let mut histogram = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        for round in 0..5 {
+            let mut slugs = Vec::new();
+            for n in 0..20 {
+                let slug = format!("bare-{round}-{n}");
+                let project = w.project(&slug).await;
+                db::query!(
+                    "INSERT INTO project_teams (project_id, team_id, created_at, updated_at) \
+                     VALUES ({project.id}, {w.team.id}, NOW(), NOW())"
+                )
+                .update()
+                .await
+                .expect("the project on the team");
+                slugs.push(slug);
+            }
+            let calls = slugs
+                .iter()
+                .map(|slug| {
+                    post(
+                        w,
+                        &web,
+                        format!("/projects/{slug}/labels"),
+                        json!({ "label_id": label.id }),
+                    )
+                })
+                .collect();
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            failures.extend(
+                outcomes
+                    .iter()
+                    .filter(|outcome| !matches!(outcome, Outcome::Web(302, _)))
+                    .map(|outcome| format!("round {round}: {outcome:?}")),
+            );
+            let links = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM project_labels JOIN projects ON projects.id = project_labels.project_id \
+                     WHERE projects.slug LIKE 'bare-{round}-%' AND project_labels.label_id = {}",
+                    label.id
+                )))
+                .await;
+            if failures.is_empty() {
+                assert_eq!(links, 20, "round {round}: one link per project");
+            }
+        }
+        print_histogram("first_labels", &histogram);
+        // Whole-server counter, printed only: another client of a shared MySQL could add to it.
+        eprintln!(
+            "[real_server] first_labels: deadlocks {}",
+            (w.lock_errors().await - before).deadlocks
+        );
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
 /// Brief 6: `DELETE /projects/{slug}` while ten `issues-update` calls edit its issues, five rounds.
 /// The trash locks the project, then stamps its issues with one `UPDATE` (taking their row locks in
 /// one statement); each update locks its issue first. So no cycle: whichever holds an issue first

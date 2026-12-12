@@ -610,12 +610,18 @@ fn unrandom(text: &str) -> String {
 }
 
 /// The host differs, the random suffix of a slug and the id after `owner=` are not stable, and
-/// Symfony sorts the query parameters.
+/// Symfony sorts the query parameters. The suffix is scrubbed only where a slug can be: a `slug`
+/// key and a path or URL, as the PHP side scrubs `slug` keys (review 3.7 M2: names, descriptions
+/// and colours ending like `-abc123` are compared as they are).
 fn scrub(value: &Value) -> Value {
     match value {
         Value::String(text) => {
             let text = HOST.with(|re| re.replace(text, "http://<host>").into_owned());
-            let text = unrandom(&text);
+            let text = if text.starts_with('/') || text.starts_with("http") {
+                unrandom(&text)
+            } else {
+                text
+            };
             // Symfony writes the brackets of an array parameter `%5B0%5D`; the port keeps what was sent.
             let text = text.replace("%5B0%5D", "[]").replace("%5B%5D", "[]");
             let text = OWNER.with(|re| re.replace_all(&text, "owner=<id>").into_owned());
@@ -629,7 +635,14 @@ fn scrub(value: &Value) -> Value {
             })
         }
         Value::Array(items) => Value::Array(items.iter().map(scrub).collect()),
-        Value::Object(map) => Value::Object(map.iter().map(|(k, v)| (k.clone(), scrub(v))).collect()),
+        Value::Object(map) => Value::Object(
+            map.iter()
+                .map(|(k, v)| match (k.as_str(), v) {
+                    ("slug", Value::String(slug)) => (k.clone(), Value::String(unrandom(slug))),
+                    _ => (k.clone(), scrub(v)),
+                })
+                .collect(),
+        ),
         other => other.clone(),
     }
 }
@@ -1249,5 +1262,44 @@ async fn detach_removes_only_the_named_link(app: Application) -> laravel::Result
         .exists()
         .await?;
     assert!(still, "growth keeps alpha");
+    Ok(())
+}
+
+/// Review 3.7 M4 (Phase 3 close-out): `initiatives-members-order.json` records the order PHP lists
+/// `initiative.members` in when the rows were inserted in descending user-id order: by user id (its
+/// eager load has no `ORDER BY` and walks the unique index `(initiative_id, user_id)`), not by row.
+#[laravel::test]
+async fn the_initiative_members_are_listed_in_phps_order(app: Application) -> laravel::Result<()> {
+    let recorded = fixture("initiatives-members-order.json");
+    assert_eq!(
+        recorded["user_ids_descending"], true,
+        "the dump inserted in descending user-id order"
+    );
+    let (a, _b) = support::two_workspaces(&app).await?;
+    // Created in ascending id order, Mia first, as in the dump; inserted as members the other way.
+    let mut users = HashMap::new();
+    for name in ["Mia Member", "Gus Guest", "Dan Admin"] {
+        let email = format!("{}@order.test", name.split_whitespace().next().unwrap().to_lowercase());
+        let user = create!(User::factory() { name: name, email: email, email_verified_at: laravel::now() }).await?;
+        join(&a.workspace, &user, "member").await?;
+        users.insert(name, user);
+    }
+    let initiative =
+        create!(Initiative::factory() { workspace_id: a.workspace.id, slug: "order", name: "Order" }).await?;
+    for name in recorded["inserted"].as_array().unwrap() {
+        let user = &users[name.as_str().unwrap()];
+        create!(InitiativeMember::factory() { initiative_id: initiative.id, user_id: user.id, role: "member" }).await?;
+    }
+
+    let response = app.get("/initiatives/order").acting_as(&a.user).await;
+    response.assert_ok();
+    let props = response.assert_inertia().page().props.clone();
+    let shown: Vec<Value> = props["initiative"]["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|member| member["name"].clone())
+        .collect();
+    assert_eq!(Value::Array(shown), recorded["shown"]);
     Ok(())
 }
