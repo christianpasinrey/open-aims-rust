@@ -3995,11 +3995,11 @@
         }
     },
     {
-        "name": "projects_create_same_name_twice",
+        "name": "projects_create_same_slug_stem_twice",
         "tool": "projects-create",
         "as": "user_a",
         "arguments": {
-            "name": "Alpha Launch",
+            "name": "Alpha-Launch",
             "team_keys": [
                 "ENG"
             ],
@@ -4010,7 +4010,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"slug\":\"<slug:Alpha Launch#2>\",\"name\":\"Alpha Launch\",\"url\":\"/projects/<slug:Alpha Launch#2>\",\"plan\":null}"
+                    "text": "{\"slug\":\"<slug:Alpha-Launch>\",\"name\":\"Alpha-Launch\",\"url\":\"/projects/<slug:Alpha-Launch>\",\"plan\":null}"
                 }
             ],
             "isError": false
@@ -4024,8 +4024,8 @@
                 "plans": 13
             },
             "project": {
-                "name": "Alpha Launch",
-                "slug": "@slug:Alpha Launch#2",
+                "name": "Alpha-Launch",
+                "slug": "@slug:Alpha-Launch",
                 "description": null,
                 "state": "backlog",
                 "priority": 0,
@@ -4468,7 +4468,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"slug\":\"<slug:Full Project>\",\"name\":\"Full Project\",\"description\":\"Some context.\\n\\n## Goal\\n\\nThe goal\\n\\n## Scope\\n\\nThe scope\\nof it\",\"description_truncated\":false,\"state\":\"started\",\"icon\":\":rocket:\",\"color\":\"#112233\",\"start_date\":\"2026-03-01\",\"target_date\":\"2026-06-30\",\"completed_at\":null,\"lead\":{\"id\":\"<id:lead:1>\",\"name\":\"Ada Example\",\"email\":\"p39-ada@example.test\"},\"members\":[],\"initiative\":null,\"milestones\":[],\"teams\":[\"ENG\",\"DES\"],\"total_issues\":0,\"completed_issues\":0,\"issue_breakdown\":[],\"progress_percent\":0,\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"html\",\"libs\":[\"mermaid\",\"chart\"],\"version\":1,\"content_preview\":\"<pre class=\\\"mermaid\\\">graph TD; A-->B</pre>\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"plan_full_content\":\"<pre class=\\\"mermaid\\\">graph TD; A-->B</pre>\",\"url\":\"/projects/<slug:Full Project>\"}"
+                    "text": "{\"slug\":\"<slug:Full Project>\",\"name\":\"Full Project\",\"description\":\"Some context.\\n\\n## Goal\\n\\nThe goal\\n\\n## Scope\\n\\nThe scope\\nof it\",\"description_truncated\":false,\"state\":\"started\",\"icon\":\":rocket:\",\"color\":\"#112233\",\"start_date\":\"2026-03-01\",\"target_date\":\"2026-06-30\",\"completed_at\":null,\"lead\":{\"id\":\"<id:lead:1>\",\"name\":\"Ada Example\",\"email\":\"p39-ada@example.test\"},\"members\":[],\"initiative\":null,\"milestones\":[],\"teams\":[\"DES\",\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"issue_breakdown\":[],\"progress_percent\":0,\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"html\",\"libs\":[\"mermaid\",\"chart\"],\"version\":1,\"content_preview\":\"<pre class=\\\"mermaid\\\">graph TD; A-->B</pre>\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"plan_full_content\":\"<pre class=\\\"mermaid\\\">graph TD; A-->B</pre>\",\"url\":\"/projects/<slug:Full Project>\"}"
                 }
             ],
             "isError": false
@@ -4697,7 +4697,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":30,\"projects\":[{\"slug\":\"<slug:!!!>\",\"name\":\"!!!\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:!!!>\"},{\"slug\":\"<slug:Alpha Launch>\",\"name\":\"Alpha Launch\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Alpha Launch>\"},{\"slug\":\"<slug:Alpha Launch#2>\",\"name\":\"Alpha Launch\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Alpha Launch#2>\"},{\"slug\":\"<slug:Año Nuevo Ünï>\",\"name\":\"Año Nuevo Ünï\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Año Nuevo Ünï>\"},{\"slug\":\"<slug:Backwards>\",\"name\":\"Backwards\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":\"2026-01-01\",\"plan\":null,\"url\":\"/projects/<slug:Backwards>\"},{\"slug\":\"<slug:Bare>\",\"name\":\"Bare\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Bare>\"},{\"slug\":\"<slug:Blank Description>\",\"name\":\"Blank Description\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Blank Description>\"},{\"slug\":\"<slug:Blank Lead>\",\"name\":\"Blank Lead\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:2>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Blank Lead>\"},{\"slug\":\"<slug:Blank Plan>\",\"name\":\"Blank Plan\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:3>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"  \",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Blank Plan>\"},{\"slug\":\"<slug:Both>\",\"name\":\"Both\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:4>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Both>\"},{\"slug\":\"<slug:By A Guest>\",\"name\":\"By A Guest\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:By A Guest>\"},{\"slug\":\"<slug:By A Member>\",\"name\":\"By A Member\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:By A Member>\"},{\"slug\":\"<slug:Canceled At Birth>\",\"name\":\"Canceled At Birth\",\"state\":\"canceled\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:5>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Canceled At Birth>\"},{\"slug\":\"<slug:Color Nine>\",\"name\":\"Color Nine\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Color Nine>\"},{\"slug\":\"<slug:Default Format>\",\"name\":\"Default Format\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:6>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"body\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Default Format>\"},{\"slug\":\"<slug:Done At Birth>\",\"name\":\"Done At Birth\",\"state\":\"completed\",\"lead\":\"Cleo Example\",\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:7>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Done At Birth>\"},{\"slug\":\"<slug:Everything>\",\"name\":\"Everything\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Everything>\"},{\"slug\":\"<slug:Full Project>\",\"name\":\"Full Project\",\"state\":\"started\",\"lead\":\"Ada Example\",\"teams\":[\"DES\",\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":\"2026-06-30\",\"plan\":{\"id\":\"<id:plan:8>\",\"format\":\"html\",\"libs\":[\"mermaid\",\"chart\"],\"version\":1,\"content_preview\":\"<pre class=\\\"mermaid\\\">graph TD; A-->B</pre>\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Full Project>\"},{\"slug\":\"<slug:Goal Only>\",\"name\":\"Goal Only\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:9>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Goal Only>\"},{\"slug\":\"<slug:Icon 64>\",\"name\":\"Icon 64\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Icon 64>\"},{\"slug\":\"<slug:Libs Empty>\",\"name\":\"Libs Empty\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:10>\",\"format\":\"html\",\"libs\":null,\"version\":1,\"content_preview\":\"<p>x</p>\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Libs Empty>\"},{\"slug\":\"<slug:Long Description>\",\"name\":\"Long Description\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Long Description>\"},{\"slug\":\"<slug:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn>\",\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn>\"},{\"slug\":\"<slug:No Plan>\",\"name\":\"No Plan\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:No Plan>\"},{\"slug\":\"<slug:No Scrum>\",\"name\":\"No Scrum\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:11>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:No Scrum>\"},{\"slug\":\"platform\",\"name\":\"Platform\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":4,\"completed_issues\":2,\"progress_percent\":50,\"target_date\":null,\"plan\":null,\"url\":\"/projects/platform\"},{\"slug\":\"<slug:Scrum One>\",\"name\":\"Scrum One\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:12>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Scrum One>\"},{\"slug\":\"<slug:Scrum Only>\",\"name\":\"Scrum Only\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Scrum Only>\"},{\"slug\":\"<slug:Some Teams>\",\"name\":\"Some Teams\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"DES\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:13>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Some Teams>\"},{\"slug\":\"zeta\",\"name\":\"Zeta\",\"state\":\"paused\",\"lead\":\"Ada Example\",\"teams\":[\"DES\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":\"2026-08-01\",\"plan\":null,\"url\":\"/projects/zeta\"}]}"
+                    "text": "{\"count\":30,\"projects\":[{\"slug\":\"<slug:!!!>\",\"name\":\"!!!\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:!!!>\"},{\"slug\":\"<slug:Alpha Launch>\",\"name\":\"Alpha Launch\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Alpha Launch>\"},{\"slug\":\"<slug:Alpha-Launch>\",\"name\":\"Alpha-Launch\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Alpha-Launch>\"},{\"slug\":\"<slug:Año Nuevo Ünï>\",\"name\":\"Año Nuevo Ünï\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Año Nuevo Ünï>\"},{\"slug\":\"<slug:Backwards>\",\"name\":\"Backwards\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":\"2026-01-01\",\"plan\":null,\"url\":\"/projects/<slug:Backwards>\"},{\"slug\":\"<slug:Bare>\",\"name\":\"Bare\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Bare>\"},{\"slug\":\"<slug:Blank Description>\",\"name\":\"Blank Description\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Blank Description>\"},{\"slug\":\"<slug:Blank Lead>\",\"name\":\"Blank Lead\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:2>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Blank Lead>\"},{\"slug\":\"<slug:Blank Plan>\",\"name\":\"Blank Plan\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:3>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"  \",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Blank Plan>\"},{\"slug\":\"<slug:Both>\",\"name\":\"Both\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:4>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Both>\"},{\"slug\":\"<slug:By A Guest>\",\"name\":\"By A Guest\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:By A Guest>\"},{\"slug\":\"<slug:By A Member>\",\"name\":\"By A Member\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:By A Member>\"},{\"slug\":\"<slug:Canceled At Birth>\",\"name\":\"Canceled At Birth\",\"state\":\"canceled\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:5>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Canceled At Birth>\"},{\"slug\":\"<slug:Color Nine>\",\"name\":\"Color Nine\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Color Nine>\"},{\"slug\":\"<slug:Default Format>\",\"name\":\"Default Format\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:6>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"body\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Default Format>\"},{\"slug\":\"<slug:Done At Birth>\",\"name\":\"Done At Birth\",\"state\":\"completed\",\"lead\":\"Cleo Example\",\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:7>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Done At Birth>\"},{\"slug\":\"<slug:Everything>\",\"name\":\"Everything\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Everything>\"},{\"slug\":\"<slug:Full Project>\",\"name\":\"Full Project\",\"state\":\"started\",\"lead\":\"Ada Example\",\"teams\":[\"DES\",\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":\"2026-06-30\",\"plan\":{\"id\":\"<id:plan:8>\",\"format\":\"html\",\"libs\":[\"mermaid\",\"chart\"],\"version\":1,\"content_preview\":\"<pre class=\\\"mermaid\\\">graph TD; A-->B</pre>\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Full Project>\"},{\"slug\":\"<slug:Goal Only>\",\"name\":\"Goal Only\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:9>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Goal Only>\"},{\"slug\":\"<slug:Icon 64>\",\"name\":\"Icon 64\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Icon 64>\"},{\"slug\":\"<slug:Libs Empty>\",\"name\":\"Libs Empty\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:10>\",\"format\":\"html\",\"libs\":null,\"version\":1,\"content_preview\":\"<p>x</p>\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Libs Empty>\"},{\"slug\":\"<slug:Long Description>\",\"name\":\"Long Description\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Long Description>\"},{\"slug\":\"<slug:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn>\",\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn>\"},{\"slug\":\"<slug:No Plan>\",\"name\":\"No Plan\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:No Plan>\"},{\"slug\":\"<slug:No Scrum>\",\"name\":\"No Scrum\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:11>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:No Scrum>\"},{\"slug\":\"platform\",\"name\":\"Platform\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":4,\"completed_issues\":2,\"progress_percent\":50,\"target_date\":null,\"plan\":null,\"url\":\"/projects/platform\"},{\"slug\":\"<slug:Scrum One>\",\"name\":\"Scrum One\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:12>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Scrum One>\"},{\"slug\":\"<slug:Scrum Only>\",\"name\":\"Scrum Only\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Scrum Only>\"},{\"slug\":\"<slug:Some Teams>\",\"name\":\"Some Teams\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"DES\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:13>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Some Teams>\"},{\"slug\":\"zeta\",\"name\":\"Zeta\",\"state\":\"paused\",\"lead\":\"Ada Example\",\"teams\":[\"DES\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":\"2026-08-01\",\"plan\":null,\"url\":\"/projects/zeta\"}]}"
                 }
             ],
             "isError": false
@@ -15244,7 +15244,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"slug\":\"<slug:Full Project>\",\"name\":\"Full Project\",\"description\":\"Rewritten\",\"description_truncated\":false,\"state\":\"completed\",\"icon\":\":rocket:\",\"color\":\"#112233\",\"start_date\":\"2026-03-01\",\"target_date\":\"2026-06-30\",\"completed_at\":\"2026-01-15T12:00:00+00:00\",\"lead\":{\"id\":\"<id:lead:1>\",\"name\":\"Ada Example\",\"email\":\"p39-ada@example.test\"},\"members\":[],\"initiative\":null,\"milestones\":[{\"id\":\"<id:milestone:1>\",\"name\":\"On Created\",\"description\":null,\"target_date\":\"2026-12-01\",\"completed_at\":null,\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0}],\"teams\":[\"ENG\",\"DES\"],\"total_issues\":0,\"completed_issues\":0,\"issue_breakdown\":[],\"progress_percent\":0,\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":2,\"content_preview\":\"v2\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"plan_full_content\":\"v2\",\"url\":\"/projects/<slug:Full Project>\"}"
+                    "text": "{\"slug\":\"<slug:Full Project>\",\"name\":\"Full Project\",\"description\":\"Rewritten\",\"description_truncated\":false,\"state\":\"completed\",\"icon\":\":rocket:\",\"color\":\"#112233\",\"start_date\":\"2026-03-01\",\"target_date\":\"2026-06-30\",\"completed_at\":\"2026-01-15T12:00:00+00:00\",\"lead\":{\"id\":\"<id:lead:1>\",\"name\":\"Ada Example\",\"email\":\"p39-ada@example.test\"},\"members\":[],\"initiative\":null,\"milestones\":[{\"id\":\"<id:milestone:1>\",\"name\":\"On Created\",\"description\":null,\"target_date\":\"2026-12-01\",\"completed_at\":null,\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0}],\"teams\":[\"DES\",\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"issue_breakdown\":[],\"progress_percent\":0,\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":2,\"content_preview\":\"v2\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"plan_full_content\":\"v2\",\"url\":\"/projects/<slug:Full Project>\"}"
                 }
             ],
             "isError": false
@@ -15346,7 +15346,7 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"count\":30,\"projects\":[{\"slug\":\"<slug:!!!>\",\"name\":\"!!!\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:!!!>\"},{\"slug\":\"<slug:Alpha Launch>\",\"name\":\"Alpha Launch\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Alpha Launch>\"},{\"slug\":\"<slug:Alpha Launch#2>\",\"name\":\"Alpha Launch\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Alpha Launch#2>\"},{\"slug\":\"<slug:Año Nuevo Ünï>\",\"name\":\"Año Nuevo Ünï\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Año Nuevo Ünï>\"},{\"slug\":\"<slug:Backwards>\",\"name\":\"Backwards\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":\"2026-01-01\",\"plan\":null,\"url\":\"/projects/<slug:Backwards>\"},{\"slug\":\"<slug:Bare>\",\"name\":\"Bare\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Bare>\"},{\"slug\":\"<slug:Blank Description>\",\"name\":\"Blank Description\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Blank Description>\"},{\"slug\":\"<slug:Blank Lead>\",\"name\":\"Blank Lead\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:2>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Blank Lead>\"},{\"slug\":\"<slug:Blank Plan>\",\"name\":\"Blank Plan\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:3>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"  \",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Blank Plan>\"},{\"slug\":\"<slug:Both>\",\"name\":\"Both\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:4>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Both>\"},{\"slug\":\"<slug:By A Guest>\",\"name\":\"By A Guest\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:By A Guest>\"},{\"slug\":\"<slug:By A Member>\",\"name\":\"By A Member\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:By A Member>\"},{\"slug\":\"<slug:Canceled At Birth>\",\"name\":\"Canceled At Birth\",\"state\":\"canceled\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:5>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Canceled At Birth>\"},{\"slug\":\"<slug:Color Nine>\",\"name\":\"Color Nine\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Color Nine>\"},{\"slug\":\"<slug:Default Format>\",\"name\":\"Default Format\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:6>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"body\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Default Format>\"},{\"slug\":\"<slug:Done At Birth>\",\"name\":\"Done At Birth\",\"state\":\"completed\",\"lead\":\"Cleo Example\",\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:7>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Done At Birth>\"},{\"slug\":\"<slug:Everything>\",\"name\":\"Everything\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Everything>\"},{\"slug\":\"<slug:Full Project>\",\"name\":\"Full Project\",\"state\":\"completed\",\"lead\":\"Ada Example\",\"teams\":[\"DES\",\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":\"2026-06-30\",\"plan\":{\"id\":\"<id:plan:8>\",\"format\":\"md\",\"libs\":null,\"version\":2,\"content_preview\":\"v2\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Full Project>\"},{\"slug\":\"<slug:Goal Only>\",\"name\":\"Goal Only\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:9>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Goal Only>\"},{\"slug\":\"<slug:Icon 64>\",\"name\":\"Icon 64\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Icon 64>\"},{\"slug\":\"<slug:Libs Empty>\",\"name\":\"Libs Empty\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:10>\",\"format\":\"html\",\"libs\":null,\"version\":1,\"content_preview\":\"<p>x</p>\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Libs Empty>\"},{\"slug\":\"<slug:Long Description>\",\"name\":\"Long Description\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Long Description>\"},{\"slug\":\"<slug:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn>\",\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn>\"},{\"slug\":\"<slug:No Plan>\",\"name\":\"No Plan\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:No Plan>\"},{\"slug\":\"<slug:No Scrum>\",\"name\":\"No Scrum\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:11>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:No Scrum>\"},{\"slug\":\"platform\",\"name\":\"Platform By Member\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":4,\"completed_issues\":2,\"progress_percent\":50,\"target_date\":null,\"plan\":null,\"url\":\"/projects/platform\"},{\"slug\":\"<slug:Scrum One>\",\"name\":\"Scrum One\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:12>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Scrum One>\"},{\"slug\":\"<slug:Scrum Only>\",\"name\":\"Scrum Only\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Scrum Only>\"},{\"slug\":\"<slug:Some Teams>\",\"name\":\"Some Teams\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"DES\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:13>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Some Teams>\"},{\"slug\":\"zeta\",\"name\":\"Zeta Again\",\"state\":\"canceled\",\"lead\":null,\"teams\":[\"DES\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:14>\",\"format\":\"html\",\"libs\":[\"chart\"],\"version\":2,\"content_preview\":\"<p>second</p>\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/zeta\"}]}"
+                    "text": "{\"count\":30,\"projects\":[{\"slug\":\"<slug:!!!>\",\"name\":\"!!!\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:!!!>\"},{\"slug\":\"<slug:Alpha Launch>\",\"name\":\"Alpha Launch\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Alpha Launch>\"},{\"slug\":\"<slug:Alpha-Launch>\",\"name\":\"Alpha-Launch\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Alpha-Launch>\"},{\"slug\":\"<slug:Año Nuevo Ünï>\",\"name\":\"Año Nuevo Ünï\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Año Nuevo Ünï>\"},{\"slug\":\"<slug:Backwards>\",\"name\":\"Backwards\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":\"2026-01-01\",\"plan\":null,\"url\":\"/projects/<slug:Backwards>\"},{\"slug\":\"<slug:Bare>\",\"name\":\"Bare\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Bare>\"},{\"slug\":\"<slug:Blank Description>\",\"name\":\"Blank Description\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Blank Description>\"},{\"slug\":\"<slug:Blank Lead>\",\"name\":\"Blank Lead\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:2>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Blank Lead>\"},{\"slug\":\"<slug:Blank Plan>\",\"name\":\"Blank Plan\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:3>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"  \",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Blank Plan>\"},{\"slug\":\"<slug:Both>\",\"name\":\"Both\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:4>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Both>\"},{\"slug\":\"<slug:By A Guest>\",\"name\":\"By A Guest\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:By A Guest>\"},{\"slug\":\"<slug:By A Member>\",\"name\":\"By A Member\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:By A Member>\"},{\"slug\":\"<slug:Canceled At Birth>\",\"name\":\"Canceled At Birth\",\"state\":\"canceled\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:5>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Canceled At Birth>\"},{\"slug\":\"<slug:Color Nine>\",\"name\":\"Color Nine\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Color Nine>\"},{\"slug\":\"<slug:Default Format>\",\"name\":\"Default Format\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:6>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"body\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Default Format>\"},{\"slug\":\"<slug:Done At Birth>\",\"name\":\"Done At Birth\",\"state\":\"completed\",\"lead\":\"Cleo Example\",\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:7>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Done At Birth>\"},{\"slug\":\"<slug:Everything>\",\"name\":\"Everything\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Everything>\"},{\"slug\":\"<slug:Full Project>\",\"name\":\"Full Project\",\"state\":\"completed\",\"lead\":\"Ada Example\",\"teams\":[\"DES\",\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":\"2026-06-30\",\"plan\":{\"id\":\"<id:plan:8>\",\"format\":\"md\",\"libs\":null,\"version\":2,\"content_preview\":\"v2\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Full Project>\"},{\"slug\":\"<slug:Goal Only>\",\"name\":\"Goal Only\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:9>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Goal Only>\"},{\"slug\":\"<slug:Icon 64>\",\"name\":\"Icon 64\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Icon 64>\"},{\"slug\":\"<slug:Libs Empty>\",\"name\":\"Libs Empty\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:10>\",\"format\":\"html\",\"libs\":null,\"version\":1,\"content_preview\":\"<p>x</p>\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Libs Empty>\"},{\"slug\":\"<slug:Long Description>\",\"name\":\"Long Description\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Long Description>\"},{\"slug\":\"<slug:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn>\",\"name\":\"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn>\"},{\"slug\":\"<slug:No Plan>\",\"name\":\"No Plan\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:No Plan>\"},{\"slug\":\"<slug:No Scrum>\",\"name\":\"No Scrum\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:11>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:No Scrum>\"},{\"slug\":\"platform\",\"name\":\"Platform By Member\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":4,\"completed_issues\":2,\"progress_percent\":50,\"target_date\":null,\"plan\":null,\"url\":\"/projects/platform\"},{\"slug\":\"<slug:Scrum One>\",\"name\":\"Scrum One\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:12>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Scrum One>\"},{\"slug\":\"<slug:Scrum Only>\",\"name\":\"Scrum Only\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"ENG\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":null,\"url\":\"/projects/<slug:Scrum Only>\"},{\"slug\":\"<slug:Some Teams>\",\"name\":\"Some Teams\",\"state\":\"backlog\",\"lead\":null,\"teams\":[\"DES\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:13>\",\"format\":\"md\",\"libs\":null,\"version\":1,\"content_preview\":\"# Plan\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/<slug:Some Teams>\"},{\"slug\":\"zeta\",\"name\":\"Zeta Again\",\"state\":\"canceled\",\"lead\":null,\"teams\":[\"DES\"],\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0,\"target_date\":null,\"plan\":{\"id\":\"<id:plan:14>\",\"format\":\"html\",\"libs\":[\"chart\"],\"version\":2,\"content_preview\":\"<p>second</p>\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"url\":\"/projects/zeta\"}]}"
                 }
             ],
             "isError": false
@@ -15360,6 +15360,948 @@
                 "plans": 16
             },
             "project": null
+        }
+    },
+    {
+        "name": "projects_update_plan_204800_bytes",
+        "tool": "projects-update",
+        "as": "user_a",
+        "arguments": {
+            "slug": "zeta",
+            "plan_content": "<run:p:204800>"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"slug\":\"zeta\",\"updated_fields\":[],\"url\":\"/projects/zeta\",\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":3,\"content_preview\":\"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"}}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "projects": 33,
+                "project_teams": 33,
+                "project_milestones": 13,
+                "project_activities": 62,
+                "plans": 17
+            },
+            "project": {
+                "name": "Zeta Again",
+                "slug": "zeta",
+                "description": null,
+                "state": "canceled",
+                "priority": 0,
+                "lead": null,
+                "creator": "p39-ada@example.test",
+                "start_date": null,
+                "target_date": null,
+                "color": "#12345678",
+                "icon": null,
+                "sort_order": 0,
+                "completed_at": null,
+                "deleted": false,
+                "teams": [
+                    "DES"
+                ],
+                "milestones": [
+                    [
+                        "By Member",
+                        null,
+                        null,
+                        0,
+                        null
+                    ],
+                    [
+                        "By Guest",
+                        null,
+                        null,
+                        0,
+                        null
+                    ]
+                ],
+                "activities": [
+                    {
+                        "kind": "name_changed",
+                        "payload": {
+                            "to": "Zeta Renamed",
+                            "from": "Zeta"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "name_changed",
+                        "payload": {
+                            "to": "Zeta Again",
+                            "from": "Zeta Renamed"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "description_changed",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "start_date_changed",
+                        "payload": {
+                            "to": "2026-02-01",
+                            "from": null
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "target_date_changed",
+                        "payload": {
+                            "to": "2026-09-01",
+                            "from": "2026-08-01"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "description_changed",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "start_date_changed",
+                        "payload": {
+                            "to": null,
+                            "from": "2026-02-01"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "target_date_changed",
+                        "payload": {
+                            "to": null,
+                            "from": "2026-09-01"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "completed",
+                            "from": "paused"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "started",
+                            "from": "completed"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "planned",
+                            "from": "started"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "completed",
+                            "from": "planned"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "canceled",
+                            "from": "completed"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_set",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_unset",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_set",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_unset",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "milestone_added",
+                        "payload": {
+                            "milestone_id": "<id>",
+                            "milestone_name": "By Member"
+                        },
+                        "actor": "p39-cleo@example.test"
+                    },
+                    {
+                        "kind": "milestone_added",
+                        "payload": {
+                            "milestone_id": "<id>",
+                            "milestone_name": "By Guest"
+                        },
+                        "actor": "p39-dan@example.test"
+                    }
+                ],
+                "plans": [
+                    {
+                        "version": 1,
+                        "current": false,
+                        "format": "md",
+                        "libs": null,
+                        "content": "first plan",
+                        "by": "p39-ada@example.test"
+                    },
+                    {
+                        "version": 2,
+                        "current": false,
+                        "format": "html",
+                        "libs": [
+                            "chart"
+                        ],
+                        "content": "<p>second</p>",
+                        "by": "p39-ada@example.test"
+                    },
+                    {
+                        "version": 3,
+                        "current": true,
+                        "format": "md",
+                        "libs": null,
+                        "content": "<run:p:204800>",
+                        "by": "p39-ada@example.test"
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "projects_get_plan_204800_bytes_is_inlined",
+        "tool": "projects-get",
+        "as": "user_a",
+        "arguments": {
+            "slug": "zeta"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"slug\":\"zeta\",\"name\":\"Zeta Again\",\"description\":null,\"description_truncated\":false,\"state\":\"canceled\",\"icon\":null,\"color\":\"#12345678\",\"start_date\":null,\"target_date\":null,\"completed_at\":null,\"lead\":null,\"members\":[],\"initiative\":null,\"milestones\":[{\"id\":\"<id:milestone:1>\",\"name\":\"By Member\",\"description\":null,\"target_date\":null,\"completed_at\":null,\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0},{\"id\":\"<id:milestone:2>\",\"name\":\"By Guest\",\"description\":null,\"target_date\":null,\"completed_at\":null,\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0}],\"teams\":[\"DES\"],\"total_issues\":0,\"completed_issues\":0,\"issue_breakdown\":[],\"progress_percent\":0,\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":3,\"content_preview\":\"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"plan_full_content\":\"<run:p:204800>\",\"url\":\"/projects/zeta\"}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "projects": 33,
+                "project_teams": 33,
+                "project_milestones": 13,
+                "project_activities": 62,
+                "plans": 17
+            },
+            "project": {
+                "name": "Zeta Again",
+                "slug": "zeta",
+                "description": null,
+                "state": "canceled",
+                "priority": 0,
+                "lead": null,
+                "creator": "p39-ada@example.test",
+                "start_date": null,
+                "target_date": null,
+                "color": "#12345678",
+                "icon": null,
+                "sort_order": 0,
+                "completed_at": null,
+                "deleted": false,
+                "teams": [
+                    "DES"
+                ],
+                "milestones": [
+                    [
+                        "By Member",
+                        null,
+                        null,
+                        0,
+                        null
+                    ],
+                    [
+                        "By Guest",
+                        null,
+                        null,
+                        0,
+                        null
+                    ]
+                ],
+                "activities": [
+                    {
+                        "kind": "name_changed",
+                        "payload": {
+                            "to": "Zeta Renamed",
+                            "from": "Zeta"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "name_changed",
+                        "payload": {
+                            "to": "Zeta Again",
+                            "from": "Zeta Renamed"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "description_changed",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "start_date_changed",
+                        "payload": {
+                            "to": "2026-02-01",
+                            "from": null
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "target_date_changed",
+                        "payload": {
+                            "to": "2026-09-01",
+                            "from": "2026-08-01"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "description_changed",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "start_date_changed",
+                        "payload": {
+                            "to": null,
+                            "from": "2026-02-01"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "target_date_changed",
+                        "payload": {
+                            "to": null,
+                            "from": "2026-09-01"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "completed",
+                            "from": "paused"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "started",
+                            "from": "completed"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "planned",
+                            "from": "started"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "completed",
+                            "from": "planned"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "canceled",
+                            "from": "completed"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_set",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_unset",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_set",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_unset",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "milestone_added",
+                        "payload": {
+                            "milestone_id": "<id>",
+                            "milestone_name": "By Member"
+                        },
+                        "actor": "p39-cleo@example.test"
+                    },
+                    {
+                        "kind": "milestone_added",
+                        "payload": {
+                            "milestone_id": "<id>",
+                            "milestone_name": "By Guest"
+                        },
+                        "actor": "p39-dan@example.test"
+                    }
+                ],
+                "plans": [
+                    {
+                        "version": 1,
+                        "current": false,
+                        "format": "md",
+                        "libs": null,
+                        "content": "first plan",
+                        "by": "p39-ada@example.test"
+                    },
+                    {
+                        "version": 2,
+                        "current": false,
+                        "format": "html",
+                        "libs": [
+                            "chart"
+                        ],
+                        "content": "<p>second</p>",
+                        "by": "p39-ada@example.test"
+                    },
+                    {
+                        "version": 3,
+                        "current": true,
+                        "format": "md",
+                        "libs": null,
+                        "content": "<run:p:204800>",
+                        "by": "p39-ada@example.test"
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "projects_update_plan_204801_bytes",
+        "tool": "projects-update",
+        "as": "user_a",
+        "arguments": {
+            "slug": "zeta",
+            "plan_content": "<run:p:204801>"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"slug\":\"zeta\",\"updated_fields\":[],\"url\":\"/projects/zeta\",\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":4,\"content_preview\":\"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"}}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "projects": 33,
+                "project_teams": 33,
+                "project_milestones": 13,
+                "project_activities": 62,
+                "plans": 18
+            },
+            "project": {
+                "name": "Zeta Again",
+                "slug": "zeta",
+                "description": null,
+                "state": "canceled",
+                "priority": 0,
+                "lead": null,
+                "creator": "p39-ada@example.test",
+                "start_date": null,
+                "target_date": null,
+                "color": "#12345678",
+                "icon": null,
+                "sort_order": 0,
+                "completed_at": null,
+                "deleted": false,
+                "teams": [
+                    "DES"
+                ],
+                "milestones": [
+                    [
+                        "By Member",
+                        null,
+                        null,
+                        0,
+                        null
+                    ],
+                    [
+                        "By Guest",
+                        null,
+                        null,
+                        0,
+                        null
+                    ]
+                ],
+                "activities": [
+                    {
+                        "kind": "name_changed",
+                        "payload": {
+                            "to": "Zeta Renamed",
+                            "from": "Zeta"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "name_changed",
+                        "payload": {
+                            "to": "Zeta Again",
+                            "from": "Zeta Renamed"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "description_changed",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "start_date_changed",
+                        "payload": {
+                            "to": "2026-02-01",
+                            "from": null
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "target_date_changed",
+                        "payload": {
+                            "to": "2026-09-01",
+                            "from": "2026-08-01"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "description_changed",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "start_date_changed",
+                        "payload": {
+                            "to": null,
+                            "from": "2026-02-01"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "target_date_changed",
+                        "payload": {
+                            "to": null,
+                            "from": "2026-09-01"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "completed",
+                            "from": "paused"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "started",
+                            "from": "completed"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "planned",
+                            "from": "started"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "completed",
+                            "from": "planned"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "canceled",
+                            "from": "completed"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_set",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_unset",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_set",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_unset",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "milestone_added",
+                        "payload": {
+                            "milestone_id": "<id>",
+                            "milestone_name": "By Member"
+                        },
+                        "actor": "p39-cleo@example.test"
+                    },
+                    {
+                        "kind": "milestone_added",
+                        "payload": {
+                            "milestone_id": "<id>",
+                            "milestone_name": "By Guest"
+                        },
+                        "actor": "p39-dan@example.test"
+                    }
+                ],
+                "plans": [
+                    {
+                        "version": 1,
+                        "current": false,
+                        "format": "md",
+                        "libs": null,
+                        "content": "first plan",
+                        "by": "p39-ada@example.test"
+                    },
+                    {
+                        "version": 2,
+                        "current": false,
+                        "format": "html",
+                        "libs": [
+                            "chart"
+                        ],
+                        "content": "<p>second</p>",
+                        "by": "p39-ada@example.test"
+                    },
+                    {
+                        "version": 3,
+                        "current": false,
+                        "format": "md",
+                        "libs": null,
+                        "content": "<run:p:204800>",
+                        "by": "p39-ada@example.test"
+                    },
+                    {
+                        "version": 4,
+                        "current": true,
+                        "format": "md",
+                        "libs": null,
+                        "content": "<run:p:204801>",
+                        "by": "p39-ada@example.test"
+                    }
+                ]
+            }
+        }
+    },
+    {
+        "name": "projects_get_plan_204801_bytes_is_not_inlined",
+        "tool": "projects-get",
+        "as": "user_a",
+        "arguments": {
+            "slug": "zeta"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"slug\":\"zeta\",\"name\":\"Zeta Again\",\"description\":null,\"description_truncated\":false,\"state\":\"canceled\",\"icon\":null,\"color\":\"#12345678\",\"start_date\":null,\"target_date\":null,\"completed_at\":null,\"lead\":null,\"members\":[],\"initiative\":null,\"milestones\":[{\"id\":\"<id:milestone:1>\",\"name\":\"By Member\",\"description\":null,\"target_date\":null,\"completed_at\":null,\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0},{\"id\":\"<id:milestone:2>\",\"name\":\"By Guest\",\"description\":null,\"target_date\":null,\"completed_at\":null,\"total_issues\":0,\"completed_issues\":0,\"progress_percent\":0}],\"teams\":[\"DES\"],\"total_issues\":0,\"completed_issues\":0,\"issue_breakdown\":[],\"progress_percent\":0,\"plan\":{\"id\":\"<id:plan:1>\",\"format\":\"md\",\"libs\":null,\"version\":4,\"content_preview\":\"pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp\",\"url\":\"http://<host>/plans/<plan>/raw\",\"uploaded_at\":\"2026-01-15T12:00:00+00:00\"},\"plan_full_content\":null,\"url\":\"/projects/zeta\"}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "projects": 33,
+                "project_teams": 33,
+                "project_milestones": 13,
+                "project_activities": 62,
+                "plans": 18
+            },
+            "project": {
+                "name": "Zeta Again",
+                "slug": "zeta",
+                "description": null,
+                "state": "canceled",
+                "priority": 0,
+                "lead": null,
+                "creator": "p39-ada@example.test",
+                "start_date": null,
+                "target_date": null,
+                "color": "#12345678",
+                "icon": null,
+                "sort_order": 0,
+                "completed_at": null,
+                "deleted": false,
+                "teams": [
+                    "DES"
+                ],
+                "milestones": [
+                    [
+                        "By Member",
+                        null,
+                        null,
+                        0,
+                        null
+                    ],
+                    [
+                        "By Guest",
+                        null,
+                        null,
+                        0,
+                        null
+                    ]
+                ],
+                "activities": [
+                    {
+                        "kind": "name_changed",
+                        "payload": {
+                            "to": "Zeta Renamed",
+                            "from": "Zeta"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "name_changed",
+                        "payload": {
+                            "to": "Zeta Again",
+                            "from": "Zeta Renamed"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "description_changed",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "start_date_changed",
+                        "payload": {
+                            "to": "2026-02-01",
+                            "from": null
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "target_date_changed",
+                        "payload": {
+                            "to": "2026-09-01",
+                            "from": "2026-08-01"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "description_changed",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "start_date_changed",
+                        "payload": {
+                            "to": null,
+                            "from": "2026-02-01"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "target_date_changed",
+                        "payload": {
+                            "to": null,
+                            "from": "2026-09-01"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "completed",
+                            "from": "paused"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "started",
+                            "from": "completed"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "planned",
+                            "from": "started"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "completed",
+                            "from": "planned"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "canceled",
+                            "from": "completed"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_set",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_unset",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_set",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "lead_unset",
+                        "payload": null,
+                        "actor": "p39-ada@example.test"
+                    },
+                    {
+                        "kind": "milestone_added",
+                        "payload": {
+                            "milestone_id": "<id>",
+                            "milestone_name": "By Member"
+                        },
+                        "actor": "p39-cleo@example.test"
+                    },
+                    {
+                        "kind": "milestone_added",
+                        "payload": {
+                            "milestone_id": "<id>",
+                            "milestone_name": "By Guest"
+                        },
+                        "actor": "p39-dan@example.test"
+                    }
+                ],
+                "plans": [
+                    {
+                        "version": 1,
+                        "current": false,
+                        "format": "md",
+                        "libs": null,
+                        "content": "first plan",
+                        "by": "p39-ada@example.test"
+                    },
+                    {
+                        "version": 2,
+                        "current": false,
+                        "format": "html",
+                        "libs": [
+                            "chart"
+                        ],
+                        "content": "<p>second</p>",
+                        "by": "p39-ada@example.test"
+                    },
+                    {
+                        "version": 3,
+                        "current": false,
+                        "format": "md",
+                        "libs": null,
+                        "content": "<run:p:204800>",
+                        "by": "p39-ada@example.test"
+                    },
+                    {
+                        "version": 4,
+                        "current": true,
+                        "format": "md",
+                        "libs": null,
+                        "content": "<run:p:204801>",
+                        "by": "p39-ada@example.test"
+                    }
+                ]
+            }
         }
     }
 ]

@@ -726,7 +726,7 @@ fixture_cases![
     projects_create_name_not_a_string,
     projects_create_name_with_symbols_only,
     projects_create_name_with_accents,
-    projects_create_same_name_twice,
+    projects_create_same_slug_stem_twice,
     projects_create_validation_errors,
     projects_create_as_member,
     projects_create_as_guest,
@@ -824,6 +824,10 @@ fixture_cases![
     projects_get_after_milestones,
     projects_get_created_after_milestone,
     projects_list_at_the_end,
+    projects_update_plan_204800_bytes,
+    projects_get_plan_204800_bytes_is_inlined,
+    projects_update_plan_204801_bytes,
+    projects_get_plan_204801_bytes_is_not_inlined,
 ];
 
 /// Every fixture case of a tool in the production registry has its test above.

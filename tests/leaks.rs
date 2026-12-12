@@ -4845,6 +4845,16 @@ mod phase_3_task_9 {
             .number(40_u64)
             .title("Beta stray issue")
             .project_id(data.a.project.id)
+            .project_milestone_id(data.a.milestone.id)
+            .await?;
+        // An issue of A whose workflow state is B's (a corrupt row): its state is B's to name.
+        Issue::factory()
+            .in_team(&data.a.team, data.a.state("Todo"), &data.a.user)
+            .create()
+            .number(41_u64)
+            .workflow_state_id(data.b.state("Done").id)
+            .title("Alpha issue in a state of B")
+            .project_id(data.a.project.id)
             .await?;
         let mut platform = data.a.project.clone();
         laravel::model::update!(platform {
@@ -4910,7 +4920,11 @@ mod phase_3_task_9 {
         assert_eq!(listed["projects"][0]["slug"], "platform");
         // B's issue, team link and lead on A's project show nothing of B, and count for nothing.
         assert_eq!(listed["projects"][0]["teams"], json!(["ENG"]));
-        assert_eq!(listed["projects"][0]["total_issues"], 1);
+        // ENG-1 and the issue with B's state: B's stray issue counts for nothing, and B's "Done" is no
+        // completed state of A's.
+        assert_eq!(listed["projects"][0]["total_issues"], 2);
+        assert_eq!(listed["projects"][0]["completed_issues"], 0);
+        assert_eq!(listed["projects"][0]["progress_percent"], 0);
         assert_eq!(listed["projects"][0]["lead"], serde_json::Value::Null);
         assert_nothing_of_b(&data, text(&own));
 
@@ -4954,7 +4968,26 @@ mod phase_3_task_9 {
         assert_eq!(got["milestones"][0]["name"], "Alpha");
         assert_eq!(
             (got["total_issues"].clone(), got["teams"].clone()),
-            (json!(1), json!(["ENG"]))
+            (json!(2), json!(["ENG"]))
+        );
+        assert_eq!((got["completed_issues"].clone(), got["progress_percent"].clone()), (json!(0), json!(0)));
+        // The milestone has ENG-1 only: B's issue on its id is not counted.
+        assert_eq!(got["milestones"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            (
+                got["milestones"][0]["total_issues"].clone(),
+                got["milestones"][0]["completed_issues"].clone(),
+                got["milestones"][0]["progress_percent"].clone()
+            ),
+            (json!(1), json!(0), json!(0))
+        );
+        // The state of B is unknown to A: its issue is "Unknown" (first: position 0), never "Done".
+        assert_eq!(
+            got["issue_breakdown"],
+            json!([
+                { "state": "Unknown", "type": serde_json::Value::Null, "count": 1 },
+                { "state": "In Progress", "type": "started", "count": 1 },
+            ])
         );
         assert_eq!(got["members"], json!([]), "B's user is no member of A");
         assert_eq!(got["initiative"], serde_json::Value::Null, "B's initiative is not A's");
@@ -5124,6 +5157,93 @@ mod phase_3_task_9 {
             &[("rollout", "nowhere"), ("beta-works", "nowhere")],
         )
         .await
+    }
+
+    /// `milestone_counts_including_archived` reads the issues through the door: B's issues, archived
+    /// or not, on the id of A's milestone are not A's.
+    #[laravel::test]
+    async fn leak_milestone_counts_including_archived(app: Application) -> laravel::Result<()> {
+        let data = world(&app).await?;
+        Issue::factory()
+            .in_team(&data.b.team, data.b.state("Done"), &data.b.user)
+            .create()
+            .number(42_u64)
+            .title("Beta archived stray")
+            .project_id(data.a.project.id)
+            .project_milestone_id(data.a.milestone.id)
+            .archived_at(laravel::now())
+            .await?;
+        let ws_a = data.a.door().await?;
+        let counts = app::modules::projects::counts::milestone_counts_including_archived(&ws_a, &[data.a.milestone.id])
+            .await?;
+        assert_eq!(counts.get(&data.a.milestone.id), Some(&(1, 0)), "only ENG-1");
+        // And an archived issue of A's own counts, which the milestone page's count leaves out.
+        Issue::factory()
+            .in_team(&data.a.team, data.a.state("Done"), &data.a.user)
+            .create()
+            .number(43_u64)
+            .title("Alpha archived done")
+            .project_id(data.a.project.id)
+            .project_milestone_id(data.a.milestone.id)
+            .archived_at(laravel::now())
+            .await?;
+        let counts = app::modules::projects::counts::milestone_counts_including_archived(&ws_a, &[data.a.milestone.id])
+            .await?;
+        assert_eq!(counts.get(&data.a.milestone.id), Some(&(2, 1)));
+        let page = app::modules::projects::counts::milestone_counts(&ws_a, &[data.a.milestone.id]).await?;
+        assert_eq!(page.get(&data.a.milestone.id), Some(&(1, 0)));
+        Ok(())
+    }
+
+    /// A caller in two workspaces that both have a project with the same slug: each `workspace_slug`
+    /// reaches its own project only, for the reads and the writes.
+    #[laravel::test]
+    async fn leak_a_caller_in_two_workspaces_with_the_same_project_slug(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        support::join(&b.workspace, &a.user, "member").await?;
+        let mine = create!(Project::factory() { workspace: &a.workspace, name: "Shared in A", slug: "shared" }).await?;
+        let theirs = create!(Project::factory() { workspace: &b.workspace, name: "Shared in B", slug: "shared" }).await?;
+        let (slug_a, slug_b) = (a.workspace.slug.clone(), b.workspace.slug.clone());
+
+        for (workspace, name) in [(&slug_a, "Shared in A"), (&slug_b, "Shared in B")] {
+            let got = payload(
+                &call_tool(
+                    &app,
+                    &a.user,
+                    "projects-get",
+                    json!({ "slug": "shared", "workspace_slug": workspace }),
+                )
+                .await,
+            );
+            assert_eq!(got["name"], name);
+            let listed = payload(&call_tool(&app, &a.user, "projects-list", json!({ "workspace_slug": workspace })).await);
+            assert_eq!(listed["count"], 1);
+            assert_eq!(listed["projects"][0]["name"], name);
+        }
+
+        let updated = call_tool(
+            &app,
+            &a.user,
+            "projects-update",
+            json!({ "slug": "shared", "name": "Renamed in B", "workspace_slug": slug_b, "skip_plan": true }),
+        )
+        .await;
+        assert_eq!(updated["isError"], false, "{updated}");
+        let added = call_tool(
+            &app,
+            &a.user,
+            "projects-add-milestone",
+            json!({ "project_slug": "shared", "name": "Only in A", "workspace_slug": slug_a }),
+        )
+        .await;
+        assert_eq!(added["isError"], false, "{added}");
+
+        let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+        assert_eq!(ws_a.query::<Project>().pluck(Project::name).await?, vec!["Shared in A"]);
+        assert_eq!(ws_b.query::<Project>().pluck(Project::name).await?, vec!["Renamed in B"]);
+        let milestones = |project: &Project| ProjectMilestone::query().filter(ProjectMilestone::project_id.eq(project.id)).count();
+        assert_eq!((milestones(&mine).await?, milestones(&theirs).await?), (1, 0));
+        Ok(())
     }
 }
 // ---- end Phase 3 task 9 ----

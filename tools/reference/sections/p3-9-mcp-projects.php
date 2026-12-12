@@ -182,13 +182,31 @@ $p39_snap = static function (?int $projectId) use ($p39_email, $p39_blind, $p39_
 };
 
 // --- Running cases. ---
+// The order of a project's teams is whatever order MySQL joins them in: it differs from one run to the
+// next (the same project listed under two filters), so the fixture keeps them sorted.
+$p39_sortTeams = static function (object $response, string $tool): void {
+    if (! in_array($tool, ['projects-list', 'projects-get'], true) || ! empty($response->isError)) {
+        return;
+    }
+    $item = $response->content[0];
+    $data = json_decode($item->text, false);
+    if (! is_object($data)) {
+        return;
+    }
+    foreach ($tool === 'projects-list' ? $data->projects : [$data] as $project) {
+        sort($project->teams);
+    }
+    $item->text = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+};
+
 $p39_entries = [];
-$p39_run = static function (array $cases) use (&$p39_entries, &$p39_slugs, $kernel, $p39_users, $p39_snap, $p39_projects): void {
+$p39_run = static function (array $cases) use (&$p39_entries, &$p39_slugs, $kernel, $p39_users, $p39_snap, $p39_projects, $p39_sortTeams): void {
     foreach ($cases as [$name, $tool, $as, $arguments]) {
         $reply = mcp($kernel, $p39_users[$as], 'tools/call', ['name' => $tool, 'arguments' => (object) $arguments], 100 + count($p39_entries));
         $response = isset($reply->result)
             ? normalize_mcp_result($reply->result, 'root')
             : (object) ['error' => normalize_document($reply->error, 'root')];
+        $p39_sortTeams($response, $tool);
 
         // The project the case touched: the one it names, or the newest of that name.
         $target = null;
@@ -329,7 +347,7 @@ $p39_run([
     ['projects_create_name_not_a_string', 'projects-create', 'user_a', ['name' => ['a'], 'team_keys' => ['ENG']] + $p39_gate + $p39_plan],
     ['projects_create_name_with_symbols_only', 'projects-create', 'user_a', ['name' => '!!!', 'team_keys' => ['ENG'], 'skip_scrum' => true, 'skip_plan' => true]],
     ['projects_create_name_with_accents', 'projects-create', 'user_a', ['name' => 'Año Nuevo Ünï', 'team_keys' => ['ENG'], 'skip_scrum' => true, 'skip_plan' => true]],
-    ['projects_create_same_name_twice', 'projects-create', 'user_a', ['name' => 'Alpha Launch', 'team_keys' => ['ENG'], 'skip_scrum' => true, 'skip_plan' => true]],
+    ['projects_create_same_slug_stem_twice', 'projects-create', 'user_a', ['name' => 'Alpha-Launch', 'team_keys' => ['ENG'], 'skip_scrum' => true, 'skip_plan' => true]],
     ['projects_create_validation_errors', 'projects-create', 'user_a', ['name' => str_repeat('n', 201), 'team_keys' => [], 'state' => 'done', 'color' => str_repeat('c', 33), 'plan_format' => 'pdf', 'skip_plan' => 'maybe', 'skip_scrum' => 'maybe']],
     ['projects_create_as_member', 'projects-create', 'user_c', ['name' => 'By A Member', 'team_keys' => ['ENG'], 'skip_scrum' => true, 'skip_plan' => true]],
     ['projects_create_as_guest', 'projects-create', 'user_d', ['name' => 'By A Guest', 'team_keys' => ['ENG'], 'skip_scrum' => true, 'skip_plan' => true]],
@@ -442,10 +460,33 @@ $p39_run([
     ['projects_get_after_milestones', 'projects-get', 'user_a', ['slug' => 'platform']],
     ['projects_get_created_after_milestone', 'projects-get', 'user_a', ['slug' => $p39_full]],
     ['projects_list_at_the_end', 'projects-list', 'user_a', []],
+    // The plan the read shows in full is at most 200 KiB (204800 bytes), not 204801.
+    ['projects_update_plan_204800_bytes', 'projects-update', 'user_a', ['slug' => 'zeta', 'plan_content' => str_repeat('p', 204800)]],
+    ['projects_get_plan_204800_bytes_is_inlined', 'projects-get', 'user_a', ['slug' => 'zeta']],
+    ['projects_update_plan_204801_bytes', 'projects-update', 'user_a', ['slug' => 'zeta', 'plan_content' => str_repeat('p', 204801)]],
+    ['projects_get_plan_204801_bytes_is_not_inlined', 'projects-get', 'user_a', ['slug' => 'zeta']],
 ]);
 
+// A run of 1000 or more equal ASCII characters (a plan at the size limit) is written `<run:c:N>`, in
+// arguments, answers and effects, so the fixture does not carry the plan twice over.
+$p39_squash = static function (string $text): string {
+    if (strlen($text) < 1000) {
+        return $text;
+    }
+    $out = '';
+    $length = strlen($text);
+    for ($i = 0; $i < $length;) {
+        $char = $text[$i];
+        $run = ord($char) < 128 ? strspn($text, $char, $i) : 1;
+        $out .= $run >= 1000 ? "<run:{$char}:{$run}>" : substr($text, $i, $run);
+        $i += $run;
+    }
+
+    return $out;
+};
+
 // A created project's slug is random: write it as a placeholder, in arguments, answers and effects.
-$p39_swap = static function (mixed $value) use (&$p39_swap, $p39_slugs): mixed {
+$p39_swap = static function (mixed $value) use (&$p39_swap, $p39_slugs, $p39_squash): mixed {
     if (is_array($value)) {
         return array_map($p39_swap, $value);
     }
@@ -458,6 +499,7 @@ $p39_swap = static function (mixed $value) use (&$p39_swap, $p39_slugs): mixed {
         return $copy;
     }
     if (is_string($value)) {
+        $value = $p39_squash($value);
         foreach ($p39_slugs as $name => $slug) {
             $value = $value === $slug ? "@slug:{$name}" : str_replace($slug, "<slug:{$name}>", $value);
         }

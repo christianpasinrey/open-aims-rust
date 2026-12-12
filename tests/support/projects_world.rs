@@ -218,7 +218,7 @@ impl Slugs {
         match value {
             Value::String(text) => match text.strip_prefix("@slug:") {
                 Some(key) => Value::String(self.real(key).to_owned()),
-                None => value.clone(),
+                None => expand(text).map_or_else(|| value.clone(), Value::String),
             },
             Value::Array(items) => Value::Array(items.iter().map(|item| self.resolve(item)).collect()),
             Value::Object(fields) => Value::Object(
@@ -236,7 +236,7 @@ impl Slugs {
     fn swap(&self, value: &Value) -> Value {
         match value {
             Value::String(text) => {
-                let mut text = text.clone();
+                let mut text = squash(text);
                 for (key, slug) in &self.0 {
                     text = if text == *slug {
                         format!("@slug:{key}")
@@ -262,6 +262,38 @@ impl Slugs {
     }
 }
 
+/// A run of 1000 or more equal ASCII characters (a plan at the size limit) as the section writes it.
+fn squash(text: &str) -> String {
+    if text.len() < 1000 {
+        return text.to_owned();
+    }
+    let bytes = text.as_bytes();
+    let mut out = String::with_capacity(text.len().min(4096));
+    let mut start = 0;
+    while start < bytes.len() {
+        let byte = bytes[start];
+        let run = if byte < 128 {
+            bytes[start..].iter().take_while(|next| **next == byte).count()
+        } else {
+            text[start..].chars().next().map_or(1, char::len_utf8)
+        };
+        if run >= 1000 {
+            out.push_str(&format!("<run:{}:{run}>", byte as char));
+        } else {
+            out.push_str(&text[start..start + run]);
+        }
+        start += run;
+    }
+    out
+}
+
+/// `<run:c:N>` as a whole argument is that character repeated N times.
+fn expand(text: &str) -> Option<String> {
+    let inner = text.strip_prefix("<run:")?.strip_suffix('>')?;
+    let (char, count) = inner.split_once(':')?;
+    Some(char.repeat(count.parse().ok()?))
+}
+
 fn plan_urls() -> Regex {
     Regex::new(r"/plans/\d+/raw").unwrap()
 }
@@ -272,12 +304,14 @@ pub struct Outcome {
     pub effects: Value,
 }
 
-/// Replays `cases[..=upto]` on a fresh world; returns the last one's outcome.
-pub async fn replay(app: &Application, cases: &[Value], upto: usize) -> laravel::Result<Outcome> {
+/// Replays every case once, in file order, on one fresh world, and keeps what each one answered and
+/// left. The cases of the file are one story (a later case reads what an earlier one wrote), so each
+/// test of the file reads its own step of this one run instead of replaying all the steps before it.
+pub async fn replay_all(app: &Application, cases: &[Value]) -> laravel::Result<Vec<Outcome>> {
     let world = Box::pin(projects_world(app)).await?;
     let mut slugs = Slugs::default();
-    let mut outcome = None;
-    for case in &cases[..=upto] {
+    let mut outcomes = Vec::with_capacity(cases.len());
+    for case in cases {
         let tool = case["tool"].as_str().unwrap();
         let arguments = slugs.resolve(&case["arguments"]);
         let user = world.user(case["as"].as_str().unwrap());
@@ -310,13 +344,65 @@ pub async fn replay(app: &Application, cases: &[Value], upto: usize) -> laravel:
                 None => None,
             },
         };
+        assert_ids_are_the_rows(case["name"].as_str().unwrap(), &reply, target).await?;
         let effects = slugs.swap(&Box::pin(snapshot(target)).await?);
-        outcome = Some(Outcome {
+        outcomes.push(Outcome {
             reply: swap_reply(&slugs, &reply),
             effects,
         });
     }
-    Ok(outcome.unwrap())
+    Ok(outcomes)
+}
+
+/// The fixtures write ids as ordinals, so the ids a tool answers are checked here against the rows:
+/// `milestone_id` is the milestone just added, `plan.id` the project's current plan.
+async fn assert_ids_are_the_rows(name: &str, reply: &Value, target: Option<u64>) -> laravel::Result<()> {
+    let Some(project_id) = target else { return Ok(()) };
+    let Some(payload) = reply["result"]["content"][0]["text"]
+        .as_str()
+        .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        .filter(|_| reply["result"]["isError"] == false)
+    else {
+        return Ok(());
+    };
+    if let Some(id) = payload.get("milestone_id") {
+        let newest = ProjectMilestone::query()
+            .filter(ProjectMilestone::project_id.eq(project_id))
+            .order_by(ProjectMilestone::id.desc())
+            .first()
+            .await?
+            .expect("the milestone was added");
+        assert_eq!(*id, json!(newest.id), "{name}: milestone_id is the new row's id");
+    }
+    if let Some(id) = payload.get("plan").and_then(|plan| plan.get("id")) {
+        let current = Plan::query()
+            .filter(
+                Plan::planable_type.eq(PROJECT_PLANABLE)
+                    & Plan::planable_id.eq(project_id)
+                    & Plan::is_current.eq(true),
+            )
+            .first()
+            .await?
+            .expect("a current plan");
+        assert_eq!(*id, json!(current.id), "{name}: plan.id is the current plan's id");
+    }
+    Ok(())
+}
+
+static OUTCOMES: tokio::sync::OnceCell<Vec<Outcome>> = tokio::sync::OnceCell::const_new();
+
+/// Sorts the `teams` of each project an answer lists (`projects-list`) or shows (`projects-get`).
+fn sort_teams(tool: &str, payload: &mut Value) {
+    let sort = |project: &mut Value| {
+        if let Some(teams) = project.get_mut("teams").and_then(Value::as_array_mut) {
+            teams.sort_by_key(|team| team.as_str().unwrap_or_default().to_owned());
+        }
+    };
+    match tool {
+        "projects-list" => payload["projects"].as_array_mut().into_iter().flatten().for_each(sort),
+        "projects-get" => sort(payload),
+        _ => {}
+    }
 }
 
 /// The reply with slugs and plan numbers written as the fixture writes them.
@@ -515,8 +601,18 @@ pub async fn assert_projects_case(app: &Application, cases: &[Value], name: &str
         .position(|case| case["name"] == name)
         .expect("a case of the file");
     let case = &cases[position];
-    let outcome = Box::pin(replay(app, cases, position)).await?;
+    let outcomes = OUTCOMES
+        .get_or_try_init(|| Box::pin(replay_all(app, cases)))
+        .await?;
+    let outcome = &outcomes[position];
     let (reply, expected) = (&outcome.reply, &case["response"]);
+    // What the replay compares besides the text: the envelope (one text item, a request id).
+    assert_eq!(reply["jsonrpc"], "2.0", "{name}");
+    if expected.get("error").is_none() {
+        let content = reply["result"]["content"].as_array().unwrap_or_else(|| panic!("{name}: {reply}"));
+        assert_eq!(content.len(), expected["content"].as_array().unwrap().len(), "{name}: content items");
+        assert_eq!(content[0]["type"], expected["content"][0]["type"], "{name}: content type");
+    }
 
     // PHP answered with a JSON-RPC error: no deviation of this port keeps it.
     match deviation(name) {
@@ -544,8 +640,12 @@ pub async fn assert_projects_case(app: &Application, cases: &[Value], name: &str
                 assert_eq!(actual["isError"], expected["isError"], "{name}: {actual}");
                 let expected_text = expected["content"][0]["text"].as_str().unwrap();
                 match serde_json::from_str::<Value>(expected_text) {
-                    Ok(expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
-                        let payload = normalized_payload(reply).unwrap_or_else(|| panic!("{name}: not JSON: {reply}"));
+                    Ok(mut expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
+                        let mut payload =
+                            normalized_payload(reply).unwrap_or_else(|| panic!("{name}: not JSON: {reply}"));
+                        // The order of a project's teams is MySQL's choice and varies in PHP from run to run.
+                        sort_teams(case["tool"].as_str().unwrap(), &mut payload);
+                        sort_teams(case["tool"].as_str().unwrap(), &mut expected_payload);
                         assert_eq!(payload, expected_payload, "{name}");
                         assert_eq!(
                             super::mcp::keys(&payload),

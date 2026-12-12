@@ -11,7 +11,7 @@ use app::models::User;
 use app::modules::initiatives::models::{Initiative, InitiativeProject};
 use app::modules::issues::models::Issue;
 use app::modules::plans::models::{PROJECT_PLANABLE, Plan};
-use app::modules::projects::models::{Project, ProjectMember, ProjectMilestone};
+use app::modules::projects::models::{Project, ProjectMember, ProjectMilestone, ProjectTeam};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use laravel::time::civil::Date;
@@ -637,5 +637,94 @@ async fn a_trashed_milestone_and_a_trashed_project_are_not_shown(app: Applicatio
             "{tool}"
         );
     }
+    Ok(())
+}
+
+// ---- Fix round 1 ----
+
+fn many_keys(real: &str, total: usize) -> Value {
+    let mut keys: Vec<String> = (1..total).map(|n| format!("NOPE{n}")).collect();
+    keys.push(real.to_owned());
+    json!(keys)
+}
+
+/// Decision (deviation): PHP has no cap on `team_keys`; the tool takes at most 100, so the `IN` list
+/// stays far below MySQL's placeholder limit and a caller cannot ask for work sized by the array.
+#[laravel::test]
+async fn team_keys_are_capped_at_100_and_deduplicated_in_linear_time(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let quiet =
+        |name: &str, keys: Value| json!({ "name": name, "team_keys": keys, "skip_scrum": true, "skip_plan": true });
+
+    let at_the_cap = call_tool(&app, &a.user, "projects-create", quiet("At the cap", many_keys("AAA", 100))).await;
+    assert_eq!(at_the_cap["isError"], false, "{at_the_cap}");
+    assert!(named("At the cap").await?.is_some());
+
+    let before = Project::query().count().await?;
+    let over = call_tool(&app, &a.user, "projects-create", quiet("Over the cap", many_keys("AAA", 101))).await;
+    assert_eq!(error_text(&over), "The team keys field must not have more than 100 items.");
+    assert_eq!(Project::query().count().await?, before, "nothing was written");
+
+    // 100 copies of one key are one team.
+    let repeated = call_tool(&app, &a.user, "projects-create", quiet("Repeated", json!(vec!["aaa"; 100]))).await;
+    assert_eq!(repeated["isError"], false, "{repeated}");
+    let links = ProjectTeam::query()
+        .filter(ProjectTeam::project_id.eq(named("Repeated").await?.unwrap().id))
+        .count()
+        .await?;
+    assert_eq!(links, 1);
+
+    // A JSON object counts by its entries, as an array does.
+    let object: serde_json::Map<String, Value> = (0..101).map(|n| (format!("k{n}"), json!("AAA"))).collect();
+    let refused = call_tool(&app, &a.user, "projects-create", quiet("Object", Value::Object(object))).await;
+    assert_eq!(error_text(&refused), "The team keys field must not have more than 100 items.");
+    Ok(())
+}
+
+/// Decision D31, where PHP's order cannot be matched (PHP accepts the null and fails at the save, after
+/// the project lookup): the null is a validation error that joins the others in rule order.
+#[laravel::test]
+async fn a_null_state_or_color_is_reported_with_the_other_validation_errors_in_rule_order(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let project = planned_project(&app, &a, "Nulls").await?;
+    let update = async |arguments: Value| {
+        let mut arguments = arguments;
+        arguments["slug"] = json!(project.slug);
+        arguments["skip_plan"] = json!(true);
+        call_tool(&app, &a.user, "projects-update", arguments).await
+    };
+
+    assert_eq!(
+        error_text(&update(json!({ "state": null })).await),
+        "The state field is required."
+    );
+    assert_eq!(
+        error_text(&update(json!({ "color": null })).await),
+        "The color field is required."
+    );
+    assert_eq!(
+        error_text(&update(json!({ "color": null, "state": null })).await),
+        "The state field is required. The color field is required."
+    );
+    // Together with other rules' messages, in the order of the rules (name, state, color, icon).
+    assert_eq!(
+        error_text(&update(json!({ "name": "", "icon": "i".repeat(65), "color": null, "state": null })).await),
+        "The name field is required. The state field is required. The color field is required. \
+         The icon field must not be greater than 64 characters."
+    );
+    // Before the lookup, as every validation error: an unknown slug does not hide it.
+    let unknown = call_tool(
+        &app,
+        &a.user,
+        "projects-update",
+        json!({ "slug": "nope", "state": null, "skip_plan": true }),
+    )
+    .await;
+    assert_eq!(error_text(&unknown), "The state field is required.");
+    // A blank string is not null: the colour is kept blank as PHP keeps it.
+    let blank = update(json!({ "color": "" })).await;
+    assert_eq!(blank["isError"], false, "{blank}");
     Ok(())
 }

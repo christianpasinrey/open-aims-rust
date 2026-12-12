@@ -65,7 +65,9 @@ async fn grow(a: &WsFixture, start: usize, rows: usize) -> laravel::Result<()> {
             let milestone =
                 create!(ProjectMilestone::factory() { project: &project, name: format!("M{n}-{m}"), sort_order: m as u32 })
                     .await?;
-            for (number, state) in [(1, 2), (2, 4)] {
+            // Four workflow states in all: the breakdown reads each state once however many there are.
+            let states = if m == 0 { [(1, 2), (2, 4)] } else { [(1, 3), (2, 5)] };
+            for (number, state) in states {
                 issue_in(
                     a,
                     &project,
@@ -128,7 +130,7 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
         let milestone =
             create!(ProjectMilestone::factory() { project: &project, name: format!("More {m}"), sort_order: m as u32 })
                 .await?;
-        issue_in(&a, &project, Some(&milestone), 5000 + m as u64, 4).await?;
+        issue_in(&a, &project, Some(&milestone), 5000 + m as u64, 2 + m % 4).await?;
         let person = create!(User::factory() {}).await?;
         join(&a.workspace, &person, "member").await?;
         create!(ProjectMember::factory() { project_id: project.id, user_id: person.id }).await?;
@@ -137,6 +139,8 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
     assert_eq!(got_big["milestones"].as_array().unwrap().len(), 22);
     assert_eq!(got_big["members"].as_array().unwrap().len(), 21);
 
+    // The documented numbers (shared middleware included): a change that adds a fixed query shows here.
+    assert_eq!((list_one, get_one), (10, 18), "the documented query counts");
     assert_eq!(list_one, list_many, "projects-list: the queries depend on the rows");
     assert_eq!(get_one, get_many, "projects-get: the queries depend on the projects");
     assert_eq!(
