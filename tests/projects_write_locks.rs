@@ -212,7 +212,7 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
         STATEMENTS.lock().unwrap().clear();
         let answer = support::mcp::call_tool(&app, &a.user, tool, arguments).await;
         assert_eq!(answer["isError"], false, "{what}: {answer}");
-        first_in_the_transaction(&STATEMENTS.lock().unwrap().clone(), what);
+        first_in_the_transaction(&STATEMENTS.lock().unwrap().clone(), what, "project lock");
     }
     STATEMENTS.lock().unwrap().clear();
     let made = support::mcp::call_tool(
