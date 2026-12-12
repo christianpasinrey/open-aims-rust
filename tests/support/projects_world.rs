@@ -177,7 +177,8 @@ pub async fn projects_world(app: &Application) -> laravel::Result<ProjectsWorld>
         .slug("later")
         .state("planned")
         .await?;
-    create!(InitiativeProject::factory() { initiative_id: later.id, project_id: a.project.id, sort_order: 0_u32 }).await?;
+    create!(InitiativeProject::factory() { initiative_id: later.id, project_id: a.project.id, sort_order: 0_u32 })
+        .await?;
 
     at(app, "12:00:00");
     Ok(ProjectsWorld {
@@ -330,7 +331,9 @@ fn swap_reply(slugs: &Slugs, reply: &Value) -> Value {
 /// The reply's tool payload, ids normalised the way the fixtures are.
 pub fn normalized_payload(reply: &Value) -> Option<Value> {
     let text = reply["result"]["content"][0]["text"].as_str()?;
-    let parsed: Value = serde_json::from_str(text).ok().filter(|value: &Value| value.is_object() || value.is_array())?;
+    let parsed: Value = serde_json::from_str(text)
+        .ok()
+        .filter(|value: &Value| value.is_object() || value.is_array())?;
     Some(normalize(&parsed, "root"))
 }
 
@@ -507,7 +510,10 @@ pub fn deviation(case: &str) -> Option<Deviation> {
 /// Runs fixture case `name` of `mcp-calls-projects.json` after replaying the cases before it (they
 /// all run on one world, in file order) and compares the answer and the database effects with PHP's.
 pub async fn assert_projects_case(app: &Application, cases: &[Value], name: &str) -> laravel::Result<()> {
-    let position = cases.iter().position(|case| case["name"] == name).expect("a case of the file");
+    let position = cases
+        .iter()
+        .position(|case| case["name"] == name)
+        .expect("a case of the file");
     let case = &cases[position];
     let outcome = Box::pin(replay(app, cases, position)).await?;
     let (reply, expected) = (&outcome.reply, &case["response"]);
@@ -516,7 +522,10 @@ pub async fn assert_projects_case(app: &Application, cases: &[Value], name: &str
     match deviation(name) {
         Some(Deviation::Error(text)) => {
             assert_eq!(reply["result"]["isError"], true, "{name}: {reply}");
-            assert_eq!(reply["result"]["content"][0]["text"], text, "{name}: the documented deviation");
+            assert_eq!(
+                reply["result"]["content"][0]["text"], text,
+                "{name}: the documented deviation"
+            );
         }
         Some(Deviation::Colour) => {
             let php = expected["content"][0]["text"].as_str().unwrap().replace(

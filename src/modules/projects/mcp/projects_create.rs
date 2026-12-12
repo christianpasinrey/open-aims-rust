@@ -42,7 +42,10 @@ const RULES: Rules = &[
     ("scope", "nullable|string"),
     ("skip_scrum", "nullable|boolean"),
     ("lead", "nullable|string|max:255"),
-    ("state", "nullable|string|in:backlog,planned,started,paused,completed,canceled"),
+    (
+        "state",
+        "nullable|string|in:backlog,planned,started,paused,completed,canceled",
+    ),
     ("color", "nullable|string|max:9"),
     ("icon", "nullable|string|max:64"),
     ("start_date", "nullable|date"),

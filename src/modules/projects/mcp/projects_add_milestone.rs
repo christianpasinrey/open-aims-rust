@@ -77,9 +77,10 @@ async fn projects_add_milestone(ctx: &McpContext, arguments: &Value) -> Result<V
     // validation message `max` would give, as the web does (decision D38).
     let sort_order = match args.get("sort_order").map(php_int) {
         None => None,
-        Some(order) => Some(u32::try_from(order).map_err(|_| {
-            ToolError::message("The sort order field must not be greater than 4294967295.")
-        })?),
+        Some(order) => Some(
+            u32::try_from(order)
+                .map_err(|_| ToolError::message("The sort order field must not be greater than 4294967295."))?,
+        ),
     };
     let input = NewMilestoneInput {
         name: args.get("name").map(php_string).unwrap_or_default(),

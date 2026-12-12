@@ -4847,7 +4847,10 @@ mod phase_3_task_9 {
             .project_id(data.a.project.id)
             .await?;
         let mut platform = data.a.project.clone();
-        laravel::model::update!(platform { lead_user_id: data.b.user.id }).await?;
+        laravel::model::update!(platform {
+            lead_user_id: data.b.user.id
+        })
+        .await?;
         Ok(data)
     }
 
@@ -4887,7 +4890,11 @@ mod phase_3_task_9 {
         spellings: &[(&str, &str)],
     ) -> laravel::Result<()> {
         // B's three issues and the stray one planted on A's project.
-        assert_eq!(data.b.door().await?.query::<Issue>().get().await?.len(), 4, "B's issues exist");
+        assert_eq!(
+            data.b.door().await?.query::<Issue>().get().await?.len(),
+            4,
+            "B's issues exist"
+        );
         let before = b_projects(data).await?;
         assert_like_nothing(app, data, tool, pairs, spellings).await;
         assert_eq!(b_projects(data).await?, before, "{tool} changed a row of B");

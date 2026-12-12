@@ -9,8 +9,8 @@ mod support;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use app::models::User;
-use app::modules::issues::models::Issue;
 use app::modules::initiatives::models::{Initiative, InitiativeProject};
+use app::modules::issues::models::Issue;
 use app::modules::plans::models::{PROJECT_PLANABLE, Plan};
 use app::modules::projects::models::{Project, ProjectMember, ProjectMilestone, ProjectTeam};
 use app::modules::teams::models::Team;
@@ -49,7 +49,8 @@ async fn grow(a: &WsFixture, start: usize, rows: usize) -> laravel::Result<()> {
     for n in start..start + rows {
         let person = create!(User::factory() {}).await?;
         join(&a.workspace, &person, "member").await?;
-        let team = create!(Team::factory() { workspace: &a.workspace, name: format!("T{n}"), key: format!("T{n}") }).await?;
+        let team =
+            create!(Team::factory() { workspace: &a.workspace, name: format!("T{n}"), key: format!("T{n}") }).await?;
         let project = create!(Project::factory() {
             workspace: &a.workspace, name: format!("Project {n:03}"), slug: format!("project-{n:03}"),
             lead_user_id: person.id, creator_user_id: a.user.id,
@@ -65,7 +66,14 @@ async fn grow(a: &WsFixture, start: usize, rows: usize) -> laravel::Result<()> {
                 create!(ProjectMilestone::factory() { project: &project, name: format!("M{n}-{m}"), sort_order: m as u32 })
                     .await?;
             for (number, state) in [(1, 2), (2, 4)] {
-                issue_in(a, &project, Some(&milestone), 1000 + (n * 10 + m) as u64 * 10 + number, state).await?;
+                issue_in(
+                    a,
+                    &project,
+                    Some(&milestone),
+                    1000 + (n * 10 + m) as u64 * 10 + number,
+                    state,
+                )
+                .await?;
             }
         }
         let initiative = Initiative::factory()
@@ -99,7 +107,10 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
     let (list_many, listed_many) = queries_of(&app, &a.user, "projects-list", json!({})).await;
     let (get_many, got_many) = queries_of(&app, &a.user, "projects-get", json!({ "slug": "project-020" })).await;
 
-    assert_eq!((listed_one["count"].clone(), listed_many["count"].clone()), (json!(1), json!(21)));
+    assert_eq!(
+        (listed_one["count"].clone(), listed_many["count"].clone()),
+        (json!(1), json!(21))
+    );
     assert_eq!(listed_many["projects"][20]["teams"].as_array().unwrap().len(), 2);
     assert_eq!(listed_many["projects"][20]["total_issues"], 4);
     assert_eq!(got_one["milestones"].as_array().unwrap().len(), 2);
@@ -108,9 +119,15 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
     assert_eq!(got_many["initiative"]["slug"], "i-20");
 
     // Grow the project itself: more milestones, issues and members add no query either.
-    let project = Project::query().filter(Project::slug.eq("project-020")).first().await?.unwrap();
+    let project = Project::query()
+        .filter(Project::slug.eq("project-020"))
+        .first()
+        .await?
+        .unwrap();
     for m in 2..22 {
-        let milestone = create!(ProjectMilestone::factory() { project: &project, name: format!("More {m}"), sort_order: m as u32 }).await?;
+        let milestone =
+            create!(ProjectMilestone::factory() { project: &project, name: format!("More {m}"), sort_order: m as u32 })
+                .await?;
         issue_in(&a, &project, Some(&milestone), 5000 + m as u64, 4).await?;
         let person = create!(User::factory() {}).await?;
         join(&a.workspace, &person, "member").await?;
@@ -122,7 +139,10 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
 
     assert_eq!(list_one, list_many, "projects-list: the queries depend on the rows");
     assert_eq!(get_one, get_many, "projects-get: the queries depend on the projects");
-    assert_eq!(get_one, get_big, "projects-get: the queries depend on the project's rows");
+    assert_eq!(
+        get_one, get_big,
+        "projects-get: the queries depend on the project's rows"
+    );
     eprintln!("queries: projects-list {list_one}, projects-get {get_one}");
     Ok(())
 }

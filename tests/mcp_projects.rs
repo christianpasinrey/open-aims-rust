@@ -102,7 +102,10 @@ async fn projects_get_returns_the_issue_breakdown_by_workflow_state(app: Applica
             { "state": "Done", "type": "completed", "count": 1 },
         ])
     );
-    assert_eq!((got["total_issues"].clone(), got["completed_issues"].clone()), (json!(4), json!(2)));
+    assert_eq!(
+        (got["total_issues"].clone(), got["completed_issues"].clone()),
+        (json!(4), json!(2))
+    );
     Ok(())
 }
 
@@ -140,7 +143,11 @@ async fn projects_get_reports_the_initiative_the_project_rolls_up_to(app: Applic
     // The higher id is linked first: the lowest id still wins.
     create!(InitiativeProject::factory() { initiative_id: first.id.max(second.id), project_id: project.id }).await?;
     create!(InitiativeProject::factory() { initiative_id: first.id.min(second.id), project_id: project.id }).await?;
-    let lowest = if first.id < second.id { "retention-push" } else { "second" };
+    let lowest = if first.id < second.id {
+        "retention-push"
+    } else {
+        "second"
+    };
     assert_eq!(get(&app, &a, &project.slug).await["initiative"]["slug"], lowest);
 
     let shown = &get(&app, &a, &project.slug).await["initiative"];
@@ -169,7 +176,10 @@ async fn the_scrum_gate_names_every_missing_field(app: Application) -> laravel::
     let none = create_with(&app, &a, json!({ "name": "No scrum" })).await;
     let message = error_text(&none);
     assert!(message.contains("`goal`") && message.contains("`scope`"), "{message}");
-    assert!(message.ends_with("or pass skip_scrum=true to bypass the gate."), "{message}");
+    assert!(
+        message.ends_with("or pass skip_scrum=true to bypass the gate."),
+        "{message}"
+    );
 
     let goal_only = create_with(&app, &a, json!({ "name": "Half scrum", "goal": "Ship onboarding" })).await;
     let message = error_text(&goal_only);
@@ -237,7 +247,9 @@ async fn goal_and_scope_are_rendered_under_their_headings(app: Application) -> l
 // ---- ported from PHP: PlanAttachmentTest (the project case) ----
 
 #[laravel::test]
-async fn a_project_plan_keeps_its_format_and_libs_and_each_update_is_a_new_version(app: Application) -> laravel::Result<()> {
+async fn a_project_plan_keeps_its_format_and_libs_and_each_update_is_a_new_version(
+    app: Application,
+) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
     let made = call_tool(
         &app,
@@ -256,7 +268,10 @@ async fn a_project_plan_keeps_its_format_and_libs_and_each_update_is_a_new_versi
         .first()
         .await?
         .expect("a current plan");
-    assert_eq!((plan.format.as_str(), plan.libs.clone()), ("html", Some(json!(["chart"]))));
+    assert_eq!(
+        (plan.format.as_str(), plan.libs.clone()),
+        ("html", Some(json!(["chart"])))
+    );
 
     let updated = call_tool(
         &app,
@@ -272,7 +287,10 @@ async fn a_project_plan_keeps_its_format_and_libs_and_each_update_is_a_new_versi
         .get()
         .await?;
     assert_eq!(
-        plans.iter().map(|plan| (plan.version, plan.is_current)).collect::<Vec<_>>(),
+        plans
+            .iter()
+            .map(|plan| (plan.version, plan.is_current))
+            .collect::<Vec<_>>(),
         vec![(1, false), (2, true)]
     );
     let shown = get(&app, &a, &project.slug).await;
@@ -344,7 +362,13 @@ async fn an_unknown_or_foreign_workspace_slug_is_an_error_listing_the_slugs_the_
     let (a, b) = two_workspaces(&app).await?;
     let before = Project::query().count().await?;
 
-    let unknown = call_tool(&app, &a.user, "projects-list", json!({ "workspace_slug": "does-not-exist" })).await;
+    let unknown = call_tool(
+        &app,
+        &a.user,
+        "projects-list",
+        json!({ "workspace_slug": "does-not-exist" }),
+    )
+    .await;
     assert!(error_text(&unknown).contains("does-not-exist"));
 
     for (tool, arguments) in [
@@ -362,7 +386,10 @@ async fn an_unknown_or_foreign_workspace_slug_is_an_error_listing_the_slugs_the_
         let answer = call_tool(&app, &a.user, tool, arguments).await;
         let message = error_text(&answer);
         assert!(message.contains("not a member"), "{tool}: {message}");
-        assert!(message.contains(&format!("Available: {}", a.workspace.slug)), "{tool}: {message}");
+        assert!(
+            message.contains(&format!("Available: {}", a.workspace.slug)),
+            "{tool}: {message}"
+        );
     }
     assert_eq!(Project::query().count().await?, before, "nothing was written");
     Ok(())
@@ -407,7 +434,10 @@ async fn every_role_may_create_update_and_add_a_milestone(app: Application) -> l
         assert_eq!(added["isError"], false, "{role}: {added}");
 
         let stored = named(&name).await?.unwrap();
-        assert_eq!((stored.description.as_deref(), stored.creator_user_id), (Some(role), Some(user.id)));
+        assert_eq!(
+            (stored.description.as_deref(), stored.creator_user_id),
+            (Some(role), Some(user.id))
+        );
     }
     Ok(())
 }
@@ -473,7 +503,10 @@ async fn the_tool_and_the_page_differ_where_php_does(app: Application) -> larave
         .await;
         let slug = payload(&answer)["slug"].as_str().unwrap().to_owned();
         let suffix = slug.strip_prefix("same-name-").unwrap_or_else(|| panic!("{slug}"));
-        assert!(suffix.len() == 6 && suffix.chars().all(|c| c.is_ascii_alphanumeric()), "{slug}");
+        assert!(
+            suffix.len() == 6 && suffix.chars().all(|c| c.is_ascii_alphanumeric()),
+            "{slug}"
+        );
         mixed |= suffix.chars().any(|c| c.is_ascii_uppercase());
     }
     assert!(mixed, "thirty mixed-case suffixes without one capital letter");
@@ -483,14 +516,19 @@ async fn the_tool_and_the_page_differ_where_php_does(app: Application) -> larave
         .await?
         .unwrap();
     let suffix = page_slug.strip_prefix("page-done-").unwrap();
-    assert!(suffix.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()), "{page_slug}");
+    assert!(
+        suffix.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()),
+        "{page_slug}"
+    );
     Ok(())
 }
 
 // ---- what the read tools show and cap ----
 
 #[laravel::test]
-async fn a_description_is_cut_at_4000_characters_and_a_big_plan_is_not_inlined(app: Application) -> laravel::Result<()> {
+async fn a_description_is_cut_at_4000_characters_and_a_big_plan_is_not_inlined(
+    app: Application,
+) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
     let exact = create!(Project::factory() {
         workspace: &a.workspace, name: "Exact", slug: "exact", description: "é".repeat(4000)
@@ -502,7 +540,13 @@ async fn a_description_is_cut_at_4000_characters_and_a_big_plan_is_not_inlined(a
     .await?;
 
     let got = get(&app, &a, &exact.slug).await;
-    assert_eq!((got["description_truncated"].clone(), got["description"].as_str().unwrap().chars().count()), (json!(false), 4000));
+    assert_eq!(
+        (
+            got["description_truncated"].clone(),
+            got["description"].as_str().unwrap().chars().count()
+        ),
+        (json!(false), 4000)
+    );
     let got = get(&app, &a, &over.slug).await;
     assert_eq!(got["description_truncated"], true);
     assert_eq!(got["description"], format!("{}\n\n…(truncated)", "é".repeat(4000)));
@@ -535,13 +579,17 @@ async fn people_who_left_the_workspace_are_not_shown_and_the_list_is_capped(app:
     assert_eq!(listed["projects"][0]["lead"], Value::Null);
 
     for n in 0..101 {
-        create!(Project::factory() { workspace: &a.workspace, name: format!("P {n:03}"), slug: format!("p-{n:03}") }).await?;
+        create!(Project::factory() { workspace: &a.workspace, name: format!("P {n:03}"), slug: format!("p-{n:03}") })
+            .await?;
     }
     let capped = payload(&call_tool(&app, &a.user, "projects-list", json!({ "limit": 100 })).await);
     assert_eq!(capped["count"], 100);
     let default = payload(&call_tool(&app, &a.user, "projects-list", json!({})).await);
     assert_eq!(default["count"], 50);
-    assert!(text(&call_tool(&app, &a.user, "projects-list", json!({ "limit": 101 })).await).contains("must not be greater than 100"));
+    assert!(
+        text(&call_tool(&app, &a.user, "projects-list", json!({ "limit": 101 })).await)
+            .contains("must not be greater than 100")
+    );
     Ok(())
 }
 
@@ -564,15 +612,30 @@ async fn a_trashed_milestone_and_a_trashed_project_are_not_shown(app: Applicatio
     let doomed = planned_project(&app, &a, "Doomed").await?;
     ws.trash(&doomed).await?;
     let listed = payload(&call_tool(&app, &a.user, "projects-list", json!({})).await);
-    let slugs: Vec<&str> = listed["projects"].as_array().unwrap().iter().map(|row| row["slug"].as_str().unwrap()).collect();
+    let slugs: Vec<&str> = listed["projects"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["slug"].as_str().unwrap())
+        .collect();
     assert_eq!(slugs, vec![project.slug.as_str()]);
     for (tool, arguments) in [
         ("projects-get", json!({ "slug": doomed.slug })),
-        ("projects-update", json!({ "slug": doomed.slug, "name": "x", "skip_plan": true })),
-        ("projects-add-milestone", json!({ "project_slug": doomed.slug, "name": "x" })),
+        (
+            "projects-update",
+            json!({ "slug": doomed.slug, "name": "x", "skip_plan": true }),
+        ),
+        (
+            "projects-add-milestone",
+            json!({ "project_slug": doomed.slug, "name": "x" }),
+        ),
     ] {
         let answer = call_tool(&app, &a.user, tool, arguments).await;
-        assert_eq!(error_text(&answer), format!("Project '{}' not found.", doomed.slug), "{tool}");
+        assert_eq!(
+            error_text(&answer),
+            format!("Project '{}' not found.", doomed.slug),
+            "{tool}"
+        );
     }
     Ok(())
 }

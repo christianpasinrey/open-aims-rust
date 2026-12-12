@@ -17,9 +17,9 @@ use crate::modules::projects::counts::{Archived, issue_counts};
 use crate::modules::projects::lookup::percent;
 use crate::modules::projects::models::{Project, ProjectTeam};
 use crate::modules::teams::models::Team;
-use crate::modules::workspaces::members::member_users;
 use crate::modules::workspaces::mcp::members::workspace_member;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
+use crate::modules::workspaces::members::member_users;
 
 const DESCRIPTION: &str = "List projects in the workspace. Optional filters: team key (only projects linked to \
      that team), status, lead (\"me\"|user_id|email). Each project includes a `plan` summary (or null) so \
@@ -29,7 +29,10 @@ const DESCRIPTION: &str = "List projects in the workspace. Optional filters: tea
 
 const RULES: Rules = &[
     ("team", "nullable|string|max:16"),
-    ("status", "nullable|string|in:backlog,planned,started,paused,completed,canceled"),
+    (
+        "status",
+        "nullable|string|in:backlog,planned,started,paused,completed,canceled",
+    ),
     ("lead", "nullable|string|max:255"),
     ("limit", "nullable|integer|min:1|max:100"),
 ];
@@ -112,9 +115,9 @@ async fn projects_list(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         }
     }
 
-    let limit = args
-        .get("limit")
-        .map_or(DEFAULT_LIMIT, |limit| u64::try_from(php_int(limit)).unwrap_or(DEFAULT_LIMIT));
+    let limit = args.get("limit").map_or(DEFAULT_LIMIT, |limit| {
+        u64::try_from(php_int(limit)).unwrap_or(DEFAULT_LIMIT)
+    });
     let projects = projects
         .order_by(Project::name)
         .order_by(Project::id)

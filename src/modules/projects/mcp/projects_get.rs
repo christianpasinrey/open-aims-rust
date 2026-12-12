@@ -21,8 +21,8 @@ use crate::modules::projects::counts::{Archived, issue_counts, milestone_counts_
 use crate::modules::projects::lookup::{percent, teams_of};
 use crate::modules::projects::models::{Project, ProjectMember, ProjectMilestone};
 use crate::modules::teams::models::WorkflowState;
-use crate::modules::workspaces::members::member_users;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
+use crate::modules::workspaces::members::member_users;
 
 const DESCRIPTION: &str = "Fetch a project by slug with its full planning graph, so a caller can see the structure \
      without extra round trips: description, lead, members, linked teams, issue counts and progress, plus \

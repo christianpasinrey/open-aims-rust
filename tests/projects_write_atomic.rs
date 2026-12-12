@@ -233,12 +233,42 @@ async fn a_failure_after_the_first_write_leaves_nothing_of_the_request(app: Appl
     let update = json!({ "slug": slug, "name": "Renamed by tool", "plan_content": "plan" });
     let milestone = json!({ "project_slug": slug, "name": "M by tool" });
     let calls = [
-        ("projects-create, failing at the activity", ACTIVITY_INSERT, "projects-create", create.clone()),
-        ("projects-create, failing at the team link", TEAM_LINK_INSERT, "projects-create", create.clone()),
-        ("projects-create, failing at the plan", PLAN_INSERT, "projects-create", create.clone()),
-        ("projects-update, failing at the activity", ACTIVITY_INSERT, "projects-update", update.clone()),
-        ("projects-update, failing at the plan", PLAN_INSERT, "projects-update", update.clone()),
-        ("projects-add-milestone, failing at the activity", ACTIVITY_INSERT, "projects-add-milestone", milestone.clone()),
+        (
+            "projects-create, failing at the activity",
+            ACTIVITY_INSERT,
+            "projects-create",
+            create.clone(),
+        ),
+        (
+            "projects-create, failing at the team link",
+            TEAM_LINK_INSERT,
+            "projects-create",
+            create.clone(),
+        ),
+        (
+            "projects-create, failing at the plan",
+            PLAN_INSERT,
+            "projects-create",
+            create.clone(),
+        ),
+        (
+            "projects-update, failing at the activity",
+            ACTIVITY_INSERT,
+            "projects-update",
+            update.clone(),
+        ),
+        (
+            "projects-update, failing at the plan",
+            PLAN_INSERT,
+            "projects-update",
+            update.clone(),
+        ),
+        (
+            "projects-add-milestone, failing at the activity",
+            ACTIVITY_INSERT,
+            "projects-add-milestone",
+            milestone.clone(),
+        ),
     ];
     for (what, inject, tool, arguments) in calls {
         INJECT.store(inject, Ordering::SeqCst);
@@ -247,7 +277,11 @@ async fn a_failure_after_the_first_write_leaves_nothing_of_the_request(app: Appl
         assert_eq!(reply["error"], failure, "{what}: {reply}");
         assert_eq!(rows().await?, before, "{what}: nothing persisted");
     }
-    for (tool, arguments) in [("projects-create", create), ("projects-update", update), ("projects-add-milestone", milestone)] {
+    for (tool, arguments) in [
+        ("projects-create", create),
+        ("projects-update", update),
+        ("projects-add-milestone", milestone),
+    ] {
         let answer = support::mcp::call_tool(&app, &a.user, tool, arguments).await;
         assert_eq!(answer["isError"], false, "{tool} with the hook off: {answer}");
     }

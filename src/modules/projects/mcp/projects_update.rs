@@ -37,7 +37,10 @@ const RULES: Rules = &[
     ("slug", "required|string|max:200"),
     ("name", "sometimes|required|string|max:200"),
     ("description", "sometimes|nullable|string"),
-    ("state", "sometimes|nullable|string|in:backlog,planned,started,paused,completed,canceled"),
+    (
+        "state",
+        "sometimes|nullable|string|in:backlog,planned,started,paused,completed,canceled",
+    ),
     ("lead", "sometimes|nullable|string|max:255"),
     ("color", "sometimes|nullable|string|max:9"),
     ("icon", "sometimes|nullable|string|max:64"),
@@ -45,7 +48,10 @@ const RULES: Rules = &[
     ("target_date", "sometimes|nullable|date"),
     ("plan_content", "sometimes|nullable|string"),
     ("plan_format", "sometimes|nullable|string|in:md,html"),
-    ("plan_libs", "sometimes|nullable|array|prohibited_unless:plan_format,html"),
+    (
+        "plan_libs",
+        "sometimes|nullable|array|prohibited_unless:plan_format,html",
+    ),
     ("plan_libs.*", "string|in:mermaid,chart"),
     ("skip_plan", "sometimes|nullable|boolean"),
 ];

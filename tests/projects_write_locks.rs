@@ -143,9 +143,18 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
     // after it); `projects-create` has no row to lock yet, its first statement is the insert.
     let tooled = create!(Project::factory() { workspace: &a.workspace, name: "Tooled" }).await?;
     let tool_calls = [
-        ("projects-update", json!({ "slug": tooled.slug, "name": "Renamed", "plan_content": "plan" })),
-        ("projects-update, no plan", json!({ "slug": tooled.slug, "state": "completed", "skip_plan": true })),
-        ("projects-add-milestone", json!({ "project_slug": tooled.slug, "name": "M3" })),
+        (
+            "projects-update",
+            json!({ "slug": tooled.slug, "name": "Renamed", "plan_content": "plan" }),
+        ),
+        (
+            "projects-update, no plan",
+            json!({ "slug": tooled.slug, "state": "completed", "skip_plan": true }),
+        ),
+        (
+            "projects-add-milestone",
+            json!({ "project_slug": tooled.slug, "name": "M3" }),
+        ),
     ];
     for (what, arguments) in tool_calls {
         let tool = what.split(',').next().unwrap();
@@ -164,7 +173,10 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
     .await;
     assert_eq!(made["isError"], false, "{made}");
     let statements = STATEMENTS.lock().unwrap().clone();
-    let begin = statements.iter().rposition(|statement| statement == "begin 0").expect("a transaction");
+    let begin = statements
+        .iter()
+        .rposition(|statement| statement == "begin 0")
+        .expect("a transaction");
     let first = statements[begin + 1..]
         .iter()
         .find(|statement| !statement.starts_with("begin "))
@@ -174,7 +186,13 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
         "projects-create: the project insert comes first: {statements:#?}"
     );
     let insert = statements.iter().position(|statement| statement == first).unwrap();
-    let lock = statements.iter().position(|statement| statement == "project lock").expect("the plan locks the project");
-    assert!(insert < lock, "projects-create: the plan locks the project it just created: {statements:#?}");
+    let lock = statements
+        .iter()
+        .position(|statement| statement == "project lock")
+        .expect("the plan locks the project");
+    assert!(
+        insert < lock,
+        "projects-create: the plan locks the project it just created: {statements:#?}"
+    );
     Ok(())
 }
