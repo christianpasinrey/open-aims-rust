@@ -11,6 +11,7 @@ pub mod milestones;
 pub mod models;
 pub mod preview;
 pub mod read_routes;
+pub mod resources;
 pub mod routes;
 pub mod show;
 pub mod write;

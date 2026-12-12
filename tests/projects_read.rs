@@ -1472,6 +1472,17 @@ async fn the_project_page_shows_every_activity_the_recorder_writes(app: Applicat
     let label = create!(Label::factory() { team: &a.team, name: "recorded-label", color: "#112233" }).await?;
     activity::label_changed(&ws, &project, label.id, true, Some(a.user.id)).await?;
     activity::label_changed(&ws, &project, label.id, false, Some(a.user.id)).await?;
+    // Task 3.5's kinds are written by the resource routes themselves: drive them.
+    app.post("/projects/recorded/resources")
+        .acting_as(&a.user)
+        .json(json!({ "type": "link", "name": "Spec", "url": "https://example.test/spec" }))
+        .await
+        .assert_redirect();
+    let resource = ProjectResource::query().first().await?.expect("the link was added");
+    app.delete(format!("/projects/recorded/resources/{}", resource.id))
+        .acting_as(&a.user)
+        .await
+        .assert_redirect();
 
     let page = raw_page(&app, &a.user, "/projects/recorded").await;
     let activities = page["props"]["activities"].as_array().unwrap();
@@ -1497,6 +1508,8 @@ async fn the_project_page_shows_every_activity_the_recorder_writes(app: Applicat
         "member_removed",
         "label_added",
         "label_removed",
+        "resource_added",
+        "resource_removed",
     ] {
         assert!(kinds.contains(&kind), "{kind} not written: {kinds:?}");
     }

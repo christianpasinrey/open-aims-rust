@@ -1,6 +1,4 @@
-DELETE /cycles/{number}/resources/{id}
 DELETE /github-links/{id}
-DELETE /projects/{slug}/resources/{id}
 DELETE /settings
 DELETE /settings/developer/clients/{clientId}
 DELETE /settings/developer/tokens/{tokenId}
@@ -43,12 +41,10 @@ OPTIONS /settings/github
 PATCH /settings
 PATCH /settings/github
 PATCH /settings/profile
-POST /cycles/{number}/resources
 POST /gh/reconcile
 POST /gh/sync
 POST /gh/webhook
 POST /github-links
-POST /projects/{slug}/resources
 POST /settings
 POST /settings/developer/clients/dedupe
 POST /settings/developer/clients/{clientId}/keep-latest

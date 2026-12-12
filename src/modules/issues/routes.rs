@@ -3,16 +3,7 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 
 use crate::modules::issues::{detail, handlers, inbox, preview, resources, write};
-
-/// PHP accepts a file of 25 MB (`max:25600`); the framework's own limit for a form is 16 MB.
-const UPLOAD_LIMIT_MB: usize = 26;
-
-/// The framework's 30 s handler timeout also covers reading the body, which a client on a slow
-/// uplink needs minutes for (26 MB at 1 Mbit/s is about 3.5 minutes). Only this route gets more.
-/// The framework offers no way to read a route's middleware back, so no test can see this line:
-/// `a_request_dropped_after_the_file_was_written_leaves_no_file` shows that a route's `Timeout`
-/// drops the handler, and the number is pinned by this comment and framework-notes.
-const UPLOAD_TIMEOUT_SECONDS: i64 = 300;
+use crate::modules::media::files::{UPLOAD_LIMIT_MB, UPLOAD_TIMEOUT_SECONDS};
 
 /// Registered inside the `web` group's `Authenticate` routes: PHP's `['web', 'auth', 'verified']`
 /// (`verified` is not ported in Phase 0), with the workspace resolved by the `web` group.
