@@ -238,11 +238,11 @@ pub(crate) async fn labels_by_issue(
     Ok(by_issue)
 }
 
-pub(super) fn label_json(label: &Label) -> Value {
+pub(crate) fn label_json(label: &Label) -> Value {
     json!({ "id": label.id, "name": label.name, "color": label.color })
 }
 
-pub(super) fn project_json(project: &Project) -> Value {
+pub(crate) fn project_json(project: &Project) -> Value {
     json!({
         "id": project.id, "name": project.name, "slug": project.slug,
         "color": project.color, "icon": project.icon,
