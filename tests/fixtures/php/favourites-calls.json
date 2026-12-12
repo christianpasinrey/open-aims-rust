@@ -1,0 +1,4733 @@
+[
+    {
+        "name": "toggle_page_on",
+        "as": "gus",
+        "at": "2026-03-04T15:34:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/inbox",
+            "label": "Inbox",
+            "icon": "Inbox",
+            "color": "#ff0000"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {
+                    "A/Renamed": {
+                        "workspace": "A",
+                        "name": "Renamed",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "team",
+                        "team": "VWC",
+                        "filters": {
+                            "state": "In Progress",
+                            "assignee": "me",
+                            "priority": 2
+                        },
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:00:00",
+                        "updated_at": "2026-03-04 15:08:00"
+                    },
+                    "A/dan_private": {
+                        "workspace": "A",
+                        "name": "dan_private",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:00:00",
+                        "updated_at": "2026-03-02 10:00:00"
+                    },
+                    "A/design_team": {
+                        "workspace": "A",
+                        "name": "design_team",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "team",
+                        "team": null,
+                        "filters": {
+                            "priority": 0,
+                            "unknown_key": {
+                                "deep": [
+                                    1,
+                                    2
+                                ]
+                            }
+                        },
+                        "grouping": "cycle",
+                        "sorting": "created",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:01:00",
+                        "updated_at": "2026-03-04 14:32:00"
+                    },
+                    "A/team_without_team": {
+                        "workspace": "A",
+                        "name": "team_without_team",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "team",
+                        "team": null,
+                        "filters": {
+                            "team": "OVW",
+                            "state": "Done"
+                        },
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:01:00",
+                        "updated_at": "2026-03-02 10:01:00"
+                    },
+                    "A/ws_empty_filters": {
+                        "workspace": "A",
+                        "name": "ws_empty_filters",
+                        "description": null,
+                        "owner": "mia",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 5,
+                        "created_at": "2026-03-02 10:02:00",
+                        "updated_at": "2026-03-02 10:02:00"
+                    },
+                    "A/ws_odd_filters": {
+                        "workspace": "A",
+                        "name": "ws_odd_filters",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": {
+                            "team": [
+                                "VWC"
+                            ],
+                            "state": "0",
+                            "labels": "not-a-list",
+                            "project": "x",
+                            "assignee": 0,
+                            "priority": "2.7"
+                        },
+                        "grouping": "project",
+                        "sorting": "due_date",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:02:00",
+                        "updated_at": "2026-03-02 10:02:00"
+                    },
+                    "A/ws_numbers": {
+                        "workspace": "A",
+                        "name": "ws_numbers",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": {
+                            "team": "",
+                            "project": 7.9,
+                            "assignee": "",
+                            "priority": 0
+                        },
+                        "grouping": "",
+                        "sorting": "",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:02:00",
+                        "updated_at": "2026-03-02 10:02:00"
+                    },
+                    "A/ws_big": {
+                        "workspace": "A",
+                        "name": "ws_big",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": {
+                            "labels": [
+                                -3,
+                                "-4",
+                                9.999999999999999e+29
+                            ],
+                            "project": "1e30",
+                            "priority": 9.999999999999999e+29
+                        },
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:02:00",
+                        "updated_at": "2026-03-02 10:02:00"
+                    },
+                    "A/ws_text": {
+                        "workspace": "A",
+                        "name": "ws_text",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": {
+                            "state": "x",
+                            "project": "5  ",
+                            "assignee": "~*()!'\"%",
+                            "priority": "  5"
+                        },
+                        "grouping": "group by",
+                        "sorting": "sort+by",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:02:00",
+                        "updated_at": "2026-03-02 10:02:00"
+                    },
+                    "A/All": {
+                        "workspace": "A",
+                        "name": "All",
+                        "description": "D",
+                        "owner": "sam",
+                        "scope": "team",
+                        "team": "VWD",
+                        "filters": {
+                            "a": 1
+                        },
+                        "grouping": "g",
+                        "sorting": "s",
+                        "is_favorite": false,
+                        "sort_order": 5,
+                        "created_at": "2026-03-02 10:02:00",
+                        "updated_at": "2026-03-04 14:42:00"
+                    },
+                    "A/Back": {
+                        "workspace": "A",
+                        "name": "Back",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 5,
+                        "created_at": "2026-03-02 10:02:00",
+                        "updated_at": "2026-03-04 14:53:00"
+                    },
+                    "B/b_team": {
+                        "workspace": "B",
+                        "name": "b_team",
+                        "description": null,
+                        "owner": "ben",
+                        "scope": "team",
+                        "team": "OVW",
+                        "filters": {
+                            "state": "B"
+                        },
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": true,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:03:00",
+                        "updated_at": "2026-03-02 10:03:00"
+                    },
+                    "B/b_workspace": {
+                        "workspace": "B",
+                        "name": "b_workspace",
+                        "description": null,
+                        "owner": "ben",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": {
+                            "state": "B"
+                        },
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:03:00",
+                        "updated_at": "2026-03-02 10:03:00"
+                    },
+                    "B/b_personal": {
+                        "workspace": "B",
+                        "name": "b_personal",
+                        "description": null,
+                        "owner": "ben",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": {
+                            "state": "B"
+                        },
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:03:00",
+                        "updated_at": "2026-03-02 10:03:00"
+                    },
+                    "A/left_owner": {
+                        "workspace": "A",
+                        "name": "left_owner",
+                        "description": null,
+                        "owner": "ex",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": {
+                            "state": "Todo"
+                        },
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 11:00:00",
+                        "updated_at": "2026-03-02 11:00:00"
+                    },
+                    "A/corrupt_team": {
+                        "workspace": "A",
+                        "name": "corrupt_team",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "team",
+                        "team": "OVW",
+                        "filters": {
+                            "team": "IGNORED",
+                            "state": "Todo"
+                        },
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 11:00:00",
+                        "updated_at": "2026-03-02 11:00:00"
+                    },
+                    "A/New personal": {
+                        "workspace": "A",
+                        "name": "New personal",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:26:00",
+                        "updated_at": "2026-03-04 13:26:00"
+                    },
+                    "A/Everything": {
+                        "workspace": "A",
+                        "name": "Everything",
+                        "description": "Two\nlines",
+                        "owner": "mia",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": {
+                            "state": "Todo",
+                            "labels": [
+                                1,
+                                2
+                            ]
+                        },
+                        "grouping": "assignee",
+                        "sorting": "updated",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:27:00",
+                        "updated_at": "2026-03-04 13:27:00"
+                    },
+                    "A/New team": {
+                        "workspace": "A",
+                        "name": "New team",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "team",
+                        "team": "VWC",
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:28:00",
+                        "updated_at": "2026-03-04 13:28:00"
+                    },
+                    "A/Lower": {
+                        "workspace": "A",
+                        "name": "Lower",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "team",
+                        "team": "VWD",
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:29:00",
+                        "updated_at": "2026-03-04 13:29:00"
+                    },
+                    "A/Unknown": {
+                        "workspace": "A",
+                        "name": "Unknown",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "team",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:30:00",
+                        "updated_at": "2026-03-04 13:30:00"
+                    },
+                    "A/Foreign": {
+                        "workspace": "A",
+                        "name": "Foreign",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "team",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:31:00",
+                        "updated_at": "2026-03-04 13:31:00"
+                    },
+                    "A/No key": {
+                        "workspace": "A",
+                        "name": "No key",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "team",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:32:00",
+                        "updated_at": "2026-03-04 13:32:00"
+                    },
+                    "A/Blank key": {
+                        "workspace": "A",
+                        "name": "Blank key",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "team",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:33:00",
+                        "updated_at": "2026-03-04 13:33:00"
+                    },
+                    "A/Ignored key": {
+                        "workspace": "A",
+                        "name": "Ignored key",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:34:00",
+                        "updated_at": "2026-03-04 13:34:00"
+                    },
+                    "A/Ignored key 2": {
+                        "workspace": "A",
+                        "name": "Ignored key 2",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:35:00",
+                        "updated_at": "2026-03-04 13:35:00"
+                    },
+                    "A/Wide": {
+                        "workspace": "A",
+                        "name": "Wide",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:36:00",
+                        "updated_at": "2026-03-04 13:36:00"
+                    },
+                    "A/By a member": {
+                        "workspace": "A",
+                        "name": "By a member",
+                        "description": null,
+                        "owner": "mia",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:37:00",
+                        "updated_at": "2026-03-04 13:37:00"
+                    },
+                    "A/By a guest": {
+                        "workspace": "A",
+                        "name": "By a guest",
+                        "description": null,
+                        "owner": "gus",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:38:00",
+                        "updated_at": "2026-03-04 13:38:00"
+                    },
+                    "A/Padded": {
+                        "workspace": "A",
+                        "name": "Padded",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:39:00",
+                        "updated_at": "2026-03-04 13:39:00"
+                    },
+                    "A/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn~200": {
+                        "workspace": "A",
+                        "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn~200",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:40:00",
+                        "updated_at": "2026-03-04 13:40:00"
+                    },
+                    "A/ññññññññññññññññ~400": {
+                        "workspace": "A",
+                        "name": "ññññññññññññññññ~400",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:41:00",
+                        "updated_at": "2026-03-04 13:41:00"
+                    },
+                    "A/Blank description": {
+                        "workspace": "A",
+                        "name": "Blank description",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:42:00",
+                        "updated_at": "2026-03-04 13:42:00"
+                    },
+                    "A/Empty object": {
+                        "workspace": "A",
+                        "name": "Empty object",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:43:00",
+                        "updated_at": "2026-03-04 13:43:00"
+                    },
+                    "A/Null filters": {
+                        "workspace": "A",
+                        "name": "Null filters",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:44:00",
+                        "updated_at": "2026-03-04 13:44:00"
+                    },
+                    "A/Empty list": {
+                        "workspace": "A",
+                        "name": "Empty list",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:45:00",
+                        "updated_at": "2026-03-04 13:45:00"
+                    },
+                    "A/Odd filters": {
+                        "workspace": "A",
+                        "name": "Odd filters",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": {
+                            "k": false,
+                            "é": "ü",
+                            "zeta": 1,
+                            "alpha": {
+                                "a": [
+                                    true,
+                                    null,
+                                    1.5,
+                                    "x"
+                                ],
+                                "b": 2
+                            },
+                            "priority": "3",
+                            "long_key_name": 0
+                        },
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:46:00",
+                        "updated_at": "2026-03-04 13:46:00"
+                    },
+                    "A/Filters list": {
+                        "workspace": "A",
+                        "name": "Filters list",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [
+                            "a",
+                            "b",
+                            3
+                        ],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:47:00",
+                        "updated_at": "2026-03-04 13:47:00"
+                    },
+                    "A/Numeric keys": {
+                        "workspace": "A",
+                        "name": "Numeric keys",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [
+                            "a",
+                            "b"
+                        ],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:48:00",
+                        "updated_at": "2026-03-04 13:48:00"
+                    },
+                    "A/Deep": {
+                        "workspace": "A",
+                        "name": "Deep",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": {
+                            "a": {
+                                "b": {
+                                    "c": {
+                                        "d": {
+                                            "e": {
+                                                "f": {
+                                                    "g": {
+                                                        "h": 1
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:49:00",
+                        "updated_at": "2026-03-04 13:49:00"
+                    },
+                    "A/Floats": {
+                        "workspace": "A",
+                        "name": "Floats",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": {
+                            "a": 1,
+                            "c": 0.1,
+                            "e": -2.5
+                        },
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:50:00",
+                        "updated_at": "2026-03-04 13:50:00"
+                    },
+                    "A/Group 32": {
+                        "workspace": "A",
+                        "name": "Group 32",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "gggggggggggggggggggggggggggggggg",
+                        "sorting": "ssssssssssssssssssssssssssssssss",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:51:00",
+                        "updated_at": "2026-03-04 13:51:00"
+                    },
+                    "A/Group blank": {
+                        "workspace": "A",
+                        "name": "Group blank",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:52:00",
+                        "updated_at": "2026-03-04 13:52:00"
+                    },
+                    "A/By the page": {
+                        "workspace": "A",
+                        "name": "By the page",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 13:53:00",
+                        "updated_at": "2026-03-04 13:53:00"
+                    },
+                    "A/Big description": {
+                        "workspace": "A",
+                        "name": "Big description",
+                        "description": "dddddddddddddddddddddddddddddddd~65535",
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 14:18:00",
+                        "updated_at": "2026-03-04 14:18:00"
+                    },
+                    "A/fav_personal": {
+                        "workspace": "A",
+                        "name": "fav_personal",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:33:00"
+                    },
+                    "A/fav_team": {
+                        "workspace": "A",
+                        "name": "fav_team",
+                        "description": null,
+                        "owner": "mia",
+                        "scope": "team",
+                        "team": "VWC",
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:33:00"
+                    },
+                    "A/fav_ws": {
+                        "workspace": "A",
+                        "name": "fav_ws",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": true,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:33:00"
+                    },
+                    "A/fav_ws_two": {
+                        "workspace": "A",
+                        "name": "fav_ws_two",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:33:00"
+                    },
+                    "A/fav_ws_three": {
+                        "workspace": "A",
+                        "name": "fav_ws_three",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:33:00"
+                    },
+                    "A/fav_ws_four": {
+                        "workspace": "A",
+                        "name": "fav_ws_four",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:33:00"
+                    }
+                },
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/sam/inbox/-//inbox": {
+                        "workspace": "A",
+                        "user": "sam",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox",
+                        "icon": "Star",
+                        "color": null,
+                        "href": "/inbox",
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:10:00",
+                        "updated_at": "2026-03-02 10:10:00"
+                    },
+                    "A/sam/view/@view.core_team//views/@view.core_team": {
+                        "workspace": "A",
+                        "user": "sam",
+                        "kind": "view",
+                        "target_type": "App\\Modules\\Views\\Models\\IssueView",
+                        "target_id": "@view.core_team",
+                        "label": "Core work",
+                        "icon": "Star",
+                        "color": null,
+                        "href": "/views/@view.core_team",
+                        "sort_order": 2,
+                        "created_at": "2026-03-02 10:10:00",
+                        "updated_at": "2026-03-02 10:10:00"
+                    },
+                    "A/mia/inbox/-//inbox": {
+                        "workspace": "A",
+                        "user": "mia",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox",
+                        "icon": "Star",
+                        "color": null,
+                        "href": "/inbox",
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:10:00",
+                        "updated_at": "2026-03-02 10:10:00"
+                    },
+                    "B/ben/inbox/-//inbox": {
+                        "workspace": "B",
+                        "user": "ben",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox",
+                        "icon": "Star",
+                        "color": null,
+                        "href": "/inbox",
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:10:00",
+                        "updated_at": "2026-03-02 10:10:00"
+                    },
+                    "B/ben/view/@view.b_team//views/@view.b_team": {
+                        "workspace": "B",
+                        "user": "ben",
+                        "kind": "view",
+                        "target_type": "App\\Modules\\Views\\Models\\IssueView",
+                        "target_id": "@view.b_team",
+                        "label": "B view",
+                        "icon": "Star",
+                        "color": null,
+                        "href": "/views/@view.b_team",
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:10:00",
+                        "updated_at": "2026-03-02 10:10:00"
+                    },
+                    "A/sam/view/999999//views/999999": {
+                        "workspace": "A",
+                        "user": "sam",
+                        "kind": "view",
+                        "target_type": "App\\Modules\\Views\\Models\\IssueView",
+                        "target_id": 999999,
+                        "label": "Dangling",
+                        "icon": "Star",
+                        "color": null,
+                        "href": "/views/999999",
+                        "sort_order": 3,
+                        "created_at": "2026-03-02 10:10:00",
+                        "updated_at": "2026-03-02 10:10:00"
+                    },
+                    "A/gus/inbox/-//inbox": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox",
+                        "icon": "Inbox",
+                        "color": "#ff0000",
+                        "href": "/inbox",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:34:00",
+                        "updated_at": "2026-03-04 15:34:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_page_off",
+        "as": "gus",
+        "at": "2026-03-04T15:35:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/inbox",
+            "label": "Inbox"
+        },
+        "status": 200,
+        "response": {
+            "starred": false
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/gus/inbox/-//inbox"
+                ]
+            }
+        }
+    },
+    {
+        "name": "toggle_page_on_again",
+        "as": "gus",
+        "at": "2026-03-04T15:36:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/inbox",
+            "label": "Inbox"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/inbox/-//inbox": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox",
+                        "icon": null,
+                        "color": null,
+                        "href": "/inbox",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:36:00",
+                        "updated_at": "2026-03-04 15:36:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_page_of_another_user_is_separate",
+        "as": "dan",
+        "at": "2026-03-04T15:37:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/inbox",
+            "label": "Inbox"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/dan/inbox/-//inbox": {
+                        "workspace": "A",
+                        "user": "dan",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox",
+                        "icon": null,
+                        "color": null,
+                        "href": "/inbox",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:37:00",
+                        "updated_at": "2026-03-04 15:37:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_page_matches_on_href_only",
+        "as": "gus",
+        "at": "2026-03-04T15:38:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/inbox",
+            "label": "Another label"
+        },
+        "status": 200,
+        "response": {
+            "starred": false
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/gus/inbox/-//inbox"
+                ]
+            }
+        }
+    },
+    {
+        "name": "toggle_same_href_other_kind_is_another_row",
+        "as": "gus",
+        "at": "2026-03-04T15:39:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "page",
+            "href": "/inbox",
+            "label": "Inbox page"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/page/-//inbox": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "page",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox page",
+                        "icon": null,
+                        "color": null,
+                        "href": "/inbox",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:39:00",
+                        "updated_at": "2026-03-04 15:39:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_page_with_target_type_but_no_id",
+        "as": "gus",
+        "at": "2026-03-04T15:40:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "page",
+            "href": "/projects",
+            "label": "Projects",
+            "target_type": "App\\X"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/page/-//projects": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "page",
+                        "target_type": "App\\X",
+                        "target_id": null,
+                        "label": "Projects",
+                        "icon": null,
+                        "color": null,
+                        "href": "/projects",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:40:00",
+                        "updated_at": "2026-03-04 15:40:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_page_with_target_type_but_no_id_again",
+        "as": "gus",
+        "at": "2026-03-04T15:41:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "page",
+            "href": "/projects",
+            "label": "Projects",
+            "target_type": "App\\X"
+        },
+        "status": 200,
+        "response": {
+            "starred": false
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/gus/page/-//projects"
+                ]
+            }
+        }
+    },
+    {
+        "name": "toggle_every_kind_page",
+        "as": "gus",
+        "at": "2026-03-04T15:42:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "team_view",
+            "href": "/views?scope=team",
+            "label": "Team views"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/team_view/-//views?scope=team": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "team_view",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Team views",
+                        "icon": null,
+                        "color": null,
+                        "href": "/views?scope=team",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:42:00",
+                        "updated_at": "2026-03-04 15:42:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_every_kind_project",
+        "as": "gus",
+        "at": "2026-03-04T15:43:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "project",
+            "href": "/projects/x",
+            "label": "A project",
+            "target_type": "App\\Modules\\Projects\\Models\\Project",
+            "target_id": 7
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/project/7//projects/x": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "project",
+                        "target_type": "App\\Modules\\Projects\\Models\\Project",
+                        "target_id": 7,
+                        "label": "A project",
+                        "icon": null,
+                        "color": null,
+                        "href": "/projects/x",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:43:00",
+                        "updated_at": "2026-03-04 15:43:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_every_kind_cycle",
+        "as": "gus",
+        "at": "2026-03-04T15:44:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "cycle",
+            "href": "/cycles/1",
+            "label": "A cycle",
+            "target_type": "App\\Modules\\Cycles\\Models\\Cycle",
+            "target_id": 8
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/cycle/8//cycles/1": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "cycle",
+                        "target_type": "App\\Modules\\Cycles\\Models\\Cycle",
+                        "target_id": 8,
+                        "label": "A cycle",
+                        "icon": null,
+                        "color": null,
+                        "href": "/cycles/1",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:44:00",
+                        "updated_at": "2026-03-04 15:44:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_every_kind_issue",
+        "as": "gus",
+        "at": "2026-03-04T15:45:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/issues/X-1",
+            "label": "X-1 Title",
+            "icon": "Circle",
+            "target_type": "App\\Modules\\Issues\\Models\\Issue",
+            "target_id": 9
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/issue/9//issues/X-1": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "issue",
+                        "target_type": "App\\Modules\\Issues\\Models\\Issue",
+                        "target_id": 9,
+                        "label": "X-1 Title",
+                        "icon": "Circle",
+                        "color": null,
+                        "href": "/issues/X-1",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:45:00",
+                        "updated_at": "2026-03-04 15:45:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_issue_off_by_target_not_href",
+        "as": "gus",
+        "at": "2026-03-04T15:46:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/issues/OTHER-9",
+            "label": "Moved",
+            "target_type": "App\\Modules\\Issues\\Models\\Issue",
+            "target_id": 9
+        },
+        "status": 200,
+        "response": {
+            "starred": false
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/gus/issue/9//issues/X-1"
+                ]
+            }
+        }
+    },
+    {
+        "name": "toggle_issue_other_type_is_another_row",
+        "as": "gus",
+        "at": "2026-03-04T15:47:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/issues/X-1",
+            "label": "X-1 Title",
+            "target_type": "Other",
+            "target_id": 9
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/issue/9//issues/X-1": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "issue",
+                        "target_type": "Other",
+                        "target_id": 9,
+                        "label": "X-1 Title",
+                        "icon": null,
+                        "color": null,
+                        "href": "/issues/X-1",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:47:00",
+                        "updated_at": "2026-03-04 15:47:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_target_id_zero",
+        "as": "gus",
+        "at": "2026-03-04T15:48:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/issues/X-0",
+            "label": "X-0",
+            "target_type": "T",
+            "target_id": 0
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/issue/0//issues/X-0": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "issue",
+                        "target_type": "T",
+                        "target_id": 0,
+                        "label": "X-0",
+                        "icon": null,
+                        "color": null,
+                        "href": "/issues/X-0",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:48:00",
+                        "updated_at": "2026-03-04 15:48:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_target_id_as_text",
+        "as": "gus",
+        "at": "2026-03-04T15:49:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/issues/X-5",
+            "label": "X-5",
+            "target_type": "T",
+            "target_id": "5"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/issue/5//issues/X-5": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "issue",
+                        "target_type": "T",
+                        "target_id": 5,
+                        "label": "X-5",
+                        "icon": null,
+                        "color": null,
+                        "href": "/issues/X-5",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:49:00",
+                        "updated_at": "2026-03-04 15:49:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_target_id_null_is_a_page",
+        "as": "gus",
+        "at": "2026-03-04T15:50:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/issues/X-6",
+            "label": "X-6",
+            "target_id": null
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/issue/-//issues/X-6": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "issue",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "X-6",
+                        "icon": null,
+                        "color": null,
+                        "href": "/issues/X-6",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:50:00",
+                        "updated_at": "2026-03-04 15:50:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_target_id_largest_php_int",
+        "as": "gus",
+        "at": "2026-03-04T15:51:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/issues/X-7",
+            "label": "X-7",
+            "target_type": "T",
+            "target_id": 9223372036854775807
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/issue/9223372036854775807//issues/X-7": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "issue",
+                        "target_type": "T",
+                        "target_id": 9223372036854775807,
+                        "label": "X-7",
+                        "icon": null,
+                        "color": null,
+                        "href": "/issues/X-7",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:51:00",
+                        "updated_at": "2026-03-04 15:51:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_view_own_personal_on",
+        "as": "sam",
+        "at": "2026-03-04T15:52:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.fav_personal",
+            "label": "A view",
+            "icon": "Eye",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": "@view.fav_personal"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {
+                    "A/fav_personal": {
+                        "workspace": "A",
+                        "name": "fav_personal",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": true,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:52:00"
+                    }
+                },
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/sam/view/@view.fav_personal//views/@view.fav_personal": {
+                        "workspace": "A",
+                        "user": "sam",
+                        "kind": "view",
+                        "target_type": "App\\Modules\\Views\\Models\\IssueView",
+                        "target_id": "@view.fav_personal",
+                        "label": "A view",
+                        "icon": "Eye",
+                        "color": null,
+                        "href": "/views/@view.fav_personal",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:52:00",
+                        "updated_at": "2026-03-04 15:52:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_view_own_personal_off",
+        "as": "sam",
+        "at": "2026-03-04T15:53:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.fav_personal",
+            "label": "A view",
+            "icon": "Eye",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": "@view.fav_personal"
+        },
+        "status": 200,
+        "response": {
+            "starred": false
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {
+                    "A/fav_personal": {
+                        "workspace": "A",
+                        "name": "fav_personal",
+                        "description": null,
+                        "owner": "sam",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:53:00"
+                    }
+                },
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/sam/view/@view.fav_personal//views/@view.fav_personal"
+                ]
+            }
+        }
+    },
+    {
+        "name": "toggle_view_team_view_of_someone_else_on",
+        "as": "sam",
+        "at": "2026-03-04T15:54:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.fav_team",
+            "label": "A view",
+            "icon": "Eye",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": "@view.fav_team"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {
+                    "A/fav_team": {
+                        "workspace": "A",
+                        "name": "fav_team",
+                        "description": null,
+                        "owner": "mia",
+                        "scope": "team",
+                        "team": "VWC",
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": true,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:54:00"
+                    }
+                },
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/sam/view/@view.fav_team//views/@view.fav_team": {
+                        "workspace": "A",
+                        "user": "sam",
+                        "kind": "view",
+                        "target_type": "App\\Modules\\Views\\Models\\IssueView",
+                        "target_id": "@view.fav_team",
+                        "label": "A view",
+                        "icon": "Eye",
+                        "color": null,
+                        "href": "/views/@view.fav_team",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:54:00",
+                        "updated_at": "2026-03-04 15:54:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_view_team_view_by_a_second_user_on",
+        "as": "gus",
+        "at": "2026-03-04T15:55:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.fav_team",
+            "label": "A view",
+            "icon": "Eye",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": "@view.fav_team"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {
+                    "A/fav_team": {
+                        "workspace": "A",
+                        "name": "fav_team",
+                        "description": null,
+                        "owner": "mia",
+                        "scope": "team",
+                        "team": "VWC",
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": true,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:55:00"
+                    }
+                },
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/gus/view/@view.fav_team//views/@view.fav_team": {
+                        "workspace": "A",
+                        "user": "gus",
+                        "kind": "view",
+                        "target_type": "App\\Modules\\Views\\Models\\IssueView",
+                        "target_id": "@view.fav_team",
+                        "label": "A view",
+                        "icon": "Eye",
+                        "color": null,
+                        "href": "/views/@view.fav_team",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:55:00",
+                        "updated_at": "2026-03-04 15:55:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_view_team_view_by_the_first_user_off_clears_the_shared_flag",
+        "as": "sam",
+        "at": "2026-03-04T15:56:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.fav_team",
+            "label": "A view",
+            "icon": "Eye",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": "@view.fav_team"
+        },
+        "status": 200,
+        "response": {
+            "starred": false
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {
+                    "A/fav_team": {
+                        "workspace": "A",
+                        "name": "fav_team",
+                        "description": null,
+                        "owner": "mia",
+                        "scope": "team",
+                        "team": "VWC",
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:56:00"
+                    }
+                },
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/sam/view/@view.fav_team//views/@view.fav_team"
+                ]
+            }
+        }
+    },
+    {
+        "name": "toggle_view_workspace_view_with_the_flag_already_set",
+        "as": "mia",
+        "at": "2026-03-04T15:57:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.fav_ws",
+            "label": "A view",
+            "icon": "Eye",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": "@view.fav_ws"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {
+                    "A/fav_ws": {
+                        "workspace": "A",
+                        "name": "fav_ws",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": true,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:57:00"
+                    }
+                },
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/mia/view/@view.fav_ws//views/@view.fav_ws": {
+                        "workspace": "A",
+                        "user": "mia",
+                        "kind": "view",
+                        "target_type": "App\\Modules\\Views\\Models\\IssueView",
+                        "target_id": "@view.fav_ws",
+                        "label": "A view",
+                        "icon": "Eye",
+                        "color": null,
+                        "href": "/views/@view.fav_ws",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:57:00",
+                        "updated_at": "2026-03-04 15:57:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_view_workspace_view_off",
+        "as": "mia",
+        "at": "2026-03-04T15:58:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.fav_ws",
+            "label": "A view",
+            "icon": "Eye",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": "@view.fav_ws"
+        },
+        "status": 200,
+        "response": {
+            "starred": false
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {
+                    "A/fav_ws": {
+                        "workspace": "A",
+                        "name": "fav_ws",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 15:58:00"
+                    }
+                },
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/mia/view/@view.fav_ws//views/@view.fav_ws"
+                ]
+            }
+        }
+    },
+    {
+        "name": "toggle_view_without_a_target_id_does_not_touch_a_view",
+        "as": "mia",
+        "at": "2026-03-04T15:59:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.fav_ws_two",
+            "label": "No target"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/mia/view/-//views/@view.fav_ws_two": {
+                        "workspace": "A",
+                        "user": "mia",
+                        "kind": "view",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "No target",
+                        "icon": null,
+                        "color": null,
+                        "href": "/views/@view.fav_ws_two",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:59:00",
+                        "updated_at": "2026-03-04 15:59:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_view_personal_of_another_member",
+        "as": "mia",
+        "at": "2026-03-04T16:00:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.dan_private",
+            "label": "A view",
+            "icon": "Eye",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": "@view.dan_private"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {
+                    "A/dan_private": {
+                        "workspace": "A",
+                        "name": "dan_private",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": true,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:00:00",
+                        "updated_at": "2026-03-04 16:00:00"
+                    }
+                },
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/mia/view/@view.dan_private//views/@view.dan_private": {
+                        "workspace": "A",
+                        "user": "mia",
+                        "kind": "view",
+                        "target_type": "App\\Modules\\Views\\Models\\IssueView",
+                        "target_id": "@view.dan_private",
+                        "label": "A view",
+                        "icon": "Eye",
+                        "color": null,
+                        "href": "/views/@view.dan_private",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:00:00",
+                        "updated_at": "2026-03-04 16:00:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_view_personal_of_another_member_again",
+        "as": "mia",
+        "at": "2026-03-04T16:01:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.dan_private",
+            "label": "A view",
+            "icon": "Eye",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": "@view.dan_private"
+        },
+        "status": 200,
+        "response": {
+            "starred": false
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {
+                    "A/dan_private": {
+                        "workspace": "A",
+                        "name": "dan_private",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "personal",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": false,
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:00:00",
+                        "updated_at": "2026-03-04 16:01:00"
+                    }
+                },
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/mia/view/@view.dan_private//views/@view.dan_private"
+                ]
+            }
+        }
+    },
+    {
+        "name": "toggle_view_of_another_workspace",
+        "as": "mia",
+        "at": "2026-03-04T16:02:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.b_workspace",
+            "label": "A view",
+            "icon": "Eye",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": "@view.b_workspace"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/mia/view/@view.b_workspace//views/@view.b_workspace": {
+                        "workspace": "A",
+                        "user": "mia",
+                        "kind": "view",
+                        "target_type": "App\\Modules\\Views\\Models\\IssueView",
+                        "target_id": "@view.b_workspace",
+                        "label": "A view",
+                        "icon": "Eye",
+                        "color": null,
+                        "href": "/views/@view.b_workspace",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:02:00",
+                        "updated_at": "2026-03-04 16:02:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_view_personal_of_another_workspace",
+        "as": "mia",
+        "at": "2026-03-04T16:03:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.b_personal",
+            "label": "A view",
+            "icon": "Eye",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": "@view.b_personal"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/mia/view/@view.b_personal//views/@view.b_personal": {
+                        "workspace": "A",
+                        "user": "mia",
+                        "kind": "view",
+                        "target_type": "App\\Modules\\Views\\Models\\IssueView",
+                        "target_id": "@view.b_personal",
+                        "label": "A view",
+                        "icon": "Eye",
+                        "color": null,
+                        "href": "/views/@view.b_personal",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:03:00",
+                        "updated_at": "2026-03-04 16:03:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_view_unknown_id",
+        "as": "mia",
+        "at": "2026-03-04T16:04:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/424242",
+            "label": "Nothing",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": 424242
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/mia/view/424242//views/424242": {
+                        "workspace": "A",
+                        "user": "mia",
+                        "kind": "view",
+                        "target_type": "App\\Modules\\Views\\Models\\IssueView",
+                        "target_id": 424242,
+                        "label": "Nothing",
+                        "icon": null,
+                        "color": null,
+                        "href": "/views/424242",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:04:00",
+                        "updated_at": "2026-03-04 16:04:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_view_unknown_id_again",
+        "as": "mia",
+        "at": "2026-03-04T16:05:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/424242",
+            "label": "Nothing",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": 424242
+        },
+        "status": 200,
+        "response": {
+            "starred": false
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/mia/view/424242//views/424242"
+                ]
+            }
+        }
+    },
+    {
+        "name": "toggle_view_dangling_favourite_off",
+        "as": "sam",
+        "at": "2026-03-04T16:06:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/999999",
+            "label": "Dangling",
+            "target_type": "App\\Modules\\Views\\Models\\IssueView",
+            "target_id": 999999
+        },
+        "status": 200,
+        "response": {
+            "starred": false
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/sam/view/999999//views/999999"
+                ]
+            }
+        }
+    },
+    {
+        "name": "toggle_view_any_target_type_flips_the_flag",
+        "as": "dan",
+        "at": "2026-03-04T16:07:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "view",
+            "href": "/views/@view.fav_ws_three",
+            "label": "Typeless",
+            "target_type": "Whatever",
+            "target_id": "@view.fav_ws_three"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {
+                    "A/fav_ws_three": {
+                        "workspace": "A",
+                        "name": "fav_ws_three",
+                        "description": null,
+                        "owner": "dan",
+                        "scope": "workspace",
+                        "team": null,
+                        "filters": [],
+                        "grouping": "status",
+                        "sorting": "priority",
+                        "is_favorite": true,
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 15:33:00",
+                        "updated_at": "2026-03-04 16:07:00"
+                    }
+                },
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/dan/view/@view.fav_ws_three//views/@view.fav_ws_three": {
+                        "workspace": "A",
+                        "user": "dan",
+                        "kind": "view",
+                        "target_type": "Whatever",
+                        "target_id": "@view.fav_ws_three",
+                        "label": "Typeless",
+                        "icon": null,
+                        "color": null,
+                        "href": "/views/@view.fav_ws_three",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:07:00",
+                        "updated_at": "2026-03-04 16:07:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_issue_kind_with_a_view_id_does_not_flip_a_flag",
+        "as": "dan",
+        "at": "2026-03-04T16:08:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/issues/Y-1",
+            "label": "Y-1",
+            "target_type": "App\\Modules\\Issues\\Models\\Issue",
+            "target_id": "@view.fav_ws_four"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/dan/issue/57//issues/Y-1": {
+                        "workspace": "A",
+                        "user": "dan",
+                        "kind": "issue",
+                        "target_type": "App\\Modules\\Issues\\Models\\Issue",
+                        "target_id": 57,
+                        "label": "Y-1",
+                        "icon": null,
+                        "color": null,
+                        "href": "/issues/Y-1",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:08:00",
+                        "updated_at": "2026-03-04 16:08:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_inertia_goes_back_with_a_flash",
+        "as": "dan",
+        "at": "2026-03-04T16:09:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "inertia",
+        "body": {
+            "kind": "page",
+            "href": "/cycles",
+            "label": "Cycles"
+        },
+        "status": 302,
+        "location": "/views",
+        "flash": {
+            "favourite_starred": true
+        },
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/dan/page/-//cycles": {
+                        "workspace": "A",
+                        "user": "dan",
+                        "kind": "page",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Cycles",
+                        "icon": null,
+                        "color": null,
+                        "href": "/cycles",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:09:00",
+                        "updated_at": "2026-03-04 16:09:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_inertia_off_goes_back_with_a_flash",
+        "as": "dan",
+        "at": "2026-03-04T16:10:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "inertia",
+        "body": {
+            "kind": "page",
+            "href": "/cycles",
+            "label": "Cycles"
+        },
+        "status": 302,
+        "location": "/views",
+        "flash": {
+            "favourite_starred": false
+        },
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/dan/page/-//cycles"
+                ]
+            }
+        }
+    },
+    {
+        "name": "toggle_json_with_inertia_header_goes_back",
+        "as": "dan",
+        "at": "2026-03-04T16:11:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json_inertia",
+        "body": {
+            "kind": "page",
+            "href": "/cycles",
+            "label": "Cycles"
+        },
+        "status": 302,
+        "location": "/views",
+        "flash": {
+            "favourite_starred": true
+        },
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/dan/page/-//cycles": {
+                        "workspace": "A",
+                        "user": "dan",
+                        "kind": "page",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Cycles",
+                        "icon": null,
+                        "color": null,
+                        "href": "/cycles",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:11:00",
+                        "updated_at": "2026-03-04 16:11:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_browser_goes_back_with_a_flash",
+        "as": "dan",
+        "at": "2026-03-04T16:12:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "browser",
+        "body": {
+            "kind": "page",
+            "href": "/cycles",
+            "label": "Cycles"
+        },
+        "status": 302,
+        "location": "/views",
+        "flash": {
+            "favourite_starred": false
+        },
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/dan/page/-//cycles"
+                ]
+            }
+        }
+    },
+    {
+        "name": "toggle_browser_invalid_goes_back_with_errors",
+        "as": "dan",
+        "at": "2026-03-04T16:13:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "browser",
+        "body": {
+            "kind": "x"
+        },
+        "status": 302,
+        "location": "/views",
+        "flash": null,
+        "session_errors": {
+            "format": ":message",
+            "messages": {
+                "kind": [
+                    "The selected kind is invalid."
+                ],
+                "href": [
+                    "The href field is required."
+                ],
+                "label": [
+                    "The label field is required."
+                ]
+            }
+        },
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_inertia_invalid_goes_back_with_errors",
+        "as": "dan",
+        "at": "2026-03-04T16:14:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "inertia",
+        "body": {
+            "kind": "x"
+        },
+        "status": 302,
+        "location": "/views",
+        "flash": null,
+        "session_errors": {
+            "format": ":message",
+            "messages": {
+                "kind": [
+                    "The selected kind is invalid."
+                ],
+                "href": [
+                    "The href field is required."
+                ],
+                "label": [
+                    "The label field is required."
+                ]
+            }
+        },
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_missing_everything",
+        "as": "dan",
+        "at": "2026-03-04T16:15:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": [],
+        "status": 422,
+        "response": {
+            "message": "The kind field is required. (and 2 more errors)",
+            "errors": {
+                "kind": [
+                    "The kind field is required."
+                ],
+                "href": [
+                    "The href field is required."
+                ],
+                "label": [
+                    "The label field is required."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_unknown_kind",
+        "as": "dan",
+        "at": "2026-03-04T16:16:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "random_kind",
+            "href": "/x",
+            "label": "X"
+        },
+        "status": 422,
+        "response": {
+            "message": "The selected kind is invalid.",
+            "errors": {
+                "kind": [
+                    "The selected kind is invalid."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_kind_uppercase",
+        "as": "dan",
+        "at": "2026-03-04T16:17:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "INBOX",
+            "href": "/x",
+            "label": "X"
+        },
+        "status": 422,
+        "response": {
+            "message": "The selected kind is invalid.",
+            "errors": {
+                "kind": [
+                    "The selected kind is invalid."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_kind_an_array",
+        "as": "dan",
+        "at": "2026-03-04T16:18:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": [
+                "inbox"
+            ],
+            "href": "/x",
+            "label": "X"
+        },
+        "status": 422,
+        "response": {
+            "message": "The kind field must be a string. (and 1 more error)",
+            "errors": {
+                "kind": [
+                    "The kind field must be a string.",
+                    "The selected kind is invalid."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_missing_href",
+        "as": "dan",
+        "at": "2026-03-04T16:19:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "label": "X"
+        },
+        "status": 422,
+        "response": {
+            "message": "The href field is required.",
+            "errors": {
+                "href": [
+                    "The href field is required."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_missing_label",
+        "as": "dan",
+        "at": "2026-03-04T16:20:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "The label field is required.",
+            "errors": {
+                "label": [
+                    "The label field is required."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_href_500",
+        "as": "dan",
+        "at": "2026-03-04T16:21:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+            "label": "Long href"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/dan/inbox/-//hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh~500": {
+                        "workspace": "A",
+                        "user": "dan",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Long href",
+                        "icon": null,
+                        "color": null,
+                        "href": "/hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh~500",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:21:00",
+                        "updated_at": "2026-03-04 16:21:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_href_501",
+        "as": "dan",
+        "at": "2026-03-04T16:22:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+            "label": "Long href"
+        },
+        "status": 422,
+        "response": {
+            "message": "The href field must not be greater than 500 characters.",
+            "errors": {
+                "href": [
+                    "The href field must not be greater than 500 characters."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_label_200",
+        "as": "dan",
+        "at": "2026-03-04T16:23:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/l200",
+            "label": "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/dan/inbox/-//l200": {
+                        "workspace": "A",
+                        "user": "dan",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "llllllllllllllllllllllllllllllll~200",
+                        "icon": null,
+                        "color": null,
+                        "href": "/l200",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:23:00",
+                        "updated_at": "2026-03-04 16:23:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_label_201",
+        "as": "dan",
+        "at": "2026-03-04T16:24:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/l201",
+            "label": "lllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+        },
+        "status": 422,
+        "response": {
+            "message": "The label field must not be greater than 200 characters.",
+            "errors": {
+                "label": [
+                    "The label field must not be greater than 200 characters."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_icon_64_and_color_32",
+        "as": "dan",
+        "at": "2026-03-04T16:25:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/ic64",
+            "label": "Icons",
+            "icon": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+            "color": "cccccccccccccccccccccccccccccccc"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/dan/inbox/-//ic64": {
+                        "workspace": "A",
+                        "user": "dan",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Icons",
+                        "icon": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+                        "color": "cccccccccccccccccccccccccccccccc",
+                        "href": "/ic64",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:25:00",
+                        "updated_at": "2026-03-04 16:25:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_icon_65",
+        "as": "dan",
+        "at": "2026-03-04T16:26:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/ic65",
+            "label": "Icons",
+            "icon": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii"
+        },
+        "status": 422,
+        "response": {
+            "message": "The icon field must not be greater than 64 characters.",
+            "errors": {
+                "icon": [
+                    "The icon field must not be greater than 64 characters."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_color_33",
+        "as": "dan",
+        "at": "2026-03-04T16:27:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "inbox",
+            "href": "/co33",
+            "label": "Colors",
+            "color": "ccccccccccccccccccccccccccccccccc"
+        },
+        "status": 422,
+        "response": {
+            "message": "The color field must not be greater than 32 characters.",
+            "errors": {
+                "color": [
+                    "The color field must not be greater than 32 characters."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_target_type_255",
+        "as": "dan",
+        "at": "2026-03-04T16:28:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/tt255",
+            "label": "TT",
+            "target_type": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+            "target_id": 21
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/dan/issue/21//tt255": {
+                        "workspace": "A",
+                        "user": "dan",
+                        "kind": "issue",
+                        "target_type": "tttttttttttttttttttttttttttttttt~255",
+                        "target_id": 21,
+                        "label": "TT",
+                        "icon": null,
+                        "color": null,
+                        "href": "/tt255",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:28:00",
+                        "updated_at": "2026-03-04 16:28:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_target_type_256",
+        "as": "dan",
+        "at": "2026-03-04T16:29:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/tt256",
+            "label": "TT",
+            "target_type": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+            "target_id": 22
+        },
+        "status": 422,
+        "response": {
+            "message": "The target type field must not be greater than 255 characters.",
+            "errors": {
+                "target_type": [
+                    "The target type field must not be greater than 255 characters."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_target_id_text",
+        "as": "dan",
+        "at": "2026-03-04T16:30:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/x",
+            "label": "X",
+            "target_type": "T",
+            "target_id": "abc"
+        },
+        "status": 422,
+        "response": {
+            "message": "The target id field must be an integer.",
+            "errors": {
+                "target_id": [
+                    "The target id field must be an integer."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_target_id_fraction",
+        "as": "dan",
+        "at": "2026-03-04T16:31:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/x",
+            "label": "X",
+            "target_type": "T",
+            "target_id": 2.5
+        },
+        "status": 422,
+        "response": {
+            "message": "The target id field must be an integer.",
+            "errors": {
+                "target_id": [
+                    "The target id field must be an integer."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_target_id_negative_is_a_500_in_php",
+        "as": "dan",
+        "at": "2026-03-04T16:32:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/x",
+            "label": "X",
+            "target_type": "T",
+            "target_id": -1
+        },
+        "status": 500,
+        "response": {
+            "message": "Server Error"
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_target_id_beyond_i64",
+        "as": "dan",
+        "at": "2026-03-04T16:33:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/x",
+            "label": "X",
+            "target_type": "T",
+            "target_id": "99999999999999999999"
+        },
+        "status": 422,
+        "response": {
+            "message": "The target id field must be an integer.",
+            "errors": {
+                "target_id": [
+                    "The target id field must be an integer."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_target_id_an_array",
+        "as": "dan",
+        "at": "2026-03-04T16:34:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/x",
+            "label": "X",
+            "target_type": "T",
+            "target_id": [
+                1
+            ]
+        },
+        "status": 422,
+        "response": {
+            "message": "The target id field must be an integer.",
+            "errors": {
+                "target_id": [
+                    "The target id field must be an integer."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_label_a_number",
+        "as": "dan",
+        "at": "2026-03-04T16:35:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "issue",
+            "href": "/x",
+            "label": 5
+        },
+        "status": 422,
+        "response": {
+            "message": "The label field must be a string.",
+            "errors": {
+                "label": [
+                    "The label field must be a string."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_all_invalid_at_once",
+        "as": "dan",
+        "at": "2026-03-04T16:36:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "x",
+            "href": "hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+            "label": "lllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll",
+            "target_type": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+            "target_id": "x",
+            "icon": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+            "color": "ccccccccccccccccccccccccccccccccc"
+        },
+        "status": 422,
+        "response": {
+            "message": "The selected kind is invalid. (and 6 more errors)",
+            "errors": {
+                "kind": [
+                    "The selected kind is invalid."
+                ],
+                "target_type": [
+                    "The target type field must not be greater than 255 characters."
+                ],
+                "target_id": [
+                    "The target id field must be an integer."
+                ],
+                "href": [
+                    "The href field must not be greater than 500 characters."
+                ],
+                "label": [
+                    "The label field must not be greater than 200 characters."
+                ],
+                "icon": [
+                    "The icon field must not be greater than 64 characters."
+                ],
+                "color": [
+                    "The color field must not be greater than 32 characters."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_href_any_scheme_is_stored",
+        "as": "dan",
+        "at": "2026-03-04T16:37:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "page",
+            "href": "javascript:alert(1)",
+            "label": "Scripted"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/dan/page/-/javascript:alert(1)": {
+                        "workspace": "A",
+                        "user": "dan",
+                        "kind": "page",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Scripted",
+                        "icon": null,
+                        "color": null,
+                        "href": "javascript:alert(1)",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:37:00",
+                        "updated_at": "2026-03-04 16:37:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "toggle_href_absolute_url_is_stored",
+        "as": "dan",
+        "at": "2026-03-04T16:38:00Z",
+        "method": "POST",
+        "uri": "/favourites/toggle",
+        "mode": "json",
+        "body": {
+            "kind": "page",
+            "href": "https://example.com/a?b=c",
+            "label": "Elsewhere"
+        },
+        "status": 200,
+        "response": {
+            "starred": true
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/dan/page/-/https://example.com/a?b=c": {
+                        "workspace": "A",
+                        "user": "dan",
+                        "kind": "page",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Elsewhere",
+                        "icon": null,
+                        "color": null,
+                        "href": "https://example.com/a?b=c",
+                        "sort_order": 0,
+                        "created_at": "2026-03-04 16:38:00",
+                        "updated_at": "2026-03-04 16:38:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_sort_order",
+        "as": "sam",
+        "at": "2026-03-04T16:39:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": {
+            "sort_order": 5
+        },
+        "status": 302,
+        "location": "/views",
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/sam/inbox/-//inbox": {
+                        "workspace": "A",
+                        "user": "sam",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox",
+                        "icon": "Star",
+                        "color": null,
+                        "href": "/inbox",
+                        "sort_order": 5,
+                        "created_at": "2026-03-02 10:10:00",
+                        "updated_at": "2026-03-04 16:39:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_sort_order_noop",
+        "as": "sam",
+        "at": "2026-03-04T16:40:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": {
+            "sort_order": 5
+        },
+        "status": 302,
+        "location": "/views",
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_sort_order_zero",
+        "as": "sam",
+        "at": "2026-03-04T16:41:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": {
+            "sort_order": 0
+        },
+        "status": 302,
+        "location": "/views",
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/sam/inbox/-//inbox": {
+                        "workspace": "A",
+                        "user": "sam",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox",
+                        "icon": "Star",
+                        "color": null,
+                        "href": "/inbox",
+                        "sort_order": 0,
+                        "created_at": "2026-03-02 10:10:00",
+                        "updated_at": "2026-03-04 16:41:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_sort_order_as_text",
+        "as": "sam",
+        "at": "2026-03-04T16:42:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": {
+            "sort_order": "7"
+        },
+        "status": 302,
+        "location": "/views",
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/sam/inbox/-//inbox": {
+                        "workspace": "A",
+                        "user": "sam",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox",
+                        "icon": "Star",
+                        "color": null,
+                        "href": "/inbox",
+                        "sort_order": 7,
+                        "created_at": "2026-03-02 10:10:00",
+                        "updated_at": "2026-03-04 16:42:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_empty_body",
+        "as": "sam",
+        "at": "2026-03-04T16:43:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": [],
+        "status": 302,
+        "location": "/views",
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_only_sort_order_is_taken",
+        "as": "sam",
+        "at": "2026-03-04T16:44:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": {
+            "sort_order": 1,
+            "label": "Hijack",
+            "href": "/hijack",
+            "kind": "issue",
+            "user_id": 1,
+            "target_id": 3
+        },
+        "status": 302,
+        "location": "/views",
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/sam/inbox/-//inbox": {
+                        "workspace": "A",
+                        "user": "sam",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox",
+                        "icon": "Star",
+                        "color": null,
+                        "href": "/inbox",
+                        "sort_order": 1,
+                        "created_at": "2026-03-02 10:10:00",
+                        "updated_at": "2026-03-04 16:44:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_sort_order_largest_in_the_column",
+        "as": "sam",
+        "at": "2026-03-04T16:45:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": {
+            "sort_order": 4294967295
+        },
+        "status": 302,
+        "location": "/views",
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/sam/inbox/-//inbox": {
+                        "workspace": "A",
+                        "user": "sam",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox",
+                        "icon": "Star",
+                        "color": null,
+                        "href": "/inbox",
+                        "sort_order": 4294967295,
+                        "created_at": "2026-03-02 10:10:00",
+                        "updated_at": "2026-03-04 16:45:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_sort_order_beyond_the_column_is_a_500_in_php",
+        "as": "sam",
+        "at": "2026-03-04T16:46:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": {
+            "sort_order": 4294967296
+        },
+        "status": 500,
+        "response": {
+            "message": "Server Error"
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_sort_order_negative",
+        "as": "sam",
+        "at": "2026-03-04T16:47:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": {
+            "sort_order": -1
+        },
+        "status": 422,
+        "response": {
+            "message": "The sort order field must be at least 0.",
+            "errors": {
+                "sort_order": [
+                    "The sort order field must be at least 0."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_sort_order_text",
+        "as": "sam",
+        "at": "2026-03-04T16:48:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": {
+            "sort_order": "abc"
+        },
+        "status": 422,
+        "response": {
+            "message": "The sort order field must be an integer.",
+            "errors": {
+                "sort_order": [
+                    "The sort order field must be an integer."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_sort_order_fraction",
+        "as": "sam",
+        "at": "2026-03-04T16:49:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": {
+            "sort_order": 1.5
+        },
+        "status": 422,
+        "response": {
+            "message": "The sort order field must be an integer.",
+            "errors": {
+                "sort_order": [
+                    "The sort order field must be an integer."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_sort_order_null",
+        "as": "sam",
+        "at": "2026-03-04T16:50:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": {
+            "sort_order": null
+        },
+        "status": 422,
+        "response": {
+            "message": "The sort order field must be an integer.",
+            "errors": {
+                "sort_order": [
+                    "The sort order field must be an integer."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_sort_order_beyond_i64",
+        "as": "sam",
+        "at": "2026-03-04T16:51:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": {
+            "sort_order": "99999999999999999999"
+        },
+        "status": 422,
+        "response": {
+            "message": "The sort order field must be an integer.",
+            "errors": {
+                "sort_order": [
+                    "The sort order field must be an integer."
+                ]
+            }
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_inertia_goes_back",
+        "as": "sam",
+        "at": "2026-03-04T16:52:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "inertia",
+        "body": {
+            "sort_order": 2
+        },
+        "status": 303,
+        "location": "/views",
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {
+                    "A/sam/inbox/-//inbox": {
+                        "workspace": "A",
+                        "user": "sam",
+                        "kind": "inbox",
+                        "target_type": null,
+                        "target_id": null,
+                        "label": "Inbox",
+                        "icon": "Star",
+                        "color": null,
+                        "href": "/inbox",
+                        "sort_order": 2,
+                        "created_at": "2026-03-02 10:10:00",
+                        "updated_at": "2026-03-04 16:52:00"
+                    }
+                },
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_inertia_invalid_goes_back",
+        "as": "sam",
+        "at": "2026-03-04T16:53:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "inertia",
+        "body": {
+            "sort_order": -1
+        },
+        "status": 303,
+        "location": "/views",
+        "flash": null,
+        "session_errors": {
+            "format": ":message",
+            "messages": {
+                "sort_order": [
+                    "The sort order field must be at least 0."
+                ]
+            }
+        },
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_favourite_of_another_user",
+        "as": "sam",
+        "at": "2026-03-04T16:54:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.mia_page",
+        "mode": "json",
+        "body": {
+            "sort_order": 9
+        },
+        "status": 404,
+        "response": {
+            "message": "Favourite not found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_favourite_of_another_workspace",
+        "as": "sam",
+        "at": "2026-03-04T16:55:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.ben_page",
+        "mode": "json",
+        "body": {
+            "sort_order": 9
+        },
+        "status": 404,
+        "response": {
+            "message": "Favourite not found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_unknown_id",
+        "as": "sam",
+        "at": "2026-03-04T16:56:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/99999999",
+        "mode": "json",
+        "body": {
+            "sort_order": 9
+        },
+        "status": 404,
+        "response": {
+            "message": "Favourite not found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_not_found_wins_over_an_invalid_body",
+        "as": "sam",
+        "at": "2026-03-04T16:57:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/@fav.mia_page",
+        "mode": "json",
+        "body": {
+            "sort_order": -1
+        },
+        "status": 404,
+        "response": {
+            "message": "Favourite not found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_id_beyond_i64",
+        "as": "sam",
+        "at": "2026-03-04T16:58:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/99999999999999999999",
+        "mode": "json",
+        "body": {
+            "sort_order": 1
+        },
+        "status": 500,
+        "response": {
+            "message": "Server Error"
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_not_a_number",
+        "as": "sam",
+        "at": "2026-03-04T16:59:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/abc",
+        "mode": "json",
+        "body": {
+            "sort_order": 1
+        },
+        "status": 404,
+        "response": {
+            "message": "The route favourites/abc could not be found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "update_id_zero",
+        "as": "sam",
+        "at": "2026-03-04T17:00:00Z",
+        "method": "PATCH",
+        "uri": "/favourites/0",
+        "mode": "json",
+        "body": {
+            "sort_order": 1
+        },
+        "status": 404,
+        "response": {
+            "message": "Favourite not found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "destroy_own_view_favourite_clears_the_shared_flag",
+        "as": "sam",
+        "at": "2026-03-04T17:01:00Z",
+        "method": "DELETE",
+        "uri": "/favourites/@fav.sam_view_team",
+        "mode": "json",
+        "body": null,
+        "status": 302,
+        "location": "/views",
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/sam/view/@view.core_team//views/@view.core_team"
+                ]
+            }
+        }
+    },
+    {
+        "name": "destroy_own_page",
+        "as": "sam",
+        "at": "2026-03-04T17:02:00Z",
+        "method": "DELETE",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": null,
+        "status": 302,
+        "location": "/views",
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/sam/inbox/-//inbox"
+                ]
+            }
+        }
+    },
+    {
+        "name": "destroy_again_is_not_found",
+        "as": "sam",
+        "at": "2026-03-04T17:03:00Z",
+        "method": "DELETE",
+        "uri": "/favourites/@fav.sam_page",
+        "mode": "json",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Favourite not found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "destroy_dangling_view_favourite",
+        "as": "sam",
+        "at": "2026-03-04T17:04:00Z",
+        "method": "DELETE",
+        "uri": "/favourites/@fav.sam_dangling",
+        "mode": "json",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Favourite not found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "destroy_favourite_of_another_user",
+        "as": "sam",
+        "at": "2026-03-04T17:05:00Z",
+        "method": "DELETE",
+        "uri": "/favourites/@fav.mia_page",
+        "mode": "json",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Favourite not found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "destroy_favourite_of_another_workspace",
+        "as": "sam",
+        "at": "2026-03-04T17:06:00Z",
+        "method": "DELETE",
+        "uri": "/favourites/@fav.ben_page",
+        "mode": "json",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Favourite not found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "destroy_view_favourite_of_another_workspace",
+        "as": "sam",
+        "at": "2026-03-04T17:07:00Z",
+        "method": "DELETE",
+        "uri": "/favourites/@fav.ben_view",
+        "mode": "json",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Favourite not found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "destroy_unknown_id",
+        "as": "sam",
+        "at": "2026-03-04T17:08:00Z",
+        "method": "DELETE",
+        "uri": "/favourites/99999999",
+        "mode": "json",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Favourite not found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "destroy_inertia_goes_back",
+        "as": "mia",
+        "at": "2026-03-04T17:09:00Z",
+        "method": "DELETE",
+        "uri": "/favourites/@fav.mia_page",
+        "mode": "inertia",
+        "body": null,
+        "status": 303,
+        "location": "/views",
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": [
+                    "A/mia/inbox/-//inbox"
+                ]
+            }
+        }
+    },
+    {
+        "name": "destroy_id_beyond_i64",
+        "as": "sam",
+        "at": "2026-03-04T17:10:00Z",
+        "method": "DELETE",
+        "uri": "/favourites/99999999999999999999",
+        "mode": "json",
+        "body": null,
+        "status": 500,
+        "response": {
+            "message": "Server Error"
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "destroy_not_a_number",
+        "as": "sam",
+        "at": "2026-03-04T17:11:00Z",
+        "method": "DELETE",
+        "uri": "/favourites/abc",
+        "mode": "json",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "The route favourites/abc could not be found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    },
+    {
+        "name": "destroy_id_zero",
+        "as": "sam",
+        "at": "2026-03-04T17:12:00Z",
+        "method": "DELETE",
+        "uri": "/favourites/0",
+        "mode": "json",
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Favourite not found."
+        },
+        "flash": null,
+        "session_errors": null,
+        "rows": {
+            "views": {
+                "changed": {},
+                "removed": []
+            },
+            "favourites": {
+                "changed": {},
+                "removed": []
+            }
+        }
+    }
+]
