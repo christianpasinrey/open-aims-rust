@@ -1249,3 +1249,454 @@ mod leaks {
         Ok(())
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// PHP's own tests (Favourites/ToggleTest, HandleInertiaPayloadTest, IssueDetailWithFavouriteStarTest),
+// the role matrix, and what the port adds: bounds on the filters, a redirect that stays local.
+
+mod behaviour {
+    use app::models::User;
+    use app::modules::favourites::models::UserFavourite;
+    use app::modules::views::models::IssueView;
+    use laravel::model::create;
+    use laravel::testing::prelude::*;
+    use serde_json::{Value, json};
+
+    use crate::leaks::{answer, favourite, rows, view};
+    use crate::support::{WsFixture, join, two_workspaces};
+
+    const VIEW_TYPE: &str = "App\\Modules\\Views\\Models\\IssueView";
+
+    async fn toggle(app: &Application, user: &User, body: Value) -> (u16, Value) {
+        answer(app.post("/favourites/toggle"), user, body).await
+    }
+
+    async fn favourites_of(user: &User, a: &WsFixture) -> laravel::Result<Vec<UserFavourite>> {
+        UserFavourite::query()
+            .filter(UserFavourite::user_id.eq(user.id) & UserFavourite::workspace_id.eq(a.workspace.id))
+            .order_by(UserFavourite::id)
+            .get()
+            .await
+    }
+
+    // ---- ToggleTest ----
+
+    #[laravel::test]
+    async fn guests_are_sent_to_login(app: Application) -> laravel::Result<()> {
+        let response = app
+            .post("/favourites/toggle")
+            .json(json!({ "kind": "inbox", "href": "/inbox", "label": "Inbox" }))
+            .header("accept", "text/html")
+            .await;
+        response.assert_redirect_to("/login");
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn starring_a_page_makes_a_row_and_twice_removes_it(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let body = json!({ "kind": "inbox", "href": "/inbox", "label": "Inbox", "icon": "Inbox" });
+        let page = |body: Value| app.post("/favourites/toggle").acting_as(&a.user).json(body).header("accept", "text/html");
+        let response = page(body.clone()).await;
+        response.assert_redirect();
+        response.assert_session_has("favourite_starred", true);
+        let rows = favourites_of(&a.user, &a).await?;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            (rows[0].href.as_str(), rows[0].label.as_str(), rows[0].icon.as_deref(), rows[0].sort_order),
+            ("/inbox", "Inbox", Some("Inbox"), 0)
+        );
+
+        let response = page(body).await;
+        response.assert_session_has("favourite_starred", false);
+        assert!(favourites_of(&a.user, &a).await?.is_empty());
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn starring_an_issue_stores_its_target(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let issue = &a.issues[0];
+        let target = "App\\Modules\\Issues\\Models\\Issue";
+        let (status, body) = toggle(
+            &app,
+            &a.user,
+            json!({ "kind": "issue", "href": "/issues/AAA-1", "label": "AAA-1 Test", "icon": "Circle",
+                    "target_type": target, "target_id": issue.id }),
+        )
+        .await;
+        assert_eq!((status, &body["starred"]), (200, &json!(true)));
+        let row = &favourites_of(&a.user, &a).await?[0];
+        assert_eq!(
+            (row.kind.as_str(), row.target_type.as_deref(), row.target_id),
+            ("issue", Some(target), Some(issue.id))
+        );
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn a_star_is_the_users_and_the_workspaces(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let second = create!(User::factory() {}).await?;
+        join(&a.workspace, &second, "member").await?;
+        // Also a member of B, whose own door the session picks for them.
+        toggle(&app, &a.user, json!({ "kind": "inbox", "href": "/inbox", "label": "Inbox" })).await;
+        assert_eq!(favourites_of(&second, &a).await?.len(), 0, "not shown to another user");
+        let in_b = UserFavourite::query()
+            .filter(UserFavourite::workspace_id.eq(b.workspace.id))
+            .count()
+            .await?;
+        assert_eq!(in_b, 0, "not shown in another workspace");
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn an_unknown_kind_is_refused(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let response = app
+            .post("/favourites/toggle")
+            .acting_as(&a.user)
+            .json(json!({ "kind": "random_kind", "href": "/x", "label": "X" }))
+            .await;
+        response.assert_invalid(&["kind"]);
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn removing_a_favourite_deletes_the_row_and_not_anothers(app: Application) -> laravel::Result<()> {
+        let r = rows(&app).await?;
+        let response = app.delete(format!("/favourites/{}", r.a_favourite.id)).acting_as(&r.a.user).await;
+        response.assert_redirect();
+        assert!(favourites_of(&r.a.user, &r.a).await?.is_empty());
+
+        let response = app.delete(format!("/favourites/{}", r.other_favourite.id)).acting_as(&r.a.user).await;
+        response.assert_not_found();
+        assert_eq!(favourites_of(&r.other, &r.a).await?.len(), 1, "the row was not deleted");
+        Ok(())
+    }
+
+    // ---- HandleInertiaPayloadTest ----
+
+    async fn sidebar(app: &Application, user: &User) -> Value {
+        let response = app.get("/inbox").acting_as(user).await;
+        response.assert_ok();
+        let page = response.assert_inertia();
+        serde_json::to_value(&page.page().props).unwrap()["workspace"]["favourites"].clone()
+    }
+
+    #[laravel::test]
+    async fn the_sidebar_lists_the_users_favourites_by_sort_order_then_id(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        assert_eq!(sidebar(&app, &a.user).await, json!([]));
+        create!(UserFavourite::factory() {
+            workspace: &a.workspace, user: &a.user, label: "Inbox", href: "/inbox", sort_order: 1u32,
+        })
+        .await?;
+        create!(UserFavourite::factory() {
+            workspace: &a.workspace, user: &a.user, kind: "page", label: "Projects", icon: "FolderKanban",
+            href: "/projects", sort_order: 0u32,
+        })
+        .await?;
+        let other = create!(User::factory() {}).await?;
+        join(&a.workspace, &other, "member").await?;
+        create!(UserFavourite::factory() { workspace: &a.workspace, user: &other, label: "Other inbox" }).await?;
+
+        let list = sidebar(&app, &a.user).await;
+        let labels: Vec<&str> = list.as_array().unwrap().iter().map(|f| f["label"].as_str().unwrap()).collect();
+        assert_eq!(labels, ["Projects", "Inbox"]);
+        assert_eq!(list[0]["kind"], "page");
+        assert_eq!(list[0]["href"], "/projects");
+        assert_eq!(list[0]["icon"], "FolderKanban");
+        Ok(())
+    }
+
+    // ---- IssueDetailWithFavouriteStarTest ----
+
+    #[laravel::test]
+    async fn a_starred_issue_is_in_the_sidebar_of_the_next_request(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let issue = &a.issues[0];
+        let target = "App\\Modules\\Issues\\Models\\Issue";
+        toggle(
+            &app,
+            &a.user,
+            json!({ "kind": "issue", "href": "/issues/AAA-1", "label": "AAA-1 Star me", "icon": "Circle",
+                    "target_type": target, "target_id": issue.id }),
+        )
+        .await;
+        let response = app.get("/issues/AAA-1").acting_as(&a.user).await;
+        response.assert_ok();
+        let page = response.assert_inertia();
+        let props = serde_json::to_value(&page.page().props).unwrap();
+        let favourites = props["workspace"]["favourites"].as_array().unwrap();
+        assert_eq!(favourites.len(), 1);
+        assert_eq!(
+            (&favourites[0]["kind"], &favourites[0]["label"], &favourites[0]["href"], &favourites[0]["icon"], &favourites[0]["target_id"]),
+            (&json!("issue"), &json!("AAA-1 Star me"), &json!("/issues/AAA-1"), &json!("Circle"), &json!(issue.id))
+        );
+        Ok(())
+    }
+
+    async fn flag(id: u64) -> laravel::Result<bool> {
+        Ok(IssueView::query().filter(IssueView::id.eq(id)).first().await?.unwrap().is_favorite)
+    }
+
+    #[laravel::test]
+    async fn starring_a_view_flips_its_flag_both_ways(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let mine = view(&a, &a.user, "My in-progress", "personal").await?;
+        let body = json!({ "kind": "view", "href": format!("/views/{}", mine.id), "label": "My in-progress",
+                           "icon": "Eye", "target_type": VIEW_TYPE, "target_id": mine.id });
+        toggle(&app, &a.user, body.clone()).await;
+        assert!(flag(mine.id).await?);
+        toggle(&app, &a.user, body).await;
+        assert!(!flag(mine.id).await?);
+        Ok(())
+    }
+
+    // ---- D39: the flag is one shared flag ----
+
+    #[laravel::test]
+    async fn the_favourite_flag_is_shared_by_everyone_who_sees_the_view(app: Application) -> laravel::Result<()> {
+        let r = rows(&app).await?;
+        // `a_workspace_view` is a workspace view of A: another member flips it for everyone.
+        let response = app
+            .post(format!("/views/{}/favorite", r.a_workspace_view.id))
+            .acting_as(&r.other)
+            .await;
+        response.assert_redirect();
+        assert!(flag(r.a_workspace_view.id).await?);
+        // Their own toggle, then, clears the one flag the owner sees too.
+        toggle(
+            &app,
+            &r.a.user,
+            json!({ "kind": "view", "href": "/v", "label": "V", "target_id": r.a_workspace_view.id }),
+        )
+        .await;
+        assert!(flag(r.a_workspace_view.id).await?, "starring sets it (it was already set)");
+        toggle(
+            &app,
+            &r.a.user,
+            json!({ "kind": "view", "href": "/v", "label": "V", "target_id": r.a_workspace_view.id }),
+        )
+        .await;
+        assert!(!flag(r.a_workspace_view.id).await?, "unstarring clears it for the other member too");
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn another_kind_with_a_views_id_does_not_touch_the_view(app: Application) -> laravel::Result<()> {
+        let r = rows(&app).await?;
+        toggle(
+            &app,
+            &r.a.user,
+            json!({ "kind": "issue", "href": "/issues/x", "label": "x", "target_type": "T", "target_id": r.a_workspace_view.id }),
+        )
+        .await;
+        assert!(!flag(r.a_workspace_view.id).await?);
+        Ok(())
+    }
+
+    /// A favourite row that points at a view the caller cannot see (copied data) is still theirs to
+    /// remove, and removing it leaves that view's flag alone.
+    #[laravel::test]
+    async fn removing_a_favourite_of_a_view_one_cannot_see_leaves_the_view_alone(app: Application) -> laravel::Result<()> {
+        let r = rows(&app).await?;
+        let private = create!(IssueView::factory() {
+            workspace_id: r.a.workspace.id,
+            owner_user_id: r.other.id,
+            name: "Private and starred",
+            scope: "personal",
+            is_favorite: true,
+        })
+        .await?;
+        let row = favourite(&r.a, &r.a.user, "stale", Some(&private)).await?;
+        let response = app.delete(format!("/favourites/{}", row.id)).acting_as(&r.a.user).await;
+        response.assert_redirect();
+        assert!(flag(private.id).await?, "the other member's flag is untouched");
+        assert!(UserFavourite::query().filter(UserFavourite::id.eq(row.id)).first().await?.is_none());
+        Ok(())
+    }
+
+    // ---- roles (decision D21: no policy, a guest writes too) ----
+
+    #[laravel::test]
+    async fn every_role_can_write_views_and_favourites(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        for role in ["owner", "admin", "member", "guest"] {
+            let user = if role == "owner" {
+                a.user.clone()
+            } else {
+                let user = create!(User::factory() {}).await?;
+                join(&a.workspace, &user, role).await?;
+                user
+            };
+            let (status, _) = answer(
+                app.post("/views"),
+                &user,
+                json!({ "name": format!("{role} view"), "scope": "workspace" }),
+            )
+            .await;
+            assert_eq!(status, 302, "{role} creates a view");
+            let mine = IssueView::query()
+                .filter(IssueView::name.eq(format!("{role} view")))
+                .first()
+                .await?
+                .unwrap();
+            assert_eq!(mine.owner_user_id, user.id);
+            let (status, _) = answer(app.patch(format!("/views/{}", mine.id)), &user, json!({ "name": format!("{role} renamed") })).await;
+            assert_eq!(status, 302, "{role} edits their view");
+            let (status, _) = answer(app.post(format!("/views/{}/favorite", mine.id)), &user, json!({})).await;
+            assert_eq!(status, 302, "{role} flips the flag");
+            let (status, body) = toggle(&app, &user, json!({ "kind": "inbox", "href": "/inbox", "label": "Inbox" })).await;
+            assert_eq!((status, &body["starred"]), (200, &json!(true)), "{role} stars a page");
+            let (status, _) = answer(app.delete(format!("/views/{}", mine.id)), &user, json!({})).await;
+            assert_eq!(status, 302, "{role} deletes their view");
+        }
+        Ok(())
+    }
+
+    // ---- the filters: bounded when stored, a local redirect when read ----
+
+    async fn stored(app: &Application, a: &WsFixture, filters: Value) -> (u16, Value) {
+        answer(
+            app.post("/views"),
+            &a.user,
+            json!({ "name": "Bounded", "scope": "personal", "filters": filters }),
+        )
+        .await
+    }
+
+    #[laravel::test]
+    async fn filters_must_be_an_array_or_an_object_of_a_bounded_size(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let nest = |levels: usize| (0..levels).fold(json!(1), |inner, _| json!({ "k": inner }));
+        // Ten levels of nesting (the filter bar writes one) and a few kilobytes are fine.
+        assert_eq!(stored(&app, &a, nest(9)).await.0, 302);
+        assert_eq!(stored(&app, &a, json!({ "labels": (0..500).collect::<Vec<_>>() })).await.0, 302);
+
+        let too_deep = stored(&app, &a, nest(11)).await;
+        assert_eq!(too_deep.0, 422);
+        assert!(too_deep.1["errors"]["filters"][0].as_str().unwrap().contains("nested"), "{too_deep:?}");
+        let too_big = stored(&app, &a, json!({ "state": "x".repeat(20_000) })).await;
+        assert_eq!(too_big.0, 422);
+        assert!(too_big.1["errors"]["filters"][0].as_str().unwrap().contains("must not be greater"), "{too_big:?}");
+        assert_eq!(stored(&app, &a, json!("priority=1")).await.1["errors"]["filters"][0], "The filters field must be an array.");
+
+        // Edits are held to the same bounds, and `null` is not a way to clear the column.
+        let mine = view(&a, &a.user, "Mine", "personal").await?;
+        for filters in [json!("x"), json!(null), nest(11)] {
+            let (status, body) = answer(app.patch(format!("/views/{}", mine.id)), &a.user, json!({ "filters": filters })).await;
+            assert_eq!(status, 422, "{body}");
+            assert!(body["errors"]["filters"].is_array());
+        }
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn an_empty_object_is_stored_and_shown_as_an_empty_list(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        assert_eq!(stored(&app, &a, json!({})).await.0, 302);
+        let made = IssueView::query().filter(IssueView::name.eq("Bounded")).first().await?.unwrap();
+        assert_eq!(made.filters, json!([]));
+        // And an object whose keys are 0, 1, ... is the list PHP would store.
+        let (status, _) = stored(&app, &a, json!({ "0": "a", "1": "b" })).await;
+        assert_eq!(status, 302);
+        let listed = IssueView::query().filter(IssueView::name.eq("Bounded")).order_by(IssueView::id).get().await?;
+        assert_eq!(listed[1].filters, json!(["a", "b"]));
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn a_text_column_stops_at_its_size(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let mine = view(&a, &a.user, "Mine", "personal").await?;
+        for (len, status) in [(65_535, 302), (65_536, 422)] {
+            let (got, body) = answer(
+                app.patch(format!("/views/{}", mine.id)),
+                &a.user,
+                json!({ "description": "d".repeat(len) }),
+            )
+            .await;
+            assert_eq!(got, status, "{len} bytes: {body}");
+        }
+        Ok(())
+    }
+
+    /// Whatever a view stores, the redirect starts with `/issues` and every stored piece is encoded:
+    /// no value can turn it into another URL.
+    #[laravel::test]
+    async fn the_redirect_of_a_view_is_always_a_local_path(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let hostile = [
+            "//evil.example/x",
+            "https://evil.example",
+            "\\\\evil.example",
+            "javascript:alert(1)",
+            "/\\evil.example",
+            "?x=1#frag",
+            "a&b=c#d",
+            "%0d%0aLocation: https://evil.example",
+            "\r\nLocation: https://evil.example",
+            "é ü \u{1F600}",
+        ];
+        for text in hostile {
+            let made = create!(IssueView::factory() {
+                workspace_id: a.workspace.id,
+                owner_user_id: a.user.id,
+                name: "Hostile",
+                scope: "workspace",
+                filters: json!({ "team": text, "assignee": text, "state": text, "labels": [text, 5], "priority": text }),
+                grouping: text,
+                sorting: text,
+            })
+            .await?;
+            let response = app.get(format!("/views/{}", made.id)).acting_as(&a.user).await;
+            assert_eq!(response.status().as_u16(), 302);
+            let location = response.header("location").unwrap_or_default().to_owned();
+            let path = location.split_once("://").map_or(location.as_str(), |(_, rest)| &rest[rest.find('/').unwrap_or(0)..]);
+            assert!(
+                path == "/issues" || path.starts_with("/issues?"),
+                "{text:?} made the redirect {location:?}"
+            );
+            let query = path.strip_prefix("/issues?").unwrap_or_default();
+            assert!(
+                query.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.%+=&".contains(&byte)),
+                "{text:?}: the query holds a raw byte: {query}"
+            );
+            assert!(!query.contains("//") && !query.contains('#'), "{query}");
+        }
+        Ok(())
+    }
+
+    /// A numeric `{view}` beyond the id range names nothing (decision D37; PHP: a 500).
+    #[laravel::test]
+    async fn an_id_beyond_the_range_is_a_not_found(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        for uri in ["/views/99999999999999999999999", "/views/99999999999999999999999/favorite"] {
+            let response = if uri.ends_with("favorite") { app.post(uri) } else { app.get(uri) }
+                .acting_as(&a.user)
+                .await;
+            assert_eq!(response.status().as_u16(), 404, "{uri}");
+        }
+        Ok(())
+    }
+
+    /// A team view with no team, or a deleted team's view, still redirects: the filters' own team.
+    #[laravel::test]
+    async fn the_team_scope_beats_the_filters_team(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let made = create!(IssueView::factory() {
+            workspace_id: a.workspace.id,
+            owner_user_id: a.user.id,
+            name: "Team view",
+            scope: "team",
+            team_id: Some(a.team.id),
+            filters: json!({ "team": "ELSE" }),
+        })
+        .await?;
+        let response = app.get(format!("/views/{}", made.id)).acting_as(&a.user).await;
+        assert!(response.header("location").unwrap().ends_with(&format!("/issues?team={}", a.team.key)));
+        Ok(())
+    }
+}
