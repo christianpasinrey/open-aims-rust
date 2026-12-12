@@ -32,6 +32,7 @@
                     "updated_at": "2026-02-01T10:01:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -77,6 +78,7 @@
                     "updated_at": "2026-02-01T10:02:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -122,6 +124,7 @@
                     "updated_at": "2026-02-01T10:03:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -183,6 +186,16 @@
                     "DES",
                     "ENG"
                 ],
+                "team_link_times": [
+                    [
+                        null,
+                        null
+                    ],
+                    [
+                        null,
+                        null
+                    ]
+                ],
                 "milestones": [],
                 "activities": [
                     {
@@ -229,6 +242,7 @@
                     "updated_at": "2026-02-01T10:05:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -275,6 +289,7 @@
                     "updated_at": "2026-02-01T10:06:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -321,6 +336,7 @@
                     "updated_at": "2026-02-01T10:07:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -372,6 +388,7 @@
                     "updated_at": "2026-02-01T10:08:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -420,6 +437,7 @@
                     "updated_at": "2026-02-01T10:09:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -468,6 +486,7 @@
                     "updated_at": "2026-02-01T10:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -513,6 +532,7 @@
                     "updated_at": "2026-02-01T10:11:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -558,6 +578,7 @@
                     "updated_at": "2026-02-01T10:12:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -603,6 +624,7 @@
                     "updated_at": "2026-02-01T10:13:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -654,6 +676,7 @@
                     "updated_at": "2026-02-01T10:14:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -699,6 +722,7 @@
                     "updated_at": "2026-02-01T10:15:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -720,7 +744,12 @@
         "inertia": true,
         "body": [],
         "status": 302,
-        "location": "http://localhost/projects/mobile"
+        "location": "http://localhost/projects/mobile",
+        "errors": {
+            "name": [
+                "The name field is required."
+            ]
+        }
     },
     {
         "name": "create_missing_name",
@@ -1082,6 +1111,7 @@
                     "updated_at": "2026-02-01T10:33:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -1158,6 +1188,7 @@
                     "updated_at": "2026-02-01T10:33:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -1232,6 +1263,7 @@
                     "updated_at": "2026-02-01T10:33:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -1308,6 +1340,7 @@
                     "updated_at": "2026-02-01T10:36:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -1390,6 +1423,7 @@
                     "updated_at": "2026-02-01T10:36:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -1472,6 +1506,7 @@
                     "updated_at": "2026-02-01T10:38:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -1560,6 +1595,7 @@
                     "updated_at": "2026-02-01T10:38:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -1648,6 +1684,7 @@
                     "updated_at": "2026-02-01T10:40:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -1745,6 +1782,7 @@
                     "updated_at": "2026-02-01T10:40:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -1842,6 +1880,7 @@
                     "updated_at": "2026-02-01T10:42:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -1948,6 +1987,7 @@
                     "updated_at": "2026-02-01T10:43:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -2060,6 +2100,7 @@
                     "updated_at": "2026-02-01T10:44:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -2183,6 +2224,7 @@
                     "updated_at": "2026-02-01T10:45:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -2317,6 +2359,7 @@
                     "updated_at": "2026-02-01T10:46:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -2462,6 +2505,7 @@
                     "updated_at": "2026-02-01T10:47:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -2607,6 +2651,7 @@
                     "updated_at": "2026-02-01T10:48:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -2752,6 +2797,7 @@
                     "updated_at": "2026-02-01T10:49:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -2897,6 +2943,7 @@
                     "updated_at": "2026-02-01T10:50:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -3051,6 +3098,7 @@
                     "updated_at": "2026-02-01T10:51:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -3215,6 +3263,7 @@
                     "updated_at": "2026-02-01T10:52:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -3397,6 +3446,7 @@
                     "updated_at": "2026-02-01T10:53:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -3600,6 +3650,7 @@
                     "updated_at": "2026-02-01T10:54:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -3816,6 +3867,7 @@
                     "updated_at": "2026-02-01T10:55:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -4086,6 +4138,7 @@
                     "updated_at": "2026-02-01T10:56:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -4365,6 +4418,7 @@
                     "updated_at": "2026-02-01T10:57:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -4653,6 +4707,7 @@
                     "updated_at": "2026-02-01T10:58:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -4950,6 +5005,7 @@
                     "updated_at": "2026-02-01T10:59:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -5256,6 +5312,7 @@
                     "updated_at": "2026-02-01T11:00:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -5571,6 +5628,7 @@
                     "updated_at": "2026-02-01T11:01:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -5895,6 +5953,7 @@
                     "updated_at": "2026-02-01T11:02:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -6228,6 +6287,7 @@
                     "updated_at": "2026-02-01T11:02:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -6561,6 +6621,7 @@
                     "updated_at": "2026-02-01T11:04:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -6609,6 +6670,7 @@
                     "updated_at": "2026-02-01T11:05:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [],
                 "activities": [
                     {
@@ -6667,6 +6729,7 @@
                     "updated_at": "2026-02-01T11:06:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -7009,6 +7072,7 @@
                     "updated_at": "2026-02-01T11:07:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -7352,6 +7416,7 @@
                     "updated_at": "2026-02-01T11:08:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -7703,6 +7768,7 @@
                     "updated_at": "2026-02-01T11:08:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -8054,6 +8120,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -8844,6 +8911,7 @@
                     "updated_at": "2026-02-01T11:33:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Other",
@@ -8913,6 +8981,7 @@
                     "updated_at": "2026-02-01T11:34:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Other",
@@ -8982,6 +9051,7 @@
                     "updated_at": "2026-02-01T11:35:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Other",
@@ -9051,6 +9121,7 @@
                     "updated_at": "2026-02-01T11:36:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Other",
@@ -9109,7 +9180,12 @@
             "priority": 9
         },
         "status": 303,
-        "location": "http://localhost/projects/mobile"
+        "location": "http://localhost/projects/mobile",
+        "errors": {
+            "priority": [
+                "The selected priority is invalid."
+            ]
+        }
     },
     {
         "name": "milestone_create_minimal",
@@ -9144,6 +9220,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -9522,6 +9599,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -9918,6 +9996,7 @@
                     "updated_at": "2026-02-01T11:05:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "First",
@@ -9997,6 +10076,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -10412,6 +10492,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -10845,6 +10926,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -11297,6 +11379,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta",
@@ -11765,6 +11848,7 @@
                     "updated_at": "2026-02-01T11:36:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Other",
@@ -11863,6 +11947,7 @@
                     "updated_at": "2026-02-01T11:36:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Other",
@@ -11981,6 +12066,7 @@
                     "updated_at": "2026-02-01T11:36:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Other",
@@ -12115,6 +12201,7 @@
                     "updated_at": "2026-02-01T11:36:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Other",
@@ -12432,6 +12519,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -12912,6 +13000,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -13390,6 +13479,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -13870,6 +13960,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -14362,6 +14453,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -14866,6 +14958,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -15382,6 +15475,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -15898,6 +15992,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -16428,6 +16523,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -16970,6 +17066,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -17521,6 +17618,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -18072,6 +18170,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -18632,6 +18731,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -19192,6 +19292,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -19761,6 +19862,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -20359,6 +20461,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta renamed",
@@ -20947,6 +21050,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta again",
@@ -21556,6 +21660,7 @@
                     "updated_at": "2026-02-01T11:10:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Beta done",
@@ -22185,6 +22290,7 @@
                     "updated_at": "2026-02-01T11:36:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Other by a guest",
@@ -22352,6 +22458,7 @@
                     "updated_at": "2026-02-01T11:36:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Other 2",
@@ -22528,6 +22635,7 @@
                     "updated_at": "2026-02-01T11:36:00Z"
                 },
                 "teams": [],
+                "team_link_times": [],
                 "milestones": [
                     {
                         "name": "Other 2",
@@ -22906,6 +23014,133 @@
         "status": 404,
         "response": {
             "message": "Project not found."
+        }
+    },
+    {
+        "name": "milestone_create_sort_order_above_the_column_is_a_500_in_php",
+        "as": "ada",
+        "at": "2026-02-01T12:33:00Z",
+        "method": "POST",
+        "uri": "/projects/mobile/milestones",
+        "inertia": false,
+        "body": {
+            "name": "x",
+            "sort_order": 5000000000
+        },
+        "status": 500,
+        "response": {
+            "message": "Server Error"
+        }
+    },
+    {
+        "name": "milestone_create_sort_order_at_the_column_maximum",
+        "as": "ada",
+        "at": "2026-02-01T12:34:00Z",
+        "method": "POST",
+        "uri": "/projects/finished/milestones",
+        "inertia": false,
+        "body": {
+            "name": "Max",
+            "sort_order": 4294967295
+        },
+        "status": 302,
+        "location": "http://localhost/projects/mobile",
+        "snapshots": [
+            {
+                "slug": "finished",
+                "project": {
+                    "name": "Finished",
+                    "slug": "finished",
+                    "description": null,
+                    "state": "backlog",
+                    "priority": 0,
+                    "lead": null,
+                    "creator": "p32-ada@example.test",
+                    "start_date": null,
+                    "target_date": null,
+                    "color": "#a855f7",
+                    "icon": "phone",
+                    "sort_order": 0,
+                    "completed_at": null,
+                    "deleted_at": null,
+                    "updated_at": "2026-02-01T11:05:00Z"
+                },
+                "teams": [],
+                "team_link_times": [],
+                "milestones": [
+                    {
+                        "name": "First",
+                        "description": null,
+                        "target_date": null,
+                        "sort_order": 1,
+                        "completed_at": null,
+                        "deleted_at": null,
+                        "updated_at": "2026-02-01T11:40:00Z"
+                    },
+                    {
+                        "name": "Max",
+                        "description": null,
+                        "target_date": null,
+                        "sort_order": 4294967295,
+                        "completed_at": null,
+                        "deleted_at": null,
+                        "updated_at": "2026-02-01T12:34:00Z"
+                    }
+                ],
+                "activities": [
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "canceled",
+                            "from": "completed"
+                        },
+                        "actor": "p32-ada@example.test",
+                        "occurred_at": "2026-02-01T11:04:00Z"
+                    },
+                    {
+                        "kind": "state_changed",
+                        "payload": {
+                            "to": "backlog",
+                            "from": "canceled"
+                        },
+                        "actor": "p32-ada@example.test",
+                        "occurred_at": "2026-02-01T11:05:00Z"
+                    },
+                    {
+                        "kind": "milestone_added",
+                        "payload": {
+                            "milestone_id": "<id>",
+                            "milestone_name": "First"
+                        },
+                        "actor": "p32-ada@example.test",
+                        "occurred_at": "2026-02-01T11:40:00Z"
+                    },
+                    {
+                        "kind": "milestone_added",
+                        "payload": {
+                            "milestone_id": "<id>",
+                            "milestone_name": "Max"
+                        },
+                        "actor": "p32-ada@example.test",
+                        "occurred_at": "2026-02-01T12:34:00Z"
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "name": "milestone_create_after_the_maximum_is_a_500_in_php",
+        "as": "ada",
+        "at": "2026-02-01T12:35:00Z",
+        "method": "POST",
+        "uri": "/projects/finished/milestones",
+        "inertia": false,
+        "body": {
+            "name": "Overflow"
+        },
+        "status": 500,
+        "response": {
+            "message": "Server Error"
         }
     }
 ]

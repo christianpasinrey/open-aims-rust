@@ -348,6 +348,13 @@ fn deviation(name: &str) -> Option<(&'static str, &'static str)> {
         // PHP reports `integer` and `in:0,1,2,3,4` both for a text; the port reports the type error
         // (the first of PHP's two messages) and stops.
         "update_priority_text" => Some(("priority", "The priority field must be an integer.")),
+        // Decision D38: a `sort_order` the `int unsigned` column cannot hold (given, or `max + 1`
+        // after the largest value) reaches MySQL in PHP, which answers 500; here a 422.
+        "milestone_create_sort_order_above_the_column_is_a_500_in_php"
+        | "milestone_create_after_the_maximum_is_a_500_in_php" => Some((
+            "sort_order",
+            "The sort order field must not be greater than 4294967295.",
+        )),
         _ => None,
     }
 }
@@ -364,7 +371,7 @@ fn assert_same_answer(name: &str, response: &TestResponse, case: &Value) {
     let status = case["status"].as_u64().unwrap();
     if let Some((field, message)) = deviation(name) {
         assert!(
-            matches!(status, 302 | 422),
+            matches!(status, 302 | 422 | 500),
             "{name}: the fixture still records PHP's answer"
         );
         assert_eq!(response.status().as_u16(), 422, "{name}: status");
@@ -452,6 +459,19 @@ async fn the_project_write_routes_answer_and_write_like_php(app: Application) ->
         let before = written_rows(&world).await?;
         let response = send(&app, &world, &case).await;
         assert_same_answer(name, &response, &case);
+        // A page that fails validation goes back with the errors flashed: same keys, same order.
+        if case["errors"].is_object() {
+            assert_eq!(
+                serde_json::to_string(
+                    &response
+                        .session("errors")
+                        .map_or(Value::Null, |bags| bags["default"].clone())
+                )
+                .unwrap(),
+                serde_json::to_string(&case["errors"]).unwrap(),
+                "{name}: flashed validation errors"
+            );
+        }
         let status = case["status"].as_u64().unwrap();
         if deviation(name).is_some() || !matches!(status, 302 | 303) {
             assert_eq!(
@@ -468,6 +488,15 @@ async fn the_project_write_routes_answer_and_write_like_php(app: Application) ->
             let slug = expected["slug"].as_str().unwrap();
             let mut actual = snapshot(&world, if slug.ends_with("-<rand>") { "new" } else { slug }).await?;
             let mut expected = expected.clone();
+            // PHP leaves the timestamps of a `project_teams` row NULL; the port stamps them (D57's
+            // family, pinned by `project_team_links_are_stamped_unlike_php`). The fixture still has
+            // to say NULL, so the day PHP's behaviour is re-recorded differently this fails.
+            let links = expected["team_link_times"].as_array().expect("recorded");
+            assert!(
+                links.iter().all(|pair| pair == &json!([null, null])),
+                "{name}: PHP's link timestamps"
+            );
+            expected.as_object_mut().unwrap().remove("team_link_times");
             without_seeding_times(&mut actual);
             without_seeding_times(&mut expected);
             if let Some(difference) = first_difference("", &actual, &expected) {
@@ -523,7 +552,9 @@ fn new_input(name: &str, slug: SlugStyle) -> NewProjectInput {
     }
 }
 
-// ProjectWriteControllerTest.
+// ProjectWriteControllerTest, 8 cases in 5 functions: store (unique slug + teams, missing name, completed stamps) are
+// the first three; update (partial PATCH, to completed, out of completed) is `update_partially_updates_fields_and_manages_completed_at`;
+// storeMilestone (creates, 404 for a missing slug) is `milestone_store_creates_one_and_a_missing_slug_is_not_found`.
 
 #[laravel::test]
 async fn store_creates_a_project_with_a_unique_slug_and_attaches_selected_teams(
@@ -786,9 +817,8 @@ async fn the_recorder_writes_created_and_state_changed(app: Application) -> lara
 
 /// Every kind the recorder writes, each with the exact payload PHP wrote for it in the dump (ids
 /// blinded), so the table cannot be a reading of the Rust code.
-#[laravel::test]
-async fn every_activity_kind_has_its_php_payload_in_the_fixture(_app: Application) -> laravel::Result<()> {
-    let expected: [(&str, Value); 13] = [
+fn php_payloads() -> [(&'static str, Value); 13] {
+    [
         ("created", Value::Null),
         ("name_changed", json!({ "from": "Mobile", "to": "Mobile app" })),
         ("description_changed", Value::Null),
@@ -817,7 +847,12 @@ async fn every_activity_kind_has_its_php_payload_in_the_fixture(_app: Applicatio
             "milestone_reopened",
             json!({ "milestone_id": "<id>", "milestone_name": "Beta renamed" }),
         ),
-    ];
+    ]
+}
+
+#[laravel::test]
+async fn every_activity_kind_has_its_php_payload_in_the_fixture(_app: Application) -> laravel::Result<()> {
+    let expected = php_payloads();
     let mut seen: Vec<(String, Value)> = Vec::new();
     for case in fixture() {
         for snapshot in case.get("snapshots").and_then(Value::as_array).into_iter().flatten() {
@@ -1016,5 +1051,117 @@ async fn a_lead_who_is_not_a_member_is_refused_and_nothing_is_written(app: Appli
     }
     assert_eq!(Project::query().count().await?, 1);
     assert_eq!(Project::find_or_fail(project.id).await?.lead_user_id, None);
+    Ok(())
+}
+
+// ---- Fix round 1 ----
+
+/// M7: the recorder's own output, kind by kind, against the payloads PHP wrote (the table the
+/// fixture check above reads), so a regression in `activity.rs` turns this red.
+#[laravel::test]
+async fn the_recorder_writes_every_kind_with_the_payload_php_wrote(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let actor = Some(a.user.id);
+    let cleo = create!(User::factory() {
+        name: "Cleo Example",
+        email: "cleo-recorder@example.test",
+        email_verified_at: laravel::now(),
+    })
+    .await?;
+    join(&a.workspace, &cleo, "member").await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, name: "Mobile" }).await?;
+
+    activity::created(&ws, &project, actor).await?;
+    let mut now = project.clone();
+    let change = |now: &mut Project, edit: &dyn Fn(&mut Project)| edit(now);
+    let steps: Vec<Box<dyn Fn(&mut Project)>> = vec![
+        Box::new(|p| p.name = "Mobile app".to_owned()),
+        Box::new(|p| p.description = Some("A body".to_owned())),
+        Box::new(|p| p.state = "planned".to_owned()),
+        Box::new(|p| p.priority = 2),
+        Box::new(move |p| p.lead_user_id = Some(cleo.id)),
+        Box::new(|p| p.lead_user_id = None),
+        Box::new(|p| p.start_date = Some("2026-03-01".parse().unwrap())),
+        Box::new(|p| p.target_date = Some("2026-06-30".parse().unwrap())),
+    ];
+    for step in &steps {
+        let before = activity::snapshot(&now);
+        change(&mut now, step.as_ref());
+        activity::record(&ws, &now, &before, actor).await?;
+    }
+
+    let next = milestone(&project, "Next", 0).await?;
+    activity::milestone_added(&ws, &project, &next, actor).await?;
+    let mut beta = milestone(&project, "Beta renamed", 1).await?;
+    activity::milestone_updated(&ws, &project, &beta, &["name"], false, actor).await?;
+    beta.completed_at = Some(laravel::now().into());
+    activity::milestone_updated(&ws, &project, &beta, &[], false, actor).await?;
+    beta.completed_at = None;
+    activity::milestone_updated(&ws, &project, &beta, &[], true, actor).await?;
+
+    let rows = ProjectActivity::query()
+        .filter(ProjectActivity::project_id.eq(project.id))
+        .order_by(ProjectActivity::id)
+        .get()
+        .await?;
+    let written: Vec<(String, Value)> = rows
+        .iter()
+        .map(|row| (row.kind.clone(), row.payload.as_ref().map_or(Value::Null, blind)))
+        .collect();
+    for (kind, payload) in php_payloads() {
+        assert!(
+            written.contains(&(kind.to_owned(), payload.clone())),
+            "{kind}: {payload}, the port wrote {written:#?}"
+        );
+    }
+    assert!(rows.iter().all(|row| row.actor_user_id == actor));
+    Ok(())
+}
+
+/// M1: PHP's `sync()` leaves `project_teams.created_at`/`updated_at` NULL (the replay checks the
+/// fixture says so); the port stamps them, as every join row it writes (D57).
+#[laravel::test]
+async fn project_team_links_are_stamped_unlike_php(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    app.post("/projects")
+        .acting_as(&a.user)
+        .json(json!({ "name": "Linked", "team_keys": ["AAA"] }))
+        .await;
+    let link = ProjectTeam::query().first().await?.expect("a link");
+    assert!(link.created_at.is_some() && link.updated_at.is_some());
+    Ok(())
+}
+
+/// I1 (decision D38) and M3: a `sort_order` the column cannot hold is a 422, given or computed;
+/// the largest value itself is stored.
+#[laravel::test]
+async fn a_milestone_sort_order_the_column_cannot_hold_is_a_422(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let project = project_for(&a, "started", false).await?;
+    let uri = format!("/projects/{}/milestones", project.slug);
+    let post = |body: Value| {
+        app.post(uri.clone())
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .json(body)
+    };
+    let message = "The sort order field must not be greater than 4294967295.";
+
+    let response = post(json!({ "name": "Too big", "sort_order": 4_294_967_296_u64 })).await;
+    assert_eq!(response.status().as_u16(), 422);
+    assert_eq!(response.json()["errors"]["sort_order"][0], json!(message));
+    assert_eq!(ProjectMilestone::query().count().await?, 0);
+
+    let response = post(json!({ "name": "Largest", "sort_order": 4_294_967_295_u64 })).await;
+    assert_eq!(response.status().as_u16(), 302);
+    assert_eq!(ProjectMilestone::query().first().await?.unwrap().sort_order, u32::MAX);
+
+    let activities = ProjectActivity::query().count().await?;
+    let response = post(json!({ "name": "Overflow" })).await;
+    assert_eq!(response.status().as_u16(), 422);
+    assert_eq!(response.json()["errors"]["sort_order"][0], json!(message));
+    assert_eq!(ProjectMilestone::query().count().await?, 1, "nothing stored");
+    assert_eq!(ProjectActivity::query().count().await?, activities, "nothing recorded");
     Ok(())
 }
