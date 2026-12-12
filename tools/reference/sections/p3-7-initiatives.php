@@ -609,6 +609,23 @@ write_fixture($outDir, 'inertia-initiatives-after-writes.json', [
     $p37_page('growth', $ola, '/initiatives/growth'),
 ]);
 
+// Review 3.7 M4 (Phase 3 close-out): the order of `initiative.members` on the page. PHP's eager load
+// has no ORDER BY; members inserted in DESCENDING user-id order tell the insertion (row id) order
+// from the user-id order. Only the members' names are written.
+Carbon::setTestNow($p37_start->copy()->addMinutes(++$p37_minute));
+$p37_order = $p37_initiative($p37_a, ['name' => 'Order', 'slug' => 'order', 'state' => 'planned']);
+$p37_inserted = ['dan', 'gus', 'mia'];
+foreach ($p37_inserted as $p37_who) {
+    $p37_member = new App\Modules\Initiatives\Models\InitiativeMember();
+    $p37_member->forceFill(['initiative_id' => $p37_order->id, 'user_id' => $p37_users[$p37_who]->id, 'role' => 'member', 'joined_at' => Carbon::now()])->save();
+}
+$p37_shown = json_decode((string) $p37_request($ola, 'GET', '/initiatives/order', null, $p37_page_headers)->getContent(), true);
+write_fixture($outDir, 'initiatives-members-order.json', [
+    'inserted' => array_map(static fn (string $who): string => $p37_users[$who]->name, $p37_inserted),
+    'user_ids_descending' => $p37_users['dan']->id > $p37_users['gus']->id && $p37_users['gus']->id > $p37_users['mia']->id,
+    'shown' => array_column($p37_shown['props']['initiative']['members'], 'name'),
+]);
+
 DB::rollBack();
 app()->forgetInstance('current.workspace');
 app('auth')->forgetGuards();
