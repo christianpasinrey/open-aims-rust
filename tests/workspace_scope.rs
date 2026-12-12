@@ -5275,8 +5275,9 @@ mod phase_3_door {
 /// the same transaction, without the locking read of its join rows) and `lock_workspace`.
 mod phase_3_task_11 {
     use app::core::workspace::{CurrentWorkspace, WorkspaceViolation};
-    use app::modules::initiatives::models::{Initiative, InitiativeMember};
+    use app::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
     use app::modules::issues::models::Issue;
+    use app::modules::projects::models::Project;
     use app::modules::teams::models::{IssueLabel, Label};
     use laravel::db;
     use laravel::model::create;
@@ -5388,6 +5389,67 @@ mod phase_3_task_11 {
             .unwrap_err();
         assert!(error.to_string().contains("attach_new"), "{error}");
         assert_eq!(label_ids_of(&ws_a, issue).await?, [bug.id], "nothing added");
+        Ok(())
+    }
+
+    /// Review m5: a trashed owner (the new issue, trashed in the same transaction) and a trashed
+    /// related row (a trashed project linked to a new initiative) are refused like foreign ones.
+    #[laravel::test]
+    async fn attach_new_refuses_a_trashed_owner_or_related_row(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let [bug] = <[Label; 1]>::try_from(labels(&a, &["bug"]).await?).unwrap();
+
+        let issue = new_issue(&ws_a, &a, 54).await?;
+        ws_a.trash(&issue).await?;
+        let error = ws_a
+            .pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
+            .attach_new(&[bug.id])
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            violation(&error),
+            WorkspaceViolation::ForeignParent { column: "issue_id", .. }
+        ));
+
+        let initiative = create!(Initiative::factory() { workspace_id: a.workspace.id }).await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        ws_a.trash(&project).await?;
+        let error = ws_a
+            .pivot(
+                InitiativeProject::initiative_id,
+                initiative.id,
+                InitiativeProject::project_id,
+            )
+            .attach_new(&[project.id])
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            violation(&error),
+            WorkspaceViolation::ForeignParent {
+                column: "project_id",
+                ..
+            }
+        ));
+        let links = ws_a
+            .query::<InitiativeProject>()
+            .filter(InitiativeProject::initiative_id.eq(initiative.id))
+            .count()
+            .await?;
+        assert_eq!(links, 0, "nothing written");
+        Ok(())
+    }
+
+    /// Review m2: `lock_workspace` outside a transaction is an error (it would lock nothing), in the
+    /// ordinary suite: the test harness's own transaction is not counted (`Transaction::level`
+    /// starts from the application's), so a bare call is level 1 here as in production.
+    #[laravel::test]
+    async fn lock_workspace_refuses_to_run_outside_a_transaction(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let outside = ws_a.lock_workspace().await.unwrap_err();
+        assert!(outside.to_string().contains("outside a transaction"), "{outside}");
+        db::transaction(async |_| ws_a.lock_workspace().await).await?;
         Ok(())
     }
 
