@@ -12,13 +12,13 @@ use app::modules::issues::models::Issue;
 use app::modules::media::models::{Media, PROJECT_RESOURCE_MEDIA};
 use app::modules::plans::models::{PROJECT_PLANABLE, Plan};
 use app::modules::projects::models::{
-    Project, ProjectActivity, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
+    Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
 };
 use app::modules::teams::models::{IssueLabel, Label, Team};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
-use serde_json::json;
+use serde_json::{Value, json};
 use support::{WsFixture, join, two_workspaces};
 
 static QUERIES: AtomicUsize = AtomicUsize::new(0);
@@ -101,6 +101,12 @@ async fn grow_project(
             .pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
             .attach(&[team.id])
             .await?;
+        // Task 3.3: a label of the project (the label's team is on the project).
+        a.door()
+            .await?
+            .pivot(ProjectLabel::project_id, project.id, ProjectLabel::label_id)
+            .attach(&[label.id])
+            .await?;
         for (kind, payload) in [
             ("lead_set", json!({ "user_id": member.id, "user_name": "x" })),
             (
@@ -111,6 +117,15 @@ async fn grow_project(
                 "milestone_added",
                 json!({ "milestone_id": milestone.id, "milestone_name": "x" }),
             ),
+            // Task 3.3's kinds.
+            ("member_added", json!({ "user_id": teammate.id, "user_name": "x" })),
+            ("member_removed", json!({ "user_id": member.id, "user_name": "x" })),
+            (
+                "label_removed",
+                json!({ "label_id": label.id, "label_name": "x", "label_color": "#fff" }),
+            ),
+            ("trashed", Value::Null),
+            ("restored", Value::Null),
         ] {
             create!(ProjectActivity::factory() {
                 project_id: project.id,
@@ -166,8 +181,9 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
     ];
 
     assert_eq!(one, twenty_one, "the pages' queries depend on the number of rows");
-    // Pinned: the list, the project page, the milestone page, the preview.
-    assert_eq!(one, [16, 33, 21, 7], "queries per page: list, show, milestone, preview");
+    // Pinned: the list, the project page, the milestone page, the preview. The project page reads its
+    // labels once there are any (task 3.3 attaches one), so 34 there.
+    assert_eq!(one, [16, 34, 21, 7], "queries per page: list, show, milestone, preview");
     eprintln!("GET /projects, /projects/pages, milestone, preview: {one:?} queries");
     Ok(())
 }
