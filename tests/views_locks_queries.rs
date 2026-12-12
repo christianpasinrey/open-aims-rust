@@ -167,5 +167,31 @@ async fn the_index_runs_a_fixed_number_of_queries_and_the_writes_lock_in_order(
             "{what}: the view's row is locked first: {all:#?}"
         );
     }
+
+    // ---- the removal of a favourite: the membership first, then the row is read again under it ----
+    let favourite = create!(app::modules::favourites::models::UserFavourite::factory() {
+        workspace: &a.workspace,
+        user: &a.user,
+        label: "Gone soon",
+        href: "/gone-soon",
+    })
+    .await?;
+    STATEMENTS.lock().unwrap().clear();
+    let response = app
+        .delete(format!("/favourites/{}", favourite.id))
+        .acting_as(&a.user)
+        .await;
+    assert_eq!(response.status().as_u16(), 302);
+    let all = statements();
+    assert_eq!(
+        first_in_the_transaction(&all, "favourite removal"),
+        "member lock",
+        "the membership row is locked first: {all:#?}"
+    );
+    let lock = all.iter().position(|s| s == "member lock").unwrap();
+    assert!(
+        all[lock..].iter().any(|s| s.contains("from `user_favourites`")),
+        "the favourite is read again under the lock: {all:#?}"
+    );
     Ok(())
 }

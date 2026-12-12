@@ -694,7 +694,7 @@ fn deviation(name: &str) -> Option<(u16, Option<(&'static str, &'static str)>)> 
             422,
             Some((
                 "description",
-                "The description field must not be greater than 65535 characters.",
+                "The description field must not be greater than 65535 bytes.",
             )),
         )),
         "update_filters_null" => Some((422, Some(("filters", "The filters field must be an array.")))),
@@ -747,6 +747,12 @@ impl Replay {
     /// Every way the answer and the rows afterwards differ from the dump's, for one case.
     async fn differences(&mut self, app: &Application, world: &World, case: &Value) -> laravel::Result<Vec<String>> {
         let name = case["name"].as_str().unwrap();
+        // Where the port refuses what PHP did, it writes nothing: its rows are what they were.
+        let before = if deviation(name).is_some() {
+            Some(snapshot(world).await?)
+        } else {
+            None
+        };
         let response = send(app, world, case).await;
         let status = case["status"].as_u64().unwrap();
         let mut found = Vec::new();
@@ -861,6 +867,11 @@ impl Replay {
         apply(&mut self.views, &case["rows"]["views"]);
         apply(&mut self.favourites, &case["rows"]["favourites"]);
         let (views, favourites) = snapshot(world).await?;
+        if let Some(before) = before
+            && before != (views.clone(), favourites.clone())
+        {
+            found.push(format!("{name}: the port's refusal wrote something"));
+        }
         for (what, expected, actual) in [
             ("views", &self.views, &views),
             ("favourites", &self.favourites, &favourites),
@@ -1394,24 +1405,67 @@ mod behaviour {
         Ok(())
     }
 
+    /// A favourite is its user's and its workspace's: another member does not see it, and the same user,
+    /// working in another workspace, neither sees, renames, reorders nor deletes it from there.
     #[laravel::test]
     async fn a_star_is_the_users_and_the_workspaces(app: Application) -> laravel::Result<()> {
         let (a, b) = two_workspaces(&app).await?;
         let second = create!(User::factory() {}).await?;
         join(&a.workspace, &second, "member").await?;
-        // Also a member of B, whose own door the session picks for them.
-        toggle(
-            &app,
-            &a.user,
-            json!({ "kind": "inbox", "href": "/inbox", "label": "Inbox" }),
-        )
-        .await;
+        join(&b.workspace, &a.user, "member").await?;
+        let in_workspace = |id: u64| json!({ "current_workspace_id": id });
+
+        let response = app
+            .post("/favourites/toggle")
+            .acting_as(&a.user)
+            .with_session(in_workspace(a.workspace.id))
+            .json(json!({ "kind": "inbox", "href": "/inbox", "label": "Inbox" }))
+            .await;
+        response.assert_ok();
+        let mine = favourites_of(&a.user, &a).await?;
+        assert_eq!(mine.len(), 1);
         assert_eq!(favourites_of(&second, &a).await?.len(), 0, "not shown to another user");
-        let in_b = UserFavourite::query()
-            .filter(UserFavourite::workspace_id.eq(b.workspace.id))
-            .count()
-            .await?;
-        assert_eq!(in_b, 0, "not shown in another workspace");
+
+        // From B the same user sees no favourite, and cannot touch the one of A.
+        let from_b = |request: laravel::testing::TestRequest| {
+            request
+                .acting_as(&a.user)
+                .with_session(in_workspace(b.workspace.id))
+                .header("accept", "application/json")
+        };
+        let page = from_b(app.get("/inbox")).await;
+        page.assert_ok();
+        let props = serde_json::to_value(&page.assert_inertia().page().props).unwrap();
+        assert_eq!(props["workspace"]["id"], json!(b.workspace.id));
+        assert_eq!(
+            props["workspace"]["favourites"],
+            json!([]),
+            "not listed in another workspace"
+        );
+        for request in [
+            app.patch(format!("/favourites/{}", mine[0].id)),
+            app.delete(format!("/favourites/{}", mine[0].id)),
+        ] {
+            let response = from_b(request).json(json!({ "sort_order": 3 })).await;
+            assert_eq!(response.status().as_u16(), 404);
+            assert_eq!(response.json()["message"], "Favourite not found.");
+        }
+        let still = favourites_of(&a.user, &a).await?;
+        assert_eq!(
+            (still.len(), still[0].sort_order),
+            (1, 0),
+            "neither renamed, reordered nor deleted"
+        );
+
+        // From A they can.
+        let response = app
+            .patch(format!("/favourites/{}", mine[0].id))
+            .acting_as(&a.user)
+            .with_session(in_workspace(a.workspace.id))
+            .json(json!({ "sort_order": 3 }))
+            .await;
+        assert_eq!(response.status().as_u16(), 302);
+        assert_eq!(favourites_of(&a.user, &a).await?[0].sort_order, 3);
         Ok(())
     }
 
@@ -1691,11 +1745,21 @@ mod behaviour {
         // Ten levels of nesting (the filter bar writes one) and a few kilobytes are fine.
         assert_eq!(stored(&app, &a, nest(9)).await.0, 302);
         assert_eq!(
+            stored(&app, &a, nest(10)).await.0,
+            302,
+            "ten containers deep is the limit"
+        );
+        assert_eq!(
             stored(&app, &a, json!({ "labels": (0..500).collect::<Vec<_>>() }))
                 .await
                 .0,
             302
         );
+
+        // The bound is on the JSON that is stored, escapes included: a control character takes six bytes.
+        let escaped = stored(&app, &a, json!({ "state": "\u{1}".repeat(3_000) })).await;
+        assert_eq!(escaped.0, 422, "18000 bytes once escaped: {escaped:?}");
+        assert_eq!(stored(&app, &a, json!({ "state": "x".repeat(16_000) })).await.0, 302);
 
         let too_deep = stored(&app, &a, nest(11)).await;
         assert_eq!(too_deep.0, 422);
@@ -1732,6 +1796,38 @@ mod behaviour {
         Ok(())
     }
 
+    /// PHP decodes the stored JSON into arrays: whatever object has the keys 0, 1, ... in order is a list,
+    /// at every level, when the list page shows it (MySQL sorts the keys of a stored object).
+    #[laravel::test]
+    async fn the_list_page_shows_filters_as_php_arrays(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let (status, _) = stored(
+            &app,
+            &a,
+            json!({ "1": "b", "0": "a", "n": { "2": "x", "1": "y", "0": "z" }, "e": {}, "mixed": { "0": 1, "k": 2 } }),
+        )
+        .await;
+        assert_eq!(status, 302);
+        let response = app.get("/views").acting_as(&a.user).await;
+        let props = serde_json::to_value(&response.assert_inertia().page().props).unwrap();
+        let row = &props["views"][0];
+        let doc = crate::fixture("inertia-views-index-filters-normalised.json");
+        let php_row = doc["props"]["views"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|view| view["name"] == "zz_order")
+            .unwrap();
+        assert_eq!(
+            serde_json::to_string(&row["filters"]).unwrap(),
+            serde_json::to_string(&php_row["filters"]).unwrap(),
+            "as PHP renders the same input"
+        );
+        assert_eq!(row["filters"]["n"], json!(["z", "y", "x"]));
+        assert_eq!(row["filters"]["e"], json!([]));
+        Ok(())
+    }
+
     #[laravel::test]
     async fn an_empty_object_is_stored_and_shown_as_an_empty_list(app: Application) -> laravel::Result<()> {
         let (a, _b) = two_workspaces(&app).await?;
@@ -1758,6 +1854,18 @@ mod behaviour {
     async fn a_text_column_stops_at_its_size(app: Application) -> laravel::Result<()> {
         let (a, _b) = two_workspaces(&app).await?;
         let mine = view(&a, &a.user, "Mine", "personal").await?;
+        // The column holds bytes: 40000 two-byte characters are refused, and the message says bytes.
+        let (status, body) = answer(
+            app.patch(format!("/views/{}", mine.id)),
+            &a.user,
+            json!({ "description": "\u{f1}".repeat(40_000) }),
+        )
+        .await;
+        assert_eq!(status, 422);
+        assert_eq!(
+            body["errors"]["description"][0],
+            "The description field must not be greater than 65535 bytes."
+        );
         for (len, status) in [(65_535, 302), (65_536, 422)] {
             let (got, body) = answer(
                 app.patch(format!("/views/{}", mine.id)),

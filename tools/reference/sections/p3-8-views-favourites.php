@@ -208,6 +208,14 @@ $p38_dump('inertia-views-index-corrupt.json', $sam, '/views');
 $p38_probe->delete();
 unset($p38_views['zz_probe']);
 
+// What the list page shows of filters PHP stored from objects whose keys are numbers.
+$p38_response = $p38_request($sam, 'POST', '/views', $p38_modes['json'], '{"name":"zz_order","scope":"personal","filters":{"1":"b","0":"a","n":{"2":"x","1":"y","0":"z"},"e":{},"mixed":{"0":1,"k":2}}}');
+if ($p38_response->getStatusCode() !== 302) {
+    throw new RuntimeException('zz_order answered HTTP '.$p38_response->getStatusCode());
+}
+$p38_dump('inertia-views-index-filters-normalised.json', $sam, '/views?scope=personal');
+DB::table('issue_views')->where('name', 'zz_order')->delete();
+
 // ---- the cases ---------------------------------------------------------------------------------
 $p38_short = static fn (?string $text): ?string => $text !== null && strlen($text) > 64 ? substr($text, 0, 32).'~'.strlen($text) : $text;
 $p38_snap = static function () use ($p38_short, $p38_userKey, $p38_teamKey, $p38_wsKey, &$p38_views, &$p38_favs): array {
