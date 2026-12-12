@@ -541,6 +541,48 @@ async fn a_cycle_made_by_the_tool_and_one_made_by_the_page_are_the_same_row(app:
     Ok(())
 }
 
+/// Final security review M4: the tool refuses a day a MySQL `timestamp` cannot hold, with the web
+/// route's rule and text (`cycles::write::in_range`, 1970-01-02 to 2038-01-19), instead of letting the
+/// insert fail (`-32603`, as PHP) or, on a server without strict mode, store a zero date.
+#[laravel::test]
+async fn the_tool_refuses_the_days_the_web_route_refuses(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let create = |starts_at: &str, ends_at: &str| {
+        call_tool(
+            &app,
+            &a.user,
+            "cycles-create",
+            json!({ "team_key": "AAA", "starts_at": starts_at, "ends_at": ends_at }),
+        )
+    };
+    let refused = [
+        ("1960-01-01", "2026-01-01", "The starts at field must be a valid date."),
+        (
+            "1970-01-01T23:59:59Z",
+            "2026-01-01",
+            "The starts at field must be a valid date.",
+        ),
+        ("2026-01-01", "2038-01-20", "The ends at field must be a valid date."),
+        (
+            "2026-01-01",
+            "9999-12-31 10:00:00",
+            "The ends at field must be a valid date.",
+        ),
+    ];
+    for (starts_at, ends_at, message) in refused {
+        let answer = create(starts_at, ends_at).await;
+        assert_eq!(error_text(&answer), message, "{starts_at} {ends_at}");
+    }
+    assert_eq!(Cycle::query().count().await?, 0, "nothing written");
+
+    // The last day by the web's rule; a time past 03:14:07 UTC on it is still MySQL's refusal
+    // (`-32603`), as in PHP: the rule is by day, as the web route's.
+    let answer = create("1970-01-02", "2038-01-19T03:00:00Z").await;
+    assert_eq!(answer["isError"], false, "{answer}");
+    assert_eq!(Cycle::query().count().await?, 1);
+    Ok(())
+}
+
 #[laravel::test]
 async fn a_team_that_used_the_last_number_has_none_left(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;

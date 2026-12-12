@@ -143,15 +143,20 @@ fn midnight(day: Date) -> Timestamp {
         .expect("a calendar date is a timestamp")
 }
 
-fn in_range(day: Date) -> bool {
+/// Whether a cycle may start or end on `day`: the web route and `cycles-create` both refuse a day
+/// the column cannot hold (deviation; PHP's insert fails).
+pub(crate) fn in_range(day: Date) -> bool {
     let (first, last): (Date, Date) = (FIRST_DAY.parse().unwrap(), LAST_DAY.parse().unwrap());
     day >= first && day <= last
 }
 
+/// The message of a day out of [`in_range`], for the field labelled `label` (`starts at`).
+pub(crate) fn out_of_range_text(label: &str) -> String {
+    format!("The {label} field must be a valid date.")
+}
+
 fn out_of_range(field: &str, label: &str) -> laravel::Error {
-    InvalidInput::new()
-        .with(field, format!("The {label} field must be a valid date."))
-        .into()
+    InvalidInput::new().with(field, out_of_range_text(label)).into()
 }
 
 /// `POST /cycles?team=KEY`.
