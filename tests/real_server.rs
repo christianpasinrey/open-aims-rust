@@ -2976,10 +2976,12 @@ fn creates_that_type_the_same_key_give_one_team_and_one_refusal() {
 
 // ---- Phase 3 task 12 ----
 //
-// Phase 3's writes against the real server. Each probe prints its answers as a histogram (digits of
-// identifiers folded to `#`) beside the harness's deadlock, lock-wait-timeout and row-lock-wait
+// Phase 3's writes against the real server. Each probe prints its answers as a histogram (each run
+// of digits folded to one `#`) beside the harness's deadlock, lock-wait-timeout and row-lock-wait
 // deltas. Those three counters are whole-server: exact on CI's own MySQL, approximate on a shared
-// one; a probe asserts on one only where it says so.
+// one; a probe asserts on one only where it says so (only `projects_create_with_teams_never_deadlocks`
+// does, deadlocks = 0). The forced orders wait on `performance_schema.data_lock_waits` filtered by
+// the holder's thread id, which no other client can satisfy, instead of sleeping.
 
 /// What one request of a mixed batch came back with.
 #[derive(Debug)]
@@ -2992,10 +2994,15 @@ impl Outcome {
     /// The histogram's key: the status (and, for a refusal, the start of its text).
     fn label(&self) -> String {
         let short = |text: &str| -> String {
-            text.chars()
-                .take(70)
-                .map(|c| if c.is_ascii_digit() { '#' } else { c })
-                .collect()
+            let mut folded = String::new();
+            for c in text.chars().take(70) {
+                if !c.is_ascii_digit() {
+                    folded.push(c);
+                } else if !folded.ends_with('#') {
+                    folded.push('#');
+                }
+            }
+            folded
         };
         match self {
             Outcome::Web(status, body) if *status >= 400 => format!("web {status} {}", short(body)),
