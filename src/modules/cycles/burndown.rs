@@ -42,8 +42,9 @@ pub fn series(entries: &[Entry<'_>], starts_at: Timestamp, ends_at: Timestamp, n
     let mut completed_delta = vec![0_i64; days + 1];
     // The first day (as an index into the series) from which a moment counts; `days` when never.
     let reached_from = |at: &Option<Timestamp>| match at {
-        Some(at) => usize::try_from((at.as_second().div_euclid(DAY_SECONDS) - first_day).clamp(0, days as i64))
-            .unwrap_or(days),
+        Some(at) => {
+            usize::try_from((at.as_second().div_euclid(DAY_SECONDS) - first_day).clamp(0, days as i64)).unwrap_or(days)
+        }
         None => days,
     };
     fn add(delta: &mut [i64], from: usize, to: usize) {
@@ -126,8 +127,17 @@ mod tests {
             })
             .collect();
         let started = std::time::Instant::now();
-        let value = series(&entries, at("0001-01-02 00:00:00"), at("9999-12-30 00:00:00"), at("2026-03-04 12:00:00"));
-        assert!(started.elapsed().as_secs() < 2, "unbounded work: {:?}", started.elapsed());
+        let value = series(
+            &entries,
+            at("0001-01-02 00:00:00"),
+            at("9999-12-30 00:00:00"),
+            at("2026-03-04 12:00:00"),
+        );
+        assert!(
+            started.elapsed().as_secs() < 2,
+            "unbounded work: {:?}",
+            started.elapsed()
+        );
         let points = value["points"].as_array().unwrap();
         assert_eq!(points.len(), MAX_POINTS);
         assert_eq!(value["ideal"].as_array().unwrap().len(), MAX_POINTS);
@@ -176,13 +186,32 @@ mod tests {
         let mut entries = Vec::new();
         for i in 0..60_i64 {
             entries.push(Entry {
-                created_at: if i % 11 == 0 { None } else { day(i % 17 - 3, i * 977 % 86_400) },
-                started_at: if i % 3 == 0 { day(i % 13 - 2, i * 31 % 86_400) } else { None },
-                completed_at: if i % 4 == 0 { day(i % 19 - 5, i * 53 % 86_400) } else { None },
+                created_at: if i % 11 == 0 {
+                    None
+                } else {
+                    day(i % 17 - 3, i * 977 % 86_400)
+                },
+                started_at: if i % 3 == 0 {
+                    day(i % 13 - 2, i * 31 % 86_400)
+                } else {
+                    None
+                },
+                completed_at: if i % 4 == 0 {
+                    day(i % 19 - 5, i * 53 % 86_400)
+                } else {
+                    None
+                },
                 state_kind: kinds[usize::try_from(i).unwrap() % 4],
             });
         }
-        let (from, to, now) = (at("2026-02-23 00:00:00"), at("2026-03-16 00:00:00"), at("2026-03-04 12:00:00"));
-        assert_eq!(series(&entries, from, to, now)["points"], brute(&entries, from, to, now));
+        let (from, to, now) = (
+            at("2026-02-23 00:00:00"),
+            at("2026-03-16 00:00:00"),
+            at("2026-03-04 12:00:00"),
+        );
+        assert_eq!(
+            series(&entries, from, to, now)["points"],
+            brute(&entries, from, to, now)
+        );
     }
 }

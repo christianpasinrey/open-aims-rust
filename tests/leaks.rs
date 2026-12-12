@@ -3603,7 +3603,11 @@ mod phase_3_cycles {
         }
         .acting_as(user)
         .header("accept", "application/json");
-        let response = if method == "GET" { request.await } else { request.json(body).await };
+        let response = if method == "GET" {
+            request.await
+        } else {
+            request.json(body).await
+        };
         (response.status().as_u16(), response.json())
     }
 
@@ -3635,12 +3639,20 @@ mod phase_3_cycles {
             ("PATCH", "/cycles/7?team=NOPE"),
         ] {
             let (status, body) = answer(&app, &a.user, method, uri, dates.clone()).await;
-            assert_eq!((status, &body["message"]), (404, &json!("Team not found.")), "{method} {uri}");
+            assert_eq!(
+                (status, &body["message"]),
+                (404, &json!("Team not found.")),
+                "{method} {uri}"
+            );
         }
         // B's number on A's team is a number that names nothing.
         for (method, uri) in [("GET", "/cycles/7?team=AAA"), ("PATCH", "/cycles/7?team=AAA")] {
             let (status, body) = answer(&app, &a.user, method, uri, json!({ "name": "stolen" })).await;
-            assert_eq!((status, &body["message"]), (404, &json!("Cycle not found.")), "{method} {uri}");
+            assert_eq!(
+                (status, &body["message"]),
+                (404, &json!("Cycle not found.")),
+                "{method} {uri}"
+            );
         }
         assert_eq!(cycles_of(&b).await?, b_before, "B's cycles are untouched");
         assert_eq!(cycles_of(&a).await?, a_before, "and so are A's");
@@ -3662,11 +3674,22 @@ mod phase_3_cycles {
             }
         };
         for key in ["BBB", "NOPE"] {
-            let (cycles, team, filters) = page(if key == "BBB" { "/cycles?team=BBB" } else { "/cycles?team=NOPE" }).await;
-            assert_eq!((cycles, team, filters), (json!([]), Value::Null, json!({ "team": key })));
+            let (cycles, team, filters) = page(if key == "BBB" {
+                "/cycles?team=BBB"
+            } else {
+                "/cycles?team=NOPE"
+            })
+            .await;
+            assert_eq!(
+                (cycles, team, filters),
+                (json!([]), Value::Null, json!({ "team": key }))
+            );
         }
         let (cycles, team, _) = page("/cycles?team=AAA").await;
-        assert_eq!((cycles.as_array().unwrap().len(), team["key"].as_str()), (1, Some("AAA")));
+        assert_eq!(
+            (cycles.as_array().unwrap().len(), team["key"].as_str()),
+            (1, Some("AAA"))
+        );
         Ok(())
     }
 

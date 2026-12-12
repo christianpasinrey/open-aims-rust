@@ -28,7 +28,10 @@ pub struct CycleListQuery {
 }
 
 pub async fn index(ws: CurrentWorkspace, Query(query): Query<CycleListQuery>) -> laravel::Result<Page> {
-    let key = query.team.filter(|key| !key.is_empty()).map(|key| key.to_ascii_uppercase());
+    let key = query
+        .team
+        .filter(|key| !key.is_empty())
+        .map(|key| key.to_ascii_uppercase());
 
     let teams = ws.query::<Team>();
     let team = match &key {
@@ -139,7 +142,11 @@ pub async fn index(ws: CurrentWorkspace, Query(query): Query<CycleListQuery>) ->
         });
     }
 
-    if let Some(view) = query.view.as_deref().filter(|view| ["current", "upcoming", "completed"].contains(view)) {
+    if let Some(view) = query
+        .view
+        .as_deref()
+        .filter(|view| ["current", "upcoming", "completed"].contains(view))
+    {
         rows.retain(|row| row.state == view);
     }
     if query.sort.as_deref() == Some("number_desc") {

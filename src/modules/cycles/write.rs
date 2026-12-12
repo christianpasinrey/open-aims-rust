@@ -95,7 +95,10 @@ pub async fn create_cycle(
                 }
             }
         };
-        let name = input.name.filter(|name| !name.is_empty()).unwrap_or_else(|| format!("Cycle {number}"));
+        let name = input
+            .name
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| format!("Cycle {number}"));
         let created = ws
             .create(NewCycle {
                 team_id: team.id,
@@ -131,7 +134,9 @@ struct StoreCycle {
 
 /// A day at midnight UTC, as PHP stores a date it was given without a time.
 fn midnight(day: Date) -> Timestamp {
-    format!("{day}T00:00:00Z").parse().expect("a calendar date is a timestamp")
+    format!("{day}T00:00:00Z")
+        .parse()
+        .expect("a calendar date is a timestamp")
 }
 
 fn in_range(day: Date) -> bool {
@@ -146,7 +151,11 @@ fn out_of_range(field: &str, label: &str) -> laravel::Error {
 }
 
 /// `POST /cycles?team=KEY`.
-pub async fn store(ws: CurrentWorkspace, Query(query): Query<TeamQuery>, request: Request) -> laravel::Result<Redirect> {
+pub async fn store(
+    ws: CurrentWorkspace,
+    Query(query): Query<TeamQuery>,
+    request: Request,
+) -> laravel::Result<Redirect> {
     let team = team_from_query(&ws, query.team.as_deref()).await??;
     let form: StoreCycle = request.validate().await?;
     if !in_range(form.starts_at) {
@@ -170,9 +179,9 @@ pub async fn store(ws: CurrentWorkspace, Query(query): Query<TeamQuery>, request
     .await?;
     match created {
         Ok(cycle) => Ok(Redirect::to(format!("/cycles/{}?team={}", cycle.number, team.key))),
-        Err(NewCycleError::NumberTaken) => {
-            Err(InvalidInput::new().with("number", "The number has already been taken.").into())
-        }
+        Err(NewCycleError::NumberTaken) => Err(InvalidInput::new()
+            .with("number", "The number has already been taken.")
+            .into()),
     }
 }
 

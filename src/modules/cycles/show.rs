@@ -61,7 +61,10 @@ pub async fn show(
 
     let total = issues.len();
     let done = issues.iter().filter(|issue| completed(issue)).count();
-    let started = issues.iter().filter(|issue| related.kind(issue) == Some("started")).count();
+    let started = issues
+        .iter()
+        .filter(|issue| related.kind(issue) == Some("started"))
+        .count();
 
     let now = laravel::now().timestamp();
     let status = status_of(&cycle, now);
@@ -70,7 +73,11 @@ pub async fn show(
     let resources = resources_of(&ws, &cycle).await?;
     let labels = labels_by_issue(&ws, &issues).await?;
 
-    let rows = Rows { issues: &issues, related: &related, labels: &labels };
+    let rows = Rows {
+        issues: &issues,
+        related: &related,
+        labels: &labels,
+    };
     Ok(inertia::render(
         "cycles/Show",
         props! {
@@ -129,7 +136,10 @@ fn status_of(cycle: &Cycle, now: Timestamp) -> &'static str {
 /// The Monday-to-Friday days from today's date to the end date, both included (`0` when today is
 /// after it).
 fn weekdays(now: Timestamp, ends_at: Timestamp) -> u32 {
-    let (today, last) = (now.as_second().div_euclid(86_400), ends_at.as_second().div_euclid(86_400));
+    let (today, last) = (
+        now.as_second().div_euclid(86_400),
+        ends_at.as_second().div_euclid(86_400),
+    );
     if last < today {
         return 0;
     }
@@ -151,12 +161,20 @@ mod tests {
         for start in 0..14_i64 {
             for length in 0..40_i64 {
                 let (now, end) = (start * 86_400 + 5_000, (start + length) * 86_400);
-                let (now, end) = (Timestamp::from_second(now).unwrap(), Timestamp::from_second(end).unwrap());
-                let slow = (start..=start + length).filter(|day| !matches!((day + 4).rem_euclid(7), 0 | 6)).count();
+                let (now, end) = (
+                    Timestamp::from_second(now).unwrap(),
+                    Timestamp::from_second(end).unwrap(),
+                );
+                let slow = (start..=start + length)
+                    .filter(|day| !matches!((day + 4).rem_euclid(7), 0 | 6))
+                    .count();
                 assert_eq!(weekdays(now, end) as usize, slow, "{start} {length}");
             }
         }
-        let past = (Timestamp::from_second(10 * 86_400).unwrap(), Timestamp::from_second(3 * 86_400).unwrap());
+        let past = (
+            Timestamp::from_second(10 * 86_400).unwrap(),
+            Timestamp::from_second(3 * 86_400).unwrap(),
+        );
         assert_eq!(weekdays(past.0, past.1), 0);
     }
 }
@@ -171,7 +189,8 @@ struct Related {
 
 impl Related {
     async fn load(ws: &CurrentWorkspace, issues: &[Issue], team_states: &[WorkflowState]) -> laravel::Result<Self> {
-        let mut states: HashMap<u64, WorkflowState> = team_states.iter().map(|state| (state.id, state.clone())).collect();
+        let mut states: HashMap<u64, WorkflowState> =
+            team_states.iter().map(|state| (state.id, state.clone())).collect();
         let missing: Vec<u64> = issues
             .iter()
             .map(|issue| issue.workflow_state_id)
@@ -180,11 +199,21 @@ impl Related {
             .into_iter()
             .collect();
         if !missing.is_empty() {
-            for state in ws.query::<WorkflowState>().filter(WorkflowState::id.is_in(missing)).get().await? {
+            for state in ws
+                .query::<WorkflowState>()
+                .filter(WorkflowState::id.is_in(missing))
+                .get()
+                .await?
+            {
                 states.insert(state.id, state);
             }
         }
-        let team_ids: Vec<u64> = issues.iter().map(|issue| issue.team_id).collect::<HashSet<_>>().into_iter().collect();
+        let team_ids: Vec<u64> = issues
+            .iter()
+            .map(|issue| issue.team_id)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
         let teams = if team_ids.is_empty() {
             HashMap::new()
         } else {
@@ -215,11 +244,18 @@ impl Related {
                 .collect()
         };
         let users = member_users(ws, issues.iter().filter_map(|issue| issue.assignee_user_id)).await?;
-        Ok(Self { states, teams, projects, users })
+        Ok(Self {
+            states,
+            teams,
+            projects,
+            users,
+        })
     }
 
     fn kind(&self, issue: &Issue) -> Option<&str> {
-        self.states.get(&issue.workflow_state_id).map(|state| state.kind.as_str())
+        self.states
+            .get(&issue.workflow_state_id)
+            .map(|state| state.kind.as_str())
     }
 }
 
@@ -244,7 +280,11 @@ fn tally<K: PartialEq>(buckets: &mut Vec<Bucket<K>>, key: K, completed: bool) {
     let at = match buckets.iter().position(|bucket| bucket.key == key) {
         Some(at) => at,
         None => {
-            buckets.push(Bucket { key, total: 0, completed: 0 });
+            buckets.push(Bucket {
+                key,
+                total: 0,
+                completed: 0,
+            });
             buckets.len() - 1
         }
     };
@@ -349,7 +389,11 @@ impl Rows<'_> {
         self.issues
             .iter()
             .map(|issue| {
-                let key = self.related.teams.get(&issue.team_id).map_or(team.key.as_str(), |team| team.key.as_str());
+                let key = self
+                    .related
+                    .teams
+                    .get(&issue.team_id)
+                    .map_or(team.key.as_str(), |team| team.key.as_str());
                 json!({
                     "id": issue.id,
                     "identifier": format!("{key}-{}", issue.number),

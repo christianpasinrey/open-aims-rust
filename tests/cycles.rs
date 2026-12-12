@@ -74,7 +74,12 @@ struct Spec {
     archived: Option<&'static str>,
 }
 
-async fn team(workspace: &Workspace, name: &str, key: &str, color: &str) -> laravel::Result<(Team, Vec<WorkflowState>)> {
+async fn team(
+    workspace: &Workspace,
+    name: &str,
+    key: &str,
+    color: &str,
+) -> laravel::Result<(Team, Vec<WorkflowState>)> {
     let team = create!(Team::factory() { workspace: workspace, name: name, key: key, color: color }).await?;
     let mut states = Vec::new();
     for (position, (name, kind, color)) in (0_u16..).zip(DEFAULT_STATES) {
@@ -97,7 +102,8 @@ async fn user(name: &str, email: &str) -> laravel::Result<User> {
 }
 
 async fn workspace(name: &str, slug: &str, owner: &User) -> laravel::Result<Workspace> {
-    let workspace = create!(Workspace::factory() { name: name, slug: slug, owner: owner, join_policy: "request" }).await?;
+    let workspace =
+        create!(Workspace::factory() { name: name, slug: slug, owner: owner, join_policy: "request" }).await?;
     join(&workspace, owner, "owner").await?;
     Ok(workspace)
 }
@@ -121,7 +127,10 @@ async fn cycle(
     })
     .await?;
     if let Some(completed) = completed {
-        update!(cycle { completed_at: ts(completed) }).await?;
+        update!(cycle {
+            completed_at: ts(completed)
+        })
+        .await?;
     }
     Ok(cycle)
 }
@@ -151,10 +160,18 @@ pub async fn world(app: &Application) -> laravel::Result<World> {
     at(app, "2026-03-02 09:02:00");
     let mut labels = HashMap::new();
     for (name, color) in [("bug", "#ef4444"), ("feature", "#22c55e"), ("docs", "#3b82f6")] {
-        labels.insert(name, create!(Label::factory() { team: &core, name: name, color: color }).await?);
+        labels.insert(
+            name,
+            create!(Label::factory() { team: &core, name: name, color: color }).await?,
+        );
     }
     let ux = create!(Label::factory() { team: &design, name: "ux", color: "#a855f7" }).await?;
-    let project = |workspace: &Workspace, creator: &User, name: &'static str, slug: &'static str, color: &'static str, icon: &'static str| {
+    let project = |workspace: &Workspace,
+                   creator: &User,
+                   name: &'static str,
+                   slug: &'static str,
+                   color: &'static str,
+                   icon: &'static str| {
         let (workspace, creator_id) = (workspace.clone(), creator.id);
         async move {
             create!(Project::factory() {
@@ -174,13 +191,76 @@ pub async fn world(app: &Application) -> laravel::Result<World> {
     project(&other, &ben, "Elsewhere project", "elsewhere", "#222222", "cube").await?;
 
     at(app, "2026-03-02 09:10:00");
-    let cycle1 = cycle(&core, 1, "Sprint 1", "2026-02-02 00:00:00", "2026-02-16 00:00:00", None, None).await?;
-    let cycle2 = cycle(&core, 2, "Sprint 2", "2026-02-16 00:00:00", "2026-03-09 00:00:00", Some("2026-03-01 10:30:00"), Some("Finished early, nothing left")).await?;
-    let cycle3 = cycle(&core, 3, "Sprint 3", "2026-03-02 00:00:00", "2026-03-16 00:00:00", None, Some("The current one\n\nWith **markdown**")).await?;
-    let cycle4 = cycle(&core, 4, "Sprint 4", "2026-03-16 00:00:00", "2026-03-30 00:00:00", None, None).await?;
-    cycle(&core, 5, "Sprint 5", "2026-03-30 00:00:00", "2026-04-13 00:00:00", None, None).await?;
-    let design_cycle = cycle(&design, 1, "Design Sprint", "2026-03-02 00:00:00", "2026-03-16 00:00:00", None, None).await?;
-    let other_cycle = cycle(&other_team, 1, "Elsewhere Sprint", "2026-03-02 00:00:00", "2026-03-16 00:00:00", None, None).await?;
+    let cycle1 = cycle(
+        &core,
+        1,
+        "Sprint 1",
+        "2026-02-02 00:00:00",
+        "2026-02-16 00:00:00",
+        None,
+        None,
+    )
+    .await?;
+    let cycle2 = cycle(
+        &core,
+        2,
+        "Sprint 2",
+        "2026-02-16 00:00:00",
+        "2026-03-09 00:00:00",
+        Some("2026-03-01 10:30:00"),
+        Some("Finished early, nothing left"),
+    )
+    .await?;
+    let cycle3 = cycle(
+        &core,
+        3,
+        "Sprint 3",
+        "2026-03-02 00:00:00",
+        "2026-03-16 00:00:00",
+        None,
+        Some("The current one\n\nWith **markdown**"),
+    )
+    .await?;
+    let cycle4 = cycle(
+        &core,
+        4,
+        "Sprint 4",
+        "2026-03-16 00:00:00",
+        "2026-03-30 00:00:00",
+        None,
+        None,
+    )
+    .await?;
+    cycle(
+        &core,
+        5,
+        "Sprint 5",
+        "2026-03-30 00:00:00",
+        "2026-04-13 00:00:00",
+        None,
+        None,
+    )
+    .await?;
+    let design_cycle = cycle(
+        &design,
+        1,
+        "Design Sprint",
+        "2026-03-02 00:00:00",
+        "2026-03-16 00:00:00",
+        None,
+        None,
+    )
+    .await?;
+    let other_cycle = cycle(
+        &other_team,
+        1,
+        "Elsewhere Sprint",
+        "2026-03-02 00:00:00",
+        "2026-03-16 00:00:00",
+        None,
+        None,
+    )
+    .await?;
 
     let mut teams = HashMap::new();
     teams.insert("CYC", core.clone());
@@ -192,86 +272,300 @@ pub async fn world(app: &Application) -> laravel::Result<World> {
     states.insert("DSG", design_states);
     states.insert("EMP", empty_states);
     states.insert("OTH", other_states);
-    let users = HashMap::from([("sam", sam), ("dan", dan), ("mia", mia), ("gus", gus), ("ben", ben), ("lone", lone)]);
-    let world = World { users, workspace: ws.clone(), other, teams, states };
+    let users = HashMap::from([
+        ("sam", sam),
+        ("dan", dan),
+        ("mia", mia),
+        ("gus", gus),
+        ("ben", ben),
+        ("lone", lone),
+    ]);
+    let world = World {
+        users,
+        workspace: ws.clone(),
+        other,
+        teams,
+        states,
+    };
 
     let sam_id = world.users["sam"].id;
     let mia_id = world.users["mia"].id;
-    let make = |when: &'static str, key: &'static str, number: u64, title: &'static str, state: &'static str, spec: Spec| {
-        let world = &world;
-        async move {
-            at(app, when);
-            let team = &world.teams[key];
-            let creator = if key == "OTH" { &world.users["ben"] } else { &world.users["sam"] };
-            let mut draft = Issue::factory()
-                .in_team(team, world.state(key, state), creator)
-                .create()
-                .number(number)
-                .title(title)
-                .priority(spec.priority);
-            if let Some(id) = spec.cycle {
-                draft = draft.cycle_id(id);
-            }
-            if let Some(id) = spec.assignee {
-                draft = draft.assignee_user_id(id);
-            }
-            if let Some(id) = spec.project {
-                draft = draft.project_id(id);
-            }
-            for (value, set) in [
-                (spec.started, 0),
-                (spec.completed, 1),
-                (spec.canceled, 2),
-                (spec.archived, 3),
-            ] {
-                if let Some(when) = value {
-                    draft = match set {
-                        0 => draft.started_at(ts(when)),
-                        1 => draft.completed_at(ts(when)),
-                        2 => draft.canceled_at(ts(when)),
-                        _ => draft.archived_at(ts(when)),
-                    };
+    let make =
+        |when: &'static str, key: &'static str, number: u64, title: &'static str, state: &'static str, spec: Spec| {
+            let world = &world;
+            async move {
+                at(app, when);
+                let team = &world.teams[key];
+                let creator = if key == "OTH" {
+                    &world.users["ben"]
+                } else {
+                    &world.users["sam"]
+                };
+                let mut draft = Issue::factory()
+                    .in_team(team, world.state(key, state), creator)
+                    .create()
+                    .number(number)
+                    .title(title)
+                    .priority(spec.priority);
+                if let Some(id) = spec.cycle {
+                    draft = draft.cycle_id(id);
                 }
+                if let Some(id) = spec.assignee {
+                    draft = draft.assignee_user_id(id);
+                }
+                if let Some(id) = spec.project {
+                    draft = draft.project_id(id);
+                }
+                for (value, set) in [
+                    (spec.started, 0),
+                    (spec.completed, 1),
+                    (spec.canceled, 2),
+                    (spec.archived, 3),
+                ] {
+                    if let Some(when) = value {
+                        draft = match set {
+                            0 => draft.started_at(ts(when)),
+                            1 => draft.completed_at(ts(when)),
+                            2 => draft.canceled_at(ts(when)),
+                            _ => draft.archived_at(ts(when)),
+                        };
+                    }
+                }
+                draft.await
             }
-            draft.await
-        }
-    };
+        };
     let attach = |issue: &Issue, label: &Label| {
         let (issue_id, label_id) = (issue.id, label.id);
         async move { create!(IssueLabel::factory() { issue_id: issue_id, label_id: label_id }).await }
     };
 
-    make("2026-02-03 10:00:00", "CYC", 9, "Past done", "Done", Spec { priority: 3, cycle: Some(cycle1.id), completed: Some("2026-02-10 10:00:00"), ..Spec::default() }).await?;
-    make("2026-02-04 10:00:00", "CYC", 10, "Past started", "In Progress", Spec { cycle: Some(cycle1.id), started: Some("2026-02-05 10:00:00"), ..Spec::default() }).await?;
-    make("2026-02-17 10:00:00", "CYC", 11, "Early done", "Done", Spec { priority: 2, cycle: Some(cycle2.id), assignee: Some(mia_id), completed: Some("2026-02-25 10:00:00"), ..Spec::default() }).await?;
+    make(
+        "2026-02-03 10:00:00",
+        "CYC",
+        9,
+        "Past done",
+        "Done",
+        Spec {
+            priority: 3,
+            cycle: Some(cycle1.id),
+            completed: Some("2026-02-10 10:00:00"),
+            ..Spec::default()
+        },
+    )
+    .await?;
+    make(
+        "2026-02-04 10:00:00",
+        "CYC",
+        10,
+        "Past started",
+        "In Progress",
+        Spec {
+            cycle: Some(cycle1.id),
+            started: Some("2026-02-05 10:00:00"),
+            ..Spec::default()
+        },
+    )
+    .await?;
+    make(
+        "2026-02-17 10:00:00",
+        "CYC",
+        11,
+        "Early done",
+        "Done",
+        Spec {
+            priority: 2,
+            cycle: Some(cycle2.id),
+            assignee: Some(mia_id),
+            completed: Some("2026-02-25 10:00:00"),
+            ..Spec::default()
+        },
+    )
+    .await?;
 
-    let i1 = make("2026-03-02 10:00:00", "CYC", 1, "Plan sprint", "Done", Spec {
-        priority: 1, cycle: Some(cycle3.id), assignee: Some(mia_id), project: Some(platform.id),
-        started: Some("2026-03-02 11:00:00"), completed: Some("2026-03-03 15:00:00"), ..Spec::default()
-    }).await?;
+    let i1 = make(
+        "2026-03-02 10:00:00",
+        "CYC",
+        1,
+        "Plan sprint",
+        "Done",
+        Spec {
+            priority: 1,
+            cycle: Some(cycle3.id),
+            assignee: Some(mia_id),
+            project: Some(platform.id),
+            started: Some("2026-03-02 11:00:00"),
+            completed: Some("2026-03-03 15:00:00"),
+            ..Spec::default()
+        },
+    )
+    .await?;
     attach(&i1, &labels["bug"]).await?;
     attach(&i1, &labels["feature"]).await?;
-    make("2026-03-02 12:00:00", "CYC", 6, "Archived work", "Todo", Spec { priority: 2, cycle: Some(cycle3.id), archived: Some("2026-03-04 08:00:00"), ..Spec::default() }).await?;
-    let mut i7 = make("2026-03-02 13:00:00", "CYC", 7, "Trashed work", "Todo", Spec { priority: 3, cycle: Some(cycle3.id), ..Spec::default() }).await?;
-    let i2 = make("2026-03-03 10:00:00", "CYC", 2, "Build login", "In Progress", Spec {
-        priority: 2, cycle: Some(cycle3.id), assignee: Some(sam_id), project: Some(platform.id),
-        started: Some("2026-03-03 11:00:00"), ..Spec::default()
-    }).await?;
+    make(
+        "2026-03-02 12:00:00",
+        "CYC",
+        6,
+        "Archived work",
+        "Todo",
+        Spec {
+            priority: 2,
+            cycle: Some(cycle3.id),
+            archived: Some("2026-03-04 08:00:00"),
+            ..Spec::default()
+        },
+    )
+    .await?;
+    let mut i7 = make(
+        "2026-03-02 13:00:00",
+        "CYC",
+        7,
+        "Trashed work",
+        "Todo",
+        Spec {
+            priority: 3,
+            cycle: Some(cycle3.id),
+            ..Spec::default()
+        },
+    )
+    .await?;
+    let i2 = make(
+        "2026-03-03 10:00:00",
+        "CYC",
+        2,
+        "Build login",
+        "In Progress",
+        Spec {
+            priority: 2,
+            cycle: Some(cycle3.id),
+            assignee: Some(sam_id),
+            project: Some(platform.id),
+            started: Some("2026-03-03 11:00:00"),
+            ..Spec::default()
+        },
+    )
+    .await?;
     attach(&i2, &labels["bug"]).await?;
-    make("2026-03-03 12:00:00", "CYC", 8, "Old project work", "Backlog", Spec { priority: 2, cycle: Some(cycle3.id), project: Some(old.id), ..Spec::default() }).await?;
+    make(
+        "2026-03-03 12:00:00",
+        "CYC",
+        8,
+        "Old project work",
+        "Backlog",
+        Spec {
+            priority: 2,
+            cycle: Some(cycle3.id),
+            project: Some(old.id),
+            ..Spec::default()
+        },
+    )
+    .await?;
     at(app, "2026-03-03 12:30:00");
-    update!(old { deleted_at: laravel::now() }).await?;
-    let d1 = make("2026-03-03 13:00:00", "DSG", 1, "Design review", "Backlog", Spec { priority: 1, cycle: Some(cycle3.id), assignee: Some(sam_id), ..Spec::default() }).await?;
+    update!(old {
+        deleted_at: laravel::now()
+    })
+    .await?;
+    let d1 = make(
+        "2026-03-03 13:00:00",
+        "DSG",
+        1,
+        "Design review",
+        "Backlog",
+        Spec {
+            priority: 1,
+            cycle: Some(cycle3.id),
+            assignee: Some(sam_id),
+            ..Spec::default()
+        },
+    )
+    .await?;
     attach(&d1, &ux).await?;
-    let i3 = make("2026-03-04 09:00:00", "CYC", 3, "Write docs", "Todo", Spec { cycle: Some(cycle3.id), ..Spec::default() }).await?;
+    let i3 = make(
+        "2026-03-04 09:00:00",
+        "CYC",
+        3,
+        "Write docs",
+        "Todo",
+        Spec {
+            cycle: Some(cycle3.id),
+            ..Spec::default()
+        },
+    )
+    .await?;
     attach(&i3, &labels["docs"]).await?;
-    make("2026-03-04 09:30:00", "CYC", 4, "Ship hotfix", "Done", Spec { priority: 3, cycle: Some(cycle3.id), assignee: Some(mia_id), project: Some(website.id), ..Spec::default() }).await?;
-    make("2026-03-04 10:00:00", "CYC", 5, "Dropped idea", "Canceled", Spec { priority: 4, cycle: Some(cycle3.id), assignee: Some(mia_id), canceled: Some("2026-03-04 10:30:00"), ..Spec::default() }).await?;
-    make("2026-03-04 11:00:00", "CYC", 12, "Next up", "Todo", Spec { priority: 2, cycle: Some(cycle4.id), ..Spec::default() }).await?;
-    make("2026-03-04 11:10:00", "DSG", 2, "Design polish", "Todo", Spec { priority: 3, cycle: Some(design_cycle.id), ..Spec::default() }).await?;
-    make("2026-03-04 11:20:00", "OTH", 1, "Elsewhere issue", "Todo", Spec { priority: 1, cycle: Some(other_cycle.id), ..Spec::default() }).await?;
+    make(
+        "2026-03-04 09:30:00",
+        "CYC",
+        4,
+        "Ship hotfix",
+        "Done",
+        Spec {
+            priority: 3,
+            cycle: Some(cycle3.id),
+            assignee: Some(mia_id),
+            project: Some(website.id),
+            ..Spec::default()
+        },
+    )
+    .await?;
+    make(
+        "2026-03-04 10:00:00",
+        "CYC",
+        5,
+        "Dropped idea",
+        "Canceled",
+        Spec {
+            priority: 4,
+            cycle: Some(cycle3.id),
+            assignee: Some(mia_id),
+            canceled: Some("2026-03-04 10:30:00"),
+            ..Spec::default()
+        },
+    )
+    .await?;
+    make(
+        "2026-03-04 11:00:00",
+        "CYC",
+        12,
+        "Next up",
+        "Todo",
+        Spec {
+            priority: 2,
+            cycle: Some(cycle4.id),
+            ..Spec::default()
+        },
+    )
+    .await?;
+    make(
+        "2026-03-04 11:10:00",
+        "DSG",
+        2,
+        "Design polish",
+        "Todo",
+        Spec {
+            priority: 3,
+            cycle: Some(design_cycle.id),
+            ..Spec::default()
+        },
+    )
+    .await?;
+    make(
+        "2026-03-04 11:20:00",
+        "OTH",
+        1,
+        "Elsewhere issue",
+        "Todo",
+        Spec {
+            priority: 1,
+            cycle: Some(other_cycle.id),
+            ..Spec::default()
+        },
+    )
+    .await?;
     at(app, "2026-03-04 11:30:00");
-    update!(i7 { deleted_at: laravel::now() }).await?;
+    update!(i7 {
+        deleted_at: laravel::now()
+    })
+    .await?;
     let (mut core, mut design, mut other_team) = (core, design, other_team);
     update!(core { issue_counter: 12_u64 }).await?;
     update!(design { issue_counter: 2_u64 }).await?;
@@ -370,10 +664,22 @@ async fn the_index_pages_match_php(app: Application) -> laravel::Result<()> {
         ("inertia-cycles-index.json", "/cycles", "sam"),
         ("inertia-cycles-index-design.json", "/cycles?team=dsg", "sam"),
         ("inertia-cycles-index-view-current.json", "/cycles?view=current", "sam"),
-        ("inertia-cycles-index-view-upcoming.json", "/cycles?view=upcoming", "sam"),
-        ("inertia-cycles-index-view-completed.json", "/cycles?view=completed", "sam"),
+        (
+            "inertia-cycles-index-view-upcoming.json",
+            "/cycles?view=upcoming",
+            "sam",
+        ),
+        (
+            "inertia-cycles-index-view-completed.json",
+            "/cycles?view=completed",
+            "sam",
+        ),
         ("inertia-cycles-index-view-bogus.json", "/cycles?view=whatever", "sam"),
-        ("inertia-cycles-index-sort-number-desc.json", "/cycles?sort=number_desc&team=CYC", "sam"),
+        (
+            "inertia-cycles-index-sort-number-desc.json",
+            "/cycles?sort=number_desc&team=CYC",
+            "sam",
+        ),
         ("inertia-cycles-index-sort-bogus.json", "/cycles?sort=name", "sam"),
         ("inertia-cycles-index-unknown-team.json", "/cycles?team=nope", "sam"),
         ("inertia-cycles-index-empty-team.json", "/cycles?team=EMP", "sam"),
@@ -421,7 +727,11 @@ async fn the_show_errors_match_php(app: Application) -> laravel::Result<()> {
         assert_eq!(u64::from(response.status().as_u16()), status, "{name}: status");
         if status == 404 && !case["body"]["message"].as_str().unwrap_or("").starts_with("The route") {
             let expected = case["body"]["message"].as_str().unwrap_or("Cycle not found.");
-            let expected = if name == "show_number_beyond_i64" { "Cycle not found." } else { expected };
+            let expected = if name == "show_number_beyond_i64" {
+                "Cycle not found."
+            } else {
+                expected
+            };
             assert_eq!(response.json()["message"], json!(expected), "{name}: message");
         }
     }
@@ -544,9 +854,16 @@ async fn differences(app: &Application, world: &World, case: &Value) -> laravel:
     let status = case["status"].as_u64().unwrap();
     let mut found = Vec::new();
     if let Some((field, message)) = deviation(name) {
-        assert!(matches!(status, 302 | 500), "{name}: the fixture still records PHP's answer");
+        assert!(
+            matches!(status, 302 | 500),
+            "{name}: the fixture still records PHP's answer"
+        );
         if response.status().as_u16() != 422 || response.json()["errors"][field][0] != json!(message) {
-            found.push(format!("{name}: expected a 422 on {field}, got {} {}", response.status(), response.text()));
+            found.push(format!(
+                "{name}: expected a 422 on {field}, got {} {}",
+                response.status(),
+                response.text()
+            ));
         }
         if every_cycle(world).await? != before {
             found.push(format!("{name}: a refused request wrote something"));
@@ -562,7 +879,10 @@ async fn differences(app: &Application, world: &World, case: &Value) -> laravel:
         }
         for (field, messages) in case["response"]["errors"].as_object().unwrap() {
             if response.json()["errors"][field][0] != messages[0] {
-                found.push(format!("{name}: first message of {field}: {}", response.json()["errors"]));
+                found.push(format!(
+                    "{name}: first message of {field}: {}",
+                    response.json()["errors"]
+                ));
             }
         }
         return Ok(found);
@@ -575,7 +895,11 @@ async fn differences(app: &Application, world: &World, case: &Value) -> laravel:
         return Ok(found);
     }
     if u64::from(response.status().as_u16()) != status {
-        found.push(format!("{name}: status {} instead of {status}: {}", response.status(), response.text()));
+        found.push(format!(
+            "{name}: status {} instead of {status}: {}",
+            response.status(),
+            response.text()
+        ));
         return Ok(found);
     }
     if status == 302 || status == 303 {
@@ -588,15 +912,25 @@ async fn differences(app: &Application, world: &World, case: &Value) -> laravel:
         }
     } else {
         let expected = &case["response"];
-        if !expected["message"].as_str().is_some_and(|m| m.starts_with("The route ")) {
+        if !expected["message"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("The route "))
+        {
             let actual = response.json();
             if actual["message"] != expected["message"] {
-                found.push(format!("{name}: message {} instead of {}", actual["message"], expected["message"]));
+                found.push(format!(
+                    "{name}: message {} instead of {}",
+                    actual["message"], expected["message"]
+                ));
             }
             if expected.get("errors").is_some()
-                && serde_json::to_string(&actual["errors"]).unwrap() != serde_json::to_string(&expected["errors"]).unwrap()
+                && serde_json::to_string(&actual["errors"]).unwrap()
+                    != serde_json::to_string(&expected["errors"]).unwrap()
             {
-                found.push(format!("{name}: errors {} instead of {}", actual["errors"], expected["errors"]));
+                found.push(format!(
+                    "{name}: errors {} instead of {}",
+                    actual["errors"], expected["errors"]
+                ));
             }
         }
     }
@@ -604,7 +938,9 @@ async fn differences(app: &Application, world: &World, case: &Value) -> laravel:
         let actual = snapshot(&world.teams[key.as_str()]).await?;
         let expected = without_php_only(rows);
         if actual != expected {
-            found.push(format!("{name}: the cycles of {key} afterwards: {actual} instead of {expected}"));
+            found.push(format!(
+                "{name}: the cycles of {key} afterwards: {actual} instead of {expected}"
+            ));
         }
     }
     Ok(found)
@@ -677,11 +1013,19 @@ mod php_cases {
         cycle(&a, 1, -20, -10).await?;
         cycle(&a, 2, -2, 5).await?;
         cycle(&a, 3, 5, 15).await?;
-        let numbers = |rows: &[Value]| rows.iter().map(|row| row["number"].as_u64().unwrap()).collect::<Vec<_>>();
+        let numbers = |rows: &[Value]| {
+            rows.iter()
+                .map(|row| row["number"].as_u64().unwrap())
+                .collect::<Vec<_>>()
+        };
         assert_eq!(numbers(&cycles_of(&app, &a.user, "&view=current").await), [2]);
         assert_eq!(numbers(&cycles_of(&app, &a.user, "&view=upcoming").await), [3]);
         assert_eq!(numbers(&cycles_of(&app, &a.user, "&view=completed").await), [1]);
-        assert_eq!(numbers(&cycles_of(&app, &a.user, "&view=all").await), [3, 2, 1], "newest first");
+        assert_eq!(
+            numbers(&cycles_of(&app, &a.user, "&view=all").await),
+            [3, 2, 1],
+            "newest first"
+        );
         Ok(())
     }
 
@@ -691,7 +1035,10 @@ mod php_cases {
         cycle(&a, 1, -1, 1).await?;
         cycle(&a, 2, -10, -5).await?;
         let rows = cycles_of(&app, &a.user, "&sort=number_desc").await;
-        assert_eq!((rows[0]["number"].as_u64(), rows[1]["number"].as_u64()), (Some(2), Some(1)));
+        assert_eq!(
+            (rows[0]["number"].as_u64(), rows[1]["number"].as_u64()),
+            (Some(2), Some(1))
+        );
         Ok(())
     }
 
@@ -767,7 +1114,10 @@ mod php_cases {
         cycle(&a, 1, 5, 15).await?;
         let mut done = cycle(&a, 2, -20, -10).await?;
         let completed_at = laravel::now().timestamp() - 240.hours();
-        laravel::model::update!(done { completed_at: completed_at }).await?;
+        laravel::model::update!(done {
+            completed_at: completed_at
+        })
+        .await?;
         let status = |uri: &'static str| {
             let (app, user) = (&app, &a.user);
             async move { props(&app.get(uri).acting_as(user).await)["cycle"]["status"].clone() }
@@ -782,7 +1132,9 @@ mod php_cases {
     }
 
     #[laravel::test]
-    async fn store_numbers_the_cycles_of_a_team_from_1_and_then_after_the_highest(app: Application) -> laravel::Result<()> {
+    async fn store_numbers_the_cycles_of_a_team_from_1_and_then_after_the_highest(
+        app: Application,
+    ) -> laravel::Result<()> {
         let (a, _b) = two_workspaces(&app).await?;
         let numbers = || async {
             Cycle::query()
@@ -810,7 +1162,11 @@ mod php_cases {
     #[laravel::test]
     async fn store_is_a_404_without_a_team(app: Application) -> laravel::Result<()> {
         let (a, _b) = two_workspaces(&app).await?;
-        let response = app.post("/cycles").acting_as(&a.user).json(body("2026-05-01", "2026-05-08")).await;
+        let response = app
+            .post("/cycles")
+            .acting_as(&a.user)
+            .json(body("2026-05-01", "2026-05-08"))
+            .await;
         assert_eq!(response.status().as_u16(), 404);
         Ok(())
     }
@@ -1021,9 +1377,12 @@ mod more {
     /// D3: the issues of a cycle may belong to another team of the workspace; each is named by its
     /// own team's key.
     #[laravel::test]
-    async fn an_issue_of_another_team_in_the_cycle_is_listed_under_its_own_key(app: Application) -> laravel::Result<()> {
+    async fn an_issue_of_another_team_in_the_cycle_is_listed_under_its_own_key(
+        app: Application,
+    ) -> laravel::Result<()> {
         let (a, _b) = two_workspaces(&app).await?;
-        let other = create!(app::modules::teams::models::Team::factory() { workspace: &a.workspace, key: "ZZZ" }).await?;
+        let other =
+            create!(app::modules::teams::models::Team::factory() { workspace: &a.workspace, key: "ZZZ" }).await?;
         let state = create!(app::modules::teams::models::WorkflowState::factory() { team: &other }).await?;
         let now = laravel::now().timestamp();
         let cycle = create!(Cycle::factory() {
