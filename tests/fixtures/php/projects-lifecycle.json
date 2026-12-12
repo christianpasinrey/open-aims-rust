@@ -1,0 +1,4158 @@
+[
+    {
+        "name": "destroy_trashes_live_and_archived_issues_and_live_milestones_with_one_instant",
+        "as": "ada",
+        "at": "2026-03-01T10:01:00Z",
+        "method": "DELETE",
+        "uri": "/projects/mobile",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects",
+        "snapshots": [
+            {
+                "slug": "mobile",
+                "project": {
+                    "deleted_at": "2026-03-01T10:01:00Z",
+                    "updated_at": "2026-03-01T10:01:00Z"
+                },
+                "issues": [
+                    {
+                        "title": "mobile: archived",
+                        "project": "mobile",
+                        "milestone": null,
+                        "archived": true,
+                        "deleted_at": "2026-03-01T10:01:00Z",
+                        "updated_at": "2026-03-01T10:01:00Z"
+                    },
+                    {
+                        "title": "mobile: B corrupt",
+                        "project": "mobile",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    },
+                    {
+                        "title": "mobile: live",
+                        "project": "mobile",
+                        "milestone": "Live milestone",
+                        "archived": false,
+                        "deleted_at": "2026-03-01T10:01:00Z",
+                        "updated_at": "2026-03-01T10:01:00Z"
+                    },
+                    {
+                        "title": "mobile: trashed earlier",
+                        "project": "mobile",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": "2026-03-01T08:00:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "milestones": [
+                    {
+                        "name": "Live milestone",
+                        "deleted_at": "2026-03-01T10:01:00Z",
+                        "updated_at": "2026-03-01T10:01:00Z"
+                    },
+                    {
+                        "name": "Earlier milestone",
+                        "deleted_at": "2026-03-01T08:00:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "activities": [
+                    {
+                        "kind": "trashed",
+                        "payload": null,
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:01:00Z"
+                    }
+                ],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "destroy_a_trashed_project_is_not_found",
+        "as": "ada",
+        "at": "2026-03-01T10:02:00Z",
+        "method": "DELETE",
+        "uri": "/projects/mobile",
+        "inertia": false,
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": [
+            {
+                "slug": "mobile",
+                "project": {
+                    "deleted_at": "2026-03-01T10:01:00Z",
+                    "updated_at": "2026-03-01T10:01:00Z"
+                },
+                "issues": [
+                    {
+                        "title": "mobile: archived",
+                        "project": "mobile",
+                        "milestone": null,
+                        "archived": true,
+                        "deleted_at": "2026-03-01T10:01:00Z",
+                        "updated_at": "2026-03-01T10:01:00Z"
+                    },
+                    {
+                        "title": "mobile: B corrupt",
+                        "project": "mobile",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    },
+                    {
+                        "title": "mobile: live",
+                        "project": "mobile",
+                        "milestone": "Live milestone",
+                        "archived": false,
+                        "deleted_at": "2026-03-01T10:01:00Z",
+                        "updated_at": "2026-03-01T10:01:00Z"
+                    },
+                    {
+                        "title": "mobile: trashed earlier",
+                        "project": "mobile",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": "2026-03-01T08:00:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "milestones": [
+                    {
+                        "name": "Live milestone",
+                        "deleted_at": "2026-03-01T10:01:00Z",
+                        "updated_at": "2026-03-01T10:01:00Z"
+                    },
+                    {
+                        "name": "Earlier milestone",
+                        "deleted_at": "2026-03-01T08:00:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "activities": [
+                    {
+                        "kind": "trashed",
+                        "payload": null,
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:01:00Z"
+                    }
+                ],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "restore_brings_back_what_destroy_trashed",
+        "as": "ada",
+        "at": "2026-03-01T10:03:00Z",
+        "method": "POST",
+        "uri": "/projects/mobile/restore",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects/mobile",
+        "snapshots": [
+            {
+                "slug": "mobile",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T10:03:00Z"
+                },
+                "issues": [
+                    {
+                        "title": "mobile: archived",
+                        "project": "mobile",
+                        "milestone": null,
+                        "archived": true,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T10:03:00Z"
+                    },
+                    {
+                        "title": "mobile: B corrupt",
+                        "project": "mobile",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    },
+                    {
+                        "title": "mobile: live",
+                        "project": "mobile",
+                        "milestone": "Live milestone",
+                        "archived": false,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T10:03:00Z"
+                    },
+                    {
+                        "title": "mobile: trashed earlier",
+                        "project": "mobile",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": "2026-03-01T08:00:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "milestones": [
+                    {
+                        "name": "Live milestone",
+                        "deleted_at": "2026-03-01T10:01:00Z",
+                        "updated_at": "2026-03-01T10:01:00Z"
+                    },
+                    {
+                        "name": "Earlier milestone",
+                        "deleted_at": "2026-03-01T08:00:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "activities": [
+                    {
+                        "kind": "trashed",
+                        "payload": null,
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:01:00Z"
+                    },
+                    {
+                        "kind": "restored",
+                        "payload": null,
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:03:00Z"
+                    }
+                ],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "restore_a_live_project_redirects_to_it",
+        "as": "ada",
+        "at": "2026-03-01T10:04:00Z",
+        "method": "POST",
+        "uri": "/projects/mobile/restore",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects/mobile",
+        "snapshots": [
+            {
+                "slug": "mobile",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T10:03:00Z"
+                },
+                "issues": [
+                    {
+                        "title": "mobile: archived",
+                        "project": "mobile",
+                        "milestone": null,
+                        "archived": true,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T10:03:00Z"
+                    },
+                    {
+                        "title": "mobile: B corrupt",
+                        "project": "mobile",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    },
+                    {
+                        "title": "mobile: live",
+                        "project": "mobile",
+                        "milestone": "Live milestone",
+                        "archived": false,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T10:03:00Z"
+                    },
+                    {
+                        "title": "mobile: trashed earlier",
+                        "project": "mobile",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": "2026-03-01T08:00:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "milestones": [
+                    {
+                        "name": "Live milestone",
+                        "deleted_at": "2026-03-01T10:01:00Z",
+                        "updated_at": "2026-03-01T10:01:00Z"
+                    },
+                    {
+                        "name": "Earlier milestone",
+                        "deleted_at": "2026-03-01T08:00:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "activities": [
+                    {
+                        "kind": "trashed",
+                        "payload": null,
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:01:00Z"
+                    },
+                    {
+                        "kind": "restored",
+                        "payload": null,
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:03:00Z"
+                    }
+                ],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "restore_takes_the_rows_of_the_one_second_window",
+        "as": "cleo",
+        "at": "2026-03-01T10:05:00Z",
+        "method": "POST",
+        "uri": "/projects/windowed/restore",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects/windowed",
+        "snapshots": [
+            {
+                "slug": "windowed",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T10:05:00Z"
+                },
+                "issues": [
+                    {
+                        "title": "windowed: archived",
+                        "project": "windowed",
+                        "milestone": null,
+                        "archived": true,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T10:05:00Z"
+                    },
+                    {
+                        "title": "windowed: B corrupt",
+                        "project": "windowed",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T10:05:00Z"
+                    },
+                    {
+                        "title": "windowed: minutes before",
+                        "project": "windowed",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": "2026-03-01T08:20:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    },
+                    {
+                        "title": "windowed: one second after",
+                        "project": "windowed",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T10:05:00Z"
+                    },
+                    {
+                        "title": "windowed: one second before",
+                        "project": "windowed",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T10:05:00Z"
+                    },
+                    {
+                        "title": "windowed: same instant",
+                        "project": "windowed",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T10:05:00Z"
+                    },
+                    {
+                        "title": "windowed: three seconds after",
+                        "project": "windowed",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": "2026-03-01T08:30:03Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    },
+                    {
+                        "title": "windowed: two seconds after",
+                        "project": "windowed",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": "2026-03-01T08:30:02Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    },
+                    {
+                        "title": "windowed: two seconds before",
+                        "project": "windowed",
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": "2026-03-01T08:29:58Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "milestones": [
+                    {
+                        "name": "Same instant",
+                        "deleted_at": "2026-03-01T08:30:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    },
+                    {
+                        "name": "An hour before",
+                        "deleted_at": "2026-03-01T07:30:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "activities": [
+                    {
+                        "kind": "restored",
+                        "payload": null,
+                        "actor": "p33-cleo@example.test",
+                        "occurred_at": "2026-03-01T10:05:00Z"
+                    }
+                ],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "restore_unknown_project",
+        "as": "ada",
+        "at": "2026-03-01T10:06:00Z",
+        "method": "POST",
+        "uri": "/projects/nope/restore",
+        "inertia": false,
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": []
+    },
+    {
+        "name": "restore_project_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T10:07:00Z",
+        "method": "POST",
+        "uri": "/projects/p33-gone/restore",
+        "inertia": false,
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": [
+            {
+                "slug": "p33-gone",
+                "project": {
+                    "deleted_at": "2026-03-01T07:00:00Z",
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "OPS"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "destroy_unknown_project",
+        "as": "ada",
+        "at": "2026-03-01T10:08:00Z",
+        "method": "DELETE",
+        "uri": "/projects/nope",
+        "inertia": false,
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": []
+    },
+    {
+        "name": "destroy_project_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T10:09:00Z",
+        "method": "DELETE",
+        "uri": "/projects/p33-rollout",
+        "inertia": false,
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": [
+            {
+                "slug": "p33-rollout",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-01-15T09:37:00Z"
+                },
+                "issues": [],
+                "milestones": [
+                    {
+                        "name": "Alpha",
+                        "deleted_at": null,
+                        "updated_at": "2026-01-15T09:37:00Z"
+                    }
+                ],
+                "activities": [],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "OPS"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "destroy_as_guest",
+        "as": "gus",
+        "at": "2026-03-01T10:10:00Z",
+        "method": "DELETE",
+        "uri": "/projects/guestable",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects",
+        "snapshots": [
+            {
+                "slug": "guestable",
+                "project": {
+                    "deleted_at": "2026-03-01T10:10:00Z",
+                    "updated_at": "2026-03-01T10:10:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "trashed",
+                        "payload": null,
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:10:00Z"
+                    }
+                ],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "restore_as_guest",
+        "as": "gus",
+        "at": "2026-03-01T10:11:00Z",
+        "method": "POST",
+        "uri": "/projects/guestable/restore",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects/guestable",
+        "snapshots": [
+            {
+                "slug": "guestable",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T10:11:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "trashed",
+                        "payload": null,
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:10:00Z"
+                    },
+                    {
+                        "kind": "restored",
+                        "payload": null,
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:11:00Z"
+                    }
+                ],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "force_deletes_a_trashed_project_and_cascades",
+        "as": "dan",
+        "at": "2026-03-01T10:12:00Z",
+        "method": "DELETE",
+        "uri": "/projects/doomed/force",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/trash",
+        "snapshots": [
+            {
+                "slug": "doomed",
+                "project": null,
+                "issues": [
+                    {
+                        "title": "doomed: trashed earlier",
+                        "project": null,
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": "2026-03-01T08:00:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    },
+                    {
+                        "title": "doomed: with milestone",
+                        "project": null,
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": "2026-03-01T08:45:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "milestones": [],
+                "activities": [],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [],
+                "resources": [],
+                "plans": 1,
+                "media": 1,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "force_again_is_not_found",
+        "as": "ada",
+        "at": "2026-03-01T10:13:00Z",
+        "method": "DELETE",
+        "uri": "/projects/doomed/force",
+        "inertia": false,
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": [
+            {
+                "slug": "doomed",
+                "project": null,
+                "issues": [
+                    {
+                        "title": "doomed: trashed earlier",
+                        "project": null,
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": "2026-03-01T08:00:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    },
+                    {
+                        "title": "doomed: with milestone",
+                        "project": null,
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": "2026-03-01T08:45:00Z",
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "milestones": [],
+                "activities": [],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [],
+                "resources": [],
+                "plans": 1,
+                "media": 1,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "force_a_live_project_php_deletes_it",
+        "as": "ada",
+        "at": "2026-03-01T10:14:00Z",
+        "method": "DELETE",
+        "uri": "/projects/standing/force",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/trash",
+        "snapshots": [
+            {
+                "slug": "standing",
+                "project": null,
+                "issues": [
+                    {
+                        "title": "standing: live",
+                        "project": null,
+                        "milestone": null,
+                        "archived": false,
+                        "deleted_at": null,
+                        "updated_at": "2026-03-01T09:00:00Z"
+                    }
+                ],
+                "milestones": [],
+                "activities": [],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [],
+                "resources": [],
+                "plans": 1,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "force_unknown_project",
+        "as": "ada",
+        "at": "2026-03-01T10:15:00Z",
+        "method": "DELETE",
+        "uri": "/projects/nope/force",
+        "inertia": false,
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": []
+    },
+    {
+        "name": "force_project_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T10:16:00Z",
+        "method": "DELETE",
+        "uri": "/projects/p33-gone/force",
+        "inertia": false,
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": [
+            {
+                "slug": "p33-gone",
+                "project": {
+                    "deleted_at": "2026-03-01T07:00:00Z",
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "OPS"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_new_is_a_contributor",
+        "as": "ada",
+        "at": "2026-03-01T10:17:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": false,
+        "body": {
+            "user_id": "@user.cleo"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_existing_with_another_role_changes_nothing",
+        "as": "ada",
+        "at": "2026-03-01T10:18:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": false,
+        "body": {
+            "user_id": "@user.cleo",
+            "role": "lead"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_lead",
+        "as": "ada",
+        "at": "2026-03-01T10:19:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": false,
+        "body": {
+            "user_id": "@user.dan",
+            "role": "lead"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_by_a_guest_of_himself",
+        "as": "gus",
+        "at": "2026-03-01T10:20:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": false,
+        "body": {
+            "user_id": "@user.gus"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_user_id_as_text",
+        "as": "ada",
+        "at": "2026-03-01T10:21:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": false,
+        "body": {
+            "user_id": "62"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_existing_user_not_a_member",
+        "as": "ada",
+        "at": "2026-03-01T10:22:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": false,
+        "body": {
+            "user_id": "@user.eve"
+        },
+        "status": 403,
+        "response": {
+            "message": "User is not a member of this workspace."
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_user_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T10:23:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": false,
+        "body": {
+            "user_id": "@user.ben"
+        },
+        "status": 403,
+        "response": {
+            "message": "User is not a member of this workspace."
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_unknown_user",
+        "as": "ada",
+        "at": "2026-03-01T10:24:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": false,
+        "body": {
+            "user_id": 999999
+        },
+        "status": 422,
+        "response": {
+            "message": "The selected user id is invalid.",
+            "errors": {
+                "user_id": [
+                    "The selected user id is invalid."
+                ]
+            }
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_missing_user",
+        "as": "ada",
+        "at": "2026-03-01T10:25:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": false,
+        "body": [],
+        "status": 422,
+        "response": {
+            "message": "The user id field is required.",
+            "errors": {
+                "user_id": [
+                    "The user id field is required."
+                ]
+            }
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_user_not_an_integer",
+        "as": "ada",
+        "at": "2026-03-01T10:26:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": false,
+        "body": {
+            "user_id": "cleo"
+        },
+        "status": 422,
+        "response": {
+            "message": "The user id field must be an integer.",
+            "errors": {
+                "user_id": [
+                    "The user id field must be an integer."
+                ]
+            }
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_bad_role",
+        "as": "ada",
+        "at": "2026-03-01T10:27:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": false,
+        "body": {
+            "user_id": "@user.eve",
+            "role": "owner"
+        },
+        "status": 422,
+        "response": {
+            "message": "The selected role is invalid.",
+            "errors": {
+                "role": [
+                    "The selected role is invalid."
+                ]
+            }
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_null_role",
+        "as": "ada",
+        "at": "2026-03-01T10:28:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": false,
+        "body": {
+            "user_id": "@user.eve",
+            "role": null
+        },
+        "status": 422,
+        "response": {
+            "message": "The selected role is invalid.",
+            "errors": {
+                "role": [
+                    "The selected role is invalid."
+                ]
+            }
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_to_a_trashed_project",
+        "as": "ada",
+        "at": "2026-03-01T10:29:00Z",
+        "method": "POST",
+        "uri": "/projects/shelved/members",
+        "inertia": false,
+        "body": {
+            "user_id": "@user.cleo"
+        },
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": []
+    },
+    {
+        "name": "member_add_to_a_project_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T10:30:00Z",
+        "method": "POST",
+        "uri": "/projects/p33-rollout/members",
+        "inertia": false,
+        "body": {
+            "user_id": "@user.cleo"
+        },
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": []
+    },
+    {
+        "name": "member_add_inertia_not_a_member",
+        "as": "ada",
+        "at": "2026-03-01T10:31:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": true,
+        "body": {
+            "user_id": "@user.ben"
+        },
+        "status": 403,
+        "response": "",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_add_inertia_invalid_goes_back",
+        "as": "ada",
+        "at": "2026-03-01T10:32:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/members",
+        "inertia": true,
+        "body": {
+            "role": "owner"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "errors": {
+            "user_id": [
+                "The user id field is required."
+            ],
+            "role": [
+                "The selected role is invalid."
+            ]
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-cleo@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_remove_present",
+        "as": "ada",
+        "at": "2026-03-01T10:33:00Z",
+        "method": "DELETE",
+        "uri": "/projects/crew/members/@user.cleo",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_remove_absent",
+        "as": "ada",
+        "at": "2026-03-01T10:34:00Z",
+        "method": "DELETE",
+        "uri": "/projects/crew/members/@user.cleo",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_remove_never_a_member",
+        "as": "ada",
+        "at": "2026-03-01T10:35:00Z",
+        "method": "DELETE",
+        "uri": "/projects/crew/members/@user.eve",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-dan@example.test",
+                        "lead"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_remove_by_a_guest",
+        "as": "gus",
+        "at": "2026-03-01T10:36:00Z",
+        "method": "DELETE",
+        "uri": "/projects/crew/members/@user.dan",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "member_remove_not_a_number",
+        "as": "ada",
+        "at": "2026-03-01T10:37:00Z",
+        "method": "DELETE",
+        "uri": "/projects/crew/members/abc",
+        "inertia": false,
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "The route projects/crew/members/abc could not be found."
+        },
+        "snapshots": []
+    },
+    {
+        "name": "member_remove_from_a_project_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T10:38:00Z",
+        "method": "DELETE",
+        "uri": "/projects/p33-rollout/members/@user.ben",
+        "inertia": false,
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": [
+            {
+                "slug": "p33-rollout",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-01-15T09:37:00Z"
+                },
+                "issues": [],
+                "milestones": [
+                    {
+                        "name": "Alpha",
+                        "deleted_at": null,
+                        "updated_at": "2026-01-15T09:37:00Z"
+                    }
+                ],
+                "activities": [],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "OPS"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_attach_team_label",
+        "as": "ada",
+        "at": "2026-03-01T10:39:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/labels",
+        "inertia": false,
+        "body": {
+            "label_id": "@label.backend"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:39:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [
+                    "backend"
+                ],
+                "label_link_times": [
+                    [
+                        null,
+                        null
+                    ]
+                ],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_attach_again_records_nothing",
+        "as": "ada",
+        "at": "2026-03-01T10:40:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/labels",
+        "inertia": false,
+        "body": {
+            "label_id": "@label.backend"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:39:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [
+                    "backend"
+                ],
+                "label_link_times": [
+                    [
+                        null,
+                        null
+                    ]
+                ],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_attach_label_of_a_team_not_on_the_project",
+        "as": "ada",
+        "at": "2026-03-01T10:41:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/labels",
+        "inertia": false,
+        "body": {
+            "label_id": "@label.pixel"
+        },
+        "status": 403,
+        "response": {
+            "message": "Label does not belong to one of the project teams."
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:39:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [
+                    "backend"
+                ],
+                "label_link_times": [
+                    [
+                        null,
+                        null
+                    ]
+                ],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_attach_label_of_another_workspace_is_a_403_in_php",
+        "as": "ada",
+        "at": "2026-03-01T10:42:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/labels",
+        "inertia": false,
+        "body": {
+            "label_id": "@label.infra"
+        },
+        "status": 403,
+        "response": {
+            "message": "Label does not belong to one of the project teams."
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:39:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [
+                    "backend"
+                ],
+                "label_link_times": [
+                    [
+                        null,
+                        null
+                    ]
+                ],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_attach_unknown_label",
+        "as": "ada",
+        "at": "2026-03-01T10:43:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/labels",
+        "inertia": false,
+        "body": {
+            "label_id": 999999
+        },
+        "status": 422,
+        "response": {
+            "message": "The selected label id is invalid.",
+            "errors": {
+                "label_id": [
+                    "The selected label id is invalid."
+                ]
+            }
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:39:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [
+                    "backend"
+                ],
+                "label_link_times": [
+                    [
+                        null,
+                        null
+                    ]
+                ],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_attach_missing_label",
+        "as": "ada",
+        "at": "2026-03-01T10:44:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/labels",
+        "inertia": false,
+        "body": [],
+        "status": 422,
+        "response": {
+            "message": "The label id field is required.",
+            "errors": {
+                "label_id": [
+                    "The label id field is required."
+                ]
+            }
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:39:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [
+                    "backend"
+                ],
+                "label_link_times": [
+                    [
+                        null,
+                        null
+                    ]
+                ],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_attach_label_not_an_integer",
+        "as": "ada",
+        "at": "2026-03-01T10:45:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/labels",
+        "inertia": false,
+        "body": {
+            "label_id": "backend"
+        },
+        "status": 422,
+        "response": {
+            "message": "The label id field must be an integer.",
+            "errors": {
+                "label_id": [
+                    "The label id field must be an integer."
+                ]
+            }
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:39:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [
+                    "backend"
+                ],
+                "label_link_times": [
+                    [
+                        null,
+                        null
+                    ]
+                ],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_attach_to_a_trashed_project",
+        "as": "ada",
+        "at": "2026-03-01T10:46:00Z",
+        "method": "POST",
+        "uri": "/projects/shelved/labels",
+        "inertia": false,
+        "body": {
+            "label_id": "@label.backend"
+        },
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": []
+    },
+    {
+        "name": "label_attach_to_a_project_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T10:47:00Z",
+        "method": "POST",
+        "uri": "/projects/p33-rollout/labels",
+        "inertia": false,
+        "body": {
+            "label_id": "@label.infra"
+        },
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": []
+    },
+    {
+        "name": "label_attach_inertia_forbidden",
+        "as": "ada",
+        "at": "2026-03-01T10:48:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/labels",
+        "inertia": true,
+        "body": {
+            "label_id": "@label.pixel"
+        },
+        "status": 403,
+        "response": "",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:39:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [
+                    "backend"
+                ],
+                "label_link_times": [
+                    [
+                        null,
+                        null
+                    ]
+                ],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_attach_inertia_invalid_goes_back",
+        "as": "ada",
+        "at": "2026-03-01T10:49:00Z",
+        "method": "POST",
+        "uri": "/projects/crew/labels",
+        "inertia": true,
+        "body": {
+            "label_id": 999999
+        },
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "errors": {
+            "label_id": [
+                "The selected label id is invalid."
+            ]
+        },
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:39:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [
+                    "backend"
+                ],
+                "label_link_times": [
+                    [
+                        null,
+                        null
+                    ]
+                ],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_detach_attached",
+        "as": "gus",
+        "at": "2026-03-01T10:50:00Z",
+        "method": "DELETE",
+        "uri": "/projects/crew/labels/@label.backend",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:39:00Z"
+                    },
+                    {
+                        "kind": "label_removed",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:50:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_detach_again_records_nothing",
+        "as": "ada",
+        "at": "2026-03-01T10:51:00Z",
+        "method": "DELETE",
+        "uri": "/projects/crew/labels/@label.backend",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:39:00Z"
+                    },
+                    {
+                        "kind": "label_removed",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:50:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_detach_never_attached",
+        "as": "ada",
+        "at": "2026-03-01T10:52:00Z",
+        "method": "DELETE",
+        "uri": "/projects/crew/labels/@label.pixel",
+        "inertia": false,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects/crew",
+        "snapshots": [
+            {
+                "slug": "crew",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T09:00:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:17:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:19:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Gus Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:20:00Z"
+                    },
+                    {
+                        "kind": "member_added",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Wes Ada"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:21:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Cleo Example"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:33:00Z"
+                    },
+                    {
+                        "kind": "member_removed",
+                        "payload": {
+                            "user_id": "<id>",
+                            "user_name": "Dan Example"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:36:00Z"
+                    },
+                    {
+                        "kind": "label_added",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:39:00Z"
+                    },
+                    {
+                        "kind": "label_removed",
+                        "payload": {
+                            "label_id": "<id>",
+                            "label_name": "backend",
+                            "label_color": "#22c55e"
+                        },
+                        "actor": "p33-gus@example.test",
+                        "occurred_at": "2026-03-01T10:50:00Z"
+                    }
+                ],
+                "members": [
+                    [
+                        "p33-ada@example.test",
+                        "contributor"
+                    ],
+                    [
+                        "p33-gus@example.test",
+                        "contributor"
+                    ]
+                ],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "label_detach_not_a_number",
+        "as": "ada",
+        "at": "2026-03-01T10:53:00Z",
+        "method": "DELETE",
+        "uri": "/projects/crew/labels/abc",
+        "inertia": false,
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "The route projects/crew/labels/abc could not be found."
+        },
+        "snapshots": []
+    },
+    {
+        "name": "label_detach_from_a_project_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T10:54:00Z",
+        "method": "DELETE",
+        "uri": "/projects/p33-rollout/labels/@label.infra",
+        "inertia": false,
+        "body": null,
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "snapshots": [
+            {
+                "slug": "p33-rollout",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-01-15T09:37:00Z"
+                },
+                "issues": [],
+                "milestones": [
+                    {
+                        "name": "Alpha",
+                        "deleted_at": null,
+                        "updated_at": "2026-01-15T09:37:00Z"
+                    }
+                ],
+                "activities": [],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "OPS"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "destroy_inertia_goes_to_the_list",
+        "as": "ada",
+        "at": "2026-03-01T10:55:00Z",
+        "method": "DELETE",
+        "uri": "/projects/inert",
+        "inertia": true,
+        "body": null,
+        "status": 303,
+        "location": "http://localhost/projects",
+        "snapshots": [
+            {
+                "slug": "inert",
+                "project": {
+                    "deleted_at": "2026-03-01T10:55:00Z",
+                    "updated_at": "2026-03-01T10:55:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "trashed",
+                        "payload": null,
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:55:00Z"
+                    }
+                ],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "restore_inertia_goes_to_the_project",
+        "as": "ada",
+        "at": "2026-03-01T10:56:00Z",
+        "method": "POST",
+        "uri": "/projects/inert/restore",
+        "inertia": true,
+        "body": null,
+        "status": 302,
+        "location": "http://localhost/projects/inert",
+        "snapshots": [
+            {
+                "slug": "inert",
+                "project": {
+                    "deleted_at": null,
+                    "updated_at": "2026-03-01T10:56:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "trashed",
+                        "payload": null,
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:55:00Z"
+                    },
+                    {
+                        "kind": "restored",
+                        "payload": null,
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:56:00Z"
+                    }
+                ],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "destroy_inertia_again",
+        "as": "ada",
+        "at": "2026-03-01T10:57:00Z",
+        "method": "DELETE",
+        "uri": "/projects/inert",
+        "inertia": true,
+        "body": null,
+        "status": 303,
+        "location": "http://localhost/projects",
+        "snapshots": [
+            {
+                "slug": "inert",
+                "project": {
+                    "deleted_at": "2026-03-01T10:57:00Z",
+                    "updated_at": "2026-03-01T10:57:00Z"
+                },
+                "issues": [],
+                "milestones": [],
+                "activities": [
+                    {
+                        "kind": "trashed",
+                        "payload": null,
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:55:00Z"
+                    },
+                    {
+                        "kind": "restored",
+                        "payload": null,
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:56:00Z"
+                    },
+                    {
+                        "kind": "trashed",
+                        "payload": null,
+                        "actor": "p33-ada@example.test",
+                        "occurred_at": "2026-03-01T10:57:00Z"
+                    }
+                ],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [
+                    "ENG"
+                ],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    },
+    {
+        "name": "force_inertia_goes_to_the_trash",
+        "as": "ada",
+        "at": "2026-03-01T10:58:00Z",
+        "method": "DELETE",
+        "uri": "/projects/inert/force",
+        "inertia": true,
+        "body": null,
+        "status": 303,
+        "location": "http://localhost/trash",
+        "snapshots": [
+            {
+                "slug": "inert",
+                "project": null,
+                "issues": [],
+                "milestones": [],
+                "activities": [],
+                "members": [],
+                "labels": [],
+                "label_link_times": [],
+                "teams": [],
+                "resources": [],
+                "plans": 0,
+                "media": 0,
+                "initiative_links": 0
+            }
+        ]
+    }
+]
