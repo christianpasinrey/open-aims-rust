@@ -26,7 +26,10 @@ pub struct ViewsQuery {
 
 pub async fn index(ws: CurrentWorkspace, Query(query): Query<ViewsQuery>) -> laravel::Result<Page> {
     let scope = query.scope.filter(|scope| SCOPES.contains(&scope.as_str()));
-    let team_key = query.team.filter(|key| !key.is_empty()).map(|key| key.to_ascii_uppercase());
+    let team_key = query
+        .team
+        .filter(|key| !key.is_empty())
+        .map(|key| key.to_ascii_uppercase());
 
     let teams = ws.query::<Team>().order_by(Team::name).order_by(Team::id).get().await?;
     let team_id = team_key

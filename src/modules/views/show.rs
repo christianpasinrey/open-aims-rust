@@ -17,5 +17,8 @@ pub async fn show(ws: CurrentWorkspace, Params(view): Params<String>) -> laravel
         ("team", Some(team_id)) => ws.query::<Team>().filter(Team::id.eq(team_id)).first().await?,
         _ => None,
     };
-    Ok(Redirect::to(issues_url(&view, team.as_ref().map(|team| team.key.as_str()))))
+    Ok(Redirect::to(issues_url(
+        &view,
+        team.as_ref().map(|team| team.key.as_str()),
+    )))
 }

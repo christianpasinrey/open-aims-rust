@@ -101,7 +101,10 @@ pub fn as_php_array(value: Value) -> Value {
     match value {
         Value::Array(items) => Value::Array(items.into_iter().map(as_php_array).collect()),
         Value::Object(map) => {
-            let is_list = map.keys().enumerate().all(|(position, key)| *key == position.to_string());
+            let is_list = map
+                .keys()
+                .enumerate()
+                .all(|(position, key)| *key == position.to_string());
             let values = map.into_iter().map(|(key, item)| (key, as_php_array(item)));
             if is_list {
                 Value::Array(values.map(|(_, item)| item).collect())
@@ -175,7 +178,9 @@ fn label_ids<'a>(values: impl Iterator<Item = &'a Value>) -> Vec<String> {
 
 /// PHP's `! empty($x) && is_string($x)`: a text that is neither `""` nor `"0"`.
 fn non_empty_text(value: Option<&Value>) -> Option<&str> {
-    value.and_then(Value::as_str).filter(|text| !text.is_empty() && *text != "0")
+    value
+        .and_then(Value::as_str)
+        .filter(|text| !text.is_empty() && *text != "0")
 }
 
 /// PHP's `urlencode` (the `RFC 1738` flavour of `http_build_query`): letters, digits and `-_.` stay,
@@ -269,9 +274,7 @@ fn numeric_string(text: &str) -> Option<Numeric> {
 /// a 64-bit build.
 fn to_int(value: &Value) -> i64 {
     match value {
-        Value::Number(number) => number
-            .as_i64()
-            .unwrap_or_else(|| wrap(number.as_f64().unwrap_or(0.0))),
+        Value::Number(number) => number.as_i64().unwrap_or_else(|| wrap(number.as_f64().unwrap_or(0.0))),
         Value::String(text) => match numeric_string(text) {
             Some(Numeric::Int(int)) => int,
             Some(Numeric::Float(float)) => cap(float),

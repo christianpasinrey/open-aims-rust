@@ -399,7 +399,11 @@ fn page_document(response: &TestResponse) -> Value {
 fn assert_same(actual: &Value, expected: &Value, what: &str) {
     let mut found = Vec::new();
     differences_between("", actual, expected, &mut found);
-    assert!(found.is_empty(), "{what}: differs from the PHP fixture:\n{}", found.join("\n"));
+    assert!(
+        found.is_empty(),
+        "{what}: differs from the PHP fixture:\n{}",
+        found.join("\n")
+    );
     assert_eq!(
         serde_json::to_string_pretty(actual).unwrap(),
         serde_json::to_string_pretty(expected).unwrap(),
@@ -434,11 +438,7 @@ async fn the_index_pages_match_php(app: Application) -> laravel::Result<()> {
             "/views?scope=workspace",
             "sam",
         ),
-        (
-            "inertia-views-index-scope-bogus.json",
-            "/views?scope=everything",
-            "sam",
-        ),
+        ("inertia-views-index-scope-bogus.json", "/views?scope=everything", "sam"),
         ("inertia-views-index-team-core.json", "/views?team=VWC", "sam"),
         ("inertia-views-index-team-lowercase.json", "/views?team=vwd", "sam"),
         ("inertia-views-index-team-unknown.json", "/views?team=nope", "sam"),
@@ -643,7 +643,9 @@ async fn snapshot(world: &World) -> laravel::Result<(Rows, Rows)> {
         let key = format!(
             "{workspace}/{user}/{}/{}/{}",
             row.kind,
-            target.as_ref().map_or("-".to_owned(), |t| t.as_str().map_or(t.to_string(), str::to_owned)),
+            target
+                .as_ref()
+                .map_or("-".to_owned(), |t| t.as_str().map_or(t.to_string(), str::to_owned)),
             short(&href)
         );
         let value = json!({
@@ -682,14 +684,14 @@ fn deviation(name: &str) -> Option<(u16, Option<(&'static str, &'static str)>)> 
     let beyond = || Some((404, None));
     match name {
         // Decision D37: an id no `i64` holds names nothing (PHP: a `TypeError`, 500).
-        "show_id_beyond_i64"
-        | "update_id_beyond_i64"
-        | "favorite_id_beyond_i64"
-        | "destroy_id_beyond_i64" => beyond(),
+        "show_id_beyond_i64" | "update_id_beyond_i64" | "favorite_id_beyond_i64" | "destroy_id_beyond_i64" => beyond(),
         // 500 in PHP (the column is `text` and `json NOT NULL`, `unsignedInteger`, `unsignedBigInteger`).
         "store_description_65536" | "update_description_65536" => Some((
             422,
-            Some(("description", "The description field must not be greater than 65535 characters.")),
+            Some((
+                "description",
+                "The description field must not be greater than 65535 characters.",
+            )),
         )),
         "update_filters_null" => Some((422, Some(("filters", "The filters field must be an array.")))),
         "toggle_target_id_negative_is_a_500_in_php" => {
@@ -796,7 +798,8 @@ impl Replay {
             }
             if let Some(errors) = case["session_errors"].as_object() {
                 let messages = &errors["messages"];
-                if response.session("errors.default") != Some(messages) && response.session("errors") != Some(messages) {
+                if response.session("errors.default") != Some(messages) && response.session("errors") != Some(messages)
+                {
                     found.push(format!(
                         "{name}: session errors {:?} instead of {messages}",
                         response.session("errors")
@@ -814,16 +817,23 @@ impl Replay {
                         found.push(format!("{name}: first message of {field}: {}", actual["errors"]));
                     }
                 }
-            } else if !expected["message"].as_str().is_some_and(|m| m.starts_with("The route ")) {
+            } else if !expected["message"]
+                .as_str()
+                .is_some_and(|m| m.starts_with("The route "))
+            {
                 for key in ["message", "starred"] {
                     if actual.get(key) != expected.get(key) && !(actual[key].is_null() && expected[key].is_null()) {
                         found.push(format!("{name}: {key} {} instead of {}", actual[key], expected[key]));
                     }
                 }
                 if expected.get("errors").is_some()
-                    && serde_json::to_string(&actual["errors"]).unwrap() != serde_json::to_string(&expected["errors"]).unwrap()
+                    && serde_json::to_string(&actual["errors"]).unwrap()
+                        != serde_json::to_string(&expected["errors"]).unwrap()
                 {
-                    found.push(format!("{name}: errors {} instead of {}", actual["errors"], expected["errors"]));
+                    found.push(format!(
+                        "{name}: errors {} instead of {}",
+                        actual["errors"], expected["errors"]
+                    ));
                 }
             }
         }
@@ -833,14 +843,24 @@ impl Replay {
         if wrote_nothing {
             for list in ["views", "favourites"] {
                 let diff = &case["rows"][list];
-                self.php_only.extend(diff["changed"].as_object().unwrap().keys().cloned());
-                self.php_only.extend(diff["removed"].as_array().unwrap().iter().map(|k| k.as_str().unwrap().to_owned()));
+                self.php_only
+                    .extend(diff["changed"].as_object().unwrap().keys().cloned());
+                self.php_only.extend(
+                    diff["removed"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|k| k.as_str().unwrap().to_owned()),
+                );
             }
         }
         apply(&mut self.views, &case["rows"]["views"]);
         apply(&mut self.favourites, &case["rows"]["favourites"]);
         let (views, favourites) = snapshot(world).await?;
-        for (what, expected, actual) in [("views", &self.views, &views), ("favourites", &self.favourites, &favourites)] {
+        for (what, expected, actual) in [
+            ("views", &self.views, &views),
+            ("favourites", &self.favourites, &favourites),
+        ] {
             let keys: HashSet<&String> = expected.keys().chain(actual.keys()).collect();
             for key in keys {
                 if self.php_only.contains(key) {
@@ -897,7 +917,13 @@ async fn the_write_routes_answer_and_write_like_php(app: Application) -> laravel
         world.users["mia"].clone(),
         world.users["dan"].clone(),
     );
-    make_view(&mut world.views, &a, &sam, V::new("fav_personal", "personal", json!([]))).await?;
+    make_view(
+        &mut world.views,
+        &a,
+        &sam,
+        V::new("fav_personal", "personal", json!([])),
+    )
+    .await?;
     let mut v = V::new("fav_team", "team", json!([]));
     v.team = Some(&world.teams["VWC"]);
     make_view(&mut world.views, &a, &mia, v).await?;
@@ -910,9 +936,21 @@ async fn the_write_routes_answer_and_write_like_php(app: Application) -> laravel
     state.views.clear();
     state.favourites.clear();
     found.extend(
-        replay(&app, &mut world, &mut state, "favourites-calls.json", async |_, _, _| Ok(())).await?,
+        replay(
+            &app,
+            &mut world,
+            &mut state,
+            "favourites-calls.json",
+            async |_, _, _| Ok(()),
+        )
+        .await?,
     );
-    assert!(found.is_empty(), "{} differences:\n{}", found.len(), found.iter().take(40).cloned().collect::<Vec<_>>().join("\n"));
+    assert!(
+        found.is_empty(),
+        "{} differences:\n{}",
+        found.len(),
+        found.iter().take(40).cloned().collect::<Vec<_>>().join("\n")
+    );
     Ok(())
 }
 
@@ -1032,7 +1070,10 @@ mod leaks {
             .header("accept", "application/json")
             .json(body)
             .await;
-        (response.status().as_u16(), serde_json::from_str(&response.text()).unwrap_or(Value::Null))
+        (
+            response.status().as_u16(),
+            serde_json::from_str(&response.text()).unwrap_or(Value::Null),
+        )
     }
 
     /// B's view, another member's personal view and a view nobody made, by one route: the same answer.
@@ -1088,7 +1129,12 @@ mod leaks {
         let r = rows(&app).await?;
         let before = everything().await?;
         let mut answers = Vec::new();
-        for id in [r.b_workspace_view.id, r.b_personal_view.id, r.other_personal.id, 987_654] {
+        for id in [
+            r.b_workspace_view.id,
+            r.b_personal_view.id,
+            r.other_personal.id,
+            987_654,
+        ] {
             answers.push(
                 answer(
                     app.post("/favourites/toggle"),
@@ -1296,14 +1342,24 @@ mod behaviour {
     async fn starring_a_page_makes_a_row_and_twice_removes_it(app: Application) -> laravel::Result<()> {
         let (a, _b) = two_workspaces(&app).await?;
         let body = json!({ "kind": "inbox", "href": "/inbox", "label": "Inbox", "icon": "Inbox" });
-        let page = |body: Value| app.post("/favourites/toggle").acting_as(&a.user).json(body).header("accept", "text/html");
+        let page = |body: Value| {
+            app.post("/favourites/toggle")
+                .acting_as(&a.user)
+                .json(body)
+                .header("accept", "text/html")
+        };
         let response = page(body.clone()).await;
         response.assert_redirect();
         response.assert_session_has("favourite_starred", true);
         let rows = favourites_of(&a.user, &a).await?;
         assert_eq!(rows.len(), 1);
         assert_eq!(
-            (rows[0].href.as_str(), rows[0].label.as_str(), rows[0].icon.as_deref(), rows[0].sort_order),
+            (
+                rows[0].href.as_str(),
+                rows[0].label.as_str(),
+                rows[0].icon.as_deref(),
+                rows[0].sort_order
+            ),
             ("/inbox", "Inbox", Some("Inbox"), 0)
         );
 
@@ -1340,7 +1396,12 @@ mod behaviour {
         let second = create!(User::factory() {}).await?;
         join(&a.workspace, &second, "member").await?;
         // Also a member of B, whose own door the session picks for them.
-        toggle(&app, &a.user, json!({ "kind": "inbox", "href": "/inbox", "label": "Inbox" })).await;
+        toggle(
+            &app,
+            &a.user,
+            json!({ "kind": "inbox", "href": "/inbox", "label": "Inbox" }),
+        )
+        .await;
         assert_eq!(favourites_of(&second, &a).await?.len(), 0, "not shown to another user");
         let in_b = UserFavourite::query()
             .filter(UserFavourite::workspace_id.eq(b.workspace.id))
@@ -1365,11 +1426,17 @@ mod behaviour {
     #[laravel::test]
     async fn removing_a_favourite_deletes_the_row_and_not_anothers(app: Application) -> laravel::Result<()> {
         let r = rows(&app).await?;
-        let response = app.delete(format!("/favourites/{}", r.a_favourite.id)).acting_as(&r.a.user).await;
+        let response = app
+            .delete(format!("/favourites/{}", r.a_favourite.id))
+            .acting_as(&r.a.user)
+            .await;
         response.assert_redirect();
         assert!(favourites_of(&r.a.user, &r.a).await?.is_empty());
 
-        let response = app.delete(format!("/favourites/{}", r.other_favourite.id)).acting_as(&r.a.user).await;
+        let response = app
+            .delete(format!("/favourites/{}", r.other_favourite.id))
+            .acting_as(&r.a.user)
+            .await;
         response.assert_not_found();
         assert_eq!(favourites_of(&r.other, &r.a).await?.len(), 1, "the row was not deleted");
         Ok(())
@@ -1402,7 +1469,12 @@ mod behaviour {
         create!(UserFavourite::factory() { workspace: &a.workspace, user: &other, label: "Other inbox" }).await?;
 
         let list = sidebar(&app, &a.user).await;
-        let labels: Vec<&str> = list.as_array().unwrap().iter().map(|f| f["label"].as_str().unwrap()).collect();
+        let labels: Vec<&str> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["label"].as_str().unwrap())
+            .collect();
         assert_eq!(labels, ["Projects", "Inbox"]);
         assert_eq!(list[0]["kind"], "page");
         assert_eq!(list[0]["href"], "/projects");
@@ -1431,14 +1503,31 @@ mod behaviour {
         let favourites = props["workspace"]["favourites"].as_array().unwrap();
         assert_eq!(favourites.len(), 1);
         assert_eq!(
-            (&favourites[0]["kind"], &favourites[0]["label"], &favourites[0]["href"], &favourites[0]["icon"], &favourites[0]["target_id"]),
-            (&json!("issue"), &json!("AAA-1 Star me"), &json!("/issues/AAA-1"), &json!("Circle"), &json!(issue.id))
+            (
+                &favourites[0]["kind"],
+                &favourites[0]["label"],
+                &favourites[0]["href"],
+                &favourites[0]["icon"],
+                &favourites[0]["target_id"]
+            ),
+            (
+                &json!("issue"),
+                &json!("AAA-1 Star me"),
+                &json!("/issues/AAA-1"),
+                &json!("Circle"),
+                &json!(issue.id)
+            )
         );
         Ok(())
     }
 
     async fn flag(id: u64) -> laravel::Result<bool> {
-        Ok(IssueView::query().filter(IssueView::id.eq(id)).first().await?.unwrap().is_favorite)
+        Ok(IssueView::query()
+            .filter(IssueView::id.eq(id))
+            .first()
+            .await?
+            .unwrap()
+            .is_favorite)
     }
 
     #[laravel::test]
@@ -1473,14 +1562,20 @@ mod behaviour {
             json!({ "kind": "view", "href": "/v", "label": "V", "target_id": r.a_workspace_view.id }),
         )
         .await;
-        assert!(flag(r.a_workspace_view.id).await?, "starring sets it (it was already set)");
+        assert!(
+            flag(r.a_workspace_view.id).await?,
+            "starring sets it (it was already set)"
+        );
         toggle(
             &app,
             &r.a.user,
             json!({ "kind": "view", "href": "/v", "label": "V", "target_id": r.a_workspace_view.id }),
         )
         .await;
-        assert!(!flag(r.a_workspace_view.id).await?, "unstarring clears it for the other member too");
+        assert!(
+            !flag(r.a_workspace_view.id).await?,
+            "unstarring clears it for the other member too"
+        );
         Ok(())
     }
 
@@ -1500,7 +1595,9 @@ mod behaviour {
     /// A favourite row that points at a view the caller cannot see (copied data) is still theirs to
     /// remove, and removing it leaves that view's flag alone.
     #[laravel::test]
-    async fn removing_a_favourite_of_a_view_one_cannot_see_leaves_the_view_alone(app: Application) -> laravel::Result<()> {
+    async fn removing_a_favourite_of_a_view_one_cannot_see_leaves_the_view_alone(
+        app: Application,
+    ) -> laravel::Result<()> {
         let r = rows(&app).await?;
         let private = create!(IssueView::factory() {
             workspace_id: r.a.workspace.id,
@@ -1514,7 +1611,13 @@ mod behaviour {
         let response = app.delete(format!("/favourites/{}", row.id)).acting_as(&r.a.user).await;
         response.assert_redirect();
         assert!(flag(private.id).await?, "the other member's flag is untouched");
-        assert!(UserFavourite::query().filter(UserFavourite::id.eq(row.id)).first().await?.is_none());
+        assert!(
+            UserFavourite::query()
+                .filter(UserFavourite::id.eq(row.id))
+                .first()
+                .await?
+                .is_none()
+        );
         Ok(())
     }
 
@@ -1544,11 +1647,21 @@ mod behaviour {
                 .await?
                 .unwrap();
             assert_eq!(mine.owner_user_id, user.id);
-            let (status, _) = answer(app.patch(format!("/views/{}", mine.id)), &user, json!({ "name": format!("{role} renamed") })).await;
+            let (status, _) = answer(
+                app.patch(format!("/views/{}", mine.id)),
+                &user,
+                json!({ "name": format!("{role} renamed") }),
+            )
+            .await;
             assert_eq!(status, 302, "{role} edits their view");
             let (status, _) = answer(app.post(format!("/views/{}/favorite", mine.id)), &user, json!({})).await;
             assert_eq!(status, 302, "{role} flips the flag");
-            let (status, body) = toggle(&app, &user, json!({ "kind": "inbox", "href": "/inbox", "label": "Inbox" })).await;
+            let (status, body) = toggle(
+                &app,
+                &user,
+                json!({ "kind": "inbox", "href": "/inbox", "label": "Inbox" }),
+            )
+            .await;
             assert_eq!((status, &body["starred"]), (200, &json!(true)), "{role} stars a page");
             let (status, _) = answer(app.delete(format!("/views/{}", mine.id)), &user, json!({})).await;
             assert_eq!(status, 302, "{role} deletes their view");
@@ -1573,20 +1686,42 @@ mod behaviour {
         let nest = |levels: usize| (0..levels).fold(json!(1), |inner, _| json!({ "k": inner }));
         // Ten levels of nesting (the filter bar writes one) and a few kilobytes are fine.
         assert_eq!(stored(&app, &a, nest(9)).await.0, 302);
-        assert_eq!(stored(&app, &a, json!({ "labels": (0..500).collect::<Vec<_>>() })).await.0, 302);
+        assert_eq!(
+            stored(&app, &a, json!({ "labels": (0..500).collect::<Vec<_>>() }))
+                .await
+                .0,
+            302
+        );
 
         let too_deep = stored(&app, &a, nest(11)).await;
         assert_eq!(too_deep.0, 422);
-        assert!(too_deep.1["errors"]["filters"][0].as_str().unwrap().contains("nested"), "{too_deep:?}");
+        assert!(
+            too_deep.1["errors"]["filters"][0].as_str().unwrap().contains("nested"),
+            "{too_deep:?}"
+        );
         let too_big = stored(&app, &a, json!({ "state": "x".repeat(20_000) })).await;
         assert_eq!(too_big.0, 422);
-        assert!(too_big.1["errors"]["filters"][0].as_str().unwrap().contains("must not be greater"), "{too_big:?}");
-        assert_eq!(stored(&app, &a, json!("priority=1")).await.1["errors"]["filters"][0], "The filters field must be an array.");
+        assert!(
+            too_big.1["errors"]["filters"][0]
+                .as_str()
+                .unwrap()
+                .contains("must not be greater"),
+            "{too_big:?}"
+        );
+        assert_eq!(
+            stored(&app, &a, json!("priority=1")).await.1["errors"]["filters"][0],
+            "The filters field must be an array."
+        );
 
         // Edits are held to the same bounds, and `null` is not a way to clear the column.
         let mine = view(&a, &a.user, "Mine", "personal").await?;
         for filters in [json!("x"), json!(null), nest(11)] {
-            let (status, body) = answer(app.patch(format!("/views/{}", mine.id)), &a.user, json!({ "filters": filters })).await;
+            let (status, body) = answer(
+                app.patch(format!("/views/{}", mine.id)),
+                &a.user,
+                json!({ "filters": filters }),
+            )
+            .await;
             assert_eq!(status, 422, "{body}");
             assert!(body["errors"]["filters"].is_array());
         }
@@ -1597,12 +1732,20 @@ mod behaviour {
     async fn an_empty_object_is_stored_and_shown_as_an_empty_list(app: Application) -> laravel::Result<()> {
         let (a, _b) = two_workspaces(&app).await?;
         assert_eq!(stored(&app, &a, json!({})).await.0, 302);
-        let made = IssueView::query().filter(IssueView::name.eq("Bounded")).first().await?.unwrap();
+        let made = IssueView::query()
+            .filter(IssueView::name.eq("Bounded"))
+            .first()
+            .await?
+            .unwrap();
         assert_eq!(made.filters, json!([]));
         // And an object whose keys are 0, 1, ... is the list PHP would store.
         let (status, _) = stored(&app, &a, json!({ "0": "a", "1": "b" })).await;
         assert_eq!(status, 302);
-        let listed = IssueView::query().filter(IssueView::name.eq("Bounded")).order_by(IssueView::id).get().await?;
+        let listed = IssueView::query()
+            .filter(IssueView::name.eq("Bounded"))
+            .order_by(IssueView::id)
+            .get()
+            .await?;
         assert_eq!(listed[1].filters, json!(["a", "b"]));
         Ok(())
     }
@@ -1654,14 +1797,18 @@ mod behaviour {
             let response = app.get(format!("/views/{}", made.id)).acting_as(&a.user).await;
             assert_eq!(response.status().as_u16(), 302);
             let location = response.header("location").unwrap_or_default().to_owned();
-            let path = location.split_once("://").map_or(location.as_str(), |(_, rest)| &rest[rest.find('/').unwrap_or(0)..]);
+            let path = location
+                .split_once("://")
+                .map_or(location.as_str(), |(_, rest)| &rest[rest.find('/').unwrap_or(0)..]);
             assert!(
                 path == "/issues" || path.starts_with("/issues?"),
                 "{text:?} made the redirect {location:?}"
             );
             let query = path.strip_prefix("/issues?").unwrap_or_default();
             assert!(
-                query.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.%+=&".contains(&byte)),
+                query
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"-_.%+=&".contains(&byte)),
                 "{text:?}: the query holds a raw byte: {query}"
             );
             assert!(!query.contains("//") && !query.contains('#'), "{query}");
@@ -1673,10 +1820,17 @@ mod behaviour {
     #[laravel::test]
     async fn an_id_beyond_the_range_is_a_not_found(app: Application) -> laravel::Result<()> {
         let (a, _b) = two_workspaces(&app).await?;
-        for uri in ["/views/99999999999999999999999", "/views/99999999999999999999999/favorite"] {
-            let response = if uri.ends_with("favorite") { app.post(uri) } else { app.get(uri) }
-                .acting_as(&a.user)
-                .await;
+        for uri in [
+            "/views/99999999999999999999999",
+            "/views/99999999999999999999999/favorite",
+        ] {
+            let response = if uri.ends_with("favorite") {
+                app.post(uri)
+            } else {
+                app.get(uri)
+            }
+            .acting_as(&a.user)
+            .await;
             assert_eq!(response.status().as_u16(), 404, "{uri}");
         }
         Ok(())
@@ -1696,7 +1850,12 @@ mod behaviour {
         })
         .await?;
         let response = app.get(format!("/views/{}", made.id)).acting_as(&a.user).await;
-        assert!(response.header("location").unwrap().ends_with(&format!("/issues?team={}", a.team.key)));
+        assert!(
+            response
+                .header("location")
+                .unwrap()
+                .ends_with(&format!("/issues?team={}", a.team.key))
+        );
         Ok(())
     }
 }

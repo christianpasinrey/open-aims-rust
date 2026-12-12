@@ -113,7 +113,12 @@ async fn the_index_runs_a_fixed_number_of_queries_and_the_writes_lock_in_order(
     app.get("/views").acting_as(&a.user).await.assert_ok();
     let large = queries(&statements());
     eprintln!("GET /views: {small} queries");
-    assert_eq!(small, large, "the number of queries grew with the views: {:#?}", statements());
+    assert_eq!(
+        small,
+        large,
+        "the number of queries grew with the views: {:#?}",
+        statements()
+    );
 
     // ---- the toggle ----
     let mine = IssueView::query()
@@ -130,11 +135,7 @@ async fn the_index_runs_a_fixed_number_of_queries_and_the_writes_lock_in_order(
         ("view off", view),
     ] {
         STATEMENTS.lock().unwrap().clear();
-        let response = app
-            .post("/favourites/toggle")
-            .acting_as(&a.user)
-            .json(body)
-            .await;
+        let response = app.post("/favourites/toggle").acting_as(&a.user).json(body).await;
         response.assert_ok();
         let all = statements();
         assert_eq!(
@@ -154,11 +155,7 @@ async fn the_index_runs_a_fixed_number_of_queries_and_the_writes_lock_in_order(
             app.patch(format!("/views/{}", mine.id)),
             json!({ "name": "Renamed" }),
         ),
-        (
-            "view flag",
-            app.post(format!("/views/{}/favorite", mine.id)),
-            json!({}),
-        ),
+        ("view flag", app.post(format!("/views/{}/favorite", mine.id)), json!({})),
     ] {
         STATEMENTS.lock().unwrap().clear();
         let response = request.acting_as(&a.user).json(body).await;

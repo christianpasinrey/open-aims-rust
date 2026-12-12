@@ -176,7 +176,10 @@ pub async fn update(ws: CurrentWorkspace, Params(id): Params<String>, request: R
     let form: EditFavourite = request.validate().await?;
     let sort_order = match form.sort_order {
         Sometimes::Present(order) => Sometimes::Present(u32::try_from(order).map_err(|_| {
-            InvalidInput::new().with("sort_order", "The sort order field must not be greater than 4294967295.")
+            InvalidInput::new().with(
+                "sort_order",
+                "The sort order field must not be greater than 4294967295.",
+            )
         })?),
         Sometimes::Missing => Sometimes::Missing,
     };
