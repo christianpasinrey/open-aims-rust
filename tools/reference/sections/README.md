@@ -44,20 +44,24 @@ A section must, in this order:
 
 Prefix your own variables with the section's name (`$p27_cases`): every section shares one scope.
 
-MySQL does not roll back auto-increment counters. Ids in fixtures are normalised to placeholders
-(`<id:issue:1>`), so that does not matter, but never write a raw id into a fixture.
+MySQL does not roll back auto-increment counters on a rollback. The loader reads every table's
+`AUTO_INCREMENT` before the first section and puts the counters back after each section, so every
+section starts from the same ids whatever ran before it. Still, normalise ids to placeholders
+(`<id:issue:1>`) and never write a raw id into a fixture.
 
 ## What the loader guarantees
 
 After each section the loader throws, and the dump stops, when
 
 - the database transaction level differs from before the section (a missing `rollBack`), or
-- the dataset hygiene `$checkpoint` fails (changed tables, cache keys, clock), or
-- any fixture the core script wrote has changed by a single byte (a section touched a file that is
-  not its own, `mcp-calls.json` included).
+- the dataset hygiene `$checkpoint` fails (changed tables, cache keys, clock, or `AUTO_INCREMENT`
+  counters that are not back where they were before the section), or
+- any fixture written before the section (by the core script or by an earlier section) has changed
+  by a single byte (a section touched a file that is not its own, `mcp-calls.json` included).
 
 Adding a section therefore leaves every existing fixture byte-identical; after a dump,
-`git diff --stat tests/fixtures/php` shows only your new files.
+`git diff --stat tests/fixtures/php` shows only your new files. After merging a branch that adds a
+section, run the dump again on the merged branch and check the same.
 
 ## Adding a section, step by step
 

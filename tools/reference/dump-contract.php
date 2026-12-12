@@ -431,8 +431,32 @@ $datasetChecksums = static function (): array {
     return $sums;
 };
 $datasetBaseline = $datasetChecksums();
-$checkpoint = static function (string $reachedSection) use ($datasetChecksums, $datasetBaseline): void {
+// MySQL does not roll AUTO_INCREMENT back: a section that inserted and rolled back leaves the counters
+// moved, and the next section's rows get other ids (fixtures carry some raw ids: a media id in a storage
+// URL, a milestone id in a page URL). The section loader reads them before each section and puts them
+// back after it; `$checkpoint` then checks they are back. The values are read fresh
+// (`information_schema_stats_expiry = 0` only for the read, the session's setting is restored).
+$autoIncrements = static function (): array {
+    $db = Illuminate\Support\Facades\DB::connection();
+    $expiry = $db->selectOne('SELECT @@SESSION.information_schema_stats_expiry AS expiry')->expiry;
+    $db->statement('SET SESSION information_schema_stats_expiry = 0');
+    $rows = $db->select('SELECT TABLE_NAME AS name, AUTO_INCREMENT AS next FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND AUTO_INCREMENT IS NOT NULL ORDER BY TABLE_NAME');
+    $db->statement('SET SESSION information_schema_stats_expiry = '.(int) $expiry);
+    $counters = [];
+    foreach ($rows as $row) {
+        $counters[(string) $row->name] = (int) $row->next;
+    }
+
+    return $counters;
+};
+$checkpoint = static function (string $reachedSection, ?array $counters = null) use ($datasetChecksums, $datasetBaseline, $autoIncrements): void {
     $problems = [];
+    if ($counters !== null) {
+        $moved = array_keys(array_diff_assoc($autoIncrements(), $counters));
+        if ($moved !== []) {
+            $problems[] = 'AUTO_INCREMENT counters moved: '.implode(', ', $moved);
+        }
+    }
     if (Illuminate\Support\Facades\DB::transactionLevel() !== 0) {
         $problems[] = 'a transaction is still open';
     }
@@ -2000,31 +2024,42 @@ app('auth')->forgetGuards();
 // ---------------------------------------------------------------------------
 // Appended last and once. Each section file is `require`d in this scope, so it shares the kernel,
 // `$outDir`, the helpers and the dataset objects, and writes only fixtures of its own. The loader
-// checks after every section that it left no transaction open and that no fixture this script
-// wrote above changed by a single byte, so adding a section can never move an existing fixture.
-$__coreFixtures = [];
+// checks after every section that it left no transaction open and that no fixture written before it
+// (by this script or by an earlier section) changed by a single byte, so adding a section can never
+// move an existing fixture. Every section starts from the same AUTO_INCREMENT counters (read before
+// the first section, put back after each one), so its ids do not depend on which sections ran first.
+$__written = [];
 foreach (array_keys($GLOBALS['dump_written_fixtures'] ?? []) as $__name) {
-    $__coreFixtures[$__name] = md5_file($outDir.'/'.$__name);
+    $__written[$__name] = ['core script', md5_file($outDir.'/'.$__name)];
 }
+$__counters = $autoIncrements();
 $__sections = glob(__DIR__.'/sections/*.php') ?: [];
 sort($__sections, SORT_STRING);
 foreach ($__sections as $__section) {
     fwrite(STDERR, 'Section '.basename($__section)."\n");
     $__level = app('db')->transactionLevel();
+    $__before = $GLOBALS['dump_written_fixtures'] ?? [];
     require $__section;
     if (app('db')->transactionLevel() !== $__level) {
         throw new RuntimeException(basename($__section).' left a database transaction open: it must DB::rollBack() what it began.');
     }
-    foreach ($__coreFixtures as $__name => $__hash) {
+    foreach ($__written as $__name => [$__owner, $__hash]) {
         if (md5_file($outDir.'/'.$__name) !== $__hash) {
-            throw new RuntimeException(basename($__section)." changed the core fixture {$__name}: a section writes only its own files.");
+            throw new RuntimeException(basename($__section)." changed {$__name}, written by the {$__owner}: a section writes only its own files.");
         }
     }
+    foreach (array_keys(array_diff_key($GLOBALS['dump_written_fixtures'] ?? [], $__before)) as $__name) {
+        $__written[$__name] = ['section '.basename($__section), md5_file($outDir.'/'.$__name)];
+    }
+    // Outside any transaction (checked above): each ALTER commits on its own.
+    foreach ($__counters as $__table => $__next) {
+        Illuminate\Support\Facades\DB::statement("ALTER TABLE `{$__table}` AUTO_INCREMENT = {$__next}");
+    }
     // Phase 1's hygiene guard: no table changed (the section rolled its writes back), the cache holds
-    // no limiter or claim keys and the clock is the core's frozen instant again.
-    $checkpoint('the section after '.basename($__section));
+    // no limiter or claim keys, the clock is the core's frozen instant again, and the counters are back.
+    $checkpoint('the section after '.basename($__section), $__counters);
 }
-unset($__coreFixtures, $__sections, $__section, $__name, $__hash, $__level);
+unset($__written, $__counters, $__sections, $__section, $__name, $__hash, $__owner, $__level, $__before, $__table, $__next);
 
 $checkpoint('the end of the script (after the sections: each one rolls its writes back)');
 fwrite(STDERR, sprintf("Done: %d tools, %d calls.\n", count($toolsList->result->tools), count($calls)));

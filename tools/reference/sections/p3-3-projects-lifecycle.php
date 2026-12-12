@@ -18,13 +18,6 @@ declare(strict_types=1);
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
-// MySQL does not roll AUTO_INCREMENT back, and later sections' fixtures carry raw ids (a media id
-// in a storage URL, a milestone id in a page URL): the counters are put back as they were after the
-// rollback, so this section shifts no id another section records.
-DB::statement('SET SESSION information_schema_stats_expiry = 0');
-$p33_counters = collect(DB::select('SELECT TABLE_NAME AS name, AUTO_INCREMENT AS next FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND AUTO_INCREMENT IS NOT NULL'))
-    ->mapWithKeys(fn ($row): array => [$row->name => (int) $row->next])->all();
-
 DB::beginTransaction();
 $p33_start = Carbon::parse('2026-03-01 10:00:00', 'UTC');
 Carbon::setTestNow($p33_start);
@@ -352,9 +345,6 @@ $p33_send('force_inertia_goes_to_the_trash', 'ada', 'DELETE', '/projects/inert/f
 write_fixture($outDir, 'projects-lifecycle.json', $p33_cases);
 
 DB::rollBack();
-foreach ($p33_counters as $p33_table => $p33_next) {
-    DB::statement("ALTER TABLE `{$p33_table}` AUTO_INCREMENT = {$p33_next}");
-}
 app('auth')->forgetGuards();
 app('cache')->store()->flush();
 Carbon::setTestNow(Carbon::parse('2026-01-15 12:00:00', 'UTC'));
