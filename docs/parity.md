@@ -136,17 +136,17 @@ Two numbers must reconcile with `route:list`:
 | DELETE | `/projects/{slug}/members/{userId}` | projects.members.detach | `Projects\ProjectWriteController@detachMember` | web,auth,verified | redirect | P3 | todo |  |
 | POST | `/projects/{slug}/members` | projects.members.attach | `Projects\ProjectWriteController@attachMember` | web,auth,verified | redirect | P3 | todo |  |
 | GET | `/projects/{slug}/milestones/{milestone}` | projects.milestones.show | `Projects\ProjectMilestoneDetailController@show` | web,auth,verified | Inertia `projects/milestones/Show` | P3 | done | `projects::milestone_show::show`; `tests/projects_read.rs`, fixtures `inertia-project-milestone*.json`. A non-numeric or oversized `{milestone}` answers 404 (D37). |
-| PATCH | `/projects/{slug}/milestones/{milestone}` | projects.milestones.update | `Projects\ProjectWriteController@updateMilestone` | web,auth,verified | redirect | P3 | todo |  |
-| POST | `/projects/{slug}/milestones` | projects.milestones.store | `Projects\ProjectWriteController@storeMilestone` | web,auth,verified | redirect | P3 | todo |  |
-| GET | `/projects/{slug}/preview` | projects.preview | `Projects\ProjectPreviewController@show` | web,auth,verified | JSON | P3 | done | `projects::preview::show`; `projects-preview.json`. `issues.progress` is `0`/`1` (not `0.0`/`1.0`): PHP's JSON drops the zero fraction. |
+| PATCH | `/projects/{slug}/milestones/{milestone}` | projects.milestones.update | `Projects\ProjectWriteController@updateMilestone` | web,auth,verified | redirect | P3 | done | Replayed against `projects-write.json` (`tests/projects_write.rs`). One transaction (D32); any member writes (D21). |
+| POST | `/projects/{slug}/milestones` | projects.milestones.store | `Projects\ProjectWriteController@storeMilestone` | web,auth,verified | redirect | P3 | done | `milestones::add_milestone`, `sort_order` = max live + 1. One transaction (D32). |
+| GET | `/projects/{slug}/preview` | projects.preview | `Projects\ProjectPreviewController@show` | web,auth,verified | JSON | P3 | done | `projects::preview::show`; `projects-preview.json`. `issues.progress` is `0`/`1` (not `0.0`/`1.0`): PHP's JSON drops the zero fraction; rounded like PHP's `round()` on the decimal value. |
 | DELETE | `/projects/{slug}/resources/{id}` | projects.resources.destroy | `Projects\ProjectResourceController@destroy` | web,auth,verified | redirect | P3 | todo |  |
 | POST | `/projects/{slug}/resources` | projects.resources.store | `Projects\ProjectResourceController@store` | web,auth,verified | redirect | P3 | todo |  |
 | POST | `/projects/{slug}/restore` | projects.restore | `Projects\ProjectWriteController@restore` | web,auth,verified | redirect | P3 | todo | ⚠ Restores soft-deleted issues by `deleted_at` window with `withoutGlobalScopes` (ProjectWriteController.php:280-283); filters by `project_id` only. |
 | DELETE | `/projects/{slug}` | projects.destroy | `Projects\ProjectWriteController@destroy` | web,auth,verified | redirect | P3 | todo |  |
 | GET | `/projects/{slug}` | projects.show | `Projects\ProjectDetailController@show` | web,auth,verified | Inertia `projects/Show` | P3 | done | `projects::show::show`; the three GitHub props are `[]` until Phase 5 (D29). `tests/projects_read.rs`. |
-| PATCH | `/projects/{slug}` | projects.update | `Projects\ProjectWriteController@update` | web,auth,verified | redirect | P3 | todo |  |
+| PATCH | `/projects/{slug}` | projects.update | `Projects\ProjectWriteController@update` | web,auth,verified | redirect | P3 | done | 404 before validation; web `completed_at` rule; `lead_user_id` must be a member (D22). |
 | GET | `/projects` | projects.index | `Projects\ProjectListController@index` | web,auth,verified | Inertia `projects/Index` | P3 | done | `projects::list::index`; `tests/projects_read.rs`, fixtures `inertia-projects-index*.json`. |
-| POST | `/projects` | projects.store | `Projects\ProjectWriteController@store` | web,auth,verified | redirect | P3 | todo |  |
+| POST | `/projects` | projects.store | `Projects\ProjectWriteController@store` | web,auth,verified | redirect | P3 | done | `write::create_project`; lead must be a member (D22); one transaction with retries on a deadlock. |
 | GET | `/trash` | trash.index | `Projects\TrashController@index` | web,auth,verified | Inertia `trash/Index` | P6 | todo | ⚠ Per-project count query with `withoutGlobalScopes` (TrashController.php:33), N+1 (one count per trashed project). |
 
 ### 1.7 Cycles (6)
@@ -280,7 +280,7 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/issues/Show.vue` | `GET /issues/{identifier}` | team, issue, comments, states, priorities, cycles, labels, projects, legacy_linked_pull_requests, linked_branches, linked_pull_requests, available_github_sources, activities, relations (`blocks`, `blocked_by`, `related`, `duplicate_of`; `IssueDetailController.php:319`) | no | partial | The four GitHub props (`legacy_linked_pull_requests`, `linked_branches`, `linked_pull_requests`, `available_github_sources`) are `[]` until Phase 5 (D8). `children` lists the real children (D6; the page renders them as "Sub-issues"). |
 | `resources/js/pages/projects/Index.vue` | `GET /projects` | team, projects, states, members, filters ; projects, states, team, members, filters | no | done | Same props and order as PHP; a lead or member who left the workspace is `null`/absent (D46). |
 | `resources/js/pages/projects/Show.vue` | `GET /projects/{slug}` | tab, progress, assignees, labels, available_labels, available_members, activities, states, project, issues, linked_branches, linked_pull_requests, available_github_sources | no | partial | `linked_branches`, `linked_pull_requests` and `available_github_sources` are `[]` until Phase 5 (D29). Users who left are `null`/absent (D46); payload names that do not resolve in the workspace are `null` (D47); an activity of an unknown kind has every value `null`. |
-| `resources/js/pages/projects/milestones/Show.vue` | `GET /projects/{slug}/milestones/{milestone}` | project, milestone, progress, state_breakdown, assignees, states, milestones, issues | no | done | Same props and order as PHP; an assignee who left is `user: null` in their bucket (D46). |
+| `resources/js/pages/projects/milestones/Show.vue` | `GET /projects/{slug}/milestones/{milestone}` | project, milestone, progress, state_breakdown, assignees, states, milestones, issues | no | done | Same props and order as PHP; the issues of an assignee who left count in the single unassigned bucket (D46). |
 | `resources/js/pages/settings/Appearance.vue` | `GET /settings/appearance` | (none; `Route::inertia`) | no | todo |  |
 | `resources/js/pages/settings/Developer.vue` | `GET /settings/developer` | mcp | no | todo |  |
 | `resources/js/pages/settings/Profile.vue` | `GET /settings/profile` | mustVerifyEmail, status | no | todo |  |
@@ -457,7 +457,7 @@ Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases
 | `ProjectActivityTelegramObserver` | `app/Modules/Projects/Observers/ProjectActivityTelegramObserver.php` | `ProjectsServiceProvider.php:28` | Same as the issue one for `ProjectActivity` | - | todo | |
 | `Issue::saving` hook | `app/Modules/Issues/Models/Issue.php:72-86` | model `booted` | Nulls `project_milestone_id` when the milestone does not belong to the issue project | - | done | `issues::milestone::effective(ws, previous, project_id, milestone_id)`, called by every write path before `ws.create`/`ws.update` (a model hook has no door). `milestone_rule_five_cases`, `milestone_rule_on_update_follows_the_new_project`, `leak_milestone_of_another_workspace_is_nulled`. |
 | `ProjectMilestone::deleting` hook | `app/Modules/Projects/Models/ProjectMilestone.php:39` | model `booted` | Nulls `project_milestone_id` on the milestone's issues (cross-scope write) | - | todo | ⚠ `withoutGlobalScopes`, see 7.6. |
-| `IssueActivityRecorder`, `ProjectActivityRecorder` | `app/Modules/Issues/Support/IssueActivityRecorder.php`, `app/Modules/Projects/Support/ProjectActivityRecorder.php` | called inline | Write `issue_activities` / `project_activities` rows for field changes; feed the Telegram observers and the activity feed on the detail pages | - | partial | `IssueActivityRecorder` is `issues::activity` (`created`, `archived`, `snapshot`, `record`, `resource_added`, `resource_removed`), one test per `kind` in `tests/issues_activity.rs`; names come through the door (D2, a leak fixed: foreign names record `null`). `ProjectActivityRecorder` is todo. `tests/Feature/Activity/ActivityRecorderTest.php` (4 cases). |
+| `IssueActivityRecorder`, `ProjectActivityRecorder` | `app/Modules/Issues/Support/IssueActivityRecorder.php`, `app/Modules/Projects/Support/ProjectActivityRecorder.php` | called inline | Write `issue_activities` / `project_activities` rows for field changes; feed the Telegram observers and the activity feed on the detail pages | - | done | `IssueActivityRecorder` is `issues::activity` (`created`, `archived`, `snapshot`, `record`, `resource_added`, `resource_removed`), one test per `kind` in `tests/issues_activity.rs`; names come through the door (D2, a leak fixed: foreign names record `null`). `ProjectActivityRecorder` is `projects::activity` (`log`, `created`, `record`, `milestone_added`, `milestone_updated`, `snapshot`); the controller-written kinds of the member, label, resource and trash routes (3.3, 3.5) go through `log`. `tests/Feature/Activity/ActivityRecorderTest.php` (4 cases). |
 
 ### 5.4 Listeners and events
 
@@ -651,7 +651,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 96 files under `tests/` in the PHP app: 94 test files with **533** cases (counted as `it(`/`test(` calls plus `public function test_` methods) and 2 support files (`Pest.php`, `TestCase.php`). Rust ports so far: only the cases listed in the Rust column; most PHP areas are not ported yet.
 | Test file | Cases | Area | Rust counterpart | Status |
 |---|---|---|---|---|
-| `tests/Feature/Activity/ActivityRecorderTest.php` | 4 | Issues/Projects activity | `tests/issues_activity.rs` - the two issue cases (`logs_a_created_activity`, `logs_status_changed_and_assigned_from_a_snapshot_record_diff`); the two project cases wait for `ProjectActivityRecorder` (Phase 3). | partial |
+| `tests/Feature/Activity/ActivityRecorderTest.php` | 4 | Issues/Projects activity | `tests/issues_activity.rs` - the two issue cases (`logs_a_created_activity`, `logs_status_changed_and_assigned_from_a_snapshot_record_diff`); the two project cases: `the_recorder_writes_created_and_state_changed` in `tests/projects_write.rs`. | done |
 | `tests/Feature/Auth/AuthenticationTest.php` | 6 | Auth | `tests/auth.rs` + `tests/two_factor.rs` - all 6 (`users_with_two_factor_enabled_are_redirected_to_two_factor_challenge`). | done |
 | `tests/Feature/Auth/EmailVerificationTest.php` | 6 | Auth | `tests/email_verification.rs` - all 6; the `Verified` event assertions are dropped (no listener in PHP, the framework dispatches none). | done |
 | `tests/Feature/Auth/GithubOAuthTest.php` | 7 | Auth | - | todo |
@@ -709,8 +709,8 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Projects/ProjectListControllerTest.php` | 9 | Projects | `tests/projects_read.rs` | done |
 | `tests/Feature/Projects/ProjectMilestoneDetailTest.php` | 5 | Projects | `tests/projects_read.rs` | done |
 | `tests/Feature/Projects/ProjectMilestoneProgressTest.php` | 1 | Projects | `tests/projects_read.rs` | done |
-| `tests/Feature/Projects/ProjectMilestoneUpdateTest.php` | 6 | Projects | - | todo |
-| `tests/Feature/Projects/ProjectWriteControllerTest.php` | 8 | Projects | - | todo |
+| `tests/Feature/Projects/ProjectMilestoneUpdateTest.php` | 6 | Projects | `tests/projects_write.rs` cases 1-5 (case 6, the milestone page, is `php_milestone_cases` in `tests/projects_read.rs`) | done |
+| `tests/Feature/Projects/ProjectWriteControllerTest.php` | 8 | Projects | `tests/projects_write.rs` (the 8 cases, ported) | done |
 | `tests/Feature/Settings/PersonalTokensTest.php` | 14 | Settings | - | todo |
 | `tests/Feature/Settings/ProfileGithubLinkTest.php` | 2 | GitHub | - | todo |
 | `tests/Feature/Settings/ProfileTelegramUsernameTest.php` | 4 | Settings | - | todo |
@@ -784,7 +784,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 1315 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 1345 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
@@ -796,15 +796,15 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 <!-- parity-summary:start -->
 | Section | Total | done | partial | todo | n/a |
 |---|---|---|---|---|---|
-| 1. Routes | 157 | 81 | 3 | 63 | 10 |
+| 1. Routes | 157 | 85 | 3 | 59 | 10 |
 | 2. Inertia pages | 35 | 19 | 2 | 12 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 19 | 0 | 28 | 0 |
 | 4. Models and tables | 53 | 29 | 6 | 13 | 5 |
-| 5. Background work | 23 | 5 | 1 | 12 | 5 |
+| 5. Background work | 23 | 6 | 0 | 12 | 5 |
 | 6. Integrations | 29 | 8 | 2 | 15 | 4 |
 | 7. Middleware and cross-cutting | 40 | 14 | 8 | 12 | 6 |
-| 8. PHP tests (files) | 94 | 37 | 12 | 45 | 0 |
-| **Total** | **478** | **212** | **34** | **200** | **32** |
+| 8. PHP tests (files) | 94 | 40 | 11 | 43 | 0 |
+| **Total** | **478** | **220** | **32** | **194** | **32** |
 <!-- parity-summary:end -->
 
 ### Suggested port order

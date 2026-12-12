@@ -49,7 +49,7 @@ pub async fn show(
         .tab
         .and_then(|tab| TABS.iter().find(|candidate| **candidate == tab).copied())
         .unwrap_or(TABS[0]);
-    let project = project_by_slug(&ws, &slug).await??;
+    let project = project_by_slug(&ws, &slug).await?;
 
     let teams = teams_of(&ws, &project).await?;
     let team_ids: Vec<u64> = teams.iter().map(|team| team.id).collect();

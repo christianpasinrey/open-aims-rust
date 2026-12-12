@@ -3830,3 +3830,155 @@ mod projects_read_leaks {
     }
 }
 // ---- end Phase 3 task 4 ----
+
+// ---- Phase 3 task 2: project create and edit routes ----
+
+/// B's slug answers like an unknown one on all three routes that take a slug, with a valid body and
+/// with an invalid one (the project is found, or not, before anything is validated); B's rows are
+/// untouched.
+#[laravel::test]
+async fn leak_project_write_routes_take_b_slug_for_an_unknown_one(app: Application) -> laravel::Result<()> {
+    use app::modules::projects::models::{ProjectActivity, ProjectTeam};
+
+    let (a, b) = two_workspaces(&app).await?;
+    let own = create!(Project::factory() { workspace: &a.workspace }).await?;
+    let foreign = create!(Project::factory() { workspace: &b.workspace }).await?;
+    let foreign_milestone = create!(ProjectMilestone::factory() { project: &foreign }).await?;
+    let b_state = || async {
+        Ok::<_, laravel::Error>(json!({
+            "projects": Project::query().filter(Project::workspace_id.eq(b.workspace.id)).order_by(Project::id).get().await?,
+            "milestones": ProjectMilestone::query().filter(ProjectMilestone::project_id.eq(foreign.id)).order_by(ProjectMilestone::id).get().await?,
+            "activities": ProjectActivity::query().filter(ProjectActivity::project_id.eq(foreign.id)).count().await?,
+            "teams": ProjectTeam::query().filter(ProjectTeam::project_id.eq(foreign.id)).count().await?,
+        }))
+    };
+    let before = b_state().await?;
+
+    let tries = |slug: String, milestone: u64| {
+        vec![
+            ("patch", format!("/projects/{slug}"), json!({ "name": "Taken" })),
+            ("patch", format!("/projects/{slug}"), json!({ "name": "" })),
+            (
+                "post",
+                format!("/projects/{slug}/milestones"),
+                json!({ "name": "Taken" }),
+            ),
+            ("post", format!("/projects/{slug}/milestones"), json!({})),
+            (
+                "patch",
+                format!("/projects/{slug}/milestones/{milestone}"),
+                json!({ "name": "Taken" }),
+            ),
+            (
+                "patch",
+                format!("/projects/{slug}/milestones/{milestone}"),
+                json!({ "name": "" }),
+            ),
+        ]
+    };
+    let answer = |response: &laravel::testing::TestResponse| (response.status().as_u16(), response.json());
+    for (foreign_try, unknown_try) in tries(foreign.slug.clone(), foreign_milestone.id)
+        .into_iter()
+        .zip(tries("no-such-project".to_owned(), foreign_milestone.id))
+    {
+        let mut answers = Vec::new();
+        for (verb, uri, body) in [foreign_try, unknown_try] {
+            let request = if verb == "post" {
+                app.post(&uri)
+            } else {
+                app.patch(&uri)
+            };
+            let response = request
+                .acting_as(&a.user)
+                .header("accept", "application/json")
+                .json(body)
+                .await;
+            answers.push(answer(&response));
+        }
+        assert_eq!(answers[0].0, 404, "{answers:?}");
+        assert_eq!(answers[0], answers[1], "B's slug answers like an unknown one");
+    }
+    assert_eq!(b_state().await?, before, "B's rows are unchanged");
+    assert!(Project::find(own.id).await?.is_some(), "A's own project is there");
+    Ok(())
+}
+
+/// B's milestone id on A's project is "Milestone not found.", like an unknown id, with a valid and
+/// with an invalid body.
+#[laravel::test]
+async fn leak_project_milestone_update_of_b_milestone_on_a_project(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let own = create!(Project::factory() { workspace: &a.workspace }).await?;
+    let own_milestone = create!(ProjectMilestone::factory() { project: &own, name: "Mine" }).await?;
+    let foreign = create!(Project::factory() { workspace: &b.workspace }).await?;
+    let foreign_milestone = create!(ProjectMilestone::factory() { project: &foreign, name: "Theirs" }).await?;
+    for body in [json!({ "name": "Taken" }), json!({ "name": "" })] {
+        let mut answers = Vec::new();
+        for id in [foreign_milestone.id, 999_999] {
+            let response = app
+                .patch(format!("/projects/{}/milestones/{id}", own.slug))
+                .acting_as(&a.user)
+                .header("accept", "application/json")
+                .json(body.clone())
+                .await;
+            answers.push((response.status().as_u16(), response.json()));
+        }
+        assert_eq!(answers[0].0, 404);
+        assert_eq!(answers[0], answers[1]);
+    }
+    assert_eq!(
+        ProjectMilestone::find_or_fail(foreign_milestone.id).await?.name,
+        "Theirs"
+    );
+    assert_eq!(ProjectMilestone::find_or_fail(own_milestone.id).await?.name, "Mine");
+    Ok(())
+}
+
+/// A user of B as the lead is refused like a user nobody knows; B's team key is dropped; nothing of
+/// A's or B's changes.
+#[laravel::test]
+async fn leak_project_create_with_b_lead_and_b_team(app: Application) -> laravel::Result<()> {
+    use app::modules::projects::models::ProjectTeam;
+
+    let (a, b) = two_workspaces(&app).await?;
+    let answer = |lead: u64| {
+        let app = &app;
+        let user = &a.user;
+        async move {
+            let response = app
+                .post("/projects")
+                .acting_as(user)
+                .header("accept", "application/json")
+                .json(json!({ "name": "Led", "lead_user_id": lead }))
+                .await;
+            (response.status().as_u16(), response.json())
+        }
+    };
+    let foreign = answer(b.user.id).await;
+    assert_eq!(foreign.0, 422);
+    assert_eq!(foreign, answer(999_999).await, "B's user answers like nobody");
+    assert_eq!(Project::query().count().await?, 0);
+
+    let response = app
+        .post("/projects")
+        .acting_as(&a.user)
+        .json(json!({ "name": "Mine", "team_keys": [b.team.key, a.team.key] }))
+        .await;
+    assert_eq!(response.status().as_u16(), 302);
+    let project = Project::query()
+        .filter(Project::name.eq("Mine"))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(project.workspace_id, a.workspace.id);
+    let links = ProjectTeam::query()
+        .filter(ProjectTeam::project_id.eq(project.id))
+        .get()
+        .await?;
+    assert_eq!(
+        links.iter().map(|link| link.team_id).collect::<Vec<_>>(),
+        vec![a.team.id]
+    );
+    Ok(())
+}
+// ---- end Phase 3 task 2 ----

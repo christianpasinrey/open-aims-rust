@@ -1438,6 +1438,75 @@ async fn a_leavers_issues_join_the_unassigned_bucket_on_both_pages(app: Applicat
     Ok(())
 }
 
+/// Every kind the project activity recorder (Task 3.2) writes is shown by the project page with its
+/// payload, none blanked as an unknown kind.
+#[laravel::test]
+async fn the_project_page_shows_every_activity_the_recorder_writes(app: Application) -> laravel::Result<()> {
+    use app::modules::projects::activity;
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let mate = make_user("Mate Lead", "mate@recorder.test").await?;
+    join(&a.workspace, &mate, "member").await?;
+    let mut project = create!(Project::factory() { workspace: &a.workspace, slug: "recorded", name: "Before" }).await?;
+    let before = activity::snapshot(&project);
+    laravel::model::update!(project {
+        name: "After",
+        description: "now described",
+        state: "started",
+        priority: 2_u8,
+        lead_user_id: mate.id,
+        start_date: day("2026-03-01"),
+        target_date: day("2026-04-01"),
+    })
+    .await?;
+    activity::created(&ws, &project, Some(a.user.id)).await?;
+    activity::record(&ws, &project, &before, Some(a.user.id)).await?;
+    let milestone = create!(ProjectMilestone::factory() { project: &project, name: "Recorded milestone" }).await?;
+    activity::milestone_added(&ws, &project, &milestone, Some(a.user.id)).await?;
+    activity::milestone_updated(&ws, &project, &milestone, &["name"], true, Some(a.user.id)).await?;
+
+    let page = raw_page(&app, &a.user, "/projects/recorded").await;
+    let activities = page["props"]["activities"].as_array().unwrap();
+    let kinds: Vec<&str> = activities
+        .iter()
+        .map(|activity| activity["kind"].as_str().unwrap())
+        .collect();
+    for kind in [
+        "created",
+        "name_changed",
+        "description_changed",
+        "state_changed",
+        "priority_changed",
+        "lead_set",
+        "start_date_changed",
+        "target_date_changed",
+        "milestone_added",
+        "milestone_updated",
+        "milestone_reopened",
+    ] {
+        assert!(kinds.contains(&kind), "{kind} not written: {kinds:?}");
+    }
+    for activity in activities {
+        let kind = activity["kind"].as_str().unwrap();
+        if kind == "created" || kind == "description_changed" {
+            assert!(activity["payload"].is_null(), "{kind}");
+        } else {
+            let payload = activity["payload"].as_object().unwrap();
+            assert!(
+                payload.values().any(|value| !value.is_null()),
+                "{kind} has its payload blanked: {payload:?}"
+            );
+        }
+        assert_eq!(activity["actor"]["id"], a.user.id, "{kind}");
+    }
+    let lead = activities
+        .iter()
+        .find(|activity| activity["kind"] == "lead_set")
+        .unwrap();
+    assert_eq!(lead["payload"]["user_name"], "Mate Lead");
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------------------------
 // Limits and counts
 

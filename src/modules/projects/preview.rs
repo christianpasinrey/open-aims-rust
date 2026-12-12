@@ -13,7 +13,7 @@ use crate::modules::workspaces::members::member_users;
 const SUMMARY_CHARS: usize = 280;
 
 pub async fn show(ws: CurrentWorkspace, Params(slug): Params<String>) -> laravel::Result<Json<Value>> {
-    let project = project_by_slug(&ws, &slug).await??;
+    let project = project_by_slug(&ws, &slug).await?;
 
     let of_project = || ws.query::<Issue>().filter(Issue::project_id.eq(project.id));
     // Trashed issues are never counted, archived ones are; "completed" is `completed_at`, not the state.

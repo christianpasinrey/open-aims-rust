@@ -1,0 +1,108 @@
+//! Lock order of the project writes (review 3.2, M2). Every write under a project takes the
+//! project's row first and its children after: `save_project_edit` (project), `add_milestone` and
+//! `save_milestone_edit` (project, then milestone). Task 3.3's trash takes the project and then
+//! updates the milestones; a milestone edit that took the milestone first and met the project
+//! through the activity row's foreign key would wait for it while the trash waits for the
+//! milestone: a deadlock.
+//!
+//! A test shares one connection, so the deadlock itself cannot happen here. What can be checked is
+//! how the locks are taken, through the `before_executing` hook: the first statement after the
+//! start of the call's outermost transaction is the project's `FOR UPDATE`, and in a milestone edit
+//! the milestone's comes after it. The hooks are process-wide: its own test binary, one test.
+
+mod support;
+
+use std::sync::Mutex;
+
+use app::modules::projects::models::{Project, ProjectMilestone};
+use laravel::db;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use serde_json::json;
+
+/// Every statement in order: `project lock`, `milestone lock`, `begin {level}`, `query: ..`.
+static STATEMENTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn first_in_the_transaction(statements: &[String], what: &str) -> usize {
+    let level = |statement: &String| {
+        statement
+            .strip_prefix("begin ")
+            .map(|level| level.parse::<usize>().unwrap())
+    };
+    let outermost = statements
+        .iter()
+        .filter_map(level)
+        .min()
+        .unwrap_or_else(|| panic!("{what}: no transaction: {statements:#?}"));
+    let begin = statements
+        .iter()
+        .position(|statement| level(statement) == Some(outermost))
+        .unwrap();
+    let first = statements[begin + 1..]
+        .iter()
+        .position(|statement| level(statement).is_none())
+        .unwrap_or_else(|| panic!("{what}: an empty transaction"));
+    assert_eq!(
+        statements[begin + 1 + first],
+        "project lock",
+        "{what}: the first statement of the transaction must lock the project: {statements:#?}"
+    );
+    begin + 1 + first
+}
+
+#[laravel::test]
+async fn every_project_write_locks_the_project_first(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, name: "Old" }).await?;
+    let milestone = create!(ProjectMilestone::factory() { project: &project, name: "M1" }).await?;
+    db::manager().before_executing(|query| {
+        let sql = query.sql.to_lowercase();
+        let entry = if sql.contains("for update") && sql.contains("from `project_milestones`") {
+            "milestone lock".to_owned()
+        } else if sql.contains("for update") && sql.contains("from `projects`") {
+            "project lock".to_owned()
+        } else {
+            format!("query: {sql}")
+        };
+        STATEMENTS.lock().unwrap().push(entry);
+        Ok(())
+    });
+    db::manager().before_starting_transaction(|_, level| {
+        STATEMENTS.lock().unwrap().push(format!("begin {level}"));
+        Ok(())
+    });
+
+    let slug = project.slug.clone();
+    let requests = [
+        (
+            "project edit",
+            app.patch(format!("/projects/{slug}")),
+            json!({ "name": "Renamed" }),
+        ),
+        (
+            "milestone add",
+            app.post(format!("/projects/{slug}/milestones")),
+            json!({ "name": "M2" }),
+        ),
+        (
+            "milestone edit",
+            app.patch(format!("/projects/{slug}/milestones/{}", milestone.id)),
+            json!({ "name": "Renamed", "completed": true }),
+        ),
+    ];
+    for (what, request, body) in requests {
+        STATEMENTS.lock().unwrap().clear();
+        let response = request.acting_as(&a.user).json(body).await;
+        assert_eq!(response.status().as_u16(), 302, "{what}");
+        let statements = STATEMENTS.lock().unwrap().clone();
+        let at = first_in_the_transaction(&statements, what);
+        if what == "milestone edit" {
+            let milestone_lock = statements
+                .iter()
+                .position(|statement| statement == "milestone lock")
+                .unwrap_or_else(|| panic!("{what}: the milestone is locked: {statements:#?}"));
+            assert!(at < milestone_lock, "{what}: project, then milestone: {statements:#?}");
+        }
+    }
+    Ok(())
+}

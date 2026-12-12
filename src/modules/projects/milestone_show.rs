@@ -19,7 +19,7 @@ use crate::modules::projects::lookup::{
 use crate::modules::projects::models::ProjectMilestone;
 
 pub async fn show(ws: CurrentWorkspace, Params((slug, milestone)): Params<(String, u64)>) -> laravel::Result<Page> {
-    let project = project_by_slug(&ws, &slug).await??;
+    let project = project_by_slug(&ws, &slug).await?;
     let teams = teams_of(&ws, &project).await?;
     let milestones = ws
         .query::<ProjectMilestone>()
