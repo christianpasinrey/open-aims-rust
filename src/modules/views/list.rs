@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use crate::core::workspace::CurrentWorkspace;
 use crate::models::php_date::iso8601;
 use crate::modules::teams::models::Team;
+use crate::modules::views::filters::as_php_array;
 use crate::modules::views::lookup::visible_to;
 use crate::modules::views::models::IssueView;
 use crate::modules::workspaces::members::member_users;
@@ -88,12 +89,11 @@ pub async fn index(ws: CurrentWorkspace, Query(query): Query<ViewsQuery>) -> lar
     ))
 }
 
-/// PHP's `$v->filters ?? []`: what the column holds, and `[]` for nothing or an empty object (PHP
-/// decodes both into the same empty array).
+/// PHP's `$v->filters ?? []` after the `array` cast decoded the column: `[]` for nothing, and at every
+/// level an empty object is `[]` and an object with the keys `0`, `1`, ... in order is a list.
 fn filters_json(filters: &Value) -> Value {
     match filters {
         Value::Null => json!([]),
-        Value::Object(map) if map.is_empty() => json!([]),
-        other => other.clone(),
+        other => as_php_array(other.clone()),
     }
 }

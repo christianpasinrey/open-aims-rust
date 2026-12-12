@@ -48,16 +48,18 @@ impl ValidationRule for FiltersShape {
     }
 }
 
-/// Counts the JSON a value takes and how deep it goes, stopping early once it is past the bounds so
-/// a hostile body costs no more than the bound.
+/// Counts the JSON a value takes (as it would be stored: the exact text of a number, a string with
+/// its escapes) and how many containers deep it goes, stopping early once it is past the bounds so a
+/// hostile body costs no more than the bound. A scalar is no level: `{"a": 1}` is one level deep.
 fn measure(value: &InputValue, depth: usize, bytes: &mut usize, deepest: &mut usize) {
-    *deepest = (*deepest).max(depth);
     if *deepest > MAX_DEPTH || *bytes > MAX_BYTES {
         return;
     }
+    let text = |text: &str| serde_json::to_string(text).map_or(0, |json| json.len());
     match value {
         InputValue::Array(items) => {
-            *bytes += 2 + items.len();
+            *deepest = (*deepest).max(depth);
+            *bytes += 2 + items.len().saturating_sub(1);
             for item in items {
                 measure(item, depth + 1, bytes, deepest);
                 if *deepest > MAX_DEPTH || *bytes > MAX_BYTES {
@@ -66,17 +68,21 @@ fn measure(value: &InputValue, depth: usize, bytes: &mut usize, deepest: &mut us
             }
         }
         InputValue::Object(map) => {
-            *bytes += 2 + map.len();
+            *deepest = (*deepest).max(depth);
+            *bytes += 2 + map.len().saturating_sub(1);
             for (key, item) in map {
-                *bytes += key.len() + 3;
+                *bytes += text(key) + 1;
                 measure(item, depth + 1, bytes, deepest);
                 if *deepest > MAX_DEPTH || *bytes > MAX_BYTES {
                     return;
                 }
             }
         }
-        InputValue::String(text) => *bytes += text.len() + 2,
-        _ => *bytes += 8,
+        InputValue::String(string) => *bytes += text(string),
+        InputValue::Number(number) => *bytes += number.as_str().len(),
+        InputValue::Bool(true) => *bytes += 4,
+        InputValue::Bool(false) => *bytes += 5,
+        _ => *bytes += 4,
     }
 }
 
@@ -87,7 +93,7 @@ impl ValidationRule for MaxBytes {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
         match field.value {
             Some(InputValue::String(text)) if text.len() > self.0 => Err(field.reject(format!(
-                "The :attribute field must not be greater than {} characters.",
+                "The :attribute field must not be greater than {} bytes.",
                 self.0
             ))),
             _ => Ok(()),

@@ -199,6 +199,13 @@ pub async fn destroy(ws: CurrentWorkspace, Params(id): Params<String>) -> larave
         .ok_or_else(|| laravel::abort(403))?;
     db::transaction(async |_| {
         ws.lock(&membership).await?;
+        // A toggle of the same user may have removed it since it was read: that is a not found.
+        let favourite = ws
+            .query::<UserFavourite>()
+            .filter(UserFavourite::id.eq(favourite.id) & UserFavourite::user_id.eq(ws.user_id()))
+            .first()
+            .await?
+            .ok_or_else(|| laravel::abort_with(404, NOT_FOUND))?;
         ws.force_delete(&favourite).await?;
         if let (true, Some(view)) = (favourite.kind == "view", favourite.target_id) {
             set_favorite_flag(&ws, view, Some(false)).await?;
