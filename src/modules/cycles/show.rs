@@ -152,33 +152,6 @@ fn weekdays(now: Timestamp, ends_at: Timestamp) -> u32 {
     u32::try_from(weeks * 5 + extra).unwrap_or(u32::MAX)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_weekdays_equal_a_count_day_by_day() {
-        for start in 0..14_i64 {
-            for length in 0..40_i64 {
-                let (now, end) = (start * 86_400 + 5_000, (start + length) * 86_400);
-                let (now, end) = (
-                    Timestamp::from_second(now).unwrap(),
-                    Timestamp::from_second(end).unwrap(),
-                );
-                let slow = (start..=start + length)
-                    .filter(|day| !matches!((day + 4).rem_euclid(7), 0 | 6))
-                    .count();
-                assert_eq!(weekdays(now, end) as usize, slow, "{start} {length}");
-            }
-        }
-        let past = (
-            Timestamp::from_second(10 * 86_400).unwrap(),
-            Timestamp::from_second(3 * 86_400).unwrap(),
-        );
-        assert_eq!(weekdays(past.0, past.1), 0);
-    }
-}
-
 /// What the issues point at, each read once: their own states, teams, projects, assignees.
 struct Related {
     states: HashMap<u64, WorkflowState>,
@@ -302,7 +275,7 @@ impl Rows<'_> {
         for issue in self.issues {
             tally(&mut buckets, issue.assignee_user_id, self.done(issue));
         }
-        buckets.sort_by(|left, right| right.total.cmp(&left.total));
+        buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
         buckets
             .iter()
             .map(|bucket| {
@@ -325,7 +298,7 @@ impl Rows<'_> {
                 tally(&mut buckets, label.id, self.done(issue));
             }
         }
-        buckets.sort_by(|left, right| right.total.cmp(&left.total));
+        buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
         buckets
             .iter()
             .map(|bucket| {
@@ -371,7 +344,7 @@ impl Rows<'_> {
             let live = issue.project_id.filter(|id| self.related.projects.contains_key(id));
             tally(&mut buckets, live, self.done(issue));
         }
-        buckets.sort_by(|left, right| right.total.cmp(&left.total));
+        buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
         buckets
             .iter()
             .map(|bucket| {
@@ -470,4 +443,31 @@ async fn resources_of(ws: &CurrentWorkspace, cycle: &Cycle) -> laravel::Result<V
         }));
     }
     Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_weekdays_equal_a_count_day_by_day() {
+        for start in 0..14_i64 {
+            for length in 0..40_i64 {
+                let (now, end) = (start * 86_400 + 5_000, (start + length) * 86_400);
+                let (now, end) = (
+                    Timestamp::from_second(now).unwrap(),
+                    Timestamp::from_second(end).unwrap(),
+                );
+                let slow = (start..=start + length)
+                    .filter(|day| !matches!((day + 4).rem_euclid(7), 0 | 6))
+                    .count();
+                assert_eq!(weekdays(now, end) as usize, slow, "{start} {length}");
+            }
+        }
+        let past = (
+            Timestamp::from_second(10 * 86_400).unwrap(),
+            Timestamp::from_second(3 * 86_400).unwrap(),
+        );
+        assert_eq!(weekdays(past.0, past.1), 0);
+    }
 }

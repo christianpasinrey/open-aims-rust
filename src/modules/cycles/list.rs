@@ -150,7 +150,7 @@ pub async fn index(ws: CurrentWorkspace, Query(query): Query<CycleListQuery>) ->
         rows.retain(|row| row.state == view);
     }
     if query.sort.as_deref() == Some("number_desc") {
-        rows.sort_by(|left, right| right.number.cmp(&left.number));
+        rows.sort_by_key(|row| std::cmp::Reverse(row.number));
     }
 
     Ok(inertia::render(
