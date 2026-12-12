@@ -78,7 +78,7 @@ impl PlanArgs {
 
 /// A string argument the tool writes to a `date` column: PHP's strict MySQL refuses `''`, a failure
 /// (`-32603`). `Ok(None)` for a null or missing date.
-fn date_argument(value: Option<&Value>) -> Result<Option<Date>, ToolError> {
+pub(crate) fn date_argument(value: Option<&Value>) -> Result<Option<Date>, ToolError> {
     match value {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(text)) if php_trim(text).is_empty() => Err(ToolError::failed("blank date")),

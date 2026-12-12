@@ -206,12 +206,13 @@ pub struct AssigneeBucket<'a> {
     pub completed: u64,
 }
 
-/// The issues grouped by assignee, biggest group first (ties keep the order the groups appeared).
+/// The issues grouped by assignee in the order the groups first appear (the `cycles-get` tool lists
+/// them so); [`bucket_by_assignee`] is the same grouping, biggest group first.
 /// `assignee` is the user to name for an issue, `None` when it has none or the user is no longer a
 /// member of the workspace (D46): those issues count together in the single bucket whose `user` is
 /// `None`, where PHP gives such a user a bucket of their own, with their name. The project pages and
 /// the cycle page use this one rule.
-pub fn bucket_by_assignee<'a>(
+pub fn group_by_assignee<'a>(
     issues: &[Issue],
     assignee: impl Fn(&Issue) -> Option<&'a User>,
     completed: impl Fn(&Issue) -> bool,
@@ -238,6 +239,16 @@ pub fn bucket_by_assignee<'a>(
             buckets[index].completed += 1;
         }
     }
+    buckets
+}
+
+/// [`group_by_assignee`], biggest group first (ties keep the order the groups appeared).
+pub fn bucket_by_assignee<'a>(
+    issues: &[Issue],
+    assignee: impl Fn(&Issue) -> Option<&'a User>,
+    completed: impl Fn(&Issue) -> bool,
+) -> Vec<AssigneeBucket<'a>> {
+    let mut buckets = group_by_assignee(issues, assignee, completed);
     buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
     buckets
 }
