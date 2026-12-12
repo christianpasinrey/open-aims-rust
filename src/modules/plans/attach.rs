@@ -78,11 +78,13 @@ struct Demotion {
 /// current plan whatever the interleaving (PHP's `lockForUpdate()->max('version')`).
 ///
 /// **Precondition: the caller's transaction must have locked the planable's row (`FOR UPDATE`) as
-/// its first statement, with no plain (consistent) read before it.** The plans are read with a plain
-/// read, whose REPEATABLE READ snapshot is taken at the transaction's first consistent read; only
-/// when that comes after the lock does it see the plan a competing call committed. Break it and two
-/// calls get the same version and two current plans, which no unique key catches. `save_edit`
-/// (`lock_for_edit` first) is the only caller; `tests/mcp_issues_write_locks.rs` checks the order.
+/// its first statement, with no plain (consistent) read before it, or have created that row itself**
+/// (no other transaction can see it, so none can attach to it first). The plans are read with a
+/// plain read, whose REPEATABLE READ snapshot is taken at the transaction's first consistent read;
+/// only when that comes after the lock does it see the plan a competing call committed. Break it and
+/// two calls get the same version and two current plans, which no unique key catches. The callers:
+/// `save_edit` (`lock_for_edit` first; `tests/mcp_issues_write_locks.rs` checks the order) and
+/// `issues-create` (a new issue).
 pub async fn attach_plan(ws: &CurrentWorkspace, planable: Planable<'_>, draft: PlanDraft) -> laravel::Result<Plan> {
     // A plan's parent is polymorphic, so the door cannot check it on insert: the lock reads the
     // planable through the door.

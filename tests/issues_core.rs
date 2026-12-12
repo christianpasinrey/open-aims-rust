@@ -17,6 +17,7 @@ use app::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
 use app::modules::plans::attach::{PlanDraft, Planable, attach_issue_plan, attach_plan, current_plan};
 use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use app::modules::projects::models::{Project, ProjectMilestone};
+use app::modules::teams::models::{IssueLabel, Label};
 use app::modules::workspaces::models::WorkspaceMember;
 use laravel::db;
 use laravel::http::client::Attachment;
@@ -629,5 +630,70 @@ async fn estimates_replay_phps_tokens_on_the_page_and_in_issues_get(app: Applica
         let got = payload(&call_tool(&app, &a.user, "issues-get", json!({ "identifier": identifier })).await);
         assert_eq!(got["estimate"], expected, "issues-get, {case}");
     }
+    Ok(())
+}
+
+/// Decision D57 (whole-phase M8): `issues-create` links labels through `ws.pivot(..).attach`, which
+/// stamps the join rows like every other writer, and stores its plan through `attach_issue_plan`.
+#[laravel::test]
+async fn issues_create_writes_label_links_through_the_pivot(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let backend = create!(Label::factory() { team: &a.team, name: "backend" }).await?;
+    let frontend = create!(Label::factory() { team: &a.team, name: "frontend" }).await?;
+    // The fixture's issues 1..3 were made by the factory, which leaves the counter at 0.
+    let mut team = a.team.clone();
+    laravel::model::update!(team { issue_counter: 3_u64 }).await?;
+
+    let created = payload(
+        &call_tool(
+            &app,
+            &a.user,
+            "issues-create",
+            json!({
+                "team_key": "AAA",
+                "title": "Linked",
+                "labels": ["frontend", "backend", "FRONTEND"],
+                "skip_scrum": true,
+                "plan_content": "<p>plan</p>",
+                "plan_format": "html",
+            }),
+        )
+        .await,
+    );
+    assert_eq!(created["labels_applied"], json!(["frontend", "backend"]));
+    assert_eq!(created["plan"]["version"], 1);
+
+    let issue = Issue::query()
+        .filter(Issue::title.eq("Linked"))
+        .first()
+        .await?
+        .expect("the new issue");
+    let links = IssueLabel::query()
+        .filter(IssueLabel::issue_id.eq(issue.id))
+        .order_by(IssueLabel::id)
+        .get()
+        .await?;
+    assert_eq!(
+        links.iter().map(|link| link.label_id).collect::<Vec<_>>(),
+        [frontend.id, backend.id]
+    );
+    for link in &links {
+        assert!(
+            link.created_at.is_some() && link.updated_at.is_some(),
+            "a stamped join row: {link:?}"
+        );
+    }
+
+    let plans = Plan::query()
+        .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id))
+        .get()
+        .await?;
+    assert_eq!(
+        plans
+            .iter()
+            .map(|plan| (plan.version, plan.is_current, plan.format.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, true, "html")]
+    );
     Ok(())
 }
