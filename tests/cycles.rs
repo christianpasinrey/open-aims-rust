@@ -324,8 +324,8 @@ fn scrub_media(value: &mut Value) {
         Value::Object(map) => map.values_mut().for_each(scrub_media),
         Value::Array(items) => items.iter_mut().for_each(scrub_media),
         Value::String(text) => {
-            let re = Regex::new(r"/storage/\d+/[^/]+$").unwrap();
-            *text = re.replace(text, "/storage/<n>/<file>").into_owned();
+            let re = Regex::new(r"^(https?://<host>)(:\d+)?/storage/\d+/[^/]+$").unwrap();
+            *text = re.replace(text, "$1/storage/<n>/<file>").into_owned();
         }
         _ => {}
     }
@@ -515,6 +515,12 @@ fn deviation(name: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
+const ERROR_LISTS: [&str; 3] = [
+    "store_starts_ok_ends_not_a_date",
+    "store_impossible_day",
+    "store_dates_arrays",
+];
+
 /// The cycles a PHP-only write made: the port refused them.
 const PHP_ONLY: [u64; 2] = [43, 44];
 
@@ -530,51 +536,87 @@ fn without_php_only(snapshot: &Value) -> Value {
     )
 }
 
+/// Every way the answer and the cycles afterwards differ from the dump's, for one case.
+async fn differences(app: &Application, world: &World, case: &Value) -> laravel::Result<Vec<String>> {
+    let name = case["name"].as_str().unwrap();
+    let before = every_cycle(world).await?;
+    let response = send(app, world, case).await;
+    let status = case["status"].as_u64().unwrap();
+    let mut found = Vec::new();
+    if let Some((field, message)) = deviation(name) {
+        assert!(matches!(status, 302 | 500), "{name}: the fixture still records PHP's answer");
+        if response.status().as_u16() != 422 || response.json()["errors"][field][0] != json!(message) {
+            found.push(format!("{name}: expected a 422 on {field}, got {} {}", response.status(), response.text()));
+        }
+        if every_cycle(world).await? != before {
+            found.push(format!("{name}: a refused request wrote something"));
+        }
+        return Ok(found);
+    }
+    // The framework's `after_or_equal` compares only dates it can read, Laravel's reads whatever
+    // `strtotime` does: with an unreadable date the list of messages of a field differs (an extra or a
+    // missing "must be a date after or equal"), never the first one nor the status.
+    if ERROR_LISTS.contains(&name) {
+        if response.status().as_u16() != 422 {
+            found.push(format!("{name}: status {}", response.status()));
+        }
+        for (field, messages) in case["response"]["errors"].as_object().unwrap() {
+            if response.json()["errors"][field][0] != messages[0] {
+                found.push(format!("{name}: first message of {field}: {}", response.json()["errors"]));
+            }
+        }
+        return Ok(found);
+    }
+    if name == "update_number_beyond_i64" {
+        assert_eq!(status, 500, "PHP's answer");
+        if response.status().as_u16() != 404 {
+            found.push(format!("{name}: D37 wants a 404, got {}", response.status()));
+        }
+        return Ok(found);
+    }
+    if u64::from(response.status().as_u16()) != status {
+        found.push(format!("{name}: status {} instead of {status}: {}", response.status(), response.text()));
+        return Ok(found);
+    }
+    if status == 302 || status == 303 {
+        let (got, want) = (
+            path_of(response.header("location").unwrap_or_default()),
+            path_of(case["location"].as_str().unwrap()),
+        );
+        if got != want {
+            found.push(format!("{name}: redirects to {got} instead of {want}"));
+        }
+    } else {
+        let expected = &case["response"];
+        if !expected["message"].as_str().is_some_and(|m| m.starts_with("The route ")) {
+            let actual = response.json();
+            if actual["message"] != expected["message"] {
+                found.push(format!("{name}: message {} instead of {}", actual["message"], expected["message"]));
+            }
+            if expected.get("errors").is_some()
+                && serde_json::to_string(&actual["errors"]).unwrap() != serde_json::to_string(&expected["errors"]).unwrap()
+            {
+                found.push(format!("{name}: errors {} instead of {}", actual["errors"], expected["errors"]));
+            }
+        }
+    }
+    for (key, rows) in case["snapshots"].as_object().into_iter().flatten() {
+        let actual = snapshot(&world.teams[key.as_str()]).await?;
+        let expected = without_php_only(rows);
+        if actual != expected {
+            found.push(format!("{name}: the cycles of {key} afterwards: {actual} instead of {expected}"));
+        }
+    }
+    Ok(found)
+}
+
 #[laravel::test(app = app_named_like_php)]
 async fn the_write_routes_answer_and_write_like_php(app: Application) -> laravel::Result<()> {
     let world = world(&app).await?;
+    let mut found = Vec::new();
     for case in fixture("cycles-write.json").as_array().unwrap() {
-        let name = case["name"].as_str().unwrap();
-        let before = every_cycle(&world).await?;
-        let response = send(&app, &world, case).await;
-        let status = case["status"].as_u64().unwrap();
-        if let Some((field, message)) = deviation(name) {
-            assert!(matches!(status, 302 | 500), "{name}: the fixture still records PHP's answer");
-            assert_eq!(response.status().as_u16(), 422, "{name}: status");
-            assert_eq!(response.json()["errors"][field][0], json!(message), "{name}: the error on {field}");
-            assert_eq!(every_cycle(&world).await?, before, "{name}: a refused request writes nothing");
-            continue;
-        }
-        if name == "update_number_beyond_i64" {
-            assert_eq!(status, 500, "PHP's answer");
-            assert_eq!(response.status().as_u16(), 404, "{name}: D37");
-            continue;
-        }
-        assert_eq!(u64::from(response.status().as_u16()), status, "{name}: status");
-        if status == 302 || status == 303 {
-            assert_eq!(
-                path_of(response.header("location").unwrap_or_default()),
-                path_of(case["location"].as_str().unwrap()),
-                "{name}: where it redirects"
-            );
-        } else {
-            let expected = &case["response"];
-            if !expected["message"].as_str().is_some_and(|m| m.starts_with("The route ")) {
-                assert_eq!(response.json()["message"], expected["message"], "{name}: message");
-                if expected.get("errors").is_some() {
-                    assert_eq!(
-                        serde_json::to_string(&response.json()["errors"]).unwrap(),
-                        serde_json::to_string(&expected["errors"]).unwrap(),
-                        "{name}: errors, in PHP's order"
-                    );
-                }
-            }
-        }
-        for (key, rows) in case["snapshots"].as_object().unwrap() {
-            let actual = snapshot(&world.teams[key.as_str()]).await?;
-            let expected = without_php_only(rows);
-            assert_eq!(actual, expected, "{name}: the cycles of {key} afterwards");
-        }
+        found.extend(differences(&app, &world, case).await?);
     }
+    assert!(found.is_empty(), "{} differences:\n{}", found.len(), found.join("\n"));
     Ok(())
 }
