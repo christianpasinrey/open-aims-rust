@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
+use crate::modules::issues::identifier::IssueNotFound;
 use crate::modules::issues::refs::{find_issue_by_identifier, milestone_not_found, project_milestone, team_labels};
 use crate::modules::issues::write::{IssueEdit, MilestoneNotInProject, save_edit};
 use crate::modules::plans::attach::PlanDraft;
@@ -363,6 +364,10 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         Ok(plan) => plan,
         // The milestone was resolved against the project read above; the issue was moved before
         // the lock (review M11). Answer as if it had been resolved against the project it is in.
+        // Trashed since the lookup above (a project trash takes its issues): the lookup's answer.
+        Err(error) if error.downcast_ref::<IssueNotFound>() == Some(&IssueNotFound::Issue) => {
+            return Err(ToolError::message(format!("Issue {raw_identifier} not found.")));
+        }
         Err(error) => match (error.downcast_ref::<MilestoneNotInProject>(), &milestone_reference) {
             (Some(refused), Some(reference)) => {
                 return Err(ToolError::Message(

@@ -359,12 +359,25 @@ pub async fn save_edit(
 /// and then asked for the parent could wait for a link that holds the parent and asks for the issue
 /// (MySQL kills one of the two with error 1213). `WHERE id IN (..) ORDER BY id FOR UPDATE` takes the
 /// rows in primary key order whichever of the two is the parent.
+///
+/// The issue was read through this door before the transaction, so when the lock no longer finds it
+/// it was trashed or deleted in between (a project trash takes its issues with it): that is
+/// [`identifier::IssueNotFound::Issue`], the `404` the lookup gives for an issue that is not there,
+/// and the tools answer their own "not found" text. The door's `OutsideWorkspace` would be a failure
+/// (`-32603`, a `403` on the web).
 async fn lock_for_edit(ws: &CurrentWorkspace, issue: &Issue, parent: Sometimes<Option<u64>>) -> laravel::Result<Issue> {
+    let gone = |error: laravel::Error| {
+        if error.downcast_ref::<WorkspaceViolation>() == Some(&WorkspaceViolation::OutsideWorkspace) {
+            identifier::IssueNotFound::Issue.into()
+        } else {
+            error
+        }
+    };
     let Sometimes::Present(Some(parent_id)) = parent else {
-        return ws.lock(issue).await;
+        return ws.lock(issue).await.map_err(gone);
     };
     if parent_id == issue.id {
-        return ws.lock(issue).await;
+        return ws.lock(issue).await.map_err(gone);
     }
     let rows = ws
         .query::<Issue>()
@@ -373,6 +386,9 @@ async fn lock_for_edit(ws: &CurrentWorkspace, issue: &Issue, parent: Sometimes<O
         .lock_for_update()
         .get()
         .await?;
+    if !rows.iter().any(|row| row.id == issue.id) {
+        return Err(identifier::IssueNotFound::Issue.into());
+    }
     // A parent the door cannot see (another workspace's, a trashed one) is refused by the update
     // itself; here the pair is missing one row.
     if rows.len() != 2 {
