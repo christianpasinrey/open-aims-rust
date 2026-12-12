@@ -70,7 +70,7 @@
                     "label": "Core work",
                     "icon": "Star",
                     "color": null,
-                    "href": "/views/4",
+                    "href": "/views/@view.core_team",
                     "target_id": "<id:target:1>",
                     "target_type": "App\\Modules\\Views\\Models\\IssueView"
                 },
@@ -108,10 +108,10 @@
                     "labels": [
                         -3,
                         "-4",
-                        9.999999999999999e+29
+                        1.0e+19
                     ],
                     "project": "1e30",
-                    "priority": 9.999999999999999e+29
+                    "priority": 1.0e+19
                 },
                 "grouping": "status",
                 "sorting": "priority",

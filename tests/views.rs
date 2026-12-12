@@ -1,0 +1,946 @@
+//! Task 3.8: saved views (`/views`) and favourites (`/favourites`) compared with the fixtures of
+//! `tools/reference/sections/p3-8-views-favourites.php`.
+//!
+//! [`world`] is that section's data, step by step and minute by minute: keep the two in sync. The
+//! pages are requested at the section's clock (2026-03-04 12:00 UTC); the write cases replay the
+//! dump's in file order on one dataset, each at the minute the dump ran it, views first and
+//! favourites after (the favourites' world is what the views' cases left).
+
+mod support;
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use app::core::workspace::CurrentWorkspace;
+use app::models::User;
+use app::modules::favourites::models::UserFavourite;
+use app::modules::teams::models::Team;
+use app::modules::views::models::IssueView;
+use app::modules::workspaces::models::Workspace;
+use laravel::model::create;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
+use regex::Regex;
+use serde_json::{Map, Value, json};
+use support::join;
+use support::normalize::{differences_between, normalize};
+
+fn app_named_like_php() -> Application {
+    app::testing::configure()
+        .with_envs([("APP_NAME", "Dermolinear")])
+        .create()
+}
+
+fn ts(text: &str) -> Timestamp {
+    format!("{}Z", text.replace(' ', "T")).parse().unwrap()
+}
+
+fn at(app: &Application, text: &str) {
+    app.travel_to(ts(text));
+}
+
+pub struct World {
+    pub users: HashMap<&'static str, User>,
+    /// `A` (View Lab), `B` (Other Lab), `L` (Lone Lab).
+    pub ws: HashMap<&'static str, Workspace>,
+    pub teams: HashMap<&'static str, Team>,
+    pub views: HashMap<String, u64>,
+    pub favs: HashMap<String, u64>,
+}
+
+async fn user(name: &str, email: &str) -> laravel::Result<User> {
+    create!(User::factory() { name: name, email: email, email_verified_at: laravel::now() }).await
+}
+
+async fn workspace(name: &str, slug: &str, owner: &User) -> laravel::Result<Workspace> {
+    let workspace =
+        create!(Workspace::factory() { name: name, slug: slug, owner: owner, join_policy: "request" }).await?;
+    join(&workspace, owner, "owner").await?;
+    Ok(workspace)
+}
+
+async fn team(workspace: &Workspace, name: &str, key: &str, color: &str) -> laravel::Result<Team> {
+    create!(Team::factory() { workspace: workspace, name: name, key: key, color: color }).await
+}
+
+/// One view of the dump's world.
+pub struct V<'a> {
+    pub name: &'a str,
+    pub scope: &'a str,
+    pub team: Option<&'a Team>,
+    pub filters: Value,
+    pub grouping: &'a str,
+    pub sorting: &'a str,
+    pub favorite: bool,
+    pub order: u32,
+    pub description: Option<&'a str>,
+}
+
+impl<'a> V<'a> {
+    pub fn new(name: &'a str, scope: &'a str, filters: Value) -> Self {
+        V {
+            name,
+            scope,
+            team: None,
+            filters,
+            grouping: "status",
+            sorting: "priority",
+            favorite: false,
+            order: 0,
+            description: None,
+        }
+    }
+}
+
+pub async fn make_view(
+    views: &mut HashMap<String, u64>,
+    workspace: &Workspace,
+    owner: &User,
+    spec: V<'_>,
+) -> laravel::Result<IssueView> {
+    let view = create!(IssueView::factory() {
+        workspace_id: workspace.id,
+        owner_user_id: owner.id,
+        name: spec.name,
+        description: spec.description.map(str::to_owned),
+        scope: spec.scope,
+        team_id: spec.team.map(|team| team.id),
+        filters: spec.filters,
+        grouping: spec.grouping,
+        sorting: spec.sorting,
+        is_favorite: spec.favorite,
+        sort_order: spec.order,
+    })
+    .await?;
+    views.insert(spec.name.to_owned(), view.id);
+    Ok(view)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn make_favourite(
+    favs: &mut HashMap<String, u64>,
+    name: &str,
+    user: &User,
+    workspace: &Workspace,
+    kind: &str,
+    label: &str,
+    href: &str,
+    target: Option<(&str, u64)>,
+    order: u32,
+) -> laravel::Result<()> {
+    let favourite = create!(UserFavourite::factory() {
+        user: user,
+        workspace: workspace,
+        kind: kind,
+        target_type: target.map(|(kind, _)| kind.to_owned()),
+        target_id: target.map(|(_, id)| id),
+        label: label,
+        icon: "Star",
+        color: Option::<String>::None,
+        href: href,
+        sort_order: order,
+    })
+    .await?;
+    favs.insert(name.to_owned(), favourite.id);
+    Ok(())
+}
+
+const VIEW_TYPE: &str = "App\\Modules\\Views\\Models\\IssueView";
+
+/// The dump section's data. Leaves the clock at the end of the seeding.
+pub async fn world(app: &Application) -> laravel::Result<World> {
+    at(app, "2026-03-02 09:00:00");
+    let sam = user("Sam Owner", "sam@views.test").await?;
+    let dan = user("Dan Admin", "dan@views.test").await?;
+    let mia = user("Mia Member", "mia@views.test").await?;
+    let gus = user("Gus Guest", "gus@views.test").await?;
+    let ben = user("Ben Other", "ben@views.test").await?;
+    let lone = user("Lone Owner", "lone@views.test").await?;
+    let ex = user("Ex Member", "ex@views.test").await?;
+    let a = workspace("View Lab", "view-lab", &sam).await?;
+    join(&a, &dan, "admin").await?;
+    join(&a, &mia, "member").await?;
+    join(&a, &gus, "guest").await?;
+    let b = workspace("Other Lab", "other-lab", &ben).await?;
+    let l = workspace("Lone Lab", "lone-lab", &lone).await?;
+
+    at(app, "2026-03-02 09:01:00");
+    let core = team(&a, "Core", "VWC", "#6366f1").await?;
+    let design = team(&a, "Design", "VWD", "#ec4899").await?;
+    let gone = team(&a, "Gone", "GON", "#6366f1").await?;
+    let other_team = team(&b, "Elsewhere", "OVW", "#f59e0b").await?;
+
+    let mut views = HashMap::new();
+    at(app, "2026-03-02 10:00:00");
+    let mut v = V::new(
+        "mine",
+        "personal",
+        json!({ "assignee": "me", "state": "In Progress", "priority": 2 }),
+    );
+    v.description = Some("My own work");
+    make_view(&mut views, &a, &sam, v).await?;
+    make_view(
+        &mut views,
+        &a,
+        &mia,
+        V::new("mia_private", "personal", json!({ "state": "Todo" })),
+    )
+    .await?;
+    make_view(&mut views, &a, &dan, V::new("dan_private", "personal", json!([]))).await?;
+
+    at(app, "2026-03-02 10:01:00");
+    let mut v = V::new(
+        "core_team",
+        "team",
+        json!({ "team": "IGNORED", "assignee": "me", "state": "Todo", "priority": 3, "project": 12, "labels": [1, 2, 3] }),
+    );
+    v.team = Some(&core);
+    v.grouping = "assignee";
+    v.sorting = "updated";
+    v.favorite = true;
+    v.order = 1;
+    v.description = Some("Core work");
+    make_view(&mut views, &a, &mia, v).await?;
+    let mut v = V::new(
+        "design_team",
+        "team",
+        json!({ "unknown_key": { "deep": [1, 2] }, "priority": 0 }),
+    );
+    v.team = Some(&design);
+    v.grouping = "cycle";
+    v.sorting = "created";
+    make_view(&mut views, &a, &sam, v).await?;
+    make_view(
+        &mut views,
+        &a,
+        &dan,
+        V::new("team_without_team", "team", json!({ "team": "OVW", "state": "Done" })),
+    )
+    .await?;
+
+    at(app, "2026-03-02 10:02:00");
+    make_view(
+        &mut views,
+        &a,
+        &dan,
+        V::new(
+            "ws_wide",
+            "workspace",
+            json!({
+                "team": "VWD", "assignee": "me", "state": "a b&c=d/é",
+                "labels": [1, "x", 3, "4", null, true, 5.9, " 6", "7 ", "1e3", "0x1A", ".5", [8], "99999999999999999999"]
+            }),
+        ),
+    )
+    .await?;
+    make_view(&mut views, &a, &sam, V::new("ws_defaults", "workspace", json!([]))).await?;
+    let mut v = V::new("ws_empty_filters", "workspace", json!([]));
+    v.order = 5;
+    make_view(&mut views, &a, &mia, v).await?;
+    let mut v = V::new(
+        "ws_odd_filters",
+        "workspace",
+        json!({ "team": ["VWC"], "assignee": 0, "state": "0", "priority": "2.7", "project": "x", "labels": "not-a-list" }),
+    );
+    v.grouping = "project";
+    v.sorting = "due_date";
+    make_view(&mut views, &a, &dan, v).await?;
+    let mut v = V::new(
+        "ws_numbers",
+        "workspace",
+        json!({ "priority": 0, "project": 7.9, "assignee": "", "team": "" }),
+    );
+    v.grouping = "";
+    v.sorting = "";
+    make_view(&mut views, &a, &dan, v).await?;
+    make_view(
+        &mut views,
+        &a,
+        &dan,
+        V::new(
+            "ws_big",
+            "workspace",
+            json!({ "priority": 1e19, "project": "1e30", "labels": [-3, "-4", 1e19] }),
+        ),
+    )
+    .await?;
+    let mut v = V::new(
+        "ws_text",
+        "workspace",
+        json!({ "priority": "  5", "project": "5  ", "state": "x", "assignee": "~*()!'\"%" }),
+    );
+    v.grouping = "group by";
+    v.sorting = "sort+by";
+    make_view(&mut views, &a, &dan, v).await?;
+    let mut v = V::new("ws_alpha_late", "workspace", json!([]));
+    v.order = 5;
+    make_view(&mut views, &a, &sam, v).await?;
+    let mut v = V::new("ws_alpha_early", "workspace", json!([]));
+    v.order = 5;
+    make_view(&mut views, &a, &sam, v).await?;
+
+    at(app, "2026-03-02 10:03:00");
+    let mut v = V::new("b_team", "team", json!({ "state": "B" }));
+    v.team = Some(&other_team);
+    v.favorite = true;
+    make_view(&mut views, &b, &ben, v).await?;
+    make_view(
+        &mut views,
+        &b,
+        &ben,
+        V::new("b_workspace", "workspace", json!({ "state": "B" })),
+    )
+    .await?;
+    make_view(
+        &mut views,
+        &b,
+        &ben,
+        V::new("b_personal", "personal", json!({ "state": "B" })),
+    )
+    .await?;
+
+    let mut favs = HashMap::new();
+    at(app, "2026-03-02 10:10:00");
+    let core_id = views["core_team"];
+    let b_team_id = views["b_team"];
+    make_favourite(&mut favs, "sam_page", &sam, &a, "inbox", "Inbox", "/inbox", None, 0).await?;
+    make_favourite(
+        &mut favs,
+        "sam_view_team",
+        &sam,
+        &a,
+        "view",
+        "Core work",
+        "/views/@view.core_team",
+        Some((VIEW_TYPE, core_id)),
+        2,
+    )
+    .await?;
+    make_favourite(&mut favs, "mia_page", &mia, &a, "inbox", "Inbox", "/inbox", None, 0).await?;
+    make_favourite(&mut favs, "ben_page", &ben, &b, "inbox", "Inbox", "/inbox", None, 0).await?;
+    make_favourite(
+        &mut favs,
+        "ben_view",
+        &ben,
+        &b,
+        "view",
+        "B view",
+        "/views/@view.b_team",
+        Some((VIEW_TYPE, b_team_id)),
+        0,
+    )
+    .await?;
+    make_favourite(
+        &mut favs,
+        "sam_dangling",
+        &sam,
+        &a,
+        "view",
+        "Dangling",
+        "/views/999999",
+        Some((VIEW_TYPE, 999_999)),
+        3,
+    )
+    .await?;
+
+    let users = HashMap::from([
+        ("sam", sam),
+        ("dan", dan),
+        ("mia", mia),
+        ("gus", gus),
+        ("ben", ben),
+        ("lone", lone),
+        ("ex", ex),
+    ]);
+    Ok(World {
+        users,
+        ws: HashMap::from([("A", a), ("B", b), ("L", l)]),
+        teams: HashMap::from([("VWC", core), ("VWD", design), ("GON", gone), ("OVW", other_team)]),
+        views,
+        favs,
+    })
+}
+
+/// The two rows PHP renders that the port must not: an owner who left the workspace, and a view
+/// with a team of another workspace. The dump creates them before the show cases.
+pub async fn left_owner_and_corrupt_team(app: &Application, world: &mut World) -> laravel::Result<()> {
+    at(app, "2026-03-02 11:00:00");
+    let (a, ex, dan) = (&world.ws["A"], &world.users["ex"], &world.users["dan"]);
+    make_view(
+        &mut world.views,
+        a,
+        ex,
+        V::new("left_owner", "workspace", json!({ "state": "Todo" })),
+    )
+    .await?;
+    let mut v = V::new("corrupt_team", "team", json!({ "team": "IGNORED", "state": "Todo" }));
+    v.team = Some(&world.teams["OVW"]);
+    make_view(&mut world.views, a, dan, v).await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The pages
+
+pub fn fixture(name: &str) -> Value {
+    let path = format!("{}/tests/fixtures/php/{name}", env!("CARGO_MANIFEST_DIR"));
+    let json = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("cannot read {path}: {error}"));
+    serde_json::from_str(&json).expect("the fixture is valid JSON")
+}
+
+fn page_document(response: &TestResponse) -> Value {
+    let page = response.assert_inertia();
+    let page = page.page();
+    let mut props = page.props.clone();
+    props.shift_remove("head");
+    json!({ "component": page.component, "props": props, "url": page.url })
+}
+
+fn assert_same(actual: &Value, expected: &Value, what: &str) {
+    let mut found = Vec::new();
+    differences_between("", actual, expected, &mut found);
+    assert!(found.is_empty(), "{what}: differs from the PHP fixture:\n{}", found.join("\n"));
+    assert_eq!(
+        serde_json::to_string_pretty(actual).unwrap(),
+        serde_json::to_string_pretty(expected).unwrap(),
+        "{what}: same values, but the keys are not in PHP's order"
+    );
+}
+
+async fn raw_page(app: &Application, user: &User, uri: &str) -> Value {
+    let response = app.get(uri).acting_as(user).await;
+    response.assert_ok();
+    page_document(&response)
+}
+
+async fn page(app: &Application, user: &User, uri: &str) -> Value {
+    normalize(&raw_page(app, user, uri).await)
+}
+
+#[laravel::test(app = app_named_like_php)]
+async fn the_index_pages_match_php(app: Application) -> laravel::Result<()> {
+    let world = world(&app).await?;
+    at(&app, "2026-03-04 12:00:00");
+    for (file, uri, who) in [
+        ("inertia-views-index.json", "/views", "sam"),
+        (
+            "inertia-views-index-scope-personal.json",
+            "/views?scope=personal",
+            "sam",
+        ),
+        ("inertia-views-index-scope-team.json", "/views?scope=team", "sam"),
+        (
+            "inertia-views-index-scope-workspace.json",
+            "/views?scope=workspace",
+            "sam",
+        ),
+        (
+            "inertia-views-index-scope-bogus.json",
+            "/views?scope=everything",
+            "sam",
+        ),
+        ("inertia-views-index-team-core.json", "/views?team=VWC", "sam"),
+        ("inertia-views-index-team-lowercase.json", "/views?team=vwd", "sam"),
+        ("inertia-views-index-team-unknown.json", "/views?team=nope", "sam"),
+        ("inertia-views-index-team-blank.json", "/views?team=", "sam"),
+        (
+            "inertia-views-index-scope-and-team.json",
+            "/views?scope=team&team=VWC",
+            "sam",
+        ),
+        (
+            "inertia-views-index-scope-array.json",
+            "/views?scope[]=team&team[]=VWC",
+            "sam",
+        ),
+        ("inertia-views-index-as-mia.json", "/views", "mia"),
+        ("inertia-views-index-as-gus.json", "/views?scope=personal", "gus"),
+        ("inertia-views-index-as-lone.json", "/views", "lone"),
+    ] {
+        let mut expected = fixture(file);
+        // PHP's request builder re-encodes the query it echoes in `url` (`scope%5B0%5D`).
+        if file.ends_with("scope-array.json") {
+            expected["url"] = json!(uri);
+        }
+        assert_same(&page(&app, &world.users[who], uri).await, &expected, file);
+    }
+    Ok(())
+}
+
+/// PHP renders the owner of a view whether or not they still belong to the workspace; the port shows
+/// users only while they are members (decision D46), so the owner is `null` and nothing else changes.
+#[laravel::test(app = app_named_like_php)]
+async fn an_owner_who_left_is_not_rendered(app: Application) -> laravel::Result<()> {
+    let mut world = world(&app).await?;
+    at(&app, "2026-03-02 11:00:00");
+    let (a, ex) = (&world.ws["A"], &world.users["ex"]);
+    let mut v = V::new("zz_probe", "workspace", json!({ "state": "Todo" }));
+    v.team = Some(&world.teams["OVW"]);
+    v.order = 99;
+    make_view(&mut world.views, a, ex, v).await?;
+    at(&app, "2026-03-04 12:00:00");
+    let mut actual = page(&app, &world.users["sam"], "/views").await;
+    let mut expected = fixture("inertia-views-index-corrupt.json");
+    for (document, is_port) in [(&mut actual, true), (&mut expected, false)] {
+        let views = document["props"]["views"].as_array_mut().unwrap();
+        let probe = views.pop().unwrap();
+        assert_eq!(probe["name"], "zz_probe");
+        // The team of another workspace is not shown by either; the owner is the port's difference.
+        assert_eq!(probe["team"], Value::Null);
+        assert_eq!(probe["is_owner"], false);
+        assert_eq!(probe["owner"].is_null(), is_port, "the owner who left");
+    }
+    assert_same(&actual, &expected, "the page without the probe row");
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// The write cases
+
+fn path_of(location: &str) -> String {
+    match location.split_once("://") {
+        Some((_, rest)) => rest.find('/').map_or("/", |at| &rest[at..]).to_owned(),
+        None => location.to_owned(),
+    }
+}
+
+fn resolve_text(world: &World, text: &str) -> String {
+    let re = Regex::new(r"@(view|fav)\.(\w+)").unwrap();
+    re.replace_all(text, |caps: &regex::Captures| {
+        let table = if &caps[1] == "view" { &world.views } else { &world.favs };
+        table[&caps[2]].to_string()
+    })
+    .into_owned()
+}
+
+fn resolve_body(world: &World, body: &Value) -> Value {
+    let Value::Object(map) = body else { return body.clone() };
+    let whole = Regex::new(r"^@(view|fav)\.(\w+)$").unwrap();
+    Value::Object(
+        map.iter()
+            .map(|(key, value)| {
+                let value = match value.as_str().and_then(|text| whole.captures(text)) {
+                    Some(caps) => {
+                        let table = if &caps[1] == "view" { &world.views } else { &world.favs };
+                        json!(table[&caps[2]])
+                    }
+                    None => value.clone(),
+                };
+                (key.clone(), value)
+            })
+            .collect(),
+    )
+}
+
+async fn send(app: &Application, world: &World, case: &Value) -> TestResponse {
+    app.travel_to(case["at"].as_str().unwrap().parse::<Timestamp>().unwrap());
+    let uri = resolve_text(world, case["uri"].as_str().unwrap());
+    let request = match case["method"].as_str().unwrap() {
+        "GET" => app.get(uri),
+        "POST" => app.post(uri),
+        "PATCH" => app.patch(uri),
+        "DELETE" => app.delete(uri),
+        other => panic!("no {other}"),
+    }
+    .acting_as(&world.users[case["as"].as_str().unwrap()])
+    .from("/views");
+    let request = match &case["body"] {
+        Value::Null => request,
+        Value::Array(items) if items.is_empty() => request.json(json!({})),
+        body @ Value::Object(_) => request.json(resolve_body(world, body)),
+        other => panic!("unexpected body {other}"),
+    };
+    match case["mode"].as_str().unwrap() {
+        "json" => request.header("accept", "application/json").await,
+        "inertia" => {
+            request
+                .header("x-inertia", "true")
+                .header("accept", "text/html, application/xhtml+xml")
+                .header("x-requested-with", "XMLHttpRequest")
+                .await
+        }
+        "json_inertia" => {
+            request
+                .header("x-inertia", "true")
+                .header("accept", "application/json")
+                .header("x-requested-with", "XMLHttpRequest")
+                .await
+        }
+        "browser" => request.header("accept", "text/html").await,
+        other => panic!("no mode {other}"),
+    }
+}
+
+/// A row's text the way the dump shortens it.
+fn short(text: &str) -> String {
+    if text.len() > 64 {
+        format!("{}~{}", String::from_utf8_lossy(&text.as_bytes()[..32]), text.len())
+    } else {
+        text.to_owned()
+    }
+}
+
+fn mysql_time(at: &Option<Timestamp>) -> Value {
+    at.as_ref()
+        .map_or(Value::Null, |at| json!(at.strftime("%Y-%m-%d %H:%M:%S").to_string()))
+}
+
+type Rows = BTreeMap<String, Value>;
+
+/// The rows of `issue_views` and `user_favourites` of the three workspaces, keyed as the dump keys them.
+async fn snapshot(world: &World) -> laravel::Result<(Rows, Rows)> {
+    let workspace_key: HashMap<u64, &str> = world.ws.iter().map(|(key, ws)| (ws.id, *key)).collect();
+    let user_key: HashMap<u64, &str> = world.users.iter().map(|(key, user)| (user.id, *key)).collect();
+    let team_key: HashMap<u64, &str> = world.teams.iter().map(|(key, team)| (team.id, *key)).collect();
+    let view_name: HashMap<u64, &String> = world.views.iter().map(|(name, id)| (*id, name)).collect();
+
+    let mut views = Rows::new();
+    let rows = IssueView::query()
+        .filter(IssueView::workspace_id.is_in(workspace_key.keys().copied().collect::<Vec<_>>()))
+        .order_by(IssueView::id)
+        .get()
+        .await?;
+    for row in rows {
+        let workspace = workspace_key[&row.workspace_id];
+        let value = json!({
+            "workspace": workspace,
+            "name": short(&row.name),
+            "description": row.description.as_deref().map(short),
+            "owner": user_key.get(&row.owner_user_id).copied().unwrap_or("other"),
+            "scope": row.scope,
+            "team": row.team_id.map(|id| team_key.get(&id).copied().unwrap_or("other")),
+            "filters": row.filters,
+            "grouping": row.grouping,
+            "sorting": row.sorting,
+            "is_favorite": row.is_favorite,
+            "sort_order": row.sort_order,
+            "created_at": mysql_time(&row.created_at),
+            "updated_at": mysql_time(&row.updated_at),
+        });
+        insert_keyed(&mut views, format!("{workspace}/{}", short(&row.name)), value);
+    }
+
+    let mut favourites = Rows::new();
+    let rows = UserFavourite::query()
+        .filter(UserFavourite::workspace_id.is_in(workspace_key.keys().copied().collect::<Vec<_>>()))
+        .order_by(UserFavourite::id)
+        .get()
+        .await?;
+    for row in rows {
+        let workspace = workspace_key[&row.workspace_id];
+        let user = user_key.get(&row.user_id).copied().unwrap_or("other");
+        let target = row.target_id.map(|id| match view_name.get(&id) {
+            Some(name) if row.kind == "view" => json!(format!("@view.{name}")),
+            _ => json!(id),
+        });
+        let href = match Regex::new(r"^/views/(\d+)$").unwrap().captures(&row.href) {
+            Some(caps) => match view_name.get(&caps[1].parse::<u64>().unwrap()) {
+                Some(name) => format!("/views/@view.{name}"),
+                None => row.href.clone(),
+            },
+            None => row.href.clone(),
+        };
+        let key = format!(
+            "{workspace}/{user}/{}/{}/{}",
+            row.kind,
+            target.as_ref().map_or("-".to_owned(), |t| t.as_str().map_or(t.to_string(), str::to_owned)),
+            short(&href)
+        );
+        let value = json!({
+            "workspace": workspace,
+            "user": user,
+            "kind": row.kind,
+            "target_type": row.target_type.as_deref().map(short),
+            "target_id": target,
+            "label": short(&row.label),
+            "icon": row.icon,
+            "color": row.color,
+            "href": short(&href),
+            "sort_order": row.sort_order,
+            "created_at": mysql_time(&row.created_at),
+            "updated_at": mysql_time(&row.updated_at),
+        });
+        insert_keyed(&mut favourites, key, value);
+    }
+    Ok((views, favourites))
+}
+
+fn insert_keyed(rows: &mut Rows, key: String, value: Value) {
+    let mut name = key.clone();
+    let mut n = 1;
+    while rows.contains_key(&name) {
+        n += 1;
+        name = format!("{key}#{n}");
+    }
+    rows.insert(name, value);
+}
+
+/// Where the port answers differently from PHP, and why: the case's name, the status the port gives,
+/// and the validation message when it is a `422` (field, text). PHP's own answer stays in the fixture.
+fn deviation(name: &str) -> Option<(u16, Option<(&'static str, &'static str)>)> {
+    const VIEW: &str = "View not found.";
+    let beyond = || Some((404, None));
+    match name {
+        // Decision D37: an id no `i64` holds names nothing (PHP: a `TypeError`, 500).
+        "show_id_beyond_i64"
+        | "update_id_beyond_i64"
+        | "favorite_id_beyond_i64"
+        | "destroy_id_beyond_i64" => beyond(),
+        // 500 in PHP (the column is `text` and `json NOT NULL`, `unsignedInteger`, `unsignedBigInteger`).
+        "store_description_65536" | "update_description_65536" => Some((
+            422,
+            Some(("description", "The description field must not be greater than 65535 characters.")),
+        )),
+        "update_filters_null" => Some((422, Some(("filters", "The filters field must be an array.")))),
+        "toggle_target_id_negative_is_a_500_in_php" => {
+            Some((422, Some(("target_id", "The target id field must be at least 0."))))
+        }
+        "update_sort_order_beyond_the_column_is_a_500_in_php" => Some((
+            422,
+            Some((
+                "sort_order",
+                "The sort order field must not be greater than 4294967295.",
+            )),
+        )),
+        // Decision D39: a view the caller cannot see answers 404 whatever the route, the toggle included
+        // (PHP creates the favourite and flips the shared flag of another user's personal view, or
+        // stores a favourite of a view that does not exist).
+        "toggle_view_personal_of_another_member"
+        | "toggle_view_personal_of_another_member_again"
+        | "toggle_view_of_another_workspace"
+        | "toggle_view_personal_of_another_workspace"
+        | "toggle_view_unknown_id"
+        | "toggle_view_unknown_id_again" => Some((404, Some(("", VIEW)))),
+        _ => None,
+    }
+}
+
+/// Cases where a field has a different list of messages, or the fields come in another order (a type
+/// that does not decode is reported after the rules); every field's first message is PHP's.
+const ERROR_LISTS: [&str; 2] = ["toggle_kind_an_array", "toggle_all_invalid_at_once"];
+
+fn apply(rows: &mut Rows, diff: &Value) {
+    for key in diff["removed"].as_array().unwrap() {
+        rows.remove(key.as_str().unwrap());
+    }
+    for (key, row) in diff["changed"].as_object().unwrap() {
+        rows.insert(key.clone(), row.clone());
+    }
+}
+
+/// Everything the replay needs between cases: PHP's rows as the dump left them, and the keys where
+/// the port deliberately differs (rows a deviating PHP case wrote that the port refused).
+#[derive(Default)]
+struct Replay {
+    views: Rows,
+    favourites: Rows,
+    php_only: HashSet<String>,
+}
+
+impl Replay {
+    /// Every way the answer and the rows afterwards differ from the dump's, for one case.
+    async fn differences(&mut self, app: &Application, world: &World, case: &Value) -> laravel::Result<Vec<String>> {
+        let name = case["name"].as_str().unwrap();
+        let response = send(app, world, case).await;
+        let status = case["status"].as_u64().unwrap();
+        let mut found = Vec::new();
+
+        let mut wrote_nothing = false;
+        if let Some((port_status, message)) = deviation(name) {
+            assert!(
+                matches!(status, 200 | 302 | 500),
+                "{name}: the fixture still records PHP's answer"
+            );
+            if response.status().as_u16() != port_status {
+                found.push(format!(
+                    "{name}: expected {port_status}, got {} {}",
+                    response.status(),
+                    response.text()
+                ));
+            } else if let Some((field, text)) = message {
+                let body = response.json();
+                if field.is_empty() {
+                    if body["message"] != json!(text) {
+                        found.push(format!("{name}: message {}", body["message"]));
+                    }
+                } else if body["errors"][field][0] != json!(text) {
+                    found.push(format!("{name}: errors {}", body["errors"]));
+                }
+            }
+            wrote_nothing = true;
+        } else if u64::from(response.status().as_u16()) != status {
+            found.push(format!(
+                "{name}: status {} instead of {status}: {}",
+                response.status(),
+                response.text()
+            ));
+        } else if status == 302 || status == 303 {
+            let location = path_of(response.header("location").unwrap_or_default());
+            let expected = case["location"].as_str().unwrap();
+            let got = if expected.starts_with("/views/@") {
+                let id = location.trim_start_matches("/views/").parse::<u64>().unwrap_or(0);
+                match world.views.iter().find(|(_, view)| **view == id) {
+                    Some((view, _)) => format!("/views/@view.{view}"),
+                    None => "/views/@new".to_owned(),
+                }
+            } else {
+                location
+            };
+            if got != *expected {
+                found.push(format!("{name}: redirects to {got} instead of {expected}"));
+            }
+            match (case["flash"].as_object(), response.session("favourite_starred")) {
+                (Some(flash), Some(starred)) if flash["favourite_starred"] == *starred => {}
+                (None, None) => {}
+                (flash, starred) => found.push(format!("{name}: flash {starred:?} instead of {flash:?}")),
+            }
+            if let Some(errors) = case["session_errors"].as_object() {
+                let messages = &errors["messages"];
+                if response.session("errors.default") != Some(messages) && response.session("errors") != Some(messages) {
+                    found.push(format!(
+                        "{name}: session errors {:?} instead of {messages}",
+                        response.session("errors")
+                    ));
+                }
+            }
+        } else {
+            let expected = &case["response"];
+            let actual = response.json();
+            if ERROR_LISTS.contains(&name) {
+                // The list of messages of a field differs (PHP also says the array is no valid kind);
+                // the first message and the status are PHP's.
+                for (field, messages) in expected["errors"].as_object().unwrap() {
+                    if actual["errors"][field][0] != messages[0] {
+                        found.push(format!("{name}: first message of {field}: {}", actual["errors"]));
+                    }
+                }
+            } else if !expected["message"].as_str().is_some_and(|m| m.starts_with("The route ")) {
+                for key in ["message", "starred"] {
+                    if actual.get(key) != expected.get(key) && !(actual[key].is_null() && expected[key].is_null()) {
+                        found.push(format!("{name}: {key} {} instead of {}", actual[key], expected[key]));
+                    }
+                }
+                if expected.get("errors").is_some()
+                    && serde_json::to_string(&actual["errors"]).unwrap() != serde_json::to_string(&expected["errors"]).unwrap()
+                {
+                    found.push(format!("{name}: errors {} instead of {}", actual["errors"], expected["errors"]));
+                }
+            }
+        }
+
+        // The rows. PHP's own rows move along with the dump; where the port refused what PHP did, the
+        // keys PHP touched are left out of the comparison from then on.
+        if wrote_nothing {
+            for list in ["views", "favourites"] {
+                let diff = &case["rows"][list];
+                self.php_only.extend(diff["changed"].as_object().unwrap().keys().cloned());
+                self.php_only.extend(diff["removed"].as_array().unwrap().iter().map(|k| k.as_str().unwrap().to_owned()));
+            }
+        }
+        apply(&mut self.views, &case["rows"]["views"]);
+        apply(&mut self.favourites, &case["rows"]["favourites"]);
+        let (views, favourites) = snapshot(world).await?;
+        for (what, expected, actual) in [("views", &self.views, &views), ("favourites", &self.favourites, &favourites)] {
+            let keys: HashSet<&String> = expected.keys().chain(actual.keys()).collect();
+            for key in keys {
+                if self.php_only.contains(key) {
+                    continue;
+                }
+                let (expected, actual) = (expected.get(key), actual.get(key));
+                let same = match (expected, actual) {
+                    (Some(e), Some(a)) => serde_json::to_string(e).unwrap() == serde_json::to_string(a).unwrap(),
+                    (None, None) => true,
+                    _ => false,
+                };
+                if !same {
+                    found.push(format!("{name}: {what} row {key}: {actual:?} instead of {expected:?}"));
+                }
+            }
+        }
+        Ok(found)
+    }
+}
+
+/// Runs the cases of one fixture against the world, calling `before` first for the steps the dump
+/// takes between cases (a team removed).
+async fn replay(
+    app: &Application,
+    world: &mut World,
+    replay: &mut Replay,
+    file: &str,
+    before: impl AsyncFn(&Application, &mut World, &Value) -> laravel::Result<()>,
+) -> laravel::Result<Vec<String>> {
+    let mut found = Vec::new();
+    for case in fixture(file).as_array().unwrap() {
+        before(app, world, case).await?;
+        found.extend(replay.differences(app, world, case).await?);
+    }
+    Ok(found)
+}
+
+#[laravel::test(app = app_named_like_php)]
+async fn the_write_routes_answer_and_write_like_php(app: Application) -> laravel::Result<()> {
+    let mut world = world(&app).await?;
+    left_owner_and_corrupt_team(&app, &mut world).await?;
+    let mut state = Replay::default();
+    // The first case's rows are the whole world: nothing came before it.
+    let mut found = replay(&app, &mut world, &mut state, "views-calls.json", views_hooks).await?;
+    // The favourites' world: the views the dump adds once its views cases are over.
+    let last = fixture("views-calls.json").as_array().unwrap().last().unwrap()["at"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    app.travel_to(last.parse::<Timestamp>().unwrap());
+    let (a, sam, mia, dan) = (
+        world.ws["A"].clone(),
+        world.users["sam"].clone(),
+        world.users["mia"].clone(),
+        world.users["dan"].clone(),
+    );
+    make_view(&mut world.views, &a, &sam, V::new("fav_personal", "personal", json!([]))).await?;
+    let mut v = V::new("fav_team", "team", json!([]));
+    v.team = Some(&world.teams["VWC"]);
+    make_view(&mut world.views, &a, &mia, v).await?;
+    let mut v = V::new("fav_ws", "workspace", json!([]));
+    v.favorite = true;
+    make_view(&mut world.views, &a, &dan, v).await?;
+    for name in ["fav_ws_two", "fav_ws_three", "fav_ws_four"] {
+        make_view(&mut world.views, &a, &dan, V::new(name, "workspace", json!([]))).await?;
+    }
+    state.views.clear();
+    state.favourites.clear();
+    found.extend(
+        replay(&app, &mut world, &mut state, "favourites-calls.json", async |_, _, _| Ok(())).await?,
+    );
+    assert!(found.is_empty(), "{} differences:\n{}", found.len(), found.iter().take(40).cloned().collect::<Vec<_>>().join("\n"));
+    Ok(())
+}
+
+/// The steps the dump takes inside its views cases: a view on a team that is then removed.
+async fn views_hooks(app: &Application, world: &mut World, case: &Value) -> laravel::Result<()> {
+    match case["name"].as_str().unwrap() {
+        "show_before_the_team_is_removed" => {
+            let (a, sam) = (world.ws["A"].clone(), world.users["sam"].clone());
+            let mut v = V::new("On a team that goes", "team", json!([]));
+            v.team = Some(&world.teams["GON"]);
+            let view = make_view(&mut world.views, &a, &sam, v).await?;
+            world.views.remove("On a team that goes");
+            world.views.insert("gone_team_view".to_owned(), view.id);
+        }
+        "show_after_the_team_is_removed" => {
+            let door = CurrentWorkspace::for_member(world.ws["A"].clone(), world.users["sam"].id)
+                .await?
+                .expect("sam is a member");
+            door.force_delete(&world.teams["GON"]).await?;
+        }
+        _ => {}
+    }
+    let _ = app;
+    Ok(())
+}
+
+// `Map` is used by tests added below.
+#[allow(dead_code)]
+fn object(value: Value) -> Map<String, Value> {
+    value.as_object().cloned().unwrap_or_default()
+}

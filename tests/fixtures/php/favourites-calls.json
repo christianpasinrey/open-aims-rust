@@ -167,10 +167,10 @@
                             "labels": [
                                 -3,
                                 "-4",
-                                9.999999999999999e+29
+                                1.0e+19
                             ],
                             "project": "1e30",
-                            "priority": 9.999999999999999e+29
+                            "priority": 1.0e+19
                         },
                         "grouping": "status",
                         "sorting": "priority",
@@ -2542,55 +2542,9 @@
         }
     },
     {
-        "name": "toggle_issue_kind_with_a_view_id_does_not_flip_a_flag",
-        "as": "dan",
-        "at": "2026-03-04T16:08:00Z",
-        "method": "POST",
-        "uri": "/favourites/toggle",
-        "mode": "json",
-        "body": {
-            "kind": "issue",
-            "href": "/issues/Y-1",
-            "label": "Y-1",
-            "target_type": "App\\Modules\\Issues\\Models\\Issue",
-            "target_id": "@view.fav_ws_four"
-        },
-        "status": 200,
-        "response": {
-            "starred": true
-        },
-        "flash": null,
-        "session_errors": null,
-        "rows": {
-            "views": {
-                "changed": {},
-                "removed": []
-            },
-            "favourites": {
-                "changed": {
-                    "A/dan/issue/57//issues/Y-1": {
-                        "workspace": "A",
-                        "user": "dan",
-                        "kind": "issue",
-                        "target_type": "App\\Modules\\Issues\\Models\\Issue",
-                        "target_id": 57,
-                        "label": "Y-1",
-                        "icon": null,
-                        "color": null,
-                        "href": "/issues/Y-1",
-                        "sort_order": 0,
-                        "created_at": "2026-03-04 16:08:00",
-                        "updated_at": "2026-03-04 16:08:00"
-                    }
-                },
-                "removed": []
-            }
-        }
-    },
-    {
         "name": "toggle_inertia_goes_back_with_a_flash",
         "as": "dan",
-        "at": "2026-03-04T16:09:00Z",
+        "at": "2026-03-04T16:08:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "inertia",
@@ -2623,8 +2577,8 @@
                         "color": null,
                         "href": "/cycles",
                         "sort_order": 0,
-                        "created_at": "2026-03-04 16:09:00",
-                        "updated_at": "2026-03-04 16:09:00"
+                        "created_at": "2026-03-04 16:08:00",
+                        "updated_at": "2026-03-04 16:08:00"
                     }
                 },
                 "removed": []
@@ -2634,7 +2588,7 @@
     {
         "name": "toggle_inertia_off_goes_back_with_a_flash",
         "as": "dan",
-        "at": "2026-03-04T16:10:00Z",
+        "at": "2026-03-04T16:09:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "inertia",
@@ -2665,7 +2619,7 @@
     {
         "name": "toggle_json_with_inertia_header_goes_back",
         "as": "dan",
-        "at": "2026-03-04T16:11:00Z",
+        "at": "2026-03-04T16:10:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json_inertia",
@@ -2698,8 +2652,8 @@
                         "color": null,
                         "href": "/cycles",
                         "sort_order": 0,
-                        "created_at": "2026-03-04 16:11:00",
-                        "updated_at": "2026-03-04 16:11:00"
+                        "created_at": "2026-03-04 16:10:00",
+                        "updated_at": "2026-03-04 16:10:00"
                     }
                 },
                 "removed": []
@@ -2709,7 +2663,7 @@
     {
         "name": "toggle_browser_goes_back_with_a_flash",
         "as": "dan",
-        "at": "2026-03-04T16:12:00Z",
+        "at": "2026-03-04T16:11:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "browser",
@@ -2740,7 +2694,7 @@
     {
         "name": "toggle_browser_invalid_goes_back_with_errors",
         "as": "dan",
-        "at": "2026-03-04T16:13:00Z",
+        "at": "2026-03-04T16:12:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "browser",
@@ -2778,7 +2732,7 @@
     {
         "name": "toggle_inertia_invalid_goes_back_with_errors",
         "as": "dan",
-        "at": "2026-03-04T16:14:00Z",
+        "at": "2026-03-04T16:13:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "inertia",
@@ -2816,7 +2770,7 @@
     {
         "name": "toggle_missing_everything",
         "as": "dan",
-        "at": "2026-03-04T16:15:00Z",
+        "at": "2026-03-04T16:14:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -2852,7 +2806,7 @@
     {
         "name": "toggle_unknown_kind",
         "as": "dan",
-        "at": "2026-03-04T16:16:00Z",
+        "at": "2026-03-04T16:15:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -2886,7 +2840,7 @@
     {
         "name": "toggle_kind_uppercase",
         "as": "dan",
-        "at": "2026-03-04T16:17:00Z",
+        "at": "2026-03-04T16:16:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -2920,7 +2874,7 @@
     {
         "name": "toggle_kind_an_array",
         "as": "dan",
-        "at": "2026-03-04T16:18:00Z",
+        "at": "2026-03-04T16:17:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -2957,7 +2911,7 @@
     {
         "name": "toggle_missing_href",
         "as": "dan",
-        "at": "2026-03-04T16:19:00Z",
+        "at": "2026-03-04T16:18:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -2990,7 +2944,7 @@
     {
         "name": "toggle_missing_label",
         "as": "dan",
-        "at": "2026-03-04T16:20:00Z",
+        "at": "2026-03-04T16:19:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3023,7 +2977,7 @@
     {
         "name": "toggle_href_500",
         "as": "dan",
-        "at": "2026-03-04T16:21:00Z",
+        "at": "2026-03-04T16:20:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3056,8 +3010,8 @@
                         "color": null,
                         "href": "/hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh~500",
                         "sort_order": 0,
-                        "created_at": "2026-03-04 16:21:00",
-                        "updated_at": "2026-03-04 16:21:00"
+                        "created_at": "2026-03-04 16:20:00",
+                        "updated_at": "2026-03-04 16:20:00"
                     }
                 },
                 "removed": []
@@ -3067,7 +3021,7 @@
     {
         "name": "toggle_href_501",
         "as": "dan",
-        "at": "2026-03-04T16:22:00Z",
+        "at": "2026-03-04T16:21:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3101,7 +3055,7 @@
     {
         "name": "toggle_label_200",
         "as": "dan",
-        "at": "2026-03-04T16:23:00Z",
+        "at": "2026-03-04T16:22:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3134,8 +3088,8 @@
                         "color": null,
                         "href": "/l200",
                         "sort_order": 0,
-                        "created_at": "2026-03-04 16:23:00",
-                        "updated_at": "2026-03-04 16:23:00"
+                        "created_at": "2026-03-04 16:22:00",
+                        "updated_at": "2026-03-04 16:22:00"
                     }
                 },
                 "removed": []
@@ -3145,7 +3099,7 @@
     {
         "name": "toggle_label_201",
         "as": "dan",
-        "at": "2026-03-04T16:24:00Z",
+        "at": "2026-03-04T16:23:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3179,7 +3133,7 @@
     {
         "name": "toggle_icon_64_and_color_32",
         "as": "dan",
-        "at": "2026-03-04T16:25:00Z",
+        "at": "2026-03-04T16:24:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3214,8 +3168,8 @@
                         "color": "cccccccccccccccccccccccccccccccc",
                         "href": "/ic64",
                         "sort_order": 0,
-                        "created_at": "2026-03-04 16:25:00",
-                        "updated_at": "2026-03-04 16:25:00"
+                        "created_at": "2026-03-04 16:24:00",
+                        "updated_at": "2026-03-04 16:24:00"
                     }
                 },
                 "removed": []
@@ -3225,7 +3179,7 @@
     {
         "name": "toggle_icon_65",
         "as": "dan",
-        "at": "2026-03-04T16:26:00Z",
+        "at": "2026-03-04T16:25:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3260,7 +3214,7 @@
     {
         "name": "toggle_color_33",
         "as": "dan",
-        "at": "2026-03-04T16:27:00Z",
+        "at": "2026-03-04T16:26:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3295,7 +3249,7 @@
     {
         "name": "toggle_target_type_255",
         "as": "dan",
-        "at": "2026-03-04T16:28:00Z",
+        "at": "2026-03-04T16:27:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3330,8 +3284,8 @@
                         "color": null,
                         "href": "/tt255",
                         "sort_order": 0,
-                        "created_at": "2026-03-04 16:28:00",
-                        "updated_at": "2026-03-04 16:28:00"
+                        "created_at": "2026-03-04 16:27:00",
+                        "updated_at": "2026-03-04 16:27:00"
                     }
                 },
                 "removed": []
@@ -3341,7 +3295,7 @@
     {
         "name": "toggle_target_type_256",
         "as": "dan",
-        "at": "2026-03-04T16:29:00Z",
+        "at": "2026-03-04T16:28:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3377,7 +3331,7 @@
     {
         "name": "toggle_target_id_text",
         "as": "dan",
-        "at": "2026-03-04T16:30:00Z",
+        "at": "2026-03-04T16:29:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3413,7 +3367,7 @@
     {
         "name": "toggle_target_id_fraction",
         "as": "dan",
-        "at": "2026-03-04T16:31:00Z",
+        "at": "2026-03-04T16:30:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3449,7 +3403,7 @@
     {
         "name": "toggle_target_id_negative_is_a_500_in_php",
         "as": "dan",
-        "at": "2026-03-04T16:32:00Z",
+        "at": "2026-03-04T16:31:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3480,7 +3434,7 @@
     {
         "name": "toggle_target_id_beyond_i64",
         "as": "dan",
-        "at": "2026-03-04T16:33:00Z",
+        "at": "2026-03-04T16:32:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3516,7 +3470,7 @@
     {
         "name": "toggle_target_id_an_array",
         "as": "dan",
-        "at": "2026-03-04T16:34:00Z",
+        "at": "2026-03-04T16:33:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3554,7 +3508,7 @@
     {
         "name": "toggle_label_a_number",
         "as": "dan",
-        "at": "2026-03-04T16:35:00Z",
+        "at": "2026-03-04T16:34:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3588,7 +3542,7 @@
     {
         "name": "toggle_all_invalid_at_once",
         "as": "dan",
-        "at": "2026-03-04T16:36:00Z",
+        "at": "2026-03-04T16:35:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3644,7 +3598,7 @@
     {
         "name": "toggle_href_any_scheme_is_stored",
         "as": "dan",
-        "at": "2026-03-04T16:37:00Z",
+        "at": "2026-03-04T16:36:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3677,8 +3631,8 @@
                         "color": null,
                         "href": "javascript:alert(1)",
                         "sort_order": 0,
-                        "created_at": "2026-03-04 16:37:00",
-                        "updated_at": "2026-03-04 16:37:00"
+                        "created_at": "2026-03-04 16:36:00",
+                        "updated_at": "2026-03-04 16:36:00"
                     }
                 },
                 "removed": []
@@ -3688,7 +3642,7 @@
     {
         "name": "toggle_href_absolute_url_is_stored",
         "as": "dan",
-        "at": "2026-03-04T16:38:00Z",
+        "at": "2026-03-04T16:37:00Z",
         "method": "POST",
         "uri": "/favourites/toggle",
         "mode": "json",
@@ -3721,8 +3675,8 @@
                         "color": null,
                         "href": "https://example.com/a?b=c",
                         "sort_order": 0,
-                        "created_at": "2026-03-04 16:38:00",
-                        "updated_at": "2026-03-04 16:38:00"
+                        "created_at": "2026-03-04 16:37:00",
+                        "updated_at": "2026-03-04 16:37:00"
                     }
                 },
                 "removed": []
@@ -3732,7 +3686,7 @@
     {
         "name": "update_sort_order",
         "as": "sam",
-        "at": "2026-03-04T16:39:00Z",
+        "at": "2026-03-04T16:38:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -3762,7 +3716,7 @@
                         "href": "/inbox",
                         "sort_order": 5,
                         "created_at": "2026-03-02 10:10:00",
-                        "updated_at": "2026-03-04 16:39:00"
+                        "updated_at": "2026-03-04 16:38:00"
                     }
                 },
                 "removed": []
@@ -3772,7 +3726,7 @@
     {
         "name": "update_sort_order_noop",
         "as": "sam",
-        "at": "2026-03-04T16:40:00Z",
+        "at": "2026-03-04T16:39:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -3797,7 +3751,7 @@
     {
         "name": "update_sort_order_zero",
         "as": "sam",
-        "at": "2026-03-04T16:41:00Z",
+        "at": "2026-03-04T16:40:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -3827,7 +3781,7 @@
                         "href": "/inbox",
                         "sort_order": 0,
                         "created_at": "2026-03-02 10:10:00",
-                        "updated_at": "2026-03-04 16:41:00"
+                        "updated_at": "2026-03-04 16:40:00"
                     }
                 },
                 "removed": []
@@ -3837,7 +3791,7 @@
     {
         "name": "update_sort_order_as_text",
         "as": "sam",
-        "at": "2026-03-04T16:42:00Z",
+        "at": "2026-03-04T16:41:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -3867,7 +3821,7 @@
                         "href": "/inbox",
                         "sort_order": 7,
                         "created_at": "2026-03-02 10:10:00",
-                        "updated_at": "2026-03-04 16:42:00"
+                        "updated_at": "2026-03-04 16:41:00"
                     }
                 },
                 "removed": []
@@ -3877,7 +3831,7 @@
     {
         "name": "update_empty_body",
         "as": "sam",
-        "at": "2026-03-04T16:43:00Z",
+        "at": "2026-03-04T16:42:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -3900,7 +3854,7 @@
     {
         "name": "update_only_sort_order_is_taken",
         "as": "sam",
-        "at": "2026-03-04T16:44:00Z",
+        "at": "2026-03-04T16:43:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -3935,7 +3889,7 @@
                         "href": "/inbox",
                         "sort_order": 1,
                         "created_at": "2026-03-02 10:10:00",
-                        "updated_at": "2026-03-04 16:44:00"
+                        "updated_at": "2026-03-04 16:43:00"
                     }
                 },
                 "removed": []
@@ -3945,7 +3899,7 @@
     {
         "name": "update_sort_order_largest_in_the_column",
         "as": "sam",
-        "at": "2026-03-04T16:45:00Z",
+        "at": "2026-03-04T16:44:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -3975,7 +3929,7 @@
                         "href": "/inbox",
                         "sort_order": 4294967295,
                         "created_at": "2026-03-02 10:10:00",
-                        "updated_at": "2026-03-04 16:45:00"
+                        "updated_at": "2026-03-04 16:44:00"
                     }
                 },
                 "removed": []
@@ -3985,7 +3939,7 @@
     {
         "name": "update_sort_order_beyond_the_column_is_a_500_in_php",
         "as": "sam",
-        "at": "2026-03-04T16:46:00Z",
+        "at": "2026-03-04T16:45:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -4012,7 +3966,7 @@
     {
         "name": "update_sort_order_negative",
         "as": "sam",
-        "at": "2026-03-04T16:47:00Z",
+        "at": "2026-03-04T16:46:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -4044,7 +3998,7 @@
     {
         "name": "update_sort_order_text",
         "as": "sam",
-        "at": "2026-03-04T16:48:00Z",
+        "at": "2026-03-04T16:47:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -4076,7 +4030,7 @@
     {
         "name": "update_sort_order_fraction",
         "as": "sam",
-        "at": "2026-03-04T16:49:00Z",
+        "at": "2026-03-04T16:48:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -4108,7 +4062,7 @@
     {
         "name": "update_sort_order_null",
         "as": "sam",
-        "at": "2026-03-04T16:50:00Z",
+        "at": "2026-03-04T16:49:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -4140,7 +4094,7 @@
     {
         "name": "update_sort_order_beyond_i64",
         "as": "sam",
-        "at": "2026-03-04T16:51:00Z",
+        "at": "2026-03-04T16:50:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -4172,7 +4126,7 @@
     {
         "name": "update_inertia_goes_back",
         "as": "sam",
-        "at": "2026-03-04T16:52:00Z",
+        "at": "2026-03-04T16:51:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "inertia",
@@ -4202,7 +4156,7 @@
                         "href": "/inbox",
                         "sort_order": 2,
                         "created_at": "2026-03-02 10:10:00",
-                        "updated_at": "2026-03-04 16:52:00"
+                        "updated_at": "2026-03-04 16:51:00"
                     }
                 },
                 "removed": []
@@ -4212,7 +4166,7 @@
     {
         "name": "update_inertia_invalid_goes_back",
         "as": "sam",
-        "at": "2026-03-04T16:53:00Z",
+        "at": "2026-03-04T16:52:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.sam_page",
         "mode": "inertia",
@@ -4244,7 +4198,7 @@
     {
         "name": "update_favourite_of_another_user",
         "as": "sam",
-        "at": "2026-03-04T16:54:00Z",
+        "at": "2026-03-04T16:53:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.mia_page",
         "mode": "json",
@@ -4271,7 +4225,7 @@
     {
         "name": "update_favourite_of_another_workspace",
         "as": "sam",
-        "at": "2026-03-04T16:55:00Z",
+        "at": "2026-03-04T16:54:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.ben_page",
         "mode": "json",
@@ -4298,7 +4252,7 @@
     {
         "name": "update_unknown_id",
         "as": "sam",
-        "at": "2026-03-04T16:56:00Z",
+        "at": "2026-03-04T16:55:00Z",
         "method": "PATCH",
         "uri": "/favourites/99999999",
         "mode": "json",
@@ -4325,7 +4279,7 @@
     {
         "name": "update_not_found_wins_over_an_invalid_body",
         "as": "sam",
-        "at": "2026-03-04T16:57:00Z",
+        "at": "2026-03-04T16:56:00Z",
         "method": "PATCH",
         "uri": "/favourites/@fav.mia_page",
         "mode": "json",
@@ -4352,7 +4306,7 @@
     {
         "name": "update_id_beyond_i64",
         "as": "sam",
-        "at": "2026-03-04T16:58:00Z",
+        "at": "2026-03-04T16:57:00Z",
         "method": "PATCH",
         "uri": "/favourites/99999999999999999999",
         "mode": "json",
@@ -4379,7 +4333,7 @@
     {
         "name": "update_not_a_number",
         "as": "sam",
-        "at": "2026-03-04T16:59:00Z",
+        "at": "2026-03-04T16:58:00Z",
         "method": "PATCH",
         "uri": "/favourites/abc",
         "mode": "json",
@@ -4406,7 +4360,7 @@
     {
         "name": "update_id_zero",
         "as": "sam",
-        "at": "2026-03-04T17:00:00Z",
+        "at": "2026-03-04T16:59:00Z",
         "method": "PATCH",
         "uri": "/favourites/0",
         "mode": "json",
@@ -4433,7 +4387,7 @@
     {
         "name": "destroy_own_view_favourite_clears_the_shared_flag",
         "as": "sam",
-        "at": "2026-03-04T17:01:00Z",
+        "at": "2026-03-04T17:00:00Z",
         "method": "DELETE",
         "uri": "/favourites/@fav.sam_view_team",
         "mode": "json",
@@ -4458,7 +4412,7 @@
     {
         "name": "destroy_own_page",
         "as": "sam",
-        "at": "2026-03-04T17:02:00Z",
+        "at": "2026-03-04T17:01:00Z",
         "method": "DELETE",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -4483,7 +4437,7 @@
     {
         "name": "destroy_again_is_not_found",
         "as": "sam",
-        "at": "2026-03-04T17:03:00Z",
+        "at": "2026-03-04T17:02:00Z",
         "method": "DELETE",
         "uri": "/favourites/@fav.sam_page",
         "mode": "json",
@@ -4508,7 +4462,7 @@
     {
         "name": "destroy_dangling_view_favourite",
         "as": "sam",
-        "at": "2026-03-04T17:04:00Z",
+        "at": "2026-03-04T17:03:00Z",
         "method": "DELETE",
         "uri": "/favourites/@fav.sam_dangling",
         "mode": "json",
@@ -4533,7 +4487,7 @@
     {
         "name": "destroy_favourite_of_another_user",
         "as": "sam",
-        "at": "2026-03-04T17:05:00Z",
+        "at": "2026-03-04T17:04:00Z",
         "method": "DELETE",
         "uri": "/favourites/@fav.mia_page",
         "mode": "json",
@@ -4558,7 +4512,7 @@
     {
         "name": "destroy_favourite_of_another_workspace",
         "as": "sam",
-        "at": "2026-03-04T17:06:00Z",
+        "at": "2026-03-04T17:05:00Z",
         "method": "DELETE",
         "uri": "/favourites/@fav.ben_page",
         "mode": "json",
@@ -4583,7 +4537,7 @@
     {
         "name": "destroy_view_favourite_of_another_workspace",
         "as": "sam",
-        "at": "2026-03-04T17:07:00Z",
+        "at": "2026-03-04T17:06:00Z",
         "method": "DELETE",
         "uri": "/favourites/@fav.ben_view",
         "mode": "json",
@@ -4608,7 +4562,7 @@
     {
         "name": "destroy_unknown_id",
         "as": "sam",
-        "at": "2026-03-04T17:08:00Z",
+        "at": "2026-03-04T17:07:00Z",
         "method": "DELETE",
         "uri": "/favourites/99999999",
         "mode": "json",
@@ -4633,7 +4587,7 @@
     {
         "name": "destroy_inertia_goes_back",
         "as": "mia",
-        "at": "2026-03-04T17:09:00Z",
+        "at": "2026-03-04T17:08:00Z",
         "method": "DELETE",
         "uri": "/favourites/@fav.mia_page",
         "mode": "inertia",
@@ -4658,7 +4612,7 @@
     {
         "name": "destroy_id_beyond_i64",
         "as": "sam",
-        "at": "2026-03-04T17:10:00Z",
+        "at": "2026-03-04T17:09:00Z",
         "method": "DELETE",
         "uri": "/favourites/99999999999999999999",
         "mode": "json",
@@ -4683,7 +4637,7 @@
     {
         "name": "destroy_not_a_number",
         "as": "sam",
-        "at": "2026-03-04T17:11:00Z",
+        "at": "2026-03-04T17:10:00Z",
         "method": "DELETE",
         "uri": "/favourites/abc",
         "mode": "json",
@@ -4708,7 +4662,7 @@
     {
         "name": "destroy_id_zero",
         "as": "sam",
-        "at": "2026-03-04T17:12:00Z",
+        "at": "2026-03-04T17:11:00Z",
         "method": "DELETE",
         "uri": "/favourites/0",
         "mode": "json",

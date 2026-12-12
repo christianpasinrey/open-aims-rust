@@ -70,7 +70,7 @@
                     "label": "Core work",
                     "icon": "Star",
                     "color": null,
-                    "href": "/views/4",
+                    "href": "/views/@view.core_team",
                     "target_id": "<id:target:1>",
                     "target_type": "App\\Modules\\Views\\Models\\IssueView"
                 },

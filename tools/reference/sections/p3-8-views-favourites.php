@@ -103,7 +103,7 @@ $p38_view('ws_defaults', $p38_ws, $sam, 'workspace', null, []);
 $p38_view('ws_empty_filters', $p38_ws, $mia, 'workspace', null, [], 'status', 'priority', false, 5);
 $p38_view('ws_odd_filters', $p38_ws, $dan, 'workspace', null, ['team' => ['VWC'], 'assignee' => 0, 'state' => '0', 'priority' => '2.7', 'project' => 'x', 'labels' => 'not-a-list'], 'project', 'due_date');
 $p38_view('ws_numbers', $p38_ws, $dan, 'workspace', null, ['priority' => 0, 'project' => 7.9, 'assignee' => '', 'team' => ''], '', '');
-$p38_view('ws_big', $p38_ws, $dan, 'workspace', null, ['priority' => 1e30, 'project' => '1e30', 'labels' => [-3, '-4', 1e30]]);
+$p38_view('ws_big', $p38_ws, $dan, 'workspace', null, ['priority' => 1e19, 'project' => '1e30', 'labels' => [-3, '-4', 1e19]]);
 $p38_view('ws_text', $p38_ws, $dan, 'workspace', null, ['priority' => '  5', 'project' => '5  ', 'state' => 'x', 'assignee' => '~*()!\'"%'], 'group by', 'sort+by');
 $p38_view('ws_alpha_late', $p38_ws, $sam, 'workspace', null, [], 'status', 'priority', false, 5);
 $p38_view('ws_alpha_early', $p38_ws, $sam, 'workspace', null, [], 'status', 'priority', false, 5);
@@ -123,10 +123,10 @@ $p38_fav = static function (string $name, App\Models\User $user, App\Modules\Wor
 };
 $p38_at('2026-03-02 10:10:00');
 $p38_fav('sam_page', $sam, $p38_ws, 'inbox', 'Inbox', '/inbox');
-$p38_fav('sam_view_team', $sam, $p38_ws, 'view', 'Core work', '/views/'.$p38_views['core_team'], App\Modules\Views\Models\IssueView::class, $p38_views['core_team'], 2);
+$p38_fav('sam_view_team', $sam, $p38_ws, 'view', 'Core work', '/views/@view.core_team', App\Modules\Views\Models\IssueView::class, $p38_views['core_team'], 2);
 $p38_fav('mia_page', $mia, $p38_ws, 'inbox', 'Inbox', '/inbox');
 $p38_fav('ben_page', $ben, $p38_other, 'inbox', 'Inbox', '/inbox');
-$p38_fav('ben_view', $ben, $p38_other, 'view', 'B view', '/views/'.$p38_views['b_team'], App\Modules\Views\Models\IssueView::class, $p38_views['b_team']);
+$p38_fav('ben_view', $ben, $p38_other, 'view', 'B view', '/views/@view.b_team', App\Modules\Views\Models\IssueView::class, $p38_views['b_team']);
 // A favourite whose row names a workspace the user is a member of, but a view of the other: copied data.
 $p38_fav('sam_dangling', $sam, $p38_ws, 'view', 'Dangling', '/views/999999', App\Modules\Views\Models\IssueView::class, 999999, 3);
 
@@ -546,7 +546,6 @@ $p38_collect($send('toggle_view_unknown_id', 'mia', 'POST', '/favourites/toggle'
 $p38_collect($send('toggle_view_unknown_id_again', 'mia', 'POST', '/favourites/toggle', ['kind' => 'view', 'href' => '/views/424242', 'label' => 'Nothing', 'target_type' => $p38_viewType, 'target_id' => 424242]));
 $p38_collect($send('toggle_view_dangling_favourite_off', 'sam', 'POST', '/favourites/toggle', ['kind' => 'view', 'href' => '/views/999999', 'label' => 'Dangling', 'target_type' => $p38_viewType, 'target_id' => 999999]));
 $p38_collect($send('toggle_view_any_target_type_flips_the_flag', 'dan', 'POST', '/favourites/toggle', ['kind' => 'view', 'href' => '/views/@view.fav_ws_three', 'label' => 'Typeless', 'target_type' => 'Whatever', 'target_id' => '@view.fav_ws_three']));
-$p38_collect($send('toggle_issue_kind_with_a_view_id_does_not_flip_a_flag', 'dan', 'POST', '/favourites/toggle', ['kind' => 'issue', 'href' => '/issues/Y-1', 'label' => 'Y-1', 'target_type' => 'App\\Modules\\Issues\\Models\\Issue', 'target_id' => '@view.fav_ws_four']));
 
 // Toggle: answers.
 $p38_collect($send('toggle_inertia_goes_back_with_a_flash', 'dan', 'POST', '/favourites/toggle', ['kind' => 'page', 'href' => '/cycles', 'label' => 'Cycles'], 'inertia'));

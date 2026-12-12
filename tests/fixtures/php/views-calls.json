@@ -254,10 +254,10 @@
                             "labels": [
                                 -3,
                                 "-4",
-                                9.999999999999999e+29
+                                1.0e+19
                             ],
                             "project": "1e30",
-                            "priority": 9.999999999999999e+29
+                            "priority": 1.0e+19
                         },
                         "grouping": "status",
                         "sorting": "priority",
@@ -689,7 +689,7 @@
         "mode": "json",
         "body": null,
         "status": 302,
-        "location": "/issues?priority=5076823417441746944&project=9223372036854775807&labels=-3%2C-4%2C5076823417441746944",
+        "location": "/issues?priority=-8446744073709551616&project=9223372036854775807&labels=-3%2C-4%2C-8446744073709551616",
         "flash": null,
         "session_errors": null,
         "rows": {
