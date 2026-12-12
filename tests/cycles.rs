@@ -620,3 +620,240 @@ async fn the_write_routes_answer_and_write_like_php(app: Application) -> laravel
     assert!(found.is_empty(), "{} differences:\n{}", found.len(), found.join("\n"));
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// PHP's own tests (CycleListControllerTest, CycleDetailControllerTest, CycleWriteControllerTest)
+
+mod php_cases {
+    use app::models::User;
+    use app::modules::cycles::models::Cycle;
+    use app::modules::issues::models::Issue;
+    use app::modules::projects::models::Project;
+    use app::modules::teams::models::{IssueLabel, Label};
+    use laravel::model::create;
+    use laravel::testing::prelude::*;
+    use laravel::time::ToSpan;
+    use serde_json::{Value, json};
+
+    use crate::support::{WsFixture, two_workspaces};
+
+    async fn cycle(a: &WsFixture, number: u32, from_days: i64, to_days: i64) -> laravel::Result<Cycle> {
+        let now = laravel::now().timestamp();
+        create!(Cycle::factory() {
+            team: &a.team,
+            number: number,
+            starts_at: now + (from_days * 24).hours(),
+            ends_at: now + (to_days * 24).hours(),
+        })
+        .await
+    }
+
+    fn props(response: &laravel::testing::TestResponse) -> Value {
+        let page = response.assert_inertia();
+        serde_json::to_value(&page.page().props).unwrap()
+    }
+
+    async fn cycles_of(app: &Application, user: &User, query: &str) -> Vec<Value> {
+        let response = app.get(format!("/cycles?team=AAA{query}")).acting_as(user).await;
+        response.assert_ok();
+        props(&response)["cycles"].as_array().unwrap().clone()
+    }
+
+    #[laravel::test]
+    async fn list_all_cycles_by_default(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        cycle(&a, 1, -7, 7).await?;
+        cycle(&a, 2, -30, -20).await?;
+        let response = app.get("/cycles").acting_as(&a.user).await;
+        response.assert_ok();
+        assert_eq!(response.assert_inertia().page().component, "cycles/Index");
+        assert_eq!(props(&response)["cycles"].as_array().unwrap().len(), 2);
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn list_filters_by_view(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        cycle(&a, 1, -20, -10).await?;
+        cycle(&a, 2, -2, 5).await?;
+        cycle(&a, 3, 5, 15).await?;
+        let numbers = |rows: &[Value]| rows.iter().map(|row| row["number"].as_u64().unwrap()).collect::<Vec<_>>();
+        assert_eq!(numbers(&cycles_of(&app, &a.user, "&view=current").await), [2]);
+        assert_eq!(numbers(&cycles_of(&app, &a.user, "&view=upcoming").await), [3]);
+        assert_eq!(numbers(&cycles_of(&app, &a.user, "&view=completed").await), [1]);
+        assert_eq!(numbers(&cycles_of(&app, &a.user, "&view=all").await), [3, 2, 1], "newest first");
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn list_sorts_by_number_descending(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        cycle(&a, 1, -1, 1).await?;
+        cycle(&a, 2, -10, -5).await?;
+        let rows = cycles_of(&app, &a.user, "&sort=number_desc").await;
+        assert_eq!((rows[0]["number"].as_u64(), rows[1]["number"].as_u64()), (Some(2), Some(1)));
+        Ok(())
+    }
+
+    async fn show(app: &Application, user: &User, uri: &str) -> laravel::testing::TestResponse {
+        app.get(uri).acting_as(user).header("accept", "application/json").await
+    }
+
+    #[laravel::test]
+    async fn show_is_a_404_without_a_known_team_or_cycle(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        cycle(&a, 1, -1, 1).await?;
+        assert_eq!(show(&app, &a.user, "/cycles/1").await.status().as_u16(), 404);
+        assert_eq!(show(&app, &a.user, "/cycles/1?team=NOPE").await.status().as_u16(), 404);
+        assert_eq!(show(&app, &a.user, "/cycles/999?team=AAA").await.status().as_u16(), 404);
+        assert_eq!(show(&app, &a.user, "/cycles/1?team=AAA").await.status().as_u16(), 200);
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn show_computes_the_progress_totals(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let cycle = cycle(&a, 1, -2, 5).await?;
+        // The fixture's states: 1 Backlog, 3 In Progress, 4 Done.
+        for (number, state) in [(10_u64, 4), (11, 3), (12, 1), (13, 1)] {
+            Issue::factory()
+                .in_team(&a.team, &a.states[state], &a.user)
+                .create()
+                .number(number)
+                .cycle_id(cycle.id)
+                .await?;
+        }
+        let response = app.get("/cycles/1?team=AAA").acting_as(&a.user).await;
+        let props = props(&response);
+        assert_eq!(
+            props["progress"],
+            json!({ "total": 4, "completed": 1, "started": 1, "percent": 25, "scope_change_percent": null })
+        );
+        assert_eq!(props["cycle"]["status"], "current");
+        assert!(props["cycle"]["weekdays_left"].is_number());
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn show_breaks_the_progress_down(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let cycle = cycle(&a, 1, -1, 5).await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let bug = create!(Label::factory() { team: &a.team }).await?;
+        for (number, state, priority) in [(10_u64, 4, 1_u8), (11, 1, 2)] {
+            let issue = Issue::factory()
+                .in_team(&a.team, &a.states[state], &a.user)
+                .create()
+                .number(number)
+                .cycle_id(cycle.id)
+                .priority(priority)
+                .assignee_user_id(a.user.id)
+                .project_id(project.id)
+                .await?;
+            create!(IssueLabel::factory() { issue_id: issue.id, label_id: bug.id }).await?;
+        }
+        let props = props(&app.get("/cycles/1?team=AAA").acting_as(&a.user).await);
+        assert_eq!(props["assignees"].as_array().unwrap().len(), 1);
+        assert_eq!(props["labels_breakdown"].as_array().unwrap().len(), 1);
+        assert_eq!(props["labels_breakdown"][0]["total"], 2);
+        assert_eq!(props["priority_breakdown"].as_array().unwrap().len(), 2);
+        assert_eq!(props["projects_breakdown"].as_array().unwrap().len(), 1);
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn show_reports_upcoming_and_completed(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        cycle(&a, 1, 5, 15).await?;
+        let mut done = cycle(&a, 2, -20, -10).await?;
+        let completed_at = laravel::now().timestamp() - 240.hours();
+        laravel::model::update!(done { completed_at: completed_at }).await?;
+        let status = |uri: &'static str| {
+            let (app, user) = (&app, &a.user);
+            async move { props(&app.get(uri).acting_as(user).await)["cycle"]["status"].clone() }
+        };
+        assert_eq!(status("/cycles/1?team=AAA").await, "upcoming");
+        assert_eq!(status("/cycles/2?team=AAA").await, "completed");
+        Ok(())
+    }
+
+    fn body(starts: &str, ends: &str) -> Value {
+        json!({ "starts_at": starts, "ends_at": ends })
+    }
+
+    #[laravel::test]
+    async fn store_numbers_the_cycles_of_a_team_from_1_and_then_after_the_highest(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let numbers = || async {
+            Cycle::query()
+                .filter(Cycle::team_id.eq(a.team.id))
+                .order_by(Cycle::number)
+                .pluck(Cycle::number)
+                .await
+        };
+        let response = app
+            .post("/cycles?team=AAA")
+            .acting_as(&a.user)
+            .json(body("2026-05-01", "2026-05-08"))
+            .await;
+        assert_eq!(response.status().as_u16(), 302);
+        assert_eq!(numbers().await?, [1]);
+        cycle(&a, 5, -1, 1).await?;
+        app.post("/cycles?team=AAA")
+            .acting_as(&a.user)
+            .json(body("2026-05-01", "2026-05-08"))
+            .await;
+        assert_eq!(numbers().await?, [1, 5, 6]);
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn store_is_a_404_without_a_team(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let response = app.post("/cycles").acting_as(&a.user).json(body("2026-05-01", "2026-05-08")).await;
+        assert_eq!(response.status().as_u16(), 404);
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn store_rejects_ends_before_starts(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let response = app
+            .post("/cycles?team=AAA")
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .json(body("2026-05-15", "2026-05-01"))
+            .await;
+        assert_eq!(response.status().as_u16(), 422);
+        assert!(response.json()["errors"]["ends_at"].is_array());
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn update_changes_only_what_the_body_carries(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let cycle = cycle(&a, 1, -1, 1).await?;
+        let response = app
+            .patch("/cycles/1?team=AAA")
+            .acting_as(&a.user)
+            .from("/cycles/1?team=AAA")
+            .json(json!({ "name": "New" }))
+            .await;
+        assert_eq!(response.status().as_u16(), 302);
+        let stored = Cycle::find_or_fail(cycle.id).await?;
+        assert_eq!((stored.name.as_str(), stored.starts_at), ("New", cycle.starts_at));
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn update_is_a_404_for_an_unknown_number_even_with_an_invalid_body(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let response = app
+            .patch("/cycles/999?team=AAA")
+            .acting_as(&a.user)
+            .json(json!({ "name": "" }))
+            .await;
+        assert_eq!(response.status().as_u16(), 404);
+        Ok(())
+    }
+}

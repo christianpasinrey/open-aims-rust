@@ -130,8 +130,35 @@ fn status_of(cycle: &Cycle, now: Timestamp) -> &'static str {
 /// after it).
 fn weekdays(now: Timestamp, ends_at: Timestamp) -> u32 {
     let (today, last) = (now.as_second().div_euclid(86_400), ends_at.as_second().div_euclid(86_400));
-    // Day 0 (1970-01-01) was a Thursday.
-    (today..=last).filter(|day| !matches!((day + 4).rem_euclid(7), 0 | 6)).count() as u32
+    if last < today {
+        return 0;
+    }
+    // Five a week, then the days left over. Day 0 (1970-01-01) was a Thursday. No loop over the
+    // days: PHP's counts them one by one up to a date a member chose.
+    let (weeks, rest) = ((last - today + 1) / 7, (last - today + 1) % 7);
+    let extra = (0..rest)
+        .filter(|offset| !matches!((today + weeks * 7 + offset + 4).rem_euclid(7), 0 | 6))
+        .count() as i64;
+    u32::try_from(weeks * 5 + extra).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_weekdays_equal_a_count_day_by_day() {
+        for start in 0..14_i64 {
+            for length in 0..40_i64 {
+                let (now, end) = (start * 86_400 + 5_000, (start + length) * 86_400);
+                let (now, end) = (Timestamp::from_second(now).unwrap(), Timestamp::from_second(end).unwrap());
+                let slow = (start..=start + length).filter(|day| !matches!((day + 4).rem_euclid(7), 0 | 6)).count();
+                assert_eq!(weekdays(now, end) as usize, slow, "{start} {length}");
+            }
+        }
+        let past = (Timestamp::from_second(10 * 86_400).unwrap(), Timestamp::from_second(3 * 86_400).unwrap());
+        assert_eq!(weekdays(past.0, past.1), 0);
+    }
 }
 
 /// What the issues point at, each read once: their own states, teams, projects, assignees.
