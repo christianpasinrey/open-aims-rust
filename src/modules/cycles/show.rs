@@ -20,6 +20,7 @@ use crate::modules::issues::handlers::{labels_by_issue, project_json};
 use crate::modules::issues::models::Issue;
 use crate::modules::issues::priority::priority_name;
 use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, Media, url as media_url};
+use crate::modules::projects::lookup::bucket_by_assignee;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{Label, Team, WorkflowState};
 use crate::modules::workspaces::members::member_users;
@@ -270,23 +271,24 @@ impl Rows<'_> {
         self.related.kind(issue) == Some("completed")
     }
 
+    /// The rule of the project pages (`projects::lookup::bucket_by_assignee`): an assignee who is
+    /// no longer a member is not named and counts with the unassigned issues (D46).
     fn assignees(&self) -> Vec<Value> {
-        let mut buckets: Vec<Bucket<Option<u64>>> = Vec::new();
-        for issue in self.issues {
-            tally(&mut buckets, issue.assignee_user_id, self.done(issue));
-        }
-        buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
-        buckets
-            .iter()
-            .map(|bucket| {
-                json!({
-                    "user": bucket.key.and_then(|id| self.related.users.get(&id)).map(user_json),
-                    "completed": bucket.completed,
-                    "total": bucket.total,
-                    "percent": percent(bucket.completed, bucket.total),
-                })
+        bucket_by_assignee(
+            self.issues,
+            |issue| issue.assignee_user_id.and_then(|id| self.related.users.get(&id)),
+            |issue| self.done(issue),
+        )
+        .into_iter()
+        .map(|bucket| {
+            json!({
+                "user": bucket.user.map(user_json),
+                "completed": bucket.completed,
+                "total": bucket.total,
+                "percent": percent(bucket.completed as usize, bucket.total as usize),
             })
-            .collect()
+        })
+        .collect()
     }
 
     fn labels_breakdown(&self) -> Vec<Value> {
