@@ -42,6 +42,8 @@ pub struct NewCycleInput {
 pub enum NewCycleError {
     /// The team already has a cycle with that number.
     NumberTaken,
+    /// The team already holds the last number a cycle can have (PHP: a `500` from the insert).
+    NoNumberLeft,
 }
 
 #[derive(Fill)]
@@ -91,7 +93,7 @@ pub async fn create_cycle(
                     .unwrap_or(0);
                 match highest.checked_add(1) {
                     Some(number) => number,
-                    None => return Ok(Err(NewCycleError::NumberTaken)),
+                    None => return Ok(Err(NewCycleError::NoNumberLeft)),
                 }
             }
         };
@@ -179,6 +181,9 @@ pub async fn store(
     .await?;
     match created {
         Ok(cycle) => Ok(Redirect::to(format!("/cycles/{}?team={}", cycle.number, team.key))),
+        Err(NewCycleError::NoNumberLeft) => Err(InvalidInput::new()
+            .with("team", "No cycle number is left for this team.")
+            .into()),
         Err(NewCycleError::NumberTaken) => Err(InvalidInput::new()
             .with("number", "The number has already been taken.")
             .into()),
