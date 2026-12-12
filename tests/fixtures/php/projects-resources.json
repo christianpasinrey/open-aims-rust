@@ -3518,9 +3518,27 @@
         "activities_added": []
     },
     {
+        "name": "delete_id_with_a_plus_sign",
+        "as": "ada",
+        "at": "2026-03-01T11:30:00Z",
+        "method": "DELETE",
+        "uri": "/projects/platform/resources/+{made:link_name_200_is_accepted}",
+        "referer": "/projects/platform",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "The route projects/platform/resources/+5 could not be found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
         "name": "delete_by_ben_his_own_file",
         "as": "ben",
-        "at": "2026-03-01T11:30:00Z",
+        "at": "2026-03-01T11:31:00Z",
         "method": "DELETE",
         "uri": "/projects/rollout/resources/{made:b_file}",
         "referer": "/projects/rollout",
@@ -3556,7 +3574,7 @@
                     "resource_type": "file"
                 },
                 "actor": "p35-ben@example.test",
-                "occurred_at": "2026-03-01T11:30:00Z"
+                "occurred_at": "2026-03-01T11:31:00Z"
             }
         ]
     }

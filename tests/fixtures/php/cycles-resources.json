@@ -3153,9 +3153,26 @@
         "media_removed": []
     },
     {
+        "name": "delete_id_with_a_plus_sign",
+        "as": "ada",
+        "at": "2026-03-01T11:36:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/+{made:link_name_200_is_accepted}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "The route cycles/1/resources/+5 could not be found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
         "name": "delete_by_ben_his_own_file",
         "as": "ben",
-        "at": "2026-03-01T11:36:00Z",
+        "at": "2026-03-01T11:37:00Z",
         "method": "DELETE",
         "uri": "/cycles/1/resources/{made:b_file}?team=OPS",
         "referer": "/cycles/1",
@@ -3186,7 +3203,7 @@
     {
         "name": "delete_a_link_without_a_team",
         "as": "ada",
-        "at": "2026-03-01T11:37:00Z",
+        "at": "2026-03-01T11:38:00Z",
         "method": "DELETE",
         "uri": "/cycles/1/resources/{made:team_from_the_body}",
         "referer": "/cycles/1",
@@ -3212,7 +3229,7 @@
     {
         "name": "delete_with_an_unknown_team",
         "as": "ada",
-        "at": "2026-03-01T11:38:00Z",
+        "at": "2026-03-01T11:39:00Z",
         "method": "DELETE",
         "uri": "/cycles/1/resources/{made:team_from_the_query_in_lower_case}?team=NOPE",
         "referer": "/cycles/1",
@@ -3229,7 +3246,7 @@
     {
         "name": "delete_without_a_team",
         "as": "ada",
-        "at": "2026-03-01T11:39:00Z",
+        "at": "2026-03-01T11:40:00Z",
         "method": "DELETE",
         "uri": "/cycles/1/resources/{made:team_from_the_query_in_lower_case}",
         "referer": "/cycles/1",
@@ -3255,7 +3272,7 @@
     {
         "name": "delete_a_file_of_the_body_team",
         "as": "ada",
-        "at": "2026-03-01T11:40:00Z",
+        "at": "2026-03-01T11:41:00Z",
         "method": "DELETE",
         "uri": "/cycles/1/resources/{made:team_from_the_body_lower_case_file}?team=ENG",
         "referer": "/cycles/1",
@@ -3282,5 +3299,99 @@
                 "file_still_stored": false
             }
         ]
+    },
+    {
+        "name": "delete_with_the_body_team_of_a_sibling_team",
+        "as": "ada",
+        "at": "2026-03-01T11:42:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:no_team_is_the_first_team}",
+        "referer": "/cycles/1",
+        "fields": {
+            "team": "DES"
+        },
+        "status": 404,
+        "response": {
+            "message": "Resource not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_with_a_body_team_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T11:43:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:no_team_is_the_first_team}",
+        "referer": "/cycles/1",
+        "fields": {
+            "team": "OPS"
+        },
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_with_the_query_team_over_the_body_team",
+        "as": "ada",
+        "at": "2026-03-01T11:44:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:no_team_is_the_first_team}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "team": "DES"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "No team",
+                "url": "https://example.test/n",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:14:00Z",
+                "updated_at": "2026-03-01T11:14:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_with_the_body_team",
+        "as": "ada",
+        "at": "2026-03-01T11:45:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:empty_team_is_the_first_team}",
+        "referer": "/cycles/1",
+        "fields": {
+            "team": "eng"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Empty team",
+                "url": "https://example.test/e",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:15:00Z",
+                "updated_at": "2026-03-01T11:15:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": []
     }
 ]

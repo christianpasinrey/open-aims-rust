@@ -58,6 +58,18 @@ App\Modules\Cycles\Models\Cycle::create([
     'ends_at' => Carbon::parse('2026-02-09 00:00:00', 'UTC'),
 ]);
 
+// A second team in A with a cycle numbered like ENG's first one: only the team tells them apart.
+app()->instance('current.workspace', $p35_a['workspace']);
+$p35_design = app(App\Modules\Teams\Support\TeamProvisioner::class)->create($p35_a['workspace'], 'Design', 'DES');
+app()->forgetInstance('current.workspace');
+App\Modules\Cycles\Models\Cycle::create([
+    'team_id' => $p35_design->id,
+    'name' => 'Design cycle',
+    'number' => 1,
+    'starts_at' => Carbon::parse('2026-01-12 00:00:00', 'UTC'),
+    'ends_at' => Carbon::parse('2026-01-26 00:00:00', 'UTC'),
+]);
+
 $p35_users = ['ada' => $p35_a['user'], 'ben' => $p35_b['user']];
 $p35_gus = new App\Models\User(['name' => 'Gus Example', 'email' => 'p35-gus@example.test', 'password' => 'password']);
 $p35_gus->forceFill(['email_verified_at' => Carbon::now()])->save();
@@ -401,12 +413,18 @@ foreach ($p35_kinds as $p35_kind => $p35_cfg) {
     $remove('delete_through_an_owner_of_another_workspace', $at($p35_foreign, '{made:link_http_with_query_and_unicode_name}', $p35_kind === 'cycle' ? '?team=OPS' : null));
     $remove('delete_unknown_owner', $at($p35_nobody, '1'));
     $remove('delete_non_numeric_id', $at($p35_main, 'abc'));
+    $remove('delete_id_with_a_plus_sign', $at($p35_main, '+{made:link_name_200_is_accepted}'));
     $remove('delete_by_ben_his_own_file', $at($p35_foreign, '{made:b_file}', $p35_kind === 'cycle' ? '?team=OPS' : null), 'ben');
     if ($p35_kind === 'cycle') {
         $remove('delete_a_link_without_a_team', '/cycles/1/resources/{made:team_from_the_body}');
         $remove('delete_with_an_unknown_team', '/cycles/1/resources/{made:team_from_the_query_in_lower_case}?team=NOPE');
         $remove('delete_without_a_team', '/cycles/1/resources/{made:team_from_the_query_in_lower_case}');
         $remove('delete_a_file_of_the_body_team', '/cycles/1/resources/{made:team_from_the_body_lower_case_file}?team=ENG');
+        // The team of a DELETE comes from the query or from the body, as for a POST.
+        $p35_send('delete_with_the_body_team_of_a_sibling_team', 'ada', 'DELETE', '/cycles/1/resources/{made:no_team_is_the_first_team}', ['team' => 'DES']);
+        $p35_send('delete_with_a_body_team_of_another_workspace', 'ada', 'DELETE', '/cycles/1/resources/{made:no_team_is_the_first_team}', ['team' => 'OPS']);
+        $p35_send('delete_with_the_query_team_over_the_body_team', 'ada', 'DELETE', '/cycles/1/resources/{made:no_team_is_the_first_team}?team=ENG', ['team' => 'DES']);
+        $p35_send('delete_with_the_body_team', 'ada', 'DELETE', '/cycles/1/resources/{made:empty_team_is_the_first_team}', ['team' => 'eng']);
     }
 
     write_fixture($outDir, $p35_cfg['fixture'], $p35_cases);

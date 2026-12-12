@@ -4937,8 +4937,14 @@ mod resources_leaks {
                 unknown,
                 "B's resource id through A's project: {through_a}"
             );
+            // Through B's slug it is a slug nobody has: the same answer, body and all.
             let through_b = format!("/projects/theirs/resources/{}", resource.id);
-            assert_eq!(answer(&delete(&app, &a.user, &through_b).await).0, 404, "{through_b}");
+            let nobody = format!("/projects/nobody/resources/{}", resource.id);
+            assert_eq!(
+                answer(&delete(&app, &a.user, &through_b).await),
+                answer(&delete(&app, &a.user, &nobody).await),
+                "{through_b}"
+            );
         }
 
         assert_eq!(
@@ -5023,8 +5029,14 @@ mod resources_leaks {
             ] {
                 assert_eq!(answer(&delete(&app, &a.user, &uri).await), unknown, "{uri}");
             }
+            // Through B's key it is a key nobody has: the same answer, body and all.
             let through_b = format!("/cycles/1/resources/{}?team={b_key}", resource.id);
-            assert_eq!(answer(&delete(&app, &a.user, &through_b).await).0, 404, "{through_b}");
+            let nobody = format!("/cycles/1/resources/{}?team=ZZZ", resource.id);
+            assert_eq!(
+                answer(&delete(&app, &a.user, &through_b).await),
+                answer(&delete(&app, &a.user, &nobody).await),
+                "{through_b}"
+            );
         }
 
         assert_eq!(

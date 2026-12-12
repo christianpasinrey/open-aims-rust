@@ -18,6 +18,7 @@ use app::modules::cycles::models::{Cycle, CycleResource};
 use app::modules::media::files::path_of;
 use app::modules::media::models::{CYCLE_RESOURCE_MEDIA, Media, PROJECT_RESOURCE_MEDIA};
 use app::modules::projects::models::{Project, ProjectActivity, ProjectResource};
+use app::modules::teams::models::Team;
 use laravel::http::client::Attachment;
 use laravel::model::create;
 use laravel::storage::{self, FakeDisk};
@@ -122,7 +123,18 @@ impl World {
             ends_at: "2026-02-09T00:00:00Z".parse::<Timestamp>().unwrap(),
         })
         .await?;
+        // A second team with a cycle numbered like ENG's first: only the team tells them apart.
+        let design = create!(Team::factory() { workspace: &a.workspace, key: "DES", name: "Design" }).await?;
+        let design_cycle = create!(Cycle::factory() {
+            team: &design,
+            name: "Design cycle",
+            number: 1_u32,
+            starts_at: "2026-01-12T00:00:00Z".parse::<Timestamp>().unwrap(),
+            ends_at: "2026-01-26T00:00:00Z".parse::<Timestamp>().unwrap(),
+        })
+        .await?;
         let mut cycles = HashMap::new();
+        cycles.insert(design_cycle.id, "DES#1".to_owned());
         cycles.insert(a.cycle.id, "ENG#1".to_owned());
         cycles.insert(second.id, "ENG#2".to_owned());
         cycles.insert(b.cycle.id, "OPS#1".to_owned());
@@ -1248,5 +1260,137 @@ async fn a_resource_of_a_sibling_owner_is_not_found_and_nothing_changes(app: App
             .assert_redirect();
         world.disk.assert_missing(&path_of(&media)).await;
     }
+    Ok(())
+}
+
+/// The team of a DELETE comes from the query or the body, whatever the middleware read first: a
+/// same-origin browser sends no token, so nothing but the handler loads the body. Teams ENG and DES
+/// both have a cycle 3; a body `team: DES` names DES#3, which holds no such resource.
+#[laravel::test]
+async fn a_delete_reads_the_team_of_its_body(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    let design = Team::query()
+        .filter(Team::key.eq("DES"))
+        .first()
+        .await?
+        .expect("the design team");
+    create!(Cycle::factory() { team: &world.a.team, number: 3_u32 }).await?;
+    create!(Cycle::factory() { team: &design, number: 3_u32 }).await?;
+    app.post("/cycles/3/resources?team=ENG")
+        .acting_as(&world.a.user)
+        .header("accept", "application/json")
+        .json(json!({ "type": "link", "name": "x", "url": "https://example.test/x" }))
+        .await
+        .assert_redirect();
+    let resource = resource_rows(Owner::Cycle).await?.pop().unwrap();
+
+    let sibling = app
+        .delete(format!("/cycles/3/resources/{}", resource.id))
+        .acting_as(&world.a.user)
+        .header("accept", "application/json")
+        .json(json!({ "team": "DES" }))
+        .await;
+    assert_eq!(sibling.status().as_u16(), 404, "DES#3 has no such resource");
+    assert_eq!(sibling.json()["message"], "Resource not found.");
+    assert_eq!(resource_rows(Owner::Cycle).await?.len(), 1, "ENG#3's resource stays");
+
+    let own = app
+        .delete(format!("/cycles/3/resources/{}", resource.id))
+        .acting_as(&world.a.user)
+        .header("accept", "application/json")
+        .json(json!({ "team": "ENG" }))
+        .await;
+    assert_eq!(own.status().as_u16(), 302);
+    assert!(resource_rows(Owner::Cycle).await?.is_empty());
+    Ok(())
+}
+
+/// A second delete of the same resource answers 404 and writes no second activity: the delete runs
+/// under the owner's lock (PHP, with no lock, answers 302 twice and writes two `resource_removed`
+/// rows when the two requests overlap). One connection cannot overlap them; this pins the outcome
+/// the lock gives.
+#[laravel::test]
+async fn a_second_delete_of_the_same_resource_is_not_found_and_records_nothing(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    for owner in OWNERS {
+        app.post(owner.route())
+            .acting_as(&world.a.user)
+            .header("accept", "application/json")
+            .json(json!({ "type": "link", "name": "x", "url": "https://example.test/x" }))
+            .await
+            .assert_redirect();
+        let resource = resource_rows(owner).await?.pop().unwrap();
+        let removed = || async {
+            let rows = activity_rows().await?;
+            Ok::<_, laravel::Error>(rows.iter().filter(|row| row.kind == "resource_removed").count())
+        };
+        let before = removed().await?;
+
+        let first = app.delete(owner.item(resource.id)).acting_as(&world.a.user).await;
+        assert_eq!(first.status().as_u16(), 302, "{owner:?}");
+        let second = app
+            .delete(owner.item(resource.id))
+            .acting_as(&world.a.user)
+            .header("accept", "application/json")
+            .await;
+        assert_eq!(second.status().as_u16(), 404, "{owner:?}");
+        assert_eq!(second.json()["message"], "Resource not found.");
+        let expected = match owner {
+            Owner::Project => before + 1,
+            Owner::Cycle => before,
+        };
+        assert_eq!(removed().await?, expected, "{owner:?}: one activity row at most");
+    }
+    Ok(())
+}
+
+/// Upload through the route, trash the project, force-delete it: the resource row, its media row and
+/// its file are gone, and a sibling project's file is untouched.
+#[laravel::test]
+async fn a_force_deleted_project_takes_its_uploaded_files_and_nobody_elses(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    for slug in ["platform", "website"] {
+        app.post(format!("/projects/{slug}/resources"))
+            .acting_as(&world.a.user)
+            .attach(
+                "file",
+                Attachment::from_data(format!("{slug}\n").into_bytes(), "spec.txt"),
+            )
+            .form([("type", "file")])
+            .await
+            .assert_redirect();
+    }
+    let rows = resource_rows(Owner::Project).await?;
+    let media = media_rows(Owner::Project).await?;
+    assert_eq!((rows.len(), media.len()), (2, 2));
+    let platform = rows.iter().find(|row| row.owner_id == world.a.project.id).unwrap();
+    let platform_media = media
+        .iter()
+        .find(|row| row.model_id == platform.id)
+        .expect("the media row of the platform file");
+    let website_media = media.iter().find(|row| row.model_id != platform.id).unwrap();
+
+    app.delete("/projects/platform")
+        .acting_as(&world.a.user)
+        .await
+        .assert_redirect();
+    app.delete("/projects/platform/force")
+        .acting_as(&world.a.user)
+        .await
+        .assert_redirect();
+
+    let left = resource_rows(Owner::Project).await?;
+    assert_eq!(left.len(), 1, "only the sibling's resource is left");
+    assert_ne!(left[0].owner_id, world.a.project.id);
+    let left_media = media_rows(Owner::Project).await?;
+    assert_eq!(
+        left_media.iter().map(|row| row.id).collect::<Vec<_>>(),
+        vec![website_media.id]
+    );
+    world.disk.assert_missing(&path_of(platform_media)).await;
+    world.disk.assert_exists(&path_of(website_media)).await;
+    assert_eq!(all_files(&world.disk).await?, vec![path_of(website_media)]);
     Ok(())
 }

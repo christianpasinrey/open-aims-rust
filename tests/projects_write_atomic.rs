@@ -6,6 +6,7 @@ mod support;
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
+use app::modules::cycles::models::{Cycle, CycleResource};
 use app::modules::issues::models::Issue;
 use app::modules::media::files::path_of;
 use app::modules::media::models::{Media, PROJECT_RESOURCE_MEDIA};
@@ -15,6 +16,7 @@ use app::modules::projects::models::{
 };
 use app::modules::teams::models::Label;
 use laravel::db;
+use laravel::http::client::Attachment;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -23,6 +25,7 @@ const OFF: u8 = 0;
 const ACTIVITY_INSERT: u8 = 1;
 const TEAM_LINK_INSERT: u8 = 2;
 const PROJECT_DELETE: u8 = 3;
+const CYCLE_RESOURCE_DELETE: u8 = 4;
 
 static INJECT: AtomicU8 = AtomicU8::new(OFF);
 
@@ -52,6 +55,7 @@ async fn a_failure_after_the_first_write_leaves_nothing_of_the_request(app: Appl
             ACTIVITY_INSERT => sql.starts_with("insert into") && sql.contains("`project_activities`"),
             TEAM_LINK_INSERT => sql.starts_with("insert into") && sql.contains("`project_teams`"),
             PROJECT_DELETE => sql.starts_with("delete from `projects`"),
+            CYCLE_RESOURCE_DELETE => sql.starts_with("delete from `cycle_resources`"),
             _ => false,
         };
         if refuse {
@@ -211,6 +215,66 @@ async fn a_failure_after_the_first_write_leaves_nothing_of_the_request(app: Appl
     assert!(disk.exists(&path_of(&media)).await?, "force delete: the file kept");
     let response = app.post(format!("/projects/{slug}/restore")).acting_as(&a.user).await;
     assert_eq!(response.status().as_u16(), 302);
+
+    // Task 3.5: removing a resource deletes its media rows and the row (and, for a project, writes
+    // the activity) in one transaction, and the file only after the commit: a failure at the last
+    // statement keeps the row, the media row and the file.
+    create!(Cycle::factory() { team: &a.team, number: 1_u32 }).await?;
+    let cycle_uri = format!("/cycles/1/resources?team={}", a.team.key);
+    for uri in [format!("/projects/{slug}/resources"), cycle_uri.clone()] {
+        let response = app
+            .post(&uri)
+            .acting_as(&a.user)
+            .attach("file", Attachment::from_data("kept\n", "kept.txt"))
+            .form([("type", "file")])
+            .await;
+        assert_eq!(response.status().as_u16(), 302, "upload through {uri}");
+    }
+    let resource_state = || async {
+        use laravel::stream::TryStreamExt;
+        let mut files: Vec<String> = disk.all_files("").try_collect().await?;
+        files.sort();
+        Ok::<_, laravel::Error>(json!({
+            "project_resources": ProjectResource::query().order_by(ProjectResource::id).get().await?,
+            "cycle_resources": CycleResource::query().order_by(CycleResource::id).get().await?,
+            "media": Media::query().order_by(Media::id).get().await?,
+            "activities": ProjectActivity::query().count().await?,
+            "files": files,
+        }))
+    };
+    let before = resource_state().await?;
+    let project_resource = ProjectResource::query()
+        .filter(ProjectResource::project_id.eq(project.id) & ProjectResource::kind.eq("file"))
+        .first()
+        .await?
+        .expect("the uploaded project file");
+    let cycle_resource = CycleResource::query().first().await?.expect("the uploaded cycle file");
+    for (what, inject, uri) in [
+        (
+            "project resource remove",
+            ACTIVITY_INSERT,
+            format!("/projects/{slug}/resources/{}", project_resource.id),
+        ),
+        (
+            "cycle resource remove",
+            CYCLE_RESOURCE_DELETE,
+            format!("/cycles/1/resources/{}?team={}", cycle_resource.id, a.team.key),
+        ),
+    ] {
+        INJECT.store(inject, Ordering::SeqCst);
+        let response = app
+            .delete(&uri)
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        INJECT.store(OFF, Ordering::SeqCst);
+        assert_eq!(response.status().as_u16(), 500, "{what}");
+        assert_eq!(
+            resource_state().await?,
+            before,
+            "{what}: row, media row and file all stay"
+        );
+    }
 
     // With the hook off, the same requests write.
     let response = app
