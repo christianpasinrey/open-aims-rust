@@ -63,9 +63,10 @@ pub fn check_rules(rules: Rules) -> Result<(), String> {
                 "in" => !parameters.is_empty(),
                 "regex" => parameters.len() == 1 && translate_pcre(parameters[0]).is_ok(),
                 "prohibited_unless" => parameters.len() >= 2,
-                // Only another field (`after_or_equal:starts_at`), never a literal date.
+                // Only another field the same rules declare (`after_or_equal:starts_at`): never a
+                // literal date, nor a word Laravel would read as a relative date (`today`).
                 "after_or_equal" => {
-                    parameters.len() == 1 && !parameters[0].is_empty() && !is_valid_date(&Value::from(parameters[0]))
+                    parameters.len() == 1 && rules.iter().any(|(declared, _)| *declared == parameters[0])
                 }
                 _ => PORTED.contains(&name) && parameters.is_empty(),
             };
@@ -978,7 +979,11 @@ mod tests {
 
     #[test]
     fn after_or_equal_names_a_field_never_a_literal_date() {
-        assert!(check_rules(&[("ends_at", "after_or_equal:starts_at")]).is_ok());
+        assert!(check_rules(&[("starts_at", "date"), ("ends_at", "after_or_equal:starts_at")]).is_ok());
+        // A word Laravel reads as a relative date (`strtotime('today')`), or any name the rules do
+        // not declare, would be compared with a missing argument and always pass: refused.
+        assert!(check_rules(&[("ends_at", "after_or_equal:today")]).is_err());
+        assert!(check_rules(&[("ends_at", "after_or_equal:starts_at")]).is_err());
         assert!(check_rules(&[("ends_at", "after_or_equal:2026-01-01")]).is_err());
         assert!(check_rules(&[("ends_at", "after_or_equal")]).is_err());
         assert!(check_rules(&[("ends_at", "after_or_equal:a,b")]).is_err());
