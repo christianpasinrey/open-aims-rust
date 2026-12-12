@@ -12,7 +12,7 @@ use app::modules::issues::identifier::{IssueNotFound, resolve};
 use app::modules::issues::milestone;
 use app::modules::issues::models::{Issue, IssueActivity, IssueResource};
 use app::modules::issues::transitions::{StateStamps, stamps};
-use app::modules::media::files::path_of;
+use app::modules::media::files::{self, Mediable, path_of};
 use app::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
 use app::modules::plans::attach::{PlanDraft, Planable, attach_issue_plan, attach_plan, current_plan};
 use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
@@ -695,5 +695,43 @@ async fn issues_create_writes_label_links_through_the_pivot(app: Application) ->
             .collect::<Vec<_>>(),
         [(1, true, "html")]
     );
+    Ok(())
+}
+
+/// Review 3.1, M5: a `Mediable` whose class `Media::in_workspace` does not list would find none of
+/// its rows through the door and leave them (and their public files) behind. Both helpers refuse it.
+struct Unlisted(u64);
+
+impl Mediable for Unlisted {
+    const MORPH_CLASS: &'static str = r"App\Modules\Nowhere\Models\Thing";
+
+    fn media_owner_id(&self) -> u64 {
+        self.0
+    }
+}
+
+#[laravel::test]
+async fn media_of_an_unlisted_class_is_an_error_not_silence(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let refused = files::delete_media_of(&ws, &Unlisted(1)).await;
+    assert!(
+        refused
+            .as_ref()
+            .is_err_and(|error| error.to_string().contains("Media::in_workspace")),
+        "{refused:?}"
+    );
+
+    // A listed class still deletes its rows.
+    let resource = create!(IssueResource::factory() {
+        issue_id: a.issues[0].id,
+        kind: "file",
+        url: Option::<String>::None,
+        created_by_user_id: a.user.id,
+    })
+    .await?;
+    create!(Media::factory() { model_id: resource.id }).await?;
+    assert_eq!(files::delete_media_of(&ws, &resource).await?.len(), 1);
+    assert_eq!(Media::query().filter(Media::model_id.eq(resource.id)).count().await?, 0);
     Ok(())
 }

@@ -31,8 +31,13 @@ const EXECUTABLE: [&str; 8] = ["html", "htm", "xhtml", "shtml", "svg", "xml", "j
 /// Text that starts a page or a script whatever the file is called.
 const MARKUP: [&str; 6] = ["<!doctype html", "<html", "<svg", "<?xml", "<script", "<iframe"];
 
+/// The media owner classes `Media::in_workspace` lists. A `Mediable` whose class is not here is
+/// refused by [`attach`] and [`delete_media_of`]: the door could never find its rows, so a delete
+/// would silently leave them and their public files behind. Keep it equal to `in_workspace`.
+const SCOPED_OWNERS: [&str; 1] = [ISSUE_RESOURCE_MEDIA];
+
 /// A model that owns media rows: PHP's `HasMedia`, whose class name is the rows' `model_type`.
-/// `Media::in_workspace` must list the same class, or the door refuses the rows.
+/// `Media::in_workspace` (and [`SCOPED_OWNERS`]) must list the same class.
 pub trait Mediable {
     const MORPH_CLASS: &'static str;
 
@@ -244,6 +249,7 @@ pub async fn attach<R: Mediable>(
     file: &UploadedFile,
     written: &Written,
 ) -> laravel::Result<Media> {
+    ensure_scoped::<R>()?;
     let classified = classify_file(file).await?;
     let mut file_name = laravel::str::random(40);
     if let Some(extension) = &classified.extension {
@@ -278,7 +284,12 @@ pub async fn attach<R: Mediable>(
 
 /// Deletes the media rows of `resource` through the door and returns them. Call inside the
 /// caller's transaction; once it commits, remove their files with [`remove_files`].
+///
+/// **Call it before deleting (or trashing) `resource`**: the rows are found through their owner,
+/// so once the owner row is gone they are invisible and nothing is deleted. A class that
+/// `Media::in_workspace` does not list is an error, never an empty result.
 pub async fn delete_media_of<R: Mediable>(ws: &CurrentWorkspace, resource: &R) -> laravel::Result<Vec<Media>> {
+    ensure_scoped::<R>()?;
     let media = ws
         .query::<Media>()
         .filter(Media::model_type.eq(R::MORPH_CLASS) & Media::model_id.eq(resource.media_owner_id()))
@@ -288,6 +299,17 @@ pub async fn delete_media_of<R: Mediable>(ws: &CurrentWorkspace, resource: &R) -
         ws.force_delete(row).await?;
     }
     Ok(media)
+}
+
+fn ensure_scoped<R: Mediable>() -> laravel::Result<()> {
+    if SCOPED_OWNERS.contains(&R::MORPH_CLASS) {
+        Ok(())
+    } else {
+        Err(laravel::Error::msg(format!(
+            "media owner class `{}` is not listed in Media::in_workspace",
+            R::MORPH_CLASS
+        )))
+    }
 }
 
 /// The path of a media row's file on its disk: `{id}/{file_name}`.
