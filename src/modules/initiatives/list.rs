@@ -107,32 +107,13 @@ pub async fn index(ws: CurrentWorkspace, Query(query): Query<IndexQuery>) -> lar
         .iter()
         .map(|initiative| {
             let projects = projects_of.get(&initiative.id).map_or(&[][..], Vec::as_slice);
-            let (mut total_issues, mut completed_issues) = (0_u64, 0_u64);
-            let (mut progress_sum, mut progress_weight) = (0.0_f64, 0.0_f64);
-            for project in projects {
-                let (total, completed) = counts.get(project).copied().unwrap_or((0, 0));
-                total_issues += total;
-                completed_issues += completed;
-                #[allow(clippy::cast_precision_loss)]
-                let (percent, weight) = (
-                    if total > 0 {
-                        (completed as f64 / total as f64) * 100.0
-                    } else {
-                        0.0
-                    },
-                    total.max(1) as f64,
-                );
-                progress_sum += percent * weight;
-                progress_weight += weight;
-            }
-            let completion = if progress_weight > 0.0 {
-                // PHP's `(int) round(..)`: half away from zero.
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let rounded = (progress_sum / progress_weight).round() as u64;
-                rounded
-            } else {
-                0
-            };
+            let tallies: Vec<(u64, u64)> = projects
+                .iter()
+                .map(|project| counts.get(project).copied().unwrap_or((0, 0)))
+                .collect();
+            let total_issues: u64 = tallies.iter().map(|(total, _)| total).sum();
+            let completed_issues: u64 = tallies.iter().map(|(_, completed)| completed).sum();
+            let completion = weighted_completion(&tallies);
             json!({
                 "id": initiative.id,
                 "name": initiative.name,
@@ -163,6 +144,34 @@ pub async fn index(ws: CurrentWorkspace, Query(query): Query<IndexQuery>) -> lar
             filters => json!({ "state": state, "owner": owner }),
         },
     ))
+}
+
+/// `completion_percent`: the projects' percentages weighted by their issue count (`max(total, 1)`),
+/// rounded as PHP's `(int) round(..)` does; each `(total, completed)` is one project. The sum runs in
+/// the projects' order on doubles, as PHP's does.
+fn weighted_completion(projects: &[(u64, u64)]) -> u64 {
+    let (mut sum, mut weight) = (0.0_f64, 0.0_f64);
+    for &(total, completed) in projects {
+        #[allow(clippy::cast_precision_loss)]
+        let (percent, project_weight) = (
+            if total > 0 {
+                (completed as f64 / total as f64) * 100.0
+            } else {
+                0.0
+            },
+            total.max(1) as f64,
+        );
+        sum += percent * project_weight;
+        weight += project_weight;
+    }
+    if weight > 0.0 {
+        // PHP 8.4 rounds half away from zero on the exact double, with no pre-rounding.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let rounded = (sum / weight).round() as u64;
+        rounded
+    } else {
+        0
+    }
 }
 
 /// `{value: Ucfirst}` in the enum's order.
