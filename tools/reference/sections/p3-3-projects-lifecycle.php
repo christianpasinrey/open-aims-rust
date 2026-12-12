@@ -180,6 +180,7 @@ $p33_resolve = static function (mixed $value) use ($p33_users, $p33_teams): mixe
 
     return match ($kind) {
         'user' => $p33_users[$name]->id,
+        'user-text' => (string) $p33_users[$name]->id,
         'label' => DB::table('labels')->whereIn('team_id', $p33_teams)->where('name', $name)->value('id'),
     };
 };
@@ -304,7 +305,7 @@ $p33_member('member_add_new_is_a_contributor', ['user_id' => '@user.cleo']);
 $p33_member('member_add_existing_with_another_role_changes_nothing', ['user_id' => '@user.cleo', 'role' => 'lead']);
 $p33_member('member_add_lead', ['user_id' => '@user.dan', 'role' => 'lead']);
 $p33_member('member_add_by_a_guest_of_himself', ['user_id' => '@user.gus'], 'gus');
-$p33_member('member_add_user_id_as_text', ['user_id' => (string) $p33_users['ada']->id]);
+$p33_member('member_add_user_id_as_text', ['user_id' => '@user-text.ada']);
 $p33_member('member_add_existing_user_not_a_member', ['user_id' => '@user.eve']);
 $p33_member('member_add_user_of_another_workspace', ['user_id' => '@user.ben']);
 $p33_member('member_add_unknown_user', ['user_id' => 999999]);

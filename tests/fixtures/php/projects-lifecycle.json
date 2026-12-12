@@ -1090,7 +1090,7 @@
         "uri": "/projects/crew/members",
         "inertia": false,
         "body": {
-            "user_id": "62"
+            "user_id": "@user-text.ada"
         },
         "status": 302,
         "location": "http://localhost/projects/crew",
