@@ -18,7 +18,7 @@ mod support;
 use std::sync::Mutex;
 
 use app::modules::issues::activity::{self, snapshot};
-use app::modules::teams::models::{IssueLabel, Label};
+use app::modules::teams::models::{IssueLabel, Label, Team};
 use laravel::db;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
@@ -271,6 +271,41 @@ async fn new_rows_get_their_join_rows_without_a_locking_read(app: Application) -
         (issue_labels, project_teams),
         (Vec::<String>::new(), Vec::<String>::new()),
         "locking reads of the join tables"
+    );
+    Ok(())
+}
+
+/// Task 3.11 fix round 1 (review m4): the key of a team created without one is chosen with ONE read
+/// of the workspace's keys that start with the base, under the workspace lock, however many suffixes
+/// are taken (PHP's sequence probes each candidate: up to 999 reads while the workspace waits).
+#[laravel::test]
+async fn a_generated_team_key_is_chosen_with_one_read(app: Application) -> laravel::Result<()> {
+    let _serial = SERIAL.lock().await;
+    let (a, _b) = two_workspaces(&app).await?;
+    for n in 1..=20 {
+        let key = if n == 1 { "DES".to_owned() } else { format!("DES{n}") };
+        create!(Team::factory() { workspace: &a.workspace, key: key.as_str(), name: key.as_str() }).await?;
+    }
+    install_hooks();
+
+    take();
+    let created = call_tool(&app, &a.user, "teams-create", json!({ "name": "Design" })).await;
+    assert_eq!(payload(&created)["key"], "DES21", "{created}");
+    let statements = take();
+    let lock = workspace_lock(&statements, "teams-create");
+    let insert = statements
+        .iter()
+        .position(|statement| statement.starts_with("insert into `teams`"))
+        .expect("the team insert");
+    let key_reads = statements[lock..insert]
+        .iter()
+        .filter(|statement| statement.starts_with("select") && statement.contains("from `teams`"))
+        .count();
+    assert_eq!(
+        key_reads,
+        1,
+        "key reads under the workspace lock: {:#?}",
+        &statements[lock..insert]
     );
     Ok(())
 }

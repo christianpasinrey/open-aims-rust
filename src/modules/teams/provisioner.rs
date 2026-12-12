@@ -4,6 +4,8 @@
 //! workspace creation and the `teams-create` tool later): the team and its states are written in one
 //! transaction, so a failure while provisioning leaves no team behind.
 
+use std::collections::HashSet;
+
 use laravel::db;
 use laravel::model::Fill;
 use laravel::validation::InvalidInput;
@@ -280,16 +282,31 @@ fn generate_key(name: &str) -> String {
 
 /// PHP's `uniqueKey`: `base`, else `base` cut to leave room for a suffix 2 to 999, else the first 4
 /// characters plus the last 4 digits of the Unix time.
+///
+/// PHP reads once per candidate (up to 999 reads, all under the workspace lock here): the port reads
+/// the workspace's keys that start like every candidate does (the base cut to what a three-digit
+/// suffix leaves) once, and walks the same sequence in memory (review m4). The column compares
+/// case-insensitively, so the comparison here does too.
 async fn unique_key(ws: &CurrentWorkspace, base: &str) -> laravel::Result<String> {
     let base = if base.is_empty() { "TEAM" } else { base };
-    if !key_exists(ws, base).await? {
+    let common: String = base.chars().take(KEY_LENGTH - 3).collect();
+    let taken: HashSet<String> = ws
+        .query::<Team>()
+        .filter(Team::key.starts_with(&common))
+        .pluck(Team::key)
+        .await?
+        .into_iter()
+        .map(|key| key.to_ascii_uppercase())
+        .collect();
+    let free = |key: &str| !taken.contains(&key.to_ascii_uppercase());
+    if free(base) {
         return Ok(base.to_owned());
     }
     for number in 2..1000 {
         let suffix = number.to_string();
         let keep = KEY_LENGTH.saturating_sub(suffix.len()).max(1);
         let candidate = format!("{}{suffix}", base.chars().take(keep).collect::<String>());
-        if !key_exists(ws, &candidate).await? {
+        if free(&candidate) {
             return Ok(candidate);
         }
     }
