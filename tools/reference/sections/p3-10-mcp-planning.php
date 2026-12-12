@@ -203,7 +203,10 @@ $p310_slugs = []; // created initiative name => slug
 $p310_entries = [];
 $p310_run = static function (array $cases) use (&$p310_entries, &$p310_slugs, $kernel, $p310_users, $p310_snap): void {
     foreach ($cases as [$name, $tool, $as, $arguments]) {
-        $reply = mcp($kernel, $p310_users[$as], 'tools/call', ['name' => $tool, 'arguments' => (object) $arguments], 100 + count($p310_entries));
+        // `@user-id:<email>` names a user by the id the database gave: the fixture keeps the placeholder.
+        $called = array_map(static fn (mixed $value): mixed => is_string($value) && str_starts_with($value, '@user-id:')
+            ? (string) DB::table('users')->where('email', substr($value, 9))->value('id') : $value, $arguments);
+        $reply = mcp($kernel, $p310_users[$as], 'tools/call', ['name' => $tool, 'arguments' => (object) $called], 100 + count($p310_entries));
         $response = isset($reply->result)
             ? normalize_mcp_result($reply->result, 'root')
             : (object) ['error' => normalize_document($reply->error, 'root')];
@@ -214,6 +217,17 @@ $p310_run = static function (array $cases) use (&$p310_entries, &$p310_slugs, $k
             if (is_object($data) && isset($data->views)) {
                 foreach ($data->views as $view) {
                     $view->url = '/views/'.$view->id;
+                }
+                $response->content[0]->text = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            }
+        }
+        if ($tool === 'board-overview' && isset($response->content[0]->text)) {
+            // The order of a project's teams is whatever order MySQL joins them in (it varies from one
+            // run to the next in PHP): the fixture keeps the keys sorted.
+            $data = json_decode($response->content[0]->text);
+            if (is_object($data) && isset($data->projects)) {
+                foreach ($data->projects as $project) {
+                    sort($project->team_keys);
                 }
                 $response->content[0]->text = json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
             }
@@ -310,8 +324,7 @@ $p310_run([
     ['cycles_create_next_number_after_a_gap', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-04-15', 'ends_at' => '2026-04-28']],
     ['cycles_create_number_as_string', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-05-01', 'ends_at' => '2026-05-02', 'number' => '30']],
     ['cycles_create_same_day', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-05-03', 'ends_at' => '2026-05-03']],
-    ['cycles_create_with_times', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-05-04 08:30:00', 'ends_at' => '2026-05-05T17:45:00Z']],
-    ['cycles_create_with_an_offset', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-05-06T10:00:00+02:00', 'ends_at' => '2026-05-07T10:00:00+02:00']],
+    ['cycles_create_with_times', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-05-04 08:30:00', 'ends_at' => '2026-05-05 17:45:00']],
     ['cycles_create_name_200', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-06-01', 'ends_at' => '2026-06-02', 'name' => $p310_long(200)]],
     ['cycles_create_name_201', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-06-01', 'ends_at' => '2026-06-02', 'name' => $p310_long(201)]],
     ['cycles_create_name_null_is_the_default', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-06-03', 'ends_at' => '2026-06-04', 'name' => null, 'description' => null]],
@@ -327,7 +340,7 @@ $p310_run([
     ['cycles_create_ends_missing', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-07-10']],
     ['cycles_create_starts_missing', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'ends_at' => '2026-07-10']],
     ['cycles_create_dates_not_dates', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => 'someday', 'ends_at' => 'later']],
-    ['cycles_create_dates_not_strings', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => 20260710, 'ends_at' => ['2026-07-11']]],
+    ['cycles_create_dates_not_strings', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => ['2026-07-10'], 'ends_at' => ['2026-07-11']]],
     ['cycles_create_description_not_a_string', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-07-10', 'ends_at' => '2026-07-11', 'description' => 5]],
     ['cycles_create_team_unknown', 'cycles-create', 'user_a', ['team_key' => 'ZZZ', 'starts_at' => '2026-07-10', 'ends_at' => '2026-07-11']],
     ['cycles_create_team_of_the_other_workspace', 'cycles-create', 'user_a', ['team_key' => 'OPS', 'starts_at' => '2026-07-10', 'ends_at' => '2026-07-11']],
@@ -383,7 +396,7 @@ $p310_run([
     ['initiatives_create_completed_is_never_stamped', 'initiatives-create', 'user_a', ['name' => 'Done at birth', 'state' => 'completed']],
     ['initiatives_create_canceled_is_never_stamped', 'initiatives-create', 'user_a', ['name' => 'Canceled at birth', 'state' => 'canceled']],
     ['initiatives_create_owner_by_email', 'initiatives-create', 'user_a', ['name' => 'Owned by email', 'owner' => 'p310-cleo@example.test']],
-    ['initiatives_create_owner_by_id', 'initiatives-create', 'user_a', ['name' => 'Owned by id', 'owner' => (string) $p310_dan->id]],
+    ['initiatives_create_owner_by_id', 'initiatives-create', 'user_a', ['name' => 'Owned by id', 'owner' => '@user-id:p310-dan@example.test']],
     ['initiatives_create_owner_blank_is_none', 'initiatives-create', 'user_a', ['name' => 'Blank owner', 'owner' => '  ']],
     ['initiatives_create_owner_not_a_member', 'initiatives-create', 'user_a', ['name' => 'Foreign owner', 'owner' => 'p310-ben@example.test']],
     ['initiatives_create_owner_who_left', 'initiatives-create', 'user_a', ['name' => 'Left owner', 'owner' => 'p310-eve@example.test']],
@@ -409,7 +422,7 @@ $p310_run([
     ['initiatives_create_description_empty_is_kept', 'initiatives-create', 'user_a', ['name' => 'Empty description', 'description' => '']],
     ['initiatives_create_dates_not_dates', 'initiatives-create', 'user_a', ['name' => 'Bad dates', 'start_date' => 'someday', 'target_date' => 'later']],
     ['initiatives_create_target_before_start_is_allowed', 'initiatives-create', 'user_a', ['name' => 'Backwards', 'start_date' => '2026-09-01', 'target_date' => '2026-01-01']],
-    ['initiatives_create_dates_with_times', 'initiatives-create', 'user_a', ['name' => 'Timed', 'start_date' => '2026-02-01 08:00:00', 'target_date' => '2026-03-01T10:00:00Z']],
+    ['initiatives_create_dates_with_times', 'initiatives-create', 'user_a', ['name' => 'Timed', 'start_date' => '2026-02-01 08:00:00', 'target_date' => '2026-03-01 10:00:00']],
     ['initiatives_create_same_slug_stem_twice', 'initiatives-create', 'user_a', ['name' => 'Fresh-start']],
     ['initiatives_create_validation_errors', 'initiatives-create', 'user_a', ['name' => $p310_long(201), 'state' => 'done', 'color' => $p310_long(33), 'icon' => $p310_long(65)]],
     ['initiatives_create_as_member', 'initiatives-create', 'user_c', ['name' => 'By Cleo', 'owner' => 'me']],
@@ -447,6 +460,14 @@ $p310_run([
     ['board_overview_foreign_workspace_slug', 'board-overview', 'user_a', ['workspace_slug' => $p310_beta]],
     ['board_overview_unknown_workspace_slug', 'board-overview', 'user_a', ['workspace_slug' => 'nowhere']],
     ['board_overview_blank_workspace_slug_is_the_first_membership', 'board-overview', 'user_e', ['workspace_slug' => '']],
+]);
+
+// 8. Forms of a date that PHP's rule reads and this port's shared `date` rule does not (an ISO 8601 `T`
+// with a `Z` or an offset). Last, so that what they write in PHP shifts nothing of the cases above.
+$p310_run([
+    ['cycles_create_with_t_and_z', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-05-06T08:00:00Z', 'ends_at' => '2026-05-07T17:45:00Z']],
+    ['cycles_create_with_an_offset', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-05-08T10:00:00+02:00', 'ends_at' => '2026-05-09T10:00:00+02:00']],
+    ['initiatives_create_dates_with_t_and_z', 'initiatives-create', 'user_a', ['name' => 'Zulu', 'start_date' => '2026-02-01T08:00:00Z', 'target_date' => '2026-03-01T10:00:00+01:00']],
 ]);
 
 // A created initiative's slug is random: write it as a placeholder, in answers and effects.

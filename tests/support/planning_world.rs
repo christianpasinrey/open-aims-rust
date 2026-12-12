@@ -328,7 +328,14 @@ pub async fn replay_all(app: &Application, cases: &[Value]) -> laravel::Result<V
     let mut outcomes = Vec::with_capacity(cases.len());
     for case in cases {
         let tool = case["tool"].as_str().unwrap();
-        let arguments = case["arguments"].clone();
+        let mut arguments = case["arguments"].clone();
+        // `@user-id:<email>`: the id the database gave that user.
+        for value in arguments.as_object_mut().into_iter().flat_map(|fields| fields.values_mut()) {
+            if let Some(email) = value.as_str().and_then(|text| text.strip_prefix("@user-id:")).map(str::to_owned) {
+                let id = User::query().filter(User::email.eq(email)).value(User::id).await?;
+                *value = Value::String(id.expect("a user of the world").to_string());
+            }
+        }
         let user = world.user(case["as"].as_str().unwrap());
         let reply = Box::pin(call(app, user, tool, arguments.clone())).await;
 
@@ -452,8 +459,24 @@ pub fn deviation(case: &str) -> Option<&'static str> {
         "cycles_create_number_taken" => "The number has already been taken.",
         // PHP stores up to 32 characters in a column of 9 (decision D30): -32603 from 10 characters.
         "initiatives_create_color_10_is_a_failure_in_php" => "The color field must not be greater than 9 characters.",
+        // The shared `date` rule reads `Y-m-d` and `Y-m-d H:i:s`, not an ISO 8601 `T` with a `Z` or an offset
+        // (task 3.9's project dates have the same narrowing): PHP stores these, here they are refused.
+        "cycles_create_with_t_and_z" | "cycles_create_with_an_offset" => {
+            "The starts at field must be a valid date. The ends at field must be a valid date."
+        }
+        "initiatives_create_dates_with_t_and_z" => {
+            "The target date field must be a valid date. The start date field must be a valid date."
+        }
         _ => return None,
     })
+}
+
+/// The cases where PHP writes a row this port refuses (see [`deviation`]): nothing is written here.
+pub fn writes_nothing(case: &str) -> bool {
+    matches!(
+        case,
+        "cycles_create_with_t_and_z" | "cycles_create_with_an_offset" | "initiatives_create_dates_with_t_and_z"
+    )
 }
 
 /// PHP's text with the colour rule's limit changed (`max:32` is `max:9`, decision D30).
@@ -585,6 +608,13 @@ pub async fn assert_planning_case(app: &Application, cases: &[Value], name: &str
             }
             _ => assert_eq!(actual["content"][0]["text"], expected_text, "{name}"),
         }
+    }
+    if writes_nothing(name) {
+        let before = &outcomes[position - 1].effects;
+        for counted in ["cycles", "initiatives"] {
+            assert_eq!(outcome.effects[counted], before[counted], "{name}: nothing was written");
+        }
+        return Ok(());
     }
     assert_eq!(outcome.effects, case["effects"], "{name}: the database effects");
     Ok(())

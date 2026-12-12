@@ -10,6 +10,8 @@ mod projects_get;
 mod projects_list;
 mod projects_update;
 
+pub(crate) use projects_list::teams_by_project;
+
 use laravel::time::civil::Date;
 use serde_json::Value;
 

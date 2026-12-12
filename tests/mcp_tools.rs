@@ -894,7 +894,6 @@ fixture_cases![
     cycles_create_number_as_string,
     cycles_create_same_day,
     cycles_create_with_times,
-    cycles_create_with_an_offset,
     cycles_create_name_200,
     cycles_create_name_201,
     cycles_create_name_null_is_the_default,
@@ -1011,6 +1010,9 @@ fixture_cases![
     board_overview_foreign_workspace_slug,
     board_overview_unknown_workspace_slug,
     board_overview_blank_workspace_slug_is_the_first_membership,
+    cycles_create_with_t_and_z,
+    cycles_create_with_an_offset,
+    initiatives_create_dates_with_t_and_z,
     // ---- end Phase 3 task 10 ----
 ];
 

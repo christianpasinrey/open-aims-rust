@@ -2109,7 +2109,7 @@
         "arguments": {
             "team_key": "ENG",
             "starts_at": "2026-05-04 08:30:00",
-            "ends_at": "2026-05-05T17:45:00Z"
+            "ends_at": "2026-05-05 17:45:00"
         },
         "response": {
             "content": [
@@ -2148,19 +2148,20 @@
         }
     },
     {
-        "name": "cycles_create_with_an_offset",
+        "name": "cycles_create_name_200",
         "tool": "cycles-create",
         "as": "user_a",
         "arguments": {
             "team_key": "ENG",
-            "starts_at": "2026-05-06T10:00:00+02:00",
-            "ends_at": "2026-05-07T10:00:00+02:00"
+            "starts_at": "2026-06-01",
+            "ends_at": "2026-06-02",
+            "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
         },
         "response": {
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"team_key\":\"ENG\",\"number\":33,\"name\":\"Cycle 33\",\"url\":\"/cycles/33?team=ENG\"}"
+                    "text": "{\"team_key\":\"ENG\",\"number\":33,\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"url\":\"/cycles/33?team=ENG\"}"
                 }
             ],
             "isError": false
@@ -2183,54 +2184,6 @@
             ],
             "last_cycle": [
                 33,
-                "Cycle 33",
-                null,
-                "2026-05-06T10:00:00Z",
-                "2026-05-07T10:00:00Z",
-                null
-            ],
-            "initiatives": 4,
-            "initiative": null
-        }
-    },
-    {
-        "name": "cycles_create_name_200",
-        "tool": "cycles-create",
-        "as": "user_a",
-        "arguments": {
-            "team_key": "ENG",
-            "starts_at": "2026-06-01",
-            "ends_at": "2026-06-02",
-            "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-        },
-        "response": {
-            "content": [
-                {
-                    "type": "text",
-                    "text": "{\"team_key\":\"ENG\",\"number\":34,\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"url\":\"/cycles/34?team=ENG\"}"
-                }
-            ],
-            "isError": false
-        },
-        "effects": {
-            "cycles": 18,
-            "cycle_numbers": [
-                1,
-                2,
-                3,
-                4,
-                5,
-                6,
-                7,
-                8,
-                30,
-                31,
-                32,
-                33,
-                34
-            ],
-            "last_cycle": [
-                34,
                 "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
                 null,
                 "2026-06-01T00:00:00Z",
@@ -2261,7 +2214,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 18,
+            "cycles": 17,
             "cycle_numbers": [
                 1,
                 2,
@@ -2274,11 +2227,10 @@
                 30,
                 31,
                 32,
-                33,
-                34
+                33
             ],
             "last_cycle": [
-                34,
+                33,
                 "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
                 null,
                 "2026-06-01T00:00:00Z",
@@ -2304,13 +2256,13 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"team_key\":\"ENG\",\"number\":35,\"name\":\"Cycle 35\",\"url\":\"/cycles/35?team=ENG\"}"
+                    "text": "{\"team_key\":\"ENG\",\"number\":34,\"name\":\"Cycle 34\",\"url\":\"/cycles/34?team=ENG\"}"
                 }
             ],
             "isError": false
         },
         "effects": {
-            "cycles": 19,
+            "cycles": 18,
             "cycle_numbers": [
                 1,
                 2,
@@ -2324,12 +2276,11 @@
                 31,
                 32,
                 33,
-                34,
-                35
+                34
             ],
             "last_cycle": [
-                35,
-                "Cycle 35",
+                34,
+                "Cycle 34",
                 null,
                 "2026-06-03T00:00:00Z",
                 "2026-06-04T00:00:00Z",
@@ -2354,13 +2305,13 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"team_key\":\"ENG\",\"number\":36,\"name\":\"\",\"url\":\"/cycles/36?team=ENG\"}"
+                    "text": "{\"team_key\":\"ENG\",\"number\":35,\"name\":\"\",\"url\":\"/cycles/35?team=ENG\"}"
                 }
             ],
             "isError": false
         },
         "effects": {
-            "cycles": 20,
+            "cycles": 19,
             "cycle_numbers": [
                 1,
                 2,
@@ -2375,11 +2326,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -2407,7 +2357,7 @@
             }
         },
         "effects": {
-            "cycles": 20,
+            "cycles": 19,
             "cycle_numbers": [
                 1,
                 2,
@@ -2422,11 +2372,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -2457,7 +2406,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1,
                 2,
@@ -2494,7 +2443,7 @@
             }
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1,
                 2,
@@ -2509,11 +2458,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -2544,7 +2492,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1,
                 2,
@@ -2559,11 +2507,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -2594,7 +2541,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1,
                 2,
@@ -2609,11 +2556,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -2644,7 +2590,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1,
                 2,
@@ -2659,11 +2605,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -2693,7 +2638,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1,
                 2,
@@ -2708,11 +2653,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -2740,7 +2684,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1,
                 2,
@@ -2755,11 +2699,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -2788,7 +2731,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1,
                 2,
@@ -2803,11 +2746,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -2836,7 +2778,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1,
                 2,
@@ -2851,11 +2793,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -2885,7 +2826,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1,
                 2,
@@ -2900,11 +2841,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -2921,7 +2861,9 @@
         "as": "user_a",
         "arguments": {
             "team_key": "ENG",
-            "starts_at": 20260710,
+            "starts_at": [
+                "2026-07-10"
+            ],
             "ends_at": [
                 "2026-07-11"
             ]
@@ -2930,13 +2872,13 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "The ends at field must be a valid date. The ends at field must be a date after or equal to starts at."
+                    "text": "The starts at field must be a valid date. The ends at field must be a valid date. The ends at field must be a date after or equal to starts at."
                 }
             ],
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1,
                 2,
@@ -2951,11 +2893,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -2986,7 +2927,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1,
                 2,
@@ -3001,11 +2942,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -3035,7 +2975,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3061,7 +3001,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": [
                 1
             ],
@@ -3095,7 +3035,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3121,7 +3061,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3146,7 +3086,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 21,
+            "cycles": 20,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3173,7 +3113,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 22,
+            "cycles": 21,
             "cycle_numbers": [
                 1,
                 2,
@@ -3214,7 +3154,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 23,
+            "cycles": 22,
             "cycle_numbers": [
                 1,
                 2,
@@ -3255,7 +3195,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 24,
+            "cycles": 23,
             "cycle_numbers": [
                 1,
                 2
@@ -3292,7 +3232,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": [
                 1,
                 2,
@@ -3330,7 +3270,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": [
                 1,
                 2,
@@ -3345,11 +3285,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -3380,7 +3319,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": [
                 1,
                 2,
@@ -3395,11 +3334,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -3430,7 +3368,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": [
                 1,
                 2,
@@ -3445,11 +3383,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -3472,13 +3409,13 @@
             "content": [
                 {
                     "type": "text",
-                    "text": "{\"team_key\":\"ENG\",\"count\":10,\"cycles\":[{\"number\":36,\"name\":\"\",\"starts_at\":\"2026-06-05\",\"ends_at\":\"2026-06-06\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/36?team=ENG\"},{\"number\":35,\"name\":\"Cycle 35\",\"starts_at\":\"2026-06-03\",\"ends_at\":\"2026-06-04\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/35?team=ENG\"},{\"number\":34,\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"starts_at\":\"2026-06-01\",\"ends_at\":\"2026-06-02\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/34?team=ENG\"},{\"number\":33,\"name\":\"Cycle 33\",\"starts_at\":\"2026-05-06\",\"ends_at\":\"2026-05-07\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/33?team=ENG\"},{\"number\":32,\"name\":\"Cycle 32\",\"starts_at\":\"2026-05-04\",\"ends_at\":\"2026-05-05\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/32?team=ENG\"},{\"number\":31,\"name\":\"Cycle 31\",\"starts_at\":\"2026-05-03\",\"ends_at\":\"2026-05-03\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/31?team=ENG\"},{\"number\":30,\"name\":\"Cycle 30\",\"starts_at\":\"2026-05-01\",\"ends_at\":\"2026-05-02\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/30?team=ENG\"},{\"number\":8,\"name\":\"Named\",\"starts_at\":\"2026-03-16\",\"ends_at\":\"2026-03-29\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/8?team=ENG\"},{\"number\":7,\"name\":\"Cycle 7\",\"starts_at\":\"2026-03-02\",\"ends_at\":\"2026-03-15\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/7?team=ENG\"},{\"number\":5,\"name\":\"Upcoming\",\"starts_at\":\"2026-02-02\",\"ends_at\":\"2026-02-15\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/5?team=ENG\"}]}"
+                    "text": "{\"team_key\":\"ENG\",\"count\":9,\"cycles\":[{\"number\":35,\"name\":\"\",\"starts_at\":\"2026-06-05\",\"ends_at\":\"2026-06-06\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/35?team=ENG\"},{\"number\":34,\"name\":\"Cycle 34\",\"starts_at\":\"2026-06-03\",\"ends_at\":\"2026-06-04\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/34?team=ENG\"},{\"number\":33,\"name\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"starts_at\":\"2026-06-01\",\"ends_at\":\"2026-06-02\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/33?team=ENG\"},{\"number\":32,\"name\":\"Cycle 32\",\"starts_at\":\"2026-05-04\",\"ends_at\":\"2026-05-05\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/32?team=ENG\"},{\"number\":31,\"name\":\"Cycle 31\",\"starts_at\":\"2026-05-03\",\"ends_at\":\"2026-05-03\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/31?team=ENG\"},{\"number\":30,\"name\":\"Cycle 30\",\"starts_at\":\"2026-05-01\",\"ends_at\":\"2026-05-02\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/30?team=ENG\"},{\"number\":8,\"name\":\"Named\",\"starts_at\":\"2026-03-16\",\"ends_at\":\"2026-03-29\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/8?team=ENG\"},{\"number\":7,\"name\":\"Cycle 7\",\"starts_at\":\"2026-03-02\",\"ends_at\":\"2026-03-15\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/7?team=ENG\"},{\"number\":5,\"name\":\"Upcoming\",\"starts_at\":\"2026-02-02\",\"ends_at\":\"2026-02-15\",\"completed_at\":null,\"is_current\":false,\"url\":\"/cycles/5?team=ENG\"}]}"
                 }
             ],
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": [
                 1,
                 2,
@@ -3493,11 +3430,10 @@
                 32,
                 33,
                 34,
-                35,
-                36
+                35
             ],
             "last_cycle": [
-                36,
+                35,
                 "",
                 "",
                 "2026-06-05T00:00:00Z",
@@ -3526,7 +3462,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": [
                 1,
                 2,
@@ -3563,7 +3499,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3587,7 +3523,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3611,7 +3547,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3635,7 +3571,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3659,7 +3595,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3683,7 +3619,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3707,7 +3643,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3731,7 +3667,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3755,7 +3691,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3779,7 +3715,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3803,7 +3739,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3827,7 +3763,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3851,7 +3787,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3875,7 +3811,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3899,7 +3835,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3923,7 +3859,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3947,7 +3883,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3972,7 +3908,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -3994,7 +3930,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -4018,7 +3954,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -4042,7 +3978,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -4064,7 +4000,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -4088,7 +4024,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -4112,7 +4048,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 4,
@@ -4136,7 +4072,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 5,
@@ -4181,7 +4117,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 6,
@@ -4220,7 +4156,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 7,
@@ -4259,7 +4195,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 8,
@@ -4298,7 +4234,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 9,
@@ -4325,7 +4261,7 @@
         "as": "user_a",
         "arguments": {
             "name": "Owned by id",
-            "owner": "32"
+            "owner": "@user-id:p310-dan@example.test"
         },
         "response": {
             "content": [
@@ -4337,7 +4273,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 10,
@@ -4376,7 +4312,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 11,
@@ -4415,7 +4351,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 11,
@@ -4440,7 +4376,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 11,
@@ -4465,7 +4401,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 11,
@@ -4490,7 +4426,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 11,
@@ -4515,7 +4451,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 11,
@@ -4540,7 +4476,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 11,
@@ -4564,7 +4500,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 12,
@@ -4602,7 +4538,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 13,
@@ -4640,7 +4576,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 14,
@@ -4678,7 +4614,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 14,
@@ -4700,7 +4636,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 14,
@@ -4724,7 +4660,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 14,
@@ -4748,7 +4684,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 14,
@@ -4773,7 +4709,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 14,
@@ -4798,7 +4734,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 15,
@@ -4837,7 +4773,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 16,
@@ -4873,7 +4809,7 @@
             }
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 16,
@@ -4898,7 +4834,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 16,
@@ -4923,7 +4859,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 17,
@@ -4962,7 +4898,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 18,
@@ -5001,7 +4937,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 18,
@@ -5026,7 +4962,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 19,
@@ -5066,7 +5002,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 19,
@@ -5092,7 +5028,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 20,
@@ -5120,7 +5056,7 @@
         "arguments": {
             "name": "Timed",
             "start_date": "2026-02-01 08:00:00",
-            "target_date": "2026-03-01T10:00:00Z"
+            "target_date": "2026-03-01 10:00:00"
         },
         "response": {
             "content": [
@@ -5132,7 +5068,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 21,
@@ -5170,7 +5106,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 22,
@@ -5211,7 +5147,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 22,
@@ -5236,7 +5172,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 23,
@@ -5275,7 +5211,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 24,
@@ -5314,7 +5250,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 25,
@@ -5354,7 +5290,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5394,7 +5330,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5419,7 +5355,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5444,7 +5380,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5468,7 +5404,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5490,7 +5426,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5512,7 +5448,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5534,7 +5470,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5556,7 +5492,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5578,7 +5514,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5602,7 +5538,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5626,7 +5562,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5650,7 +5586,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5671,7 +5607,7 @@
             }
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5693,7 +5629,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5715,7 +5651,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5737,7 +5673,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5759,7 +5695,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5781,7 +5717,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5805,7 +5741,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5829,7 +5765,7 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5853,7 +5789,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5877,7 +5813,7 @@
             "isError": true
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
@@ -5901,11 +5837,150 @@
             "isError": false
         },
         "effects": {
-            "cycles": 25,
+            "cycles": 24,
             "cycle_numbers": null,
             "last_cycle": null,
             "initiatives": 26,
             "initiative": null
+        }
+    },
+    {
+        "name": "cycles_create_with_t_and_z",
+        "tool": "cycles-create",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "starts_at": "2026-05-06T08:00:00Z",
+            "ends_at": "2026-05-07T17:45:00Z"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"number\":36,\"name\":\"Cycle 36\",\"url\":\"/cycles/36?team=ENG\"}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "cycles": 25,
+            "cycle_numbers": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                30,
+                31,
+                32,
+                33,
+                34,
+                35,
+                36
+            ],
+            "last_cycle": [
+                36,
+                "Cycle 36",
+                null,
+                "2026-05-06T08:00:00Z",
+                "2026-05-07T17:45:00Z",
+                null
+            ],
+            "initiatives": 26,
+            "initiative": null
+        }
+    },
+    {
+        "name": "cycles_create_with_an_offset",
+        "tool": "cycles-create",
+        "as": "user_a",
+        "arguments": {
+            "team_key": "ENG",
+            "starts_at": "2026-05-08T10:00:00+02:00",
+            "ends_at": "2026-05-09T10:00:00+02:00"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"team_key\":\"ENG\",\"number\":37,\"name\":\"Cycle 37\",\"url\":\"/cycles/37?team=ENG\"}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "cycles": 26,
+            "cycle_numbers": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                30,
+                31,
+                32,
+                33,
+                34,
+                35,
+                36,
+                37
+            ],
+            "last_cycle": [
+                37,
+                "Cycle 37",
+                null,
+                "2026-05-08T10:00:00Z",
+                "2026-05-09T10:00:00Z",
+                null
+            ],
+            "initiatives": 26,
+            "initiative": null
+        }
+    },
+    {
+        "name": "initiatives_create_dates_with_t_and_z",
+        "tool": "initiatives-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "Zulu",
+            "start_date": "2026-02-01T08:00:00Z",
+            "target_date": "2026-03-01T10:00:00+01:00"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"slug\":\"<slug:Zulu>\",\"name\":\"Zulu\",\"url\":\"/initiatives/<slug:Zulu>\"}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "cycles": 26,
+            "cycle_numbers": null,
+            "last_cycle": null,
+            "initiatives": 27,
+            "initiative": {
+                "workspace": "p310-alpha-lab",
+                "name": "Zulu",
+                "slug": "@slug:Zulu",
+                "description": null,
+                "state": "planned",
+                "owner": null,
+                "parent": null,
+                "color": "#6366f1",
+                "icon": null,
+                "start_date": "2026-02-01",
+                "target_date": "2026-03-01",
+                "completed_at": null,
+                "sort_order": 0
+            }
         }
     }
 ]

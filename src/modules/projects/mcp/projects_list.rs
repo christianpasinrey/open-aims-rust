@@ -155,7 +155,7 @@ async fn projects_list(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
 }
 
 /// The keys of each project's teams, by key (what MySQL returns for PHP's eager load of `teams`).
-async fn teams_by_project(
+pub(crate) async fn teams_by_project(
     ws: &crate::core::workspace::CurrentWorkspace,
     ids: &[u64],
 ) -> laravel::Result<HashMap<u64, Vec<String>>> {
