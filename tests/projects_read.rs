@@ -1351,6 +1351,28 @@ async fn php_milestone_cases(app: Application) -> laravel::Result<()> {
         .await
         .assert_not_found();
 
+    // PHP's `whereNumber`: only ASCII digits name a milestone (final review m8: a `u64` parse took
+    // `+5`); leading zeros are digits and name the same one.
+    for id in [
+        format!("+{}", late.id),
+        format!("{}.0", late.id),
+        format!("-{}", late.id),
+    ] {
+        app.get(format!("/projects/{}/milestones/{id}", project.slug))
+            .acting_as(&a.user)
+            .await
+            .assert_not_found();
+    }
+    assert_eq!(
+        raw_page(
+            &app,
+            &a.user,
+            &format!("/projects/{}/milestones/00{}", project.slug, late.id)
+        )
+        .await["props"]["milestone"]["status"],
+        "overdue"
+    );
+
     // 404s: another project's milestone, another workspace's project.
     app.get(format!("/projects/{}/milestones/{}", project.slug, foreign.id))
         .acting_as(&a.user)
