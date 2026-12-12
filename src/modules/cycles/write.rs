@@ -31,6 +31,9 @@ pub struct TeamQuery {
 
 /// What a new cycle is made of.
 pub struct NewCycleInput {
+    /// `None` is "Cycle N"; a blank string is kept as it is (the tool's PHP stores it). The page never passes
+    /// one: the request middleware turns "" and whitespace into null before the handler reads it, so a new caller
+    /// that skips that middleware must decide for itself.
     pub name: Option<String>,
     pub number: Option<u32>,
     pub starts_at: Timestamp,
@@ -58,7 +61,9 @@ struct NewCycle {
 }
 
 /// Creates a cycle of `team`: its number is `max(number) + 1` unless one is given (`0` counts as
-/// not given, as PHP's), its name `Cycle N` unless one is given. Joins the caller's transaction
+/// not given, as PHP's), its name `Cycle N` unless one is given (a blank one is kept: the page never
+/// passes one, the request middleware turns "" into null, and the tool's PHP stores `""`). Joins the
+/// caller's transaction
 /// (or opens one); the team row is locked first, so the highest number is read behind every create
 /// of the team that came before and no two creates can pick the same number.
 ///
@@ -97,10 +102,7 @@ pub async fn create_cycle(
                 }
             }
         };
-        let name = input
-            .name
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| format!("Cycle {number}"));
+        let name = input.name.unwrap_or_else(|| format!("Cycle {number}"));
         let created = ws
             .create(NewCycle {
                 team_id: team.id,

@@ -304,9 +304,9 @@ Contract fixtures: `tests/fixtures/php/mcp-tools-list.json` (40 tools), `mcp-res
 ### 3.1 Tools (40)
 | # | Tool | PHP class | Module | Writes | Models touched | Rust | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| 1 | `cycles-list` | `app/Modules/Cycles/Mcp/Tools/CyclesList.php` | Cycles | no | Cycle, Team | none (registry empty) | todo |  |
-| 2 | `cycles-get` | `app/Modules/Cycles/Mcp/Tools/CyclesGet.php` | Cycles | no | Cycle, Issue, Team | none (registry empty) | todo |  |
-| 3 | `cycles-create` | `app/Modules/Cycles/Mcp/Tools/CyclesCreate.php` | Cycles | yes | Cycle, Team | none (registry empty) | todo |  |
+| 1 | `cycles-list` | `app/Modules/Cycles/Mcp/Tools/CyclesList.php` | Cycles | no | Cycle, Team | `src/modules/cycles/mcp/cycles_list.rs` | done | Fixture cases `cycles_list_*` (28), `leak_mcp_cycles_list`, `tests/mcp_planning_queries.rs` (5 queries at 1 and 21 rows). Filters in SQL as PHP; the list is cut at 500 cycles (`truncated`; `count` exact). |
+| 2 | `cycles-get` | `app/Modules/Cycles/Mcp/Tools/CyclesGet.php` | Cycles | no | Cycle, Issue, Team | `src/modules/cycles/mcp/cycles_get.rs` | done | Fixture cases `cycles_get_*` (27), `leak_mcp_cycles_get`, `tests/mcp_planning.rs`; 15 queries at any size. A member who left is not named and joins the single "Unassigned" group (D46); the list is cut at 500 issues (`issues_truncated`), the totals are exact. |
+| 3 | `cycles-create` | `app/Modules/Cycles/Mcp/Tools/CyclesCreate.php` | Cycles | yes | Cycle, Team | `src/modules/cycles/mcp/cycles_create.rs` | done | Fixture cases `cycles_create_*` (54) with effects, `leak_mcp_cycles_create`, lock order and atomicity in `tests/mcp_planning_queries.rs`. Calls `create_cycle` (team lock first). A number already taken is "The number has already been taken." where PHP answers -32603; `T`/`Z`/offset dates are refused by the shared `date` rule. |
 | 4 | `graphs-schema` | `app/Modules/Graphs/Mcp/Tools/GraphsSchema.php` | Graphs | no |  | none (registry empty) | todo |  |
 | 5 | `graphs-attach` | `app/Modules/Graphs/Mcp/Tools/GraphsAttach.php` | Graphs | yes |  | none (registry empty) | todo | Runs `IngestGraph` (transactional, `lockForUpdate`, several `withoutGlobalScopes` reads keyed by workspace_id). |
 | 6 | `graphs-list` | `app/Modules/Graphs/Mcp/Tools/GraphsList.php` | Graphs | no | Graph, GraphReference | none (registry empty) | todo |  |
@@ -314,8 +314,8 @@ Contract fixtures: `tests/fixtures/php/mcp-tools-list.json` (40 tools), `mcp-res
 | 8 | `graphs-delete` | `app/Modules/Graphs/Mcp/Tools/GraphsDelete.php` | Graphs | yes | Graph | none (registry empty) | todo |  |
 | 9 | `graphs-map` | `app/Modules/Graphs/Mcp/Tools/GraphsMap.php` | Graphs | no | GraphNode | none (registry empty) | todo | Raw `selectRaw COUNT(DISTINCT ...)` in GraphMapQuery (lines 218, 290) and `withoutGlobalScopes` node query (line 275). |
 | 10 | `graphs-impact` | `app/Modules/Graphs/Mcp/Tools/GraphsImpact.php` | Graphs | no | Graph | none (registry empty) | todo | BFS over graph edges; node load uses `withoutGlobalScopes` + explicit workspace_id (GraphImpact.php:53). |
-| 11 | `initiatives-list` | `app/Modules/Initiatives/Mcp/Tools/InitiativesList.php` | Initiatives | no | Initiative | none (registry empty) | todo |  |
-| 12 | `initiatives-create` | `app/Modules/Initiatives/Mcp/Tools/InitiativesCreate.php` | Initiatives | yes | Initiative | none (registry empty) | todo |  |
+| 11 | `initiatives-list` | `app/Modules/Initiatives/Mcp/Tools/InitiativesList.php` | Initiatives | no | Initiative | `src/modules/initiatives/mcp/initiatives_list.rs` | done | Fixture cases `initiatives_list_*` (25), `leak_mcp_initiatives_list`, 7 queries at any size. `project_count` counts the live projects of the workspace; an owner who left is not named. |
+| 12 | `initiatives-create` | `app/Modules/Initiatives/Mcp/Tools/InitiativesCreate.php` | Initiatives | yes | Initiative | `src/modules/initiatives/mcp/initiatives_create.rs` | done | Fixture cases `initiatives_create_*` (55) with effects, `leak_mcp_initiatives_create`, atomicity. Calls `create_initiative` with `SlugStyle::Mcp`; `color` is `max:9` (D30). |
 | 13 | `inbox-list` | `app/Modules/Issues/Mcp/Tools/InboxList.php` | Issues | no | Comment, Issue | `src/modules/issues/mcp/inbox_list.rs` | done | Fixture cases `inbox_list_*` (5), `leak_mcp_inbox_list`. Every resolution failure answers `No active workspace.` (PHP quirk). Comment snippets strip tags with a small port of `strip_tags` (see notes). Authors who are not members show as `null`. |
 | 14 | `issues-list` | `app/Modules/Issues/Mcp/Tools/IssuesList.php` | Issues | no | Issue, Team | `src/modules/issues/mcp/issues_list.rs` | done | Fixture cases `issues_list_*` (17) in `tests/mcp_tools.rs`, `leak_mcp_issues_list`. Priority order via `in_order_of` (no raw SQL); milestone name compared by the column collation. Answers every resolution failure "No active workspace." (PHP quirk). Close-out: the assignee is named only while a member of the workspace (deviation, as the read tools; `leak_issues_index_and_issues_list_name_assignees_only_while_members`). |
 | 15 | `issues-get` | `app/Modules/Issues/Mcp/Tools/IssuesGet.php` | Issues | no | Plan, Comment, Issue, Team | `src/modules/issues/mcp/issues_get.rs`, `graph.rs` | done | Fixture cases `issues_get_*` (14), `leak_mcp_issues_get`, `leak_mcp_read_tools_with_corrupt_rows`, `tests/mcp_issues_read.rs`. Relations read from the source side through the door; the other issue re-read through the door. Users shown only while members of the workspace (override in 2 replay cases). |
@@ -338,9 +338,9 @@ Contract fixtures: `tests/fixtures/php/mcp-tools-list.json` (40 tools), `mcp-res
 | 32 | `projects-add-milestone` | `app/Modules/Projects/Mcp/Tools/ProjectsAddMilestone.php` | Projects | yes | Project, ProjectMilestone | `src/modules/projects/mcp/projects_add_milestone.rs` | done | Fixture cases `projects_add_milestone_*` (24), `leak_mcp_projects_add_milestone`. Calls `add_milestone(.., MilestoneOrder::Zero)` in one transaction (D32); a `sort_order` over the column is a validation error (D38), PHP answers a failure. |
 | 33 | `teams-create` | `app/Modules/Teams/Mcp/Tools/TeamsCreate.php` | Teams | yes | Team, WorkspaceMember | `src/modules/teams/mcp/teams_create.rs` | done | Fixture cases `teams_create_*` (12) in `tests/mcp_tools.rs`, `leak_mcp_teams_create`. Owner/admin only (`teams_create_as_member`, `_as_guest`); provisions through `teams::create_team`. A key that collides only after normalising to 8 characters is a tool error here, a 500 in PHP (deviation). |
 | 34 | `teams-list` | `app/Modules/Teams/Mcp/Tools/TeamsList.php` | Teams | no | Team | `src/modules/teams/mcp/teams_list.rs` | done | Fixture cases `teams_list*` (6), `leak_mcp_teams_list`. Ordered by name; `issue_count` excludes soft-deleted issues, as PHP's `withCount`. |
-| 35 | `views-list` | `app/Modules/Views/Mcp/Tools/ViewsList.php` | Views | no | IssueView | none (registry empty) | todo |  |
+| 35 | `views-list` | `app/Modules/Views/Mcp/Tools/ViewsList.php` | Views | no | IssueView | `src/modules/views/mcp/mod.rs` | done | Fixture cases `views_list_*` (9), `leak_mcp_views_list`, 5 queries at any size. Own personal views and every team and workspace view; cut at 500 (`truncated`; `count` exact). |
 | 36 | `current` | `app/Modules/Workspaces/Mcp/Tools/Current.php` | Workspaces | no | Team, Workspace, WorkspaceMember | `src/modules/workspaces/mcp/current.rs` | done | Fixture cases `current_*` (4), `no_slug_uses_first_membership_by_id`, `leak_mcp_current`. Resolver: `src/modules/workspaces/mcp/resolve.rs`. |
-| 37 | `board-overview` | `app/Modules/Workspaces/Mcp/Tools/BoardOverview.php` | Workspaces | no | Cycle, Project, Team, WorkflowState, Workspace, WorkspaceMember | none (registry empty) | todo |  |
+| 37 | `board-overview` | `app/Modules/Workspaces/Mcp/Tools/BoardOverview.php` | Workspaces | no | Cycle, Project, Team, WorkflowState, Workspace, WorkspaceMember | `src/modules/workspaces/mcp/board_overview.rs` | done | Fixture cases `board_overview_*` (10), `leak_mcp_board_overview`, 13 queries at 1 and 21 rows of every kind. Bounded: 100 teams, 500 projects, 100 states per team, 100 workspaces, each cut says so (PHP lists all). One active cycle per team in SQL. |
 | 38 | `workspaces-list` | `app/Modules/Workspaces/Mcp/Tools/WorkspacesList.php` | Workspaces | no | Workspace, WorkspaceMember | none (registry empty) | todo | Cross-workspace by design: lists every workspace the caller is a member of. |
 | 39 | `workspaces-create` | `app/Modules/Workspaces/Mcp/Tools/WorkspacesCreate.php` | Workspaces | yes | Team | none (registry empty) | todo | ⚠ `Team::query()->withoutGlobalScopes()` (WorkspacesCreate.php:66) right after provisioning; creates a workspace + owner membership (WorkspaceProvisioner), so it runs before any workspace exists. |
 | 40 | `search` | `app/Modules/Workspaces/Mcp/Tools/Search.php` | Workspaces | no | Cycle, Issue, Project, Team | `src/modules/workspaces/mcp/search.rs` | done | Moved from Phase 6 to Phase 2 (D20). Fixture cases `search_*` (21), `leak_mcp_search`. PHP leaves `\` unescaped in the LIKE pattern (quirk kept; the pattern is bound as a parameter). |
@@ -694,13 +694,13 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Mcp/Issues/IssuesStartTest.php` | 12 | MCP | `tests/mcp_issues_actions.rs` (11 tests; the 12th, "is registered", is `tests/mcp_contract.rs`) | done |
 | `tests/Feature/Mcp/McpPlanReadTest.php` | 1 | MCP | `tests/mcp_issues_read.rs` `issues_get_inlines_a_plan_up_to_200_kib_only` and the `plan` fields of `issues_get_rich` | done |
 | `tests/Feature/Mcp/PlanAttachmentTest.php` | 5 | MCP | `tests/mcp_tools.rs` - HTML plan with libs, invalid libs, md with libs; demotion: `update_demotes_the_previous_plan_and_counts_versions`; the project case: `tests/mcp_projects.rs` (`a_project_plan_keeps_its_format_and_libs_and_each_update_is_a_new_version`) and the fixture cases `projects_create_plan_*`, `projects_update_*plan*`. | done |
-| `tests/Feature/Mcp/Planning/CyclesSprintReviewTest.php` | 3 | Cycles | - | todo |
+| `tests/Feature/Mcp/Planning/CyclesSprintReviewTest.php` | 3 | Cycles | `tests/mcp_planning.rs` - `cycles_get_returns_the_issues_in_the_cycle`, `cycles_get_keeps_the_progress_keys_alongside_the_issues`, `cycles_get_leaves_archived_issues_out`. | done |
 | `tests/Feature/Mcp/Planning/ProjectsGraphTest.php` | 4 | MCP | `tests/mcp_projects.rs` - the four cases (milestones with dates, breakdown by state, initiative, null initiative) and the lowest-id and foreign-initiative cases. | done |
 | `tests/Feature/Mcp/Planning/ProjectsScrumGateTest.php` | 6 | MCP | `tests/mcp_projects.rs` - the six cases, and the fixture cases `projects_create_scrum_gate_*` with PHP's exact texts. | done |
-| `tests/Feature/Mcp/Planning/WorkspaceScopingTest.php` | 4 | MCP | `tests/mcp_tools.rs` - the slug rules through `current`/`issues-create` (`explicit_foreign_slug_is_an_error_not_a_fallback`); the project part: `tests/mcp_projects.rs` (`an_unknown_or_foreign_workspace_slug_is_an_error_listing_the_slugs_the_caller_may_use`, all five tools); the initiative and cycle tools are Task 3.10. | partial |
+| `tests/Feature/Mcp/Planning/WorkspaceScopingTest.php` | 4 | MCP | `tests/mcp_tools.rs` - the slug rules through `current`/`issues-create` (`explicit_foreign_slug_is_an_error_not_a_fallback`); the project part: `tests/mcp_projects.rs` (`an_unknown_or_foreign_workspace_slug_is_an_error_listing_the_slugs_the_caller_may_use`, all five tools); the initiative and cycle tools: `tests/mcp_planning.rs` (`every_planning_tool_reports_the_same_workspace_error`, `a_caller_of_two_workspaces_reaches_only_the_selected_one`) and the fixture cases `*_foreign_workspace_slug` / `*_unknown_workspace_slug` of the seven planning tools. All four cases mapped. | done |
 | `tests/Feature/Mcp/Server/InstructionsTest.php` | 6 | MCP | `tests/mcp_protocol.rs` - `initialize` matches the PHP fixture; instruction text content not asserted from PHP cases. | partial |
 | `tests/Feature/Mcp/Server/ServerPrimitivesTest.php` | 8 | MCP | `tests/mcp_protocol.rs` - Protocol part (initialize, tools/list shape, resources, prompts) with test doubles; the real primitives are not registered. | partial |
-| `tests/Feature/Mcp/Workspaces/BoardOverviewTest.php` | 8 | MCP | - | todo |
+| `tests/Feature/Mcp/Workspaces/BoardOverviewTest.php` | 8 | MCP | `tests/mcp_planning.rs` (`board_overview_*`: structure and key order, states by position, null active cycle, zero progress, other workspaces listed, usable slugs in the error; plus the latest-start rule), `tests/mcp_planning_queries.rs` (bounded queries, at 1 and 21 rows of every kind), the registry in `tests/mcp_contract.rs` (`the_twelve_phase_3_tools_are_listed_in_php_order`). | done |
 | `tests/Feature/Mcp/Workspaces/CurrentWorkspaceSafetyTest.php` | 7 | MCP | `tests/mcp_tools.rs` (`current_*` fixtures, `no_slug_uses_first_membership_by_id`), `tests/leaks.rs` (`leak_mcp_current`) - 6 of 7; "same slug-listing error from other tools" does not hold for `issues-list` (PHP quirk). | partial |
 | `tests/Feature/Mcp/Workspaces/WorkspacesCreateTest.php` | 7 | MCP | - | todo |
 | `tests/Feature/Notifications/EmailNotificationsTest.php` | 8 | Notifications | - | todo |
@@ -784,7 +784,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 1706 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 1954 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
@@ -798,13 +798,13 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 |---|---|---|---|---|---|
 | 1. Routes | 157 | 115 | 3 | 29 | 10 |
 | 2. Inertia pages | 35 | 24 | 2 | 7 | 2 |
-| 3. MCP surface (tools, resources, prompts) | 47 | 24 | 0 | 23 | 0 |
+| 3. MCP surface (tools, resources, prompts) | 47 | 31 | 0 | 16 | 0 |
 | 4. Models and tables | 53 | 32 | 3 | 13 | 5 |
 | 5. Background work | 23 | 6 | 0 | 11 | 6 |
 | 6. Integrations | 29 | 11 | 1 | 13 | 4 |
 | 7. Middleware and cross-cutting | 40 | 14 | 8 | 12 | 6 |
-| 8. PHP tests (files) | 94 | 50 | 9 | 35 | 0 |
-| **Total** | **478** | **276** | **26** | **143** | **33** |
+| 8. PHP tests (files) | 94 | 53 | 8 | 33 | 0 |
+| **Total** | **478** | **286** | **25** | **134** | **33** |
 <!-- parity-summary:end -->
 
 ### Suggested port order

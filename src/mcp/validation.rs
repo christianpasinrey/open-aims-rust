@@ -322,23 +322,35 @@ impl<'a> Field<'a> {
     }
 }
 
-/// Laravel's `date` rule, narrowed: PHP accepts whatever `strtotime` reads ("tomorrow", "next monday",
-/// "5 Jan 2026"); this accepts `YYYY-MM-DD`, optionally followed by a time (`HH:MM[:SS[.fraction]]`,
-/// after a space or a `T`), and the day must exist (`checkdate`). Recorded as a deviation.
-pub fn is_valid_date(value: &Value) -> bool {
+/// What the `date` rule reads, in the forms task 3.10's dump fixtures pin (`mcp-calls-planning.json`,
+/// `*_date_*` cases): `YYYY-MM-DD`, optionally followed, after a space or a `T`/`t`, by `HH:MM[:SS[.fraction]]`
+/// and then `Z`/`z` or an offset `+HH:MM`/`+HHMM`; the day must exist (`checkdate`).
+/// Recorded deviation: PHP's `strtotime` reads far more ("tomorrow", "03/16/2026", "2026-03-01 10:00:00 UTC", a
+/// bare number as a Unix time), and these are refused because their meaning is not pinned.
+struct DateParts {
+    year: i64,
+    month: i64,
+    day: i64,
+    hour: i64,
+    minute: i64,
+    second: i64,
+    /// Minutes east of UTC, as written (`0` for `Z` and for no offset).
+    offset: i64,
+}
+
+fn date_parts(text: &str) -> Option<DateParts> {
     static DATE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ T](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]+)?)?)?$",
+            r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ Tt]([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:\.[0-9]+)?)?(?:[Zz]|([+-])([01][0-9]|2[0-3]):?([0-5][0-9]))?)?$",
         )
         .expect("a valid pattern")
     });
-    let Some(text) = value.as_str() else {
-        return false;
+    let parts = DATE.captures(text)?;
+    let number = |index: usize| {
+        parts
+            .get(index)
+            .map_or(0, |part| part.as_str().parse::<i64>().unwrap_or(0))
     };
-    let Some(parts) = DATE.captures(text) else {
-        return false;
-    };
-    let number = |index: usize| parts[index].parse::<u32>().unwrap_or(0);
     let (year, month, day) = (number(1), number(2), number(3));
     let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
     let longest = match month {
@@ -346,9 +358,43 @@ pub fn is_valid_date(value: &Value) -> bool {
         4 | 6 | 9 | 11 => 30,
         2 if leap => 29,
         2 => 28,
-        _ => return false,
+        _ => return None,
     };
-    year >= 1 && (1..=longest).contains(&day)
+    if year < 1 || !(1..=longest).contains(&day) {
+        return None;
+    }
+    let sign = if parts.get(7).is_some_and(|sign| sign.as_str() == "-") {
+        -1
+    } else {
+        1
+    };
+    Some(DateParts {
+        year,
+        month,
+        day,
+        hour: number(4),
+        minute: number(5),
+        second: number(6),
+        offset: sign * (number(8) * 60 + number(9)),
+    })
+}
+
+pub fn is_valid_date(value: &Value) -> bool {
+    value.as_str().and_then(date_parts).is_some()
+}
+
+/// What a tool stores for a date argument [`is_valid_date`] accepts: the wall-clock time as written, to the
+/// second, in UTC. PHP's Eloquent stores `2026-03-01T10:00:00+02:00` as `2026-03-01 10:00:00`: the offset is
+/// dropped, not converted (fixture cases `cycles_create_date_offset_*`). A date without a time is midnight. Every
+/// tool that stores a timestamp from MCP input goes through this one function.
+pub fn wall_clock_timestamp(text: &str) -> Option<laravel::time::Timestamp> {
+    let parts = date_parts(text)?;
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second
+    )
+    .parse()
+    .ok()
 }
 
 /// Laravel's `validateAfterOrEqual` against another field (`compareDates`): both sides become
@@ -368,18 +414,22 @@ fn after_or_equal(value: &Value, other: Option<&Value>) -> bool {
     }
 }
 
-/// A date [`is_valid_date`] accepts as `(year, month, day, hour, minute, second)`, for comparing.
-fn instant(value: &Value) -> Option<[u32; 6]> {
-    static PARTS: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ T]([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?)?")
-            .expect("a valid pattern")
-    });
-    if !is_valid_date(value) {
-        return None;
-    }
-    let parts = PARTS.captures(value.as_str()?)?;
-    let number = |index: usize| parts.get(index).map_or(0, |part| part.as_str().parse().unwrap_or(0));
-    Some([number(1), number(2), number(3), number(4), number(5), number(6)])
+/// The seconds since the epoch of a date [`is_valid_date`] accepts, offset included: `compareDates` goes through
+/// `strtotime`, so `after_or_equal` compares instants (while storage keeps the wall clock). The fraction is dropped.
+fn instant(value: &Value) -> Option<i64> {
+    let parts = date_parts(value.as_str()?)?;
+    // Days from 1970-01-01 (Howard Hinnant's civil algorithm).
+    let (year, month) = if parts.month <= 2 {
+        (parts.year - 1, parts.month + 9)
+    } else {
+        (parts.year, parts.month - 3)
+    };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let day_of_year = (153 * month + 2) / 5 + parts.day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = era * 146_097 + day_of_era - 719_468;
+    Some(days * 86_400 + parts.hour * 3_600 + parts.minute * 60 + parts.second - parts.offset * 60)
 }
 
 /// Laravel's `validateRequired`: not null, not blank text, not an empty list.
@@ -878,8 +928,8 @@ mod tests {
         assert!(validate_rules(&json!({ "due_date": null }), RULES).is_ok());
     }
 
-    /// The `date` rule here is narrower than PHP's `strtotime`: ISO dates that exist, with an
-    /// optional time. Everything else is "a valid date" refused.
+    /// The `date` rule here is narrower than PHP's `strtotime`: ISO dates that exist, with an optional time
+    /// and an optional `Z` or offset (the forms the dump fixtures pin). Everything else is refused.
     #[test]
     fn date_accepts_iso_dates_that_exist() {
         for valid in [
@@ -888,6 +938,11 @@ mod tests {
             "2026-03-01 14:30",
             "2026-03-01T14:30:05",
             "2026-03-01 14:30:05.25",
+            "2026-03-01T10:00:00Z",
+            "2026-03-01T10:00:00+02:00",
+            "2026-03-01T10:00:00-0500",
+            "2026-03-01T10:00:00.123Z",
+            "2026-03-18t10:00:00z",
         ] {
             assert!(is_valid_date(&json!(valid)), "{valid}");
         }
@@ -900,10 +955,12 @@ mod tests {
             json!("2026-03-01 25:00"),
             json!(20_260_301),
             json!(""),
-            // Deliberate deviations: PHP's `date_parse` reads all of these as dates.
-            json!("2026-03-01T10:00:00Z"),
-            json!("2026-03-01T10:00:00+02:00"),
+            // Deliberate deviations: PHP's `date_parse` reads all of these as dates (a bare number as a
+            // Unix time), and their meaning is not pinned by a fixture.
             json!("2026-03-01 10:00:00 UTC"),
+            json!("03/16/2026"),
+            json!("2026-03-01T10:00:00+25:00"),
+            json!("20260301"),
             json!("2026-03-01 23:59:60"),
             json!("5 Jan 2026"),
             json!("01/02/2026"),
@@ -938,6 +995,16 @@ mod tests {
         assert!(passes(json!("2026-03-01"), json!("2026-03-01")));
         assert!(passes(json!("2026-03-01"), json!("2026-03-02")));
         assert!(passes(json!("2026-03-01 10:00"), json!("2026-03-01T10:00:00.9")));
+        // Offset-aware, as PHP's `strtotime` comparison is (fixtures `cycles_create_date_mixed_forms_*`).
+        assert!(passes(
+            json!("2026-03-20T10:00:00+02:00"),
+            json!("2026-03-20T09:00:00Z")
+        ));
+        assert!(!passes(
+            json!("2026-03-21T10:00:00+02:00"),
+            json!("2026-03-21T07:00:00Z")
+        ));
+        assert!(!passes(json!("2026-03-22T10:00:00Z"), json!("2026-03-22T09:59:59Z")));
         assert_eq!(
             message(&json!({ "starts_at": "2026-03-02", "ends_at": "2026-03-01" }), RULES),
             "The ends at field must be a date after or equal to starts at."

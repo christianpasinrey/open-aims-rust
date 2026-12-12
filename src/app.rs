@@ -82,9 +82,12 @@ pub fn password_defaults(production: bool) -> PasswordRule {
 /// PHP lists them (`tests/mcp_contract.rs` checks it).
 pub fn mcp_registry() -> Registry {
     let tools = [
+        modules::cycles::tools(),
+        modules::initiatives::tools(),
         modules::issues::tools(),
         modules::projects::tools(),
         modules::teams::tools(),
+        modules::views::tools(),
         modules::workspaces::tools(),
     ]
     .into_iter()

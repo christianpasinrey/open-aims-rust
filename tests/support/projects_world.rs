@@ -195,7 +195,7 @@ pub async fn projects_world(app: &Application) -> laravel::Result<ProjectsWorld>
 pub struct Slugs(Vec<(String, String)>);
 
 impl Slugs {
-    fn real(&self, key: &str) -> &str {
+    pub fn real(&self, key: &str) -> &str {
         self.0
             .iter()
             .find(|(name, _)| name == key)
@@ -203,7 +203,7 @@ impl Slugs {
             .unwrap_or_else(|| panic!("no project created as {key}"))
     }
 
-    fn register(&mut self, name: &str, slug: &str) {
+    pub fn register(&mut self, name: &str, slug: &str) {
         let mut key = name.to_owned();
         let mut n = 2;
         while self.0.iter().any(|(existing, _)| *existing == key) {
@@ -214,7 +214,7 @@ impl Slugs {
     }
 
     /// `@slug:<Name>` in an argument becomes the real slug.
-    fn resolve(&self, value: &Value) -> Value {
+    pub fn resolve(&self, value: &Value) -> Value {
         match value {
             Value::String(text) => match text.strip_prefix("@slug:") {
                 Some(key) => Value::String(self.real(key).to_owned()),
@@ -233,7 +233,7 @@ impl Slugs {
 
     /// The section's `$p39_swap`: a string that is a slug becomes `@slug:<Name>`, a slug inside a
     /// longer string `<slug:<Name>>`; `/plans/<n>/raw` loses its number.
-    fn swap(&self, value: &Value) -> Value {
+    pub fn swap(&self, value: &Value) -> Value {
         match value {
             Value::String(text) => {
                 let mut text = squash(text);
@@ -257,7 +257,7 @@ impl Slugs {
         }
     }
 
-    fn swap_text(&self, text: &str) -> String {
+    pub fn swap_text(&self, text: &str) -> String {
         self.swap(&Value::String(text.to_owned())).as_str().unwrap().to_owned()
     }
 }

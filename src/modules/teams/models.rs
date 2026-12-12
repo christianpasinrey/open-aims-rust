@@ -1,5 +1,5 @@
 use laravel::db::Condition;
-use laravel::model::{BelongsTo, Column, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Column, Faker, HasMany, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
 use crate::core::workspace::{JoinRow, Reference, WorkspaceOwned, owned_through};
@@ -31,6 +31,12 @@ pub struct Team {
 
     #[belongs_to]
     pub workspace: BelongsTo<Workspace>,
+    /// Read only, to load one cycle and the first states of every team in one query each (`board-overview`); no
+    /// write goes through these two relations.
+    #[has_many]
+    pub cycles: HasMany<crate::modules::cycles::models::Cycle>,
+    #[has_many]
+    pub states: HasMany<WorkflowState>,
 }
 
 impl WorkspaceOwned for Team {
