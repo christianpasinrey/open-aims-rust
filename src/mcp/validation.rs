@@ -43,6 +43,12 @@ pub const PORTED: [&str; 15] = [
     "after_or_equal",
 ];
 
+/// The most failing elements of one wildcard (`labels.*`) a failure reports (a deliberate
+/// deviation: Laravel lists them all, so a huge invalid array made a reply about twenty times the
+/// size of the request). The tools that cap an array cap it at 100 items, so for an array within
+/// that cap the reply is Laravel's.
+pub const MAX_ELEMENT_ERRORS: usize = 100;
+
 /// Rules that run even when the field is absent, blank or null, and stop the field's other rules
 /// when they fail (Laravel's implicit rules).
 const IMPLICIT: [&str; 2] = ["required", "prohibited_unless"];
@@ -111,17 +117,24 @@ fn validate_rules(arguments: &Value, rules: Rules) -> Result<Validated<'_>, Tool
         let parent = &pattern[..pattern.len() - 2];
         // An element is validated as it is iterated, under its own key, dots included: Laravel
         // escapes dots in data keys and reports the element as `labels.a.b`.
-        let elements: Vec<(String, &Value)> = match arguments.get(parent) {
-            Some(Value::Array(items)) => (0..)
-                .zip(items)
-                .map(|(index, item)| (index.to_string(), item))
-                .collect(),
-            Some(Value::Object(items)) => items.iter().map(|(key, item)| (key.clone(), item)).collect(),
-            _ => Vec::new(),
+        let elements: Box<dyn Iterator<Item = (String, &Value)>> = match arguments.get(parent) {
+            Some(Value::Array(items)) => Box::new((0..).zip(items).map(|(index, item)| (index.to_string(), item))),
+            Some(Value::Object(items)) => Box::new(items.iter().map(|(key, item)| (key.clone(), item))),
+            _ => Box::new(std::iter::empty()),
         };
+        let rules = parsed(field_rules);
+        let mut failing = 0;
         for (key, element) in elements {
-            let field = Field::new(Some(element), format!("{parent}.{key}"), parsed(field_rules));
-            field.check(arguments, &mut messages);
+            let before = messages.len();
+            Field::new(Some(element), format!("{parent}.{key}"), rules.clone()).check(arguments, &mut messages);
+            if messages.len() > before {
+                failing += 1;
+                // Deviation: Laravel reports every element; here a reply stops at the first
+                // `MAX_ELEMENT_ERRORS` failing ones, so its size cannot grow with a huge array.
+                if failing == MAX_ELEMENT_ERRORS {
+                    break;
+                }
+            }
         }
     }
 
@@ -719,6 +732,42 @@ mod tests {
              The plan libs field is prohibited unless plan format is in html. \
              The labels.1 field must be a string. The criteria.0 field must be a string."
         );
+    }
+
+    /// Deviation (Phase 3 close-out): a wildcard reports at most [`MAX_ELEMENT_ERRORS`] failing
+    /// elements, so a huge invalid array cannot make a reply many times the size of the request.
+    /// Laravel reports every element; within the cap (every PHP fixture case, and any array of at
+    /// most 100 items) the reply is the same.
+    #[test]
+    fn a_wildcard_reports_at_most_a_hundred_failing_elements() {
+        const RULES: Rules = &[
+            ("team_keys", "nullable|array|max:100"),
+            ("team_keys.*", "string|max:16"),
+            ("labels", "nullable|array"),
+            ("labels.*", "string|max:64"),
+        ];
+        let many = |count: usize| Value::Array(vec![json!(1); count]);
+
+        let error = message(&json!({ "team_keys": many(100), "labels": many(100) }), RULES);
+        assert_eq!(error.matches("The team_keys.").count(), 100);
+        assert_eq!(error.matches("The labels.").count(), 100);
+        assert!(error.ends_with("The labels.99 field must be a string."));
+
+        let error = message(&json!({ "team_keys": many(100_000), "labels": many(100_000) }), RULES);
+        assert!(error.starts_with("The team keys field must not have more than 100 items. "));
+        assert_eq!(error.matches("The team_keys.").count(), 100);
+        assert_eq!(error.matches("The labels.").count(), 100);
+        assert!(error.ends_with("The labels.99 field must be a string."));
+        assert!(error.len() < 10_000, "reply of {} bytes", error.len());
+
+        // An object counts its failing entries the same way; passing elements do not count.
+        let mut object = serde_json::Map::new();
+        for index in 0..1000 {
+            object.insert(format!("k{index}"), if index % 2 == 0 { json!("ok") } else { json!(1) });
+        }
+        let error = message(&json!({ "labels": object }), RULES);
+        assert_eq!(error.matches("The labels.").count(), 100);
+        assert!(error.ends_with("The labels.k199 field must be a string."));
     }
 
     #[test]
