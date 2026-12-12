@@ -4033,7 +4033,10 @@ async fn leak_project_lifecycle_routes_with_another_workspaces_slugs(app: Applic
         let file = create!(ProjectResource::factory() { project_id: project.id, kind: "file", name: "b.pdf", url: None::<String> }).await?;
         create!(Media::factory() { model_type: PROJECT_RESOURCE_MEDIA, model_id: file.id }).await?;
         if trashed {
-            laravel::model::update!(project { deleted_at: laravel::now() }).await?;
+            laravel::model::update!(project {
+                deleted_at: laravel::now()
+            })
+            .await?;
         }
     }
     let before = p33_b_rows(&b).await?;
@@ -4111,7 +4114,10 @@ async fn leak_project_member_and_label_ids_of_another_workspace(app: Application
     let foreign_label = post("/projects/mine/labels", json!({ "label_id": b_label.id })).await;
     let no_label = post("/projects/mine/labels", json!({ "label_id": 999_999 })).await;
     assert_eq!(foreign_label.0, 422);
-    assert_eq!(foreign_label, no_label, "B's label answers like no label, byte for byte");
+    assert_eq!(
+        foreign_label, no_label,
+        "B's label answers like no label, byte for byte"
+    );
 
     for uri in [
         format!("/projects/mine/members/{}", b.user.id),
@@ -4122,9 +4128,27 @@ async fn leak_project_member_and_label_ids_of_another_workspace(app: Application
         let response = app.delete(&uri).acting_as(&a.user).from("/projects/mine").await;
         assert_eq!(response.status().as_u16(), 302, "{uri}");
     }
-    assert_eq!(ProjectMember::query().filter(ProjectMember::project_id.eq(project.id)).count().await?, 0);
-    assert_eq!(ProjectLabel::query().filter(ProjectLabel::project_id.eq(project.id)).count().await?, 0);
-    assert_eq!(ProjectActivity::query().filter(ProjectActivity::project_id.eq(project.id)).count().await?, 0);
+    assert_eq!(
+        ProjectMember::query()
+            .filter(ProjectMember::project_id.eq(project.id))
+            .count()
+            .await?,
+        0
+    );
+    assert_eq!(
+        ProjectLabel::query()
+            .filter(ProjectLabel::project_id.eq(project.id))
+            .count()
+            .await?,
+        0
+    );
+    assert_eq!(
+        ProjectActivity::query()
+            .filter(ProjectActivity::project_id.eq(project.id))
+            .count()
+            .await?,
+        0
+    );
     assert_eq!(p33_b_rows(&b).await?, before, "nothing of B changed");
     Ok(())
 }
@@ -4167,7 +4191,13 @@ async fn leak_project_cascades_never_reach_another_workspaces_issue(app: Applica
         .header("accept", "application/json")
         .await;
     assert!(response.status().is_client_error(), "{}", response.status());
-    assert!(Project::query().filter(Project::id.eq(project.id)).first().await?.is_some());
+    assert!(
+        Project::query()
+            .filter(Project::id.eq(project.id))
+            .first()
+            .await?
+            .is_some()
+    );
     assert_eq!(p33_b_rows(&b).await?, before, "the force delete left B alone");
     Ok(())
 }

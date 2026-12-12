@@ -114,12 +114,25 @@ impl World {
         let mobile = world.project(true, "mobile").await?;
         let live = milestone(&mobile, "Live milestone", None).await?;
         milestone(&mobile, "Earlier milestone", Some("2026-03-01T08:00:00Z")).await?;
-        world.issue(true, "mobile: live", Some(mobile.id), Some(live.id), None, false).await?;
-        world.issue(true, "mobile: archived", Some(mobile.id), None, None, true).await?;
         world
-            .issue(true, "mobile: trashed earlier", Some(mobile.id), None, Some("2026-03-01T08:00:00Z"), false)
+            .issue(true, "mobile: live", Some(mobile.id), Some(live.id), None, false)
             .await?;
-        world.issue(false, "mobile: B corrupt", Some(mobile.id), None, None, false).await?;
+        world
+            .issue(true, "mobile: archived", Some(mobile.id), None, None, true)
+            .await?;
+        world
+            .issue(
+                true,
+                "mobile: trashed earlier",
+                Some(mobile.id),
+                None,
+                Some("2026-03-01T08:00:00Z"),
+                false,
+            )
+            .await?;
+        world
+            .issue(false, "mobile: B corrupt", Some(mobile.id), None, None, false)
+            .await?;
 
         // windowed: trashed at W, rows at the edges of the ±1 s window.
         let w = "2026-03-01T08:30:00Z";
@@ -135,21 +148,44 @@ impl World {
             ("windowed: two seconds before", "2026-03-01T08:29:58Z"),
             ("windowed: minutes before", "2026-03-01T08:20:00Z"),
         ] {
-            world.issue(true, title, Some(windowed.id), None, Some(deleted), false).await?;
+            world
+                .issue(true, title, Some(windowed.id), None, Some(deleted), false)
+                .await?;
         }
-        world.issue(true, "windowed: archived", Some(windowed.id), None, Some(w), true).await?;
-        world.issue(false, "windowed: B corrupt", Some(windowed.id), None, Some(w), false).await?;
+        world
+            .issue(true, "windowed: archived", Some(windowed.id), None, Some(w), true)
+            .await?;
+        world
+            .issue(false, "windowed: B corrupt", Some(windowed.id), None, Some(w), false)
+            .await?;
         trash(&windowed, w).await?;
 
         // doomed: trashed, with everything a force delete reaches.
         let dw = "2026-03-01T08:45:00Z";
         let doomed = world.project(true, "doomed").await?;
         let dm = milestone(&doomed, "Doomed milestone", Some(dw)).await?;
-        world.issue(true, "doomed: with milestone", Some(doomed.id), Some(dm.id), Some(dw), false).await?;
         world
-            .issue(true, "doomed: trashed earlier", Some(doomed.id), None, Some("2026-03-01T08:00:00Z"), false)
+            .issue(
+                true,
+                "doomed: with milestone",
+                Some(doomed.id),
+                Some(dm.id),
+                Some(dw),
+                false,
+            )
             .await?;
-        create!(ProjectMember::factory() { project_id: doomed.id, user_id: world.users["cleo"].id, role: "lead" }).await?;
+        world
+            .issue(
+                true,
+                "doomed: trashed earlier",
+                Some(doomed.id),
+                None,
+                Some("2026-03-01T08:00:00Z"),
+                false,
+            )
+            .await?;
+        create!(ProjectMember::factory() { project_id: doomed.id, user_id: world.users["cleo"].id, role: "lead" })
+            .await?;
         door.pivot(ProjectLabel::project_id, doomed.id, ProjectLabel::label_id)
             .attach(&[world.labels["backend"].id])
             .await?;
@@ -179,13 +215,17 @@ impl World {
         world.resources = vec![file.id, link.id];
         create!(Plan::factory() { planable_type: PROJECT_PLANABLE, planable_id: doomed.id, format: "md", content: "# Plan" })
             .await?;
-        let roadmap = create!(Initiative::factory() { workspace_id: world.a.workspace.id, name: "Roadmap", slug: "roadmap" }).await?;
+        let roadmap =
+            create!(Initiative::factory() { workspace_id: world.a.workspace.id, name: "Roadmap", slug: "roadmap" })
+                .await?;
         create!(InitiativeProject::factory() { initiative_id: roadmap.id, project_id: doomed.id }).await?;
         trash(&doomed, dw).await?;
 
         // standing: live, for the force delete PHP allows on a live project (D26).
         let standing = world.project(true, "standing").await?;
-        world.issue(true, "standing: live", Some(standing.id), None, None, false).await?;
+        world
+            .issue(true, "standing: live", Some(standing.id), None, None, false)
+            .await?;
         create!(Plan::factory() { planable_type: PROJECT_PLANABLE, planable_id: standing.id, format: "md", content: "# Standing" })
             .await?;
 
@@ -197,8 +237,14 @@ impl World {
         let gone = world.project(false, "p33-gone").await?;
         trash(&gone, "2026-03-01T07:00:00Z").await?;
         let mut rollout = world.b.project.clone();
-        update!(rollout { slug: "p33-rollout".to_owned() }).await?;
-        world.b.door().await?
+        update!(rollout {
+            slug: "p33-rollout".to_owned()
+        })
+        .await?;
+        world
+            .b
+            .door()
+            .await?
             .pivot(ProjectTeam::project_id, rollout.id, ProjectTeam::team_id)
             .attach(&[world.b.team.id])
             .await?;
@@ -283,16 +329,23 @@ impl World {
 }
 
 async fn milestone(project: &Project, name: &str, trashed: Option<&str>) -> laravel::Result<ProjectMilestone> {
-    let mut milestone = create!(ProjectMilestone::factory() { project: project, name: name, sort_order: 0_u32 }).await?;
+    let mut milestone =
+        create!(ProjectMilestone::factory() { project: project, name: name, sort_order: 0_u32 }).await?;
     if let Some(trashed) = trashed {
-        update!(milestone { deleted_at: at(trashed) }).await?;
+        update!(milestone {
+            deleted_at: at(trashed)
+        })
+        .await?;
     }
     Ok(milestone)
 }
 
 async fn trash(project: &Project, deleted: &str) -> laravel::Result<()> {
     let mut project = project.clone();
-    update!(project { deleted_at: at(deleted) }).await?;
+    update!(project {
+        deleted_at: at(deleted)
+    })
+    .await?;
     Ok(())
 }
 
@@ -344,7 +397,10 @@ fn blind(value: &Value) -> Value {
             map.iter()
                 .map(|(key, item)| {
                     let is_id = key == "id" || key.ends_with("_id");
-                    let digits = item.is_u64() || item.as_str().is_some_and(|text| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()));
+                    let digits = item.is_u64()
+                        || item
+                            .as_str()
+                            .is_some_and(|text| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()));
                     (key.clone(), if is_id && digits { json!("<id>") } else { blind(item) })
                 })
                 .collect(),
@@ -467,7 +523,11 @@ async fn snapshot(world: &World, slug: &str) -> laravel::Result<Value> {
         .collect();
     resources.sort();
 
-    let media_of = if slug == "doomed" { world.resources.clone() } else { Vec::new() };
+    let media_of = if slug == "doomed" {
+        world.resources.clone()
+    } else {
+        Vec::new()
+    };
     Ok(json!({
         "slug": slug,
         "project": row.map(|row| json!({ "deleted_at": ts(row.deleted_at), "updated_at": ts(row.updated_at) })),
@@ -643,16 +703,17 @@ async fn all_rows() -> laravel::Result<Value> {
 
 fn first_difference(path: &str, actual: &Value, expected: &Value) -> Option<String> {
     match (actual, expected) {
-        (Value::Object(a), Value::Object(e)) => a
-            .keys()
-            .chain(e.keys().filter(|key| !a.contains_key(*key)))
-            .find_map(|key| {
-                first_difference(
-                    &format!("{path}.{key}"),
-                    a.get(key).unwrap_or(&Value::Null),
-                    e.get(key).unwrap_or(&Value::Null),
-                )
-            }),
+        (Value::Object(a), Value::Object(e)) => {
+            a.keys()
+                .chain(e.keys().filter(|key| !a.contains_key(*key)))
+                .find_map(|key| {
+                    first_difference(
+                        &format!("{path}.{key}"),
+                        a.get(key).unwrap_or(&Value::Null),
+                        e.get(key).unwrap_or(&Value::Null),
+                    )
+                })
+        }
         (Value::Array(a), Value::Array(e)) if a.len() == e.len() => a
             .iter()
             .zip(e)
@@ -794,7 +855,9 @@ async fn file_resource(project: &Project, name: &str) -> laravel::Result<(Projec
 /// The force delete names the resources of a project in the trash on purpose: `delete_media_of` must
 /// find their media rows although the door's plain query hides rows under a trashed parent.
 #[laravel::test]
-async fn delete_media_of_reaches_the_media_of_a_resource_under_a_trashed_project(app: Application) -> laravel::Result<()> {
+async fn delete_media_of_reaches_the_media_of_a_resource_under_a_trashed_project(
+    app: Application,
+) -> laravel::Result<()> {
     use app::modules::media::files::delete_media_of;
     let (a, b) = two_workspaces(&app).await?;
     let project = create!(Project::factory() { workspace: &a.workspace, slug: "doomed" }).await?;
@@ -807,7 +870,13 @@ async fn delete_media_of_reaches_the_media_of_a_resource_under_a_trashed_project
     let deleted = delete_media_of(&ws, &resource).await?;
     assert_eq!(deleted.iter().map(|row| row.id).collect::<Vec<_>>(), vec![media.id]);
     assert!(Media::query().filter(Media::id.eq(media.id)).first().await?.is_none());
-    assert!(Media::query().filter(Media::id.eq(foreign_media.id)).first().await?.is_some());
+    assert!(
+        Media::query()
+            .filter(Media::id.eq(foreign_media.id))
+            .first()
+            .await?
+            .is_some()
+    );
     Ok(())
 }
 
@@ -824,7 +893,11 @@ async fn issue_in(ws: &WsFixture, title: &str, project: Option<u64>, milestone: 
 }
 
 async fn issue_row(id: u64) -> laravel::Result<Issue> {
-    Ok(Issue::query().filter(Issue::id.eq(id)).first().await?.expect("the issue"))
+    Ok(Issue::query()
+        .filter(Issue::id.eq(id))
+        .first()
+        .await?
+        .expect("the issue"))
 }
 
 async fn project_row(id: u64) -> laravel::Result<Option<Project>> {
@@ -872,9 +945,15 @@ async fn cascade(a: &WsFixture, b: &WsFixture) -> laravel::Result<Cascade> {
     let earlier_milestone = milestone_trashed_at(&project, "Earlier", "2026-01-01T08:00:00Z").await?;
     let live = issue_in(a, "live", Some(project.id), Some(milestone.id)).await?;
     let mut archived = issue_in(a, "archived", Some(project.id), None).await?;
-    update!(archived { archived_at: at("2026-01-02T08:00:00Z") }).await?;
+    update!(archived {
+        archived_at: at("2026-01-02T08:00:00Z")
+    })
+    .await?;
     let mut earlier = issue_in(a, "earlier", Some(project.id), None).await?;
-    update!(earlier { deleted_at: at("2026-01-01T08:00:00Z") }).await?;
+    update!(earlier {
+        deleted_at: at("2026-01-01T08:00:00Z")
+    })
+    .await?;
     let other_issue = issue_in(a, "other", Some(other.id), None).await?;
     let foreign = issue_in(b, "foreign", Some(project.id), None).await?;
     Ok(Cascade {
@@ -915,7 +994,10 @@ async fn the_trash_stamps_one_instant_and_the_restore_takes_back_exactly_that(ap
         assert_eq!(row.deleted_at, Some(instant), "{}", row.title);
         assert_eq!(row.updated_at, Some(instant), "{}", row.title);
     }
-    assert_eq!(issue_row(world.earlier.id).await?.deleted_at, world.earlier.deleted_at.or(Some(at("2026-01-01T08:00:00Z"))));
+    assert_eq!(
+        issue_row(world.earlier.id).await?.deleted_at,
+        world.earlier.deleted_at.or(Some(at("2026-01-01T08:00:00Z")))
+    );
     let milestones: HashMap<u64, ProjectMilestone> = ProjectMilestone::query()
         .filter(ProjectMilestone::project_id.eq(world.project.id))
         .get()
@@ -924,13 +1006,19 @@ async fn the_trash_stamps_one_instant_and_the_restore_takes_back_exactly_that(ap
         .map(|row| (row.id, row))
         .collect();
     assert_eq!(milestones[&world.milestone.id].deleted_at, Some(instant));
-    assert_eq!(milestones[&world.earlier_milestone.id].deleted_at, Some(at("2026-01-01T08:00:00Z")));
+    assert_eq!(
+        milestones[&world.earlier_milestone.id].deleted_at,
+        Some(at("2026-01-01T08:00:00Z"))
+    );
     let activity = ProjectActivity::query()
         .filter(ProjectActivity::project_id.eq(world.project.id))
         .first()
         .await?
         .unwrap();
-    assert_eq!((activity.kind.as_str(), activity.occurred_at, activity.payload), ("trashed", instant, None));
+    assert_eq!(
+        (activity.kind.as_str(), activity.occurred_at, activity.payload),
+        ("trashed", instant, None)
+    );
     // Only this project's rows of this workspace.
     assert_eq!(rows_of(world.other.id).await?, other_before);
     assert_eq!(json!(issue_row(world.foreign.id).await?), foreign_before);
@@ -949,7 +1037,11 @@ async fn the_trash_stamps_one_instant_and_the_restore_takes_back_exactly_that(ap
     for issue in [&world.live, &world.archived] {
         assert_eq!(issue_row(issue.id).await?.deleted_at, None);
     }
-    assert_eq!(issue_row(world.earlier.id).await?.deleted_at, Some(at("2026-01-01T08:00:00Z")), "trashed earlier: stays");
+    assert_eq!(
+        issue_row(world.earlier.id).await?.deleted_at,
+        Some(at("2026-01-01T08:00:00Z")),
+        "trashed earlier: stays"
+    );
     let milestones: HashMap<u64, ProjectMilestone> = ProjectMilestone::query()
         .filter(ProjectMilestone::project_id.eq(world.project.id))
         .get()
@@ -957,9 +1049,19 @@ async fn the_trash_stamps_one_instant_and_the_restore_takes_back_exactly_that(ap
         .into_iter()
         .map(|row| (row.id, row))
         .collect();
-    assert_eq!(milestones[&world.milestone.id].deleted_at, None, "the milestone of the trash comes back");
-    assert_eq!(milestones[&world.earlier_milestone.id].deleted_at, Some(at("2026-01-01T08:00:00Z")));
-    assert_eq!(json!(issue_row(world.foreign.id).await?), foreign_trashed, "B's issue stays as it was");
+    assert_eq!(
+        milestones[&world.milestone.id].deleted_at, None,
+        "the milestone of the trash comes back"
+    );
+    assert_eq!(
+        milestones[&world.earlier_milestone.id].deleted_at,
+        Some(at("2026-01-01T08:00:00Z"))
+    );
+    assert_eq!(
+        json!(issue_row(world.foreign.id).await?),
+        foreign_trashed,
+        "B's issue stays as it was"
+    );
     assert_eq!(rows_of(world.other.id).await?, other_before);
     Ok(())
 }
@@ -977,7 +1079,10 @@ async fn the_window_is_one_second_either_side_of_the_project(app: Application) -
         ("wminus2", "2026-03-01T08:29:58Z", false),
     ] {
         let mut issue = issue_in(&a, title, Some(project.id), None).await?;
-        update!(issue { deleted_at: at(deleted) }).await?;
+        update!(issue {
+            deleted_at: at(deleted)
+        })
+        .await?;
         rows.push((issue.id, title, back));
     }
     let plus_one = milestone(&project, "m+1", Some("2026-03-01T08:30:01Z")).await?;
@@ -1011,7 +1116,10 @@ async fn the_force_delete_takes_plans_media_and_files_and_releases_the_issues(ap
     // B's corrupt issue would make the door refuse the delete (it cannot change another workspace's
     // row through the foreign key): that refusal has its own test; here the project is clean.
     let mut foreign = issue_row(world.foreign.id).await?;
-    update!(foreign { project_id: None::<u64> }).await?;
+    update!(foreign {
+        project_id: None::<u64>
+    })
+    .await?;
 
     let (_, media) = file_resource(&world.project, "spec").await?;
     disk.put(&path_of(&media), "spec").await?;
@@ -1047,14 +1155,31 @@ async fn the_force_delete_takes_plans_media_and_files_and_releases_the_issues(ap
         assert_eq!(after[key], json!(0), "{key}");
     }
     assert!(!disk.exists(&path_of(&media)).await?, "the project's file is gone");
-    assert!(disk.exists(&path_of(&kept_media)).await?, "another project's file stays");
+    assert!(
+        disk.exists(&path_of(&kept_media)).await?,
+        "another project's file stays"
+    );
     assert!(disk.exists(&path_of(&b_media)).await?, "B's file stays");
-    assert_eq!(InitiativeProject::query().filter(InitiativeProject::project_id.eq(world.project.id)).count().await?, 0);
-    assert!(Label::query().filter(Label::id.eq(label.id)).first().await?.is_some(), "the label itself stays");
+    assert_eq!(
+        InitiativeProject::query()
+            .filter(InitiativeProject::project_id.eq(world.project.id))
+            .count()
+            .await?,
+        0
+    );
+    assert!(
+        Label::query().filter(Label::id.eq(label.id)).first().await?.is_some(),
+        "the label itself stays"
+    );
     // D45: the issues stay trashed, released from the project and its milestone by the foreign keys.
     for issue in [&world.live, &world.archived, &world.earlier] {
         let row = issue_row(issue.id).await?;
-        assert_eq!((row.project_id, row.project_milestone_id), (None, None), "{}", row.title);
+        assert_eq!(
+            (row.project_id, row.project_milestone_id),
+            (None, None),
+            "{}",
+            row.title
+        );
         assert!(row.deleted_at.is_some(), "{}", row.title);
     }
     assert_eq!(rows_of(world.other.id).await?, other_before);
@@ -1117,7 +1242,13 @@ async fn adding_one_member_twice_makes_one_row_and_one_activity(app: Application
         add_member(&ws, &project, a.user.id, "contributor")
     );
     assert_eq!([first?, second?].iter().filter(|made| **made).count(), 1);
-    assert_eq!(ProjectMember::query().filter(ProjectMember::project_id.eq(project.id)).count().await?, 1);
+    assert_eq!(
+        ProjectMember::query()
+            .filter(ProjectMember::project_id.eq(project.id))
+            .count()
+            .await?,
+        1
+    );
     let kinds: Vec<String> = ProjectActivity::query()
         .filter(ProjectActivity::project_id.eq(project.id))
         .pluck(ProjectActivity::kind)
@@ -1146,10 +1277,24 @@ async fn every_role_may_call_every_lifecycle_route_as_php(app: Application) -> l
             .attach(&[a.team.id])
             .await?;
         let requests = [
-            ("member add", app.post(format!("/projects/{slug}/members")).json(json!({ "user_id": user.id }))),
-            ("member remove", app.delete(format!("/projects/{slug}/members/{}", user.id))),
-            ("label attach", app.post(format!("/projects/{slug}/labels")).json(json!({ "label_id": label.id }))),
-            ("label detach", app.delete(format!("/projects/{slug}/labels/{}", label.id))),
+            (
+                "member add",
+                app.post(format!("/projects/{slug}/members"))
+                    .json(json!({ "user_id": user.id })),
+            ),
+            (
+                "member remove",
+                app.delete(format!("/projects/{slug}/members/{}", user.id)),
+            ),
+            (
+                "label attach",
+                app.post(format!("/projects/{slug}/labels"))
+                    .json(json!({ "label_id": label.id })),
+            ),
+            (
+                "label detach",
+                app.delete(format!("/projects/{slug}/labels/{}", label.id)),
+            ),
             ("destroy", app.delete(format!("/projects/{slug}"))),
             ("restore", app.post(format!("/projects/{slug}/restore"))),
             ("destroy again", app.delete(format!("/projects/{slug}"))),
@@ -1173,7 +1318,11 @@ async fn detaching_a_corrupt_link_to_another_workspaces_label_records_no_name(ap
     let foreign = create!(Label::factory() { team: &b.team, name: "b-secret", color: "#123456" }).await?;
     // Written past the door on purpose: the row the port must cope with.
     laravel::db::table("project_labels")
-        .insert(laravel::db::Values::new().set("project_id", project.id).set("label_id", foreign.id))
+        .insert(
+            laravel::db::Values::new()
+                .set("project_id", project.id)
+                .set("label_id", foreign.id),
+        )
         .await?;
 
     let response = app
@@ -1182,7 +1331,13 @@ async fn detaching_a_corrupt_link_to_another_workspaces_label_records_no_name(ap
         .from("/projects/crew")
         .await;
     assert_eq!(response.status().as_u16(), 302);
-    assert_eq!(ProjectLabel::query().filter(ProjectLabel::project_id.eq(project.id)).count().await?, 0);
+    assert_eq!(
+        ProjectLabel::query()
+            .filter(ProjectLabel::project_id.eq(project.id))
+            .count()
+            .await?,
+        0
+    );
     let activity = ProjectActivity::query()
         .filter(ProjectActivity::project_id.eq(project.id))
         .first()

@@ -110,7 +110,10 @@ pub async fn store(ws: CurrentWorkspace, Params(slug): Params<String>, request: 
 }
 
 /// `DELETE /projects/{slug}/members/{userId}` (PHP: `whereNumber('userId')`).
-pub async fn destroy(ws: CurrentWorkspace, Params((slug, user)): Params<(String, String)>) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    ws: CurrentWorkspace,
+    Params((slug, user)): Params<(String, String)>,
+) -> laravel::Result<Redirect> {
     if user.is_empty() || !user.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(laravel::abort(404));
     }

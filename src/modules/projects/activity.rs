@@ -94,7 +94,12 @@ pub async fn created(ws: &CurrentWorkspace, project: &Project, actor: Option<u64
 /// `trashed`, stamped with the instant the trash gave its issues, milestones and the project itself
 /// (PHP's `destroy`). Written while the project is still live: a row under a trashed project is
 /// refused by the door.
-pub async fn trashed(ws: &CurrentWorkspace, project: &Project, actor: Option<u64>, at: Timestamp) -> laravel::Result<()> {
+pub async fn trashed(
+    ws: &CurrentWorkspace,
+    project: &Project,
+    actor: Option<u64>,
+    at: Timestamp,
+) -> laravel::Result<()> {
     push(ws, project, actor, at, "trashed", None).await.map(|_| ())
 }
 

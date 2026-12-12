@@ -77,8 +77,10 @@ pub async fn restore_project(ws: &CurrentWorkspace, project: &Project) -> larave
                 & ProjectMilestone::deleted_at.le(to),
         )
         .await?;
-        ws.restore_all::<Issue>(Issue::project_id.eq(locked.id) & Issue::deleted_at.ge(from) & Issue::deleted_at.le(to))
-            .await?;
+        ws.restore_all::<Issue>(
+            Issue::project_id.eq(locked.id) & Issue::deleted_at.ge(from) & Issue::deleted_at.le(to),
+        )
+        .await?;
         activity::restored(ws, &restored, Some(actor)).await?;
         Ok(restored)
     })

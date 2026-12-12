@@ -78,14 +78,20 @@ pub async fn store(ws: CurrentWorkspace, Params(slug): Params<String>, request: 
         .exists()
         .await?;
     if !on_a_project_team {
-        return Err(laravel::abort_with(403, "Label does not belong to one of the project teams."));
+        return Err(laravel::abort_with(
+            403,
+            "Label does not belong to one of the project teams.",
+        ));
     }
     attach_label(&ws, &project, label.id).await?;
     Ok(Redirect::back())
 }
 
 /// `DELETE /projects/{slug}/labels/{labelId}` (PHP: `whereNumber('labelId')`).
-pub async fn destroy(ws: CurrentWorkspace, Params((slug, label)): Params<(String, String)>) -> laravel::Result<Redirect> {
+pub async fn destroy(
+    ws: CurrentWorkspace,
+    Params((slug, label)): Params<(String, String)>,
+) -> laravel::Result<Redirect> {
     if label.is_empty() || !label.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(laravel::abort(404));
     }
