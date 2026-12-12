@@ -3672,13 +3672,18 @@ fn member_adds_of_one_user_make_one_row_and_one_activity() {
 /// goes first. Every issue ends trashed at the project's instant; an update that ran before the trash
 /// is written (its title), one that came after is "Issue ENG-n not found.", nothing else.
 ///
-/// Then the order forced: the test's transaction trashes the project (`trash_project`, uncommitted)
-/// and holds the issue rows; `issues-update` reads the issue (still live in its snapshot) and queues
-/// on its row lock; the test commits. The call must answer "not found" too, not a failure.
+/// Then the order forced, for each caller of the issue edit (`issues-update`, `issues-transition`,
+/// web `PATCH /issues/{identifier}`): the test's transaction trashes the project (`trash_project`,
+/// uncommitted) and holds the issue rows; the call reads the issue (still live: the trash is not
+/// committed) and queues on its row lock (seen in `data_lock_waits`); the test commits. The call
+/// answers "not found" too (the tools' "Issue ENG-n not found.", the page's `404 Issue not found.`)
+/// and writes nothing. Red before the fix: the lock's `OutsideWorkspace` (`-32603`, a web `403` "The
+/// row is not in this workspace."), for 12 and 28 of the 50 racing updates in two runs and for all
+/// three forced calls.
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn a_project_trash_against_issue_updates() {
-    real_test("trash_vs_updates", 51, async |w| {
+    real_test("trash_vs_updates", 53, async |w| {
         let web = w.web_session(&w.ada.user).await;
         let mut histogram = BTreeMap::new();
         let (mut written, mut not_found) = (0, 0);
@@ -3756,38 +3761,72 @@ fn a_project_trash_against_issue_updates() {
         );
         print_histogram("trash_vs_updates", &histogram);
 
-        let forced = w.project("doomed-forced").await;
-        let issue = w.issue(51);
-        db::query!("UPDATE issues SET project_id = {forced.id} WHERE id = {issue.id}")
-            .update()
-            .await
-            .expect("the issue in the project");
+        // The order forced, once per caller of the issue edit (`save_edit`).
         let door = w.door(&w.ada.user).await;
-        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
-        let side = db::transaction(async |_| {
-            let thread = this_thread().await;
-            trash_project(&door, &forced).await?;
-            let _ = ready_tx.send(());
-            wait_for_a_waiter_on(thread).await;
-            Ok(())
-        });
-        let request = async {
-            ready_rx.await.expect("the side transaction trashed the project");
-            w.tool(
-                &w.ada,
-                "issues-update",
-                json!({ "identifier": identifier(issue), "title": "forced", "skip_plan": true }),
-            )
-            .await
-        };
-        let (side, answer) = tokio::join!(Box::pin(side), request);
-        side.expect("the side transaction");
-        eprintln!("[real_server] trash_vs_updates: forced order answered {answer:?}");
-        assert!(failures.is_empty(), "{} failed updates: {failures:#?}", failures.len());
-        assert!(
-            matches!(&answer, Answer::Refused(text) if *text == format!("Issue {} not found.", identifier(issue))),
-            "{answer:?}"
-        );
+        for (number, path) in [(51, "issues-update"), (52, "issues-transition"), (53, "PATCH /issues")] {
+            let forced = w.project(&format!("doomed-forced-{number}")).await;
+            let issue = w.issue(number);
+            db::query!("UPDATE issues SET project_id = {forced.id} WHERE id = {issue.id}")
+                .update()
+                .await
+                .expect("the issue in the project");
+            let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+            let side = db::transaction(async |_| {
+                let thread = this_thread().await;
+                trash_project(&door, &forced).await?;
+                let _ = ready_tx.send(());
+                wait_for_a_waiter_on(thread).await;
+                Ok(())
+            });
+            let request = async {
+                ready_rx.await.expect("the side transaction trashed the project");
+                let typed = identifier(issue);
+                match path {
+                    "issues-update" => Outcome::Tool(
+                        w.tool(
+                            &w.ada,
+                            path,
+                            json!({ "identifier": typed, "title": "forced", "skip_plan": true }),
+                        )
+                        .await,
+                    ),
+                    "issues-transition" => {
+                        Outcome::Tool(w.tool(&w.ada, path, json!({ "identifier": typed, "to": "Done" })).await)
+                    }
+                    _ => {
+                        let (status, body) = w
+                            .web_patch(&web, &format!("/issues/{typed}"), json!({ "title": "forced" }))
+                            .await;
+                        Outcome::Web(status, body)
+                    }
+                }
+            };
+            let (side, answer) = tokio::join!(Box::pin(side), request);
+            side.expect("the side transaction");
+            eprintln!("[real_server] trash_vs_updates: forced order, {path} answered {answer:?}");
+            let not_found = match &answer {
+                Outcome::Tool(Answer::Refused(text)) => *text == format!("Issue {} not found.", identifier(issue)),
+                Outcome::Web(404, body) => body.contains("Issue not found."),
+                _ => false,
+            };
+            if !not_found {
+                failures.push(format!("forced, {path}: {answer:?}"));
+            }
+            let row = w.issue_row(issue.id).await;
+            let state: u64 = row.try_get("workflow_state_id").expect("workflow_state_id");
+            let titled = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM issues WHERE id = {} AND title = 'forced'",
+                    issue.id
+                )))
+                .await;
+            assert_eq!(
+                (titled, state),
+                (0, w.state("Backlog").id),
+                "forced, {path}: nothing written"
+            );
+        }
+        assert!(failures.is_empty(), "{} failed: {failures:#?}", failures.len());
     });
 }
 
