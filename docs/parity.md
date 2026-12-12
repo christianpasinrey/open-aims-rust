@@ -155,10 +155,10 @@ Two numbers must reconcile with `route:list`:
 |---|---|---|---|---|---|---|---|---|
 | DELETE | `/cycles/{number}/resources/{id}` | cycles.resources.destroy | `Cycles\CycleResourceController@destroy` | web,auth,verified | redirect | P3 | todo |  |
 | POST | `/cycles/{number}/resources` | cycles.resources.store | `Cycles\CycleResourceController@store` | web,auth,verified | redirect | P3 | todo |  |
-| GET | `/cycles/{number}` | cycles.show | `Cycles\CycleDetailController@show` | web,auth,verified | Inertia `cycles/Show` | P3 | todo |  |
-| PATCH | `/cycles/{number}` | cycles.update | `Cycles\CycleWriteController@update` | web,auth,verified | redirect | P3 | todo |  |
-| GET | `/cycles` | cycles.index | `Cycles\CycleListController@index` | web,auth,verified | Inertia `cycles/Index` | P3 | todo |  |
-| POST | `/cycles` | cycles.store | `Cycles\CycleWriteController@store` | web,auth,verified | redirect | P3 | todo |  |
+| GET | `/cycles/{number}` | cycles.show | `Cycles\CycleDetailController@show` | web,auth,verified | Inertia `cycles/Show` | P3 | done | `src/modules/cycles/{routes,list,show,write,lookup,burndown}.rs`; fixtures `inertia-cycles-*`, `cycles-show-errors`, `cycles-write` (`tests/cycles.rs`), `tests/cycles_queries.rs`, `leak_cycle_*`. See framework-notes "Task 3.6". |
+| PATCH | `/cycles/{number}` | cycles.update | `Cycles\CycleWriteController@update` | web,auth,verified | redirect | P3 | done | D36 (no date order check), D37 (a number beyond u32 is a 404). |
+| GET | `/cycles` | cycles.index | `Cycles\CycleListController@index` | web,auth,verified | Inertia `cycles/Index` | P3 | done | 13 queries whatever the number of cycles and issues. Burndown: at most 366 points (deviation). |
+| POST | `/cycles` | cycles.store | `Cycles\CycleWriteController@store` | web,auth,verified | redirect | P3 | done | D33: the team row is locked before `max(number)+1`; a number in use is a 422 on `number` (PHP 500). Web dates `YYYY-MM-DD` only, 1970-01-02 to 2038-01-19. |
 
 ### 1.8 Initiatives (6)
 
@@ -270,8 +270,8 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/auth/ResetPassword.vue` | `GET /reset-password/{token}` | email (query), token (route) | yes | done | Props match fixture `inertia-reset-password.json`. |
 | `resources/js/pages/auth/TwoFactorChallenge.vue` | `GET /two-factor-challenge` | Fortify view closure (FortifyServiceProvider.php:71), no props. | yes | done | Rendered by `two_factor_challenge::create`; props match fixture `inertia-two-factor-challenge.json`. Works through the real form (TOTP, recovery code, wrong code) since the one-line Vue fix (deliberate deviation in framework-notes). |
 | `resources/js/pages/auth/VerifyEmail.vue` | `GET /email/verify` | status (session flash) | yes | done | Page props match fixture `inertia-verify-email.json` (shared workspace props are still Phase 0's static values). |
-| `resources/js/pages/cycles/Index.vue` | `GET /cycles` | team, cycles, filters ; cycles, team, filters | no | todo |  |
-| `resources/js/pages/cycles/Show.vue` | `GET /cycles/{number}` | team, cycle, progress, assignees, labels_breakdown, priority_breakdown, projects_breakdown, states, issues | no | todo |  |
+| `resources/js/pages/cycles/Index.vue` | `GET /cycles` | team, cycles, filters ; cycles, team, filters | no | done | Replays of 11 fixtures. |
+| `resources/js/pages/cycles/Show.vue` | `GET /cycles/{number}` | team, cycle, progress, assignees, labels_breakdown, priority_breakdown, projects_breakdown, states, issues | no | done | Replays of 6 fixtures; 22 queries whatever the number of issues, labels, assignees, resources. |
 | `resources/js/pages/graphs/Map.vue` | `GET /map` | filters, projects, contexts | no | todo |  |
 | `resources/js/pages/inbox/Index.vue` | `GET /inbox` | feed, counts, preview ; feed, counts | no | done | `tests/inbox.rs` (fixtures from `p2-5-inbox-plans.php`). |
 | `resources/js/pages/initiatives/Index.vue` | `GET /initiatives` | initiatives, states, members, filters | no | todo |  |
@@ -371,7 +371,7 @@ Tables: all 48 tables of the PHP schema (`tests/fixtures/php/schema.json`) are m
 | TelegramBatch | core | `telegram_batches` |  |  | first_event_at:datetime, flush_at:datetime | - | todo | Locked with `lockForUpdate` in `TelegramBatcher`; unique per workspace. |
 | TelegramPendingEvent | core | `telegram_pending_events` |  |  |  | - | todo |  |
 | User | core | `users` | HasApiTokens, HasFactory, Notifiable, TwoFactorAuthenticatable |  | email_verified_at:datetime, password:hashed, two_factor_confirmed_at:datetime, telegram_username:TelegramUs... | `src/models/user.rs` | partial | struct + factory; 2FA columns behaviour ported in `src/actions/two_factor.rs` (framework encrypter; PHP-written values unreadable, fail closed); missing: Notifiable, telegram_username cast, github link columns behaviour. Traits: HasApiTokens (Passport), Notifiable (mail), TwoFactorAuthenticatable (Fortify). Does NOT implement `MustVerifyEmail` (User.php:18), so `verified` middleware never blocks. Cast `telegram_username` -> `TelegramUsername` value object. |
-| Cycle | Cycles | `cycles` | HasFactory |  | starts_at:datetime, ends_at:datetime, completed_at:datetime, number:integer | `src/modules/cycles/models.rs` | partial | Struct, factory, owned through its team (Task 7); read by the shared `workspace` prop (`shared_props_have_the_php_shape`, `cycle_bounds_compare_in_whole_seconds_like_php`). Missing: `issues`, `resources` relations. `team_id`, `number` `IMMUTABLE` (Task 3.0). |
+| Cycle | Cycles | `cycles` | HasFactory |  | starts_at:datetime, ends_at:datetime, completed_at:datetime, number:integer | `src/modules/cycles/models.rs` | done | Struct, factory, owned through its team; read by the shared `workspace` prop, the cycle pages and (Task 3.6) written by `cycles::write`. `issues` and `resources` are read through the door by the pages (no relation declared). `team_id`, `number` `IMMUTABLE` (Task 3.0). |
 | CycleResource | Cycles | `cycle_resources` | InteractsWithMedia |  |  | `src/modules/cycles/models.rs` (`CycleResource`) | done | Model, factory and door rules (Task 3.0): owned through its cycle, creator a member, `cycle_id`/`created_by_user_id` `IMMUTABLE`; files are `Media` of type `CYCLE_RESOURCE_MEDIA`, and `force_delete` of a resource or cycle that still owns one refuses (`tests/workspace_scope.rs` (`phase_3_door::*`)). Upload and delete handlers: Task 3.5 (CycleResourceController.php:46).
 | UserFavourite | Favourites | `user_favourites` | BelongsToWorkspace |  | sort_order:integer, target_id:integer | `src/modules/favourites/models.rs` | partial | Owned (`workspace_id`), `user_id` declared as a member (Task 7); read by the shared `workspace` prop (`shared_props_have_the_php_shape`, `leak_issues_index`). Missing: the polymorphic `target` relation. |
 | Graph | Graphs | `graphs` | BelongsToWorkspace |  | owner_id:integer, version:integer, created_by_user_id:integer | - | todo | Trait `BelongsToWorkspace`; polymorphic owner (issue/project/milestone/team/workspace). |
@@ -662,9 +662,9 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Auth/TwoFactorChallengeTest.php` | 2 | Auth | `tests/two_factor.rs` - both. | done |
 | `tests/Feature/Console/CreateUserCommandTest.php` | 6 | Console | `tests/user_create.rs` (11 cases), `tests/user_create_password_rule.rs` (1) | partial |
 | `tests/Feature/Auth/VerificationNotificationTest.php` | 2 | Auth | `tests/email_verification.rs` - both. | done |
-| `tests/Feature/Cycles/CycleDetailControllerTest.php` | 7 | Cycles | - | todo |
-| `tests/Feature/Cycles/CycleListControllerTest.php` | 5 | Cycles | - | todo |
-| `tests/Feature/Cycles/CycleWriteControllerTest.php` | 6 | Cycles | - | todo |
+| `tests/Feature/Cycles/CycleDetailControllerTest.php` | 7 | Cycles | `tests/cycles.rs` (`php_cases`) | done |
+| `tests/Feature/Cycles/CycleListControllerTest.php` | 5 | Cycles | `tests/cycles.rs` (`php_cases`) | done |
+| `tests/Feature/Cycles/CycleWriteControllerTest.php` | 6 | Cycles | `tests/cycles.rs` (`php_cases`) | done |
 | `tests/Feature/DashboardTest.php` | 2 | Core | `tests/auth.rs` - guest redirect and authenticated redirect (`home_redirects_authenticated_users`); `tests/issues_index.rs` - `login_redirect_chain_lands_on_the_issues_page`. | done |
 | `tests/Feature/ExampleTest.php` | 1 | Core | `tests/welcome.rs` | done |
 | `tests/Feature/Favourites/HandleInertiaPayloadTest.php` | 3 | Favourites | - | todo |
@@ -784,7 +784,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 1345 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 1376 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
@@ -796,15 +796,15 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 <!-- parity-summary:start -->
 | Section | Total | done | partial | todo | n/a |
 |---|---|---|---|---|---|
-| 1. Routes | 157 | 85 | 3 | 59 | 10 |
-| 2. Inertia pages | 35 | 19 | 2 | 12 | 2 |
+| 1. Routes | 157 | 89 | 3 | 55 | 10 |
+| 2. Inertia pages | 35 | 21 | 2 | 10 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 19 | 0 | 28 | 0 |
-| 4. Models and tables | 53 | 29 | 6 | 13 | 5 |
+| 4. Models and tables | 53 | 30 | 5 | 13 | 5 |
 | 5. Background work | 23 | 6 | 0 | 12 | 5 |
 | 6. Integrations | 29 | 8 | 2 | 15 | 4 |
 | 7. Middleware and cross-cutting | 40 | 14 | 8 | 12 | 6 |
-| 8. PHP tests (files) | 94 | 40 | 11 | 43 | 0 |
-| **Total** | **478** | **220** | **32** | **194** | **32** |
+| 8. PHP tests (files) | 94 | 43 | 11 | 40 | 0 |
+| **Total** | **478** | **230** | **31** | **185** | **32** |
 <!-- parity-summary:end -->
 
 ### Suggested port order

@@ -9,6 +9,7 @@ use crate::http::handlers::{
     two_factor_challenge, two_factor_qr_code, two_factor_secret_key, welcome,
 };
 use crate::http::middleware::{require_password, resolve_workspace};
+use crate::modules::cycles::routes as cycles;
 use crate::modules::issues::routes as issues;
 use crate::modules::plans::routes as plans;
 use crate::modules::projects::read_routes::read_routes as project_read_routes;
@@ -64,6 +65,7 @@ pub fn routes(route: &mut Router) {
         // PHP's `Route::redirect` answers every verb.
         route.any("/dashboard", dashboard::show);
         issues::routes(route);
+        cycles::routes(route);
         plans::routes(route);
         project_read_routes(route);
         projects::routes(route);
