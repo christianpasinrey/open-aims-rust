@@ -1,7 +1,6 @@
 DELETE /cycles/{number}/resources/{id}
 DELETE /favourites/{id}
 DELETE /github-links/{id}
-DELETE /initiatives/{slug}/projects/{project}
 DELETE /projects/{slug}
 DELETE /projects/{slug}/force
 DELETE /projects/{slug}/labels/{labelId}
@@ -19,8 +18,6 @@ GET /graphs/map
 GET /graphs/owners/{type}/{id}
 GET /graphs/{graph}
 GET /graphs/{graph}/impact
-GET /initiatives
-GET /initiatives/{slug}
 GET /map
 GET /settings
 GET /settings/appearance
@@ -39,8 +36,6 @@ HEAD /graphs/map
 HEAD /graphs/owners/{type}/{id}
 HEAD /graphs/{graph}
 HEAD /graphs/{graph}/impact
-HEAD /initiatives
-HEAD /initiatives/{slug}
 HEAD /map
 HEAD /settings
 HEAD /settings/appearance
@@ -56,7 +51,6 @@ HEAD /workspace/github
 OPTIONS /settings
 OPTIONS /settings/github
 PATCH /favourites/{id}
-PATCH /initiatives/{slug}
 PATCH /settings
 PATCH /settings/github
 PATCH /settings/profile
@@ -67,8 +61,6 @@ POST /gh/reconcile
 POST /gh/sync
 POST /gh/webhook
 POST /github-links
-POST /initiatives
-POST /initiatives/{slug}/projects
 POST /projects/{slug}/labels
 POST /projects/{slug}/members
 POST /projects/{slug}/resources

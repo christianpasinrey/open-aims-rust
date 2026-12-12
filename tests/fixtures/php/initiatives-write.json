@@ -1,0 +1,5145 @@
+{
+    "baseline": {
+        "initiatives": [
+            {
+                "workspace": "b",
+                "slug": "b-init",
+                "name": "B Init",
+                "description": null,
+                "color": "#6366f1",
+                "icon": null,
+                "state": "active",
+                "owner": "ben@init.test",
+                "parent": null,
+                "start_date": null,
+                "target_date": null,
+                "completed_at": null,
+                "sort_order": 0,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            },
+            {
+                "workspace": "a",
+                "slug": "growth",
+                "name": "Growth",
+                "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. El final.",
+                "color": "#0ea5e9",
+                "icon": "rocket",
+                "state": "active",
+                "owner": "ola@init.test",
+                "parent": null,
+                "start_date": "2026-01-01",
+                "target_date": "2026-12-31",
+                "completed_at": null,
+                "sort_order": 0,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            },
+            {
+                "workspace": "a",
+                "slug": "platform",
+                "name": "Platform",
+                "description": "Short",
+                "color": "#6366f1",
+                "icon": null,
+                "state": "planned",
+                "owner": "leo@init.test",
+                "parent": "growth",
+                "start_date": null,
+                "target_date": null,
+                "completed_at": null,
+                "sort_order": 1,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            },
+            {
+                "workspace": "a",
+                "slug": "sub",
+                "name": "Platform Sub",
+                "description": null,
+                "color": "#6366f1",
+                "icon": null,
+                "state": "active",
+                "owner": null,
+                "parent": "platform",
+                "start_date": null,
+                "target_date": null,
+                "completed_at": null,
+                "sort_order": 0,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            },
+            {
+                "workspace": "a",
+                "slug": "retro",
+                "name": "Retro",
+                "description": "",
+                "color": "#64748b",
+                "icon": null,
+                "state": "completed",
+                "owner": null,
+                "parent": null,
+                "start_date": null,
+                "target_date": null,
+                "completed_at": "2026-02-20T10:00:00Z",
+                "sort_order": 0,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            },
+            {
+                "workspace": "a",
+                "slug": "dropped",
+                "name": "Dropped",
+                "description": null,
+                "color": "#6366f1",
+                "icon": null,
+                "state": "canceled",
+                "owner": "mia@init.test",
+                "parent": null,
+                "start_date": null,
+                "target_date": null,
+                "completed_at": "2026-02-10T08:30:00Z",
+                "sort_order": 5,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            },
+            {
+                "workspace": "a",
+                "slug": "another",
+                "name": "Another",
+                "description": null,
+                "color": "#6366f1",
+                "icon": null,
+                "state": "active",
+                "owner": "mia@init.test",
+                "parent": null,
+                "start_date": null,
+                "target_date": null,
+                "completed_at": null,
+                "sort_order": 0,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            },
+            {
+                "workspace": "a",
+                "slug": "half",
+                "name": "Half",
+                "description": null,
+                "color": "#6366f1",
+                "icon": null,
+                "state": "planned",
+                "owner": null,
+                "parent": null,
+                "start_date": null,
+                "target_date": null,
+                "completed_at": null,
+                "sort_order": 3,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            },
+            {
+                "workspace": "a",
+                "slug": "orphan",
+                "name": "Orphan",
+                "description": null,
+                "color": "#6366f1",
+                "icon": null,
+                "state": "active",
+                "owner": "eve@init.test",
+                "parent": "b-init",
+                "start_date": null,
+                "target_date": null,
+                "completed_at": null,
+                "sort_order": 2,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            },
+            {
+                "workspace": "a",
+                "slug": "zkid",
+                "name": "Zed Kid",
+                "description": null,
+                "color": "#ec4899",
+                "icon": "star",
+                "state": "planned",
+                "owner": null,
+                "parent": "growth",
+                "start_date": null,
+                "target_date": null,
+                "completed_at": null,
+                "sort_order": 0,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            },
+            {
+                "workspace": "a",
+                "slug": "att",
+                "name": "Att",
+                "description": null,
+                "color": "#6366f1",
+                "icon": null,
+                "state": "planned",
+                "owner": null,
+                "parent": null,
+                "start_date": null,
+                "target_date": null,
+                "completed_at": null,
+                "sort_order": 0,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            },
+            {
+                "workspace": "a",
+                "slug": "upd",
+                "name": "Upd",
+                "description": null,
+                "color": "#6366f1",
+                "icon": null,
+                "state": "planned",
+                "owner": null,
+                "parent": null,
+                "start_date": null,
+                "target_date": null,
+                "completed_at": null,
+                "sort_order": 0,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            },
+            {
+                "workspace": "a",
+                "slug": "finished",
+                "name": "Finished",
+                "description": null,
+                "color": "#6366f1",
+                "icon": null,
+                "state": "completed",
+                "owner": null,
+                "parent": null,
+                "start_date": null,
+                "target_date": null,
+                "completed_at": "2026-01-10T08:00:00Z",
+                "sort_order": 0,
+                "created_at": "2026-03-02T09:06:00Z",
+                "updated_at": "2026-03-02T09:06:00Z"
+            }
+        ],
+        "links": [
+            {
+                "initiative": 1,
+                "project": "alpha",
+                "sort_order": 1,
+                "created_at": "2026-03-02T09:07:00Z",
+                "updated_at": "2026-03-02T09:07:00Z"
+            },
+            {
+                "initiative": 1,
+                "project": "beta",
+                "sort_order": 2,
+                "created_at": "2026-03-02T09:07:00Z",
+                "updated_at": "2026-03-02T09:07:00Z"
+            },
+            {
+                "initiative": 1,
+                "project": "gamma",
+                "sort_order": 3,
+                "created_at": "2026-03-02T09:07:00Z",
+                "updated_at": "2026-03-02T09:07:00Z"
+            },
+            {
+                "initiative": 1,
+                "project": "delta",
+                "sort_order": 9,
+                "created_at": "2026-03-02T09:07:00Z",
+                "updated_at": "2026-03-02T09:07:00Z"
+            },
+            {
+                "initiative": 1,
+                "project": "p37-bproj",
+                "sort_order": 20,
+                "created_at": "2026-03-02T09:07:00Z",
+                "updated_at": "2026-03-02T09:07:00Z"
+            },
+            {
+                "initiative": 2,
+                "project": "beta",
+                "sort_order": 1,
+                "created_at": "2026-03-02T09:07:00Z",
+                "updated_at": "2026-03-02T09:07:00Z"
+            },
+            {
+                "initiative": 2,
+                "project": "alpha",
+                "sort_order": 1,
+                "created_at": "2026-03-02T09:07:00Z",
+                "updated_at": "2026-03-02T09:07:00Z"
+            },
+            {
+                "initiative": 7,
+                "project": "zeta",
+                "sort_order": 1,
+                "created_at": "2026-03-02T09:07:00Z",
+                "updated_at": "2026-03-02T09:07:00Z"
+            },
+            {
+                "initiative": 5,
+                "project": "free",
+                "sort_order": 0,
+                "created_at": "2026-03-02T09:07:00Z",
+                "updated_at": "2026-03-02T09:07:00Z"
+            }
+        ],
+        "members": 3
+    },
+    "cases": [
+        {
+            "name": "create_minimal",
+            "as": "ola",
+            "at": "2026-03-10T12:01:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Minimal"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/minimal-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        13,
+                        {
+                            "workspace": "a",
+                            "slug": "minimal-<rand>",
+                            "name": "Minimal",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:01:00Z",
+                            "updated_at": "2026-03-10T12:01:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_name_slugged",
+            "as": "ola",
+            "at": "2026-03-10T12:02:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "  Ünï Cödé & Co.  "
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/uni-code-co-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        14,
+                        {
+                            "workspace": "a",
+                            "slug": "uni-code-co-<rand>",
+                            "name": "Ünï Cödé & Co.",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:02:00Z",
+                            "updated_at": "2026-03-10T12:02:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_symbols_only_name_slugs_to_initiative",
+            "as": "ola",
+            "at": "2026-03-10T12:03:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "!!!"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/initiative-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        15,
+                        {
+                            "workspace": "a",
+                            "slug": "initiative-<rand>",
+                            "name": "!!!",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:03:00Z",
+                            "updated_at": "2026-03-10T12:03:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_full",
+            "as": "ola",
+            "at": "2026-03-10T12:04:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Full",
+                "description": "Line one\nLine two",
+                "state": "active",
+                "owner_user_id": "@user.mia",
+                "parent_initiative_id": "@init.growth",
+                "color": "#112233",
+                "icon": "bolt",
+                "start_date": "2026-03-01",
+                "target_date": "2026-06-30"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/full-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        16,
+                        {
+                            "workspace": "a",
+                            "slug": "full-<rand>",
+                            "name": "Full",
+                            "description": "Line one\nLine two",
+                            "color": "#112233",
+                            "icon": "bolt",
+                            "state": "active",
+                            "owner": "mia@init.test",
+                            "parent": "growth",
+                            "start_date": "2026-03-01",
+                            "target_date": "2026-06-30",
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:04:00Z",
+                            "updated_at": "2026-03-10T12:04:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_completed_stamps",
+            "as": "ola",
+            "at": "2026-03-10T12:05:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Completed at birth",
+                "state": "completed"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/completed-at-birth-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        17,
+                        {
+                            "workspace": "a",
+                            "slug": "completed-at-birth-<rand>",
+                            "name": "Completed at birth",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "completed",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": "2026-03-10T12:05:00Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:05:00Z",
+                            "updated_at": "2026-03-10T12:05:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_canceled_stamps",
+            "as": "ola",
+            "at": "2026-03-10T12:06:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Canceled at birth",
+                "state": "canceled"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/canceled-at-birth-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        18,
+                        {
+                            "workspace": "a",
+                            "slug": "canceled-at-birth-<rand>",
+                            "name": "Canceled at birth",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "canceled",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": "2026-03-10T12:06:00Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:06:00Z",
+                            "updated_at": "2026-03-10T12:06:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_active_does_not_stamp",
+            "as": "ola",
+            "at": "2026-03-10T12:07:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Active",
+                "state": "active"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/active-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        19,
+                        {
+                            "workspace": "a",
+                            "slug": "active-<rand>",
+                            "name": "Active",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "active",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:07:00Z",
+                            "updated_at": "2026-03-10T12:07:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_planned_does_not_stamp",
+            "as": "ola",
+            "at": "2026-03-10T12:08:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Planned",
+                "state": "planned"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/planned-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        20,
+                        {
+                            "workspace": "a",
+                            "slug": "planned-<rand>",
+                            "name": "Planned",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:08:00Z",
+                            "updated_at": "2026-03-10T12:08:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_blank_optional_fields_are_null",
+            "as": "ola",
+            "at": "2026-03-10T12:09:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Blank",
+                "description": "",
+                "color": "",
+                "icon": "",
+                "state": "",
+                "owner_user_id": "",
+                "parent_initiative_id": "",
+                "start_date": "",
+                "target_date": ""
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/blank-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        21,
+                        {
+                            "workspace": "a",
+                            "slug": "blank-<rand>",
+                            "name": "Blank",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:09:00Z",
+                            "updated_at": "2026-03-10T12:09:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_nulls",
+            "as": "ola",
+            "at": "2026-03-10T12:10:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Nulls",
+                "description": null,
+                "color": null,
+                "icon": null,
+                "state": null,
+                "owner_user_id": null,
+                "parent_initiative_id": null
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/nulls-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        22,
+                        {
+                            "workspace": "a",
+                            "slug": "nulls-<rand>",
+                            "name": "Nulls",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:10:00Z",
+                            "updated_at": "2026-03-10T12:10:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_parent_of_another_workspace_is_stored_null",
+            "as": "ola",
+            "at": "2026-03-10T12:11:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Foreign parent",
+                "parent_initiative_id": "@init.binit"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/foreign-parent-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        23,
+                        {
+                            "workspace": "a",
+                            "slug": "foreign-parent-<rand>",
+                            "name": "Foreign parent",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:11:00Z",
+                            "updated_at": "2026-03-10T12:11:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_parent_unknown_is_stored_null",
+            "as": "ola",
+            "at": "2026-03-10T12:12:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Unknown parent",
+                "parent_initiative_id": 999999
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/unknown-parent-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        24,
+                        {
+                            "workspace": "a",
+                            "slug": "unknown-parent-<rand>",
+                            "name": "Unknown parent",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:12:00Z",
+                            "updated_at": "2026-03-10T12:12:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_parent_negative_is_stored_null",
+            "as": "ola",
+            "at": "2026-03-10T12:13:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Negative parent",
+                "parent_initiative_id": -5
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/negative-parent-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        25,
+                        {
+                            "workspace": "a",
+                            "slug": "negative-parent-<rand>",
+                            "name": "Negative parent",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:13:00Z",
+                            "updated_at": "2026-03-10T12:13:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_parent_as_text_number",
+            "as": "ola",
+            "at": "2026-03-10T12:14:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Text parent",
+                "parent_initiative_id": "#@init.platform"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/text-parent-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        26,
+                        {
+                            "workspace": "a",
+                            "slug": "text-parent-<rand>",
+                            "name": "Text parent",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": "platform",
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:14:00Z",
+                            "updated_at": "2026-03-10T12:14:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_owner_as_text_number",
+            "as": "ola",
+            "at": "2026-03-10T12:15:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Text owner",
+                "owner_user_id": "#@user.mia"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/text-owner-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        27,
+                        {
+                            "workspace": "a",
+                            "slug": "text-owner-<rand>",
+                            "name": "Text owner",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": "mia@init.test",
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:15:00Z",
+                            "updated_at": "2026-03-10T12:15:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_as_guest",
+            "as": "gus",
+            "at": "2026-03-10T12:16:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "By a guest"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/by-a-guest-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        28,
+                        {
+                            "workspace": "a",
+                            "slug": "by-a-guest-<rand>",
+                            "name": "By a guest",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:16:00Z",
+                            "updated_at": "2026-03-10T12:16:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_as_admin",
+            "as": "dan",
+            "at": "2026-03-10T12:17:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "By an admin"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/by-an-admin-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        29,
+                        {
+                            "workspace": "a",
+                            "slug": "by-an-admin-<rand>",
+                            "name": "By an admin",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:17:00Z",
+                            "updated_at": "2026-03-10T12:17:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_as_member",
+            "as": "mia",
+            "at": "2026-03-10T12:18:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "By a member"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/by-a-member-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        30,
+                        {
+                            "workspace": "a",
+                            "slug": "by-a-member-<rand>",
+                            "name": "By a member",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:18:00Z",
+                            "updated_at": "2026-03-10T12:18:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_the_same_name_twice",
+            "as": "ola",
+            "at": "2026-03-10T12:19:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Minimal"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/minimal-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        31,
+                        {
+                            "workspace": "a",
+                            "slug": "minimal-<rand>",
+                            "name": "Minimal",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:19:00Z",
+                            "updated_at": "2026-03-10T12:19:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_name_200_is_accepted",
+            "as": "ola",
+            "at": "2026-03-10T12:20:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        32,
+                        {
+                            "workspace": "a",
+                            "slug": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn-<rand>",
+                            "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:20:00Z",
+                            "updated_at": "2026-03-10T12:20:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_color_9_icon_64_are_accepted",
+            "as": "ola",
+            "at": "2026-03-10T12:21:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Limits",
+                "color": "ccccccccc",
+                "icon": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/limits-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        33,
+                        {
+                            "workspace": "a",
+                            "slug": "limits-<rand>",
+                            "name": "Limits",
+                            "description": null,
+                            "color": "ccccccccc",
+                            "icon": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:21:00Z",
+                            "updated_at": "2026-03-10T12:21:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_slug_and_the_rest_in_the_body_are_ignored",
+            "as": "ola",
+            "at": "2026-03-10T12:22:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "Sneaky",
+                "slug": "chosen",
+                "workspace_id": 99999,
+                "sort_order": 7,
+                "completed_at": "2026-01-01"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/sneaky-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        34,
+                        {
+                            "workspace": "a",
+                            "slug": "sneaky-<rand>",
+                            "name": "Sneaky",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:22:00Z",
+                            "updated_at": "2026-03-10T12:22:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_inertia_redirects_to_the_initiative",
+            "as": "ola",
+            "at": "2026-03-10T12:23:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": true,
+            "body": {
+                "name": "From the page"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/from-the-page-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        35,
+                        {
+                            "workspace": "a",
+                            "slug": "from-the-page-<rand>",
+                            "name": "From the page",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:23:00Z",
+                            "updated_at": "2026-03-10T12:23:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_inertia_invalid_goes_back",
+            "as": "ola",
+            "at": "2026-03-10T12:24:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": true,
+            "body": [],
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_missing_name",
+            "as": "ola",
+            "at": "2026-03-10T12:25:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": [],
+            "status": 422,
+            "response": {
+                "message": "The name field is required.",
+                "errors": {
+                    "name": [
+                        "The name field is required."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_blank_name",
+            "as": "ola",
+            "at": "2026-03-10T12:26:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": ""
+            },
+            "status": 422,
+            "response": {
+                "message": "The name field is required.",
+                "errors": {
+                    "name": [
+                        "The name field is required."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_name_201",
+            "as": "ola",
+            "at": "2026-03-10T12:27:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+            },
+            "status": 422,
+            "response": {
+                "message": "The name field must not be greater than 200 characters.",
+                "errors": {
+                    "name": [
+                        "The name field must not be greater than 200 characters."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_name_not_a_string",
+            "as": "ola",
+            "at": "2026-03-10T12:28:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": [
+                    "a"
+                ]
+            },
+            "status": 422,
+            "response": {
+                "message": "The name field must be a string.",
+                "errors": {
+                    "name": [
+                        "The name field must be a string."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_name_a_number",
+            "as": "ola",
+            "at": "2026-03-10T12:29:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": 12345
+            },
+            "status": 422,
+            "response": {
+                "message": "The name field must be a string.",
+                "errors": {
+                    "name": [
+                        "The name field must be a string."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_description_not_a_string",
+            "as": "ola",
+            "at": "2026-03-10T12:30:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "description": [
+                    "a"
+                ]
+            },
+            "status": 422,
+            "response": {
+                "message": "The description field must be a string.",
+                "errors": {
+                    "description": [
+                        "The description field must be a string."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_bad_state",
+            "as": "ola",
+            "at": "2026-03-10T12:31:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "state": "done"
+            },
+            "status": 422,
+            "response": {
+                "message": "The selected state is invalid.",
+                "errors": {
+                    "state": [
+                        "The selected state is invalid."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_state_upper_case",
+            "as": "ola",
+            "at": "2026-03-10T12:32:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "state": "ACTIVE"
+            },
+            "status": 422,
+            "response": {
+                "message": "The selected state is invalid.",
+                "errors": {
+                    "state": [
+                        "The selected state is invalid."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_color_10",
+            "as": "ola",
+            "at": "2026-03-10T12:33:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "color": "cccccccccc"
+            },
+            "status": 422,
+            "response": {
+                "message": "The color field must not be greater than 9 characters.",
+                "errors": {
+                    "color": [
+                        "The color field must not be greater than 9 characters."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_icon_65",
+            "as": "ola",
+            "at": "2026-03-10T12:34:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "icon": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii"
+            },
+            "status": 422,
+            "response": {
+                "message": "The icon field must not be greater than 64 characters.",
+                "errors": {
+                    "icon": [
+                        "The icon field must not be greater than 64 characters."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_bad_start_date",
+            "as": "ola",
+            "at": "2026-03-10T12:35:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "start_date": "someday"
+            },
+            "status": 422,
+            "response": {
+                "message": "The start date field must be a valid date.",
+                "errors": {
+                    "start_date": [
+                        "The start date field must be a valid date."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_bad_target_date",
+            "as": "ola",
+            "at": "2026-03-10T12:36:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "target_date": "someday"
+            },
+            "status": 422,
+            "response": {
+                "message": "The target date field must be a valid date.",
+                "errors": {
+                    "target_date": [
+                        "The target date field must be a valid date."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_owner_not_an_integer",
+            "as": "ola",
+            "at": "2026-03-10T12:37:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "owner_user_id": "mia"
+            },
+            "status": 422,
+            "response": {
+                "message": "The owner user id field must be an integer.",
+                "errors": {
+                    "owner_user_id": [
+                        "The owner user id field must be an integer."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_owner_a_fraction",
+            "as": "ola",
+            "at": "2026-03-10T12:38:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "owner_user_id": 1.5
+            },
+            "status": 422,
+            "response": {
+                "message": "The owner user id field must be an integer.",
+                "errors": {
+                    "owner_user_id": [
+                        "The owner user id field must be an integer."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_parent_not_an_integer",
+            "as": "ola",
+            "at": "2026-03-10T12:39:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "parent_initiative_id": "growth"
+            },
+            "status": 422,
+            "response": {
+                "message": "The parent initiative id field must be an integer.",
+                "errors": {
+                    "parent_initiative_id": [
+                        "The parent initiative id field must be an integer."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_parent_a_fraction",
+            "as": "ola",
+            "at": "2026-03-10T12:40:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "parent_initiative_id": 1.5
+            },
+            "status": 422,
+            "response": {
+                "message": "The parent initiative id field must be an integer.",
+                "errors": {
+                    "parent_initiative_id": [
+                        "The parent initiative id field must be an integer."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_several_invalid_fields",
+            "as": "ola",
+            "at": "2026-03-10T12:41:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "",
+                "state": "done",
+                "color": "cccccccccc",
+                "owner_user_id": "x"
+            },
+            "status": 422,
+            "response": {
+                "message": "The name field is required. (and 3 more errors)",
+                "errors": {
+                    "name": [
+                        "The name field is required."
+                    ],
+                    "state": [
+                        "The selected state is invalid."
+                    ],
+                    "owner_user_id": [
+                        "The owner user id field must be an integer."
+                    ],
+                    "color": [
+                        "The color field must not be greater than 9 characters."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_owner_of_no_user",
+            "as": "ola",
+            "at": "2026-03-10T12:42:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "owner_user_id": 999999
+            },
+            "status": 422,
+            "response": {
+                "message": "The selected owner user id is invalid.",
+                "errors": {
+                    "owner_user_id": [
+                        "The selected owner user id is invalid."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_owner_who_is_not_a_member_is_accepted_by_php",
+            "as": "ola",
+            "at": "2026-03-10T12:43:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "D22 eve",
+                "owner_user_id": "@user.eve"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/d22-eve-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        36,
+                        {
+                            "workspace": "a",
+                            "slug": "d22-eve-<rand>",
+                            "name": "D22 eve",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": "eve@init.test",
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:43:00Z",
+                            "updated_at": "2026-03-10T12:43:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_owner_of_another_workspace_is_accepted_by_php",
+            "as": "ola",
+            "at": "2026-03-10T12:44:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "D22 ben",
+                "owner_user_id": "@user.ben"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/d22-ben-<rand>",
+            "changes": {
+                "initiatives": [
+                    [
+                        37,
+                        {
+                            "workspace": "a",
+                            "slug": "d22-ben-<rand>",
+                            "name": "D22 ben",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": "ben@init.test",
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-10T12:44:00Z",
+                            "updated_at": "2026-03-10T12:44:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_owner_zero",
+            "as": "ola",
+            "at": "2026-03-10T12:45:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "owner_user_id": 0
+            },
+            "status": 422,
+            "response": {
+                "message": "The selected owner user id is invalid.",
+                "errors": {
+                    "owner_user_id": [
+                        "The selected owner user id is invalid."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "create_owner_negative",
+            "as": "ola",
+            "at": "2026-03-10T12:46:00Z",
+            "method": "POST",
+            "uri": "/initiatives",
+            "inertia": false,
+            "body": {
+                "name": "x",
+                "owner_user_id": -1
+            },
+            "status": 422,
+            "response": {
+                "message": "The selected owner user id is invalid.",
+                "errors": {
+                    "owner_user_id": [
+                        "The selected owner user id is invalid."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_name",
+            "as": "ola",
+            "at": "2026-03-10T12:47:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "name": "Upd renamed"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Upd renamed",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T12:47:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_name_noop_writes_nothing",
+            "as": "ola",
+            "at": "2026-03-10T12:48:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "name": "Upd renamed"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_empty_body",
+            "as": "ola",
+            "at": "2026-03-10T12:49:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": [],
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_description",
+            "as": "ola",
+            "at": "2026-03-10T12:50:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "description": "A body"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Upd renamed",
+                            "description": "A body",
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T12:50:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_description_cleared",
+            "as": "ola",
+            "at": "2026-03-10T12:51:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "description": null
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Upd renamed",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T12:51:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_description_blank_is_null",
+            "as": "ola",
+            "at": "2026-03-10T12:52:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "description": ""
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_color",
+            "as": "ola",
+            "at": "2026-03-10T12:53:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "color": "#00ff00"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Upd renamed",
+                            "description": null,
+                            "color": "#00ff00",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T12:53:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_icon",
+            "as": "ola",
+            "at": "2026-03-10T12:54:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "icon": "star"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Upd renamed",
+                            "description": null,
+                            "color": "#00ff00",
+                            "icon": "star",
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T12:54:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_icon_cleared",
+            "as": "ola",
+            "at": "2026-03-10T12:55:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "icon": null
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Upd renamed",
+                            "description": null,
+                            "color": "#00ff00",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T12:55:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_start_date",
+            "as": "ola",
+            "at": "2026-03-10T12:56:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "start_date": "2026-03-01"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Upd renamed",
+                            "description": null,
+                            "color": "#00ff00",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": "2026-03-01",
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T12:56:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_target_date",
+            "as": "ola",
+            "at": "2026-03-10T12:57:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "target_date": "2026-06-30"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Upd renamed",
+                            "description": null,
+                            "color": "#00ff00",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": "2026-03-01",
+                            "target_date": "2026-06-30",
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T12:57:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_dates_cleared",
+            "as": "ola",
+            "at": "2026-03-10T12:58:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "start_date": null,
+                "target_date": null
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Upd renamed",
+                            "description": null,
+                            "color": "#00ff00",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T12:58:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_owner",
+            "as": "ola",
+            "at": "2026-03-10T12:59:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "owner_user_id": "@user.mia"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Upd renamed",
+                            "description": null,
+                            "color": "#00ff00",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": "mia@init.test",
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T12:59:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_owner_cleared",
+            "as": "ola",
+            "at": "2026-03-10T13:00:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "owner_user_id": null
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Upd renamed",
+                            "description": null,
+                            "color": "#00ff00",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:00:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_slug_and_the_rest_in_the_body_are_ignored",
+            "as": "ola",
+            "at": "2026-03-10T13:01:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "slug": "hijack",
+                "workspace_id": 99999,
+                "sort_order": 5,
+                "name": "Upd 2"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Upd 2",
+                            "description": null,
+                            "color": "#00ff00",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:01:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_many_fields_at_once",
+            "as": "ola",
+            "at": "2026-03-10T13:02:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "name": "Everything",
+                "description": "All of it",
+                "state": "active",
+                "owner_user_id": "@user.dan",
+                "color": "#abcdef",
+                "icon": "bolt",
+                "start_date": "2026-04-01",
+                "target_date": "2026-09-01"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "active",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:02:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_state_planned",
+            "as": "ola",
+            "at": "2026-03-10T13:03:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "state": "planned"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "planned",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:03:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_state_completed_stamps",
+            "as": "ola",
+            "at": "2026-03-10T13:04:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "state": "completed"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-10T13:04:00Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:04:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_state_canceled_keeps_the_existing_stamp",
+            "as": "ola",
+            "at": "2026-03-10T13:05:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "state": "canceled"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "canceled",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-10T13:04:00Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:05:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_state_completed_again_keeps_the_stamp",
+            "as": "ola",
+            "at": "2026-03-10T13:06:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "state": "completed"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-10T13:04:00Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:06:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_back_to_active_clears_the_stamp",
+            "as": "ola",
+            "at": "2026-03-10T13:07:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "state": "active"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "active",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:07:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_state_canceled_stamps",
+            "as": "ola",
+            "at": "2026-03-10T13:08:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "state": "canceled"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "canceled",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-10T13:08:00Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:08:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_back_to_planned_clears_the_stamp",
+            "as": "ola",
+            "at": "2026-03-10T13:09:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "state": "planned"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "planned",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:09:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_same_state_clears_a_stamp_nobody_set",
+            "as": "ola",
+            "at": "2026-03-10T13:10:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "state": "planned"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_finished_to_canceled_keeps_its_old_stamp",
+            "as": "ola",
+            "at": "2026-03-10T13:11:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/finished",
+            "inertia": false,
+            "body": {
+                "state": "canceled"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        12,
+                        {
+                            "workspace": "a",
+                            "slug": "finished",
+                            "name": "Finished",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "canceled",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": "2026-01-10T08:00:00Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:11:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_finished_back_to_planned_clears_it",
+            "as": "ola",
+            "at": "2026-03-10T13:12:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/finished",
+            "inertia": false,
+            "body": {
+                "state": "planned"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        12,
+                        {
+                            "workspace": "a",
+                            "slug": "finished",
+                            "name": "Finished",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:12:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_explicit_completed_at_with_a_state_wins",
+            "as": "ola",
+            "at": "2026-03-10T13:13:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "state": "active",
+                "completed_at": "2026-03-05"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "active",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-05T00:00:00Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:13:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_explicit_completed_at_alone",
+            "as": "ola",
+            "at": "2026-03-10T13:14:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "completed_at": "2026-03-06 07:08:09"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "active",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-06T07:08:09Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:14:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_explicit_completed_at_null_with_completed",
+            "as": "ola",
+            "at": "2026-03-10T13:15:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "state": "completed",
+                "completed_at": null
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:15:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_explicit_completed_at_cleared",
+            "as": "ola",
+            "at": "2026-03-10T13:16:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "completed_at": null
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_explicit_completed_at_iso",
+            "as": "ola",
+            "at": "2026-03-10T13:17:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "completed_at": "2026-03-07T08:09:10Z"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-07T08:09:10Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:17:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_parent_own_workspace",
+            "as": "ola",
+            "at": "2026-03-10T13:18:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "parent_initiative_id": "@init.growth"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "dan@init.test",
+                            "parent": "growth",
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-07T08:09:10Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:18:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_parent_itself_is_null",
+            "as": "ola",
+            "at": "2026-03-10T13:19:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "parent_initiative_id": "@init.upd"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-07T08:09:10Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:19:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_parent_again",
+            "as": "ola",
+            "at": "2026-03-10T13:20:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "parent_initiative_id": "@init.platform"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "dan@init.test",
+                            "parent": "platform",
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-07T08:09:10Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:20:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_parent_of_another_workspace_is_null",
+            "as": "ola",
+            "at": "2026-03-10T13:21:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "parent_initiative_id": "@init.binit"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-07T08:09:10Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:21:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_parent_unknown_is_null",
+            "as": "ola",
+            "at": "2026-03-10T13:22:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "parent_initiative_id": 999999
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_parent_negative_is_null",
+            "as": "ola",
+            "at": "2026-03-10T13:23:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "parent_initiative_id": -1
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_parent_set_then_cleared",
+            "as": "ola",
+            "at": "2026-03-10T13:24:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "parent_initiative_id": "@init.growth"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "dan@init.test",
+                            "parent": "growth",
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-07T08:09:10Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:24:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_parent_cleared",
+            "as": "ola",
+            "at": "2026-03-10T13:25:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "parent_initiative_id": null
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "dan@init.test",
+                            "parent": null,
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-07T08:09:10Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:25:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_a_cycle_a_to_b",
+            "as": "ola",
+            "at": "2026-03-10T13:26:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/att",
+            "inertia": false,
+            "body": {
+                "parent_initiative_id": "@init.upd"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        10,
+                        {
+                            "workspace": "a",
+                            "slug": "att",
+                            "name": "Att",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": null,
+                            "state": "planned",
+                            "owner": null,
+                            "parent": "upd",
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:26:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_a_cycle_b_to_a_is_accepted",
+            "as": "ola",
+            "at": "2026-03-10T13:27:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "parent_initiative_id": "@init.att"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "dan@init.test",
+                            "parent": "att",
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-07T08:09:10Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:27:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_a_cycle_through_growth_and_its_child",
+            "as": "ola",
+            "at": "2026-03-10T13:28:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/growth",
+            "inertia": false,
+            "body": {
+                "parent_initiative_id": "@init.platform"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        1,
+                        {
+                            "workspace": "a",
+                            "slug": "growth",
+                            "name": "Growth",
+                            "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. El final.",
+                            "color": "#0ea5e9",
+                            "icon": "rocket",
+                            "state": "active",
+                            "owner": "ola@init.test",
+                            "parent": "platform",
+                            "start_date": "2026-01-01",
+                            "target_date": "2026-12-31",
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:28:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_as_guest",
+            "as": "gus",
+            "at": "2026-03-10T13:29:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/finished",
+            "inertia": false,
+            "body": {
+                "icon": "guest"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        12,
+                        {
+                            "workspace": "a",
+                            "slug": "finished",
+                            "name": "Finished",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": "guest",
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:29:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_as_admin",
+            "as": "dan",
+            "at": "2026-03-10T13:30:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/finished",
+            "inertia": false,
+            "body": {
+                "icon": "admin"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        12,
+                        {
+                            "workspace": "a",
+                            "slug": "finished",
+                            "name": "Finished",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": "admin",
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:30:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_as_member",
+            "as": "mia",
+            "at": "2026-03-10T13:31:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/finished",
+            "inertia": false,
+            "body": {
+                "icon": "member"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        12,
+                        {
+                            "workspace": "a",
+                            "slug": "finished",
+                            "name": "Finished",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": "member",
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:31:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_inertia_goes_back",
+            "as": "ola",
+            "at": "2026-03-10T13:32:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/finished",
+            "inertia": true,
+            "body": {
+                "icon": "page"
+            },
+            "status": 303,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        12,
+                        {
+                            "workspace": "a",
+                            "slug": "finished",
+                            "name": "Finished",
+                            "description": null,
+                            "color": "#6366f1",
+                            "icon": "page",
+                            "state": "planned",
+                            "owner": null,
+                            "parent": null,
+                            "start_date": null,
+                            "target_date": null,
+                            "completed_at": null,
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:32:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_inertia_invalid_goes_back",
+            "as": "ola",
+            "at": "2026-03-10T13:33:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/finished",
+            "inertia": true,
+            "body": {
+                "state": "done"
+            },
+            "status": 303,
+            "location": "http://localhost/initiatives/growth",
+            "errors": {
+                "state": [
+                    "The selected state is invalid."
+                ]
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_name_null",
+            "as": "ola",
+            "at": "2026-03-10T13:34:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "name": null
+            },
+            "status": 422,
+            "response": {
+                "message": "The name field is required.",
+                "errors": {
+                    "name": [
+                        "The name field is required."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_name_blank",
+            "as": "ola",
+            "at": "2026-03-10T13:35:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "name": ""
+            },
+            "status": 422,
+            "response": {
+                "message": "The name field is required.",
+                "errors": {
+                    "name": [
+                        "The name field is required."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_name_201",
+            "as": "ola",
+            "at": "2026-03-10T13:36:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+            },
+            "status": 422,
+            "response": {
+                "message": "The name field must not be greater than 200 characters.",
+                "errors": {
+                    "name": [
+                        "The name field must not be greater than 200 characters."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_bad_state",
+            "as": "ola",
+            "at": "2026-03-10T13:37:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "state": "done"
+            },
+            "status": 422,
+            "response": {
+                "message": "The selected state is invalid.",
+                "errors": {
+                    "state": [
+                        "The selected state is invalid."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_state_null",
+            "as": "ola",
+            "at": "2026-03-10T13:38:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "state": null
+            },
+            "status": 422,
+            "response": {
+                "message": "The selected state is invalid.",
+                "errors": {
+                    "state": [
+                        "The selected state is invalid."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_color_null",
+            "as": "ola",
+            "at": "2026-03-10T13:39:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "color": null
+            },
+            "status": 422,
+            "response": {
+                "message": "The color field must be a string.",
+                "errors": {
+                    "color": [
+                        "The color field must be a string."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_color_blank",
+            "as": "ola",
+            "at": "2026-03-10T13:40:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "color": ""
+            },
+            "status": 422,
+            "response": {
+                "message": "The color field must be a string.",
+                "errors": {
+                    "color": [
+                        "The color field must be a string."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_color_10",
+            "as": "ola",
+            "at": "2026-03-10T13:41:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "color": "cccccccccc"
+            },
+            "status": 422,
+            "response": {
+                "message": "The color field must not be greater than 9 characters.",
+                "errors": {
+                    "color": [
+                        "The color field must not be greater than 9 characters."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_icon_65",
+            "as": "ola",
+            "at": "2026-03-10T13:42:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "icon": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii"
+            },
+            "status": 422,
+            "response": {
+                "message": "The icon field must not be greater than 64 characters.",
+                "errors": {
+                    "icon": [
+                        "The icon field must not be greater than 64 characters."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_bad_start_date",
+            "as": "ola",
+            "at": "2026-03-10T13:43:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "start_date": "someday"
+            },
+            "status": 422,
+            "response": {
+                "message": "The start date field must be a valid date.",
+                "errors": {
+                    "start_date": [
+                        "The start date field must be a valid date."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_bad_completed_at",
+            "as": "ola",
+            "at": "2026-03-10T13:44:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "completed_at": "someday"
+            },
+            "status": 422,
+            "response": {
+                "message": "The completed at field must be a valid date.",
+                "errors": {
+                    "completed_at": [
+                        "The completed at field must be a valid date."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_owner_not_an_integer",
+            "as": "ola",
+            "at": "2026-03-10T13:45:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "owner_user_id": "mia"
+            },
+            "status": 422,
+            "response": {
+                "message": "The owner user id field must be an integer.",
+                "errors": {
+                    "owner_user_id": [
+                        "The owner user id field must be an integer."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_parent_not_an_integer",
+            "as": "ola",
+            "at": "2026-03-10T13:46:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "parent_initiative_id": "growth"
+            },
+            "status": 422,
+            "response": {
+                "message": "The parent initiative id field must be an integer.",
+                "errors": {
+                    "parent_initiative_id": [
+                        "The parent initiative id field must be an integer."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_several_invalid_fields",
+            "as": "ola",
+            "at": "2026-03-10T13:47:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "name": "",
+                "state": "done",
+                "color": "cccccccccc"
+            },
+            "status": 422,
+            "response": {
+                "message": "The name field is required. (and 2 more errors)",
+                "errors": {
+                    "name": [
+                        "The name field is required."
+                    ],
+                    "state": [
+                        "The selected state is invalid."
+                    ],
+                    "color": [
+                        "The color field must not be greater than 9 characters."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_unknown_slug_with_an_invalid_body_is_not_found_first",
+            "as": "ola",
+            "at": "2026-03-10T13:48:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/nope",
+            "inertia": false,
+            "body": {
+                "name": ""
+            },
+            "status": 404,
+            "response": {
+                "message": "Initiative not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_unknown_slug",
+            "as": "ola",
+            "at": "2026-03-10T13:49:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/nope",
+            "inertia": false,
+            "body": {
+                "name": "x"
+            },
+            "status": 404,
+            "response": {
+                "message": "Initiative not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_initiative_of_another_workspace",
+            "as": "ola",
+            "at": "2026-03-10T13:50:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/b-init",
+            "inertia": false,
+            "body": {
+                "name": "x"
+            },
+            "status": 404,
+            "response": {
+                "message": "Initiative not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_owner_of_no_user",
+            "as": "ola",
+            "at": "2026-03-10T13:51:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "owner_user_id": 999999
+            },
+            "status": 422,
+            "response": {
+                "message": "The selected owner user id is invalid.",
+                "errors": {
+                    "owner_user_id": [
+                        "The selected owner user id is invalid."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_owner_who_is_not_a_member_is_accepted_by_php",
+            "as": "ola",
+            "at": "2026-03-10T13:52:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "owner_user_id": "@user.eve"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "eve@init.test",
+                            "parent": "att",
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-07T08:09:10Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:52:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_owner_of_another_workspace_is_accepted_by_php",
+            "as": "ola",
+            "at": "2026-03-10T13:53:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "owner_user_id": "@user.ben"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "ben@init.test",
+                            "parent": "att",
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-07T08:09:10Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:53:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_owner_who_left_is_accepted_by_php",
+            "as": "ola",
+            "at": "2026-03-10T13:54:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "owner_user_id": "@user.leo"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [
+                    [
+                        11,
+                        {
+                            "workspace": "a",
+                            "slug": "upd",
+                            "name": "Everything",
+                            "description": "All of it",
+                            "color": "#abcdef",
+                            "icon": "bolt",
+                            "state": "completed",
+                            "owner": "leo@init.test",
+                            "parent": "att",
+                            "start_date": "2026-04-01",
+                            "target_date": "2026-09-01",
+                            "completed_at": "2026-03-07T08:09:10Z",
+                            "sort_order": 0,
+                            "created_at": "2026-03-02T09:06:00Z",
+                            "updated_at": "2026-03-10T13:54:00Z"
+                        }
+                    ]
+                ],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "update_owner_zero",
+            "as": "ola",
+            "at": "2026-03-10T13:55:00Z",
+            "method": "PATCH",
+            "uri": "/initiatives/upd",
+            "inertia": false,
+            "body": {
+                "owner_user_id": 0
+            },
+            "status": 422,
+            "response": {
+                "message": "The selected owner user id is invalid.",
+                "errors": {
+                    "owner_user_id": [
+                        "The selected owner user id is invalid."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_new",
+            "as": "ola",
+            "at": "2026-03-10T13:56:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.alpha"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [
+                    {
+                        "initiative": 10,
+                        "project": "alpha",
+                        "sort_order": 1,
+                        "created_at": "2026-03-10T13:56:00Z",
+                        "updated_at": "2026-03-10T13:56:00Z"
+                    }
+                ],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_a_second",
+            "as": "ola",
+            "at": "2026-03-10T13:57:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.beta"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [
+                    {
+                        "initiative": 10,
+                        "project": "beta",
+                        "sort_order": 2,
+                        "created_at": "2026-03-10T13:57:00Z",
+                        "updated_at": "2026-03-10T13:57:00Z"
+                    }
+                ],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_twice_moves_it_last",
+            "as": "ola",
+            "at": "2026-03-10T13:58:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.alpha"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [
+                    {
+                        "initiative": 10,
+                        "project": "alpha",
+                        "sort_order": 3,
+                        "created_at": "2026-03-10T13:56:00Z",
+                        "updated_at": "2026-03-10T13:58:00Z"
+                    }
+                ],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_the_last_one_again_moves_it_one_further",
+            "as": "ola",
+            "at": "2026-03-10T13:59:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.alpha"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [
+                    {
+                        "initiative": 10,
+                        "project": "alpha",
+                        "sort_order": 4,
+                        "created_at": "2026-03-10T13:56:00Z",
+                        "updated_at": "2026-03-10T13:59:00Z"
+                    }
+                ],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_with_the_id_as_text",
+            "as": "ola",
+            "at": "2026-03-10T14:00:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "#@project.gamma"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [
+                    {
+                        "initiative": 10,
+                        "project": "gamma",
+                        "sort_order": 5,
+                        "created_at": "2026-03-10T14:00:00Z",
+                        "updated_at": "2026-03-10T14:00:00Z"
+                    }
+                ],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_ignores_the_trashed_and_foreign_links_in_the_maximum",
+            "as": "ola",
+            "at": "2026-03-10T14:01:00Z",
+            "method": "POST",
+            "uri": "/initiatives/growth/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.zeta"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [
+                    {
+                        "initiative": 1,
+                        "project": "zeta",
+                        "sort_order": 4,
+                        "created_at": "2026-03-10T14:01:00Z",
+                        "updated_at": "2026-03-10T14:01:00Z"
+                    }
+                ],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_to_an_initiative_without_projects",
+            "as": "ola",
+            "at": "2026-03-10T14:02:00Z",
+            "method": "POST",
+            "uri": "/initiatives/retro/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.free"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [
+                    {
+                        "initiative": 4,
+                        "project": "free",
+                        "sort_order": 1,
+                        "created_at": "2026-03-10T14:02:00Z",
+                        "updated_at": "2026-03-10T14:02:00Z"
+                    }
+                ],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_as_guest",
+            "as": "gus",
+            "at": "2026-03-10T14:03:00Z",
+            "method": "POST",
+            "uri": "/initiatives/finished/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.free"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [
+                    {
+                        "initiative": 12,
+                        "project": "free",
+                        "sort_order": 1,
+                        "created_at": "2026-03-10T14:03:00Z",
+                        "updated_at": "2026-03-10T14:03:00Z"
+                    }
+                ],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_as_admin",
+            "as": "dan",
+            "at": "2026-03-10T14:04:00Z",
+            "method": "POST",
+            "uri": "/initiatives/finished/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.zeta"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [
+                    {
+                        "initiative": 12,
+                        "project": "zeta",
+                        "sort_order": 2,
+                        "created_at": "2026-03-10T14:04:00Z",
+                        "updated_at": "2026-03-10T14:04:00Z"
+                    }
+                ],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_as_member",
+            "as": "mia",
+            "at": "2026-03-10T14:05:00Z",
+            "method": "POST",
+            "uri": "/initiatives/finished/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.gamma"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [
+                    {
+                        "initiative": 12,
+                        "project": "gamma",
+                        "sort_order": 3,
+                        "created_at": "2026-03-10T14:05:00Z",
+                        "updated_at": "2026-03-10T14:05:00Z"
+                    }
+                ],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_inertia_goes_back",
+            "as": "ola",
+            "at": "2026-03-10T14:06:00Z",
+            "method": "POST",
+            "uri": "/initiatives/sub/projects",
+            "inertia": true,
+            "body": {
+                "project_id": "@project.free"
+            },
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [
+                    {
+                        "initiative": 3,
+                        "project": "free",
+                        "sort_order": 1,
+                        "created_at": "2026-03-10T14:06:00Z",
+                        "updated_at": "2026-03-10T14:06:00Z"
+                    }
+                ],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_a_project_of_another_workspace",
+            "as": "ola",
+            "at": "2026-03-10T14:07:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.bproj"
+            },
+            "status": 404,
+            "response": {
+                "message": "Project not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_a_trashed_project",
+            "as": "ola",
+            "at": "2026-03-10T14:08:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.delta"
+            },
+            "status": 404,
+            "response": {
+                "message": "Project not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_an_unknown_project",
+            "as": "ola",
+            "at": "2026-03-10T14:09:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": 999999
+            },
+            "status": 404,
+            "response": {
+                "message": "Project not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_project_zero",
+            "as": "ola",
+            "at": "2026-03-10T14:10:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": 0
+            },
+            "status": 404,
+            "response": {
+                "message": "Project not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_project_negative",
+            "as": "ola",
+            "at": "2026-03-10T14:11:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": -3
+            },
+            "status": 404,
+            "response": {
+                "message": "Project not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_missing_project_id",
+            "as": "ola",
+            "at": "2026-03-10T14:12:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": [],
+            "status": 422,
+            "response": {
+                "message": "The project id field is required.",
+                "errors": {
+                    "project_id": [
+                        "The project id field is required."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_project_id_null",
+            "as": "ola",
+            "at": "2026-03-10T14:13:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": null
+            },
+            "status": 422,
+            "response": {
+                "message": "The project id field is required.",
+                "errors": {
+                    "project_id": [
+                        "The project id field is required."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_project_id_not_an_integer",
+            "as": "ola",
+            "at": "2026-03-10T14:14:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "alpha"
+            },
+            "status": 422,
+            "response": {
+                "message": "The project id field must be an integer.",
+                "errors": {
+                    "project_id": [
+                        "The project id field must be an integer."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_project_id_a_fraction",
+            "as": "ola",
+            "at": "2026-03-10T14:15:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": 1.5
+            },
+            "status": 422,
+            "response": {
+                "message": "The project id field must be an integer.",
+                "errors": {
+                    "project_id": [
+                        "The project id field must be an integer."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_project_id_an_array",
+            "as": "ola",
+            "at": "2026-03-10T14:16:00Z",
+            "method": "POST",
+            "uri": "/initiatives/att/projects",
+            "inertia": false,
+            "body": {
+                "project_id": [
+                    "x"
+                ]
+            },
+            "status": 422,
+            "response": {
+                "message": "The project id field must be an integer.",
+                "errors": {
+                    "project_id": [
+                        "The project id field must be an integer."
+                    ]
+                }
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_to_an_unknown_initiative_with_an_invalid_body_is_not_found_first",
+            "as": "ola",
+            "at": "2026-03-10T14:17:00Z",
+            "method": "POST",
+            "uri": "/initiatives/nope/projects",
+            "inertia": false,
+            "body": [],
+            "status": 404,
+            "response": {
+                "message": "Initiative not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_to_an_unknown_initiative",
+            "as": "ola",
+            "at": "2026-03-10T14:18:00Z",
+            "method": "POST",
+            "uri": "/initiatives/nope/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.alpha"
+            },
+            "status": 404,
+            "response": {
+                "message": "Initiative not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_to_an_initiative_of_another_workspace",
+            "as": "ola",
+            "at": "2026-03-10T14:19:00Z",
+            "method": "POST",
+            "uri": "/initiatives/b-init/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.alpha"
+            },
+            "status": 404,
+            "response": {
+                "message": "Initiative not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "attach_to_an_initiative_of_another_workspace_with_its_own_project",
+            "as": "ola",
+            "at": "2026-03-10T14:20:00Z",
+            "method": "POST",
+            "uri": "/initiatives/b-init/projects",
+            "inertia": false,
+            "body": {
+                "project_id": "@project.bproj"
+            },
+            "status": 404,
+            "response": {
+                "message": "Initiative not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_attached",
+            "as": "ola",
+            "at": "2026-03-10T14:21:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/att/projects/@project.beta",
+            "inertia": false,
+            "body": null,
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [
+                    "10|beta"
+                ],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_again_is_a_noop",
+            "as": "ola",
+            "at": "2026-03-10T14:22:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/att/projects/@project.beta",
+            "inertia": false,
+            "body": null,
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_a_project_that_was_never_attached",
+            "as": "ola",
+            "at": "2026-03-10T14:23:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/att/projects/@project.free",
+            "inertia": false,
+            "body": null,
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_an_unknown_project",
+            "as": "ola",
+            "at": "2026-03-10T14:24:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/att/projects/999999",
+            "inertia": false,
+            "body": null,
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_zero",
+            "as": "ola",
+            "at": "2026-03-10T14:25:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/att/projects/0",
+            "inertia": false,
+            "body": null,
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_negative",
+            "as": "ola",
+            "at": "2026-03-10T14:26:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/att/projects/-1",
+            "inertia": false,
+            "body": null,
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_a_trashed_project_link",
+            "as": "ola",
+            "at": "2026-03-10T14:27:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/growth/projects/@project.delta",
+            "inertia": false,
+            "body": null,
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [
+                    "1|delta"
+                ],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_a_link_of_another_workspaces_project",
+            "as": "ola",
+            "at": "2026-03-10T14:28:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/growth/projects/@project.bproj",
+            "inertia": false,
+            "body": null,
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [
+                    "1|p37-bproj"
+                ],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_as_guest",
+            "as": "gus",
+            "at": "2026-03-10T14:29:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/finished/projects/@project.free",
+            "inertia": false,
+            "body": null,
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [
+                    "12|free"
+                ],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_as_member",
+            "as": "mia",
+            "at": "2026-03-10T14:30:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/finished/projects/@project.gamma",
+            "inertia": false,
+            "body": null,
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [
+                    "12|gamma"
+                ],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_inertia_goes_back",
+            "as": "ola",
+            "at": "2026-03-10T14:31:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/sub/projects/@project.free",
+            "inertia": true,
+            "body": null,
+            "status": 303,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [
+                    "3|free"
+                ],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_not_numeric",
+            "as": "ola",
+            "at": "2026-03-10T14:32:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/att/projects/abc",
+            "inertia": false,
+            "body": null,
+            "status": 500,
+            "response": {
+                "message": "Server Error"
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_a_fraction",
+            "as": "ola",
+            "at": "2026-03-10T14:33:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/att/projects/1.5",
+            "inertia": false,
+            "body": null,
+            "status": 302,
+            "location": "http://localhost/initiatives/growth",
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_from_an_unknown_initiative",
+            "as": "ola",
+            "at": "2026-03-10T14:34:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/nope/projects/@project.alpha",
+            "inertia": false,
+            "body": null,
+            "status": 404,
+            "response": {
+                "message": "Initiative not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_from_an_unknown_initiative_not_numeric",
+            "as": "ola",
+            "at": "2026-03-10T14:35:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/nope/projects/abc",
+            "inertia": false,
+            "body": null,
+            "status": 500,
+            "response": {
+                "message": "Server Error"
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        },
+        {
+            "name": "detach_from_an_initiative_of_another_workspace",
+            "as": "ola",
+            "at": "2026-03-10T14:36:00Z",
+            "method": "DELETE",
+            "uri": "/initiatives/b-init/projects/@project.bproj",
+            "inertia": false,
+            "body": null,
+            "status": 404,
+            "response": {
+                "message": "Initiative not found."
+            },
+            "changes": {
+                "initiatives": [],
+                "links": [],
+                "links_removed": [],
+                "members": 3
+            }
+        }
+    ]
+}

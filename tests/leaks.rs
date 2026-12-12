@@ -4193,3 +4193,391 @@ async fn leak_project_create_with_b_lead_and_b_team(app: Application) -> laravel
     Ok(())
 }
 // ---- end Phase 3 task 2 ----
+
+// ---- Phase 3 task 7: initiatives ----
+mod initiative_leaks {
+    use super::*;
+    use app::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
+    use laravel::testing::TestResponse;
+    use serde_json::Value;
+
+    fn answer(response: &TestResponse) -> (u16, Value) {
+        (
+            response.status().as_u16(),
+            serde_json::from_str(&response.text()).unwrap_or(Value::Null),
+        )
+    }
+
+    fn props(response: &TestResponse) -> Value {
+        serde_json::to_value(&response.assert_inertia().page().props).unwrap()
+    }
+
+    fn names(list: &Value) -> Vec<String> {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["name"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// Everything B's initiatives hold: the rows, their links and their members.
+    async fn b_state(b: &support::WsFixture) -> laravel::Result<Value> {
+        Ok(json!({
+            "initiatives": Initiative::query().filter(Initiative::workspace_id.eq(b.workspace.id)).order_by(Initiative::id).get().await?,
+            "links": InitiativeProject::query().count().await?,
+            "members": InitiativeMember::query().count().await?,
+            "projects": Project::query().filter(Project::workspace_id.eq(b.workspace.id)).order_by(Project::id).get().await?,
+        }))
+    }
+
+    /// B's initiative slug answers like an unknown one on all six routes, with a valid body and an
+    /// invalid one (the initiative is found, or not, before anything is validated); B's rows are
+    /// untouched and A's own initiative is there.
+    #[laravel::test]
+    async fn leak_initiative_routes_take_b_slug_for_an_unknown_one(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let own = create!(Initiative::factory() { workspace_id: a.workspace.id, slug: "mine", name: "Mine" }).await?;
+        let foreign =
+            create!(Initiative::factory() { workspace_id: b.workspace.id, slug: "theirs", name: "Theirs" }).await?;
+        let a_project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
+        create!(InitiativeProject::factory() { initiative_id: foreign.id, project_id: b_project.id }).await?;
+        create!(InitiativeMember::factory() { initiative_id: foreign.id, user_id: b.user.id }).await?;
+        let before = b_state(&b).await?;
+
+        let tries = |slug: &str| {
+            vec![
+                ("get", format!("/initiatives/{slug}"), json!(null)),
+                ("patch", format!("/initiatives/{slug}"), json!({ "name": "Taken" })),
+                ("patch", format!("/initiatives/{slug}"), json!({ "name": "" })),
+                (
+                    "post",
+                    format!("/initiatives/{slug}/projects"),
+                    json!({ "project_id": a_project.id }),
+                ),
+                (
+                    "post",
+                    format!("/initiatives/{slug}/projects"),
+                    json!({ "project_id": b_project.id }),
+                ),
+                ("post", format!("/initiatives/{slug}/projects"), json!({})),
+                (
+                    "delete",
+                    format!("/initiatives/{slug}/projects/{}", b_project.id),
+                    json!(null),
+                ),
+                (
+                    "delete",
+                    format!("/initiatives/{slug}/projects/{}", a_project.id),
+                    json!(null),
+                ),
+            ]
+        };
+        for (theirs, nothing) in tries("theirs").into_iter().zip(tries("no-such-initiative")) {
+            let mut answers = Vec::new();
+            for (verb, uri, body) in [theirs, nothing] {
+                let request = match verb {
+                    "get" => app.get(&uri),
+                    "patch" => app.patch(&uri),
+                    "post" => app.post(&uri),
+                    _ => app.delete(&uri),
+                };
+                let request = request.acting_as(&a.user).header("accept", "application/json");
+                let response = if body.is_null() {
+                    request.await
+                } else {
+                    request.json(body).await
+                };
+                answers.push(answer(&response));
+            }
+            assert_eq!(answers[0].0, 404, "{answers:?}");
+            assert_eq!(answers[0], answers[1], "B's slug answers like an unknown one");
+        }
+        assert_eq!(b_state(&b).await?, before, "B's rows are unchanged");
+        assert!(Initiative::find(own.id).await?.is_some(), "A's own initiative is there");
+        Ok(())
+    }
+
+    /// B's project id on A's initiative is "Project not found.", like an unknown id and like a trashed
+    /// project of A, and nothing is linked.
+    #[laravel::test]
+    async fn leak_initiative_attach_of_b_project(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let own = create!(Initiative::factory() { workspace_id: a.workspace.id, slug: "mine" }).await?;
+        let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
+        let mut trashed = create!(Project::factory() { workspace: &a.workspace }).await?;
+        laravel::model::update!(trashed {
+            deleted_at: laravel::now()
+        })
+        .await?;
+        let a_project = create!(Project::factory() { workspace: &a.workspace }).await?;
+
+        let mut answers = Vec::new();
+        for id in [b_project.id, 999_999, trashed.id] {
+            let response = app
+                .post("/initiatives/mine/projects")
+                .acting_as(&a.user)
+                .header("accept", "application/json")
+                .json(json!({ "project_id": id }))
+                .await;
+            answers.push(answer(&response));
+        }
+        assert_eq!(answers[0].0, 404);
+        assert_eq!(answers[0].1["message"], "Project not found.");
+        assert_eq!(answers[0], answers[1], "B's project answers like an unknown one");
+        assert_eq!(answers[0], answers[2], "and like a trashed one");
+        assert_eq!(InitiativeProject::query().count().await?, 0, "nothing is linked");
+
+        let response = app
+            .post("/initiatives/mine/projects")
+            .acting_as(&a.user)
+            .json(json!({ "project_id": a_project.id }))
+            .await;
+        assert_eq!(response.status().as_u16(), 302);
+        let links = InitiativeProject::query().get().await?;
+        assert_eq!(
+            links
+                .iter()
+                .map(|link| (link.initiative_id, link.project_id))
+                .collect::<Vec<_>>(),
+            vec![(own.id, a_project.id)]
+        );
+        Ok(())
+    }
+
+    /// B's user as the owner is refused like a user nobody knows, and like a user of no workspace of
+    /// A's; B's initiative and unknown ids as the parent are stored as nothing, as PHP does. On both
+    /// the create and the update route; nothing of B is touched.
+    #[laravel::test]
+    async fn leak_initiative_owner_and_parent_of_b(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let own = create!(Initiative::factory() { workspace_id: a.workspace.id, slug: "mine" }).await?;
+        let foreign = create!(Initiative::factory() { workspace_id: b.workspace.id, slug: "theirs" }).await?;
+        let stranger = create!(User::factory() {}).await?;
+        let before = b_state(&b).await?;
+
+        let write = |create: bool, body: Value| {
+            let app = &app;
+            let user = &a.user;
+            async move {
+                let request = if create {
+                    app.post("/initiatives")
+                } else {
+                    app.patch("/initiatives/mine")
+                };
+                answer(
+                    &request
+                        .acting_as(user)
+                        .header("accept", "application/json")
+                        .json(body)
+                        .await,
+                )
+            }
+        };
+        for create in [true, false] {
+            let body = |owner: u64| {
+                if create {
+                    json!({ "name": "Owned", "owner_user_id": owner })
+                } else {
+                    json!({ "owner_user_id": owner })
+                }
+            };
+            let foreign_owner = write(create, body(b.user.id)).await;
+            assert_eq!(foreign_owner.0, 422, "create: {create}");
+            assert_eq!(
+                foreign_owner.1["errors"]["owner_user_id"][0],
+                "The selected owner user id is invalid."
+            );
+            assert_eq!(
+                foreign_owner,
+                write(create, body(999_999)).await,
+                "B's user answers like nobody"
+            );
+            assert_eq!(
+                foreign_owner,
+                write(create, body(stranger.id)).await,
+                "and like a user of no workspace"
+            );
+        }
+        assert_eq!(
+            Initiative::query()
+                .filter(Initiative::workspace_id.eq(a.workspace.id))
+                .count()
+                .await?,
+            1
+        );
+        assert_eq!(Initiative::find_or_fail(own.id).await?.owner_user_id, None);
+
+        let created = write(true, json!({ "name": "Child", "parent_initiative_id": foreign.id })).await;
+        let unknown = write(true, json!({ "name": "Child", "parent_initiative_id": 999_999 })).await;
+        assert_eq!((created.0, unknown.0), (302, 302));
+        let patched = write(false, json!({ "parent_initiative_id": foreign.id })).await;
+        assert_eq!(patched.0, 302);
+        for row in Initiative::query()
+            .filter(Initiative::workspace_id.eq(a.workspace.id))
+            .get()
+            .await?
+        {
+            assert_eq!(row.parent_initiative_id, None, "{} points at nothing", row.slug);
+        }
+        assert_eq!(
+            Initiative::query()
+                .filter(Initiative::workspace_id.eq(a.workspace.id))
+                .count()
+                .await?,
+            3
+        );
+        assert_eq!(b_state(&b).await?, before, "B's rows are unchanged");
+        Ok(())
+    }
+
+    /// Corrupt rows of A's initiative that point at B: B's project linked, B's user as owner and member,
+    /// B's initiative as parent, B's initiative as a child. Counts and lists show only A's rows, and
+    /// nothing of B is named anywhere in the pages.
+    #[laravel::test]
+    async fn leak_initiative_pages_with_corrupt_rows(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let a_project =
+            create!(Project::factory() { workspace: &a.workspace, name: "Alpha project", slug: "alpha" }).await?;
+        let _a_free = create!(Project::factory() { workspace: &a.workspace, name: "Free project" }).await?;
+        let b_project = create!(Project::factory() {
+            workspace: &b.workspace,
+            name: "Secret project",
+            slug: "secret",
+            lead_user_id: b.user.id,
+        })
+        .await?;
+        for (project, state, number) in [
+            (&a_project, 4, 10),
+            (&a_project, 2, 11),
+            (&b_project, 4, 20),
+            (&b_project, 4, 21),
+        ] {
+            let owner = if project.id == a_project.id { &a } else { &b };
+            Issue::factory()
+                .in_team(&owner.team, &owner.states[state], &owner.user)
+                .create()
+                .number(number)
+                .project_id(project.id)
+                .await?;
+        }
+        let secret_initiative = create!(Initiative::factory() {
+            workspace_id: b.workspace.id,
+            slug: "secret-initiative",
+            name: "Secret initiative",
+        })
+        .await?;
+        let own = create!(Initiative::factory() {
+            workspace_id: a.workspace.id,
+            slug: "mine",
+            name: "Mine",
+            owner_user_id: b.user.id,
+            parent_initiative_id: secret_initiative.id,
+        })
+        .await?;
+        create!(Initiative::factory() {
+            workspace_id: b.workspace.id,
+            slug: "their-child",
+            name: "Their child",
+            parent_initiative_id: own.id,
+        })
+        .await?;
+        create!(InitiativeProject::factory() { initiative_id: own.id, project_id: a_project.id, sort_order: 1_u32 })
+            .await?;
+        create!(InitiativeProject::factory() { initiative_id: own.id, project_id: b_project.id, sort_order: 2_u32 })
+            .await?;
+        create!(InitiativeMember::factory() { initiative_id: own.id, user_id: b.user.id, role: "lead" }).await?;
+        create!(InitiativeMember::factory() { initiative_id: own.id, user_id: a.user.id, role: "member" }).await?;
+
+        let show = app.get("/initiatives/mine").acting_as(&a.user).await;
+        show.assert_ok();
+        let page = props(&show);
+        assert_eq!(
+            names(&page["projects"]),
+            ["Alpha project"],
+            "only A's project is listed"
+        );
+        assert_eq!(names(&page["available_projects"]), ["Free project"]);
+        assert_eq!(page["progress"]["total_projects"], 1);
+        assert_eq!(page["progress"]["total_issues"], 2, "B's issues are not counted");
+        assert_eq!(page["progress"]["completed_issues"], 1);
+        assert_eq!(page["initiative"]["parent"], Value::Null);
+        assert_eq!(page["initiative"]["owner"], Value::Null);
+        assert_eq!(page["initiative"]["children"], json!([]));
+        assert_eq!(
+            page["initiative"]["members"].as_array().unwrap().len(),
+            1,
+            "only A's member of the initiative"
+        );
+        assert_eq!(page["initiative"]["members"][0]["email"], json!(a.user.email));
+        assert_eq!(page["members"].as_array().unwrap().len(), 1);
+        let text = page.to_string();
+        for secret in [
+            "Secret project",
+            "secret",
+            "Secret initiative",
+            "Their child",
+            b.user.email.as_str(),
+            b.user.name.as_str(),
+        ] {
+            assert!(!text.contains(secret), "the page of A's initiative names {secret}");
+        }
+
+        let index = app.get("/initiatives").acting_as(&a.user).await;
+        index.assert_ok();
+        let list = props(&index);
+        assert_eq!(names(&list["initiatives"]), ["Mine"], "B's initiatives are not listed");
+        let row = &list["initiatives"][0];
+        assert_eq!(row["projects_count"], 1);
+        assert_eq!(row["total_issues"], 2);
+        assert_eq!(row["completed_issues"], 1);
+        assert_eq!(row["completion_percent"], 50);
+        assert_eq!(row["owner"], Value::Null, "B's user is not shown as the owner");
+        assert_eq!(list["members"].as_array().unwrap().len(), 1);
+        let text = list.to_string();
+        for secret in ["Secret", "Their child", b.user.email.as_str(), b.user.name.as_str()] {
+            assert!(!text.contains(secret), "the list names {secret}");
+        }
+        Ok(())
+    }
+
+    /// Detach: B's project id on A's initiative leaves B's own link alone, and B's slug is not found.
+    #[laravel::test]
+    async fn leak_initiative_detach_leaves_b_links_alone(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let own = create!(Initiative::factory() { workspace_id: a.workspace.id, slug: "mine" }).await?;
+        let foreign = create!(Initiative::factory() { workspace_id: b.workspace.id, slug: "theirs" }).await?;
+        let a_project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
+        create!(InitiativeProject::factory() { initiative_id: own.id, project_id: a_project.id }).await?;
+        create!(InitiativeProject::factory() { initiative_id: foreign.id, project_id: b_project.id }).await?;
+
+        let theirs = app
+            .delete(format!("/initiatives/mine/projects/{}", b_project.id))
+            .acting_as(&a.user)
+            .await;
+        assert_eq!(theirs.status().as_u16(), 302);
+        let gone = app
+            .delete(format!("/initiatives/theirs/projects/{}", b_project.id))
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        let nothing = app
+            .delete(format!("/initiatives/nothing/projects/{}", b_project.id))
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        assert_eq!(answer(&gone), answer(&nothing));
+        assert_eq!(gone.status().as_u16(), 404);
+        let links: Vec<(u64, u64)> = InitiativeProject::query()
+            .order_by(InitiativeProject::id)
+            .get()
+            .await?
+            .into_iter()
+            .map(|link| (link.initiative_id, link.project_id))
+            .collect();
+        assert_eq!(links, vec![(own.id, a_project.id), (foreign.id, b_project.id)]);
+        Ok(())
+    }
+}
+// ---- end Phase 3 task 7 ----
