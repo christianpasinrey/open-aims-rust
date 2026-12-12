@@ -268,6 +268,13 @@ pub struct MilestoneNotInProject {
     pub project_id: Option<u64>,
 }
 
+/// What [`save_edit`] answers, writing nothing, when the parent the edit sets is not under the pair
+/// lock: the caller read it through this door before the transaction (`issues-update`'s `parent`),
+/// so it was trashed or deleted since (a project trash takes its issues).
+#[derive(Debug, thiserror::Error)]
+#[error("the parent issue is gone")]
+pub struct ParentGone;
+
 /// [`save_update`], plus a plan attached as the issue's current one after the history is written, in
 /// the same transaction (`issues-update`: write, labels, activity, plan, as PHP, but atomic). An edit
 /// that sets `project_milestone_id` to a milestone outside the project of the locked row is
@@ -384,10 +391,11 @@ async fn lock_for_edit(ws: &CurrentWorkspace, issue: &Issue, parent: Sometimes<O
     if !rows.iter().any(|row| row.id == issue.id) {
         return Err(identifier::IssueNotFound::Issue.into());
     }
-    // A parent the door cannot see (another workspace's, a trashed one) is refused by the update
-    // itself; here the pair is missing one row.
+    // The parent was resolved through this door by the caller (`issues-update`), so a pair missing
+    // it means it was trashed or deleted since: `ParentGone`, nothing written, and the tool answers
+    // its lookup's "Parent issue: .. not found." (final review of task 3.12, r1).
     if rows.len() != 2 {
-        return Err(WorkspaceViolation::OutsideWorkspace.into());
+        return Err(ParentGone.into());
     }
     rows.into_iter()
         .find(|row| row.id == issue.id)

@@ -607,3 +607,50 @@ async fn save_edit_refuses_a_milestone_the_locked_rows_project_lacks(app: Applic
     assert_eq!(refused.project_id, Some(other.id), "the locked row's project");
     Ok(())
 }
+
+/// Task 3.12 review r1, closed at the Phase 3 close-out: `issues-update` resolves `parent` through
+/// the door before the transaction, so a parent the pair lock no longer finds was trashed or
+/// deleted since (a project trash takes it). `save_edit` writes nothing and says so
+/// (`ParentGone`), and the tool answers the lookup's "Parent issue: ENG-n not found." instead of
+/// the door's refusal (`-32603`). The stale read is the parent id passed in.
+#[laravel::test]
+async fn save_edit_answers_parent_gone_for_a_parent_trashed_since_read(app: Application) -> laravel::Result<()> {
+    use app::modules::issues::write::{IssueEdit, ParentGone, save_edit};
+    use laravel::validation::Sometimes;
+
+    let data = php_dataset(&app).await?;
+    let child = issue(&data, 3).await?;
+    let mut parent = issue(&data, 2).await?;
+    let ws = data.a.door().await?;
+    // Trashed after the tool resolved it.
+    update!(parent {
+        deleted_at: Some(laravel::now())
+    })
+    .await?;
+
+    let edit = IssueEdit {
+        parent_issue_id: Sometimes::Present(Some(parent.id)),
+        title: Sometimes::Present("should not be saved".to_owned()),
+        ..IssueEdit::default()
+    };
+    let error = save_edit(&ws, &child, edit, None, None, None)
+        .await
+        .expect_err("refused");
+    assert!(
+        error.downcast_ref::<ParentGone>().is_some(),
+        "the parent is gone, not a door refusal: {error}"
+    );
+    let after = issue(&data, 3).await?;
+    assert_eq!(
+        (after.title.as_str(), after.parent_issue_id),
+        (child.title.as_str(), child.parent_issue_id),
+        "nothing written"
+    );
+    let activities = ws
+        .query::<IssueActivity>()
+        .filter(IssueActivity::issue_id.eq(child.id))
+        .count()
+        .await?;
+    assert_eq!(activities, 0);
+    Ok(())
+}
