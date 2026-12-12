@@ -857,3 +857,191 @@ mod php_cases {
         Ok(())
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Roles, numbering and the users the pages show
+
+mod more {
+    use app::models::User;
+    use app::modules::cycles::models::Cycle;
+    use app::modules::cycles::write::{NewCycleError, NewCycleInput, create_cycle};
+    use app::modules::issues::models::Issue;
+    use laravel::db;
+    use laravel::model::create;
+    use laravel::testing::prelude::*;
+    use laravel::time::Timestamp;
+    use serde_json::json;
+
+    use crate::support::{join, two_workspaces};
+
+    fn input(number: Option<u32>) -> NewCycleInput {
+        NewCycleInput {
+            name: None,
+            number,
+            starts_at: "2026-05-01T00:00:00Z".parse::<Timestamp>().unwrap(),
+            ends_at: "2026-05-08T00:00:00Z".parse::<Timestamp>().unwrap(),
+            description: None,
+        }
+    }
+
+    /// PHP has no policy: an owner, an admin, a member and a guest all create and edit cycles.
+    #[laravel::test]
+    async fn every_role_writes_cycles_as_in_php(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let mut expected = 0;
+        for role in ["owner", "admin", "member", "guest"] {
+            let user = if role == "owner" {
+                a.user.clone()
+            } else {
+                let user = create!(User::factory() {}).await?;
+                join(&a.workspace, &user, role).await?;
+                user
+            };
+            let stored = app
+                .post("/cycles?team=AAA")
+                .acting_as(&user)
+                .json(json!({ "starts_at": "2026-05-01", "ends_at": "2026-05-08" }))
+                .await;
+            expected += 1;
+            assert_eq!(stored.status().as_u16(), 302, "{role}: store");
+            let edited = app
+                .patch(format!("/cycles/{expected}?team=AAA"))
+                .acting_as(&user)
+                .json(json!({ "name": format!("by {role}") }))
+                .await;
+            assert_eq!(edited.status().as_u16(), 302, "{role}: update");
+            assert_eq!(
+                Cycle::query()
+                    .filter(Cycle::number.eq(expected))
+                    .first()
+                    .await?
+                    .map(|cycle| cycle.name),
+                Some(format!("by {role}"))
+            );
+        }
+        // Someone who is in no workspace of this team's gets the answer for a key that names nothing.
+        let outsider = support::user_in_workspace().await?;
+        let denied = app
+            .post("/cycles?team=AAA")
+            .acting_as(&outsider)
+            .header("accept", "application/json")
+            .json(json!({ "starts_at": "2026-05-01", "ends_at": "2026-05-08" }))
+            .await;
+        assert_eq!(denied.status().as_u16(), 404);
+        Ok(())
+    }
+
+    use crate::support;
+
+    #[laravel::test]
+    async fn an_explicit_number_in_use_is_refused_and_writes_nothing(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws = a.door().await?;
+        assert!(create_cycle(&ws, &a.team, input(Some(5))).await?.is_ok());
+        assert_eq!(
+            create_cycle(&ws, &a.team, input(Some(5))).await?.err(),
+            Some(NewCycleError::NumberTaken)
+        );
+        // 0 is "not given", as PHP's `$number === 0` check.
+        assert_eq!(create_cycle(&ws, &a.team, input(Some(0))).await?.unwrap().number, 6);
+        assert_eq!(create_cycle(&ws, &a.team, input(None)).await?.unwrap().name, "Cycle 7");
+        // The same number in another team is free.
+        let ws_b = b.door().await?;
+        assert!(create_cycle(&ws_b, &b.team, input(Some(5))).await?.is_ok());
+        // And a team of B through A's door is not reachable at all.
+        assert!(create_cycle(&ws, &b.team, input(None)).await.is_err());
+        let numbers = Cycle::query()
+            .filter(Cycle::team_id.eq(a.team.id))
+            .order_by(Cycle::number)
+            .pluck(Cycle::number)
+            .await?;
+        assert_eq!(numbers, [5, 6, 7]);
+        Ok(())
+    }
+
+    /// PHP numbers by `max + 1` with no lock: two creates at once meet the unique key and one gets a
+    /// 500. The team row is locked first, so every create gets its own number. (The test harness does not
+    /// interleave these calls enough to fail without the lock: the race itself is task 3.12's probe
+    /// against a real server.)
+    #[laravel::test]
+    async fn creates_at_the_same_time_get_distinct_numbers(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws = a.door().await?;
+        let (one, two, three, four) = tokio::join!(
+            create_cycle(&ws, &a.team, input(None)),
+            create_cycle(&ws, &a.team, input(None)),
+            create_cycle(&ws, &a.team, input(None)),
+            create_cycle(&ws, &a.team, input(None)),
+        );
+        let mut numbers: Vec<u32> = [one, two, three, four]
+            .into_iter()
+            .map(|created| created.expect("no database error").expect("no refusal").number)
+            .collect();
+        numbers.sort_unstable();
+        assert_eq!(numbers, [1, 2, 3, 4]);
+        Ok(())
+    }
+
+    /// D46: a user is shown only while a member of the workspace; the issue still counts.
+    #[laravel::test]
+    async fn an_assignee_who_left_is_not_named_but_still_counted(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let now = laravel::now().timestamp();
+        let cycle = create!(Cycle::factory() {
+            team: &a.team,
+            number: 1_u32,
+            starts_at: now - laravel::time::ToSpan::hours(24),
+            ends_at: now + laravel::time::ToSpan::hours(24),
+        })
+        .await?;
+        let leaver = create!(User::factory() {}).await?;
+        join(&a.workspace, &leaver, "member").await?;
+        Issue::factory()
+            .in_team(&a.team, &a.states[4], &a.user)
+            .create()
+            .number(60)
+            .cycle_id(cycle.id)
+            .assignee_user_id(leaver.id)
+            .await?;
+        db::query!("DELETE FROM workspace_members WHERE user_id = {leaver.id}")
+            .statement()
+            .await?;
+
+        let response = app.get("/cycles/1?team=AAA").acting_as(&a.user).await;
+        response.assert_ok();
+        let page = response.assert_inertia();
+        let props = &page.page().props;
+        assert_eq!(props["assignees"][0]["user"], serde_json::Value::Null);
+        assert_eq!(props["assignees"][0]["total"], 1);
+        assert_eq!(props["issues"][0]["assignee"], serde_json::Value::Null);
+        assert!(!serde_json::to_string(props).unwrap().contains(&leaver.email));
+        Ok(())
+    }
+
+    /// D3: the issues of a cycle may belong to another team of the workspace; each is named by its
+    /// own team's key.
+    #[laravel::test]
+    async fn an_issue_of_another_team_in_the_cycle_is_listed_under_its_own_key(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let other = create!(app::modules::teams::models::Team::factory() { workspace: &a.workspace, key: "ZZZ" }).await?;
+        let state = create!(app::modules::teams::models::WorkflowState::factory() { team: &other }).await?;
+        let now = laravel::now().timestamp();
+        let cycle = create!(Cycle::factory() {
+            team: &a.team,
+            number: 1_u32,
+            starts_at: now - laravel::time::ToSpan::hours(24),
+            ends_at: now + laravel::time::ToSpan::hours(24),
+        })
+        .await?;
+        Issue::factory()
+            .in_team(&other, &state, &a.user)
+            .create()
+            .number(3)
+            .cycle_id(cycle.id)
+            .await?;
+        let response = app.get("/cycles/1?team=AAA").acting_as(&a.user).await;
+        let page = response.assert_inertia();
+        assert_eq!(page.page().props["issues"][0]["identifier"], "ZZZ-3");
+        Ok(())
+    }
+}
