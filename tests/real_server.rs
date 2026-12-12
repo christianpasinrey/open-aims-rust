@@ -962,14 +962,16 @@ fn numbering_from_web_and_mcp_has_no_gap_or_duplicate() {
 
 // ---- Phase 3 task 1 ----
 /// Review 3.1, I1: twenty `issues-create` with labels at once, alternating between two teams (so
-/// the team locks do not serialise them), five rounds. Each new issue's label links go through
-/// `ws.pivot(..).attach`, whose `FOR UPDATE` read of a brand-new `issue_id` takes the supremum gap
-/// of `issue_labels`: concurrent creates can deadlock on their inserts. None may fail, every issue
-/// gets its two links and its plan.
+/// the team locks do not serialise them), five rounds. None may fail, every issue gets its two
+/// links and its plan. Task 3.11: the label links go through `ws.pivot(..).attach_new`, with no
+/// `FOR UPDATE` read of the brand-new `issue_id` (which took the supremum gap of `issue_labels`
+/// that concurrent creates shared), so InnoDB counts no deadlock at all (before: 5 to 6 per run,
+/// absorbed by the retries; `transaction_with_attempts(3, ..)` stays as the backstop).
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn creates_with_labels_in_two_teams_never_fail() {
     real_test("creates_with_labels", 0, async |w| {
+        let before = w.lock_errors().await;
         for round in 0..5 {
             let mut keys = Vec::new();
             for side in ["A", "B"] {
@@ -1034,6 +1036,7 @@ fn creates_with_labels_in_two_teams_never_fail() {
                 assert_eq!((issues, links, plans), (10, 20, 10), "round {round}, team {key}");
             }
         }
+        assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
     });
 }
 // ---- end Phase 3 task 1 ----
@@ -1999,13 +2002,19 @@ fn concurrent_github_links_of_one_id_refuse_the_loser() {
 
 /// Close-out fix wave (task review I2), the order forced: a rename onto X is written and not yet
 /// committed (the test holds it in a transaction) when a create of X starts. The create does not
-/// get between the rename and its commit: renaming changes the unique index `(team_id, name)`,
-/// which holds the foreign key column, so InnoDB checks the foreign key and the rename holds a
-/// shared lock on the team row until it commits; the create's team lock waits for it, then reads
-/// the renamed label and answers it. So no writer of today reaches the unique-key fallback of the
-/// quick-create or of `labels-ensure` (seen: both fallbacks disabled, this test and
-/// `label_renames_against_creates_of_one_name_never_fail` stay green). Once for the web quick-create
-/// (`201` with the renamed label's id), once for `labels-ensure` (reported existing).
+/// get between the rename and its commit: it waits on a row lock (observed; consistent with InnoDB's
+/// foreign-key check, since renaming changes the unique index `(team_id, name)`, which holds the
+/// foreign key column, and the rename keeps a shared lock on the team row until it commits, which
+/// the create's team lock waits for), then reads the renamed label and answers it. So no writer of
+/// today reaches the unique-key fallback of the quick-create or of `labels-ensure`. Once for the web
+/// quick-create (`201` with the renamed label's id), once for `labels-ensure` (reported existing).
+///
+/// Task 3.11 (review 2.11 N2): the outcome alone cannot tell the wait from the fallback (an insert
+/// refused by the unique key, then read back, answers the same). So each round also asserts, on the
+/// server's counters, that the call waited on a row lock (`Innodb_row_lock_waits`) and that no
+/// duplicate-key error was raised (`performance_schema`, error 1062): the fallback raises one. Seen
+/// red with the quick-create's team lock removed (the insert then meets the rename's uncommitted
+/// key, waits, and is refused with 1062). Both counters are whole-server.
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn a_create_waits_for_a_pending_rename_and_answers_the_renamed_label() {
@@ -2019,6 +2028,8 @@ fn a_create_waits_for_a_pending_rename_and_answers_the_renamed_label() {
                     .expect("a label to rename");
             let (renamed_tx, renamed_rx) = tokio::sync::oneshot::channel();
             let (old_id, new_name) = (old.id, name.clone());
+            let waits_before = global_status("Innodb_row_lock_waits").await;
+            let duplicates_before = errors_raised(DUPLICATE_ENTRY).await;
             let side = db::transaction(async |_| {
                 db::query!("UPDATE labels SET name = {new_name} WHERE id = {old_id}")
                     .update()
@@ -2049,6 +2060,14 @@ fn a_create_waits_for_a_pending_rename_and_answers_the_renamed_label() {
             assert!(
                 answered >= committed,
                 "round {round}: the create waited for the rename's commit"
+            );
+            let waits = global_status("Innodb_row_lock_waits").await - waits_before;
+            let duplicates = errors_raised(DUPLICATE_ENTRY).await - duplicates_before;
+            eprintln!("[real_server] round {round}: row lock waits {waits}, duplicate-key errors {duplicates}");
+            assert!(
+                waits >= 1 && duplicates == 0,
+                "round {round}: the create must wait on a lock ({waits} waits) and never reach the \
+                 unique-key fallback ({duplicates} duplicate-key errors)"
             );
             assert_eq!(label_rows(w, w.team.id, &name).await, 1, "round {round}");
         }
@@ -2436,3 +2455,511 @@ fn a_call_behind_a_held_lock_answers_within_a_bound() {
 
 /// See `a_call_behind_a_held_lock_answers_within_a_bound`.
 const BLOCKED_CALL_BOUND_SECONDS: u64 = 25;
+
+// ---- Phase 3 task 11 ----
+
+/// A server status counter (`SHOW GLOBAL STATUS`): whole server, like [`World::lock_errors`].
+async fn global_status(name: &str) -> u64 {
+    let row = db::query!("SHOW GLOBAL STATUS WHERE Variable_name = {name}")
+        .select_one()
+        .await
+        .expect("SHOW GLOBAL STATUS")
+        .expect("the status variable");
+    row.try_get::<String>("Value")
+        .expect("Value")
+        .parse()
+        .expect("a number")
+}
+
+/// MySQL's `ER_DUP_ENTRY`, raised when an insert or update meets the unique key.
+const DUPLICATE_ENTRY: u64 = 1062;
+
+/// How many times the server raised error `number`, from `performance_schema` (whole server).
+async fn errors_raised(number: u64) -> u64 {
+    db::query!(
+        "SELECT CAST(SUM_ERROR_RAISED AS UNSIGNED) FROM performance_schema.events_errors_summary_global_by_error
+         WHERE ERROR_NUMBER = {number}"
+    )
+    .scalar::<u64>()
+    .await
+    .expect("performance_schema is readable")
+    .unwrap_or(0)
+}
+
+/// Task 3.11, review M11, the order forced: `issues-update ENG-1 milestone=Alpha` reads ENG-1 in
+/// project Roadmap (Alpha's) while the test holds the issue's row and has moved it to project Other
+/// (not committed yet). The call resolves Alpha against Roadmap, then waits for the issue lock; when
+/// it gets it, the locked row is in Other, which has no Alpha. Before: `null` stored, and the answer
+/// listed `project_milestone_id` (and the title) as updated. Now: the tool's "not found" text for
+/// the project the issue is in, nothing written. That the call did wait for the lock is checked on
+/// InnoDB's row lock wait counter.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_milestone_resolved_before_a_concurrent_project_move_is_refused() {
+    real_test("milestone_vs_project_move", 1, async |w| {
+        let project = |name: &'static str, slug: &'static str| {
+            create!(Project::factory() {
+                workspace: &w.workspace,
+                name: name,
+                slug: slug,
+                creator_user_id: w.ada.user.id,
+            })
+        };
+        let roadmap = project("Roadmap", "roadmap").await.expect("roadmap");
+        let other = project("Other", "other").await.expect("other");
+        create!(ProjectMilestone::factory() { project: &roadmap, name: "Alpha", sort_order: 0_u32 })
+            .await
+            .expect("Alpha");
+        let issue = w.issue(1);
+        let (issue_id, roadmap_id, other_id) = (issue.id, roadmap.id, other.id);
+        db::query!("UPDATE issues SET project_id = {roadmap_id} WHERE id = {issue_id}")
+            .update()
+            .await
+            .expect("ENG-1 in Roadmap");
+
+        let door = w.door(&w.ada.user).await;
+        let waits_before = global_status("Innodb_row_lock_waits").await;
+        let (moved_tx, moved_rx) = tokio::sync::oneshot::channel();
+        let side = db::transaction(async |_| {
+            door.lock(issue).await?;
+            db::query!("UPDATE issues SET project_id = {other_id} WHERE id = {issue_id}")
+                .update()
+                .await?;
+            let _ = moved_tx.send(());
+            laravel::task::sleep(Duration::from_millis(1500)).await;
+            Ok(())
+        });
+        let call = async {
+            moved_rx.await.expect("the side transaction moved the issue");
+            w.tool(
+                &w.ada,
+                "issues-update",
+                json!({ "identifier": "ENG-1", "milestone": "Alpha", "title": "not saved", "skip_plan": true }),
+            )
+            .await
+        };
+        let (side, answer) = tokio::join!(Box::pin(side), call);
+        side.expect("the side transaction");
+        let waits = global_status("Innodb_row_lock_waits").await - waits_before;
+
+        let row = w.issue_row(issue_id).await;
+        let stored: (Option<u64>, Option<u64>) = (
+            row.try_get("project_id").expect("project_id"),
+            row.try_get("project_milestone_id").expect("project_milestone_id"),
+        );
+        let title = w
+            .count(sql(format!(
+                "SELECT COUNT(*) FROM issues WHERE id = {issue_id} AND title = 'not saved'"
+            )))
+            .await;
+        eprintln!("[real_server] milestone_vs_project_move: row lock waits {waits}, answer {answer:?}");
+        assert!(waits >= 1, "the call did not wait for the issue lock");
+        assert!(
+            matches!(&answer, Answer::Refused(text) if text.starts_with("Milestone 'Alpha' not found in project 'Other'")),
+            "{answer:?}"
+        );
+        assert_eq!((stored, title), ((Some(other_id), None), 0), "nothing written");
+    });
+}
+
+// ---------------------------------------------------------------------------------------------
+// A5 (D54): a team created without a key at the same time as another of the same name
+// ---------------------------------------------------------------------------------------------
+
+/// The keys of the workspace's teams named `name`.
+async fn team_keys(w: &World, name: &str) -> BTreeSet<String> {
+    let workspace_id = w.workspace.id;
+    db::query!("SELECT `key` FROM teams WHERE workspace_id = {workspace_id} AND name = {name}")
+        .select()
+        .await
+        .expect("the team query")
+        .into_iter()
+        .map(|row| row.try_get::<String>("key").expect("key"))
+        .collect()
+}
+
+/// The keys `base`, `base2` .. `base{count}`.
+fn suffixed_keys(base: &str, count: usize) -> BTreeSet<String> {
+    (1..=count)
+        .map(|n| if n == 1 { base.to_owned() } else { format!("{base}{n}") })
+        .collect()
+}
+
+/// Task 3.11, A5 (D54, Phase 1 B-M4): teams created at once with one name and no key all succeed,
+/// each with its own key from PHP's sequence (`DES`, `DES2`, ..), never "The key has already been
+/// taken." Two web `POST /teams`, two `teams-create`, then five of each at once; every team gets its
+/// six states, and InnoDB counts no deadlock. A loser of the race waits on the workspace lock for the
+/// winner's commit, then sees the winner's key and takes the next suffix. Red before the lock: the
+/// first pair answered 422 "The key has already been taken.".
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn teams_created_at_once_without_a_key_take_the_next_suffix() {
+    real_test("team_key_race", 0, async |w| {
+        let before = w.lock_errors().await;
+        let web = w.web_session(&w.ada.user).await;
+
+        let calls: Vec<_> = (0..2)
+            .map(|_| w.web_post(&web, "/teams", json!({ "name": "Design" })))
+            .collect();
+        let answers = stream::iter(calls).buffered(2).collect::<Vec<_>>().await;
+        for (status, body) in &answers {
+            assert_eq!(*status, 302, "web create: {body}");
+        }
+        assert_eq!(team_keys(w, "Design").await, suffixed_keys("DES", 2), "web");
+
+        let calls = (0..2)
+            .map(|_| (&w.ada, "teams-create", json!({ "name": "Marketing" })))
+            .collect();
+        let answers = w.all_at_once(calls).await;
+        let keys: BTreeSet<String> = answers
+            .iter()
+            .map(|answer| answer.done()["key"].as_str().expect("a key").to_owned())
+            .collect();
+        assert_eq!(keys, suffixed_keys("MAR", 2), "teams-create: {answers:?}");
+        assert_eq!(team_keys(w, "Marketing").await, suffixed_keys("MAR", 2), "teams-create");
+
+        let web_calls = (0..5).map(|_| {
+            Box::pin(async {
+                let (status, body) = w.web_post(&web, "/teams", json!({ "name": "Platform" })).await;
+                assert_eq!(status, 302, "web create: {body}");
+            }) as std::pin::Pin<Box<dyn Future<Output = ()> + '_>>
+        });
+        let tool_calls = (0..5).map(|_| {
+            Box::pin(async {
+                w.tool(&w.ada, "teams-create", json!({ "name": "Platform" }))
+                    .await
+                    .done();
+            }) as std::pin::Pin<Box<dyn Future<Output = ()> + '_>>
+        });
+        let calls: Vec<_> = web_calls.chain(tool_calls).collect();
+        stream::iter(calls).buffered(10).collect::<Vec<_>>().await;
+        assert_eq!(
+            team_keys(w, "Platform").await,
+            suffixed_keys("PLA", 10),
+            "web and teams-create"
+        );
+
+        let states = w
+            .count(sql(format!(
+                "SELECT COUNT(*) FROM workflow_states JOIN teams ON teams.id = workflow_states.team_id \
+                 WHERE teams.workspace_id = {} AND teams.name IN ('Design', 'Marketing', 'Platform')",
+                w.workspace.id
+            )))
+            .await;
+        assert_eq!(states, 14 * 6, "every team got its six states");
+        assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
+    });
+}
+
+/// Task 3.11, A5 (D54): the guard against the other fix. Ten users create a workspace at once
+/// (onboarding: the workspace, the owner and the first team in one transaction, the team key
+/// generated from the name). Each new workspace's keys sit at the end of
+/// `teams_workspace_id_key_unique`, so a locking probe of a key that does not exist yet takes the
+/// gap before the supremum, which all of them share, and their inserts deadlock (measured: see
+/// framework-notes, task 3.11: 9 of 10 answered 500). Team creation takes its own workspace's row
+/// lock instead (a row this transaction inserted): no failure, no deadlock, ten workspaces, each
+/// with its `ACM` team.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn onboardings_at_once_never_fail() {
+    real_test("onboarding_race", 0, async |w| {
+        let before = w.lock_errors().await;
+        let mut sessions = Vec::new();
+        for _ in 0..10 {
+            let user = User::factory().create().await.expect("a user");
+            sessions.push(w.web_session(&user).await);
+        }
+        let calls: Vec<_> = sessions
+            .iter()
+            .map(|web| w.web_post(web, "/workspaces", json!({ "name": "Acme" })))
+            .collect();
+        let answers = stream::iter(calls).buffered(10).collect::<Vec<_>>().await;
+        for (status, body) in &answers {
+            assert_eq!(*status, 302, "onboarding: {body}");
+        }
+        let teams = w
+            .count(sql(format!(
+                "SELECT COUNT(*) FROM teams WHERE `key` = 'ACM' AND workspace_id <> {}",
+                w.workspace.id
+            )))
+            .await;
+        assert_eq!(teams, 10, "one ACM team per new workspace");
+        assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
+    });
+}
+
+/// Task 3.11, the door's `lock_workspace`: held by the test on workspace A, it does not delay a team
+/// create in workspace B (no row lock wait on the server's counter; the time is printed, not
+/// asserted, so a slow shared runner cannot fail it: review m7), and it holds exactly one record
+/// lock (no gap) on `workspaces.PRIMARY`. Outside a transaction it is an error. Seen red with the
+/// lock widened to `id >= ?` (B's row, created after A's, was locked too: the create in B waited
+/// for the hold, 1 row lock wait). The wait counter is whole-server: another client's wait during
+/// the call would fail it on a shared server (exact on CI's own MySQL).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_workspace_lock_holds_one_row_and_never_delays_another_workspace() {
+    real_test("workspace_lock", 0, async |w| {
+        let door = w.door(&w.ada.user).await;
+        assert!(door.lock_workspace().await.is_err(), "outside a transaction");
+
+        let locks = locks_held_by(async || door.lock_workspace().await).await;
+        let workspace = w.workspace.id.to_string();
+        assert_eq!(
+            locks,
+            [(
+                "workspaces".to_owned(),
+                "PRIMARY".to_owned(),
+                "X,REC_NOT_GAP".to_owned(),
+                workspace
+            )],
+            "one record lock on A's row"
+        );
+
+        let other = create!(Workspace::factory() { owner: &w.ada.user, slug: "other-b" })
+            .await
+            .expect("workspace B");
+        create!(WorkspaceMember::factory() { workspace: &other, user: &w.ada.user, role: "owner" })
+            .await
+            .expect("ada owns B");
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel();
+        let side = db::transaction(async |_| {
+            door.lock_workspace().await?;
+            let _ = held_tx.send(());
+            laravel::task::sleep(Duration::from_millis(1500)).await;
+            Ok(())
+        });
+        let call = async {
+            held_rx.await.expect("the side transaction locked A");
+            let waits_before = global_status("Innodb_row_lock_waits").await;
+            let started = Instant::now();
+            let answer = w
+                .tool(
+                    &w.ada,
+                    "teams-create",
+                    json!({ "name": "Elsewhere", "workspace_slug": "other-b" }),
+                )
+                .await;
+            (
+                answer,
+                started.elapsed(),
+                global_status("Innodb_row_lock_waits").await - waits_before,
+            )
+        };
+        let (held, (answer, took, waits)) = tokio::join!(Box::pin(side), call);
+        held.expect("the side transaction");
+        eprintln!("[real_server] workspace_lock: B's create took {took:?}, row lock waits {waits}");
+        assert_eq!(answer.done()["key"], "ELS", "{answer:?}");
+        assert_eq!(waits, 0, "A's lock delayed B's create ({took:?})");
+    });
+}
+/// Task 3.11 (taken from task 3.12's list at the controller's request): twenty web `POST /projects`
+/// with team keys at once, five rounds, half linking `ENG` and half `ENG` and `OPS`. Each new
+/// project's team links go through `attach_new`; with `attach`, the `FOR UPDATE` read of the
+/// brand-new `project_id` took the supremum gap of `project_teams` and the creates deadlocked. None
+/// may fail, each project gets its links, and InnoDB counts no deadlock.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn project_creates_with_teams_never_deadlock() {
+    real_test("project_creates", 0, async |w| {
+        let ops = create!(Team::factory() { workspace: &w.workspace, key: "OPS", name: "Operations" })
+            .await
+            .expect("a second team");
+        let before = w.lock_errors().await;
+        let web = w.web_session(&w.ada.user).await;
+        for round in 0..5 {
+            let calls: Vec<_> = (0..20)
+                .map(|n| {
+                    let keys = if n % 2 == 0 {
+                        json!(["ENG"])
+                    } else {
+                        json!(["ENG", "OPS"])
+                    };
+                    w.web_post(
+                        &web,
+                        "/projects",
+                        json!({ "name": format!("Project {round}-{n}"), "team_keys": keys }),
+                    )
+                })
+                .collect();
+            let answers = stream::iter(calls).buffered(20).collect::<Vec<_>>().await;
+            for (status, body) in &answers {
+                assert_eq!(*status, 302, "round {round}: {body}");
+            }
+            let links = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM project_teams JOIN projects ON projects.id = project_teams.project_id \
+                     WHERE projects.name LIKE 'Project {round}-%' AND project_teams.team_id IN ({}, {})",
+                    w.team.id, ops.id
+                )))
+                .await;
+            assert_eq!(links, 30, "round {round}: ten projects with one team, ten with two");
+        }
+        assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
+    });
+}
+
+/// Task 3.11 fix round 1 (review I1): team creation's workspace lock mixed with the writers that
+/// insert rows with a foreign key to `workspaces`. Ten rounds, each at once: four web `POST /teams`, eight
+/// `POST /projects` linking `ENG` and eight `issues-create` in `ENG`. While a team creation WAITS for
+/// the workspace row's `X` lock, every later foreign-key `S` request on that row queues behind it
+/// (InnoDB queues behind waiting locks too), so a project create holding `S` on the workspace and
+/// waiting on `ENG`'s row, an issue create holding `ENG`'s row (the counter) and waiting on the
+/// workspace, and the queued team creation make a cycle. No answer may fail; the deadlocks InnoDB
+/// picks must be absorbed by the retries of every root involved. Prints the deadlocks, the lock wait
+/// timeouts and the slowest answer.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn team_creates_mixed_with_project_and_issue_creates_never_fail() {
+    real_test("mixed_workspace_writers", 0, async |w| {
+        let before = w.lock_errors().await;
+        let web = w.web_session(&w.ada.user).await;
+        let mut failures: Vec<String> = Vec::new();
+        let mut slowest = Duration::ZERO;
+        for round in 0..10 {
+            type Call<'a> = std::pin::Pin<Box<dyn Future<Output = (Duration, Result<(), String>)> + 'a>>;
+            let mut calls: Vec<Call<'_>> = Vec::new();
+            for n in 0..4 {
+                let web = &web;
+                calls.push(Box::pin(async move {
+                    let started = Instant::now();
+                    let (status, body) = w
+                        .web_post(web, "/teams", json!({ "name": format!("Mixed {round} {n}") }))
+                        .await;
+                    let ok = if status == 302 {
+                        Ok(())
+                    } else {
+                        Err(format!("POST /teams {status}: {body}"))
+                    };
+                    (started.elapsed(), ok)
+                }));
+            }
+            for n in 0..8 {
+                let web = &web;
+                calls.push(Box::pin(async move {
+                    let started = Instant::now();
+                    let (status, body) = w
+                        .web_post(
+                            web,
+                            "/projects",
+                            json!({ "name": format!("Mixed project {round}-{n}"), "team_keys": ["ENG"] }),
+                        )
+                        .await;
+                    let ok = if status == 302 {
+                        Ok(())
+                    } else {
+                        Err(format!("POST /projects {status}: {body}"))
+                    };
+                    (started.elapsed(), ok)
+                }));
+            }
+            for n in 0..8_usize {
+                calls.push(Box::pin(async move {
+                    let started = Instant::now();
+                    let answer = w
+                        .tool(
+                            either(w, n),
+                            "issues-create",
+                            json!({
+                                "team_key": "ENG",
+                                "title": format!("mixed {round}-{n}"),
+                                "skip_scrum": true,
+                                "skip_plan": true,
+                            }),
+                        )
+                        .await;
+                    let ok = match answer {
+                        Answer::Done(_) => Ok(()),
+                        other => Err(format!("issues-create: {other:?}")),
+                    };
+                    (started.elapsed(), ok)
+                }));
+            }
+            let count = calls.len();
+            for (took, answer) in stream::iter(calls).buffered(count).collect::<Vec<_>>().await {
+                slowest = slowest.max(took);
+                if let Err(failure) = answer {
+                    failures.push(format!("round {round}: {failure}"));
+                }
+            }
+        }
+        let seen = w.lock_errors().await - before;
+        eprintln!(
+            "[real_server] mixed_workspace_writers: deadlocks {}, lock wait timeouts {}, failed answers {}, slowest {slowest:?}",
+            seen.deadlocks,
+            seen.timeouts,
+            failures.len()
+        );
+        assert!(failures.is_empty(), "{} failed answers: {failures:#?}", failures.len());
+    });
+}
+/// Task 3.11 fix round 1 (review m6): the TYPED-key race. Two creates that type the same key at
+/// once: one gets the team, the other PHP's validation answer (web 422 "The key has already been
+/// taken.", `teams-create` "Team key '..' already exists in this workspace."), never a 500 and never
+/// a team stored under another key. Typed keys never take a suffix (only generated ones do).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn creates_that_type_the_same_key_give_one_team_and_one_refusal() {
+    real_test("typed_key_race", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        for round in 0..3 {
+            let key = format!("ALP{round}");
+            let calls: Vec<_> = (0..2)
+                .map(|n| {
+                    w.web_post(
+                        &web,
+                        "/teams",
+                        json!({ "name": format!("Alpha {round} {n}"), "key": key }),
+                    )
+                })
+                .collect();
+            let mut statuses: Vec<u16> = Vec::new();
+            for (status, body) in stream::iter(calls).buffered(2).collect::<Vec<_>>().await {
+                if status == 422 {
+                    assert!(
+                        body.contains("The key has already been taken."),
+                        "round {round}: {body}"
+                    );
+                }
+                statuses.push(status);
+            }
+            statuses.sort_unstable();
+            assert_eq!(statuses, [302, 422], "round {round}: web");
+
+            let key = format!("BET{round}");
+            let calls = (0..2)
+                .map(|n| {
+                    (
+                        &w.ada,
+                        "teams-create",
+                        json!({ "name": format!("Beta {round} {n}"), "key": key }),
+                    )
+                })
+                .collect();
+            let answers = w.all_at_once(calls).await;
+            let done = answers
+                .iter()
+                .filter(|answer| matches!(answer, Answer::Done(_)))
+                .count();
+            let refused = refused_with(&answers, &format!("Team key '{key}' already exists in this workspace."));
+            assert_eq!((done, refused.len()), (1, 1), "round {round}: {answers:?}");
+
+            for prefix in ["Alpha", "Beta"] {
+                let teams = w
+                    .count(sql(format!(
+                        "SELECT COUNT(*) FROM teams WHERE workspace_id = {} AND name LIKE '{prefix} {round} %'",
+                        w.workspace.id
+                    )))
+                    .await;
+                assert_eq!(teams, 1, "round {round}: one {prefix} team, under the typed key");
+            }
+            let typed = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM teams WHERE workspace_id = {} AND `key` IN ('ALP{round}', 'BET{round}')",
+                    w.workspace.id
+                )))
+                .await;
+            assert_eq!(typed, 2, "round {round}: the winners kept the typed keys");
+        }
+    });
+}
+// ---- end Phase 3 task 11 ----

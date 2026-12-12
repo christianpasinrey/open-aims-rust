@@ -285,10 +285,17 @@ pub async fn record(
         .copied()
         .filter(|id| !after.contains(id))
         .collect();
+    // Every label of the diff in one query.
+    let changed: Vec<u64> = added.iter().chain(&removed).copied().collect();
+    let labels: Vec<Label> = if changed.is_empty() {
+        Vec::new()
+    } else {
+        ws.query::<Label>().filter(Label::id.is_in(changed)).get().await?
+    };
     for (kind, ids) in [("label_added", added), ("label_removed", removed)] {
         for id in ids {
             // PHP skips a label it cannot load; through the door that includes one of another workspace.
-            let Some(label) = ws.query::<Label>().filter(Label::id.eq(id)).first().await? else {
+            let Some(label) = labels.iter().find(|label| label.id == id) else {
                 continue;
             };
             let payload = json!({ "label_id": id, "label_name": label.name, "label_color": label.color });

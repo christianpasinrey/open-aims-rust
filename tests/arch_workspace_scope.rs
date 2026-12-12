@@ -66,10 +66,11 @@ const MORPH_KINDS: &[&str] = &["morph_to", "morph_one", "morph_many"];
 /// `sync_without_detaching` in case a later version adds it.
 /// The join-row writes of the door's `Pivot`, sanctioned only on `ws.pivot(owner, id, related)`
 /// written in the same expression.
-const DOOR_PIVOT_WRITES: &[&str] = &["attach", "detach", "sync"];
+const DOOR_PIVOT_WRITES: &[&str] = &["attach", "attach_new", "detach", "sync"];
 
 const PIVOT_WRITES: &[&str] = &[
     "attach",
+    "attach_new",
     "detach",
     "sync",
     "toggle",
@@ -1317,6 +1318,7 @@ fn the_doors_own_writes_are_not_flagged_and_its_operator_functions_stay_in_the_c
 let workspace = ws.update_workspace(input).await?;
 let synced = ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).sync(&ids).await?;
 ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).attach(&ids).await?;
+ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).attach_new(&ids).await?;
 (ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)).detach(&ids).await?;
 let issue = ws.restore(&issue).await?;
 ws.force_delete(&issue).await?;",
@@ -1327,6 +1329,7 @@ ws.force_delete(&issue).await?;",
             "labels.sync",
         ),
         ("relation.pivot(a, b).attach(&ids).await?;", "attach"),
+        ("relation.attach_new(&ids).await?;", "attach_new"),
         ("ws.pivot(a, b, c).toggle(&ids).await?;", "toggle"),
         ("my_macro!(ws.pivot(a, b, c).sync(&ids));", "my_macro!"),
     ] {

@@ -4,6 +4,8 @@
 //! workspace creation and the `teams-create` tool later): the team and its states are written in one
 //! transaction, so a failure while provisioning leaves no team behind.
 
+use std::collections::HashSet;
+
 use laravel::db;
 use laravel::model::Fill;
 use laravel::validation::InvalidInput;
@@ -91,13 +93,68 @@ struct StateRow {
 /// explicit one is normalised (upper case, letters and digits, at most 8) and not checked here:
 /// the table's unique index refuses a duplicate, and callers that want a friendly error check first
 /// (the form does). The caller decides who may create teams (PHP: workspace `owner` or `admin`).
+///
+/// The root of `POST /teams` and `teams-create`: the OUTERMOST transaction, run again after a
+/// deadlock ([`retrying_deadlocks`]).
 pub async fn create_team(ws: &CurrentWorkspace, input: NewTeam) -> laravel::Result<Team> {
-    create_team_with(ws, input, &DEFAULT_STATES).await
+    retrying_deadlocks(|| {
+        let input = input.clone();
+        async move { db::transaction(async |_| create_team_with(ws, input.clone(), &DEFAULT_STATES).await).await }
+    })
+    .await
+}
+
+/// How many times a root of team creation runs before a deadlock is the answer.
+const TEAM_CREATE_ATTEMPTS: u32 = 5;
+
+/// Runs `attempt` (a whole root transaction that starts from the same input and reaches nothing
+/// outside the database) again after a deadlock, up to [`TEAM_CREATE_ATTEMPTS`] times, with a short
+/// random pause first. While a team creation waits for the workspace lock, later foreign-key locks
+/// on the workspace row queue behind it, which can close a cycle with a project create (holding the
+/// workspace row, waiting on a team row) and an issue create (holding that team row, waiting on the
+/// workspace row); InnoDB picks the team creation, which holds nothing yet, as the victim (review
+/// I1, measured in task 3.11). The framework's own retry (`transaction_with_attempts`) runs again at
+/// once and met the same cycle three times in a row in one of three probe runs; the pause lets the
+/// other two finish first.
+pub async fn retrying_deadlocks<T, F>(mut attempt: impl FnMut() -> F) -> laravel::Result<T>
+where
+    F: Future<Output = laravel::Result<T>>,
+{
+    let mut tries = 1;
+    loop {
+        // Boxed: the future of a whole team creation is deep, and a debug build would overflow the
+        // 2 MiB test-thread stack with it inline.
+        match Box::pin(attempt()).await {
+            Err(error) if tries < TEAM_CREATE_ATTEMPTS && is_deadlock(&error) => {
+                let jitter = u64::from(laravel::now().timestamp().subsec_nanosecond().unsigned_abs() % 40);
+                laravel::task::sleep(std::time::Duration::from_millis(10 + jitter + 20 * u64::from(tries))).await;
+                tries += 1;
+            }
+            result => return result,
+        }
+    }
+}
+
+fn is_deadlock(error: &laravel::Error) -> bool {
+    error
+        .downcast_ref::<db::DatabaseError>()
+        .and_then(db::DatabaseError::as_server_error)
+        .is_some_and(|server| server.kind == db::ErrorKind::Deadlock)
 }
 
 /// [`create_team`] with the states to provision spelled out; the seam the rollback test uses.
+///
+/// Team creations of one workspace run one at a time (decision D54): the workspace row is locked
+/// first (`ws.lock_workspace`), so the key probes below, plain reads, see every team an earlier
+/// creator committed, and a create that loses the race to the same generated key waits for the
+/// winner's commit and then takes the next suffix (`DES`, then `DES2`) instead of answering "The key
+/// has already been taken.". Neither locking probes nor retrying on the unique index would do
+/// without new deadlocks (measured, framework-notes "Task 3.11"). Run it as the outermost
+/// transaction, or right after `create_workspace` in the onboarding transaction (whose workspace
+/// row that transaction inserted, so no one else can create teams in it).
 pub async fn create_team_with(ws: &CurrentWorkspace, input: NewTeam, states: &[DefaultState]) -> laravel::Result<Team> {
     db::transaction(async |_| {
+        ws.lock_workspace().await?;
         let name = php_trim(&input.name);
         let name = if name.is_empty() { "Team" } else { name };
         let key = match input.key.as_deref() {
@@ -225,16 +282,31 @@ fn generate_key(name: &str) -> String {
 
 /// PHP's `uniqueKey`: `base`, else `base` cut to leave room for a suffix 2 to 999, else the first 4
 /// characters plus the last 4 digits of the Unix time.
+///
+/// PHP reads once per candidate (up to 999 reads, all under the workspace lock here): the port reads
+/// the workspace's keys that start like every candidate does (the base cut to what a three-digit
+/// suffix leaves) once, and walks the same sequence in memory (review m4). The column compares
+/// case-insensitively, so the comparison here does too.
 async fn unique_key(ws: &CurrentWorkspace, base: &str) -> laravel::Result<String> {
     let base = if base.is_empty() { "TEAM" } else { base };
-    if !key_exists(ws, base).await? {
+    let common: String = base.chars().take(KEY_LENGTH - 3).collect();
+    let taken: HashSet<String> = ws
+        .query::<Team>()
+        .filter(Team::key.starts_with(&common))
+        .pluck(Team::key)
+        .await?
+        .into_iter()
+        .map(|key| key.to_ascii_uppercase())
+        .collect();
+    let free = |key: &str| !taken.contains(&key.to_ascii_uppercase());
+    if free(base) {
         return Ok(base.to_owned());
     }
     for number in 2..1000 {
         let suffix = number.to_string();
         let keep = KEY_LENGTH.saturating_sub(suffix.len()).max(1);
         let candidate = format!("{}{suffix}", base.chars().take(keep).collect::<String>());
-        if !key_exists(ws, &candidate).await? {
+        if free(&candidate) {
             return Ok(candidate);
         }
     }

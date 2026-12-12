@@ -108,6 +108,11 @@ jobs:
               run: cargo clippy --all-targets -- -D warnings
 
             - name: Test
+              # Debug builds poll deep future chains: tests/issues_write.rs overflows at 1.75 MiB of
+              # test-thread stack and passes at the default 2 MiB (task 3.11, B10; opt-level 1 for the
+              # dependencies moved nothing at 1.5 MiB). 4 MiB gives the suite room to grow.
+              env:
+                  RUST_MIN_STACK: 4194304
               run: cargo test
 
             - name: Disk after the build

@@ -259,8 +259,18 @@ pub async fn save_update(
     save_edit(ws, issue, edit, new_state, labels, None).await.map(|_| ())
 }
 
+/// What [`save_edit`] answers, writing nothing, when `edit` sets a milestone that is not in the
+/// project the locked issue has (or will have): `project_id` is that project.
+#[derive(Debug, thiserror::Error)]
+#[error("the milestone is not in the issue's project")]
+pub struct MilestoneNotInProject {
+    pub project_id: Option<u64>,
+}
+
 /// [`save_update`], plus a plan attached as the issue's current one after the history is written, in
-/// the same transaction (`issues-update`: write, labels, activity, plan, as PHP, but atomic).
+/// the same transaction (`issues-update`: write, labels, activity, plan, as PHP, but atomic). An edit
+/// that sets `project_milestone_id` to a milestone outside the project of the locked row is
+/// [`MilestoneNotInProject`].
 pub async fn save_edit(
     ws: &CurrentWorkspace,
     issue: &Issue,
@@ -290,6 +300,12 @@ pub async fn save_edit(
             Sometimes::Missing => issue.project_milestone_id,
         };
         let effective = milestone::effective(ws, Some(&issue), project_id, wanted).await?;
+        // A milestone asked for (only `issues-update` asks) that the locked row's project does not
+        // have: the caller resolved it against a project read before the lock, and a concurrent
+        // edit moved the issue since (review M11). Write nothing rather than store `null`.
+        if matches!(edit.project_milestone_id, Sometimes::Present(Some(_))) && effective.is_none() {
+            return Err(MilestoneNotInProject { project_id }.into());
+        }
         let stamp = |at: Option<Timestamp>| match at {
             Some(at) => Sometimes::Present(Some(at)),
             None => Sometimes::Missing,
@@ -475,8 +491,17 @@ impl References<'_> {
                 "assignee user id".to_owned(),
             ));
         }
+        // One query for every id (PHP's `exists` rule runs one per element; same answers).
+        let known: Vec<u64> = if self.labels.is_empty() {
+            Vec::new()
+        } else {
+            ws.query::<Label>()
+                .filter(Label::id.is_in(self.labels.to_vec()))
+                .pluck(Label::id)
+                .await?
+        };
         for (index, id) in self.labels.iter().enumerate() {
-            if !ws.query::<Label>().filter(Label::id.eq(*id)).exists().await? {
+            if !known.contains(id) {
                 refused.push((5, format!("labels.{index}"), format!("labels.{index}")));
             }
         }
