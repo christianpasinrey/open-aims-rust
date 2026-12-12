@@ -16,7 +16,6 @@ use crate::mcp::validation::{Rules, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::plans::attach::{Planable, attach_plan};
 use crate::modules::plans::mcp::plan_summary;
-use crate::modules::projects::lookup::lock_project;
 use crate::modules::projects::models::Project;
 use crate::modules::projects::write::{CompletionRule, ProjectEdit, save_project_edit};
 use crate::modules::workspaces::mcp::members::workspace_member;
@@ -240,8 +239,8 @@ async fn projects_update(ctx: &McpContext, arguments: &Value) -> Result<Value, T
 
     let draft = plan.draft(ctx.user.id);
     let saved = Box::pin(db::transaction_with_attempts(3, async |_| {
-        // The first statement: the project, locked, or "not found" if it was trashed meanwhile.
-        lock_project(&ws, &project).await?;
+        // The first statement: `save_project_edit` locks the project (`lock_project`: "not found" if
+        // it was trashed meanwhile); the plan attach after it relies on that lock.
         let (_, fields) = Box::pin(save_project_edit(&ws, &project, edit.clone(), CompletionRule::Mcp)).await?;
         let stored = match draft.clone() {
             Some(draft) => Some(Box::pin(attach_plan(&ws, Planable::Project(&project), draft)).await?),

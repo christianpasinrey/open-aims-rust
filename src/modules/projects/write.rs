@@ -16,7 +16,7 @@ use laravel::validation::{Field, InputValue, InvalidInput, RuleError, Sometimes,
 use crate::core::text::slug;
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::projects::activity;
-use crate::modules::projects::lookup::project_by_slug;
+use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectTeam};
 use crate::modules::teams::models::Team;
 use crate::modules::workspaces::models::WorkspaceMember;
@@ -316,7 +316,8 @@ pub async fn save_project_edit(
 ) -> laravel::Result<(Project, Vec<&'static str>)> {
     let actor = ws.user_id();
     db::transaction(async |_| {
-        let locked = ws.lock(project).await?;
+        // `404 Project not found.` (the tool: "Project '..' not found.") for one trashed meanwhile.
+        let locked = lock_project(ws, project).await?;
         let before = activity::snapshot(&locked);
         let edit = edit.clone();
 

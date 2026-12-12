@@ -14,7 +14,7 @@ use laravel::validation::{Field, InputValue, InvalidInput, RuleError, Sometimes,
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::projects::activity;
-use crate::modules::projects::lookup::project_by_slug;
+use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectMilestone};
 
 /// Where a milestone without a `sort_order` goes.
@@ -55,8 +55,9 @@ pub async fn add_milestone(
     // The project's row lock comes first, as in `save_project_edit` and `save_milestone_edit`, so
     // every write under a project takes project -> children (the trash of task 3.3 does too). It
     // also makes `max + 1` race free, which PHP's unlocked read is not. The caller's transaction
-    // must be the outermost one and this its first statement.
-    ws.lock(project).await?;
+    // must be the outermost one and this its first statement. A project trashed meanwhile is
+    // `404 Project not found.` (the tool: "Project '..' not found.").
+    lock_project(ws, project).await?;
     let sort_order = match (input.sort_order, order) {
         (Some(sort_order), _) => sort_order,
         (None, MilestoneOrder::Zero) => 0,
@@ -216,8 +217,9 @@ pub async fn save_milestone_edit(
 ) -> laravel::Result<ProjectMilestone> {
     let actor = ws.user_id();
     db::transaction(async |_| {
-        // Project first, then its milestone: the order of `save_project_edit` and of the trash.
-        ws.lock(project).await?;
+        // Project first, then its milestone: the order of `save_project_edit` and of the trash. A
+        // project trashed meanwhile is `404 Project not found.`.
+        lock_project(ws, project).await?;
         let before = ws.lock(milestone).await?;
         let edit = edit.clone();
 
