@@ -268,7 +268,7 @@ struct PayloadRefs {
 }
 
 /// The id a payload names: a JSON number or a numeric string (what a copied row may hold).
-fn payload_id(value: &Value, key: &str) -> Option<u64> {
+pub(crate) fn payload_id(value: &Value, key: &str) -> Option<u64> {
     match value.get(key)? {
         Value::Number(number) => number.as_u64(),
         Value::String(text) => text.trim().parse().ok(),
@@ -297,8 +297,27 @@ fn payload_refs(activities: &[IssueActivity]) -> PayloadRefs {
     refs
 }
 
+/// Keeps the reference only when its id is usable and was found in the workspace; otherwise every
+/// field but the id is `null` (so a field added later is hidden by default), and a reference that is
+/// not even an object is `null`.
+pub(crate) fn only_if_found(reference: &mut Value, id_key: &str, found: &HashSet<u64>) {
+    if payload_id(reference, id_key).is_some_and(|id| found.contains(&id)) {
+        return;
+    }
+    match reference.as_object_mut() {
+        Some(fields) => {
+            for (key, value) in fields.iter_mut() {
+                if key != id_key {
+                    *value = Value::Null;
+                }
+            }
+        }
+        None => *reference = Value::Null,
+    }
+}
+
 /// Which of `ids` are rows the door sees: one query, or none when there are no ids.
-async fn present<M: WorkspaceOwned>(
+pub(crate) async fn present<M: WorkspaceOwned>(
     ws: &CurrentWorkspace,
     id: Column<M, u64>,
     ids: &HashSet<u64>,
@@ -332,24 +351,6 @@ struct Known {
 
 impl Known {
     fn blank_foreign_names(&self, kind: &str, payload: &mut Value) {
-        /// Keeps the reference only when its id is usable and was found in the workspace; otherwise
-        /// every field but the id is `null` (so a field added later is hidden by default), and a
-        /// reference that is not even an object is `null`.
-        fn only_if_found(reference: &mut Value, id_key: &str, found: &HashSet<u64>) {
-            if payload_id(reference, id_key).is_some_and(|id| found.contains(&id)) {
-                return;
-            }
-            match reference.as_object_mut() {
-                Some(fields) => {
-                    for (key, value) in fields.iter_mut() {
-                        if key != id_key {
-                            *value = Value::Null;
-                        }
-                    }
-                }
-                None => *reference = Value::Null,
-            }
-        }
         match kind {
             "assigned" => only_if_found(payload, "user_id", &self.users),
             "project_set" => only_if_found(payload, "project_id", &self.projects),
