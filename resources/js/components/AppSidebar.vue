@@ -31,6 +31,7 @@ import {
     Star,
 } from 'lucide-vue-next';
 import { resolveEmoji } from '@/lib/emoji';
+import { safeFavouriteHref } from '@/lib/safeHref';
 import type { Favourite, FavouriteKind } from '@/composables/useFavourites';
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
@@ -655,7 +656,7 @@ function logout() {
                 <SidebarMenu v-show="favouritesOpen">
                     <SidebarMenuItem v-for="fav in favourites" :key="fav.id">
                         <SidebarMenuButton as-child :tooltip="fav.label">
-                            <Link :href="fav.href">
+                            <Link :href="safeFavouriteHref(fav.href) ?? '#'">
                                 <span
                                     v-if="favouriteEmoji(fav)"
                                     class="text-[14px] leading-none"

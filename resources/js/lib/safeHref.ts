@@ -21,3 +21,25 @@ export function safeHref(url: string | null | undefined): string | undefined {
         ? url
         : undefined;
 }
+
+/**
+ * The `href` of a stored favourite for `:href`, or undefined when it is not safe. Favourites hold
+ * whatever the member sent (the server stores any scheme, as the PHP app did), and the sidebar
+ * binds them: an app path (`/issues/ENG-1`, a single leading slash) and an absolute http(s) URL
+ * pass; `javascript:`, `data:`, `//host`, `/\host` and anything with a control character (a browser
+ * drops tabs and newlines from a URL, so `/<TAB>/host` would read as `//host`) do not.
+ */
+export function safeFavouriteHref(
+    href: string | null | undefined,
+): string | undefined {
+    if (!href) {
+        return undefined;
+    }
+
+    // eslint-disable-next-line no-control-regex
+    if (/^\/(?![/\\])[^\\\u0000-\u001f\u007f]*$/.test(href)) {
+        return href;
+    }
+
+    return safeHref(href);
+}
