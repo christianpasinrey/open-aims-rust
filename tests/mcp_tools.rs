@@ -11,22 +11,39 @@ use app::modules::workspaces::models::Workspace;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::Value;
+use support::actions_world::{ISSUES_ACTIONS_FILE, issues_actions_world};
 use support::join;
-use support::mcp::{call, call_cases, call_tool, error_text, keys, normalize, payload, text};
+use support::mcp::{
+    call, call_case_files, call_cases, call_cases_by_file, call_tool, error_text, keys, normalize, order_case_files,
+    payload, text,
+};
 use support::php_dataset::{PhpDataset, php_dataset};
+use support::read_world::{ISSUES_READ_FILE, issues_read_world};
 
-/// Runs fixture case `name`, after replaying the `issues-create` cases that precede it in the file
-/// (the dump runs every case in order on one dataset), and compares the result with the fixture.
+/// Runs fixture case `name`, after replaying the writing cases that precede it in its own file (the
+/// dump runs the cases of one file in order on one dataset), and compares the result with the fixture.
 async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
-    let mut data = php_dataset(app).await?;
-    let cases = call_cases();
-    let position = cases
-        .iter()
-        .position(|case| case["name"] == name)
+    let (file, cases) = call_cases_by_file()
+        .into_iter()
+        .find(|(_, cases)| cases.iter().any(|case| case["name"] == name))
         .unwrap_or_else(|| panic!("no fixture case {name}"));
+    // ---- Phase 2 task 7 ----
+    if file == support::write_world::ISSUES_WRITE_FILE {
+        return support::write_world::assert_write_case(app, &cases, name).await;
+    }
+    // ---- end task 7 ----
+    let mut data = if file == ISSUES_READ_FILE {
+        issues_read_world(app).await?
+    } else if file == ISSUES_ACTIONS_FILE {
+        issues_actions_world(app).await?
+    } else {
+        php_dataset(app).await?
+    };
+    let position = cases.iter().position(|case| case["name"] == name).expect("found above");
     for earlier in &cases[..position] {
         prepare(&mut data, earlier).await?;
-        if WRITING_TOOLS.contains(&earlier["tool"].as_str().unwrap()) {
+        // Every case of the actions file writes: they all replay.
+        if WRITING_TOOLS.contains(&earlier["tool"].as_str().unwrap()) || file == ISSUES_ACTIONS_FILE {
             run(app, &data, earlier).await;
         }
     }
@@ -42,6 +59,16 @@ async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
         return Ok(());
     }
 
+    if let Some(answer) = actions_deviation(name) {
+        assert_eq!(reply["result"]["isError"], false, "{name}: {reply}");
+        assert_eq!(
+            normalize(&payload(&reply["result"]), "root"),
+            answer,
+            "{name}: the documented deviation"
+        );
+        return Ok(());
+    }
+
     // PHP answered with a JSON-RPC error instead of a tool result.
     if let Some(error) = expected.get("error") {
         assert_eq!(reply.get("error"), Some(error), "{name}: {reply}");
@@ -53,7 +80,8 @@ async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
     assert_eq!(actual["isError"], expected["isError"], "{name}: isError of {actual}");
     let expected_text = text(expected);
     match serde_json::from_str::<Value>(expected_text) {
-        Ok(expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
+        Ok(mut expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
+            adjust_for_membership(name, &mut expected_payload);
             let root = if case["tool"] == "current" { "workspace" } else { "root" };
             let actual_payload = normalize(&payload(actual), root);
             assert_eq!(actual_payload, expected_payload, "{name}");
@@ -79,6 +107,28 @@ const DEVIATIONS: &[(&str, &str)] = &[
         "Team key 'TEAM' already exists in this workspace.",
     ),
 ];
+
+// ---- Task 2.8: cases of `mcp-calls-issues-actions.json` this port answers differently ----
+
+/// `labels-ensure` of `Café` then `Cafe`: the unique key (`utf8mb4_unicode_ci`) calls them the same
+/// label, which PHP's case-only matching does not, so PHP's second insert is a 500 (JSON-RPC
+/// `-32603`, after `Café` was already written: PHP has no transaction). The port finds the label the
+/// column's collation calls the same and reports it as existing.
+fn actions_deviation(case: &str) -> Option<Value> {
+    (case == "labels_ensure_accent_variant_is_a_500_in_php")
+        .then(|| json!({ "team_key": "ENG", "created": ["Café"], "existing": ["Café"] }))
+}
+// ---- end Task 2.8 ----
+
+/// Users are shown only while members of the workspace (the addendum's rule). In the read-tools
+/// fixture ENG-4 is assigned to a user who is not a member, which PHP shows by name; the port
+/// answers `null`. These two cases are PHP's answer with that one value overridden.
+fn adjust_for_membership(case: &str, expected: &mut Value) {
+    if matches!(case, "issues_get_archived" | "board_issue_archived") {
+        assert!(expected["assignee"].is_object(), "{case}: PHP names the non-member");
+        expected["assignee"] = Value::Null;
+    }
+}
 
 /// What `dump-contract.php` does before a case (its `before` closures).
 async fn prepare(data: &mut PhpDataset, case: &Value) -> laravel::Result<()> {
@@ -180,6 +230,397 @@ fixture_cases![
     teams_create_team_key,
     teams_create_key_without_letters,
     teams_create_long_name,
+    issues_get_rich,
+    issues_get_lowercase_identifier,
+    issues_get_plain,
+    issues_get_child,
+    issues_get_archived,
+    issues_get_as_user_b,
+    issues_get_explicit_workspace,
+    issues_get_unknown_issue,
+    issues_get_unknown_team,
+    issues_get_deleted_issue,
+    issues_get_foreign_identifier,
+    issues_get_foreign_workspace_slug,
+    issues_get_missing_identifier,
+    issues_get_invalid_identifier,
+    board_issues_no_filters,
+    board_issues_no_filters_user_b,
+    board_issues_view_mine,
+    board_issues_view_mine_user_c,
+    board_issues_view_all,
+    board_issues_query_text,
+    board_issues_query_uppercase,
+    board_issues_query_without_accent,
+    board_issues_query_accent,
+    board_issues_query_percent,
+    board_issues_query_lone_percent,
+    board_issues_query_underscore,
+    board_issues_query_lone_underscore,
+    board_issues_query_bang,
+    board_issues_query_backslash,
+    board_issues_query_identifier,
+    board_issues_query_identifier_padded,
+    board_issues_query_unknown_identifier,
+    board_issues_query_foreign_identifier,
+    board_issues_query_blank,
+    board_issues_query_no_match,
+    board_issues_query_too_long,
+    board_issues_team,
+    board_issues_team_unknown,
+    board_issues_team_foreign,
+    board_issues_state_started,
+    board_issues_state_invalid,
+    board_issues_assignee_me,
+    board_issues_assignee_email,
+    board_issues_assignee_unassigned,
+    board_issues_assignee_unknown_email,
+    board_issues_priority_zero,
+    board_issues_priority_urgent,
+    board_issues_labels_two,
+    board_issues_labels_one,
+    board_issues_labels_unknown,
+    board_issues_labels_foreign,
+    board_issues_project,
+    board_issues_project_foreign,
+    board_issues_cycle_number,
+    board_issues_cycle_number_one,
+    board_issues_limit_one,
+    board_issues_limit_max,
+    board_issues_limit_zero,
+    board_issues_limit_over_max,
+    board_issues_combined,
+    board_issues_validation_errors,
+    board_issues_foreign_workspace_slug,
+    board_issues_explicit_workspace,
+    board_issue_rich,
+    board_issue_child,
+    board_issue_stored_branch,
+    board_issue_long_title_branch,
+    board_issue_accented_title_branch,
+    board_issue_archived,
+    board_issue_as_user_b,
+    board_issue_unknown_issue,
+    board_issue_unknown_team,
+    board_issue_deleted_issue,
+    board_issue_foreign_identifier,
+    board_issue_foreign_workspace_slug,
+    board_issue_missing_identifier,
+    board_issue_invalid_identifier,
+    inbox_list_user_a,
+    inbox_list_user_b,
+    inbox_list_user_c,
+    inbox_list_explicit_workspace,
+    inbox_list_foreign_workspace_slug,
+    labels_list_eng,
+    labels_list_lowercase_key,
+    labels_list_as_user_b,
+    labels_list_team_without_labels,
+    labels_list_unknown_team,
+    labels_list_foreign_team,
+    labels_list_foreign_workspace_slug,
+    labels_list_missing_team_key,
+    labels_list_team_key_too_long,
+    // ---- Task 2.8: mcp-calls-issues-actions.json ----
+    issues_start_backlog,
+    issues_start_twice,
+    issues_start_unstarted_as_member,
+    issues_start_triage,
+    issues_start_already_started,
+    issues_start_completed,
+    issues_start_archived,
+    issues_start_deleted,
+    issues_start_long_title_branch,
+    issues_start_stored_branch_kept,
+    issues_start_team_without_started_state,
+    issues_start_unknown_issue,
+    issues_start_unknown_team,
+    issues_start_foreign_identifier,
+    issues_start_foreign_workspace_slug,
+    issues_start_explicit_workspace,
+    issues_start_missing_identifier,
+    issues_start_invalid_identifier,
+    issues_archive_valid,
+    issues_archive_lowercase_identifier,
+    issues_archive_again,
+    issues_unarchive,
+    issues_unarchive_string_one,
+    issues_archive_unarchive_false,
+    issues_archive_unarchive_zero_string,
+    issues_archive_unarchive_not_boolean,
+    issues_archive_unarchive_null,
+    issues_archive_trashed_issue,
+    issues_archive_unknown_issue,
+    issues_archive_unknown_team,
+    issues_archive_foreign_identifier,
+    issues_archive_foreign_workspace_slug,
+    issues_archive_explicit_workspace,
+    issues_archive_validation_errors,
+    issues_archive_missing_identifier,
+    issues_delete_confirm_true,
+    issues_delete_again,
+    issues_delete_confirm_one,
+    issues_delete_echoes_the_identifier_as_given,
+    issues_delete_confirm_string_one,
+    issues_delete_confirm_string_true,
+    issues_delete_confirm_false,
+    issues_delete_confirm_zero,
+    issues_delete_confirm_missing,
+    issues_delete_confirm_null,
+    issues_delete_validation_errors,
+    issues_delete_trashed_issue,
+    issues_delete_unknown_issue,
+    issues_delete_unknown_team,
+    issues_delete_foreign_identifier,
+    issues_delete_foreign_workspace_slug,
+    issues_delete_explicit_workspace,
+    issues_delete_missing_identifier,
+    issues_comment_valid,
+    issues_comment_lowercase_identifier,
+    issues_comment_on_archived_issue,
+    issues_comment_body_20000,
+    issues_comment_body_20001,
+    issues_comment_empty_body,
+    issues_comment_blank_body,
+    issues_comment_missing_body,
+    issues_comment_non_string_body,
+    issues_comment_validation_errors,
+    issues_comment_trashed_issue,
+    issues_comment_unknown_issue,
+    issues_comment_unknown_team,
+    issues_comment_foreign_identifier,
+    issues_comment_foreign_workspace_slug,
+    issues_comment_explicit_workspace,
+    issues_comment_missing_identifier,
+    labels_ensure_new,
+    labels_ensure_twice,
+    labels_ensure_mixed_existing_with_different_case,
+    labels_ensure_default_colour,
+    labels_ensure_given_colour,
+    labels_ensure_short_colour,
+    labels_ensure_empty_colour,
+    labels_ensure_null_colour,
+    labels_ensure_trims_and_skips_blanks,
+    labels_ensure_duplicates_in_one_call,
+    labels_ensure_only_blanks,
+    labels_ensure_unicode_case,
+    labels_ensure_accent_variant_is_a_500_in_php,
+    labels_ensure_in_the_other_team_is_independent,
+    labels_ensure_label_of_the_name_64,
+    labels_ensure_label_65,
+    labels_ensure_unknown_team,
+    labels_ensure_foreign_team,
+    labels_ensure_foreign_workspace_slug,
+    labels_ensure_explicit_workspace,
+    labels_ensure_missing_team_key,
+    labels_ensure_missing_labels,
+    labels_ensure_empty_labels,
+    labels_ensure_labels_not_an_array,
+    labels_ensure_non_string_label,
+    labels_ensure_bad_colour,
+    labels_ensure_colour_too_long,
+    labels_ensure_validation_errors,
+    read_back_started_issue,
+    read_back_stored_branch,
+    read_back_completed_is_not_started,
+    read_back_comments,
+    read_back_archived_by_a_string_zero,
+    read_back_labels,
+    read_back_labels_of_the_other_team,
+    read_back_board,
+    // ---- end Task 2.8 ----
+    search_issue_title,
+    search_case_insensitive,
+    search_description,
+    search_percent_is_literal,
+    search_lone_percent,
+    search_underscore_is_literal,
+    search_backslash_quirk,
+    search_project_and_cycle,
+    search_project_description,
+    search_everything,
+    search_limit_one,
+    search_limit_slices_the_mix,
+    search_no_results,
+    search_as_user_b,
+    search_foreign_term,
+    search_missing_query,
+    search_query_too_long,
+    search_limit_zero,
+    search_limit_over_max,
+    search_validation_errors,
+    search_foreign_workspace_slug,
+    // ---- Phase 2 task 7: mcp-calls-issues-write.json ----
+    issues_update_title,
+    issues_update_lowercase_identifier,
+    issues_update_description,
+    issues_update_description_null,
+    issues_update_description_empty,
+    issues_update_priority,
+    issues_update_priority_string,
+    issues_update_priority_blank,
+    issues_update_priority_out_of_range,
+    issues_update_estimate,
+    issues_update_estimate_string,
+    issues_update_estimate_null,
+    issues_update_estimate_negative,
+    issues_update_estimate_blank,
+    issues_update_due_date,
+    issues_update_due_date_null,
+    issues_update_due_date_with_a_time,
+    issues_update_due_date_tomorrow,
+    issues_update_due_date_not_a_date,
+    issues_update_due_date_does_not_exist,
+    issues_update_due_date_blank,
+    issues_update_title_with_a_blank_title,
+    issues_update_title_null,
+    issues_update_title_255,
+    issues_update_title_256_is_a_500_in_php,
+    issues_update_title_501_is_refused,
+    issues_update_no_fields,
+    issues_update_same_value_again,
+    issues_update_state_started,
+    issues_update_state_completed,
+    issues_update_state_back_to_started_keeps_the_stamp,
+    issues_update_state_canceled,
+    issues_update_state_unstarted,
+    issues_update_state_same_again,
+    issues_update_state_triage,
+    issues_update_state_null,
+    issues_update_state_empty,
+    issues_update_state_unknown,
+    issues_update_state_too_long,
+    issues_update_assignee_me,
+    issues_update_assignee_email,
+    issues_update_assignee_null,
+    issues_update_assignee_blank,
+    issues_update_assignee_not_a_member,
+    issues_update_assignee_unknown_email,
+    issues_update_assignee_zero,
+    issues_update_assignee_of_another_workspace,
+    issues_update_assignee_as_member,
+    issues_update_parent_set,
+    issues_update_parent_lowercase,
+    issues_update_parent_clear,
+    issues_update_parent_clear_blank,
+    issues_update_parent_itself,
+    issues_update_parent_in_another_workspace,
+    issues_update_parent_unknown,
+    issues_update_parent_deleted,
+    issues_update_parent_malformed,
+    issues_update_parent_in_another_team,
+    issues_update_project_set,
+    issues_update_project_unknown_slug_clears,
+    issues_update_project_set_again,
+    issues_update_project_of_another_workspace_clears,
+    issues_update_project_null,
+    issues_update_project_change_drops_the_milestone,
+    issues_update_project_and_milestone_in_one_call,
+    issues_update_milestone_of_another_project,
+    issues_update_milestone_ambiguous,
+    issues_update_milestone_unknown,
+    issues_update_milestone_without_a_project,
+    issues_update_milestone_by_name,
+    issues_update_milestone_same_again,
+    issues_update_milestone_null,
+    issues_update_milestone_blank,
+    issues_update_cycle_set,
+    issues_update_cycle_unknown_number_clears,
+    issues_update_cycle_set_by_string,
+    issues_update_cycle_null,
+    issues_update_cycle_zero,
+    issues_update_labels,
+    issues_update_labels_replace,
+    issues_update_labels_only_unknown,
+    issues_update_labels_empty_clears,
+    issues_update_labels_of_another_workspace,
+    issues_update_labels_not_a_list,
+    issues_update_labels_too_long,
+    issues_update_many_fields,
+    issues_update_plan_required,
+    issues_update_plan_empty_content,
+    issues_update_plan_md,
+    issues_update_plan_html_with_libs_demotes_the_previous,
+    issues_update_plan_with_other_fields,
+    issues_update_plan_and_skip_plan_stores_the_plan,
+    issues_update_plan_libs_with_md,
+    issues_update_plan_libs_without_a_format,
+    issues_update_plan_libs_unknown_library,
+    issues_update_plan_format_invalid,
+    issues_update_plan_libs_empty_list,
+    issues_update_plan_failing_title_saves_no_plan,
+    issues_update_unknown_issue,
+    issues_update_unknown_team,
+    issues_update_deleted_issue,
+    issues_update_archived_issue,
+    issues_update_identifier_of_another_workspace,
+    issues_update_foreign_workspace_slug,
+    issues_update_explicit_workspace_slug,
+    issues_update_as_user_b_in_workspace_b,
+    issues_update_missing_identifier,
+    issues_update_invalid_identifier,
+    issues_update_validation_errors,
+    issues_transition_to_started,
+    issues_transition_to_completed,
+    issues_transition_to_canceled,
+    issues_transition_to_unstarted,
+    issues_transition_to_backlog,
+    issues_transition_to_triage,
+    issues_transition_to_the_same_state,
+    issues_transition_started_twice_keeps_the_first_stamp,
+    issues_transition_lowercase_identifier,
+    issues_transition_archived_issue,
+    issues_transition_unknown_state,
+    issues_transition_unknown_state_and_unknown_issue,
+    issues_transition_unknown_issue,
+    issues_transition_unknown_team,
+    issues_transition_deleted_issue,
+    issues_transition_identifier_of_another_workspace,
+    issues_transition_foreign_workspace_slug,
+    issues_transition_explicit_workspace_slug,
+    issues_transition_in_workspace_b,
+    issues_transition_as_member,
+    issues_transition_missing_to,
+    issues_transition_to_too_long,
+    issues_transition_validation_errors,
+    issues_link_blocks,
+    issues_link_blocks_again_is_refused,
+    issues_link_blocks_in_the_reverse_direction,
+    issues_link_related,
+    issues_link_related_in_the_reverse_direction_is_refused,
+    issues_link_duplicate,
+    issues_link_duplicate_in_the_reverse_direction,
+    issues_link_two_types_between_the_same_issues,
+    issues_link_lowercase_identifiers,
+    issues_link_with_an_issue_that_has_relations,
+    issues_link_across_teams,
+    issues_link_remove_explicit_false,
+    issues_link_remove,
+    issues_link_remove_related_from_the_far_end,
+    issues_link_remove_a_missing_edge,
+    issues_link_remove_blocks_does_not_look_at_the_reverse,
+    issues_link_remove_the_wrong_type,
+    issues_link_self,
+    issues_link_self_lowercase_and_padded,
+    issues_link_target_of_another_workspace,
+    issues_link_source_of_another_workspace,
+    issues_link_unknown_target,
+    issues_link_unknown_source,
+    issues_link_unknown_team,
+    issues_link_deleted_target,
+    issues_link_deleted_source,
+    issues_link_remove_with_a_deleted_target,
+    issues_link_archived_issues,
+    issues_link_foreign_workspace_slug,
+    issues_link_in_workspace_b,
+    issues_link_explicit_workspace_slug,
+    issues_link_as_member,
+    issues_link_unknown_type,
+    issues_link_malformed_identifiers,
+    issues_link_missing_fields,
+    issues_link_remove_not_a_boolean,
+    issues_link_remove_as_a_string_one,
+    // ---- end task 7 ----
 ];
 
 /// Every fixture case of a tool in the production registry has its test above.
@@ -202,14 +643,50 @@ async fn every_case_of_the_ported_tools_has_a_test(app: Application) -> laravel:
         .collect();
 
     let cases = call_cases();
-    let expected: Vec<&str> = cases
+    let mut expected: Vec<&str> = cases
         .iter()
         .filter(|case| ported.contains(&case["tool"].as_str().unwrap()))
         .map(|case| case["name"].as_str().unwrap())
         .collect();
+    // Task branches each append to `fixture_cases!` in parallel: compare as sets, not in file order.
+    let mut listed = CASES.to_vec();
+    listed.sort_unstable();
+    expected.sort_unstable();
 
-    assert_eq!(CASES, expected.as_slice());
+    assert_eq!(listed, expected);
     Ok(())
+}
+
+/// `mcp-calls.json` is read first, then the `mcp-calls-<group>.json` files in name order; anything
+/// else in the fixture directory is not a case file.
+#[test]
+fn case_files_are_ordered_and_filtered() {
+    let names = [
+        "mcp-calls-zeta.json",
+        "mcp-tools-list.json",
+        "mcp-calls.json",
+        "mcp-calls-alpha.json",
+        "mcp-calls-x.txt",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+
+    assert_eq!(
+        order_case_files(names),
+        ["mcp-calls.json", "mcp-calls-alpha.json", "mcp-calls-zeta.json"]
+    );
+}
+
+/// The loader finds the files that exist today (only `mcp-calls.json`) and keeps its cases in order.
+#[test]
+fn the_loader_reads_the_existing_case_files() {
+    let files = call_case_files();
+
+    assert_eq!(files[0], "mcp-calls.json");
+    let by_file = call_cases_by_file();
+    assert_eq!(by_file[0].0, "mcp-calls.json");
+    assert_eq!(by_file[0].1[0]["name"], "current_default");
+    assert!(by_file[0].1.iter().any(|case| case["name"] == "issues_create_valid"));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -479,11 +956,11 @@ async fn issues_create_numbers_from_the_team_counter(app: Application) -> larave
     Ok(())
 }
 
-/// A failure inside the write leaves nothing behind, the team's counter included. The title
-/// passes PHP's `max:500` but not the `varchar(255)` column, so the issue insert fails after the
-/// counter moved and with labels, activity and a plan still to write.
+/// Decision D4: a title over the column's 255 characters is a validation error (PHP's rule said
+/// 500, so 256..=500 reached the `varchar(255)` insert and answered a 500). Nothing is written and
+/// the team's counter is not consumed.
 #[laravel::test]
-async fn issues_create_is_atomic(app: Application) -> laravel::Result<()> {
+async fn issues_create_refuses_a_title_longer_than_the_column(app: Application) -> laravel::Result<()> {
     let data = php_dataset(&app).await?;
     let ws = data.a.door().await?;
     let before = written_rows(&ws).await?;
@@ -494,7 +971,7 @@ async fn issues_create_is_atomic(app: Application) -> laravel::Result<()> {
         "issues-create",
         json!({
             "team_key": "ENG",
-            "title": "x".repeat(300),
+            "title": "x".repeat(256),
             "labels": ["backend"],
             "acceptance_criteria": ["Given a long title, When it is stored, Then it fails."],
             "plan_content": "# Plan",
@@ -502,10 +979,11 @@ async fn issues_create_is_atomic(app: Application) -> laravel::Result<()> {
     )
     .await;
 
+    assert_eq!(reply["result"]["isError"], true, "{reply}");
     assert_eq!(
-        reply["error"],
-        json!({ "code": -32603, "message": "Something went wrong while processing the request." }),
-        "PHP's answer to an exception, with nothing of the cause: {reply}"
+        text(&reply["result"]),
+        "The title field must not be greater than 255 characters.",
+        "PHP's message above 500, with the column's limit"
     );
     assert_eq!(
         written_rows(&ws).await?,
@@ -528,6 +1006,52 @@ async fn issues_create_is_atomic(app: Application) -> laravel::Result<()> {
     )
     .await;
     assert_eq!(payload(&next)["identifier"], "ENG-4", "the number was not skipped");
+    Ok(())
+}
+
+/// A failure inside the write leaves nothing behind, the team's counter included. The failure is
+/// injected with a counter behind the team's issues (ENG has 1 to 3, the counter is set to 2), so
+/// the insert meets `(team_id, number)` after the increment, with labels, activity and a plan still
+/// to write.
+#[laravel::test]
+async fn issues_create_is_atomic(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+    let ws = data.a.door().await?;
+    let mut team = data.a.team.clone();
+    laravel::model::update!(team { issue_counter: 2_u64 }).await?;
+    let before = written_rows(&ws).await?;
+
+    let reply = call(
+        &app,
+        &data.a.user,
+        "issues-create",
+        json!({
+            "team_key": "ENG",
+            "title": "Collides with ENG-3",
+            "labels": ["backend"],
+            "acceptance_criteria": ["Given a taken number, When it is stored, Then it fails."],
+            "plan_content": "# Plan",
+        }),
+    )
+    .await;
+
+    assert_eq!(
+        reply["error"],
+        json!({ "code": -32603, "message": "Something went wrong while processing the request." }),
+        "PHP's answer to an exception, with nothing of the cause: {reply}"
+    );
+    assert_eq!(
+        written_rows(&ws).await?,
+        before,
+        "no issue, label, activity or plan row"
+    );
+    let team = ws
+        .query::<Team>()
+        .filter(Team::id.eq(data.a.team.id))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(team.issue_counter, 2, "the counter is not consumed");
     Ok(())
 }
 

@@ -131,6 +131,7 @@ if (! in_array(config('database.connections.mysql.host'), ['127.0.0.1', 'localho
 /** Writes a fixture: pretty-printed, UTF-8 unescaped, trailing newline. */
 function write_fixture(string $dir, string $name, mixed $data): void
 {
+    $GLOBALS['dump_written_fixtures'][$name] = true; // the section loader protects what the core script wrote
     $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
     file_put_contents($dir.'/'.$name, $json."\n");
     fwrite(STDERR, sprintf("  %-28s %6d bytes\n", $name, strlen($json) + 1));
@@ -255,6 +256,43 @@ function mcp(HttpKernel $kernel, ?App\Models\User $user, string $method, array $
     }
 
     return $decoded;
+}
+
+/**
+ * Runs MCP `tools/call` cases in order and returns the entries of an `mcp-calls-<group>.json` file
+ * (the shape of `mcp-calls.json`). Each case is `[name, tool, as, arguments, before?]`; `as` is a key
+ * of `$users` (name => User), `before` an optional closure that prepares the data. Sections use it
+ * inside their transaction.
+ *
+ * @param  array<string, App\Models\User>  $users
+ * @param  list<array{0: string, 1: string, 2: string, 3: array<mixed>, 4?: ?Closure}>  $cases
+ * @return list<array<string, mixed>>
+ */
+function mcp_cases(HttpKernel $kernel, array $users, array $cases): array
+{
+    $entries = [];
+    foreach ($cases as $i => [$name, $tool, $as, $arguments]) {
+        $before = $cases[$i][4] ?? null;
+        if ($before !== null) {
+            $before();
+        }
+        $reply = mcp($kernel, $users[$as], 'tools/call', [
+            'name' => $tool,
+            'arguments' => (object) $arguments,
+        ], 100 + $i);
+        $response = isset($reply->result)
+            ? normalize_mcp_result($reply->result, $tool === 'current' ? 'workspace' : 'root')
+            : (object) ['error' => normalize_document($reply->error, 'root')];
+        $entries[] = [
+            'name' => $name,
+            'tool' => $tool,
+            'as' => $as,
+            'arguments' => $arguments === [] ? new stdClass : $arguments,
+            'response' => $response,
+        ];
+    }
+
+    return $entries;
 }
 
 function get_json(HttpKernel $kernel, string $uri, array $headers = []): stdClass
@@ -404,7 +442,11 @@ $checkpoint = static function (string $reachedSection) use ($datasetChecksums, $
     }
     // The array cache holds the rate limiters and the replay claims of the requests made so far.
     $store = app('cache')->store()->getStore();
-    $held = $store instanceof Illuminate\Cache\ArrayStore ? array_keys((new ReflectionProperty($store, 'storage'))->getValue($store)) : [];
+    if (! $store instanceof Illuminate\Cache\ArrayStore) {
+        // Only the array store can be inspected; any other would make this check pass silently.
+        throw new RuntimeException('the dump expects the array cache store, got '.get_class($store));
+    }
+    $held = array_keys((new ReflectionProperty($store, 'storage'))->getValue($store));
     if ($held !== []) {
         $problems[] = 'the cache still holds '.implode(', ', array_slice($held, 0, 5));
     }
@@ -956,7 +998,7 @@ $checkpoint('9. Fortify password confirmation and two-factor: pages and JSON ans
 // ---------------------------------------------------------------------------
 // 9. Fortify password confirmation and two-factor: pages and JSON answers (user_a)
 // ---------------------------------------------------------------------------
-// Runs last: it turns two-factor on for user_a, which no earlier fixture may see. Requests go
+// It turns two-factor on for user_a and rolls back (every section does, see the README). Requests go
 // through the HTTP kernel with a cookie jar, so the session (login, password confirmation, pending
 // two-factor login) carries from one request to the next as in a browser.
 DB::beginTransaction(); // two-factor is turned on and off again for user_a
@@ -1085,9 +1127,9 @@ $checkpoint('9b. Team labels: the management page and the write/preview endpoint
 // ---------------------------------------------------------------------------
 // 9b. Team labels: the management page and the write/preview endpoints (user_a)
 // ---------------------------------------------------------------------------
-// Runs before the teams section, which adds teams to Alpha Lab (the sidebar of this page would list
-// them) and after the two-factor section. It adds labels and soft-deletes an issue of Alpha Lab, which
-// no earlier fixture may see. Requests go through the kernel as user_a (guard set directly).
+// It adds labels and soft-deletes an issue of Alpha Lab inside its own transaction, rolled back at
+// the end, so its place in the file does not matter. Requests go through the kernel as user_a
+// (guard set directly).
 DB::beginTransaction(); // labels are created, edited and deleted, an issue is trashed
 app('auth')->forgetGuards();
 app()->forgetInstance('current.workspace');
@@ -1388,8 +1430,8 @@ $checkpoint('10. Teams (Task 1.6): the write routes, the member routes and their
 // ---------------------------------------------------------------------------
 // 10. Teams (Task 1.6): the write routes, the member routes and their pages
 // ---------------------------------------------------------------------------
-// Runs after everything else because it creates teams and workspace members, which the shared
-// `workspace` prop of every user_a page would show. Requests are JSON (`Accept: application/json`)
+// It creates teams and workspace members inside its own transaction, rolled back at the end, so no
+// other section sees them. Requests are JSON (`Accept: application/json`)
 // so a failed validation is a 422 with its messages instead of a flash; a redirect is recorded as
 // its status and `location` (the request's Referer). `snapshot` is the team the case is about, read
 // back from the database after the request: its columns, its states and its members.
@@ -1953,5 +1995,36 @@ write_fixture($outDir, 'inertia-login-github-error.json', normalize_document(
 ));
 app('auth')->forgetGuards();
 
-$checkpoint('the end of the script');
+// ---------------------------------------------------------------------------
+// 12. Sections: tools/reference/sections/*.php, in name order (contract: sections/README.md)
+// ---------------------------------------------------------------------------
+// Appended last and once. Each section file is `require`d in this scope, so it shares the kernel,
+// `$outDir`, the helpers and the dataset objects, and writes only fixtures of its own. The loader
+// checks after every section that it left no transaction open and that no fixture this script
+// wrote above changed by a single byte, so adding a section can never move an existing fixture.
+$__coreFixtures = [];
+foreach (array_keys($GLOBALS['dump_written_fixtures'] ?? []) as $__name) {
+    $__coreFixtures[$__name] = md5_file($outDir.'/'.$__name);
+}
+$__sections = glob(__DIR__.'/sections/*.php') ?: [];
+sort($__sections, SORT_STRING);
+foreach ($__sections as $__section) {
+    fwrite(STDERR, 'Section '.basename($__section)."\n");
+    $__level = app('db')->transactionLevel();
+    require $__section;
+    if (app('db')->transactionLevel() !== $__level) {
+        throw new RuntimeException(basename($__section).' left a database transaction open: it must DB::rollBack() what it began.');
+    }
+    foreach ($__coreFixtures as $__name => $__hash) {
+        if (md5_file($outDir.'/'.$__name) !== $__hash) {
+            throw new RuntimeException(basename($__section)." changed the core fixture {$__name}: a section writes only its own files.");
+        }
+    }
+    // Phase 1's hygiene guard: no table changed (the section rolled its writes back), the cache holds
+    // no limiter or claim keys and the clock is the core's frozen instant again.
+    $checkpoint('the section after '.basename($__section));
+}
+unset($__coreFixtures, $__sections, $__section, $__name, $__hash, $__level);
+
+$checkpoint('the end of the script (after the sections: each one rolls its writes back)');
 fwrite(STDERR, sprintf("Done: %d tools, %d calls.\n", count($toolsList->result->tools), count($calls)));

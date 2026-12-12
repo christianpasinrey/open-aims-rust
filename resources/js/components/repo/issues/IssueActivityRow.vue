@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import Avatar from '@/components/repo/Avatar.vue';
 import IssueRefHoverCard from '@/components/repo/IssueRefHoverCard.vue';
 import StatusIcon from '@/components/repo/StatusIcon.vue';
+import { safeHref } from '@/lib/safeHref';
 
 type Actor = { id: number; name: string; email: string };
 type Activity = {
@@ -281,8 +282,8 @@ const userName = computed(() => payloadString('user_name'));
                     }}
                 </span>
                 <a
-                    v-if="payloadString('resource_url')"
-                    :href="payloadString('resource_url')"
+                    v-if="safeHref(payloadString('resource_url'))"
+                    :href="safeHref(payloadString('resource_url'))"
                     target="_blank"
                     rel="noopener noreferrer"
                     class="text-foreground hover:underline"

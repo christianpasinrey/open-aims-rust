@@ -89,6 +89,46 @@ export default defineConfigWithVueTs(
             'resources/js/wayfinder/**',
         ],
     },
+    // Member-written HTML reaches the page only through lib/markdown.ts, which sanitizes it. A new
+    // v-html, or marked/DOMPurify used anywhere else, has to be added to these lists on purpose.
+    {
+        rules: {
+            'vue/no-v-html': 'error',
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [
+                        {
+                            name: 'marked',
+                            message:
+                                'Render markdown with renderMarkdown()/renderMarkdownSegments() from @/lib/markdown: they sanitize.',
+                        },
+                        {
+                            name: 'dompurify',
+                            message: 'Sanitizing lives in @/lib/markdown.',
+                        },
+                    ],
+                },
+            ],
+        },
+    },
+    {
+        files: [
+            'resources/js/lib/markdown.ts',
+            'resources/js/lib/markdown.legacy-serializer.test.ts',
+        ],
+        rules: { 'no-restricted-imports': 'off' },
+    },
+    {
+        // MarkdownContent and initiatives/Show render lib/markdown output; the modal renders the
+        // server-generated QR code SVG.
+        files: [
+            'resources/js/components/repo/MarkdownContent.vue',
+            'resources/js/pages/initiatives/Show.vue',
+            'resources/js/components/TwoFactorSetupModal.vue',
+        ],
+        rules: { 'vue/no-v-html': 'off' },
+    },
     prettier, // Turn off all rules that might conflict with Prettier
     {
         plugins: {

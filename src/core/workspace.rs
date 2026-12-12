@@ -6,6 +6,7 @@
 //! architecture test `no_unscoped_queries_on_workspace_owned_models` rejects any other query entry
 //! point on these models outside this file.
 
+use std::cell::Cell;
 use std::marker::PhantomData;
 use std::panic::Location;
 use std::pin::Pin;
@@ -23,11 +24,15 @@ use laravel::model::{
 use laravel::prelude::*;
 use laravel::time::{SignedDuration, Timestamp};
 
+use crate::core::text::slug;
 use crate::models::User;
 use crate::modules::cycles::models::Cycle;
 use crate::modules::favourites::models::UserFavourite;
-use crate::modules::issues::models::{Issue, IssueActivity};
-use crate::modules::plans::models::Plan;
+use crate::modules::issues::models::{
+    Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
+};
+use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
+use crate::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use crate::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
 use crate::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
 use crate::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
@@ -114,7 +119,8 @@ impl IdColumn for u64 {}
 impl IdColumn for Option<u64> {}
 
 impl<M> Reference<M> {
-    /// `column` points at a row of `P`, which must be in the workspace and not soft-deleted.
+    /// `column` points at a row of `P`, which must be in the workspace, not soft-deleted and not
+    /// owned through a soft-deleted parent.
     pub const fn parent<P, T>(column: Column<M, T>) -> Self
     where
         P: WorkspaceOwned + Model<Key = u64>,
@@ -148,7 +154,7 @@ impl<M> Reference<M> {
     }
 
     /// Whether `id` may be stored in this column: a parent row of the door's workspace that is not
-    /// soft-deleted, or a member.
+    /// soft-deleted nor under a soft-deleted parent, or a member.
     async fn admits(&self, door: &CurrentWorkspace, id: u64) -> laravel::Result<bool> {
         match self.target {
             Target::Parent { is_visible, .. } => is_visible(door, id).await,
@@ -244,6 +250,9 @@ pub enum WorkspaceViolation {
     #[error("{model} rows are written only through the door's named functions.")]
     #[status(403)]
     NamedPathsOnly { model: &'static str },
+    #[error("`{table}` rows still belong to this row; delete them (and their files) first.")]
+    #[status(403)]
+    PolymorphicDependants { table: &'static str },
 }
 
 /// A foreign-key failure on a declared reference column (an id that names no row) reads as the
@@ -288,16 +297,43 @@ fn frozen_columns_unchanged<M: WorkspaceOwned>(before: &M, after: &M) -> laravel
     Ok(())
 }
 
-/// Ownership through a parent: the rows whose `foreign_key` points at a row of `P` in the workspace.
+/// Ownership through a parent: the rows whose `foreign_key` points at a row of `P` in the workspace
+/// that is not soft-deleted, nor owned through a soft-deleted row itself (PHP reaches such a row
+/// only through its parent's `SoftDeletes` relation, so a comment of a trashed issue is a `404`).
+///
+/// Only the door's with-trashed paths ([`CurrentWorkspace::query_with_trashed`] and
+/// [`CurrentWorkspace::force_delete`]) count the rows under a soft-deleted parent too.
 pub fn owned_through<M, P>(foreign_key: Column<M, u64>, workspace_id: u64) -> Condition
 where
     P: WorkspaceOwned + Model<Key = u64>,
 {
-    foreign_key.is_in(
-        __query::<P>()
-            .filter(P::in_workspace(workspace_id))
-            .select_column(P::META.key),
-    )
+    let parents = __query::<P>().filter(P::in_workspace(workspace_id));
+    let parents = match P::DELETED_AT {
+        Some(deleted_at) if !TRASHED_PARENTS.with(Cell::get) => parents.filter(deleted_at.is_null()),
+        _ => parents,
+    };
+    foreign_key.is_in(parents.select_column(P::META.key))
+}
+
+thread_local! {
+    /// Set only while [`owned_whatever_parents`] builds a condition. A condition is built
+    /// synchronously (no `await` between setting and resetting), so the flag never leaks into
+    /// another task's condition.
+    static TRASHED_PARENTS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// `M::in_workspace`, with the rows owned through a soft-deleted parent (at any depth) counted too:
+/// ownership alone, for the with-trashed paths. Every other caller of `in_workspace` gets the rows
+/// whose parents are all live.
+fn owned_whatever_parents<M: WorkspaceOwned>(workspace_id: u64) -> Condition {
+    struct Reset(bool);
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            TRASHED_PARENTS.with(|flag| flag.set(self.0));
+        }
+    }
+    let _reset = Reset(TRASHED_PARENTS.with(|flag| flag.replace(true)));
+    M::in_workspace(workspace_id)
 }
 
 /// The workspace a request (or an MCP call) acts in, for a user who is a member of it.
@@ -325,15 +361,28 @@ impl CurrentWorkspace {
         &self.role
     }
 
-    /// A query of `M`'s rows in this workspace, without soft-deleted rows.
+    /// A query of `M`'s rows in this workspace, without soft-deleted rows and without rows owned
+    /// through a soft-deleted parent (a comment or a plan of a trashed issue, a milestone or a plan
+    /// of a trashed project).
     ///
     /// Further `filter` calls are added with `and`, so they can only narrow it.
     pub fn query<M: WorkspaceOwned>(&self) -> Builder<M> {
         scoped(__query::<M>(), self.workspace.id)
     }
 
-    /// A query of `M`'s rows in this workspace, soft-deleted rows included.
+    /// A query of `M`'s rows in this workspace, soft-deleted rows included, and rows owned through
+    /// a soft-deleted parent too: the explicit opt-in to see what PHP reaches with `withTrashed`.
     pub fn query_with_trashed<M: WorkspaceOwned>(&self) -> Builder<M> {
+        __query::<M>().filter(owned_whatever_parents::<M>(self.workspace.id))
+    }
+
+    /// `M`'s rows in this workspace whose parents are all live, the row's own `deleted_at` aside: what
+    /// a write may leave behind (`create`, the read-back of `update`) and what `restore` may revive.
+    fn under_live_parents<M: WorkspaceOwned>(&self) -> Builder<M> {
+        debug_assert!(
+            !TRASHED_PARENTS.with(Cell::get),
+            "a narrow door path ran inside a widened condition"
+        );
         __query::<M>().filter(M::in_workspace(self.workspace.id))
     }
 
@@ -363,11 +412,12 @@ impl CurrentWorkspace {
     }
 
     /// The checks a freshly inserted row must pass before its transaction commits: its references,
-    /// then its ownership.
+    /// then its ownership, through parents that are all live (a plan of a trashed issue is
+    /// `OutsideWorkspace`).
     async fn admit<M: WorkspaceOwned>(&self, model: &M) -> laravel::Result<()> {
         self.verify_references(model).await?;
         let owned = self
-            .query_with_trashed::<M>()
+            .under_live_parents::<M>()
             .filter(M::META.key.eq(M::META.key.get(model).clone()))
             .exists()
             .await?;
@@ -381,11 +431,13 @@ impl CurrentWorkspace {
     /// and returns the row as stored: `ws.update(&issue, EditIssue { title, .. })`.
     ///
     /// In one transaction that joins the caller's: the row is read through the door with
-    /// `FOR UPDATE` (a row of another workspace, or a soft-deleted one, is `OutsideWorkspace`), the
+    /// `FOR UPDATE` (a row of another workspace, a soft-deleted one or one owned through a
+    /// soft-deleted parent is `OutsideWorkspace`), the
     /// changes are written to that locked row like the model's own `update` (only changed columns,
     /// `updated_at` stamped only when something changed, hooks and `Updated` events as usual), and
     /// the row is read back through the door. Then:
-    /// - a row that left the workspace (a `workspace_id` or parent change) is `OutsideWorkspace`;
+    /// - a row that left the workspace (a `workspace_id` or parent change), or moved under a
+    ///   soft-deleted parent, is `OutsideWorkspace`;
     /// - a changed key, `workspace_id`, `deleted_at`, counter or [`WorkspaceOwned::IMMUTABLE`]
     ///   column is `Immutable`;
     /// - each reference whose value changed must pass the same check as on `create`; unchanged
@@ -405,7 +457,7 @@ impl CurrentWorkspace {
                 .await
                 .map_err(foreign_key_violation::<M>)?;
             let after = self
-                .query_with_trashed::<M>()
+                .under_live_parents::<M>()
                 .filter(M::META.key.eq(key))
                 .first()
                 .await?
@@ -419,8 +471,9 @@ impl CurrentWorkspace {
 
     /// Soft-deletes `row` (sets `deleted_at` and `updated_at` to now, as PHP's `SoftDeletes`), for
     /// a model with [`WorkspaceOwned::DELETED_AT`]. The row is read through the door with
-    /// `FOR UPDATE` first, so a row of another workspace or one already trashed is
-    /// `OutsideWorkspace` (PHP never loads a trashed row without `withTrashed`).
+    /// `FOR UPDATE` first, so a row of another workspace, one already trashed or one owned through a
+    /// trashed parent is `OutsideWorkspace` (PHP never loads a trashed row without `withTrashed`).
+    /// Trash children before their parent (PHP's project delete trashes its milestones first).
     ///
     /// Quiet, as PHP's soft delete fires no `updated`: no `Updated` event is dispatched (the
     /// model's `updating` hook, if any, still runs). Code PHP attached to `deleted`/`trashed`
@@ -444,9 +497,10 @@ impl CurrentWorkspace {
 
     /// Un-trashes `row` (sets `deleted_at` to `NULL`), for a model with
     /// [`WorkspaceOwned::DELETED_AT`], and returns it as stored. The row is read through the door,
-    /// trashed rows included, with `FOR UPDATE`; a row of another workspace or one that is not
-    /// trashed is `OutsideWorkspace`. Like PHP's `restore`, which saves the model, `Updated` is
-    /// dispatched and `updated_at` is stamped.
+    /// trashed rows included, with `FOR UPDATE`; a row of another workspace, one that is not
+    /// trashed or one owned through a parent that is still trashed is `OutsideWorkspace` (restore
+    /// the parent first). Like PHP's `restore`, which saves the model, `Updated` is dispatched and
+    /// `updated_at` is stamped.
     pub async fn restore<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<M> {
         if !M::UPDATABLE {
             return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
@@ -456,7 +510,7 @@ impl CurrentWorkspace {
         let key = M::META.key.get(row).clone();
         db::transaction(async |_| {
             let mut current = self
-                .query_with_trashed::<M>()
+                .under_live_parents::<M>()
                 .filter(M::META.key.eq(key) & deleted_at.is_not_null())
                 .lock_for_update()
                 .first()
@@ -471,8 +525,10 @@ impl CurrentWorkspace {
     }
 
     /// Deletes `row` for good: PHP's `delete()` on a model without soft deletes, `forceDelete()` on
-    /// one with them. The row is read through the door, trashed rows included, with `FOR UPDATE`,
-    /// so a row of another workspace is `OutsideWorkspace`. The model's `deleting` hook runs and
+    /// one with them. The row is read through the door like [`query_with_trashed`](Self::query_with_trashed)
+    /// (trashed rows and rows under a trashed parent included: a trashed issue's plans are deleted
+    /// before the issue), with `FOR UPDATE`, so a row of another workspace is `OutsideWorkspace`.
+    /// The model's `deleting` hook runs and
     /// `Deleted` is dispatched, as PHP fires `deleting`/`deleted`.
     ///
     /// The schema's `ON DELETE` actions do not know about workspaces, so before deleting, every row
@@ -513,6 +569,7 @@ impl CurrentWorkspace {
             if keys.is_empty() {
                 continue;
             }
+            refuse_polymorphic_dependants(table, &keys).await?;
             for inbound in inbound_foreign_keys(table).await? {
                 let Some(owned) = OWNED_TABLES.iter().find(|owned| owned.table == inbound.table) else {
                     if unclassified_rows_reference(&inbound, &keys).await? {
@@ -648,7 +705,18 @@ impl CurrentWorkspace {
         .await
     }
 
-    /// The row with `key` in this workspace, not soft-deleted, locked until the transaction ends.
+    /// `row` read again through the door with `FOR UPDATE`, as stored now; a row of another workspace
+    /// (directly or through its parent), a soft-deleted one or one owned through a soft-deleted
+    /// parent is `OutsideWorkspace`. No events, no
+    /// writes. The lock lasts until the caller's transaction ends, so call it inside the transaction
+    /// that reads and then writes: demoting the current plan before inserting a new one, refusing a
+    /// duplicate relation (lock both issues in id order), ensuring labels (lock the team). Outside a
+    /// transaction the lock is released at once.
+    pub async fn lock<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<M> {
+        self.locked::<M>(M::META.key.get(row).clone()).await
+    }
+
+    /// The row with `key` as [`query`](Self::query) sees it, locked until the transaction ends.
     async fn locked<M: WorkspaceOwned>(&self, key: M::Key) -> laravel::Result<M> {
         self.query::<M>()
             .filter(M::META.key.eq(key))
@@ -697,8 +765,9 @@ impl CurrentWorkspace {
         .await
     }
 
-    /// Checks every [`WorkspaceOwned::REFERENCES`] of `row`: each non-null parent id names a row of
-    /// this workspace that is not soft-deleted, and each user id names a member.
+    /// Checks every [`WorkspaceOwned::REFERENCES`] of `row`: each non-null parent id names a row
+    /// [`query`](Self::query) sees (in this workspace, not soft-deleted, not under a soft-deleted
+    /// parent), and each user id names a member.
     ///
     /// `create` checks every reference; `update` checks only the references whose value changed.
     pub async fn verify_references<M: WorkspaceOwned>(&self, row: &M) -> laravel::Result<()> {
@@ -731,7 +800,8 @@ impl CurrentWorkspace {
     }
 
     /// A relationship to eager-load (`.with(..)`) or `load` on rows this door returned, whose related
-    /// rows are loaded through their own workspace condition and soft-delete filter, so a related
+    /// rows are loaded through their own workspace condition and soft-delete filter (as
+    /// [`query`](Self::query): a child of a soft-deleted parent is not loaded either), so a related
     /// row outside this workspace is never loaded. What the caller gets instead depends on the
     /// relationship: a required `BelongsTo<T>` whose parent is filtered out fails the whole query
     /// with an error (the framework refuses a missing required parent); an optional
@@ -972,21 +1042,6 @@ async fn insert_with_unique_slug(
         }
     }
     unreachable!("the last candidate returns")
-}
-
-/// Laravel's `Str::slug($title)`: transliterated to ASCII, `@` read as `at`, lowercased, anything
-/// but letters, digits, whitespace and `-`/`_` dropped, and runs of those separators and whitespace
-/// collapsed to one `-`, trimmed.
-fn slug(title: &str) -> String {
-    let ascii = deunicode::deunicode(title).replace('@', "-at-").to_lowercase();
-    let kept = ascii
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || c.is_whitespace() || matches!(c, '-' | '_'))
-        .collect::<String>();
-    kept.split(|c: char| c.is_whitespace() || matches!(c, '-' | '_'))
-        .filter(|part| !part.is_empty())
-        .collect::<Vec<_>>()
-        .join("-")
 }
 
 /// Proof that the caller is a running console command, which the operator functions require.
@@ -1795,6 +1850,44 @@ async fn inbound_foreign_keys(table: &str) -> laravel::Result<Vec<Inbound>> {
         .collect())
 }
 
+/// `force_delete` would leave rows of a polymorphic table behind: `media` and `plans` have no
+/// foreign key, so no `ON DELETE` reaches them. A row (or a row the delete cascades into) that
+/// still owns media or plans refuses the delete, so the caller deletes those, and the media files,
+/// first (PHP's medialibrary deletes them with the model; PHP never hard-deletes an issue).
+async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Result<()> {
+    let refuse = |table: &'static str| -> laravel::Result<()> {
+        Err(WorkspaceViolation::PolymorphicDependants { table }.into())
+    };
+    if table == IssueResource::META.table {
+        let media = __query::<Media>()
+            .filter(Media::model_type.eq(ISSUE_RESOURCE_MEDIA) & Media::model_id.is_in(keys.to_vec()))
+            .shared_lock()
+            .count()
+            .await?;
+        if media > 0 {
+            return refuse(Media::META.table);
+        }
+    }
+    let planable = if table == Issue::META.table {
+        Some(ISSUE_PLANABLE)
+    } else if table == Project::META.table {
+        Some(PROJECT_PLANABLE)
+    } else {
+        None
+    };
+    if let Some(planable) = planable {
+        let plans = __query::<Plan>()
+            .filter(Plan::planable_type.eq(planable) & Plan::planable_id.is_in(keys.to_vec()))
+            .shared_lock()
+            .count()
+            .await?;
+        if plans > 0 {
+            return refuse(Plan::META.table);
+        }
+    }
+    Ok(())
+}
+
 /// Whether any row of a table with no classified model points at `keys`.
 async fn unclassified_rows_reference(inbound: &Inbound, keys: &[u64]) -> laravel::Result<bool> {
     let table = inbound.table.as_str();
@@ -1845,7 +1938,7 @@ fn dependants<C: WorkspaceOwned + Model<Key = u64>>(
             .await?;
         let inside = __query::<C>()
             .filter(column.is_in(keys))
-            .filter(C::in_workspace(workspace_id))
+            .filter(owned_whatever_parents::<C>(workspace_id))
             .shared_lock()
             .get()
             .await?
@@ -1878,6 +1971,13 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<Cycle>(),
     owned_table::<UserFavourite>(),
     owned_table::<IssueActivity>(),
+    owned_table::<Comment>(),
+    owned_table::<IssueRelation>(),
+    owned_table::<IssueResource>(),
+    owned_table::<Media>(),
+    owned_table::<IssueSubscription>(),
+    owned_table::<Attachment>(),
+    owned_table::<Reaction>(),
     owned_table::<Plan>(),
 ];
 
@@ -1887,8 +1987,15 @@ pub fn __owned_tables() -> Vec<&'static str> {
     OWNED_TABLES.iter().map(|owned| owned.table).collect()
 }
 
-/// `query` narrowed to the workspace's rows that are not soft-deleted.
+/// `query` narrowed to the workspace's rows that are not soft-deleted, under parents that are not
+/// either ([`owned_through`]).
 fn scoped<M: WorkspaceOwned>(query: Builder<M>, workspace_id: u64) -> Builder<M> {
+    // An `in_workspace` that reached the narrow door while `owned_whatever_parents` builds a
+    // condition would be widened with it: a future misuse shows up in the tests.
+    debug_assert!(
+        !TRASHED_PARENTS.with(Cell::get),
+        "a narrow door path ran inside a widened condition"
+    );
     let query = query.filter(M::in_workspace(workspace_id));
     match M::DELETED_AT {
         Some(deleted_at) => query.filter(deleted_at.is_null()),

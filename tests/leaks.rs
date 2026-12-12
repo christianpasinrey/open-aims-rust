@@ -719,11 +719,8 @@ async fn leak_issues_index_corrupted_references(app: Application) -> laravel::Re
     assert_eq!(linked_row["project"], serde_json::Value::Null, "B's project");
     assert_eq!(linked_row["labels"], json!([]), "B's label");
     assert!(linked_row.get("cycle").is_none() && linked_row.get("parent").is_none());
-    // Users are not workspace-owned: PHP shows any assignee, and so does the port...
-    assert_eq!(
-        linked_row["assignee"],
-        json!({ "id": b.user.id, "name": "Ben Example", "email": "ben@example.test" })
-    );
+    // PHP shows any assignee; the port shows a user only while a member of A (deviation, close-out).
+    assert_eq!(linked_row["assignee"], serde_json::Value::Null, "B's user");
     let restated_row = &issues[1];
     assert_eq!(restated_row["state"], serde_json::Value::Null, "B's workflow state");
     assert_eq!(
@@ -741,6 +738,8 @@ async fn leak_issues_index_corrupted_references(app: Application) -> laravel::Re
         "Provision staging cluster",
         "Document runbooks",
         "Rotate API credentials",
+        "Ben Example",
+        "ben@example.test",
     ] {
         assert!(!text.contains(secret), "{secret} leaked into GET /issues");
     }
@@ -1260,6 +1259,590 @@ async fn leak_mcp_teams_create(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+// ---- Phase 2 task 1 ----
+
+/// The activity recorder copies names into payloads: a state, project, cycle, milestone, label or
+/// assignee outside the workspace must record `null`, never B's name, and B's rows stay as they were.
+#[laravel::test]
+async fn leak_issue_activity_never_copies_names_of_another_workspace(app: Application) -> laravel::Result<()> {
+    use app::modules::cycles::models::Cycle;
+    use app::modules::issues::activity::{record, snapshot};
+    use app::modules::issues::models::IssueActivity;
+    use app::modules::teams::models::{IssueLabel, Label};
+
+    let (a, b) = two_workspaces(&app).await?;
+    let b_project = create!(Project::factory() { workspace: &b.workspace, name: "Secret B" }).await?;
+    let b_milestone = create!(ProjectMilestone::factory() { project: &b_project, name: "Hidden B" }).await?;
+    let b_cycle = create!(Cycle::factory() { team: &b.team, name: "Cycle B" }).await?;
+    let b_label = create!(Label::factory() { team: &b.team, name: "label-b" }).await?;
+    let stranger = create!(User::factory() { name: "Stranger B" }).await?;
+    let ws_a = a.door().await?;
+    let issue = &a.issues[0];
+
+    let before = snapshot(&ws_a, issue).await?;
+    let (issue_id, state, project, milestone, cycle, label, assignee) = (
+        issue.id,
+        b.states[3].id,
+        b_project.id,
+        b_milestone.id,
+        b_cycle.id,
+        b_label.id,
+        stranger.id,
+    );
+    db::query!(
+        "UPDATE issues SET workflow_state_id = {state}, project_id = {project}, project_milestone_id = {milestone},
+         cycle_id = {cycle}, assignee_user_id = {assignee} WHERE id = {issue_id}"
+    )
+    .update()
+    .await?;
+    db::query!("INSERT INTO issue_labels (issue_id, label_id) VALUES ({issue_id}, {label})")
+        .update()
+        .await?;
+    let after = ws_a
+        .query::<Issue>()
+        .filter(Issue::id.eq(issue_id))
+        .first()
+        .await?
+        .expect("A's issue");
+
+    record(&ws_a, &after, &before, Some(a.user.id)).await?;
+
+    let rows = ws_a
+        .query::<IssueActivity>()
+        .filter(IssueActivity::issue_id.eq(issue_id))
+        .get()
+        .await?;
+    assert!(rows.len() >= 5, "the changes are recorded: {}", rows.len());
+    let written = serde_json::to_string(&rows).unwrap();
+    for secret in ["Secret B", "Hidden B", "Cycle B", "label-b", "Stranger B"] {
+        assert!(!written.contains(secret), "{secret} leaked: {written}");
+    }
+    assert!(!rows.iter().any(|row| row.kind == "label_added"));
+    assert_eq!(
+        ws_a.query::<IssueLabel>()
+            .filter(IssueLabel::issue_id.eq(issue_id))
+            .count()
+            .await?,
+        1,
+        "the corrupted pivot row exists but names nothing"
+    );
+    assert!(
+        b.door().await?.query::<IssueActivity>().get().await?.is_empty(),
+        "B's activity is untouched"
+    );
+    Ok(())
+}
+
+// ---- Phase 2 task 3 ----
+
+/// `GET /issues/{identifier}` and its preview: B's identifier answers like an unknown one, and rows of
+/// B reached through corrupt references of A's issue never reach the page.
+mod issue_show {
+    use app::models::User;
+    use app::modules::cycles::models::Cycle;
+    use app::modules::issues::models::{Comment, Issue, IssueActivity, IssueRelation, IssueResource};
+    use app::modules::media::models::Media;
+    use app::modules::plans::models::{ISSUE_PLANABLE, Plan};
+    use app::modules::projects::models::Project;
+    use app::modules::teams::models::{IssueLabel, Label};
+    use laravel::db;
+    use laravel::model::create;
+    use laravel::testing::prelude::*;
+    use serde_json::{Value, json};
+
+    use super::support::two_workspaces;
+
+    async fn get(app: &Application, user: &User, uri: &str) -> (u16, Value) {
+        let response = app.get(uri).acting_as(user).header("accept", "application/json").await;
+        let status: u16 = response.status().into();
+        let json = if status == 200 && !uri.ends_with("/preview") {
+            Value::Null
+        } else {
+            response.json()
+        };
+        (status, json)
+    }
+
+    #[laravel::test]
+    async fn leak_issue_show_and_preview_answer_b_identifiers_like_unknown_ones(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        for suffix in ["", "/preview"] {
+            let foreign = get(&app, &a.user, &format!("/issues/BBB-1{suffix}")).await;
+            let unknown = get(&app, &a.user, &format!("/issues/QQQ-1{suffix}")).await;
+            assert_eq!(foreign, unknown, "{suffix}");
+            assert_eq!(foreign.0, 404);
+            let own = get(&app, &a.user, &format!("/issues/AAA-1{suffix}")).await;
+            assert_eq!(own.0, 200, "A's own issue{suffix}");
+        }
+        // A's number in B's team, and B's number under A's key.
+        assert_eq!(get(&app, &a.user, "/issues/AAA-99").await.0, 404);
+        assert_eq!(
+            get(&app, &b.user, "/issues/AAA-1").await.0,
+            404,
+            "and the other way round"
+        );
+        assert_eq!(
+            b.door().await?.query::<Issue>().count().await?,
+            3,
+            "B's issues are untouched"
+        );
+        Ok(())
+    }
+
+    /// Everything of B that could be reached from A's issue through a corrupt copied row, with names
+    /// no row of A has.
+    #[laravel::test]
+    async fn leak_issue_show_never_renders_rows_of_another_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let issue = &a.issues[0];
+        let b_issue = &b.issues[0];
+
+        let b_label = create!(Label::factory() { team: &b.team, name: "Bsecret label" }).await?;
+        let b_project =
+            create!(Project::factory() { workspace: &b.workspace, name: "Bsecret project", slug: "bsecret-project" })
+                .await?;
+        let b_cycle = create!(Cycle::factory() { team: &b.team, name: "Bsecret cycle" }).await?;
+        let b_resource = create!(IssueResource::factory() {
+            issue_id: b_issue.id,
+            kind: "file",
+            name: "Bsecret resource",
+            url: Option::<String>::None,
+            created_by_user_id: b.user.id,
+        })
+        .await?;
+        create!(Media::factory() { model_id: b_resource.id, file_name: "bsecret-file.pdf" }).await?;
+        create!(Comment::factory() { issue_id: b_issue.id, user_id: b.user.id, body: "Bsecret comment" }).await?;
+        create!(Plan::factory() {
+            planable_type: ISSUE_PLANABLE,
+            planable_id: b_issue.id,
+            content: "Bsecret plan",
+        })
+        .await?;
+        create!(IssueActivity::factory() { issue_id: b_issue.id, actor_user_id: b.user.id }).await?;
+
+        // The corrupt rows: A's issue points at B's label, project, cycle, state, parent and
+        // assignee; relations, children, a comment, an activity and a resource tie it to B.
+        let (b_state, b_child) = (b.states[1].id, b.issues[1].id);
+        db::query!(
+            "UPDATE issues SET project_id = {b_project.id}, cycle_id = {b_cycle.id}, parent_issue_id = {b_issue.id},
+             workflow_state_id = {b_state}, assignee_user_id = {b.user.id} WHERE id = {issue.id}"
+        )
+        .update()
+        .await?;
+        create!(IssueLabel::factory() { issue_id: issue.id, label_id: b_label.id }).await?;
+        for (source, target, kind) in [
+            (issue.id, b_issue.id, "blocks"),
+            (b_issue.id, issue.id, "blocks"),
+            (issue.id, b_issue.id, "related"),
+        ] {
+            create!(IssueRelation::factory() { source_issue_id: source, target_issue_id: target, kind: kind }).await?;
+        }
+        db::query!("UPDATE issues SET parent_issue_id = {issue.id} WHERE id = {b_child}")
+            .update()
+            .await?;
+        create!(Comment::factory() { issue_id: issue.id, user_id: b.user.id, body: "A's own comment text" }).await?;
+        create!(IssueActivity::factory() { issue_id: issue.id, actor_user_id: b.user.id }).await?;
+        // A's own file resource, created by a user of B's only.
+        let a_resource = create!(IssueResource::factory() {
+            issue_id: issue.id,
+            kind: "file",
+            name: "A's file",
+            url: Option::<String>::None,
+            created_by_user_id: b.user.id,
+        })
+        .await?;
+        create!(Media::factory() { model_id: a_resource.id, file_name: "a-file.pdf" }).await?;
+
+        let response = app.get("/issues/AAA-1").acting_as(&a.user).await;
+        response.assert_ok();
+        let props = Value::Object(response.assert_inertia().page().props.clone());
+        let page = &props["issue"];
+
+        assert_eq!(page["title"], "AAA-1", "A's own issue is there");
+        assert_eq!(page["state"], Value::Null, "B's state");
+        assert_eq!(page["project"], Value::Null, "B's project");
+        assert_eq!(page["cycle"], Value::Null, "B's cycle");
+        assert_eq!(page["parent"], Value::Null, "B's parent issue");
+        assert_eq!(page["labels"], json!([]), "B's label");
+        assert_eq!(page["assignee"], Value::Null, "an assignee who is not a member");
+        assert_eq!(page["children"], json!([]), "a child of B's");
+        assert_eq!(
+            props["relations"],
+            json!({ "blocks": [], "blocked_by": [], "related": [], "duplicate_of": [] }),
+            "relations to B's issue"
+        );
+        assert_eq!(props["comments"].as_array().unwrap().len(), 1, "A's own comment row");
+        assert_eq!(
+            props["comments"][0]["user"],
+            Value::Null,
+            "a comment author of B's only"
+        );
+        assert_eq!(props["activities"].as_array().unwrap().len(), 1);
+        assert_eq!(props["activities"][0]["actor"], Value::Null, "an actor of B's only");
+        assert_eq!(page["resources"][0]["creator"], Value::Null);
+        assert_eq!(
+            page["resources"][0]["url"].as_str().unwrap().rsplit('/').next(),
+            Some("a-file.pdf"),
+            "A's own file"
+        );
+
+        let text = props.to_string();
+        for secret in [
+            "BBB-1",
+            "BBB-2",
+            "BBB-3",
+            "Bsecret",
+            "bsecret",
+            &b.user.name,
+            &b.user.email,
+        ] {
+            assert!(!text.contains(secret), "{secret} leaked into the page: {text}");
+        }
+
+        // The preview of A's issue: B's state, project and assignee are absent too.
+        let (status, preview) = get(&app, &a.user, "/issues/AAA-1/preview").await;
+        assert_eq!(status, 200);
+        assert_eq!(preview["state"], Value::Null);
+        assert_eq!(preview["project"], Value::Null);
+        assert_eq!(preview["assignee"], Value::Null);
+        let text = preview.to_string();
+        for secret in ["Bsecret", &b.user.name, &b.user.email] {
+            assert!(!text.contains(secret), "{secret} leaked into the preview");
+        }
+
+        // B's rows are untouched and still B's.
+        assert_eq!(b.door().await?.query::<Comment>().count().await?, 1);
+        assert_eq!(b.door().await?.query::<Plan>().count().await?, 1);
+        Ok(())
+    }
+}
+
+// ---- Phase 2 task 3, fix round 1 ----
+
+mod issue_show_payloads {
+    use app::modules::cycles::models::Cycle;
+    use app::modules::issues::models::IssueActivity;
+    use app::modules::projects::models::{Project, ProjectMilestone};
+    use app::modules::teams::models::{Label, WorkflowState};
+    use laravel::model::create;
+    use laravel::testing::prelude::*;
+    use serde_json::{Value, json};
+
+    use super::support::two_workspaces;
+
+    /// Activities copied from PHP before decision D2 can name rows of another workspace next to
+    /// their ids. The page blanks those names and keeps the names of A's own rows.
+    #[laravel::test]
+    async fn leak_issue_show_blanks_names_in_activity_payloads_of_another_workspace(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let issue = &a.issues[0];
+        let a_label = create!(Label::factory() { team: &a.team, name: "Alabel", color: "#111111" }).await?;
+        let b_label = create!(Label::factory() { team: &b.team, name: "Bsecret label", color: "#bbbbbb" }).await?;
+        let b_project =
+            create!(Project::factory() { workspace: &b.workspace, name: "Bsecret project", slug: "bsecret-slug" })
+                .await?;
+        let b_cycle = create!(Cycle::factory() { team: &b.team, name: "Bsecret cycle" }).await?;
+        let b_milestone =
+            create!(ProjectMilestone::factory() { project: &b_project, name: "Bsecret milestone" }).await?;
+        let b_state =
+            create!(WorkflowState::factory() { team: &b.team, name: "Bsecret state", color: "#bbbbbb" }).await?;
+
+        let rows = [
+            (
+                "assigned",
+                json!({ "user_id": b.user.id, "user_name": "Bsecret person" }),
+            ),
+            (
+                "project_set",
+                json!({ "project_id": b_project.id, "project_name": "Bsecret project", "project_slug": "bsecret-slug" }),
+            ),
+            (
+                "cycle_set",
+                json!({ "cycle_id": b_cycle.id, "cycle_name": "Bsecret cycle", "cycle_number": 9 }),
+            ),
+            (
+                "milestone_set",
+                json!({ "milestone_id": b_milestone.id, "milestone_name": "Bsecret milestone" }),
+            ),
+            (
+                "label_added",
+                json!({ "label_id": b_label.id, "label_name": "Bsecret label", "label_color": "#bbbbbb" }),
+            ),
+            (
+                "label_removed",
+                json!({ "label_id": b_label.id, "label_name": "Bsecret label", "label_color": "#bbbbbb" }),
+            ),
+            (
+                "status_changed",
+                json!({
+                    "to": { "id": b_state.id, "name": "Bsecret state", "type": "started", "color": "#bbbbbb" },
+                    "from": { "id": a.states[1].id, "name": "Backlog", "type": "backlog", "color": "#64748b" },
+                }),
+            ),
+            (
+                "label_added",
+                json!({ "label_id": a_label.id, "label_name": "Alabel", "label_color": "#111111" }),
+            ),
+            // An id that is a numeric string, one that is missing and one that is not a number: the
+            // name is shown only when its id was found in the workspace.
+            (
+                "assigned",
+                json!({ "user_id": b.user.id.to_string(), "user_name": "Bsecret person string" }),
+            ),
+            (
+                "project_set",
+                json!({ "project_name": "Bsecret missing id", "project_slug": "bsecret-missing" }),
+            ),
+            (
+                "label_added",
+                json!({ "label_id": "abc", "label_name": "Bsecret abc", "label_color": "#bbbbbb" }),
+            ),
+            // A kind the page does not know fails closed: its keys stay, its values are `null`.
+            (
+                "invented_kind",
+                json!({ "thing_id": b.user.id, "thing_name": "Bsecret invented", "nested": { "name": "Bsecret nested" } }),
+            ),
+            // A numeric string that names A's own row is found, as a number would be.
+            (
+                "label_removed",
+                json!({ "label_id": a_label.id.to_string(), "label_name": "Alabel", "label_color": "#111111" }),
+            ),
+        ];
+        for (kind, payload) in rows {
+            create!(IssueActivity::factory() { issue_id: issue.id, kind: kind, payload: payload }).await?;
+        }
+
+        let response = app.get("/issues/AAA-1").acting_as(&a.user).await;
+        response.assert_ok();
+        let props = Value::Object(response.assert_inertia().page().props.clone());
+        let payloads: Vec<&Value> = props["activities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| &row["payload"])
+            .collect();
+
+        assert_eq!(payloads[0], &json!({ "user_id": b.user.id, "user_name": null }));
+        assert_eq!(
+            payloads[1],
+            &json!({ "project_id": b_project.id, "project_name": null, "project_slug": null })
+        );
+        assert_eq!(
+            payloads[2],
+            &json!({ "cycle_id": b_cycle.id, "cycle_name": null, "cycle_number": null }),
+            "every field but the id is hidden"
+        );
+        assert_eq!(
+            payloads[8],
+            &json!({ "user_id": b.user.id.to_string(), "user_name": null }),
+            "a string id"
+        );
+        assert_eq!(
+            payloads[9],
+            &json!({ "project_name": null, "project_slug": null }),
+            "a missing id"
+        );
+        assert_eq!(
+            payloads[10],
+            &json!({ "label_id": "abc", "label_name": null, "label_color": null }),
+            "an id that is not a number"
+        );
+        assert_eq!(
+            payloads[12]["label_name"], "Alabel",
+            "a string id found in the workspace"
+        );
+        assert_eq!(
+            payloads[11],
+            &json!({ "thing_id": null, "thing_name": null, "nested": null }),
+            "an unknown kind"
+        );
+        assert_eq!(payloads[3]["milestone_name"], Value::Null);
+        assert_eq!(payloads[4]["label_name"], Value::Null);
+        assert_eq!(payloads[4]["label_id"], b_label.id, "the id stays, as stored");
+        assert_eq!(payloads[5]["label_name"], Value::Null);
+        assert_eq!(
+            payloads[6]["to"],
+            json!({ "id": b_state.id, "name": null, "type": null, "color": null })
+        );
+        assert_eq!(payloads[6]["from"]["name"], "Backlog", "A's own state keeps its name");
+        assert_eq!(payloads[7]["label_name"], "Alabel", "A's own label keeps its name");
+        let keys: Vec<&String> = payloads[6]["to"].as_object().unwrap().keys().collect();
+        assert_eq!(keys, ["id", "name", "type", "color"], "keys and order as stored");
+
+        let text = props.to_string();
+        for secret in ["Bsecret", "bsecret", &b.user.name] {
+            assert!(!text.contains(secret), "{secret} leaked into the page: {text}");
+        }
+        Ok(())
+    }
+}
+
+// ---- Phase 2 task 2 ----
+
+/// Everything the issue writes can change, in workspace B and in A: rows, history, labels, counters.
+async fn p22_state(fixture: &support::WsFixture) -> laravel::Result<serde_json::Value> {
+    use app::modules::issues::models::IssueActivity;
+    use app::modules::teams::models::IssueLabel;
+    let ids = fixture.issue_ids();
+    Ok(json!({
+        "issues": Issue::query()
+            .filter(Issue::workspace_id.eq(fixture.workspace.id))
+            .order_by(Issue::id)
+            .get()
+            .await?,
+        "counter": Team::find_or_fail(fixture.team.id).await?.issue_counter,
+        "activities": IssueActivity::query().filter(IssueActivity::issue_id.is_in(ids.clone())).count().await?,
+        "labels": IssueLabel::query().filter(IssueLabel::issue_id.is_in(ids)).count().await?,
+    }))
+}
+
+/// B's rows that A's user will point at.
+struct P22Foreign {
+    state: u64,
+    project: u64,
+    cycle: u64,
+    label: u64,
+    user: u64,
+}
+
+async fn p22_foreign(b: &support::WsFixture) -> laravel::Result<P22Foreign> {
+    let project = create!(Project::factory() { workspace: &b.workspace, name: "Secret B" }).await?;
+    let cycle = create!(app::modules::cycles::models::Cycle::factory() { team: &b.team, name: "Cycle B" }).await?;
+    let label = create!(Label::factory() { team: &b.team, name: "label-b" }).await?;
+    Ok(P22Foreign {
+        state: b.states[3].id,
+        project: project.id,
+        cycle: cycle.id,
+        label: label.id,
+        user: b.user.id,
+    })
+}
+
+async fn p22_consistent(app: &Application) -> laravel::Result<(support::WsFixture, support::WsFixture)> {
+    let (mut a, mut b) = two_workspaces(app).await?;
+    laravel::model::update!(a.team { issue_counter: 3_u64 }).await?;
+    laravel::model::update!(b.team { issue_counter: 3_u64 }).await?;
+    Ok((a, b))
+}
+
+/// A user of A, with B's identifiers on every route that takes one: the answer is the one for an
+/// identifier that names nothing, and no row of B changes.
+#[laravel::test]
+async fn leak_issue_writes_with_identifiers_of_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = p22_consistent(&app).await?;
+    let (a_before, b_before) = (p22_state(&a).await?, p22_state(&b).await?);
+
+    for (method, suffix, body) in [
+        ("PATCH", "", Some(json!({ "title": "Hijacked", "priority": 1 }))),
+        ("POST", "/archive", None),
+        ("POST", "/unarchive", None),
+        ("DELETE", "", None),
+    ] {
+        let mut answers = Vec::new();
+        for identifier in ["BBB-1", "ZZZ-1"] {
+            let uri = format!("/issues/{identifier}{suffix}");
+            let request = match method {
+                "PATCH" => app.patch(&uri),
+                "DELETE" => app.delete(&uri),
+                _ => app.post(&uri),
+            }
+            .acting_as(&a.user)
+            .header("accept", "application/json");
+            let response = match &body {
+                Some(body) => request.json(body.clone()).await,
+                None => request.await,
+            };
+            answers.push((response.status().as_u16(), response.json()));
+        }
+        assert_eq!(
+            answers[0], answers[1],
+            "{method} {suffix}: B's key answers like an unknown key"
+        );
+        assert_eq!(answers[0].0, 404);
+    }
+
+    let store = app
+        .post("/issues")
+        .acting_as(&a.user)
+        .json(json!({ "team_key": "BBB", "title": "Hijacked" }))
+        .await;
+    let unknown = app
+        .post("/issues")
+        .acting_as(&a.user)
+        .json(json!({ "team_key": "ZZZ", "title": "Hijacked" }))
+        .await;
+    assert_eq!(
+        (store.status().as_u16(), store.json()),
+        (unknown.status().as_u16(), unknown.json())
+    );
+
+    assert_eq!(p22_state(&b).await?, b_before, "B is untouched");
+    assert_eq!(p22_state(&a).await?, a_before, "so is A");
+    Ok(())
+}
+
+/// B's ids in the body of a store and of an update are refused exactly like ids that exist nowhere,
+/// and nothing is written (decision D2: PHP accepted them).
+#[laravel::test]
+async fn leak_issue_writes_with_ids_of_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = p22_consistent(&app).await?;
+    let foreign = p22_foreign(&b).await?;
+    let (a_before, b_before) = (p22_state(&a).await?, p22_state(&b).await?);
+    let nowhere = 999_999_999_u64;
+
+    let pairs = |id: fn(&P22Foreign) -> u64, field: &'static str| (field, id(&foreign), nowhere);
+    let store_fields = [
+        pairs(|f| f.state, "state_id"),
+        pairs(|f| f.project, "project_id"),
+        pairs(|f| f.cycle, "cycle_id"),
+        pairs(|f| f.user, "assignee_user_id"),
+    ];
+    for (field, theirs, none) in store_fields {
+        let answer = |id: u64| {
+            let mut body = json!({ "team_key": "AAA", "title": "x" });
+            body[field] = json!(id);
+            app.post("/issues").acting_as(&a.user).json(body)
+        };
+        let (theirs, none) = (answer(theirs).await, answer(none).await);
+        assert_eq!(theirs.status().as_u16(), 422, "store {field}");
+        assert_eq!(
+            theirs.json(),
+            none.json(),
+            "store {field}: like an id that exists nowhere"
+        );
+    }
+
+    let update_fields = [
+        ("workflow_state_id", json!(foreign.state), json!(nowhere)),
+        ("project_id", json!(foreign.project), json!(nowhere)),
+        ("cycle_id", json!(foreign.cycle), json!(nowhere)),
+        ("assignee_user_id", json!(foreign.user), json!(nowhere)),
+        ("labels", json!([foreign.label]), json!([nowhere])),
+    ];
+    for (field, theirs, none) in update_fields {
+        let answer = |value: serde_json::Value| {
+            app.patch("/issues/AAA-1")
+                .acting_as(&a.user)
+                .json(json!({ field: value }))
+        };
+        let (theirs, none) = (answer(theirs).await, answer(none).await);
+        assert_eq!(theirs.status().as_u16(), 422, "update {field}");
+        assert_eq!(
+            theirs.json(),
+            none.json(),
+            "update {field}: like an id that exists nowhere"
+        );
+    }
+
+    assert_eq!(p22_state(&a).await?, a_before, "nothing was written in A");
+    assert_eq!(p22_state(&b).await?, b_before, "nor in B");
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------------------------
 // Task 1.5: invitations, join requests, discovery, user search
 
@@ -1500,3 +2083,1488 @@ async fn leak_joining_a_private_or_unknown_slug_changes_nothing(app: Application
 
     Ok(())
 }
+
+// ---- Phase 2 task 4 ----
+
+/// A resource of B's issue: a link, and a file with its media row and its stored file.
+struct P24Foreign {
+    link: u64,
+    file: u64,
+    media: app::modules::media::models::Media,
+}
+
+async fn p24_foreign(b: &support::WsFixture, disk: &laravel::storage::FakeDisk) -> laravel::Result<P24Foreign> {
+    use app::modules::issues::models::IssueResource;
+    use app::modules::media::models::Media;
+    let link = create!(IssueResource::factory() { issue_id: b.issues[0].id, name: "B link" }).await?;
+    let file = create!(IssueResource::factory() {
+        issue_id: b.issues[0].id,
+        kind: "file",
+        name: "B secret.pdf",
+        url: None::<String>,
+    })
+    .await?;
+    let media = create!(Media::factory() { model_id: file.id, file_name: "secret.pdf", name: "B secret.pdf" }).await?;
+    disk.put(&app::modules::media::files::path_of(&media), "B's file")
+        .await?;
+    Ok(P24Foreign {
+        link: link.id,
+        file: file.id,
+        media,
+    })
+}
+
+/// Every resource, media row, activity and stored file there is, for a before/after comparison.
+async fn p24_state(disk: &laravel::storage::FakeDisk) -> laravel::Result<serde_json::Value> {
+    use app::modules::issues::models::{IssueActivity, IssueResource};
+    use app::modules::media::models::Media;
+    use laravel::stream::TryStreamExt;
+    let mut files: Vec<String> = disk.all_files("").try_collect().await?;
+    files.sort();
+    Ok(json!({
+        "resources": IssueResource::query().order_by(IssueResource::id).get().await?,
+        "media": Media::query().order_by(Media::id).get().await?,
+        "activities": IssueActivity::query().count().await?,
+        "files": files,
+    }))
+}
+
+/// A user of A, with B's identifiers and B's resource ids: the answer is the one for something that
+/// names nothing, and no row or file of B changes.
+#[laravel::test]
+async fn leak_issue_resources_with_identifiers_and_ids_of_another_workspace(app: Application) -> laravel::Result<()> {
+    use app::modules::media::models::Media;
+    use laravel::http::client::Attachment;
+    let disk = laravel::storage::fake("public")?;
+    let (a, b) = two_workspaces(&app).await?;
+    let foreign = p24_foreign(&b, &disk).await?;
+    let before = p24_state(&disk).await?;
+
+    let mut answers = Vec::new();
+    for identifier in ["BBB-1", "ZZZ-1"] {
+        let link = app
+            .post(format!("/issues/{identifier}/resources"))
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .json(json!({ "type": "link", "name": "x", "url": "https://example.test/x" }))
+            .await;
+        let file = app
+            .post(format!("/issues/{identifier}/resources"))
+            .acting_as(&a.user)
+            .attach("file", Attachment::from_data("x", "x.txt"))
+            .form([("type", "file")])
+            .header("accept", "application/json")
+            .await;
+        answers.push((link.status().as_u16(), link.json(), file.status().as_u16(), file.json()));
+    }
+    assert_eq!(answers[0], answers[1], "B's key answers like an unknown key");
+    assert_eq!(answers[0].0, 404);
+
+    // B's resource ids through B's identifier, through A's own, and an id that exists nowhere.
+    let mut deletes = Vec::new();
+    for uri in [
+        format!("/issues/BBB-1/resources/{}", foreign.link),
+        format!("/issues/BBB-1/resources/{}", foreign.file),
+        format!("/issues/AAA-1/resources/{}", foreign.link),
+        format!("/issues/AAA-1/resources/{}", foreign.file),
+        "/issues/AAA-1/resources/999999".to_owned(),
+    ] {
+        let response = app
+            .delete(&uri)
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        deletes.push((response.status().as_u16(), response.json()["message"].clone()));
+    }
+    assert_eq!(deletes[0].0, 404);
+    assert_eq!(
+        deletes[2], deletes[4],
+        "B's resource on A's issue is one that does not exist"
+    );
+    assert_eq!(deletes[3], deletes[4]);
+    assert_eq!(deletes[4].1, json!("Resource not found."));
+
+    assert_eq!(
+        p24_state(&disk).await?,
+        before,
+        "nothing of B changed, no file was stored or removed"
+    );
+    disk.assert_exists(&app::modules::media::files::path_of(&foreign.media))
+        .await;
+
+    assert_eq!(
+        a.door().await?.query::<Media>().count().await?,
+        0,
+        "B's media row is invisible from A's door"
+    );
+    assert_eq!(
+        b.door().await?.query::<Media>().count().await?,
+        1,
+        "and visible from B's own"
+    );
+    Ok(())
+}
+
+// ---- Phase 2 task 5 ----
+
+/// `GET /inbox` and `GET /plans/{plan}/raw`: B's rows never reach A's inbox (not even through a corrupt
+/// row that names A's user), a preview of B's identifier is `null`, a user who is not a member is never
+/// named, and B's plans answer like an id that does not exist.
+mod inbox_and_raw_plans {
+    use crate::support::{join, two_workspaces};
+    use app::models::User;
+    use app::modules::issues::models::{Comment, Issue};
+    use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
+    use app::modules::projects::models::Project;
+    use app::modules::teams::models::{IssueLabel, Label};
+    use laravel::db;
+    use laravel::model::{create, update};
+    use laravel::testing::prelude::*;
+    use serde_json::Value;
+
+    fn props(response: &laravel::testing::TestResponse) -> serde_json::Map<String, Value> {
+        let page = response.assert_inertia();
+        page.page().props.clone().into_iter().collect()
+    }
+
+    #[laravel::test]
+    async fn leak_the_inbox_never_shows_rows_of_another_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        // Corrupt rows of B that name A's user: assigned to them, created by them.
+        let secret = Issue::factory()
+            .in_team(&b.team, &b.states[1], &a.user)
+            .create()
+            .number(10)
+            .title("Secret of B")
+            .assignee_user_id(a.user.id)
+            .await?;
+        // B's person comments on B's issue, and (corrupt) on A's issue.
+        create!(Comment::factory() { issue_id: secret.id, user_id: b.user.id, body: "B comment on B" }).await?;
+        create!(Comment::factory() { issue_id: a.issues[0].id, user_id: b.user.id, body: "from outside" }).await?;
+
+        let response = app.get("/inbox").acting_as(&a.user).await;
+        response.assert_ok();
+        let feed = props(&response)["feed"].clone();
+        let feed = feed.as_array().unwrap();
+        let titles: Vec<_> = feed
+            .iter()
+            .map(|entry| entry["issue"]["title"].as_str().unwrap())
+            .collect();
+        assert!(!titles.contains(&"Secret of B"), "B's issue never shows: {titles:?}");
+        assert!(
+            titles.iter().all(|title| title.starts_with("AAA-")),
+            "only A's issues: {titles:?}"
+        );
+        assert_eq!(
+            props(&response)["counts"]["assigned"],
+            0,
+            "B's issue is not an assigned entry"
+        );
+        let text = response.text();
+        for forbidden in ["Secret of B", "B comment on B", &b.user.email, &b.user.name] {
+            assert!(!text.contains(forbidden), "the page names {forbidden}");
+        }
+
+        // A's own rows are there: three created entries, and the comment of the outsider with no actor.
+        assert_eq!(feed.iter().filter(|entry| entry["kind"] == "created").count(), 3);
+        let outside = feed
+            .iter()
+            .find(|entry| entry["kind"] == "commented")
+            .expect("the comment on A's issue");
+        assert_eq!(outside["snippet"], "from outside");
+        assert_eq!(outside["actor"], Value::Null, "a user who is not a member is not named");
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_a_user_who_left_is_not_named_in_the_inbox(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let leaver = User::factory().create().await?;
+        join(&a.workspace, &leaver, "member").await?;
+        create!(Comment::factory() { issue_id: a.issues[0].id, user_id: leaver.id, body: "bye" }).await?;
+        let mut issue = Issue::factory()
+            .in_team(&a.team, &a.states[1], &leaver)
+            .create()
+            .number(20)
+            .title("By the leaver")
+            .assignee_user_id(a.user.id)
+            .await?;
+        update!(issue {
+            title: "By the leaver, edited"
+        })
+        .await?;
+
+        let named = props(&app.get("/inbox?preview=AAA-1").acting_as(&a.user).await);
+        let comment = named["feed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == "commented")
+            .unwrap()
+            .clone();
+        assert_eq!(comment["actor"]["email"], leaver.email, "a member is named");
+        let assigned = named["feed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == "assigned")
+            .unwrap()
+            .clone();
+        assert_eq!(assigned["actor"]["email"], leaver.email);
+
+        db::query!("DELETE FROM workspace_members WHERE user_id = {leaver.id}")
+            .statement()
+            .await?;
+        let response = app.get("/inbox?preview=AAA-1").acting_as(&a.user).await;
+        let gone = props(&response);
+        let comment = gone["feed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == "commented")
+            .unwrap()
+            .clone();
+        assert_eq!(comment["actor"], Value::Null);
+        assert_eq!(comment["snippet"], "bye", "the comment itself stays");
+        let assigned = gone["feed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["kind"] == "assigned")
+            .unwrap()
+            .clone();
+        assert_eq!(assigned["actor"], Value::Null);
+        assert_eq!(gone["preview"]["comments"][0]["user"], Value::Null);
+        assert!(
+            !response.text().contains(&leaver.email),
+            "the page never names the user who left"
+        );
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_an_inbox_preview_of_another_workspace_is_null(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let own = props(&app.get("/inbox?preview=AAA-1").acting_as(&a.user).await);
+        assert_eq!(own["preview"]["identifier"], "AAA-1", "A's own issue previews");
+
+        let foreign = app.get("/inbox?preview=BBB-1").acting_as(&a.user).await;
+        let unknown = app.get("/inbox?preview=ZZZ-1").acting_as(&a.user).await;
+        foreign.assert_ok();
+        assert_eq!(props(&foreign)["preview"], Value::Null);
+        assert_eq!(props(&unknown)["preview"], Value::Null);
+        assert_eq!(props(&foreign)["feed"], props(&unknown)["feed"]);
+        let shown = serde_json::to_string(&props(&foreign)).unwrap();
+        assert!(
+            !shown.contains(&b.issues[0].title),
+            "the page's props never name B's issue"
+        );
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_a_raw_plan_of_another_workspace_is_not_found(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let own = create!(Plan::factory() {
+            planable_type: ISSUE_PLANABLE, planable_id: a.issues[0].id, format: "html", content: "<p>A's plan</p>",
+        })
+        .await?;
+        let foreign = create!(Plan::factory() {
+            planable_type: ISSUE_PLANABLE, planable_id: b.issues[0].id, format: "html", content: "<p>secret of B</p>",
+        })
+        .await?;
+        let project = create!(Project::factory() { workspace: &b.workspace }).await?;
+        let foreign_project = create!(Plan::factory() {
+            planable_type: PROJECT_PLANABLE, planable_id: project.id, format: "html", content: "<p>B project plan</p>",
+        })
+        .await?;
+
+        let served = app.get(format!("/plans/{}/raw", own.id)).acting_as(&a.user).await;
+        served.assert_ok();
+        assert_eq!(served.text(), "<p>A's plan</p>");
+
+        let unknown = app.get("/plans/999999999/raw").acting_as(&a.user).await;
+        for plan in [&foreign, &foreign_project] {
+            let response = app.get(format!("/plans/{}/raw", plan.id)).acting_as(&a.user).await;
+            assert_eq!(response.status().as_u16(), 404);
+            assert_eq!(response.status(), unknown.status());
+            assert!(!response.text().contains("secret of B") && !response.text().contains("B project plan"));
+            assert!(response.header("content-security-policy").is_none());
+        }
+        // B's plans stay as they were.
+        let still = Plan::query()
+            .filter(Plan::id.is_in([foreign.id, foreign_project.id]))
+            .count()
+            .await?;
+        assert_eq!(still, 2);
+        Ok(())
+    }
+
+    /// A corrupt plan whose owner is trashed answers 404 to the owner's own workspace too.
+    #[laravel::test]
+    async fn leak_a_plan_of_a_trashed_issue_is_not_served(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let plan = create!(Plan::factory() {
+            planable_type: ISSUE_PLANABLE, planable_id: a.issues[1].id, format: "html", content: "<p>gone</p>",
+        })
+        .await?;
+        app.get(format!("/plans/{}/raw", plan.id))
+            .acting_as(&a.user)
+            .await
+            .assert_ok();
+        let mut issue = a.issues[1].clone();
+        update!(issue {
+            deleted_at: laravel::now().timestamp()
+        })
+        .await?;
+        app.get(format!("/plans/{}/raw", plan.id))
+            .acting_as(&a.user)
+            .await
+            .assert_not_found();
+        Ok(())
+    }
+
+    /// A plan of a trashed project and a plan with an unexpected owner type answer 404, like an unknown id.
+    #[laravel::test]
+    async fn leak_a_plan_of_a_trashed_project_or_an_unknown_owner_type_is_not_served(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let mut project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let plan = create!(Plan::factory() {
+            planable_type: PROJECT_PLANABLE, planable_id: project.id, format: "html", content: "<p>project</p>",
+        })
+        .await?;
+        app.get(format!("/plans/{}/raw", plan.id))
+            .acting_as(&a.user)
+            .await
+            .assert_ok();
+        update!(project {
+            deleted_at: laravel::now().timestamp()
+        })
+        .await?;
+        app.get(format!("/plans/{}/raw", plan.id))
+            .acting_as(&a.user)
+            .await
+            .assert_not_found();
+
+        let odd = create!(Plan::factory() {
+            planable_type: "App\\Models\\Other", planable_id: a.issues[0].id, format: "html", content: "<p>odd</p>",
+        })
+        .await?;
+        app.get(format!("/plans/{}/raw", odd.id))
+            .acting_as(&a.user)
+            .await
+            .assert_not_found();
+        Ok(())
+    }
+
+    /// A's own rows that point at B's team, state, project or label show nothing of B in the inbox or its
+    /// preview (PHP would show B's team key and names): every lookup goes through the door.
+    #[laravel::test]
+    async fn leak_a_row_of_a_pointing_at_rows_of_b_shows_nothing_of_b(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let b_project = create!(Project::factory() { workspace: &b.workspace, name: "B secret project" }).await?;
+        let b_label = create!(Label::factory() { team: &b.team, name: "b-secret-label", color: "#111111" }).await?;
+
+        // A's issue, assigned to A's user, then pointed at B's team and state.
+        let corrupt = Issue::factory()
+            .in_team(&a.team, &a.states[1], &a.user)
+            .create()
+            .number(77)
+            .title("A issue of B team")
+            .assignee_user_id(a.user.id)
+            .await?;
+        let (corrupt_id, state_id, team_id) = (corrupt.id, b.states[1].id, b.team.id);
+        db::query!("UPDATE issues SET team_id = {team_id}, workflow_state_id = {state_id} WHERE id = {corrupt_id}")
+            .statement()
+            .await?;
+        // A's AAA-1, pointed at B's project and label.
+        let (issue_id, project_id) = (a.issues[0].id, b_project.id);
+        db::query!("UPDATE issues SET project_id = {project_id} WHERE id = {issue_id}")
+            .statement()
+            .await?;
+        create!(IssueLabel::factory() { issue_id: a.issues[0].id, label_id: b_label.id }).await?;
+
+        let response = app.get("/inbox?preview=AAA-1").acting_as(&a.user).await;
+        response.assert_ok();
+        let shown = props(&response);
+        let feed = shown["feed"].as_array().unwrap();
+        let entry = feed
+            .iter()
+            .find(|entry| entry["issue"]["title"] == "A issue of B team")
+            .expect("A's own row is listed");
+        assert_eq!(entry["issue"]["identifier"], "?-77");
+        assert_eq!(entry["issue"]["team"], Value::Null);
+        assert_eq!(entry["issue"]["state"], Value::Null);
+        assert_eq!(shown["preview"]["identifier"], "AAA-1", "A's own issue still previews");
+        assert_eq!(shown["preview"]["project"], Value::Null);
+        assert_eq!(shown["preview"]["labels"], json!([]));
+        let text = serde_json::to_string(&shown).unwrap();
+        for forbidden in [b.team.key.as_str(), "B secret project", "b-secret-label"] {
+            assert!(!text.contains(forbidden), "the page shows {forbidden} of B");
+        }
+        Ok(())
+    }
+}
+
+// ---- Phase 2 task 6 ----
+// The MCP read tools, on the PHP dump's dataset. B's values answer like values that name nothing.
+
+/// Calls `tool` as A with `with_b` and with `with_nothing`; the answers must be the same once B's
+/// spelling is replaced by the other, and neither may contain anything of B.
+async fn assert_like_nothing(
+    app: &Application,
+    data: &support::php_dataset::PhpDataset,
+    tool: &str,
+    pairs: Vec<(serde_json::Value, serde_json::Value)>,
+    spellings: &[(&str, &str)],
+) {
+    use support::mcp::{call_tool, text};
+
+    for (with_b, with_nothing) in pairs {
+        let leaked = call_tool(app, &data.a.user, tool, with_b.clone()).await;
+        let nothing = call_tool(app, &data.a.user, tool, with_nothing).await;
+        // What the caller typed may be echoed back; nothing else of B may be.
+        let mut answer = text(&leaked).to_owned();
+        for (b, other) in spellings {
+            answer = answer.replace(b, other);
+        }
+        assert_nothing_of_b(data, &answer);
+        assert_eq!(
+            answer,
+            text(&nothing),
+            "{tool}: B's values answer like values that name nothing: {with_b}"
+        );
+        assert_eq!(leaked["isError"], nothing["isError"], "{tool}: {with_b}");
+    }
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_get(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let own = call_tool(&app, &data.a.user, "issues-get", json!({ "identifier": "ENG-1" })).await;
+    assert!(text(&own).contains("Set up CI pipeline"));
+    assert_nothing_of_b(&data, text(&own));
+
+    assert_like_nothing(
+        &app,
+        &data,
+        "issues-get",
+        vec![
+            (json!({ "identifier": "OPS-1" }), json!({ "identifier": "ZZZ-1" })),
+            (json!({ "identifier": "ops-3" }), json!({ "identifier": "zzz-3" })),
+            (
+                json!({ "identifier": "OPS-1", "workspace_slug": "beta-works" }),
+                json!({ "identifier": "ZZZ-1", "workspace_slug": "nowhere" }),
+            ),
+        ],
+        &[("OPS", "ZZZ"), ("ops", "zzz"), ("beta-works", "nowhere")],
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_board_issues(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let b = &data.b;
+    let own = call_tool(&app, &data.a.user, "board-issues", json!({})).await;
+    assert!(text(&own).contains("ENG-1"));
+    assert_nothing_of_b(&data, text(&own));
+
+    assert_like_nothing(
+        &app,
+        &data,
+        "board-issues",
+        vec![
+            (json!({ "team": "OPS" }), json!({ "team": "NOPE" })),
+            (json!({ "project": "rollout" }), json!({ "project": "no-such-project" })),
+            (json!({ "labels": ["infra"] }), json!({ "labels": ["no-such-label"] })),
+            (
+                json!({ "assignee": b.user.email }),
+                json!({ "assignee": "nobody@example.test" }),
+            ),
+            (
+                json!({ "assignee": b.user.id.to_string() }),
+                json!({ "assignee": "999999999" }),
+            ),
+            // Text only B's issues match, an identifier only B's team has, and one that names nothing.
+            (
+                json!({ "query": "staging cluster" }),
+                json!({ "query": "no such text" }),
+            ),
+            (json!({ "query": "OPS-1" }), json!({ "query": "ZZZ-1" })),
+            (
+                json!({ "workspace_slug": "beta-works", "view": "mine" }),
+                json!({ "workspace_slug": "nowhere", "view": "mine" }),
+            ),
+        ],
+        &[("OPS", "NOPE"), ("beta-works", "nowhere")],
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_board_issue(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let own = call_tool(&app, &data.a.user, "board-issue", json!({ "identifier": "ENG-1" })).await;
+    assert!(text(&own).contains("alpha-lab"));
+    assert_nothing_of_b(&data, text(&own));
+
+    assert_like_nothing(
+        &app,
+        &data,
+        "board-issue",
+        vec![
+            (json!({ "identifier": "OPS-1" }), json!({ "identifier": "ZZZ-1" })),
+            (
+                json!({ "identifier": "OPS-2", "workspace_slug": "beta-works" }),
+                json!({ "identifier": "ZZZ-2", "workspace_slug": "nowhere" }),
+            ),
+        ],
+        &[("OPS", "ZZZ"), ("beta-works", "nowhere")],
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_inbox_list(app: Application) -> laravel::Result<()> {
+    use app::modules::issues::models::Comment;
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    // A corrupt B issue assigned to A's user, with a comment of B's member on it.
+    let b_issue = data.b.issues[1].id;
+    db::query!("UPDATE issues SET assignee_user_id = {data.a.user.id} WHERE id = {b_issue}")
+        .update()
+        .await?;
+    create!(Comment::factory() { issue_id: b_issue, user_id: data.b.user.id, body: "secret of B" }).await?;
+
+    let own = call_tool(&app, &data.a.user, "inbox-list", json!({})).await;
+    assert!(text(&own).contains("ENG-1"));
+    assert_nothing_of_b(&data, text(&own));
+    assert!(!text(&own).contains("secret of B"));
+
+    assert_like_nothing(
+        &app,
+        &data,
+        "inbox-list",
+        vec![(
+            json!({ "workspace_slug": "beta-works" }),
+            json!({ "workspace_slug": "nowhere" }),
+        )],
+        &[],
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_labels_list(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let own = call_tool(&app, &data.a.user, "labels-list", json!({ "team_key": "ENG" })).await;
+    assert!(text(&own).contains("backend"));
+    assert_nothing_of_b(&data, text(&own));
+
+    assert_like_nothing(
+        &app,
+        &data,
+        "labels-list",
+        vec![
+            (json!({ "team_key": "OPS" }), json!({ "team_key": "ZZZ" })),
+            (json!({ "team_key": "ops" }), json!({ "team_key": "zzz" })),
+            (
+                json!({ "team_key": "OPS", "workspace_slug": "beta-works" }),
+                json!({ "team_key": "ZZZ", "workspace_slug": "nowhere" }),
+            ),
+        ],
+        &[("OPS", "ZZZ"), ("ops", "zzz"), ("beta-works", "nowhere")],
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_search(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let own = call_tool(&app, &data.a.user, "search", json!({ "query": "pipeline" })).await;
+    assert!(text(&own).contains("ENG-1"));
+    assert_nothing_of_b(&data, text(&own));
+
+    assert_like_nothing(
+        &app,
+        &data,
+        "search",
+        vec![
+            (json!({ "query": "staging" }), json!({ "query": "zzzxxqq" })),
+            (json!({ "query": "Rollout" }), json!({ "query": "Zzzxxqq" })),
+            (
+                json!({ "query": "Operations", "limit": 50 }),
+                json!({ "query": "zzzxxqq", "limit": 50 }),
+            ),
+            (
+                json!({ "query": "staging", "workspace_slug": "beta-works" }),
+                json!({ "query": "zzzxxqq", "workspace_slug": "nowhere" }),
+            ),
+        ],
+        &[("beta-works", "nowhere")],
+    )
+    .await;
+    Ok(())
+}
+
+/// A's rows pointing at B's (corrupt, as rows copied from PHP can be): the board rows, `issues-get`
+/// and the graph show A's side only and never fail, and a user who is not a member of A is never
+/// named (an assignee or a comment's author who left).
+#[laravel::test]
+async fn leak_mcp_read_tools_with_corrupt_rows(app: Application) -> laravel::Result<()> {
+    use app::modules::issues::models::{Comment, IssueRelation};
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    let (a, b) = (&data.a, &data.b);
+    let (linked, restated, related) = (a.issues[0].id, a.issues[1].id, a.issues[2].id);
+    let b_state = b.state("Backlog").id;
+    let b_issue = b.issues[0].id;
+    db::query!(
+        "UPDATE issues SET project_id = {b.project.id}, cycle_id = {b.cycle.id}, parent_issue_id = {b_issue},
+         assignee_user_id = {b.user.id} WHERE id = {linked}"
+    )
+    .update()
+    .await?;
+    db::query!("INSERT INTO issue_labels (issue_id, label_id) VALUES ({linked}, {b.label.id})")
+        .update()
+        .await?;
+    db::query!("UPDATE issues SET workflow_state_id = {b_state} WHERE id = {restated}")
+        .update()
+        .await?;
+    // A relation of A's issue to B's, in both directions, and a comment of B's user on A's issue.
+    for (source, target) in [(linked, b_issue), (b_issue, linked)] {
+        create!(IssueRelation::factory() { source_issue_id: source, target_issue_id: target, kind: "blocks" }).await?;
+    }
+    create!(Comment::factory() { issue_id: related, user_id: b.user.id, body: "from outside" }).await?;
+
+    for (tool, arguments) in [
+        ("board-issues", json!({})),
+        ("board-issue", json!({ "identifier": "ENG-1" })),
+        ("board-issue", json!({ "identifier": "ENG-2" })),
+        ("issues-get", json!({ "identifier": "ENG-1" })),
+        ("issues-get", json!({ "identifier": "ENG-3" })),
+        ("inbox-list", json!({})),
+        ("search", json!({ "query": "e" })),
+    ] {
+        let answer = call_tool(&app, &a.user, tool, arguments.clone()).await;
+        assert_eq!(answer["isError"], false, "{tool} {arguments}: {answer}");
+        let shown = text(&answer);
+        for secret in [
+            "Beta Works",
+            "Rollout",
+            "rollout",
+            "infra",
+            "Ben Example",
+            "ben@example.test",
+            "Provision staging cluster",
+            "OPS-",
+        ] {
+            assert!(
+                !shown.contains(secret),
+                "{secret} leaked into {tool} {arguments}: {shown}"
+            );
+        }
+    }
+    let detail = support::mcp::payload(&call_tool(&app, &a.user, "issues-get", json!({ "identifier": "ENG-1" })).await);
+    assert_eq!(
+        detail["assignee"],
+        serde_json::Value::Null,
+        "a non-member assignee is not named"
+    );
+    assert_eq!(detail["blocks"], json!([]), "a relation to B's issue is invisible");
+    assert_eq!(detail["blocked_by"], json!([]));
+    let comments =
+        support::mcp::payload(&call_tool(&app, &a.user, "issues-get", json!({ "identifier": "ENG-3" })).await);
+    assert_eq!(
+        comments["comments"][0]["user"],
+        serde_json::Value::Null,
+        "the author who is not a member"
+    );
+    Ok(())
+}
+
+// ---- Phase 2 door 2 ----
+
+/// A comment or a plan hanging off a trashed issue, and a plan of a trashed project, reach neither
+/// `GET /issues/{identifier}` nor `issues-get`, as in PHP (the parent is reached through a
+/// `SoftDeletes` relation there): A's live issue sits in the trashed project and under the trashed
+/// issue, and the trashed issue's identifier answers like an unknown one.
+#[laravel::test]
+async fn leak_rows_under_a_trashed_parent_reach_neither_the_issue_page_nor_issues_get(
+    app: Application,
+) -> laravel::Result<()> {
+    use app::modules::issues::models::Comment;
+    use support::mcp::{call_tool, text};
+
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws_a = a.door().await?;
+    let (live, trashed) = (&a.issues[0], &a.issues[1]);
+    let project = create!(Project::factory() { workspace: &a.workspace, name: "Hidden project" }).await?;
+    create!(Comment::factory() { issue_id: live.id, user_id: a.user.id, body: "Live comment" }).await?;
+    create!(Plan::factory() { planable_type: ISSUE_PLANABLE, planable_id: live.id, content: "Live plan" }).await?;
+    create!(Comment::factory() { issue_id: trashed.id, user_id: a.user.id, body: "Hidden comment" }).await?;
+    create!(Plan::factory() { planable_type: ISSUE_PLANABLE, planable_id: trashed.id, content: "Hidden issue plan" })
+        .await?;
+    create!(Plan::factory() { planable_type: PROJECT_PLANABLE, planable_id: project.id, content: "Hidden project plan" })
+        .await?;
+    db::query!("UPDATE issues SET project_id = {project.id}, parent_issue_id = {trashed.id} WHERE id = {live.id}")
+        .update()
+        .await?;
+    ws_a.trash(trashed).await?;
+    ws_a.trash(&project).await?;
+    let hidden = ["Hidden", "AAA-2"];
+
+    let response = app.get("/issues/AAA-1").acting_as(&a.user).await;
+    response.assert_ok();
+    let page = serde_json::Value::Object(response.assert_inertia().page().props.clone()).to_string();
+    assert!(page.contains("Live comment") && page.contains("Live plan"), "{page}");
+    for secret in hidden {
+        assert!(!page.contains(secret), "{secret} reached the page: {page}");
+    }
+    let json_get = async |uri: &str| {
+        let response = app
+            .get(uri)
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        let status: u16 = response.status().into();
+        let json: serde_json::Value = response.json();
+        (status, json)
+    };
+    let gone = json_get("/issues/AAA-2").await;
+    assert_eq!(gone.0, 404);
+    assert_eq!(
+        gone,
+        json_get("/issues/AAA-99").await,
+        "a trashed issue answers like an unknown one"
+    );
+
+    let own = call_tool(&app, &a.user, "issues-get", json!({ "identifier": "AAA-1" })).await;
+    assert_eq!(own["isError"], false, "{own}");
+    let shown = text(&own);
+    assert!(shown.contains("Live comment") && shown.contains("Live plan"), "{shown}");
+    for secret in hidden {
+        assert!(!shown.contains(secret), "{secret} reached issues-get: {shown}");
+    }
+    let gone = call_tool(&app, &a.user, "issues-get", json!({ "identifier": "AAA-2" })).await;
+    let unknown = call_tool(&app, &a.user, "issues-get", json!({ "identifier": "AAA-99" })).await;
+    assert_eq!(gone["isError"], true);
+    assert_eq!(text(&gone).replace("AAA-2", "AAA-99"), text(&unknown));
+
+    // The rows are still there: only `query_with_trashed` sees them.
+    assert_eq!(ws_a.query::<Plan>().count().await?, 1);
+    assert_eq!(ws_a.query_with_trashed::<Plan>().count().await?, 3);
+    Ok(())
+}
+
+// ---- Phase 2 task 7 ----
+// The MCP write tools `issues-update`, `issues-transition` and `issues-link`, on the PHP dump's
+// dataset. B's values answer like values that name nothing, and B's rows do not change.
+
+/// Everything the three tools can write in one workspace, as JSON, to compare before and after.
+async fn write_tools_state(ws: &CurrentWorkspace) -> laravel::Result<serde_json::Value> {
+    use app::modules::issues::models::{IssueActivity, IssueRelation};
+    use app::modules::teams::models::IssueLabel;
+
+    Ok(json!({
+        "issues": ws.query_with_trashed::<Issue>().order_by(Issue::id).get().await?,
+        "labels": ws.query::<IssueLabel>().get().await?.len(),
+        "activities": ws.query::<IssueActivity>().order_by(IssueActivity::id).get().await?,
+        "plans": ws.query::<Plan>().order_by(Plan::id).get().await?,
+        "relations": ws.query::<IssueRelation>().order_by(IssueRelation::id).get().await?,
+    }))
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_update(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, payload, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let (a, b) = (&data.a, &data.b);
+    let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+    let b_before = write_tools_state(&ws_b).await?;
+    let a_before = write_tools_state(&ws_a).await?;
+
+    let (milestone_id, user_id) = (b.milestone.id.to_string(), b.user.id.to_string());
+    let probe = |extra: serde_json::Value| {
+        let mut arguments = json!({ "identifier": "ENG-2", "skip_plan": true });
+        arguments
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        arguments
+    };
+    let pairs = [
+        ("identifier", "OPS-1", "ZZZ-1", json!({})),
+        ("parent", "OPS-1", "ZZZ-1", json!({})),
+        (
+            "milestone",
+            milestone_id.as_str(),
+            "999999999",
+            json!({ "project_slug": "platform" }),
+        ),
+        ("assignee", b.user.email.as_str(), "nobody@example.test", json!({})),
+        ("assignee", user_id.as_str(), "999999999", json!({})),
+        (
+            "workspace_slug",
+            "beta-works",
+            "nowhere",
+            json!({ "identifier": "OPS-1" }),
+        ),
+    ];
+    let mut cases = Vec::new();
+    for (field, b_value, nothing_value, extra) in pairs {
+        let with = |value: &str| {
+            let mut arguments = probe(extra.clone());
+            arguments[field] = json!(value);
+            arguments
+        };
+        cases.push((with(b_value), with(nothing_value)));
+    }
+    // What the caller typed is echoed back inside quotes; those spellings are swapped, nothing else.
+    let (quoted_milestone, quoted_user) = (format!("'{milestone_id}'"), format!("'{user_id}'"));
+    assert_like_nothing(
+        &app,
+        &data,
+        "issues-update",
+        cases,
+        &[
+            ("OPS", "ZZZ"),
+            ("beta-works", "nowhere"),
+            (quoted_milestone.as_str(), "'999999999'"),
+            (quoted_user.as_str(), "'999999999'"),
+            (b.user.email.as_str(), "nobody@example.test"),
+        ],
+    )
+    .await;
+    assert_eq!(
+        write_tools_state(&ws_a).await?,
+        a_before,
+        "a refused call writes nothing"
+    );
+    assert_eq!(write_tools_state(&ws_b).await?, b_before, "B is unchanged");
+
+    // Accepted as PHP accepts them: B's project and labels name nothing in A.
+    let done = payload(
+        &call_tool(
+            &app,
+            &a.user,
+            "issues-update",
+            probe(json!({ "project_slug": "rollout", "labels": ["infra"], "cycle_number": 1, "state": "Done" })),
+        )
+        .await,
+    );
+    assert_eq!(done["labels_unknown"], json!(["infra"]));
+    let issue = ws_a
+        .query::<Issue>()
+        .filter(Issue::team_id.eq(a.team.id) & Issue::number.eq(2_u64))
+        .first()
+        .await?
+        .expect("A's issue");
+    assert_eq!(issue.project_id, None, "B's project is not attached");
+    assert_eq!(issue.workflow_state_id, a.state("Done").id);
+    // No name of B's reaches the history written for the call.
+    let activities = serde_json::to_string(&write_tools_state(&ws_a).await?["activities"]).unwrap();
+    assert_nothing_of_b(&data, &activities);
+    assert_eq!(
+        write_tools_state(&ws_b).await?,
+        b_before,
+        "B is unchanged after the accepted call"
+    );
+
+    // The tool shows A's plan summary and nothing of B.
+    let planned = call_tool(
+        &app,
+        &a.user,
+        "issues-update",
+        json!({ "identifier": "ENG-2", "plan_content": "A plan", "assignee": "me" }),
+    )
+    .await;
+    assert_nothing_of_b(&data, text(&planned));
+    assert_eq!(write_tools_state(&ws_b).await?, b_before, "B is unchanged after a plan");
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_update_milestones_of_a_trashed_project_answer_like_missing_ones(
+    app: Application,
+) -> laravel::Result<()> {
+    use support::mcp::{call_tool, error_text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    let a = &data.a;
+    let ws_a = a.door().await?;
+    let mut issue = a.issues[0].clone();
+    laravel::model::update!(issue {
+        project_id: a.project.id,
+        project_milestone_id: a.milestone.id
+    })
+    .await?;
+    ws_a.trash(&a.milestone).await?;
+    ws_a.trash(&a.project).await?;
+
+    let by_name = |name: &str| json!({ "identifier": "ENG-1", "milestone": name, "skip_plan": true });
+    let existing = call_tool(&app, &a.user, "issues-update", by_name("Alpha")).await;
+    let missing = call_tool(&app, &a.user, "issues-update", by_name("Nowhere")).await;
+    assert_eq!(
+        error_text(&existing).replace("Alpha", "Nowhere"),
+        error_text(&missing),
+        "the trashed project's milestone is not there"
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_transition(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, error_text, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let (a, b) = (&data.a, &data.b);
+    let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+    // A state only B's team has: it must not be offered, nor found.
+    create!(WorkflowState::factory() { team: &b.team, name: "B only", kind: "started", position: 9_u16 }).await?;
+    let (a_before, b_before) = (write_tools_state(&ws_a).await?, write_tools_state(&ws_b).await?);
+
+    assert_like_nothing(
+        &app,
+        &data,
+        "issues-transition",
+        vec![
+            (
+                json!({ "identifier": "OPS-1", "to": "Done" }),
+                json!({ "identifier": "ZZZ-1", "to": "Done" }),
+            ),
+            (
+                json!({ "identifier": "ENG-1", "to": "B only" }),
+                json!({ "identifier": "ENG-1", "to": "Nowhere" }),
+            ),
+        ],
+        &[("OPS", "ZZZ"), ("B only", "Nowhere")],
+    )
+    .await;
+    let workspace_error = call_tool(
+        &app,
+        &a.user,
+        "issues-transition",
+        json!({ "identifier": "OPS-1", "to": "Done", "workspace_slug": "beta-works" }),
+    )
+    .await;
+    let nowhere = call_tool(
+        &app,
+        &a.user,
+        "issues-transition",
+        json!({ "identifier": "OPS-1", "to": "Done", "workspace_slug": "nowhere" }),
+    )
+    .await;
+    assert_eq!(error_text(&workspace_error), error_text(&nowhere));
+    assert_nothing_of_b(&data, text(&workspace_error));
+
+    // A trashed issue answers like a number that was never used.
+    ws_a.trash(&a.issues[2]).await?;
+    let trashed = call_tool(
+        &app,
+        &a.user,
+        "issues-transition",
+        json!({ "identifier": "ENG-3", "to": "Done" }),
+    )
+    .await;
+    let unknown = call_tool(
+        &app,
+        &a.user,
+        "issues-transition",
+        json!({ "identifier": "ENG-99", "to": "Done" }),
+    )
+    .await;
+    assert_eq!(error_text(&trashed).replace("ENG-3", "ENG-99"), error_text(&unknown));
+
+    let a_after = write_tools_state(&ws_a).await?;
+    assert_eq!(a_after["activities"], a_before["activities"], "nothing written in A");
+    assert_eq!(write_tools_state(&ws_b).await?, b_before, "B is unchanged");
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_link(app: Application) -> laravel::Result<()> {
+    use app::modules::issues::models::IssueRelation;
+    use support::mcp::{call_tool, error_text, payload, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let (a, b) = (&data.a, &data.b);
+    let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+    // A corrupt row, as rows copied from PHP can be: A's issue related to B's.
+    create!(IssueRelation::factory() {
+        source_issue_id: a.issues[0].id,
+        target_issue_id: b.issues[0].id,
+        kind: "related",
+    })
+    .await?;
+    let (a_before, b_before) = (write_tools_state(&ws_a).await?, write_tools_state(&ws_b).await?);
+
+    let mut cases = Vec::new();
+    for kind in ["blocks", "related", "duplicate"] {
+        for remove in [false, true] {
+            cases.push((
+                json!({ "from": "ENG-1", "to": "OPS-1", "type": kind, "remove": remove }),
+                json!({ "from": "ENG-1", "to": "ZZZ-1", "type": kind, "remove": remove }),
+            ));
+            cases.push((
+                json!({ "from": "OPS-1", "to": "ENG-1", "type": kind, "remove": remove }),
+                json!({ "from": "ZZZ-1", "to": "ENG-1", "type": kind, "remove": remove }),
+            ));
+        }
+    }
+    cases.push((
+        json!({ "from": "OPS-1", "to": "OPS-2", "type": "blocks", "workspace_slug": "beta-works" }),
+        json!({ "from": "ZZZ-1", "to": "ZZZ-2", "type": "blocks", "workspace_slug": "nowhere" }),
+    ));
+    assert_like_nothing(
+        &app,
+        &data,
+        "issues-link",
+        cases,
+        &[("OPS", "ZZZ"), ("beta-works", "nowhere")],
+    )
+    .await;
+    assert_eq!(write_tools_state(&ws_a).await?, a_before, "nothing written in A");
+    assert_eq!(write_tools_state(&ws_b).await?, b_before, "B is unchanged");
+
+    // The corrupt row is invisible from A's side: a link made next to it shows A's graph only.
+    let linked = payload(
+        &call_tool(
+            &app,
+            &a.user,
+            "issues-link",
+            json!({ "from": "ENG-1", "to": "ENG-2", "type": "related" }),
+        )
+        .await,
+    );
+    assert_eq!(linked["action"], "created");
+    assert_eq!(linked["relations"]["related"][0]["identifier"], "ENG-2");
+    assert_eq!(linked["relations"]["related"].as_array().unwrap().len(), 1);
+    assert_nothing_of_b(&data, &linked.to_string());
+
+    // A trashed issue answers like a number that was never used.
+    ws_a.trash(&a.issues[2]).await?;
+    for (trashed, unknown) in [
+        (
+            json!({ "from": "ENG-1", "to": "ENG-3", "type": "blocks" }),
+            json!({ "from": "ENG-1", "to": "ENG-99", "type": "blocks" }),
+        ),
+        (
+            json!({ "from": "ENG-3", "to": "ENG-1", "type": "blocks", "remove": true }),
+            json!({ "from": "ENG-99", "to": "ENG-1", "type": "blocks", "remove": true }),
+        ),
+    ] {
+        let trashed = call_tool(&app, &a.user, "issues-link", trashed).await;
+        let unknown = call_tool(&app, &a.user, "issues-link", unknown).await;
+        assert_eq!(error_text(&trashed).replace("ENG-3", "ENG-99"), error_text(&unknown));
+        assert!(!text(&trashed).contains("OPS"));
+    }
+    assert_eq!(write_tools_state(&ws_b).await?, b_before, "B is unchanged at the end");
+    Ok(())
+}
+// ---- end task 7 ----
+
+// ---- Phase 2 task 8 ----
+// The MCP action tools `issues-start`, `issues-archive`, `issues-delete`, `issues-comment` and
+// `labels-ensure`, on the PHP dump's dataset. B's values answer like values that name nothing, and
+// B's rows are the same afterwards.
+
+/// What these tools can change in B: its issues (trashed ones too, with the columns they write),
+/// its comments, its labels and its activity.
+async fn b_rows(data: &support::php_dataset::PhpDataset) -> laravel::Result<String> {
+    use app::modules::issues::models::{Comment, IssueActivity};
+
+    let ws_b = data.b.door().await?;
+    let issues = ws_b.query_with_trashed::<Issue>().order_by(Issue::id).get().await?;
+    let issues: Vec<_> = issues
+        .iter()
+        .map(|issue| {
+            (
+                issue.id,
+                issue.workflow_state_id,
+                issue.assignee_user_id,
+                issue.started_at,
+                issue.archived_at,
+                issue.deleted_at,
+                issue.git_branch_name.clone(),
+                issue.updated_at,
+            )
+        })
+        .collect();
+    let labels = ws_b.query::<Label>().order_by(Label::id).pluck(Label::name).await?;
+    Ok(format!(
+        "{issues:?} comments={} labels={labels:?} activity={}",
+        ws_b.query_with_trashed::<Comment>().count().await?,
+        ws_b.query::<IssueActivity>().count().await?,
+    ))
+}
+
+/// `assert_like_nothing`, and B's rows are what they were.
+async fn assert_like_nothing_and_b_unchanged(
+    app: &Application,
+    data: &support::php_dataset::PhpDataset,
+    tool: &str,
+    pairs: Vec<(serde_json::Value, serde_json::Value)>,
+    spellings: &[(&str, &str)],
+) -> laravel::Result<()> {
+    assert_b_exists(data).await?;
+    let before = b_rows(data).await?;
+    assert_like_nothing(app, data, tool, pairs, spellings).await;
+    assert_eq!(b_rows(data).await?, before, "{tool} changed a row of B");
+    Ok(())
+}
+
+/// A's own issue, trashed, answers like a number nothing has.
+async fn trash_eng_3(data: &support::php_dataset::PhpDataset) -> laravel::Result<()> {
+    let ws_a = data.a.door().await?;
+    ws_a.trash(&data.a.issues[2]).await
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_start(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let own = call_tool(&app, &data.a.user, "issues-start", json!({ "identifier": "ENG-2" })).await;
+    assert!(text(&own).contains("ENG-2"), "{own}");
+    assert_nothing_of_b(&data, text(&own));
+    trash_eng_3(&data).await?;
+
+    assert_like_nothing_and_b_unchanged(
+        &app,
+        &data,
+        "issues-start",
+        vec![
+            (json!({ "identifier": "OPS-1" }), json!({ "identifier": "ZZZ-1" })),
+            (json!({ "identifier": "ops-3" }), json!({ "identifier": "zzz-3" })),
+            (
+                json!({ "identifier": "OPS-2", "workspace_slug": "beta-works" }),
+                json!({ "identifier": "ZZZ-2", "workspace_slug": "nowhere" }),
+            ),
+            (json!({ "identifier": "ENG-3" }), json!({ "identifier": "ENG-99" })),
+        ],
+        &[
+            ("OPS", "ZZZ"),
+            ("ops", "zzz"),
+            ("beta-works", "nowhere"),
+            ("ENG-3", "ENG-99"),
+        ],
+    )
+    .await
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_archive(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let own = call_tool(&app, &data.a.user, "issues-archive", json!({ "identifier": "ENG-2" })).await;
+    assert!(text(&own).contains("ENG-2"), "{own}");
+    assert_nothing_of_b(&data, text(&own));
+    trash_eng_3(&data).await?;
+
+    assert_like_nothing_and_b_unchanged(
+        &app,
+        &data,
+        "issues-archive",
+        vec![
+            (json!({ "identifier": "OPS-1" }), json!({ "identifier": "ZZZ-1" })),
+            (
+                json!({ "identifier": "ops-2", "unarchive": true }),
+                json!({ "identifier": "zzz-2", "unarchive": true }),
+            ),
+            (
+                json!({ "identifier": "OPS-2", "workspace_slug": "beta-works" }),
+                json!({ "identifier": "ZZZ-2", "workspace_slug": "nowhere" }),
+            ),
+            (json!({ "identifier": "ENG-3" }), json!({ "identifier": "ENG-99" })),
+        ],
+        &[
+            ("OPS", "ZZZ"),
+            ("ops", "zzz"),
+            ("beta-works", "nowhere"),
+            ("ENG-3", "ENG-99"),
+        ],
+    )
+    .await
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_delete(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    trash_eng_3(&data).await?;
+
+    assert_like_nothing_and_b_unchanged(
+        &app,
+        &data,
+        "issues-delete",
+        vec![
+            (
+                json!({ "identifier": "OPS-1", "confirm": true }),
+                json!({ "identifier": "ZZZ-1", "confirm": true }),
+            ),
+            (
+                json!({ "identifier": "ops-3", "confirm": 1 }),
+                json!({ "identifier": "zzz-3", "confirm": 1 }),
+            ),
+            (
+                json!({ "identifier": "OPS-2", "confirm": true, "workspace_slug": "beta-works" }),
+                json!({ "identifier": "ZZZ-2", "confirm": true, "workspace_slug": "nowhere" }),
+            ),
+            (
+                json!({ "identifier": "ENG-3", "confirm": true }),
+                json!({ "identifier": "ENG-99", "confirm": true }),
+            ),
+        ],
+        &[
+            ("OPS", "ZZZ"),
+            ("ops", "zzz"),
+            ("beta-works", "nowhere"),
+            ("ENG-3", "ENG-99"),
+        ],
+    )
+    .await?;
+
+    // Its own: deleted in A, and only there.
+    let own = call_tool(
+        &app,
+        &data.a.user,
+        "issues-delete",
+        json!({ "identifier": "ENG-2", "confirm": true }),
+    )
+    .await;
+    assert!(text(&own).contains("ENG-2"), "{own}");
+    assert_nothing_of_b(&data, text(&own));
+    assert_eq!(data.b.door().await?.query::<Issue>().count().await?, 3);
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_issues_comment(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let own = call_tool(
+        &app,
+        &data.a.user,
+        "issues-comment",
+        json!({ "identifier": "ENG-2", "body": "mine" }),
+    )
+    .await;
+    assert!(text(&own).contains("ENG-2"), "{own}");
+    assert_nothing_of_b(&data, text(&own));
+    trash_eng_3(&data).await?;
+
+    // A comment on B's issue through A's token answers like an unknown issue and writes nothing.
+    assert_like_nothing_and_b_unchanged(
+        &app,
+        &data,
+        "issues-comment",
+        vec![
+            (
+                json!({ "identifier": "OPS-1", "body": "hi" }),
+                json!({ "identifier": "ZZZ-1", "body": "hi" }),
+            ),
+            (
+                json!({ "identifier": "ops-3", "body": "hi" }),
+                json!({ "identifier": "zzz-3", "body": "hi" }),
+            ),
+            (
+                json!({ "identifier": "OPS-2", "body": "hi", "workspace_slug": "beta-works" }),
+                json!({ "identifier": "ZZZ-2", "body": "hi", "workspace_slug": "nowhere" }),
+            ),
+            (
+                json!({ "identifier": "ENG-3", "body": "hi" }),
+                json!({ "identifier": "ENG-99", "body": "hi" }),
+            ),
+        ],
+        &[
+            ("OPS", "ZZZ"),
+            ("ops", "zzz"),
+            ("beta-works", "nowhere"),
+            ("ENG-3", "ENG-99"),
+        ],
+    )
+    .await?;
+    let ws_a = data.a.door().await?;
+    let comments = ws_a
+        .query_with_trashed::<app::modules::issues::models::Comment>()
+        .count()
+        .await?;
+    assert_eq!(comments, 1, "only the comment on A's own live issue exists");
+    Ok(())
+}
+
+#[laravel::test]
+async fn leak_mcp_labels_ensure(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, payload, text};
+
+    let data = support::php_dataset::php_dataset(&app).await?;
+    assert_b_exists(&data).await?;
+    let own = call_tool(
+        &app,
+        &data.a.user,
+        "labels-ensure",
+        json!({ "team_key": "ENG", "labels": ["backend", "ops-only"] }),
+    )
+    .await;
+    assert_eq!(payload(&own)["existing"], json!(["backend"]));
+    assert_nothing_of_b(&data, text(&own));
+
+    assert_like_nothing_and_b_unchanged(
+        &app,
+        &data,
+        "labels-ensure",
+        vec![
+            (
+                json!({ "team_key": "OPS", "labels": ["infra", "new"] }),
+                json!({ "team_key": "ZZZ", "labels": ["infra", "new"] }),
+            ),
+            (
+                json!({ "team_key": "ops", "labels": ["x"] }),
+                json!({ "team_key": "zzz", "labels": ["x"] }),
+            ),
+            (
+                json!({ "team_key": "OPS", "labels": ["x"], "workspace_slug": "beta-works" }),
+                json!({ "team_key": "ZZZ", "labels": ["x"], "workspace_slug": "nowhere" }),
+            ),
+        ],
+        &[("OPS", "ZZZ"), ("ops", "zzz"), ("beta-works", "nowhere")],
+    )
+    .await?;
+
+    // B's label name is not A's: ensuring it on A's team creates A's own and leaves B's alone.
+    let before = b_rows(&data).await?;
+    let created = call_tool(
+        &app,
+        &data.a.user,
+        "labels-ensure",
+        json!({ "team_key": "ENG", "labels": ["infra"] }),
+    )
+    .await;
+    assert_eq!(payload(&created)["created"], json!(["infra"]));
+    assert_eq!(payload(&created)["existing"], json!([]));
+    assert_eq!(b_rows(&data).await?, before);
+    Ok(())
+}
+// ---- end Phase 2 task 8 ----
+
+// ---- Phase 2 task 11 ----
+/// `GET /issues` and `issues-list` name an assignee only while they are a member of the current
+/// workspace, as `issues/Show` and the read tools do (deviation: PHP names any user row).
+#[laravel::test]
+async fn leak_issues_index_and_issues_list_name_assignees_only_while_members(app: Application) -> laravel::Result<()> {
+    use support::mcp::{call_tool, payload};
+
+    let (a, b) = two_workspaces(&app).await?;
+    let leaver = User::factory().create().await?;
+    support::join(&a.workspace, &leaver, "member").await?;
+    let (kept, left, foreign) = (a.issues[0].id, a.issues[1].id, a.issues[2].id);
+    db::query!("UPDATE issues SET assignee_user_id = {a.user.id} WHERE id = {kept}")
+        .update()
+        .await?;
+    db::query!("UPDATE issues SET assignee_user_id = {leaver.id} WHERE id = {left}")
+        .update()
+        .await?;
+    db::query!("UPDATE issues SET assignee_user_id = {b.user.id} WHERE id = {foreign}")
+        .update()
+        .await?;
+    let assignees = |props: &serde_json::Value| {
+        let mut rows: Vec<(u64, serde_json::Value)> = props["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|issue| (issue["id"].as_u64().unwrap(), issue["assignee"].clone()))
+            .collect();
+        rows.sort_by_key(|(id, _)| *id);
+        rows
+    };
+    let listed = |answer: &serde_json::Value| {
+        let mut rows: Vec<(String, serde_json::Value)> = payload(answer)["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|issue| {
+                (
+                    issue["identifier"].as_str().unwrap().to_owned(),
+                    issue["assignee"].clone(),
+                )
+            })
+            .collect();
+        rows.sort_by(|left, right| left.0.cmp(&right.0));
+        rows
+    };
+    let page = props_without_filters(&app, &a.user, "").await;
+    let user_json = |user: &User| json!({ "id": user.id, "name": user.name, "email": user.email });
+    assert_eq!(
+        assignees(&page),
+        vec![
+            (kept, user_json(&a.user)),
+            (left, user_json(&leaver)),
+            (foreign, serde_json::Value::Null),
+        ],
+        "a member is named, B's user is not"
+    );
+    assert!(!page.to_string().contains(&b.user.email));
+    let tool = call_tool(&app, &a.user, "issues-list", json!({})).await;
+    assert_eq!(
+        listed(&tool),
+        vec![
+            ("AAA-1".to_owned(), json!(a.user.name)),
+            ("AAA-2".to_owned(), json!(leaver.name)),
+            ("AAA-3".to_owned(), serde_json::Value::Null),
+        ],
+        "{tool}"
+    );
+
+    db::query!("DELETE FROM workspace_members WHERE user_id = {leaver.id}")
+        .statement()
+        .await?;
+    let page = props_without_filters(&app, &a.user, "").await;
+    assert_eq!(assignees(&page)[1], (left, serde_json::Value::Null), "a user who left");
+    assert!(!page.to_string().contains(&leaver.email));
+    let tool = call_tool(&app, &a.user, "issues-list", json!({})).await;
+    assert_eq!(
+        listed(&tool)[1],
+        ("AAA-2".to_owned(), serde_json::Value::Null),
+        "{tool}"
+    );
+    Ok(())
+}
+// ---- end Phase 2 task 11 ----

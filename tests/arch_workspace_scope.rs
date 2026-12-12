@@ -20,7 +20,10 @@ use app::core::workspace::WorkspaceOwned;
 use app::models::User;
 use app::modules::cycles::models::Cycle;
 use app::modules::favourites::models::UserFavourite;
-use app::modules::issues::models::{Issue, IssueActivity};
+use app::modules::issues::models::{
+    Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
+};
+use app::modules::media::models::Media;
 use app::modules::plans::models::Plan;
 use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
 use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
@@ -254,6 +257,13 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<Cycle>(),
             owned::<UserFavourite>(),
             owned::<IssueActivity>(),
+            owned::<Comment>(),
+            owned::<IssueRelation>(),
+            owned::<IssueResource>(),
+            owned::<Media>(),
+            owned::<IssueSubscription>(),
+            owned::<Attachment>(),
+            owned::<Reaction>(),
             owned::<Plan>(),
         ]),
         BTreeMap::from([
@@ -436,6 +446,7 @@ fn the_sanctioned_door_calls_are_not_flagged() {
         .get()
         .await?;
     let teams = ws.query_with_trashed::<Team>().get().await?;
+    let team = ws.lock(&team).await?;
     Ok(())
 }";
     assert_quiet(sanctioned);

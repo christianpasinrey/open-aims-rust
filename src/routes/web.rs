@@ -10,6 +10,7 @@ use crate::http::handlers::{
 };
 use crate::http::middleware::{require_password, resolve_workspace};
 use crate::modules::issues::routes as issues;
+use crate::modules::plans::routes as plans;
 use crate::modules::teams::labels::routes as labels;
 use crate::modules::teams::routes as teams;
 use crate::modules::workspaces::routes as workspaces;
@@ -58,8 +59,10 @@ pub fn routes(route: &mut Router) {
             .post("/logout", auth::destroy)
             .without_middleware::<resolve_workspace>();
         route.delete("/gh/disconnect", github_oauth::disconnect);
-        route.get("/dashboard", dashboard::show);
+        // PHP's `Route::redirect` answers every verb.
+        route.any("/dashboard", dashboard::show);
         issues::routes(route);
+        plans::routes(route);
         labels::routes(route);
         teams::routes(route);
         workspaces::routes(route);

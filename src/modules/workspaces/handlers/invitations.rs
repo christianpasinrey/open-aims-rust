@@ -1,7 +1,7 @@
 //! PHP's `InvitationWriteController`: an owner or admin invites an email address.
 
-use laravel::mail;
 use laravel::prelude::*;
+use laravel::{db, mail};
 
 use super::{door_if_any, is_admin};
 use crate::core::workspace::{CurrentWorkspace, InviteRole};
@@ -29,7 +29,10 @@ pub async fn store(ws: Result<CurrentWorkspace, laravel::Error>, request: Reques
     let form: SendInvitation = request.validate().await?;
     let role = InviteRole::parse(&form.role).expect("the rule admits only these roles");
 
-    let invited = ws.invite(&form.email, role).await?;
+    // Two invites of one new address lock the same empty range and then insert, so they can
+    // deadlock: the request's own transaction is the root the framework retries (the door's is a
+    // savepoint inside it), and the second run re-issues the winner's invitation.
+    let invited = db::transaction_with_attempts(3, async |_| ws.invite(&form.email, role).await).await?;
     mail::to(invited.invitation.email.as_str())
         .queue(WorkspaceInvitationMail {
             token: invited.token,

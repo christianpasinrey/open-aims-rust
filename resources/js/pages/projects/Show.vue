@@ -60,6 +60,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { useFavourites } from '@/composables/useFavourites';
+import { safeHref } from '@/lib/safeHref';
 import { startedProgressByState } from '@/lib/states';
 
 type Project = {
@@ -1634,8 +1635,8 @@ watch(
                                     class="size-3.5 text-muted-foreground"
                                 />
                                 <a
-                                    v-if="r.url"
-                                    :href="r.url"
+                                    v-if="safeHref(r.url)"
+                                    :href="safeHref(r.url)"
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     class="min-w-0 truncate text-[13px] text-foreground hover:underline"

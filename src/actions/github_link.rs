@@ -7,6 +7,10 @@
 //!
 //! Linking or unlinking changes how the account can be reached, so every write also ends the
 //! user's OAuth grants (`tokens::revoke_all_for_user`) in the same transaction.
+//!
+//! Two links of one new id lock the same empty range of the index and then write, so they can
+//! deadlock: adopt and connect retry the transaction, and the second run finds the winner's row and
+//! refuses (`false`), which is what a later sequential call answers.
 
 use laravel::db;
 use laravel::model::update;
@@ -19,6 +23,9 @@ use crate::oauth::tokens;
 
 /// The session key of a link waiting for the two-factor challenge, next to Fortify's `login.id`.
 pub const PENDING: &str = "login.github";
+
+/// Runs of a link transaction the database cancelled for a deadlock or a lock it could not get.
+const DEADLOCK_ATTEMPTS: u32 = 3;
 
 /// What is written to the user's columns.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,7 +51,7 @@ struct Refused;
 
 /// Links an account that has no GitHub link yet, only if nobody holds the id. `false` when refused.
 pub async fn adopt(user_id: u64, link: &Link) -> laravel::Result<bool> {
-    let written = db::transaction(async |_| {
+    let written = db::transaction_with_attempts(DEADLOCK_ATTEMPTS, async |_| {
         let holders = User::query()
             .filter(User::github_id.eq(&link.id))
             .lock_for_update()
@@ -78,7 +85,7 @@ pub async fn adopt(user_id: u64, link: &Link) -> laravel::Result<bool> {
 /// Links the signed-in user (PHP's connect: an existing different link of theirs is replaced),
 /// unless another user holds the id. `false` when refused.
 pub async fn connect(user_id: u64, link: &Link) -> laravel::Result<bool> {
-    let written = db::transaction(async |_| {
+    let written = db::transaction_with_attempts(DEADLOCK_ATTEMPTS, async |_| {
         let Some(mut user): Option<User> = User::query()
             .filter(User::id.eq(user_id))
             .lock_for_update()

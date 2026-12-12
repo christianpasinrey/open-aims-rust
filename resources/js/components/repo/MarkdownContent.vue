@@ -2,7 +2,8 @@
 import { router } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import IssueRefHoverCard from '@/components/repo/IssueRefHoverCard.vue';
-import { renderMarkdown } from '@/lib/markdown';
+import { renderMarkdownSegments } from '@/lib/markdown';
+import type { MarkdownSegment } from '@/lib/markdown';
 
 const props = defineProps<{
     /** Raw markdown source. */
@@ -16,31 +17,10 @@ const props = defineProps<{
     class?: string;
 }>();
 
-type Segment = { kind: 'html'; html: string } | { kind: 'ref'; identifier: string };
-
-const segments = computed<Segment[]>(() => {
-    const html = renderMarkdown(props.source ?? null);
-    if (!html) {
-        return [];
-    }
-
-    const out: Segment[] = [];
-    let lastIndex = 0;
-    let match: RegExpExecArray | null;
-    const re = /<<ISSUE-REF:([A-Z][A-Z0-9]*-\d+)>>/g;
-
-    while ((match = re.exec(html)) !== null) {
-        if (match.index > lastIndex) {
-            out.push({ kind: 'html', html: html.slice(lastIndex, match.index) });
-        }
-        out.push({ kind: 'ref', identifier: match[1] });
-        lastIndex = match.index + match[0].length;
-    }
-    if (lastIndex < html.length) {
-        out.push({ kind: 'html', html: html.slice(lastIndex) });
-    }
-    return out;
-});
+// Each html segment comes out of renderMarkdownSegments already sanitized.
+const segments = computed<MarkdownSegment[]>(() =>
+    renderMarkdownSegments(props.source ?? null),
+);
 
 /**
  * Replace the Nth `[ ]` / `[x]` task token in the original source.

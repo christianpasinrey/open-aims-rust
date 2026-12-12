@@ -49,6 +49,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { useFavourites } from '@/composables/useFavourites';
+import { safeHref } from '@/lib/safeHref';
 
 // Heavy / non-critical-path components are loaded asynchronously so they stay
 // out of the page's static import graph — and therefore out of Vite's asset
@@ -959,8 +960,8 @@ function fmtBytes(bytes: number | null): string {
                                         class="size-3.5 text-muted-foreground"
                                     />
                                     <a
-                                        v-if="r.url"
-                                        :href="r.url"
+                                        v-if="safeHref(r.url)"
+                                        :href="safeHref(r.url)"
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         class="min-w-0 truncate text-[13px] text-foreground hover:underline"
