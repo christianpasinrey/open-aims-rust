@@ -28,6 +28,9 @@ use crate::core::text::slug;
 use crate::models::User;
 use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::favourites::models::UserFavourite;
+use crate::modules::graphs::models::{
+    Graph, GraphEdge, GraphNode, GraphReference, OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT,
+};
 use crate::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use crate::modules::issues::models::{
     Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
@@ -2028,10 +2031,11 @@ async fn inbound_foreign_keys(table: &str) -> laravel::Result<Vec<Inbound>> {
         .collect())
 }
 
-/// `force_delete` would leave rows of a polymorphic table behind: `media` and `plans` have no
-/// foreign key, so no `ON DELETE` reaches them. A row (or a row the delete cascades into) that
-/// still owns media or plans refuses the delete, so the caller deletes those, and the media files,
-/// first (PHP's medialibrary deletes them with the model; PHP never hard-deletes an issue).
+/// `force_delete` would leave rows of a polymorphic table behind: `media`, `plans` and `graphs` have
+/// no foreign key to their owner, so no `ON DELETE` reaches them. A row (or a row the delete
+/// cascades into) that still owns media, plans or graphs refuses the delete, so the caller deletes
+/// those, and the media files, first (PHP's medialibrary deletes them with the model; PHP never
+/// hard-deletes an issue; PHP's project force delete leaves its graphs with a dangling owner, D68).
 async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Result<()> {
     let refuse = |table: &'static str| -> laravel::Result<()> {
         Err(WorkspaceViolation::PolymorphicDependants { table }.into())
@@ -2066,6 +2070,22 @@ async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Re
             .await?;
         if plans > 0 {
             return refuse(Plan::META.table);
+        }
+    }
+    let graph_owner = [
+        (Issue::META.table, OWNER_ISSUE),
+        (Project::META.table, OWNER_PROJECT),
+        (ProjectMilestone::META.table, OWNER_MILESTONE),
+    ];
+    if let Some((_, owner_type)) = graph_owner.into_iter().find(|(owner, _)| *owner == table) {
+        // Any workspace's graph naming the row: a corrupt one of another workspace refuses too.
+        let graphs = __query::<Graph>()
+            .filter(Graph::owner_type.eq(owner_type) & Graph::owner_id.is_in(keys.to_vec()))
+            .shared_lock()
+            .count()
+            .await?;
+        if graphs > 0 {
+            return refuse(Graph::META.table);
         }
     }
     Ok(())
@@ -2170,6 +2190,10 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<InitiativeMember>(),
     owned_table::<InitiativeProject>(),
     owned_table::<IssueView>(),
+    owned_table::<Graph>(),
+    owned_table::<GraphNode>(),
+    owned_table::<GraphReference>(),
+    owned_table::<GraphEdge>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.

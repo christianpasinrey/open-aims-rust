@@ -20,6 +20,7 @@ use app::core::workspace::WorkspaceOwned;
 use app::models::User;
 use app::modules::cycles::models::{Cycle, CycleResource};
 use app::modules::favourites::models::UserFavourite;
+use app::modules::graphs::models::{Graph, GraphEdge, GraphNode, GraphReference};
 use app::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use app::modules::issues::models::{
     Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
@@ -279,6 +280,12 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<InitiativeMember>(),
             owned::<InitiativeProject>(),
             owned::<IssueView>(),
+            // Phase 4: a graph by `workspace_id` and its polymorphic owner, a node by `workspace_id`,
+            // a graph's references and edges through the graph.
+            owned::<Graph>(),
+            owned::<GraphNode>(),
+            owned::<GraphReference>(),
+            owned::<GraphEdge>(),
         ]),
         BTreeMap::from([
             unowned::<User>("an account, which belongs to workspaces through workspace_members"),

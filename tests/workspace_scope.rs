@@ -4409,7 +4409,7 @@ mod phase_3_door {
     }
 
     /// `update` refuses `column` and rolls back: the row keeps its stored value.
-    async fn assert_frozen<M: WorkspaceOwned + Model<Key = u64>>(
+    pub(super) async fn assert_frozen<M: WorkspaceOwned + Model<Key = u64>>(
         door: &CurrentWorkspace,
         row: &M,
         changes: impl Fill<M>,
@@ -5480,6 +5480,422 @@ mod phase_3_task_11 {
             .attach_new(&[issue.id])
             .await;
         assert!(same_column.is_err(), "one column cannot be both ends");
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 4, task 0: the graph models, `insert_all`, `count_by`, `attach_locked`/`sync_locked` and
+// graphs as polymorphic dependants.
+
+mod phase_4_door {
+    use app::core::workspace::{CurrentWorkspace, WorkspaceViolation};
+    use app::models::User;
+    use app::modules::graphs::lifecycle;
+    use app::modules::graphs::models::{
+        GRAPH_OWNERS, Graph, GraphEdge, GraphNode, GraphReference, OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT,
+    };
+    use app::modules::issues::models::Issue;
+    use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE};
+    use app::modules::projects::models::{Project, ProjectMilestone};
+    use laravel::model::{Fill, create};
+    use laravel::testing::prelude::*;
+    use laravel::validation::Sometimes;
+
+    use super::phase_3_door::assert_frozen;
+    use super::support::{WsFixture, two_workspaces};
+    use super::violation;
+
+    /// A project with one milestone, and a graph of each owner kind (A's first issue, the project,
+    /// the milestone), each with one node, one reference and one edge.
+    struct World {
+        project: Project,
+        milestone: ProjectMilestone,
+        graphs: [Graph; 3],
+        nodes: [GraphNode; 2],
+        reference: GraphReference,
+        edge: GraphEdge,
+    }
+
+    async fn graph_of(fixture: &WsFixture, owner_type: &str, owner_id: u64) -> laravel::Result<Graph> {
+        create!(Graph::factory() {
+            workspace_id: fixture.workspace.id,
+            owner_type: owner_type,
+            owner_id: owner_id,
+        })
+        .await
+    }
+
+    async fn node_of(fixture: &WsFixture) -> laravel::Result<GraphNode> {
+        create!(GraphNode::factory() { workspace_id: fixture.workspace.id }).await
+    }
+
+    async fn world(fixture: &WsFixture) -> laravel::Result<World> {
+        let project = create!(Project::factory() { workspace: &fixture.workspace }).await?;
+        let milestone = create!(ProjectMilestone::factory() { project_id: project.id }).await?;
+        let graphs = [
+            graph_of(fixture, OWNER_ISSUE, fixture.issues[0].id).await?,
+            graph_of(fixture, OWNER_PROJECT, project.id).await?,
+            graph_of(fixture, OWNER_MILESTONE, milestone.id).await?,
+        ];
+        let nodes = [node_of(fixture).await?, node_of(fixture).await?];
+        let reference =
+            create!(GraphReference::factory() { graph_id: graphs[0].id, graph_node_id: nodes[0].id }).await?;
+        let edge = create!(GraphEdge::factory() {
+            graph_id: graphs[0].id,
+            source_node_id: nodes[0].id,
+            target_node_id: nodes[1].id,
+        })
+        .await?;
+        Ok(World {
+            project,
+            milestone,
+            graphs,
+            nodes,
+            reference,
+            edge,
+        })
+    }
+
+    async fn graph_ids(door: &CurrentWorkspace) -> laravel::Result<Vec<u64>> {
+        let mut ids = door.query::<Graph>().pluck(Graph::id).await?;
+        ids.sort_unstable();
+        Ok(ids)
+    }
+
+    #[test]
+    fn the_owner_classes_are_phps_class_names_and_the_planables() {
+        assert_eq!(OWNER_ISSUE, ISSUE_PLANABLE);
+        assert_eq!(OWNER_PROJECT, PROJECT_PLANABLE);
+        assert_eq!(OWNER_MILESTONE, r"App\Modules\Projects\Models\ProjectMilestone");
+        assert_eq!(GRAPH_OWNERS, [OWNER_ISSUE, OWNER_PROJECT, OWNER_MILESTONE]);
+    }
+
+    #[laravel::test]
+    async fn graph_rows_of_another_workspace_are_invisible(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = world(&a).await?;
+        let theirs = world(&b).await?;
+
+        let mut expected = mine.graphs.iter().map(|graph| graph.id).collect::<Vec<_>>();
+        expected.sort_unstable();
+        assert_eq!(graph_ids(&ws_a).await?, expected);
+        let nodes = ws_a.query::<GraphNode>().pluck(GraphNode::id).await?;
+        assert_eq!(nodes.len(), 2);
+        assert!(nodes.iter().all(|id| mine.nodes.iter().any(|node| node.id == *id)));
+        assert_eq!(
+            ws_a.query::<GraphReference>().pluck(GraphReference::id).await?,
+            [mine.reference.id]
+        );
+        assert_eq!(ws_a.query::<GraphEdge>().pluck(GraphEdge::id).await?, [mine.edge.id]);
+        assert!(ws_a
+            .query::<GraphReference>()
+            .filter(GraphReference::id.eq(theirs.reference.id))
+            .first()
+            .await?
+            .is_none());
+        Ok(())
+    }
+
+    /// A graph is in A only when its owner is a live row A sees, branch by branch: an unknown owner
+    /// type, an owner of B (stamped A: a corrupt copy), a trashed issue or project, or a milestone
+    /// of a trashed project hide it (and its references and edges) like any child of a trashed
+    /// parent; `query_with_trashed` still sees the trashed owners' graphs.
+    #[laravel::test]
+    async fn a_graph_follows_its_owner(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = world(&a).await?;
+        let unknown = graph_of(&a, r"App\Models\User", a.user.id).await?;
+        let of_b = graph_of(&a, OWNER_ISSUE, b.issues[0].id).await?;
+        for hidden in [&unknown, &of_b] {
+            assert!(!graph_ids(&ws_a).await?.contains(&hidden.id), "{}", hidden.owner_type);
+            assert!(
+                !ws_a.query_with_trashed::<Graph>().pluck(Graph::id).await?.contains(&hidden.id),
+                "not even with trashed parents"
+            );
+        }
+
+        ws_a.trash(&a.issues[0]).await?;
+        assert!(!graph_ids(&ws_a).await?.contains(&mine.graphs[0].id), "trashed issue");
+        assert!(ws_a.query::<GraphReference>().get().await?.is_empty(), "its references");
+        assert!(ws_a.query::<GraphEdge>().get().await?.is_empty(), "its edges");
+        ws_a.trash(&mine.project).await?;
+        assert_eq!(graph_ids(&ws_a).await?, Vec::<u64>::new(), "the project's and the milestone's");
+
+        let mut all = ws_a.query_with_trashed::<Graph>().pluck(Graph::id).await?;
+        all.sort_unstable();
+        let mut expected = mine.graphs.iter().map(|graph| graph.id).collect::<Vec<_>>();
+        expected.sort_unstable();
+        assert_eq!(all, expected);
+        Ok(())
+    }
+
+    /// What `ws.create(draft)` refused with.
+    async fn refused<M: app::core::workspace::WorkspaceOwned>(
+        door: &CurrentWorkspace,
+        draft: impl laravel::model::IntoCreate<M>,
+    ) -> laravel::Error {
+        door.create(draft).await.err().expect("the door refuses the row")
+    }
+
+    #[laravel::test]
+    async fn new_graph_rows_need_parents_of_the_workspace_and_members(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let outsider = User::factory().create().await?;
+        let (mine, theirs) = (world(&a).await?, world(&b).await?);
+        let foreign = |column, model| WorkspaceViolation::ForeignParent { column, model };
+
+        let graph = |owner_type: &str, owner_id: u64| {
+            Graph::create()
+                .owner_type(owner_type)
+                .owner_id(owner_id)
+                .title("t")
+                .summary("s")
+                .stage("planned")
+                .repo("r")
+                .ref_("main")
+        };
+        let cases = vec![
+            (
+                refused(&ws_a, graph(OWNER_ISSUE, a.issues[1].id).created_by_user_id(outsider.id)).await,
+                WorkspaceViolation::NotAMember {
+                    column: "created_by_user_id",
+                },
+            ),
+            (
+                refused(&ws_a, graph(OWNER_ISSUE, b.issues[0].id)).await,
+                WorkspaceViolation::OutsideWorkspace,
+            ),
+            (
+                refused(&ws_a, graph(OWNER_PROJECT, theirs.project.id)).await,
+                WorkspaceViolation::OutsideWorkspace,
+            ),
+            (
+                refused(&ws_a, graph(OWNER_MILESTONE, theirs.milestone.id)).await,
+                WorkspaceViolation::OutsideWorkspace,
+            ),
+            (
+                refused(&ws_a, graph("App\\Models\\User", a.user.id)).await,
+                WorkspaceViolation::OutsideWorkspace,
+            ),
+            (
+                refused(
+                    &ws_a,
+                    GraphNode::create()
+                        .key("k")
+                        .key_hash("h")
+                        .kind("file")
+                        .repo("r")
+                        .parent_node_id(theirs.nodes[0].id),
+                )
+                .await,
+                foreign("parent_node_id", "GraphNode"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    GraphReference::create()
+                        .graph_id(theirs.graphs[0].id)
+                        .graph_node_id(mine.nodes[0].id)
+                        .change("added"),
+                )
+                .await,
+                foreign("graph_id", "Graph"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    GraphReference::create()
+                        .graph_id(mine.graphs[1].id)
+                        .graph_node_id(theirs.nodes[0].id)
+                        .change("added"),
+                )
+                .await,
+                foreign("graph_node_id", "GraphNode"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    GraphEdge::create()
+                        .graph_id(theirs.graphs[0].id)
+                        .source_node_id(mine.nodes[0].id)
+                        .target_node_id(mine.nodes[1].id)
+                        .relation("calls"),
+                )
+                .await,
+                foreign("graph_id", "Graph"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    GraphEdge::create()
+                        .graph_id(mine.graphs[1].id)
+                        .source_node_id(theirs.nodes[0].id)
+                        .target_node_id(mine.nodes[1].id)
+                        .relation("calls"),
+                )
+                .await,
+                foreign("source_node_id", "GraphNode"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    GraphEdge::create()
+                        .graph_id(mine.graphs[1].id)
+                        .source_node_id(mine.nodes[0].id)
+                        .target_node_id(theirs.nodes[1].id)
+                        .relation("calls"),
+                )
+                .await,
+                foreign("target_node_id", "GraphNode"),
+            ),
+        ];
+        for (index, (got, expected)) in cases.into_iter().enumerate() {
+            assert_eq!(violation(&got), &expected, "case {index}");
+        }
+        // A graph of a trashed owner is under a trashed parent: `OutsideWorkspace` too.
+        ws_a.trash(&a.issues[2]).await?;
+        assert_eq!(
+            violation(&refused(&ws_a, graph(OWNER_ISSUE, a.issues[2].id)).await),
+            &WorkspaceViolation::OutsideWorkspace
+        );
+        // The workspace is stamped: a draft naming B's is overwritten.
+        let made = ws_a
+            .create(graph(OWNER_ISSUE, a.issues[1].id).workspace_id(b.workspace.id))
+            .await?;
+        assert_eq!(made.workspace_id, a.workspace.id);
+        Ok(())
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(Graph)]
+    struct MoveGraph {
+        owner_type: Sometimes<String>,
+        owner_id: Sometimes<u64>,
+        created_by_user_id: Sometimes<Option<u64>>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(GraphNode)]
+    struct RekeyNode {
+        key: Sometimes<String>,
+        key_hash: Sometimes<String>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(GraphReference)]
+    struct RepointReference {
+        graph_id: Sometimes<u64>,
+        graph_node_id: Sometimes<u64>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(GraphEdge)]
+    struct RepointEdge {
+        graph_id: Sometimes<u64>,
+        source_node_id: Sometimes<u64>,
+        target_node_id: Sometimes<u64>,
+        relation: Sometimes<String>,
+        label: Sometimes<Option<String>>,
+    }
+
+    /// Each `IMMUTABLE` column refused by `ws.update` and rolled back (`assert_frozen` reads it back).
+    #[laravel::test]
+    async fn the_graph_columns_php_never_changes_are_frozen(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = world(&a).await?;
+        let colleague = User::factory().create().await?;
+        super::support::join(&a.workspace, &colleague, "member").await?;
+        let graph = &mine.graphs[0];
+        let moves = [
+            // To the project (still a live owner of A, so the read-back finds it): the type is the first
+            // frozen column the door compares.
+            (
+                MoveGraph {
+                    owner_type: Sometimes::Present(OWNER_PROJECT.to_owned()),
+                    owner_id: Sometimes::Present(mine.project.id),
+                    ..Default::default()
+                },
+                "owner_type",
+            ),
+            (MoveGraph { owner_id: Sometimes::Present(a.issues[1].id), ..Default::default() }, "owner_id"),
+            (MoveGraph { created_by_user_id: Sometimes::Present(Some(colleague.id)), ..Default::default() }, "created_by_user_id"),
+        ];
+        for (changes, column) in moves {
+            assert_frozen(&ws_a, graph, changes, column).await?;
+        }
+        let node = &mine.nodes[0];
+        assert_frozen(&ws_a, node, RekeyNode { key: Sometimes::Present("other".into()), ..Default::default() }, "key").await?;
+        assert_frozen(&ws_a, node, RekeyNode { key_hash: Sometimes::Present("other".into()), ..Default::default() }, "key_hash").await?;
+        let reference = &mine.reference;
+        let to_graph = RepointReference { graph_id: Sometimes::Present(mine.graphs[1].id), ..Default::default() };
+        assert_frozen(&ws_a, reference, to_graph, "graph_id").await?;
+        let to_node = RepointReference { graph_node_id: Sometimes::Present(mine.nodes[1].id), ..Default::default() };
+        assert_frozen(&ws_a, reference, to_node, "graph_node_id").await?;
+        let edge = &mine.edge;
+        let edges = [
+            (RepointEdge { graph_id: Sometimes::Present(mine.graphs[1].id), ..Default::default() }, "graph_id"),
+            (RepointEdge { source_node_id: Sometimes::Present(mine.nodes[1].id), ..Default::default() }, "source_node_id"),
+            (RepointEdge { target_node_id: Sometimes::Present(mine.nodes[0].id), ..Default::default() }, "target_node_id"),
+            (RepointEdge { relation: Sometimes::Present("extends".into()), ..Default::default() }, "relation"),
+            (RepointEdge { label: Sometimes::Present(Some("x".into())), ..Default::default() }, "label"),
+        ];
+        for (changes, column) in edges {
+            assert_frozen(&ws_a, edge, changes, column).await?;
+        }
+        Ok(())
+    }
+    // -----------------------------------------------------------------------------------------
+    // Graphs as polymorphic dependants
+
+    fn graphs_left() -> WorkspaceViolation {
+        WorkspaceViolation::PolymorphicDependants { table: "graphs" }
+    }
+
+    /// The issue (its graph), the project (its graph), the project again once its own graph is gone
+    /// (its milestone's graph, reached through the cascade), and the milestone alone.
+    #[laravel::test]
+    async fn force_delete_refuses_an_owner_of_graphs(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = world(&a).await?;
+        let error = ws_a.force_delete(&a.issues[0]).await.unwrap_err();
+        assert_eq!(violation(&error), &graphs_left());
+        let error = ws_a.force_delete(&mine.project).await.unwrap_err();
+        assert_eq!(violation(&error), &graphs_left());
+        lifecycle::delete_graphs(&ws_a, Graph::id.eq(mine.graphs[1].id)).await?;
+        let error = ws_a.force_delete(&mine.project).await.unwrap_err();
+        assert_eq!(violation(&error), &graphs_left());
+        let error = ws_a.force_delete(&mine.milestone).await.unwrap_err();
+        assert_eq!(violation(&error), &graphs_left());
+        assert!(ws_a.query::<Project>().find(mine.project.id).await?.is_some());
+        assert!(ws_a.query::<Issue>().find(a.issues[0].id).await?.is_some());
+        lifecycle::delete_graphs(&ws_a, Graph::id.eq(mine.graphs[2].id)).await?;
+        ws_a.force_delete(&mine.project).await?;
+        Ok(())
+    }
+
+    /// `delete_graphs` takes the graph with its references and edges (the schema's cascade, judged by
+    /// the door's walk) and keeps the nodes; it never reaches B's graphs.
+    #[laravel::test]
+    async fn delete_graphs_keeps_the_nodes(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let (_mine, theirs) = (world(&a).await?, world(&b).await?);
+        let deleted =
+            lifecycle::delete_graphs_of_owners(&ws_a, OWNER_ISSUE, Graph::owner_id.eq(a.issues[0].id)).await?;
+        assert_eq!(deleted, 1);
+        assert!(ws_a.query::<GraphReference>().get().await?.is_empty());
+        assert!(ws_a.query::<GraphEdge>().get().await?.is_empty());
+        assert_eq!(ws_a.query::<GraphNode>().count().await?, 2, "nodes stay");
+        assert_eq!(graph_ids(&ws_a).await?.len(), 2);
+        let none = lifecycle::delete_graphs(&ws_a, Graph::id.eq(theirs.graphs[0].id)).await?;
+        assert_eq!(none, 0);
+        assert_eq!(graph_ids(&b.door().await?).await?.len(), 3);
         Ok(())
     }
 }
