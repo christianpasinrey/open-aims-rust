@@ -25,7 +25,8 @@ const OFF: u8 = 0;
 const ACTIVITY_INSERT: u8 = 1;
 const TEAM_LINK_INSERT: u8 = 2;
 const PROJECT_DELETE: u8 = 3;
-const CYCLE_RESOURCE_DELETE: u8 = 4;
+const CYCLE_RESOURCE_DELETE: u8 = 5;
+const PLAN_INSERT: u8 = 4;
 
 static INJECT: AtomicU8 = AtomicU8::new(OFF);
 
@@ -56,6 +57,7 @@ async fn a_failure_after_the_first_write_leaves_nothing_of_the_request(app: Appl
             TEAM_LINK_INSERT => sql.starts_with("insert into") && sql.contains("`project_teams`"),
             PROJECT_DELETE => sql.starts_with("delete from `projects`"),
             CYCLE_RESOURCE_DELETE => sql.starts_with("delete from `cycle_resources`"),
+            PLAN_INSERT => sql.starts_with("insert into") && sql.contains("`plans`"),
             _ => false,
         };
         if refuse {
@@ -283,6 +285,70 @@ async fn a_failure_after_the_first_write_leaves_nothing_of_the_request(app: Appl
         .json(json!({ "name": "Renamed" }))
         .await;
     assert_eq!(response.status().as_u16(), 302);
+    assert_ne!(rows().await?, before);
+
+    // Task 3.9: the project tools are one transaction each, the plan and the activity included.
+    // `projects-create` writes the project and its team links before the activity and the plan;
+    // `projects-update` the row, then the activity, then the plan; `projects-add-milestone` the
+    // milestone, then the activity.
+    let before = rows().await?;
+    let failure = json!({ "code": -32603, "message": "Something went wrong while processing the request." });
+    let create = json!({ "name": "By tool", "team_keys": [key], "skip_scrum": true, "plan_content": "plan" });
+    let update = json!({ "slug": slug, "name": "Renamed by tool", "plan_content": "plan" });
+    let milestone = json!({ "project_slug": slug, "name": "M by tool" });
+    let calls = [
+        (
+            "projects-create, failing at the activity",
+            ACTIVITY_INSERT,
+            "projects-create",
+            create.clone(),
+        ),
+        (
+            "projects-create, failing at the team link",
+            TEAM_LINK_INSERT,
+            "projects-create",
+            create.clone(),
+        ),
+        (
+            "projects-create, failing at the plan",
+            PLAN_INSERT,
+            "projects-create",
+            create.clone(),
+        ),
+        (
+            "projects-update, failing at the activity",
+            ACTIVITY_INSERT,
+            "projects-update",
+            update.clone(),
+        ),
+        (
+            "projects-update, failing at the plan",
+            PLAN_INSERT,
+            "projects-update",
+            update.clone(),
+        ),
+        (
+            "projects-add-milestone, failing at the activity",
+            ACTIVITY_INSERT,
+            "projects-add-milestone",
+            milestone.clone(),
+        ),
+    ];
+    for (what, inject, tool, arguments) in calls {
+        INJECT.store(inject, Ordering::SeqCst);
+        let reply = support::mcp::call(&app, &a.user, tool, arguments).await;
+        INJECT.store(OFF, Ordering::SeqCst);
+        assert_eq!(reply["error"], failure, "{what}: {reply}");
+        assert_eq!(rows().await?, before, "{what}: nothing persisted");
+    }
+    for (tool, arguments) in [
+        ("projects-create", create),
+        ("projects-update", update),
+        ("projects-add-milestone", milestone),
+    ] {
+        let answer = support::mcp::call_tool(&app, &a.user, tool, arguments).await;
+        assert_eq!(answer["isError"], false, "{tool} with the hook off: {answer}");
+    }
     assert_ne!(rows().await?, before);
     Ok(())
 }
