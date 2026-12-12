@@ -21,12 +21,6 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response as HttpResponse;
 
-// MySQL does not roll AUTO_INCREMENT back, and later sections' fixtures carry raw ids: the counters
-// are put back as they were after the rollback, so this section shifts no id another section records.
-DB::statement('SET SESSION information_schema_stats_expiry = 0');
-$p38_counters = collect(DB::select('SELECT TABLE_NAME AS name, AUTO_INCREMENT AS next FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND AUTO_INCREMENT IS NOT NULL'))
-    ->mapWithKeys(fn ($row): array => [$row->name => (int) $row->next])->all();
-
 DB::beginTransaction();
 $p38_at = static function (string $time): void {
     Carbon::setTestNow(Carbon::parse($time, 'UTC'));
@@ -622,9 +616,6 @@ $p38_collect($send('destroy_id_zero', 'sam', 'DELETE', '/favourites/0'));
 write_fixture($outDir, 'favourites-calls.json', $p38_fav_calls);
 
 DB::rollBack();
-foreach ($p38_counters as $p38_table => $p38_next) {
-    DB::statement("ALTER TABLE `{$p38_table}` AUTO_INCREMENT = {$p38_next}");
-}
 app()->forgetInstance('current.workspace');
 app('auth')->forgetGuards();
 app('cache')->store()->flush();
