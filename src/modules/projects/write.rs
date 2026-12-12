@@ -51,6 +51,42 @@ pub struct NewProjectInput {
     pub slug: SlugStyle,
 }
 
+/// What an edit writes to `completed_at` under `rule`, given the requested `state` and
+/// `completed_at` and the stamp `stored` on the locked row (`Missing`: leave it). One rule for the
+/// project page, `projects-update` and the initiative page (`PATCH /initiatives/{slug}` follows
+/// [`CompletionRule::Web`], review 3.7 M8).
+pub(crate) fn completion_stamp(
+    state: &Sometimes<String>,
+    requested: &Sometimes<Option<Timestamp>>,
+    stored: Option<Timestamp>,
+    rule: CompletionRule,
+) -> Sometimes<Option<Timestamp>> {
+    match (state, requested, rule) {
+        (_, Sometimes::Present(at), _) => Sometimes::Present(*at),
+        (Sometimes::Present(state), Sometimes::Missing, CompletionRule::Web) => {
+            if matches!(state.as_str(), "completed" | "canceled") {
+                if stored.is_none() {
+                    Sometimes::Present(Some(laravel::now().into()))
+                } else {
+                    Sometimes::Missing
+                }
+            } else {
+                Sometimes::Present(None)
+            }
+        }
+        (Sometimes::Present(state), Sometimes::Missing, CompletionRule::Mcp) => {
+            if state == "completed" {
+                Sometimes::Present(Some(laravel::now().into()))
+            } else if stored.is_some() {
+                Sometimes::Present(None)
+            } else {
+                Sometimes::Missing
+            }
+        }
+        _ => Sometimes::Missing,
+    }
+}
+
 #[derive(Fill)]
 #[fills(Project)]
 struct NewProject {
@@ -328,30 +364,7 @@ pub async fn save_project_edit(
         let before = activity::snapshot(&locked);
         let edit = edit.clone();
 
-        let completed_at = match (&edit.state, &edit.completed_at, rule) {
-            (_, Sometimes::Present(at), _) => Sometimes::Present(*at),
-            (Sometimes::Present(state), Sometimes::Missing, CompletionRule::Web) => {
-                if matches!(state.as_str(), "completed" | "canceled") {
-                    if locked.completed_at.is_none() {
-                        Sometimes::Present(Some(laravel::now().into()))
-                    } else {
-                        Sometimes::Missing
-                    }
-                } else {
-                    Sometimes::Present(None)
-                }
-            }
-            (Sometimes::Present(state), Sometimes::Missing, CompletionRule::Mcp) => {
-                if state == "completed" {
-                    Sometimes::Present(Some(laravel::now().into()))
-                } else if locked.completed_at.is_some() {
-                    Sometimes::Present(None)
-                } else {
-                    Sometimes::Missing
-                }
-            }
-            _ => Sometimes::Missing,
-        };
+        let completed_at = completion_stamp(&edit.state, &edit.completed_at, locked.completed_at, rule);
 
         let mut fields: Vec<&'static str> = Vec::new();
         let mut note = |present: bool, name: &'static str| {

@@ -20,7 +20,7 @@ use crate::core::workspace::CurrentWorkspace;
 use crate::modules::initiatives::lookup::initiative_by_slug;
 use crate::modules::initiatives::models::{Initiative, InitiativeProject};
 use crate::modules::projects::models::Project;
-use crate::modules::projects::write::{LooseDate, SlugStyle, loose_timestamp};
+use crate::modules::projects::write::{CompletionRule, LooseDate, SlugStyle, completion_stamp, loose_timestamp};
 use crate::modules::workspaces::models::WorkspaceMember;
 
 const DEFAULT_COLOR: &str = "#6366f1";
@@ -248,21 +248,7 @@ pub async fn update(ws: CurrentWorkspace, Params(slug): Params<String>, request:
             Sometimes::Present(parent) => Sometimes::Present(parent_in_workspace(&ws, parent, Some(locked.id)).await?),
             Sometimes::Missing => Sometimes::Missing,
         };
-        let completed_at = match (&form.state, &completed_at) {
-            (_, Sometimes::Present(at)) => Sometimes::Present(*at),
-            (Sometimes::Present(state), Sometimes::Missing) => {
-                if matches!(state.as_str(), "completed" | "canceled") {
-                    if locked.completed_at.is_none() {
-                        Sometimes::Present(Some(laravel::now().into()))
-                    } else {
-                        Sometimes::Missing
-                    }
-                } else {
-                    Sometimes::Present(None)
-                }
-            }
-            _ => Sometimes::Missing,
-        };
+        let completed_at = completion_stamp(&form.state, &completed_at, locked.completed_at, CompletionRule::Web);
         ws.update(
             &locked,
             InitiativeChanges {
