@@ -552,6 +552,9 @@ async fn send(app: &Application, world: &World, case: &Value) -> TestResponse {
     };
     match case["mode"].as_str().unwrap() {
         "json" => request.header("accept", "application/json").await,
+        // A GET with `x-inertia` and no asset version is a `409` once a frontend build exists (the
+        // dump sent PHP's version); the redirect of `GET /views/{view}` does not depend on it.
+        "inertia" if case["method"] == "GET" => request.header("accept", "text/html, application/xhtml+xml").await,
         "inertia" => {
             request
                 .header("x-inertia", "true")
