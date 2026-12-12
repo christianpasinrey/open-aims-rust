@@ -21,6 +21,10 @@ env:
     CARGO_INCREMENTAL: 0
     # Overrides .cargo/config.toml's shared local build-dir so rust-cache finds target/.
     CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+    # No debug info in CI: the job links one binary per file under tests/ (over fifty), and with debug
+    # info the runner ran out of room (`ld terminated with signal 7 [Bus error]`). Panic locations
+    # do not need it.
+    CARGO_PROFILE_DEV_DEBUG: 0
     # Throwaway password for the MySQL service container that only lives for this job.
     # It protects nothing and is not a secret.
     MYSQL_ROOT_PASSWORD: ci-only-password
@@ -29,7 +33,7 @@ jobs:
     tests:
         name: Build and test
         runs-on: ubuntu-latest
-        timeout-minutes: 30
+        timeout-minutes: 50
         services:
             mysql:
                 image: mysql:8.4
@@ -43,6 +47,13 @@ jobs:
                     --health-timeout 5s
                     --health-retries 20
         steps:
+            # The hosted runner ships about 30 GB of toolchains this job never uses; the Rust build
+            # (one linked binary per file under tests/) filled the disk to 99%.
+            - name: Free disk space
+              run: |
+                  sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+                  df -h /
+
             - uses: actions/checkout@v7
 
             # The toolchain, components included, comes from rust-toolchain.toml.
@@ -95,6 +106,14 @@ jobs:
 
             - name: Test
               run: cargo test
+
+            - name: Disk after the build
+              if: always()
+              run: |
+                  df -h /
+                  du -sh target ~/.cargo 2>/dev/null || true
+                  sudo du -sh /var/lib/docker 2>/dev/null || true
+                  docker system df || true
 
             # The `#[ignore]`d real-server tests (tests/real_server.rs): each starts the binary that
             # `cargo test` already built, on its own database (`open_aims_rust_test_p2t9_real_<process id>`, created

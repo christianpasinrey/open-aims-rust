@@ -187,27 +187,34 @@ impl IssueRows {
     }
 }
 
+/// One group of [`bucket_by_assignee`].
+pub struct AssigneeBucket<'a> {
+    pub user: Option<&'a User>,
+    pub total: u64,
+    pub completed: u64,
+}
+
 /// The issues grouped by assignee, biggest group first (ties keep the order the groups appeared).
-/// An assignee who is no longer a member of the workspace is not named (D46), so their issues count
-/// with the unassigned ones in the single bucket whose `user` is `null`: PHP gives such a user a
-/// bucket of their own, with their name. Both project pages use this one rule.
-pub fn assignee_buckets(issues: &[Issue], rows: &IssueRows) -> Vec<Value> {
-    struct Bucket<'a> {
-        key: u64,
-        user: Option<&'a User>,
-        total: u64,
-        completed: u64,
-    }
-    let mut buckets: Vec<Bucket> = Vec::new();
+/// `assignee` is the user to name for an issue, `None` when it has none or the user is no longer a
+/// member of the workspace (D46): those issues count together in the single bucket whose `user` is
+/// `None`, where PHP gives such a user a bucket of their own, with their name. The project pages and
+/// the cycle page use this one rule.
+pub fn bucket_by_assignee<'a>(
+    issues: &[Issue],
+    assignee: impl Fn(&Issue) -> Option<&'a User>,
+    completed: impl Fn(&Issue) -> bool,
+) -> Vec<AssigneeBucket<'a>> {
+    let mut keys: Vec<u64> = Vec::new();
+    let mut buckets: Vec<AssigneeBucket<'a>> = Vec::new();
     for issue in issues {
-        let assignee = rows.assignee(issue);
-        let key = assignee.map_or(0, |user| user.id);
-        let index = match buckets.iter().position(|bucket| bucket.key == key) {
+        let user = assignee(issue);
+        let key = user.map_or(0, |user| user.id);
+        let index = match keys.iter().position(|seen| *seen == key) {
             Some(index) => index,
             None => {
-                buckets.push(Bucket {
-                    key,
-                    user: assignee,
+                keys.push(key);
+                buckets.push(AssigneeBucket {
+                    user,
                     total: 0,
                     completed: 0,
                 });
@@ -215,22 +222,31 @@ pub fn assignee_buckets(issues: &[Issue], rows: &IssueRows) -> Vec<Value> {
             }
         };
         buckets[index].total += 1;
-        if rows.state(issue).is_some_and(|state| state.kind == "completed") {
+        if completed(issue) {
             buckets[index].completed += 1;
         }
     }
     buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
     buckets
-        .into_iter()
-        .map(|bucket| {
-            json!({
-                "user": bucket.user.map(user_json),
-                "total": bucket.total,
-                "completed": bucket.completed,
-                "percent": percent(bucket.completed, bucket.total),
-            })
+}
+
+/// [`bucket_by_assignee`] as the project pages render it.
+pub fn assignee_buckets(issues: &[Issue], rows: &IssueRows) -> Vec<Value> {
+    bucket_by_assignee(
+        issues,
+        |issue| rows.assignee(issue),
+        |issue| rows.state(issue).is_some_and(|state| state.kind == "completed"),
+    )
+    .into_iter()
+    .map(|bucket| {
+        json!({
+            "user": bucket.user.map(user_json),
+            "total": bucket.total,
+            "completed": bucket.completed,
+            "percent": percent(bucket.completed, bucket.total),
         })
-        .collect()
+    })
+    .collect()
 }
 
 /// `(int) round(done / total * 100)`, `0` for no issues.

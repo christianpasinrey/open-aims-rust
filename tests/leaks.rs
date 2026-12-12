@@ -3569,6 +3569,217 @@ async fn leak_issues_index_and_issues_list_name_assignees_only_while_members(app
 }
 // ---- end Phase 2 task 11 ----
 
+// ---- Phase 3 task 6 ----
+/// The cycles routes with B's team key, B's cycle numbers and B's rows pointing at A's cycles: the
+/// answer is the one for keys and numbers that name nothing, and B's rows are untouched.
+mod phase_3_cycles {
+    use app::models::User;
+    use app::modules::cycles::models::Cycle;
+    use app::modules::issues::models::Issue;
+    use app::modules::projects::models::Project;
+    use laravel::model::create;
+    use laravel::testing::prelude::*;
+    use laravel::time::ToSpan;
+    use serde_json::{Value, json};
+
+    use crate::support::{WsFixture, two_workspaces};
+
+    async fn current_cycle(team: &WsFixture, number: u32) -> laravel::Result<Cycle> {
+        let now = laravel::now().timestamp();
+        create!(Cycle::factory() {
+            team: &team.team,
+            number: number,
+            starts_at: now - 48.hours(),
+            ends_at: now + 48.hours(),
+        })
+        .await
+    }
+
+    async fn answer(app: &Application, user: &User, method: &str, uri: &str, body: Value) -> (u16, Value) {
+        let request = match method {
+            "GET" => app.get(uri),
+            "POST" => app.post(uri),
+            _ => app.patch(uri),
+        }
+        .acting_as(user)
+        .header("accept", "application/json");
+        let response = if method == "GET" {
+            request.await
+        } else {
+            request.json(body).await
+        };
+        (response.status().as_u16(), response.json())
+    }
+
+    async fn cycles_of(team: &WsFixture) -> laravel::Result<Vec<(u32, String)>> {
+        let rows = Cycle::query()
+            .filter(Cycle::team_id.eq(team.team.id))
+            .order_by(Cycle::number)
+            .get()
+            .await?;
+        Ok(rows.into_iter().map(|cycle| (cycle.number, cycle.name)).collect())
+    }
+
+    #[laravel::test]
+    async fn leak_cycle_routes_with_the_keys_and_numbers_of_b(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        current_cycle(&a, 1).await?;
+        current_cycle(&b, 7).await?;
+        let b_before = cycles_of(&b).await?;
+        let a_before = cycles_of(&a).await?;
+        let dates = json!({ "starts_at": "2026-05-01", "ends_at": "2026-05-08" });
+
+        // B's team key is a key that names nothing.
+        for (method, uri) in [
+            ("GET", "/cycles/7?team=BBB"),
+            ("GET", "/cycles/7?team=NOPE"),
+            ("POST", "/cycles?team=BBB"),
+            ("POST", "/cycles?team=NOPE"),
+            ("PATCH", "/cycles/7?team=BBB"),
+            ("PATCH", "/cycles/7?team=NOPE"),
+        ] {
+            let (status, body) = answer(&app, &a.user, method, uri, dates.clone()).await;
+            assert_eq!(
+                (status, &body["message"]),
+                (404, &json!("Team not found.")),
+                "{method} {uri}"
+            );
+        }
+        // B's number on A's team is a number that names nothing.
+        for (method, uri) in [("GET", "/cycles/7?team=AAA"), ("PATCH", "/cycles/7?team=AAA")] {
+            let (status, body) = answer(&app, &a.user, method, uri, json!({ "name": "stolen" })).await;
+            assert_eq!(
+                (status, &body["message"]),
+                (404, &json!("Cycle not found.")),
+                "{method} {uri}"
+            );
+        }
+        assert_eq!(cycles_of(&b).await?, b_before, "B's cycles are untouched");
+        assert_eq!(cycles_of(&a).await?, a_before, "and so are A's");
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_the_index_with_the_key_of_b_is_the_empty_page(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        current_cycle(&a, 1).await?;
+        current_cycle(&b, 7).await?;
+        let page = |uri: &'static str| {
+            let (app, user) = (&app, &a.user);
+            async move {
+                let response = app.get(uri).acting_as(user).await;
+                response.assert_ok();
+                let props = response.assert_inertia().page().props.clone();
+                (props["cycles"].clone(), props["team"].clone(), props["filters"].clone())
+            }
+        };
+        for key in ["BBB", "NOPE"] {
+            let (cycles, team, filters) = page(if key == "BBB" {
+                "/cycles?team=BBB"
+            } else {
+                "/cycles?team=NOPE"
+            })
+            .await;
+            assert_eq!(
+                (cycles, team, filters),
+                (json!([]), Value::Null, json!({ "team": key }))
+            );
+        }
+        let (cycles, team, _) = page("/cycles?team=AAA").await;
+        assert_eq!(
+            (cycles.as_array().unwrap().len(), team["key"].as_str()),
+            (1, Some("AAA"))
+        );
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_an_issue_of_b_pointing_at_a_cycle_of_a_shows_nothing_of_b(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let cycle = current_cycle(&a, 1).await?;
+        Issue::factory()
+            .in_team(&a.team, &a.states[4], &a.user)
+            .create()
+            .number(50)
+            .title("Mine")
+            .cycle_id(cycle.id)
+            .await?;
+        // A corrupt copy: B's issue carries A's cycle id.
+        Issue::factory()
+            .in_team(&b.team, &b.states[4], &b.user)
+            .create()
+            .number(50)
+            .title("Secret title of B")
+            .cycle_id(cycle.id)
+            .assignee_user_id(b.user.id)
+            .await?;
+
+        // And A's issues pointing at B's state and B's label.
+        let b_label =
+            create!(app::modules::teams::models::Label::factory() { team: &b.team, name: "Secret label of B" }).await?;
+        let corrupt = Issue::factory()
+            .in_team(&a.team, &a.states[4], &a.user)
+            .create()
+            .number(51)
+            .title("Mine, with a state of B")
+            .cycle_id(cycle.id)
+            .workflow_state_id(b.states[4].id)
+            .await?;
+        create!(app::modules::teams::models::IssueLabel::factory() { issue_id: corrupt.id, label_id: b_label.id })
+            .await?;
+
+        let show = app.get("/cycles/1?team=AAA").acting_as(&a.user).await;
+        show.assert_ok();
+        let page = show.assert_inertia();
+        let props = &page.page().props;
+        let text = serde_json::to_string(props).unwrap();
+        assert!(text.contains("Mine"));
+        assert!(!text.contains("Secret title of B"), "B's issue is not on the page");
+        assert!(!text.contains(&b.user.email), "nor is B's user");
+        assert!(!text.contains("Secret label of B"), "nor B's label");
+        assert_eq!(
+            props["progress"],
+            json!({ "total": 2, "completed": 1, "started": 0, "percent": 50, "scope_change_percent": null }),
+            "B's issue is not counted and an issue with a state of B is not completed"
+        );
+        let own = props["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|issue| issue["number"] == 51)
+            .unwrap();
+        assert_eq!((&own["state"], &own["labels"]), (&Value::Null, &json!([])));
+        assert_eq!(props["labels_breakdown"], json!([]));
+
+        let index = app.get("/cycles?team=AAA").acting_as(&a.user).await;
+        let rows = index.assert_inertia().page().props["cycles"].clone();
+        assert_eq!(rows[0]["scope"], 2, "the index does not count B's issue either");
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_a_project_of_b_on_an_issue_of_a_is_shown_as_none(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let cycle = current_cycle(&a, 1).await?;
+        let b_project = create!(Project::factory() { workspace: &b.workspace, name: "Secret project of B" }).await?;
+        Issue::factory()
+            .in_team(&a.team, &a.states[4], &a.user)
+            .create()
+            .number(50)
+            .cycle_id(cycle.id)
+            .project_id(b_project.id)
+            .await?;
+        let show = app.get("/cycles/1?team=AAA").acting_as(&a.user).await;
+        show.assert_ok();
+        let page = show.assert_inertia();
+        let props = &page.page().props;
+        assert_eq!(props["issues"][0]["project"], Value::Null);
+        assert_eq!(props["projects_breakdown"][0]["project"], Value::Null);
+        assert!(!serde_json::to_string(props).unwrap().contains("Secret project of B"));
+        Ok(())
+    }
+}
+// ---- end Phase 3 task 6 ----
 // ---- Phase 3 task 4 ----
 mod projects_read_leaks {
     use super::*;
