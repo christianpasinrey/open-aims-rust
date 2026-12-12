@@ -13,7 +13,7 @@ use crate::modules::issues::identifier::IssueCall;
 use crate::modules::issues::models::{Issue, IssueResource};
 use crate::modules::issues::{activity, identifier};
 use crate::modules::media::files;
-use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name};
+use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name, route_id};
 
 #[derive(Fill)]
 #[fills(IssueResource)]
@@ -95,12 +95,14 @@ async fn add_file(ws: &CurrentWorkspace, issue: &Issue, form: FileForm) -> larav
 /// `DELETE /issues/{identifier}/resources/{id}`: the resource must be this issue's.
 pub async fn destroy(
     ws: CurrentWorkspace,
-    Params((identifier, id)): Params<(String, u64)>,
+    Params((identifier, id)): Params<(String, String)>,
 ) -> laravel::Result<Redirect> {
+    // Digits only, as PHP's `whereNumber('id')` (a `u64` parse would also take `+5`).
+    let id = route_id(&id)?;
     let (_, issue) = identifier::resolve(&ws, &identifier).await??;
     let Some(resource) = ws
         .query::<IssueResource>()
-        .filter(IssueResource::issue_id.eq(issue.id) & IssueResource::id.eq(id))
+        .filter(IssueResource::issue_id.eq(issue.id) & IssueResource::id.eq(id.unwrap_or(0)))
         .first()
         .await?
     else {
