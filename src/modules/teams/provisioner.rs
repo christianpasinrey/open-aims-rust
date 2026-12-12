@@ -96,8 +96,18 @@ pub async fn create_team(ws: &CurrentWorkspace, input: NewTeam) -> laravel::Resu
 }
 
 /// [`create_team`] with the states to provision spelled out; the seam the rollback test uses.
+///
+/// Team creations of one workspace run one at a time (decision D54): the workspace row is locked
+/// first (`ws.lock_workspace`), so the key probes below, plain reads, see every team an earlier
+/// creator committed, and a create that loses the race to the same generated key waits for the
+/// winner's commit and then takes the next suffix (`DES`, then `DES2`) instead of answering "The key
+/// has already been taken.". Neither locking probes nor retrying on the unique index would do
+/// without new deadlocks (measured, framework-notes "Task 3.11"). Run it as the outermost
+/// transaction, or right after `create_workspace` in the onboarding transaction (whose workspace
+/// row that transaction inserted, so no one else can create teams in it).
 pub async fn create_team_with(ws: &CurrentWorkspace, input: NewTeam, states: &[DefaultState]) -> laravel::Result<Team> {
     db::transaction(async |_| {
+        ws.lock_workspace().await?;
         let name = php_trim(&input.name);
         let name = if name.is_empty() { "Team" } else { name };
         let key = match input.key.as_deref() {
