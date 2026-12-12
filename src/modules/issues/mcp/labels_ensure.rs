@@ -12,7 +12,9 @@
 //! takes a shared lock on the team row for its foreign key, so it waits for this transaction too.
 //! The unique key stays the backstop for a writer that would not: each insert runs in its own
 //! savepoint (a unique violation leaves the transaction usable) and a refusal is read back, with a
-//! locking read that sees the other writer's committed row, as "already existed".
+//! locking read that sees the other writer's committed row, as "already existed". It also catches
+//! two names of one call that only the collation calls equal (`Café`, `Cafe`): the names are looked
+//! up once, before the first insert (review M10).
 
 use std::collections::HashMap;
 
@@ -153,6 +155,19 @@ async fn ensure(
         .map(|name| (name.to_lowercase(), name))
         .collect();
 
+    // The names the lower-case match misses, looked up under the column's collation in one query
+    // (review M10). Rows come back only for spellings the collation calls equal to a stored label
+    // (accents): only then is each such name looked up on its own, to learn which label it is. Two
+    // names of this call that only the collation calls equal meet the unique key on insert, and
+    // the second is read back below as existing, as before.
+    let missing: Vec<String> = names
+        .iter()
+        .map(|raw| php_trim(raw))
+        .filter(|name| !name.is_empty() && !by_lower.contains_key(&name.to_lowercase()))
+        .map(str::to_owned)
+        .collect();
+    let collation_matches = !missing.is_empty() && !same_by_collation_any(ws, team, missing).await?.is_empty();
+
     let (mut created, mut existing): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
     for raw in names {
         let name = php_trim(raw);
@@ -163,7 +178,8 @@ async fn ensure(
 
         let canonical = match by_lower.get(&lower) {
             Some(canonical) => Some(canonical.clone()),
-            None => same_by_collation(ws, team, name).await?,
+            None if collation_matches => same_by_collation(ws, team, name).await?,
+            None => None,
         };
         if let Some(canonical) = canonical {
             by_lower.insert(lower, canonical.clone());
@@ -202,6 +218,17 @@ async fn ensure(
         }
     }
     Ok((created, existing))
+}
+
+/// The stored names of the team's labels the column's collation calls equal to any of `names`,
+/// with the same locking read as [`same_by_collation`].
+async fn same_by_collation_any(ws: &CurrentWorkspace, team: &Team, names: Vec<String>) -> laravel::Result<Vec<String>> {
+    ws.query::<Label>()
+        .filter(Label::team_id.eq(team.id) & Label::name.is_in(names))
+        .order_by(Label::id)
+        .shared_lock()
+        .pluck(Label::name)
+        .await
 }
 
 /// The team's label whose name the column's collation calls equal to `name` (its stored spelling).

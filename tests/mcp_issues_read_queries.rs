@@ -58,12 +58,17 @@ async fn queries_of(app: &Application, user: &User, tool: &str, arguments: Value
     (QUERIES.swap(0, Ordering::SeqCst), payload(&answer))
 }
 
-/// The queries of `GET /issues` (the team's page).
-async fn page_queries(app: &Application, user: &User) -> usize {
+/// The queries of `GET /issues` (the team's page) and the number of issues it lists.
+async fn page_queries(app: &Application, user: &User) -> (usize, usize) {
     QUERIES.store(0, Ordering::SeqCst);
     let response = app.get("/issues").acting_as(user).await;
+    let queries = QUERIES.swap(0, Ordering::SeqCst);
     assert_eq!(response.status().as_u16(), 200, "{}", response.text());
-    QUERIES.swap(0, Ordering::SeqCst)
+    let listed = response.assert_inertia().page().props["issues"]
+        .as_array()
+        .expect("the issues prop")
+        .len();
+    (queries, listed)
 }
 
 #[laravel::test]
@@ -79,19 +84,21 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
     let (inbox_one, _) = queries_of(&app, &a.user, "inbox-list", json!({})).await;
     let (search_one, _) = queries_of(&app, &a.user, "search", json!({ "query": "AAA" })).await;
     let (list_one, list_rows_one) = queries_of(&app, &a.user, "issues-list", json!({})).await;
-    let index_one = page_queries(&app, &a.user).await;
+    let (index_one, index_rows_one) = page_queries(&app, &a.user).await;
     grow(&a, 1, 20).await?;
     let (board_many, listed_many) = queries_of(&app, &a.user, "board-issues", json!({})).await;
     let (get_many, got_many) = queries_of(&app, &a.user, "issues-get", json!({ "identifier": "AAA-1" })).await;
     let (inbox_many, _) = queries_of(&app, &a.user, "inbox-list", json!({})).await;
     let (search_many, _) = queries_of(&app, &a.user, "search", json!({ "query": "AAA" })).await;
     let (list_many, list_rows_many) = queries_of(&app, &a.user, "issues-list", json!({})).await;
-    let index_many = page_queries(&app, &a.user).await;
+    let (index_many, index_rows_many) = page_queries(&app, &a.user).await;
 
     assert_eq!(
         (list_rows_one["count"].clone(), list_rows_many["count"].clone()),
         (json!(4), json!(24))
     );
+    // Review 2.11 N4: the page listed the grown rows too.
+    assert_eq!((index_rows_one, index_rows_many), (4, 24), "GET /issues lists the rows");
     assert_eq!(listed_one["count"], 4);
     assert_eq!(listed_many["count"], 24, "the rows are there");
     assert_eq!(got_one["children"].as_array().unwrap().len(), 1);

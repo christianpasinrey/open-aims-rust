@@ -55,26 +55,9 @@ pub async fn project_milestone(
 ) -> laravel::Result<Result<u64, String>> {
     let reference = php_trim(reference);
     let Some(project_id) = project_id else {
-        return Ok(Err(
-            "The issue has no project, so it cannot join a milestone. Pass project_slug in the \
-                       same call or set the project first."
-                .to_owned(),
-        ));
+        return Ok(Err(NO_PROJECT.to_owned()));
     };
-
-    let project_name = ws
-        .query::<Project>()
-        .filter(Project::id.eq(project_id))
-        .value(Project::name)
-        .await?
-        .unwrap_or_else(|| project_id.to_string());
-    let milestones = ws
-        .query::<ProjectMilestone>()
-        .filter(ProjectMilestone::project_id.eq(project_id))
-        .order_by(ProjectMilestone::sort_order)
-        .order_by(ProjectMilestone::id)
-        .get()
-        .await?;
+    let (project_name, milestones) = project_and_milestones(ws, project_id).await?;
 
     if !reference.is_empty()
         && reference.bytes().all(|byte| byte.is_ascii_digit())
@@ -94,17 +77,7 @@ pub async fn project_milestone(
 
     Ok(match matches.as_slice() {
         [milestone] => Ok(milestone.id),
-        [] => {
-            let available: Vec<String> = milestones.iter().map(describe).collect();
-            let available = if available.is_empty() {
-                "none yet — create one with projects-add-milestone".to_owned()
-            } else {
-                available.join(", ")
-            };
-            Err(format!(
-                "Milestone '{reference}' not found in project '{project_name}'. Available: {available}."
-            ))
-        }
+        [] => Err(not_found(reference, &project_name, &milestones)),
         several => Err(format!(
             "Milestone name '{reference}' is ambiguous in project '{project_name}'. Pass its id instead: {}.",
             several
@@ -114,6 +87,59 @@ pub async fn project_milestone(
                 .join(", ")
         )),
     })
+}
+
+/// The text [`project_milestone`] answers when `reference` names no milestone of `project_id`
+/// ("has no project" for none), whether or not one of that name exists there now: for a milestone
+/// resolved against another project than the one the issue turned out to have (review M11).
+pub async fn milestone_not_found(
+    ws: &CurrentWorkspace,
+    project_id: Option<u64>,
+    reference: &str,
+) -> laravel::Result<String> {
+    let Some(project_id) = project_id else {
+        return Ok(NO_PROJECT.to_owned());
+    };
+    let (project_name, milestones) = project_and_milestones(ws, project_id).await?;
+    Ok(not_found(php_trim(reference), &project_name, &milestones))
+}
+
+const NO_PROJECT: &str = "The issue has no project, so it cannot join a milestone. Pass project_slug in the \
+                          same call or set the project first.";
+
+/// The project's name (its id when the door cannot see it) and its milestones in display order.
+async fn project_and_milestones(
+    ws: &CurrentWorkspace,
+    project_id: u64,
+) -> laravel::Result<(String, Vec<ProjectMilestone>)> {
+    let project_name = ws
+        .query::<Project>()
+        .filter(Project::id.eq(project_id))
+        .value(Project::name)
+        .await?
+        .unwrap_or_else(|| project_id.to_string());
+    let milestones = ws
+        .query::<ProjectMilestone>()
+        .filter(ProjectMilestone::project_id.eq(project_id))
+        .order_by(ProjectMilestone::sort_order)
+        .order_by(ProjectMilestone::id)
+        .get()
+        .await?;
+    Ok((project_name, milestones))
+}
+
+/// "Milestone '..' not found in project '..'. Available: ..", for a trimmed `reference`.
+fn not_found(reference: &str, project_name: &str, milestones: &[ProjectMilestone]) -> String {
+    let available: Vec<String> = milestones
+        .iter()
+        .map(|milestone| format!("{} (id {})", milestone.name, milestone.id))
+        .collect();
+    let available = if available.is_empty() {
+        "none yet — create one with projects-add-milestone".to_owned()
+    } else {
+        available.join(", ")
+    };
+    format!("Milestone '{reference}' not found in project '{project_name}'. Available: {available}.")
 }
 
 #[derive(Default)]

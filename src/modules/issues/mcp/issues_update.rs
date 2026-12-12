@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
-use crate::modules::issues::refs::{find_issue_by_identifier, project_milestone, team_labels};
-use crate::modules::issues::write::{IssueEdit, save_edit};
+use crate::modules::issues::refs::{find_issue_by_identifier, milestone_not_found, project_milestone, team_labels};
+use crate::modules::issues::write::{IssueEdit, MilestoneNotInProject, save_edit};
 use crate::modules::plans::attach::PlanDraft;
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::projects::models::Project;
@@ -315,8 +315,10 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         updated.push("cycle_id");
     }
 
+    let mut milestone_reference = None;
     if let Some(milestone) = args.present("milestone") {
         let reference = (!milestone.is_null()).then(|| php_string(milestone));
+        milestone_reference.clone_from(&reference);
         let milestone_id = match reference.as_deref().filter(|text| !php_trim(text).is_empty()) {
             None => None,
             // Resolved against the project the issue will have after this call, so `project_slug`
@@ -357,7 +359,19 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         });
 
     let label_ids = labels.as_ref().map(|labels| labels.ids.as_slice());
-    let plan = save_edit(&ws, &issue, edit, new_state.as_ref(), label_ids, plan).await?;
+    let plan = match save_edit(&ws, &issue, edit, new_state.as_ref(), label_ids, plan).await {
+        Ok(plan) => plan,
+        // The milestone was resolved against the project read above; the issue was moved before
+        // the lock (review M11). Answer as if it had been resolved against the project it is in.
+        Err(error) => match (error.downcast_ref::<MilestoneNotInProject>(), &milestone_reference) {
+            (Some(refused), Some(reference)) => {
+                return Err(ToolError::Message(
+                    milestone_not_found(&ws, refused.project_id, reference).await?,
+                ));
+            }
+            _ => return Err(error.into()),
+        },
+    };
 
     Ok(json!({
         "identifier": format!("{}-{}", team.key, issue.number),

@@ -204,6 +204,10 @@ struct NewIssue {
     estimate: Option<f64>,
 }
 
+/// The tool. Its write runs under `db::transaction_with_attempts(3, ..)`, which re-runs it after a
+/// deadlock only when it is the OUTERMOST transaction: the framework retries a root transaction,
+/// never a savepoint. Called inside another transaction (no caller does today), a deadlock would
+/// roll the caller back and fail at once, and the attempt count would mean nothing.
 async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
     let args = validate(&IssuesCreate, arguments)?;
@@ -377,10 +381,10 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     // stays locked until commit), the issue, its labels, its `created` activity and its plan. A
     // failure anywhere leaves none of them, the counter included. (PHP commits the counter and the
     // issue first and writes the rest after.) Run again from the start, three attempts, when MySQL
-    // picks it as a deadlock victim: the label links' locking read takes the `issue_labels` gap after
-    // the newest issue, which concurrent creates in other teams share (review 3.1, I1). Each attempt
-    // works on its own copies and reaches nothing outside the database (model events wait for the
-    // commit), so a second run is safe.
+    // picks it as a deadlock victim: a backstop since task 3.11 (the label links no longer take the
+    // `issue_labels` gap that concurrent creates shared, review 3.1 I1; see `write_issue`). Each
+    // attempt works on its own copies and reaches nothing outside the database (model events wait
+    // for the commit), so a second run is safe.
     let (issue, plan) = db::transaction_with_attempts(3, async |_| {
         let (mut draft, plan) = (draft.clone(), plan.clone());
         draft.number = ws.increment(&team, Team::issue_counter).await?;
@@ -415,10 +419,11 @@ async fn write_issue(
     let actor = Some(draft.creator_user_id);
     let issue = ws.create(draft).await?;
 
-    // No labels, no locking read of `issue_labels` (and no gap lock to contend for).
+    // The issue was created just above: `attach_new` links its labels without the locking read of
+    // `issue_labels` that `attach` takes, whose gap lock concurrent creates deadlocked on (task 3.11).
     if !label_ids.is_empty() {
         ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
-            .attach(label_ids)
+            .attach_new(label_ids)
             .await?;
     }
 

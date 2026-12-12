@@ -69,9 +69,10 @@ struct NewProject {
 /// The caller has checked that `lead_user_id` is a member and that `team_ids` are the workspace's
 /// (the door refuses what is not); the creator is the door's user.
 ///
-/// The team links go through `ws.pivot(..).attach`, whose locking read of a brand-new project id
-/// takes a gap lock that concurrent creates share (framework-notes, Task 3.1, I1): run the caller's
-/// transaction with `db::transaction_with_attempts` when it is the outermost one.
+/// The team links go through `ws.pivot(..).attach_new` (task 3.11): `attach`'s locking read of a
+/// brand-new project id took a gap lock that concurrent creates shared, and they deadlocked
+/// (framework-notes, Task 3.1, I1). Still run the caller's transaction with
+/// `db::transaction_with_attempts` when it is the outermost one, as a backstop.
 pub async fn create_project(ws: &CurrentWorkspace, input: NewProjectInput) -> laravel::Result<Project> {
     let style = input.slug;
     let slug = match style {
@@ -101,7 +102,7 @@ pub async fn create_project(ws: &CurrentWorkspace, input: NewProjectInput) -> la
 
     if !input.team_ids.is_empty() {
         ws.pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
-            .attach(&input.team_ids)
+            .attach_new(&input.team_ids)
             .await?;
     }
     activity::created(ws, &project, Some(creator)).await?;

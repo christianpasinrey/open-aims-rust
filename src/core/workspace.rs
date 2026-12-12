@@ -764,6 +764,50 @@ impl CurrentWorkspace {
         self.locked::<M>(M::META.key.get(row).clone()).await
     }
 
+    /// Locks this door's own workspace row (`workspaces`, by primary key, `FOR UPDATE`: one record
+    /// lock, no gap) until the caller's transaction ends. Takes no argument, reads nothing back,
+    /// writes nothing.
+    ///
+    /// It serialises EVERY caller in the workspace, and every insert of a row with a foreign key to
+    /// `workspaces` waits for it, not only while it is held but also while it is WAITING: InnoDB
+    /// queues a new shared lock behind a waiting exclusive one, so a queued `lock_workspace` stalls
+    /// every later foreign-key insert of the workspace (each bounded by `DB_LOCK_WAIT_TIMEOUT`) and
+    /// can close a deadlock cycle with two writers that hold the workspace row and a team row in
+    /// opposite order (task 3.11, review I1). So: only for rare, workspace-wide uniqueness decisions
+    /// that a plain read cannot make safely and a locking probe would make with gap locks (team keys
+    /// today), never for per-team, per-project or per-issue work (lock that row instead), and every
+    /// caller must run again after a deadlock.
+    ///
+    /// Call it as the FIRST statement of the outermost transaction: its snapshot then opens after
+    /// the lock, so plain reads see what earlier holders committed; called after an insert whose
+    /// foreign-key check already took a shared lock on the row, two callers can deadlock upgrading
+    /// it. Right after [`create_workspace`](Self::create_workspace) in the same transaction it is
+    /// harmless: the row is this transaction's own insert. Outside a transaction it would lock
+    /// nothing, so it is an error there.
+    ///
+    /// Callers: `teams::provisioner::create_team_with` (`POST /teams`, `teams-create`, and workspace
+    /// onboarding after `create_workspace`), each root run again after a deadlock
+    /// (`teams::provisioner::retrying_deadlocks`). "First statement" is not checked here: the
+    /// statement-order test of those callers pins it.
+    pub async fn lock_workspace(&self) -> laravel::Result<()> {
+        let id = self.workspace.id;
+        db::transaction(async |transaction| {
+            if transaction.level() < 2 {
+                return Err(laravel::Error::msg(
+                    "lock_workspace outside a transaction locks nothing: call it inside db::transaction",
+                ));
+            }
+            Workspace::query()
+                .filter(Workspace::id.eq(id))
+                .lock_for_update()
+                .first()
+                .await?
+                .ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            Ok(())
+        })
+        .await
+    }
+
     /// The row with `key` as [`query`](Self::query) sees it, locked until the transaction ends.
     async fn locked<M: WorkspaceOwned>(&self, key: M::Key) -> laravel::Result<M> {
         self.query::<M>()
@@ -895,6 +939,14 @@ pub struct Pivot<'a, P> {
     related: Column<P, u64>,
 }
 
+/// What an insert the join table's unique key refuses means: the pair was joined meanwhile
+/// (`attach`, `sync`), or a misuse of [`Pivot::attach_new`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Duplicate {
+    AlreadyJoined,
+    Refuse,
+}
+
 /// What [`Pivot::sync`] changed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Synced {
@@ -909,10 +961,53 @@ impl<P: JoinRow> Pivot<'_, P> {
     pub async fn attach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
         db::transaction(async |_| {
             let existing = self.joined().await?;
-            self.insert(ids.iter().copied().filter(|id| !existing.contains(id)))
-                .await
+            self.insert(
+                ids.iter().copied().filter(|id| !existing.contains(id)),
+                Duplicate::AlreadyJoined,
+            )
+            .await
         })
         .await
+    }
+
+    /// [`attach`](Self::attach) for an owner row inserted earlier in the caller's transaction (a
+    /// new issue's labels, a new project's teams): adds a join row for each distinct id and returns
+    /// them, with `attach`'s checks (both columns, the owner admitted and locked, `CREATABLE`, every
+    /// inserted row admitted) but WITHOUT `attach`'s `FOR UPDATE` read of the owner's join rows.
+    ///
+    /// Why that read can be skipped: the owner row is this transaction's own uncommitted insert, so
+    /// no other transaction can hold or create a join row for it (their foreign-key check waits on
+    /// the uncommitted owner row). And why it should be: for an owner with no join rows, that read
+    /// locks the gap after the newest owner's rows, which every concurrent create shares, and their
+    /// inserts deadlock (task 3.1, I1). A plain read checks the misuse instead, as far as a snapshot
+    /// read can: an owner that already has join rows in this transaction's view is an error, and an
+    /// insert the unique key refuses is an error. A caller whose view predates another writer's
+    /// commit can still add ids disjoint from that writer's, which is what `attach` would do; misuse
+    /// therefore gives an error or `attach`'s result, never a duplicate (every join table has a
+    /// unique key over its pair) and never a row of another workspace.
+    pub async fn attach_new(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        db::transaction(async |_| {
+            self.lock_owner().await?;
+            let joined = self
+                .door
+                .query::<P>()
+                .filter(self.owner.eq(self.owner_id))
+                .exists()
+                .await?;
+            if joined {
+                return Err(self.not_new());
+            }
+            self.insert(ids.iter().copied(), Duplicate::Refuse).await
+        })
+        .await
+    }
+
+    fn not_new(&self) -> laravel::Error {
+        laravel::Error::msg(format!(
+            "`{}` row {} already has join rows: attach_new is only for an owner created in this transaction",
+            P::META.name,
+            self.owner_id
+        ))
     }
 
     /// Removes the join rows to `ids` and returns the ids that were joined. A join model with
@@ -946,16 +1041,34 @@ impl<P: JoinRow> Pivot<'_, P> {
                 .collect::<Vec<_>>();
             self.remove(&detached).await?;
             let attached = self
-                .insert(ids.iter().copied().filter(|id| !existing.contains(id)))
+                .insert(
+                    ids.iter().copied().filter(|id| !existing.contains(id)),
+                    Duplicate::AlreadyJoined,
+                )
                 .await?;
             Ok(Synced { attached, detached })
         })
         .await
     }
 
-    /// The ids joined to the owner now, locked until the transaction ends, after checking that both
-    /// columns are declared references and that the owner is in the workspace.
+    /// The ids joined to the owner now, locked until the transaction ends, after
+    /// [`lock_owner`](Self::lock_owner).
     async fn joined(&self) -> laravel::Result<Vec<u64>> {
+        self.lock_owner().await?;
+        let rows = self
+            .door
+            .query::<P>()
+            .filter(self.owner.eq(self.owner_id))
+            .lock_for_update()
+            .get()
+            .await?;
+        Ok(rows.iter().map(|row| *self.related.get(row)).collect())
+    }
+
+    /// Checks that both columns are declared references and the table's joined pair, and that the
+    /// owner is in the workspace, and locks the owner row (or, for a user owner, their membership)
+    /// until the transaction ends.
+    async fn lock_owner(&self) -> laravel::Result<()> {
         if self.owner.name() == self.related.name() {
             return Err(laravel::Error::msg(format!(
                 "`{}.{}` cannot be both ends of a join",
@@ -976,17 +1089,10 @@ impl<P: JoinRow> Pivot<'_, P> {
         if !owner.admits_locked(self.door, self.owner_id).await? {
             return Err(owner.violation().into());
         }
-        let rows = self
-            .door
-            .query::<P>()
-            .filter(self.owner.eq(self.owner_id))
-            .lock_for_update()
-            .get()
-            .await?;
-        Ok(rows.iter().map(|row| *self.related.get(row)).collect())
+        Ok(())
     }
 
-    async fn insert(&self, ids: impl Iterator<Item = u64>) -> laravel::Result<Vec<u64>> {
+    async fn insert(&self, ids: impl Iterator<Item = u64>, duplicate: Duplicate) -> laravel::Result<Vec<u64>> {
         if !P::CREATABLE {
             return Err(WorkspaceViolation::NamedPathsOnly { model: P::META.name }.into());
         }
@@ -1005,6 +1111,9 @@ impl<P: JoinRow> Pivot<'_, P> {
             let inserted = db::transaction(async |_| create.await).await;
             let row = match inserted {
                 Ok(row) => row,
+                Err(error) if db::is_unique_violation(&error) && duplicate == Duplicate::Refuse => {
+                    return Err(self.not_new());
+                }
                 Err(error) if db::is_unique_violation(&error) && self.is_joined(id).await? => continue,
                 Err(error) => return Err(foreign_key_violation::<P>(error)),
             };
