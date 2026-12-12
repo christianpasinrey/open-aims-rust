@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::media::files;
-use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name};
+use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name, route_id};
 use crate::modules::projects::activity;
 use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectResource};
@@ -99,7 +99,8 @@ async fn add_file(ws: &CurrentWorkspace, project: &Project, form: FileForm) -> l
 }
 
 /// `DELETE /projects/{slug}/resources/{id}`: the resource must be this project's.
-pub async fn destroy(ws: CurrentWorkspace, Params((slug, id)): Params<(String, u64)>) -> laravel::Result<Redirect> {
+pub async fn destroy(ws: CurrentWorkspace, Params((slug, id)): Params<(String, String)>) -> laravel::Result<Redirect> {
+    let id = route_id(&id)?;
     let project = project_by_slug(&ws, &slug).await?;
 
     let user_id = ws.user_id();
@@ -107,7 +108,7 @@ pub async fn destroy(ws: CurrentWorkspace, Params((slug, id)): Params<(String, u
         let locked = lock_project(&ws, &project).await?;
         let Some(resource) = ws
             .query::<ProjectResource>()
-            .filter(ProjectResource::project_id.eq(locked.id) & ProjectResource::id.eq(id))
+            .filter(ProjectResource::project_id.eq(locked.id) & ProjectResource::id.eq(id.unwrap_or(0)))
             .first()
             .await?
         else {

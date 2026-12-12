@@ -13,7 +13,7 @@ use crate::core::workspace::CurrentWorkspace;
 use crate::modules::cycles::lookup::{CycleLookupError, cycle_by_number, route_number};
 use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::media::files;
-use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name};
+use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name, route_id};
 use crate::modules::teams::models::Team;
 
 #[derive(Fill)]
@@ -127,16 +127,20 @@ async fn add_file(ws: &CurrentWorkspace, cycle: &Cycle, form: FileForm) -> larav
 /// `DELETE /cycles/{number}/resources/{id}`: the resource must be this cycle's.
 pub async fn destroy(
     ws: CurrentWorkspace,
-    Params((number, id)): Params<(String, u64)>,
-    request: Request,
+    Params((number, id)): Params<(String, String)>,
+    mut request: Request,
 ) -> laravel::Result<Redirect> {
+    let id = route_id(&id)?;
+    // The `team` of the body counts as for a POST. The extractor has read the body already; loading
+    // it again is a no-op that keeps this handler independent of that.
+    request.load_input().await?;
     let cycle = cycle_of(&ws, &request, &number).await?;
 
     let removed = db::transaction(async |_| {
         let locked = ws.lock(&cycle).await?;
         let Some(resource) = ws
             .query::<CycleResource>()
-            .filter(CycleResource::cycle_id.eq(locked.id) & CycleResource::id.eq(id))
+            .filter(CycleResource::cycle_id.eq(locked.id) & CycleResource::id.eq(id.unwrap_or(0)))
             .first()
             .await?
         else {

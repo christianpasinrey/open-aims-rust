@@ -29,10 +29,11 @@ use crate::modules::projects::models::ProjectResource;
 pub const UPLOAD_LIMIT_MB: usize = 26;
 
 /// The framework's 30 s handler timeout also covers reading the body, which a client on a slow
-/// uplink needs minutes for (26 MB at 1 Mbit/s is about 3.5 minutes). Only this route gets more.
-/// The framework offers no way to read a route's middleware back, so no test can see this line:
-/// `a_request_dropped_after_the_file_was_written_leaves_no_file` shows that a route's `Timeout`
-/// drops the handler, and the number is pinned by this comment and framework-notes.
+/// uplink needs minutes for (26 MB at 1 Mbit/s is about 3.5 minutes). Only the three resource upload
+/// routes (issue, project, cycle) get more. The framework offers no way to read a route's middleware
+/// back, so no test can see this line: `a_request_dropped_after_the_file_was_written_leaves_no_file`
+/// shows that a route's `Timeout` drops the handler, and the number is pinned by this comment and
+/// framework-notes.
 pub const UPLOAD_TIMEOUT_SECONDS: i64 = 300;
 
 pub const DISK: &str = "public";
