@@ -18,7 +18,8 @@ use tokio::io::AsyncReadExt;
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::issues::models::IssueResource;
-use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, MEDIA_OWNERS, Media};
+use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, MEDIA_OWNERS, Media, PROJECT_RESOURCE_MEDIA};
+use crate::modules::projects::models::ProjectResource;
 
 pub const DISK: &str = "public";
 pub const ATTACHMENT: &str = "attachment";
@@ -43,6 +44,14 @@ pub trait Mediable {
 
 impl Mediable for IssueResource {
     const MORPH_CLASS: &'static str = ISSUE_RESOURCE_MEDIA;
+
+    fn media_owner_id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Mediable for ProjectResource {
+    const MORPH_CLASS: &'static str = PROJECT_RESOURCE_MEDIA;
 
     fn media_owner_id(&self) -> u64 {
         self.id
@@ -285,10 +294,13 @@ pub async fn attach<R: Mediable>(
 /// **Call it before deleting (or trashing) `resource`**: the rows are found through their owner,
 /// so once the owner row is gone they are invisible and nothing is deleted. A class that
 /// `Media::in_workspace` does not list is an error, never an empty result.
+///
+/// The rows are found under a trashed parent too: the project force delete names the resources of a
+/// project in the trash on purpose (`ws.force_delete`, which deletes them, reaches them the same way).
 pub async fn delete_media_of<R: Mediable>(ws: &CurrentWorkspace, resource: &R) -> laravel::Result<Vec<Media>> {
     ensure_scoped::<R>()?;
     let media = ws
-        .query::<Media>()
+        .query_with_trashed::<Media>()
         .filter(Media::model_type.eq(R::MORPH_CLASS) & Media::model_id.eq(resource.media_owner_id()))
         .get()
         .await?;
