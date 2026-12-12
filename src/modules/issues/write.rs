@@ -13,6 +13,7 @@ use laravel::validation::{InvalidInput, Sometimes};
 
 use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use crate::modules::cycles::models::Cycle;
+use crate::modules::issues::identifier::IssueCall;
 use crate::modules::issues::models::Issue;
 use crate::modules::issues::{activity, identifier, milestone, transitions};
 use crate::modules::plans::attach::{PlanDraft, attach_issue_plan};
@@ -362,17 +363,11 @@ pub async fn save_edit(
 ///
 /// The issue was read through this door before the transaction, so when the lock no longer finds it
 /// it was trashed or deleted in between (a project trash takes its issues with it): that is
-/// [`identifier::IssueNotFound::Issue`], the `404` the lookup gives for an issue that is not there,
-/// and the tools answer their own "not found" text. The door's `OutsideWorkspace` would be a failure
-/// (`-32603`, a `403` on the web).
+/// [`identifier::IssueNotFound::Issue`] ([`identifier::gone_since_read`]), the `404` the lookup
+/// gives for an issue that is not there, and the tools answer their own "not found" text. The door's
+/// `OutsideWorkspace` would be a failure (`-32603`, a `403` on the web).
 async fn lock_for_edit(ws: &CurrentWorkspace, issue: &Issue, parent: Sometimes<Option<u64>>) -> laravel::Result<Issue> {
-    let gone = |error: laravel::Error| {
-        if error.downcast_ref::<WorkspaceViolation>() == Some(&WorkspaceViolation::OutsideWorkspace) {
-            identifier::IssueNotFound::Issue.into()
-        } else {
-            error
-        }
-    };
+    let gone = |error| identifier::gone_since_read(IssueCall::Row, error);
     let Sometimes::Present(Some(parent_id)) = parent else {
         return ws.lock(issue).await.map_err(gone);
     };

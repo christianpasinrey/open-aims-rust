@@ -60,3 +60,37 @@ pub async fn issue(ws: &CurrentWorkspace, team: &Team, number: u64, typed: &str)
         .await?;
     issue.ok_or_else(|| ToolError::message(format!("Issue {typed} not found.")))
 }
+
+/// What a tool answers when its write found the issue gone since the tool looked it up
+/// ([`identifier::gone_since_read`] made the door's refusal [`identifier::IssueNotFound::Issue`]):
+/// `not_found`, the tool's own text for an issue its lookup does not find. Any other error is the
+/// failure it is.
+pub fn not_found_since_lookup(error: laravel::Error, not_found: impl FnOnce() -> String) -> ToolError {
+    if error.downcast_ref::<identifier::IssueNotFound>() == Some(&identifier::IssueNotFound::Issue) {
+        ToolError::message(not_found())
+    } else {
+        error.into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::not_found_since_lookup;
+    use crate::mcp::ToolError;
+    use crate::modules::issues::identifier::IssueNotFound;
+
+    #[test]
+    fn only_an_issue_gone_since_the_lookup_is_the_tools_not_found() {
+        let gone = not_found_since_lookup(IssueNotFound::Issue.into(), || "Issue ENG-1 not found.".to_owned());
+        assert!(matches!(gone, ToolError::Message(text) if text == "Issue ENG-1 not found."));
+        for other in [
+            laravel::Error::from(IssueNotFound::Team),
+            laravel::Error::msg("connection lost"),
+        ] {
+            assert!(matches!(
+                not_found_since_lookup(other, String::new),
+                ToolError::Failed(_)
+            ));
+        }
+    }
+}

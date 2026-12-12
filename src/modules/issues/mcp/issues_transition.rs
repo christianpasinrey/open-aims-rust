@@ -9,7 +9,6 @@ use serde_json::{Value, json};
 
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
-use crate::modules::issues::identifier::IssueNotFound;
 use crate::modules::issues::write::{IssueEdit, save_update};
 use crate::modules::teams::models::WorkflowState;
 use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
@@ -102,14 +101,10 @@ async fn issues_transition(ctx: &McpContext, arguments: &Value) -> Result<Value,
         workflow_state_id: Sometimes::Present(state.id),
         ..IssueEdit::default()
     };
-    match save_update(&ws, &issue, edit, Some(&state), None).await {
-        Ok(()) => {}
-        // Trashed since the lookup above (a project trash takes its issues): the lookup's answer.
-        Err(error) if error.downcast_ref::<IssueNotFound>() == Some(&IssueNotFound::Issue) => {
-            return Err(ToolError::message(format!("Issue {raw_identifier} not found.")));
-        }
-        Err(error) => return Err(error.into()),
-    }
+    // Trashed since the lookup above (a project trash takes its issues): the lookup's answer.
+    save_update(&ws, &issue, edit, Some(&state), None)
+        .await
+        .map_err(|error| lookup::not_found_since_lookup(error, || format!("Issue {raw_identifier} not found.")))?;
 
     Ok(json!({
         "identifier": format!("{}-{}", team.key, issue.number),

@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use laravel::errors::Status;
 use regex::Regex;
 
-use crate::core::workspace::CurrentWorkspace;
+use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use crate::modules::issues::models::Issue;
 use crate::modules::teams::models::Team;
 
@@ -55,9 +55,65 @@ pub async fn resolve(ws: &CurrentWorkspace, identifier: &str) -> laravel::Result
     Ok(issue.map(|issue| (team, issue)).ok_or(IssueNotFound::Issue))
 }
 
+/// A door call about an issue that this request read through the same door just before (the only
+/// calls [`gone_since_read`] may be given).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IssueCall {
+    /// `ws.lock`, `ws.trash`, or `ws.update` with a fill that changes no reference column, of the
+    /// issue's own row.
+    Row,
+    /// `ws.create` of a row whose `issue_id` is the issue (a comment, a resource).
+    Child,
+}
+
+/// The one refusal of `call` that, for an issue read through this door just before, can only mean
+/// the issue was trashed or deleted since (a project trash takes its issues): `OutsideWorkspace`
+/// from the issue's own row, `ForeignParent` on `issue_id` from a child's insert. That one becomes
+/// [`IssueNotFound::Issue`], the lookup's `404` for an issue that is not there. Every other error,
+/// the same violations on other columns or rows included, passes through unchanged: a parent or a
+/// related row of another workspace is still refused.
+pub fn gone_since_read(call: IssueCall, error: laravel::Error) -> laravel::Error {
+    let gone = match (call, error.downcast_ref::<WorkspaceViolation>()) {
+        (IssueCall::Row, Some(WorkspaceViolation::OutsideWorkspace)) => true,
+        (IssueCall::Child, Some(WorkspaceViolation::ForeignParent { column, .. })) => *column == "issue_id",
+        _ => false,
+    };
+    if gone { IssueNotFound::Issue.into() } else { error }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::parse;
+    use super::{IssueCall, IssueNotFound, WorkspaceViolation, gone_since_read, parse};
+
+    fn mapped(call: IssueCall, violation: WorkspaceViolation) -> bool {
+        gone_since_read(call, violation.into()).downcast_ref::<IssueNotFound>() == Some(&IssueNotFound::Issue)
+    }
+
+    #[test]
+    fn only_the_refusal_of_the_issue_read_just_before_is_a_not_found() {
+        let child_of = |column| WorkspaceViolation::ForeignParent { column, model: "Issue" };
+        assert!(mapped(IssueCall::Row, WorkspaceViolation::OutsideWorkspace));
+        assert!(mapped(IssueCall::Child, child_of("issue_id")));
+        // A child's other references, and the row refusals of a create, stay refusals.
+        assert!(!mapped(IssueCall::Child, child_of("parent_comment_id")));
+        assert!(!mapped(IssueCall::Child, WorkspaceViolation::OutsideWorkspace));
+        assert!(!mapped(
+            IssueCall::Child,
+            WorkspaceViolation::NotAMember { column: "user_id" }
+        ));
+        // A row call never maps a reference refusal (a foreign parent set by an edit).
+        assert!(!mapped(IssueCall::Row, child_of("issue_id")));
+        assert!(!mapped(
+            IssueCall::Row,
+            WorkspaceViolation::ForeignParent {
+                column: "parent_issue_id",
+                model: "Issue"
+            }
+        ));
+        let other = gone_since_read(IssueCall::Row, laravel::Error::msg("connection lost"));
+        assert!(other.downcast_ref::<IssueNotFound>().is_none());
+        assert_eq!(other.to_string(), "connection lost");
+    }
 
     #[test]
     fn parses_like_the_php_pattern() {
