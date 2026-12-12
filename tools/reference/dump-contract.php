@@ -116,6 +116,16 @@ $app = require $appPath.'/bootstrap/app.php';
 $app->useStoragePath($storage);
 $app->make(ConsoleKernel::class)->bootstrap();
 
+// Laravel's exception handler (registered by the bootstrap, and again by the HTTP kernel) prints an
+// uncaught exception and lets PHP exit 0, so a section or a checkpoint that throws would look like a
+// successful dump. Whatever stops the script before its last line exits 1.
+$GLOBALS['dump_completed'] = false;
+register_shutdown_function(static function (): void {
+    if ($GLOBALS['dump_completed'] !== true) {
+        exit(1);
+    }
+});
+
 if (config('database.connections.mysql.database') !== $referenceDatabase) {
     fwrite(STDERR, "Refusing to run: the app resolved a database other than {$referenceDatabase}.\n");
     exit(1);
@@ -2063,3 +2073,4 @@ unset($__written, $__counters, $__sections, $__section, $__name, $__hash, $__own
 
 $checkpoint('the end of the script (after the sections: each one rolls its writes back)');
 fwrite(STDERR, sprintf("Done: %d tools, %d calls.\n", count($toolsList->result->tools), count($calls)));
+$GLOBALS['dump_completed'] = true;
