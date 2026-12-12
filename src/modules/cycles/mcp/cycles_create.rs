@@ -4,7 +4,7 @@
 //! the highest number is read (decision D33), so two creates cannot take the same number. Where the
 //! tool and the page differ, PHP's tool wins and says so in the arguments: a blank `name` or
 //! `description` is kept as typed (the page's middleware turns it into null), the dates are a
-//! timestamp each (`2026-05-04 08:30:00` keeps its time), and a number the column cannot hold is the
+//! timestamp each (the wall clock as written, the offset dropped as PHP stores it: `wall_clock_timestamp`), and a number the column cannot hold is the
 //! failure PHP's insert is (`-32603`). Recorded deviations: a number already taken answers "The
 //! number has already been taken." (PHP: `-32603`, the unique key), and a team that has used the
 //! last number says so (PHP: `-32603`).
@@ -13,10 +13,9 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 
 use super::{cycle_url, team_by_key};
-use crate::mcp::validation::{Rules, php_int, php_string, validate};
+use crate::mcp::validation::{Rules, php_int, php_string, validate, wall_clock_timestamp};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::write::{NewCycleError, NewCycleInput, create_cycle};
-use crate::modules::projects::write::loose_timestamp;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "Create a new cycle for a team. A CYCLE IS A SPRINT: a fixed time window (starts_at → \
@@ -94,7 +93,7 @@ async fn cycles_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     let instant = |field: &str| {
         args.get(field)
             .map(php_string)
-            .and_then(|text| loose_timestamp(&text))
+            .and_then(|text| wall_clock_timestamp(&text))
             .ok_or_else(|| ToolError::failed(format!("unreadable {field}")))
     };
 
