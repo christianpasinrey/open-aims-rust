@@ -5045,4 +5045,38 @@ mod phase_3_door {
 
         Ok(())
     }
+
+    /// Review I1: `InitiativeMember` is `REMOVABLE = false` (no PHP writer, D44), so the pivot's
+    /// `detach` and `sync` refuse it before reading anything, whatever the ids, and the row stays.
+    #[laravel::test]
+    async fn the_pivot_never_removes_initiative_members(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = parents(&a).await?;
+        let member =
+            create!(InitiativeMember::factory() { initiative_id: mine.initiative.id, user_id: a.user.id }).await?;
+        let members = || {
+            ws_a.pivot(
+                InitiativeMember::initiative_id,
+                mine.initiative.id,
+                InitiativeMember::user_id,
+            )
+        };
+        let refused = WorkspaceViolation::NamedPathsOnly {
+            model: "InitiativeMember",
+        };
+
+        for error in [
+            members().detach(&[a.user.id]).await.unwrap_err(),
+            members().detach(&[]).await.unwrap_err(),
+            members().sync(&[]).await.unwrap_err(),
+            members().sync(&[a.user.id]).await.unwrap_err(),
+        ] {
+            assert_eq!(violation(&error), &refused);
+        }
+        app.assert_database_has("initiative_members", json!({ "id": member.id }))
+            .await;
+
+        Ok(())
+    }
 }

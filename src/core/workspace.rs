@@ -915,8 +915,10 @@ impl<P: JoinRow> Pivot<'_, P> {
         .await
     }
 
-    /// Removes the join rows to `ids` and returns the ids that were joined.
+    /// Removes the join rows to `ids` and returns the ids that were joined. A join model with
+    /// `REMOVABLE = false` is `NamedPathsOnly`, before anything is read.
     pub async fn detach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        removable::<P>()?;
         db::transaction(async |_| {
             let existing = self.joined().await?;
             let mut detached = Vec::new();
@@ -931,8 +933,10 @@ impl<P: JoinRow> Pivot<'_, P> {
         .await
     }
 
-    /// Makes `ids` exactly the joined rows: removes the others, adds the missing ones.
+    /// Makes `ids` exactly the joined rows: removes the others, adds the missing ones. It may remove,
+    /// so a join model with `REMOVABLE = false` is `NamedPathsOnly`, before anything is read.
     pub async fn sync(&self, ids: &[u64]) -> laravel::Result<Synced> {
+        removable::<P>()?;
         db::transaction(async |_| {
             let existing = self.joined().await?;
             let detached = existing
@@ -1046,6 +1050,15 @@ impl<P: JoinRow> Pivot<'_, P> {
                     column.name()
                 ))
             })
+    }
+}
+
+/// `NamedPathsOnly` for a join model the generic door must not remove rows of.
+fn removable<P: JoinRow>() -> laravel::Result<()> {
+    if P::REMOVABLE {
+        Ok(())
+    } else {
+        Err(WorkspaceViolation::NamedPathsOnly { model: P::META.name }.into())
     }
 }
 
