@@ -175,20 +175,20 @@ Two numbers must reconcile with `route:list`:
 
 | Method | URI | Name | Handler | Middleware | Returns | Phase | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| POST | `/views/{view}/favorite` | views.favorite | `Views\IssueViewWriteController@favorite` | web,auth,verified | redirect | P3 | todo |  |
-| DELETE | `/views/{view}` | views.destroy | `Views\IssueViewWriteController@destroy` | web,auth,verified | redirect | P3 | todo |  |
-| GET | `/views/{view}` | views.show | `Views\IssueViewShowController@show` | web,auth,verified | redirect | P3 | todo |  |
-| PATCH | `/views/{view}` | views.update | `Views\IssueViewWriteController@update` | web,auth,verified | redirect | P3 | todo |  |
-| GET | `/views` | views.index | `Views\IssueViewListController@index` | web,auth,verified | Inertia `views/Index` | P3 | todo |  |
-| POST | `/views` | views.store | `Views\IssueViewWriteController@store` | web,auth,verified | redirect | P3 | todo |  |
+| POST | `/views/{view}/favorite` | views.favorite | `Views\IssueViewWriteController@favorite` | web,auth,verified | redirect | P3 | done | Task 3.8: any member who can see the view flips the one shared flag (D39); a personal view of another member, a view of another workspace and a missing id answer the same `404 View not found.`. Replayed against `views-calls.json`. |
+| DELETE | `/views/{view}` | views.destroy | `Views\IssueViewWriteController@destroy` | web,auth,verified | redirect | P3 | done | Task 3.8: owner only (another member, even an admin: the same `404`); hard delete, redirects to `/views`. `views-calls.json`. |
+| GET | `/views/{view}` | views.show | `Views\IssueViewShowController@show` | web,auth,verified | redirect | P3 | done | Task 3.8: redirect to `/issues?..` built like `http_build_query` from the saved filters (PHP key order, RFC 1738, PHP numeric rules); the target always starts with `/issues`. An id beyond the range is a `404` (D37). `views-calls.json`. |
+| PATCH | `/views/{view}` | views.update | `Views\IssueViewWriteController@update` | web,auth,verified | redirect | P3 | done | Task 3.8: owner only, `404` before validation; `team_key` becomes `team_id` (unknown: none); `filters` bounded (16 KiB, 10 levels), `null` refused, `description` held to the `text` column. `views-calls.json`. |
+| GET | `/views` | views.index | `Views\IssueViewListController@index` | web,auth,verified | Inertia `views/Index` | P3 | done | Task 3.8: `inertia-views-index*.json` (14 pages). Owner shown only while a member (D46). |
+| POST | `/views` | views.store | `Views\IssueViewWriteController@store` | web,auth,verified | redirect | P3 | done | Task 3.8: scope, `team_key` only for `team`, filters kept as sent (bounded), redirect to the new view. `views-calls.json`. |
 
 ### 1.10 Favourites (3)
 
 | Method | URI | Name | Handler | Middleware | Returns | Phase | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| POST | `/favourites/toggle` | favourites.toggle | `Favourites\FavouriteController@toggle` | web,auth,verified | JSON / redirect | P3 | todo |  |
-| DELETE | `/favourites/{id}` | favourites.destroy | `Favourites\FavouriteController@destroy` | web,auth,verified | redirect | P3 | todo |  |
-| PATCH | `/favourites/{id}` | favourites.update | `Favourites\FavouriteController@update` | web,auth,verified | redirect | P3 | todo |  |
+| POST | `/favourites/toggle` | favourites.toggle | `Favourites\FavouriteController@toggle` | web,auth,verified | JSON / redirect | P3 | done | Task 3.8: JSON `{starred}` or back with the `favourite_starred` flash; membership row locked first (D41); `kind=view` needs a view the caller can see (404 otherwise, D39); `target_id` below 0 is a `422` (D38). `favourites-calls.json`, `ToggleTest`. |
+| DELETE | `/favourites/{id}` | favourites.destroy | `Favourites\FavouriteController@destroy` | web,auth,verified | redirect | P3 | done | Task 3.8: own favourite only (`404 Favourite not found.` otherwise, indistinguishable from a missing id); clears the view flag when the caller can see that view. `favourites-calls.json`. |
+| PATCH | `/favourites/{id}` | favourites.update | `Favourites\FavouriteController@update` | web,auth,verified | redirect | P3 | done | Task 3.8: `sort_order` only (`min:0`; above the column is a `422`, D38). `favourites-calls.json`. |
 
 ### 1.11 Graphs (5)
 
@@ -290,7 +290,7 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/teams/Settings.vue` | `GET /teams/{key}/settings` | team | yes | done |  |
 | `resources/js/pages/teams/partials/AddMemberDialog.vue` |  |  | no | n/a | Vue partial component, not an Inertia page. |
 | `resources/js/pages/trash/Index.vue` | `GET /trash` | projects | no | todo |  |
-| `resources/js/pages/views/Index.vue` | `GET /views` | views, teams, filters ; views, teams, filters, scopes | no | todo |  |
+| `resources/js/pages/views/Index.vue` | `GET /views` | views, teams, filters ; views, teams, filters, scopes | no | done | Task 3.8: all 14 fixtures (scope, team, array filters, as member/guest/lone). |
 | `resources/js/pages/workspace/Github.vue` | `GET /workspace/github` | configured, installUrl, appName, installations, teams, recentPullRequests, branches, pulls, events | no | todo |  |
 | `resources/js/pages/workspace/Members.vue` | `GET /workspace/members` | members, count ; members, count, currentRole | yes | done | Fixture `inertia-workspace-members.json`. |
 | `resources/js/pages/workspace/Onboarding.vue` | `GET /onboarding` | (none) | yes | done | Fixture `inertia-onboarding.json`. |
@@ -373,7 +373,7 @@ Tables: all 48 tables of the PHP schema (`tests/fixtures/php/schema.json`) are m
 | User | core | `users` | HasApiTokens, HasFactory, Notifiable, TwoFactorAuthenticatable |  | email_verified_at:datetime, password:hashed, two_factor_confirmed_at:datetime, telegram_username:TelegramUs... | `src/models/user.rs` | partial | struct + factory; 2FA columns behaviour ported in `src/actions/two_factor.rs` (framework encrypter; PHP-written values unreadable, fail closed); missing: Notifiable, telegram_username cast, github link columns behaviour. Traits: HasApiTokens (Passport), Notifiable (mail), TwoFactorAuthenticatable (Fortify). Does NOT implement `MustVerifyEmail` (User.php:18), so `verified` middleware never blocks. Cast `telegram_username` -> `TelegramUsername` value object. |
 | Cycle | Cycles | `cycles` | HasFactory |  | starts_at:datetime, ends_at:datetime, completed_at:datetime, number:integer | `src/modules/cycles/models.rs` | done | Struct, factory, owned through its team; read by the shared `workspace` prop, the cycle pages and (Task 3.6) written by `cycles::write`. `issues` and `resources` are read through the door by the pages (no relation declared). `team_id`, `number` `IMMUTABLE` (Task 3.0). |
 | CycleResource | Cycles | `cycle_resources` | InteractsWithMedia |  |  | `src/modules/cycles/models.rs` (`CycleResource`) | done | Model, factory and door rules (Task 3.0): owned through its cycle, creator a member, `cycle_id`/`created_by_user_id` `IMMUTABLE`; files are `Media` of type `CYCLE_RESOURCE_MEDIA`, and `force_delete` of a resource or cycle that still owns one refuses (`tests/workspace_scope.rs` (`phase_3_door::*`)). Handlers: `cycles::resources` (Task 3.5).
-| UserFavourite | Favourites | `user_favourites` | BelongsToWorkspace |  | sort_order:integer, target_id:integer | `src/modules/favourites/models.rs` | partial | Owned (`workspace_id`), `user_id` declared as a member (Task 7); read by the shared `workspace` prop (`shared_props_have_the_php_shape`, `leak_issues_index`). Missing: the polymorphic `target` relation. |
+| UserFavourite | Favourites | `user_favourites` | BelongsToWorkspace |  | sort_order:integer, target_id:integer | `src/modules/favourites/models.rs` | done | Owned (`workspace_id`), `user_id` declared as a member (Task 7); read by the shared `workspace` prop (`shared_props_have_the_php_shape`, `leak_issues_index`). Task 3.8: toggle, reorder and delete routes (own rows only). The polymorphic `target` is not a relation here: `target_type`/`target_id` are stored as sent. |
 | Graph | Graphs | `graphs` | BelongsToWorkspace |  | owner_id:integer, version:integer, created_by_user_id:integer | - | todo | Trait `BelongsToWorkspace`; polymorphic owner (issue/project/milestone/team/workspace). |
 | GraphEdge | Graphs | `graph_edges` |  |  | graph_id:integer, source_node_id:integer, target_node_id:integer | - | todo |  |
 | GraphNode | Graphs | `graph_nodes` | BelongsToWorkspace |  | parent_node_id:integer, meta:array, last_referenced_at:datetime | - | todo | Trait `BelongsToWorkspace`; nodes deduplicated per workspace by `key_hash`. |
@@ -404,7 +404,7 @@ Tables: all 48 tables of the PHP schema (`tests/fixtures/php/schema.json`) are m
 | Team | Teams | `teams` | BelongsToWorkspace, HasFactory |  | private:boolean, issue_counter:integer | `src/modules/teams/models.rs` | done | struct + factory; `issue_counter` allocation, TeamProvisioner is `create_team` in `src/modules/teams/provisioner.rs`. Scoped by `workspace_id` trait; `GithubAppService` reads teams across all workspaces (see 7.6). |
 | TeamMember | Teams | `team_members` |  |  |  | `src/modules/teams/models.rs` | done | Join row owned through its team; `JoinRow`, removed with `ws.pivot(..).detach`, created with `ws.create` (carries `role`). |
 | WorkflowState | Teams | `workflow_states` | HasFactory |  | position:integer | `src/modules/teams/models.rs` | done | struct + factory; the six default states come from `create_team`/`provision`. |
-| IssueView | Views | `issue_views` | BelongsToWorkspace |  | scope:ViewScope::class, filters:array, is_favorite:boolean, sort_order:integer | `src/modules/views/models.rs` | done | Model, factory and door rules (Task 3.0): `workspace_id`, owner a member, optional team of the workspace, `owner_user_id` `IMMUTABLE`; deleting a team cascades into its views through the door (`tests/workspace_scope.rs` (`phase_3_door::*`)). The `ViewScope` cast, pages and tools: Task 3.8.
+| IssueView | Views | `issue_views` | BelongsToWorkspace |  | scope:ViewScope::class, filters:array, is_favorite:boolean, sort_order:integer | `src/modules/views/models.rs` | done | Model, factory and door rules (Task 3.0): `workspace_id`, owner a member, optional team of the workspace, `owner_user_id` `IMMUTABLE`; deleting a team cascades into its views through the door (`tests/workspace_scope.rs` (`phase_3_door::*`)). Task 3.8: the pages and routes; `scope` is a plain string checked against the three PHP values; `filters` kept as JSON (an empty object and `{"0":..}` stored as PHP arrays). The `views-list` tool is Task 3.10's.
 | Workspace | Workspaces | `workspaces` | HasFactory |  | settings:array | `src/modules/workspaces/models.rs` | done | struct + factory + `owner` belongs_to; `settings` is read and written as JSON for the Telegram keys only (Phase 5 uses them); the join policy is enforced by the discovery and invitation routes (Task 1.5). `settings` JSON holds `telegram.{enabled,chat_id}`; `join_policy` (open/request/private). No workspace trait (it is the tenant). |
 | WorkspaceInvitation | Workspaces | `workspace_invitations` |  |  | expires_at:datetime, accepted_at:datetime, declined_at:datetime | `src/modules/workspaces/models.rs` | done |  |
 | WorkspaceJoinRequest | Workspaces | `workspace_join_requests` |  |  |  | `src/modules/workspaces/models.rs` | done |  |
@@ -667,9 +667,9 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Cycles/CycleWriteControllerTest.php` | 6 | Cycles | `tests/cycles.rs` (`php_cases`) | done |
 | `tests/Feature/DashboardTest.php` | 2 | Core | `tests/auth.rs` - guest redirect and authenticated redirect (`home_redirects_authenticated_users`); `tests/issues_index.rs` - `login_redirect_chain_lands_on_the_issues_page`. | done |
 | `tests/Feature/ExampleTest.php` | 1 | Core | `tests/welcome.rs` | done |
-| `tests/Feature/Favourites/HandleInertiaPayloadTest.php` | 3 | Favourites | - | todo |
-| `tests/Feature/Favourites/IssueDetailWithFavouriteStarTest.php` | 2 | Favourites | - | todo |
-| `tests/Feature/Favourites/ToggleTest.php` | 9 | Favourites | - | todo |
+| `tests/Feature/Favourites/HandleInertiaPayloadTest.php` | 3 | Favourites | `tests/views.rs` (`behaviour::the_sidebar_lists_the_users_favourites_by_sort_order_then_id`) | done |
+| `tests/Feature/Favourites/IssueDetailWithFavouriteStarTest.php` | 2 | Favourites | `tests/views.rs` (`behaviour::a_starred_issue_is_in_the_sidebar_of_the_next_request`, `starring_a_view_flips_its_flag_both_ways`) | done |
+| `tests/Feature/Favourites/ToggleTest.php` | 9 | Favourites | `tests/views.rs` (`behaviour`: 7 tests cover the 9 cases) | done |
 | `tests/Feature/Github/GithubAppControllerTest.php` | 6 | GitHub | - | todo |
 | `tests/Feature/Github/GithubAppServiceTest.php` | 6 | GitHub | - | todo |
 | `tests/Feature/Github/LinkPullRequestActionTest.php` | 5 | GitHub | - | todo |
@@ -784,7 +784,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 1411 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 1441 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
@@ -796,15 +796,15 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 <!-- parity-summary:start -->
 | Section | Total | done | partial | todo | n/a |
 |---|---|---|---|---|---|
-| 1. Routes | 157 | 102 | 3 | 42 | 10 |
-| 2. Inertia pages | 35 | 23 | 2 | 8 | 2 |
+| 1. Routes | 157 | 111 | 3 | 33 | 10 |
+| 2. Inertia pages | 35 | 24 | 2 | 7 | 2 |
 | 3. MCP surface (tools, resources, prompts) | 47 | 19 | 0 | 28 | 0 |
-| 4. Models and tables | 53 | 31 | 4 | 13 | 5 |
+| 4. Models and tables | 53 | 32 | 3 | 13 | 5 |
 | 5. Background work | 23 | 6 | 0 | 11 | 6 |
 | 6. Integrations | 29 | 8 | 2 | 15 | 4 |
 | 7. Middleware and cross-cutting | 40 | 14 | 8 | 12 | 6 |
-| 8. PHP tests (files) | 94 | 43 | 11 | 40 | 0 |
-| **Total** | **478** | **246** | **30** | **169** | **33** |
+| 8. PHP tests (files) | 94 | 46 | 11 | 37 | 0 |
+| **Total** | **478** | **260** | **29** | **156** | **33** |
 <!-- parity-summary:end -->
 
 ### Suggested port order

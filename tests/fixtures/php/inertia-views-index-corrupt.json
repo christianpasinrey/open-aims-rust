@@ -1,0 +1,472 @@
+{
+    "component": "views/Index",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": {
+                "id": "<id:user:1>",
+                "name": "Sam Owner",
+                "email": "sam@views.test",
+                "telegram_username": null,
+                "email_verified_at": "2026-03-02T09:00:00.000000Z",
+                "github_id": null,
+                "github_login": null,
+                "github_avatar_url": null,
+                "two_factor_confirmed_at": null,
+                "created_at": "2026-03-02T09:00:00.000000Z",
+                "updated_at": "2026-03-02T09:00:00.000000Z"
+            }
+        },
+        "workspace": {
+            "id": "<id:workspace:1>",
+            "name": "View Lab",
+            "slug": "view-lab",
+            "color": "#6366f1",
+            "logo_url": null,
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Core",
+                    "key": "VWC",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:2>",
+                    "name": "Design",
+                    "key": "VWD",
+                    "icon": null,
+                    "color": "#ec4899",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:3>",
+                    "name": "Gone",
+                    "key": "GON",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                }
+            ],
+            "favourites": [
+                {
+                    "id": "<id:favourite:1>",
+                    "kind": "inbox",
+                    "label": "Inbox",
+                    "icon": "Star",
+                    "color": null,
+                    "href": "/inbox",
+                    "target_id": null,
+                    "target_type": null
+                },
+                {
+                    "id": "<id:favourite:2>",
+                    "kind": "view",
+                    "label": "Core work",
+                    "icon": "Star",
+                    "color": null,
+                    "href": "/views/@view.core_team",
+                    "target_id": "<id:target:1>",
+                    "target_type": "App\\Modules\\Views\\Models\\IssueView"
+                },
+                {
+                    "id": "<id:favourite:3>",
+                    "kind": "view",
+                    "label": "Dangling",
+                    "icon": "Star",
+                    "color": null,
+                    "href": "/views/999999",
+                    "target_id": "<id:target:2>",
+                    "target_type": "App\\Modules\\Views\\Models\\IssueView"
+                }
+            ]
+        },
+        "user_workspaces": [
+            {
+                "id": "<id:user_workspace:1>",
+                "name": "View Lab",
+                "slug": "view-lab",
+                "color": "#6366f1",
+                "logo_url": null,
+                "role": "owner"
+            }
+        ],
+        "sidebarOpen": true,
+        "views": [
+            {
+                "id": "<id:view:1>",
+                "name": "mine",
+                "description": "My own work",
+                "scope": "personal",
+                "team": null,
+                "filters": {
+                    "state": "In Progress",
+                    "assignee": "me",
+                    "priority": 2
+                },
+                "grouping": "status",
+                "sorting": "priority",
+                "is_favorite": false,
+                "is_owner": true,
+                "owner": {
+                    "id": "<id:owner:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@views.test"
+                },
+                "updated_at": "2026-03-02T10:00:00+00:00"
+            },
+            {
+                "id": "<id:view:2>",
+                "name": "design_team",
+                "description": null,
+                "scope": "team",
+                "team": {
+                    "id": "<id:team:2>",
+                    "name": "Design",
+                    "key": "VWD",
+                    "color": "#ec4899"
+                },
+                "filters": {
+                    "priority": 0,
+                    "unknown_key": {
+                        "deep": [
+                            1,
+                            2
+                        ]
+                    }
+                },
+                "grouping": "cycle",
+                "sorting": "created",
+                "is_favorite": false,
+                "is_owner": true,
+                "owner": {
+                    "id": "<id:owner:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@views.test"
+                },
+                "updated_at": "2026-03-02T10:01:00+00:00"
+            },
+            {
+                "id": "<id:view:3>",
+                "name": "team_without_team",
+                "description": null,
+                "scope": "team",
+                "team": null,
+                "filters": {
+                    "team": "OVW",
+                    "state": "Done"
+                },
+                "grouping": "status",
+                "sorting": "priority",
+                "is_favorite": false,
+                "is_owner": false,
+                "owner": {
+                    "id": "<id:owner:2>",
+                    "name": "Dan Admin",
+                    "email": "dan@views.test"
+                },
+                "updated_at": "2026-03-02T10:01:00+00:00"
+            },
+            {
+                "id": "<id:view:4>",
+                "name": "core_team",
+                "description": "Core work",
+                "scope": "team",
+                "team": {
+                    "id": "<id:team:1>",
+                    "name": "Core",
+                    "key": "VWC",
+                    "color": "#6366f1"
+                },
+                "filters": {
+                    "team": "IGNORED",
+                    "state": "Todo",
+                    "labels": [
+                        1,
+                        2,
+                        3
+                    ],
+                    "project": 12,
+                    "assignee": "me",
+                    "priority": 3
+                },
+                "grouping": "assignee",
+                "sorting": "updated",
+                "is_favorite": true,
+                "is_owner": false,
+                "owner": {
+                    "id": "<id:owner:3>",
+                    "name": "Mia Member",
+                    "email": "mia@views.test"
+                },
+                "updated_at": "2026-03-02T10:01:00+00:00"
+            },
+            {
+                "id": "<id:view:5>",
+                "name": "ws_big",
+                "description": null,
+                "scope": "workspace",
+                "team": null,
+                "filters": {
+                    "labels": [
+                        -3,
+                        "-4",
+                        1.0e+19
+                    ],
+                    "project": "1e30",
+                    "priority": 1.0e+19
+                },
+                "grouping": "status",
+                "sorting": "priority",
+                "is_favorite": false,
+                "is_owner": false,
+                "owner": {
+                    "id": "<id:owner:2>",
+                    "name": "Dan Admin",
+                    "email": "dan@views.test"
+                },
+                "updated_at": "2026-03-02T10:02:00+00:00"
+            },
+            {
+                "id": "<id:view:6>",
+                "name": "ws_defaults",
+                "description": null,
+                "scope": "workspace",
+                "team": null,
+                "filters": [],
+                "grouping": "status",
+                "sorting": "priority",
+                "is_favorite": false,
+                "is_owner": true,
+                "owner": {
+                    "id": "<id:owner:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@views.test"
+                },
+                "updated_at": "2026-03-02T10:02:00+00:00"
+            },
+            {
+                "id": "<id:view:7>",
+                "name": "ws_numbers",
+                "description": null,
+                "scope": "workspace",
+                "team": null,
+                "filters": {
+                    "team": "",
+                    "project": 7.9,
+                    "assignee": "",
+                    "priority": 0
+                },
+                "grouping": "",
+                "sorting": "",
+                "is_favorite": false,
+                "is_owner": false,
+                "owner": {
+                    "id": "<id:owner:2>",
+                    "name": "Dan Admin",
+                    "email": "dan@views.test"
+                },
+                "updated_at": "2026-03-02T10:02:00+00:00"
+            },
+            {
+                "id": "<id:view:8>",
+                "name": "ws_odd_filters",
+                "description": null,
+                "scope": "workspace",
+                "team": null,
+                "filters": {
+                    "team": [
+                        "VWC"
+                    ],
+                    "state": "0",
+                    "labels": "not-a-list",
+                    "project": "x",
+                    "assignee": 0,
+                    "priority": "2.7"
+                },
+                "grouping": "project",
+                "sorting": "due_date",
+                "is_favorite": false,
+                "is_owner": false,
+                "owner": {
+                    "id": "<id:owner:2>",
+                    "name": "Dan Admin",
+                    "email": "dan@views.test"
+                },
+                "updated_at": "2026-03-02T10:02:00+00:00"
+            },
+            {
+                "id": "<id:view:9>",
+                "name": "ws_text",
+                "description": null,
+                "scope": "workspace",
+                "team": null,
+                "filters": {
+                    "state": "x",
+                    "project": "5  ",
+                    "assignee": "~*()!'\"%",
+                    "priority": "  5"
+                },
+                "grouping": "group by",
+                "sorting": "sort+by",
+                "is_favorite": false,
+                "is_owner": false,
+                "owner": {
+                    "id": "<id:owner:2>",
+                    "name": "Dan Admin",
+                    "email": "dan@views.test"
+                },
+                "updated_at": "2026-03-02T10:02:00+00:00"
+            },
+            {
+                "id": "<id:view:10>",
+                "name": "ws_wide",
+                "description": null,
+                "scope": "workspace",
+                "team": null,
+                "filters": {
+                    "team": "VWD",
+                    "state": "a b&c=d/é",
+                    "labels": [
+                        1,
+                        "x",
+                        3,
+                        "4",
+                        null,
+                        true,
+                        5.9,
+                        " 6",
+                        "7 ",
+                        "1e3",
+                        "0x1A",
+                        ".5",
+                        [
+                            8
+                        ],
+                        "99999999999999999999"
+                    ],
+                    "assignee": "me"
+                },
+                "grouping": "status",
+                "sorting": "priority",
+                "is_favorite": false,
+                "is_owner": false,
+                "owner": {
+                    "id": "<id:owner:2>",
+                    "name": "Dan Admin",
+                    "email": "dan@views.test"
+                },
+                "updated_at": "2026-03-02T10:02:00+00:00"
+            },
+            {
+                "id": "<id:view:11>",
+                "name": "ws_alpha_early",
+                "description": null,
+                "scope": "workspace",
+                "team": null,
+                "filters": [],
+                "grouping": "status",
+                "sorting": "priority",
+                "is_favorite": false,
+                "is_owner": true,
+                "owner": {
+                    "id": "<id:owner:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@views.test"
+                },
+                "updated_at": "2026-03-02T10:02:00+00:00"
+            },
+            {
+                "id": "<id:view:12>",
+                "name": "ws_alpha_late",
+                "description": null,
+                "scope": "workspace",
+                "team": null,
+                "filters": [],
+                "grouping": "status",
+                "sorting": "priority",
+                "is_favorite": false,
+                "is_owner": true,
+                "owner": {
+                    "id": "<id:owner:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@views.test"
+                },
+                "updated_at": "2026-03-02T10:02:00+00:00"
+            },
+            {
+                "id": "<id:view:13>",
+                "name": "ws_empty_filters",
+                "description": null,
+                "scope": "workspace",
+                "team": null,
+                "filters": [],
+                "grouping": "status",
+                "sorting": "priority",
+                "is_favorite": false,
+                "is_owner": false,
+                "owner": {
+                    "id": "<id:owner:3>",
+                    "name": "Mia Member",
+                    "email": "mia@views.test"
+                },
+                "updated_at": "2026-03-02T10:02:00+00:00"
+            },
+            {
+                "id": "<id:view:14>",
+                "name": "zz_probe",
+                "description": null,
+                "scope": "workspace",
+                "team": null,
+                "filters": {
+                    "state": "Todo"
+                },
+                "grouping": "status",
+                "sorting": "priority",
+                "is_favorite": false,
+                "is_owner": false,
+                "owner": {
+                    "id": "<id:owner:4>",
+                    "name": "Ex Member",
+                    "email": "ex@views.test"
+                },
+                "updated_at": "2026-03-02T11:00:00+00:00"
+            }
+        ],
+        "teams": [
+            {
+                "id": "<id:team:1>",
+                "name": "Core",
+                "key": "VWC",
+                "color": "#6366f1"
+            },
+            {
+                "id": "<id:team:2>",
+                "name": "Design",
+                "key": "VWD",
+                "color": "#ec4899"
+            },
+            {
+                "id": "<id:team:3>",
+                "name": "Gone",
+                "key": "GON",
+                "color": "#6366f1"
+            }
+        ],
+        "filters": {
+            "scope": null,
+            "team": null
+        },
+        "scopes": {
+            "personal": "Personal",
+            "team": "Team",
+            "workspace": "Workspace"
+        }
+    },
+    "url": "/views"
+}
