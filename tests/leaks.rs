@@ -4761,6 +4761,56 @@ mod initiative_leaks {
         Ok(())
     }
 
+    /// Review 3.7 M6: a linked project that is trashed while its issues stay live (a row the trash
+    /// route never leaves, but a copied database can hold) counts nowhere: neither the project nor
+    /// its issues reach the totals of the list or of the page. A regression that counted the links'
+    /// issues instead of the live projects' would show 4 issues here.
+    #[laravel::test]
+    async fn initiative_counts_skip_a_trashed_project_with_live_issues(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let live = create!(Project::factory() { workspace: &a.workspace, name: "Live project" }).await?;
+        let mut gone = create!(Project::factory() { workspace: &a.workspace, name: "Gone project" }).await?;
+        for (project, state, number) in [(&live, 4, 30), (&live, 2, 31), (&gone, 4, 32), (&gone, 4, 33)] {
+            Issue::factory()
+                .in_team(&a.team, &a.states[state], &a.user)
+                .create()
+                .number(number)
+                .project_id(project.id)
+                .await?;
+        }
+        laravel::model::update!(gone {
+            deleted_at: Some(laravel::now())
+        })
+        .await?;
+        let own =
+            create!(Initiative::factory() { workspace_id: a.workspace.id, slug: "counted", name: "Counted" }).await?;
+        for (project, order) in [(&live, 1_u32), (&gone, 2)] {
+            create!(InitiativeProject::factory() { initiative_id: own.id, project_id: project.id, sort_order: order })
+                .await?;
+        }
+
+        let show = app.get("/initiatives/counted").acting_as(&a.user).await;
+        show.assert_ok();
+        let page = props(&show);
+        assert_eq!(names(&page["projects"]), ["Live project"]);
+        assert_eq!(page["progress"]["total_projects"], 1);
+        assert_eq!(
+            page["progress"]["total_issues"], 2,
+            "the trashed project's issues are not counted"
+        );
+        assert_eq!(page["progress"]["completed_issues"], 1);
+
+        let index = app.get("/initiatives").acting_as(&a.user).await;
+        index.assert_ok();
+        let list = props(&index);
+        let row = &list["initiatives"][0];
+        assert_eq!(row["projects_count"], 1);
+        assert_eq!(row["total_issues"], 2);
+        assert_eq!(row["completed_issues"], 1);
+        assert_eq!(row["completion_percent"], 50);
+        Ok(())
+    }
+
     /// Detach: B's project id on A's initiative leaves B's own link alone, and B's slug is not found.
     #[laravel::test]
     async fn leak_initiative_detach_leaves_b_links_alone(app: Application) -> laravel::Result<()> {
