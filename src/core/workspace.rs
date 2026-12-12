@@ -895,6 +895,14 @@ pub struct Pivot<'a, P> {
     related: Column<P, u64>,
 }
 
+/// What an insert the join table's unique key refuses means: the pair was joined meanwhile
+/// (`attach`, `sync`), or a misuse of [`Pivot::attach_new`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Duplicate {
+    AlreadyJoined,
+    Refuse,
+}
+
 /// What [`Pivot::sync`] changed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Synced {
@@ -909,10 +917,49 @@ impl<P: JoinRow> Pivot<'_, P> {
     pub async fn attach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
         db::transaction(async |_| {
             let existing = self.joined().await?;
-            self.insert(ids.iter().copied().filter(|id| !existing.contains(id)))
-                .await
+            self.insert(
+                ids.iter().copied().filter(|id| !existing.contains(id)),
+                Duplicate::AlreadyJoined,
+            )
+            .await
         })
         .await
+    }
+
+    /// [`attach`](Self::attach) for an owner row inserted earlier in the caller's transaction (a
+    /// new issue's labels, a new project's teams): adds a join row for each distinct id and returns
+    /// them, with `attach`'s checks (both columns, the owner admitted and locked, `CREATABLE`, every
+    /// inserted row admitted) but WITHOUT `attach`'s `FOR UPDATE` read of the owner's join rows.
+    ///
+    /// Why that read can be skipped: the owner row is this transaction's own uncommitted insert, so
+    /// no other transaction can hold or create a join row for it (their foreign-key check waits on
+    /// the uncommitted owner row). And why it should be: for an owner with no join rows, that read
+    /// locks the gap after the newest owner's rows, which every concurrent create shares, and their
+    /// inserts deadlock (task 3.1, I1). A plain read checks the misuse instead: an owner that already
+    /// has join rows, or an insert the unique key refuses, is an error, never a partial attach.
+    pub async fn attach_new(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        db::transaction(async |_| {
+            self.lock_owner().await?;
+            let joined = self
+                .door
+                .query::<P>()
+                .filter(self.owner.eq(self.owner_id))
+                .exists()
+                .await?;
+            if joined {
+                return Err(self.not_new());
+            }
+            self.insert(ids.iter().copied(), Duplicate::Refuse).await
+        })
+        .await
+    }
+
+    fn not_new(&self) -> laravel::Error {
+        laravel::Error::msg(format!(
+            "`{}` row {} already has join rows: attach_new is only for an owner created in this transaction",
+            P::META.name,
+            self.owner_id
+        ))
     }
 
     /// Removes the join rows to `ids` and returns the ids that were joined. A join model with
@@ -946,7 +993,10 @@ impl<P: JoinRow> Pivot<'_, P> {
                 .collect::<Vec<_>>();
             self.remove(&detached).await?;
             let attached = self
-                .insert(ids.iter().copied().filter(|id| !existing.contains(id)))
+                .insert(
+                    ids.iter().copied().filter(|id| !existing.contains(id)),
+                    Duplicate::AlreadyJoined,
+                )
                 .await?;
             Ok(Synced { attached, detached })
         })
@@ -994,7 +1044,7 @@ impl<P: JoinRow> Pivot<'_, P> {
         Ok(())
     }
 
-    async fn insert(&self, ids: impl Iterator<Item = u64>) -> laravel::Result<Vec<u64>> {
+    async fn insert(&self, ids: impl Iterator<Item = u64>, duplicate: Duplicate) -> laravel::Result<Vec<u64>> {
         if !P::CREATABLE {
             return Err(WorkspaceViolation::NamedPathsOnly { model: P::META.name }.into());
         }
@@ -1013,6 +1063,9 @@ impl<P: JoinRow> Pivot<'_, P> {
             let inserted = db::transaction(async |_| create.await).await;
             let row = match inserted {
                 Ok(row) => row,
+                Err(error) if db::is_unique_violation(&error) && duplicate == Duplicate::Refuse => {
+                    return Err(self.not_new());
+                }
                 Err(error) if db::is_unique_violation(&error) && self.is_joined(id).await? => continue,
                 Err(error) => return Err(foreign_key_violation::<P>(error)),
             };
