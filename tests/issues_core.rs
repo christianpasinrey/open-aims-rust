@@ -807,3 +807,25 @@ async fn estimate_changed_payloads_follow_phps_number_rule(app: Application) -> 
     );
     Ok(())
 }
+
+/// Re-review 3.1, R1: the owner classes `media::files` accepts (`MEDIA_OWNERS`) are exactly the ones
+/// `Media::in_workspace` scopes, in both directions: one accepted but not scoped would delete nothing;
+/// one scoped but not accepted would be refused although the door can see its rows. (Here, not in
+/// `src/`: the architecture test refuses any call of `in_workspace` outside the door.)
+#[test]
+fn the_accepted_media_owner_classes_are_the_ones_the_door_scopes() {
+    use std::collections::BTreeSet;
+
+    use app::core::workspace::WorkspaceOwned;
+    use app::modules::media::models::MEDIA_OWNERS;
+
+    let condition = format!("{:?}", Media::in_workspace(1));
+    let class = regex::Regex::new(r#""(App(?:\\\\[A-Za-z]+)+)""#).expect("a valid pattern");
+    let scoped: BTreeSet<String> = class
+        .captures_iter(&condition)
+        .map(|found| found[1].replace(r"\\", r"\"))
+        .collect();
+    assert!(!scoped.is_empty(), "no class found in {condition}");
+    let accepted: BTreeSet<String> = MEDIA_OWNERS.iter().map(|class| (*class).to_owned()).collect();
+    assert_eq!(accepted, scoped);
+}

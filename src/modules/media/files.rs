@@ -360,26 +360,6 @@ mod tests {
         classify(content.as_bytes(), content.len() as u64, None)
     }
 
-    /// The owner classes the helpers accept are exactly the ones `Media::in_workspace` scopes, in both
-    /// directions: one accepted but not scoped would delete nothing; one scoped but not accepted would
-    /// be refused although the door can see its rows.
-    #[test]
-    fn the_accepted_owner_classes_are_the_ones_the_door_scopes() {
-        use std::collections::BTreeSet;
-
-        use crate::core::workspace::WorkspaceOwned;
-
-        let condition = format!("{:?}", Media::in_workspace(1));
-        let class = regex::Regex::new(r#""(App(?:\\\\[A-Za-z]+)+)""#).expect("a valid pattern");
-        let scoped: BTreeSet<String> = class
-            .captures_iter(&condition)
-            .map(|found| found[1].replace(r"\\", r"\"))
-            .collect();
-        assert!(!scoped.is_empty(), "no class found in {condition}");
-        let accepted: BTreeSet<String> = MEDIA_OWNERS.iter().map(|class| (*class).to_owned()).collect();
-        assert_eq!(accepted, scoped);
-    }
-
     #[test]
     fn plain_text_is_txt_and_a_table_is_csv() {
         assert_eq!(text("hello\nworld\n"), Classified::of("txt", "text/plain"));
