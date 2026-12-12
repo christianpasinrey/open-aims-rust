@@ -10,7 +10,7 @@ use laravel::model::Fill;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
-use laravel::validation::{Field, InputValue, RuleError, Sometimes, ValidationRule};
+use laravel::validation::{Field, InputValue, InvalidInput, RuleError, Sometimes, ValidationRule};
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::projects::activity;
@@ -52,6 +52,11 @@ pub async fn add_milestone(
     input: NewMilestoneInput,
     order: MilestoneOrder,
 ) -> laravel::Result<ProjectMilestone> {
+    // The project's row lock comes first, as in `save_project_edit` and `save_milestone_edit`, so
+    // every write under a project takes project -> children (the trash of task 3.3 does too). It
+    // also makes `max + 1` race free, which PHP's unlocked read is not. The caller's transaction
+    // must be the outermost one and this its first statement.
+    ws.lock(project).await?;
     let sort_order = match (input.sort_order, order) {
         (Some(sort_order), _) => sort_order,
         (None, MilestoneOrder::Zero) => 0,
@@ -61,7 +66,8 @@ pub async fn add_milestone(
                 .filter(ProjectMilestone::project_id.eq(project.id))
                 .max(ProjectMilestone::sort_order)
                 .await?;
-            last.unwrap_or(0) + 1
+            // PHP's insert of 4294967296 is a MySQL out-of-range error (a 500); here a 422 (D38).
+            last.unwrap_or(0).checked_add(1).ok_or_else(sort_order_too_big)?
         }
     };
     let milestone = ws
@@ -77,6 +83,17 @@ pub async fn add_milestone(
     Ok(milestone)
 }
 
+/// Decision D38: a `sort_order` the `int unsigned` column cannot hold is a 422 with Laravel's `max`
+/// message, where PHP lets it reach MySQL (a 500).
+fn sort_order_too_big() -> laravel::Error {
+    InvalidInput::new()
+        .with(
+            "sort_order",
+            "The sort order field must not be greater than 4294967295.",
+        )
+        .into()
+}
+
 #[laravel::input]
 #[validate(authenticated)]
 struct StoreMilestone {
@@ -85,7 +102,7 @@ struct StoreMilestone {
     #[validate(invalid = "The description field must be a string.")]
     description: Option<String>,
     target_date: Option<Date>,
-    #[validate(min_value(0))]
+    #[validate(min_value(0), max_value(4294967295))]
     sort_order: Option<i64>,
 }
 
@@ -97,7 +114,10 @@ pub async fn store(ws: CurrentWorkspace, Params(slug): Params<String>, request: 
         name: form.name,
         description: form.description,
         target_date: form.target_date,
-        sort_order: form.sort_order.and_then(|order| u32::try_from(order).ok()),
+        sort_order: form
+            .sort_order
+            .map(|order| u32::try_from(order).map_err(|_| sort_order_too_big()))
+            .transpose()?,
     };
     db::transaction(async |_| add_milestone(&ws, &project, input.clone(), MilestoneOrder::Next).await).await?;
     Ok(Redirect::back())
@@ -196,6 +216,8 @@ pub async fn save_milestone_edit(
 ) -> laravel::Result<ProjectMilestone> {
     let actor = ws.user_id();
     db::transaction(async |_| {
+        // Project first, then its milestone: the order of `save_project_edit` and of the trash.
+        ws.lock(project).await?;
         let before = ws.lock(milestone).await?;
         let edit = edit.clone();
 
