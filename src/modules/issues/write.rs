@@ -127,6 +127,8 @@ struct EditIssue {
     #[validate(min_value(0))]
     estimate: Sometimes<Option<f64>>,
     due_date: Sometimes<Option<Date>>,
+    // At most 100, as the tools' arrays (deviation: PHP has no cap; security review M2).
+    #[validate(max_items(100))]
     labels: Sometimes<Vec<u64>>,
 }
 
