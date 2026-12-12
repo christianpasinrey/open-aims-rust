@@ -6,6 +6,8 @@
 //! write, its team links and its activity run in one transaction (decision D32), and `slug`,
 //! `workspace_id` and `creator_user_id` are never in an edit.
 
+use std::collections::HashSet;
+
 use laravel::db;
 use laravel::model::Fill;
 use laravel::prelude::*;
@@ -174,16 +176,20 @@ pub async fn store(ws: CurrentWorkspace, request: Request) -> laravel::Result<Re
     Ok(Redirect::to(format!("/projects/{}", project.slug)))
 }
 
-/// PHP: `strtoupper`, unique, then the workspace's teams with those keys; a key that names no team
-/// of this workspace is dropped without a word.
-async fn team_ids_of(ws: &CurrentWorkspace, keys: Vec<String>) -> laravel::Result<Vec<u64>> {
-    let mut upper: Vec<String> = Vec::new();
-    for key in keys {
-        let key = key.to_ascii_uppercase();
-        if !upper.contains(&key) {
-            upper.push(key);
-        }
-    }
+/// PHP: `strtoupper`, unique, then the workspace's teams with those keys, in id order; a key that
+/// names no team of this workspace is dropped without a word. The one reading of `team_keys` for
+/// `POST /projects` and `projects-create`: each caps the list at 100 in its own rules, and the
+/// de-duplication is linear (a set, first-seen order), whatever the input.
+pub(crate) async fn team_ids_of(
+    ws: &CurrentWorkspace,
+    keys: impl IntoIterator<Item = String>,
+) -> laravel::Result<Vec<u64>> {
+    let mut seen = HashSet::new();
+    let upper: Vec<String> = keys
+        .into_iter()
+        .map(|key| key.to_ascii_uppercase())
+        .filter(|key| seen.insert(key.clone()))
+        .collect();
     if upper.is_empty() {
         return Ok(Vec::new());
     }
