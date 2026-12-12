@@ -3,19 +3,21 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::board::{by_id, member_users, priority_label};
+use super::board::by_id;
 use super::graph::issue_graph;
+use super::lookup;
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::models::php_date;
 use crate::modules::cycles::models::Cycle;
-use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, Issue};
+use crate::modules::issues::priority::priority_name;
+use crate::modules::plans::attach::{Planable, current_plan};
 use crate::modules::plans::mcp::plan_summary;
-use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
 use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
+use crate::modules::workspaces::members::member_users;
 
 const DESCRIPTION: &str = "Fetch the full detail for a single issue: description (markdown), \
      state, priority, assignee, creator, project, milestone (the project milestone it belongs \
@@ -76,20 +78,7 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
     let args = validate(&IssuesGet, arguments)?;
     let typed = args.get("identifier").map(php_string).unwrap_or_default();
-    let (key, number) =
-        identifier::parse(&typed).ok_or_else(|| ToolError::failed("a validated identifier does not parse"))?;
-
-    let Some(team) = ws.query::<Team>().filter(Team::key.eq(&key)).first().await? else {
-        return Err(ToolError::message(format!("Team '{key}' not found.")));
-    };
-    let Some(issue) = ws
-        .query::<Issue>()
-        .filter(Issue::team_id.eq(team.id) & Issue::number.eq(number))
-        .first()
-        .await?
-    else {
-        return Err(ToolError::message(format!("Issue {typed} not found.")));
-    };
+    let (team, issue) = lookup::team_and_issue(&ws, &typed).await?;
 
     let state = ws
         .query::<WorkflowState>()
@@ -149,8 +138,7 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         [issue.assignee_user_id, Some(issue.creator_user_id)]
             .into_iter()
             .flatten()
-            .chain(comments.iter().map(|comment| comment.user_id))
-            .collect(),
+            .chain(comments.iter().map(|comment| comment.user_id)),
     )
     .await?;
     let person = |id: Option<u64>| {
@@ -166,12 +154,7 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         other => (other.map(str::to_owned), false),
     };
 
-    let plan = ws
-        .query::<Plan>()
-        .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id) & Plan::is_current.eq(true))
-        .order_by(Plan::id.desc())
-        .first()
-        .await?;
+    let plan = current_plan(&ws, Planable::Issue(&issue)).await?;
     let plan_full_content = plan
         .as_ref()
         .filter(|plan| plan.content.len() <= PLAN_INLINE_MAX_BYTES)
@@ -188,9 +171,9 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         "description_truncated": truncated,
         "state": state.as_ref().map(|state| &state.name),
         "state_type": state.as_ref().map(|state| &state.kind),
-        "priority": priority_label(issue.priority),
+        "priority": priority_name(issue.priority),
         "priority_value": issue.priority,
-        "estimate": issue.estimate.map(php_number),
+        "estimate": issue.estimate.map(crate::core::text::php_number),
         "due_date": issue.due_date.as_ref().map(|day| day.strftime("%Y-%m-%d").to_string()),
         "started_at": iso(&issue.started_at),
         "completed_at": iso(&issue.completed_at),
@@ -231,15 +214,6 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         "plan_full_content": plan_full_content,
         "url": format!("/issues/{identifier}"),
     }))
-}
-
-/// A float the way PHP's `json_encode` writes it without `JSON_PRESERVE_ZERO_FRACTION`: `3.0` is `3`.
-fn php_number(number: f64) -> Value {
-    if number.fract() == 0.0 && number.abs() < 1e15 {
-        json!(number as i64)
-    } else {
-        json!(number)
-    }
 }
 
 /// The names of the issue's labels, in label id order (PHP's `belongsToMany` load has no `ORDER BY`).

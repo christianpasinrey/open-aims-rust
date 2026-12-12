@@ -960,6 +960,84 @@ fn numbering_from_web_and_mcp_has_no_gap_or_duplicate() {
     });
 }
 
+// ---- Phase 3 task 1 ----
+/// Review 3.1, I1: twenty `issues-create` with labels at once, alternating between two teams (so
+/// the team locks do not serialise them), five rounds. Each new issue's label links go through
+/// `ws.pivot(..).attach`, whose `FOR UPDATE` read of a brand-new `issue_id` takes the supremum gap
+/// of `issue_labels`: concurrent creates can deadlock on their inserts. None may fail, every issue
+/// gets its two links and its plan.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn creates_with_labels_in_two_teams_never_fail() {
+    real_test("creates_with_labels", 0, async |w| {
+        for round in 0..5 {
+            let mut keys = Vec::new();
+            for side in ["A", "B"] {
+                let key = format!("L{round}{side}");
+                let team = create!(Team::factory() { workspace: &w.workspace, key: key.as_str(), name: key.as_str() })
+                    .await
+                    .expect("a team");
+                for (position, (name, kind)) in (0_u16..).zip(STATES) {
+                    create!(WorkflowState::factory() { team: &team, name: name, kind: kind, position: position })
+                        .await
+                        .expect("a state");
+                }
+                for name in ["alpha", "beta"] {
+                    create!(Label::factory() { team: &team, name: name, color: "#64748b" })
+                        .await
+                        .expect("a label");
+                }
+                keys.push((key, team));
+            }
+
+            let calls = (0..20)
+                .map(|n| {
+                    let (key, _) = &keys[n % 2];
+                    (
+                        either(w, n),
+                        "issues-create",
+                        json!({
+                            "team_key": key,
+                            "title": format!("labelled {n}"),
+                            "labels": ["alpha", "beta"],
+                            "skip_scrum": true,
+                            "plan_content": format!("plan {n}"),
+                        }),
+                    )
+                })
+                .collect();
+            let answers = w.all_at_once(calls).await;
+            assert_no_failure(&answers, "issues-create with labels");
+            assert!(
+                answers.iter().all(|answer| matches!(answer, Answer::Done(_))),
+                "round {round}: {answers:#?}"
+            );
+
+            for (key, team) in &keys {
+                let issues = w
+                    .count(sql(format!("SELECT COUNT(*) FROM issues WHERE team_id = {}", team.id)))
+                    .await;
+                let links = w
+                    .count(sql(format!(
+                        "SELECT COUNT(*) FROM issue_labels JOIN issues ON issues.id = issue_labels.issue_id \
+                         WHERE issues.team_id = {}",
+                        team.id
+                    )))
+                    .await;
+                let plans = w
+                    .count(sql(format!(
+                        "SELECT COUNT(*) FROM plans JOIN issues ON issues.id = plans.planable_id \
+                         WHERE issues.team_id = {} AND plans.version = 1 AND plans.is_current = 1",
+                        team.id
+                    )))
+                    .await;
+                assert_eq!((issues, links, plans), (10, 20, 10), "round {round}, team {key}");
+            }
+        }
+    });
+}
+// ---- end Phase 3 task 1 ----
+
 // ---------------------------------------------------------------------------------------------
 // Brief case 2 and review 2.7 #1: plans of one issue (issue lock in `save_edit`, plan lock)
 // ---------------------------------------------------------------------------------------------

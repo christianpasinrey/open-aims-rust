@@ -7,23 +7,22 @@ use std::sync::LazyLock;
 use async_trait::async_trait;
 use laravel::db;
 use laravel::model::Fill;
-use laravel::time::Timestamp;
 use regex::Regex;
 use serde_json::{Value, json};
 
-use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
+use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::activity;
 use crate::modules::issues::models::Issue;
-use crate::modules::issues::refs::{
-    TeamLabels, find_issue_by_identifier, project_milestone, team_labels, workspace_member,
-};
+use crate::modules::issues::refs::{TeamLabels, find_issue_by_identifier, project_milestone, team_labels};
+use crate::modules::plans::attach::{PlanDraft, attach_issue_plan};
 use crate::modules::plans::mcp::plan_summary;
-use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
+use crate::modules::plans::models::Plan;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{IssueLabel, Team, WorkflowState};
+use crate::modules::workspaces::mcp::members::workspace_member;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "Create a new issue in a team. Auto-numbers within the team. The creator is the \
@@ -187,7 +186,7 @@ impl Tool for IssuesCreate {
     }
 }
 
-#[derive(Fill)]
+#[derive(Clone, Fill)]
 #[fills(Issue)]
 struct NewIssue {
     team_id: u64,
@@ -203,29 +202,6 @@ struct NewIssue {
     cycle_id: Option<u64>,
     parent_issue_id: Option<u64>,
     estimate: Option<f64>,
-}
-
-/// PHP's `labels()->sync()` on a pivot relation without `withTimestamps()`: no timestamps.
-#[derive(Fill)]
-#[fills(IssueLabel)]
-struct NewIssueLabel {
-    issue_id: u64,
-    label_id: u64,
-    created_at: Option<Timestamp>,
-    updated_at: Option<Timestamp>,
-}
-
-#[derive(Fill)]
-#[fills(Plan)]
-struct NewPlan {
-    planable_type: String,
-    planable_id: u64,
-    format: String,
-    content: String,
-    libs: Option<Value>,
-    version: u32,
-    is_current: bool,
-    created_by_user_id: Option<u64>,
 }
 
 async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
@@ -371,7 +347,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         }
     }
 
-    let mut draft = NewIssue {
+    let draft = NewIssue {
         team_id: team.id,
         number: 0,
         title: args.get("title").map(php_string).unwrap_or_default(),
@@ -390,22 +366,23 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     };
     let plan = plan_content
         .filter(|content| !content.is_empty())
-        .map(|content| NewPlan {
-            planable_type: ISSUE_PLANABLE.to_owned(),
-            planable_id: 0,
-            format: if plan_format == "html" { "html" } else { "md" }.to_owned(),
+        .map(|content| PlanDraft {
             content: content.to_owned(),
-            libs: plan_libs.filter(|libs| !libs.is_empty()).map(|libs| json!(libs)),
-            version: 1,
-            is_current: true,
+            format: plan_format,
+            libs: plan_libs.unwrap_or_default(),
             created_by_user_id: Some(ctx.user.id),
         });
 
     // Everything the call writes, in PHP's order, in one transaction: the team's counter (its row
     // stays locked until commit), the issue, its labels, its `created` activity and its plan. A
     // failure anywhere leaves none of them, the counter included. (PHP commits the counter and the
-    // issue first and writes the rest after.)
-    let (issue, plan) = db::transaction(async |_| {
+    // issue first and writes the rest after.) Run again from the start, three attempts, when MySQL
+    // picks it as a deadlock victim: the label links' locking read takes the `issue_labels` gap after
+    // the newest issue, which concurrent creates in other teams share (review 3.1, I1). Each attempt
+    // works on its own copies and reaches nothing outside the database (model events wait for the
+    // commit), so a second run is safe.
+    let (issue, plan) = db::transaction_with_attempts(3, async |_| {
+        let (mut draft, plan) = (draft.clone(), plan.clone());
         draft.number = ws.increment(&team, Team::issue_counter).await?;
         write_issue(&ws, draft, &labels.ids, plan).await
     })
@@ -414,7 +391,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     Ok(json!({
         "identifier": format!("{}-{}", team.key, issue.number),
         "title": issue.title,
-        "estimate": issue.estimate,
+        "estimate": issue.estimate.map(crate::core::text::php_number),
         "parent": parent_id.and(parent.as_deref()).map(|parent| php_trim(parent).to_ascii_uppercase()),
         "acceptance_criteria": criteria,
         "labels_applied": labels.applied,
@@ -424,39 +401,31 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     }))
 }
 
-/// The issue with its labels, `created` activity (PHP's `IssueActivityRecorder::created`) and plan
-/// (`AttachesPlan::attachPlan`). Runs inside the caller's numbering transaction.
+/// The issue with its labels (through the pivot, which stamps the join rows like every other
+/// writer, decision D57), `created` activity (PHP's `IssueActivityRecorder::created`) and plan
+/// (`AttachesPlan::attachPlan`). Runs inside the caller's numbering transaction. The issue is created
+/// in it, so no other transaction can attach a plan to it first: `attach_issue_plan`'s lock-first
+/// precondition holds, and the plan is version 1.
 async fn write_issue(
     ws: &CurrentWorkspace,
     draft: NewIssue,
     label_ids: &[u64],
-    plan: Option<NewPlan>,
+    plan: Option<PlanDraft>,
 ) -> laravel::Result<(Issue, Option<Plan>)> {
     let actor = Some(draft.creator_user_id);
     let issue = ws.create(draft).await?;
 
-    for &label_id in label_ids {
-        ws.create(NewIssueLabel {
-            issue_id: issue.id,
-            label_id,
-            created_at: None,
-            updated_at: None,
-        })
-        .await?;
+    // No labels, no locking read of `issue_labels` (and no gap lock to contend for).
+    if !label_ids.is_empty() {
+        ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
+            .attach(label_ids)
+            .await?;
     }
 
     activity::created(ws, &issue, actor).await?;
 
     let plan = match plan {
-        Some(mut plan) => {
-            // A plan's parent is polymorphic, so the door cannot check it on insert: read it
-            // through the door first. A new issue has no earlier plan, so this is version 1.
-            if !ws.query::<Issue>().filter(Issue::id.eq(issue.id)).exists().await? {
-                return Err(WorkspaceViolation::OutsideWorkspace.into());
-            }
-            plan.planable_id = issue.id;
-            Some(ws.create(plan).await?)
-        }
+        Some(plan) => Some(attach_issue_plan(ws, &issue, plan).await?),
         None => None,
     };
 

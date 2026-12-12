@@ -737,9 +737,11 @@ async fn issues_create_happy_path(app: Application) -> laravel::Result<()> {
         .get()
         .await?;
     assert_eq!(labels.iter().map(|row| row.label_id).collect::<Vec<_>>(), [a.label.id]);
+    // Deviation D57: PHP's `sync()` writes no pivot timestamps; the port links labels through
+    // `ws.pivot(..).attach`, which stamps them as every other label writer does.
     assert!(
-        labels[0].created_at.is_none(),
-        "PHP's sync() writes no pivot timestamps"
+        labels[0].created_at.is_some() && labels[0].updated_at.is_some(),
+        "the join row is stamped (D57)"
     );
 
     let activity = ws
@@ -1155,7 +1157,8 @@ async fn issues_create_with_estimate_parent_criteria_and_html_plan(app: Applicat
     .await;
 
     let created = payload(&result);
-    assert_eq!(created["estimate"], json!(3.0));
+    // PHP writes `3` (p3-1-core-create-numbers.json; review 3.1 M6).
+    assert_eq!(created["estimate"], json!(3));
     assert_eq!(created["parent"], "ENG-1");
     assert_eq!(created["plan"]["format"], "html");
     assert_eq!(created["plan"]["libs"], json!(["mermaid"]));

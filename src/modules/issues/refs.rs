@@ -1,59 +1,21 @@
-//! PHP: `ResolvesIssueRefs` and `ResolvesWorkspace::resolveWorkspaceMember`, the lookups the issue
-//! MCP tools share. Every read goes through the door, so a reference to another workspace answers
-//! like one that names nothing.
+//! PHP: `ResolvesIssueRefs`, the lookups the issue MCP tools share (the person lookup,
+//! `resolveWorkspaceMember`, is `workspaces::mcp::members::workspace_member`). Every read goes
+//! through the door, so a reference to another workspace answers like one that names nothing.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::core::workspace::CurrentWorkspace;
-use crate::mcp::validation::{php_int, php_is_numeric, php_string, php_trim};
-use crate::models::User;
+use crate::mcp::validation::{php_string, php_trim};
 use crate::modules::issues::models::Issue;
 use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::{Label, Team};
-use crate::modules::workspaces::models::WorkspaceMember;
 
 /// An issue identifier, `TEAMKEY-N` (no `u` flag in PHP, so ASCII digits).
 static IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Za-z]+)-([0-9]+)$").expect("a valid pattern"));
-
-/// PHP's `resolveWorkspaceMember`: `"me"`, a numeric id or an email, restricted to members of the
-/// workspace. `Ok(None)` without a reference, `Err(())` for anyone who is not a member.
-pub async fn workspace_member(
-    ws: &CurrentWorkspace,
-    reference: Option<&str>,
-    current_user_id: u64,
-) -> laravel::Result<Result<Option<u64>, ()>> {
-    let Some(reference) = reference.map(php_trim).filter(|reference| !reference.is_empty()) else {
-        return Ok(Ok(None));
-    };
-    let candidate = if reference == "me" {
-        i64::try_from(current_user_id).unwrap_or(0)
-    } else if php_is_numeric(&json!(reference)) {
-        php_int(&json!(reference))
-    } else {
-        User::query()
-            .filter(User::email.eq(reference))
-            .value(User::id)
-            .await?
-            .map_or(0, |id| i64::try_from(id).unwrap_or(0))
-    };
-    let Ok(candidate) = u64::try_from(candidate) else {
-        return Ok(Err(()));
-    };
-    if candidate == 0 {
-        return Ok(Err(()));
-    }
-
-    let is_member = ws
-        .query::<WorkspaceMember>()
-        .filter(WorkspaceMember::user_id.eq(candidate))
-        .exists()
-        .await?;
-    Ok(if is_member { Ok(Some(candidate)) } else { Err(()) })
-}
 
 /// PHP's `findIssueByIdentifier`: a `TEAMKEY-N` issue of this workspace, or why there is none.
 pub async fn find_issue_by_identifier(

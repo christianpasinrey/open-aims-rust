@@ -784,7 +784,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 1283 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 1300 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary

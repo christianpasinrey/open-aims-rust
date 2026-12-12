@@ -25,7 +25,7 @@ use super::{Tool, ToolError};
 pub type Rules = &'static [(&'static str, &'static str)];
 
 /// The rules this port implements, with Laravel's English messages.
-pub const PORTED: [&str; 14] = [
+pub const PORTED: [&str; 15] = [
     "required",
     "nullable",
     "string",
@@ -40,6 +40,7 @@ pub const PORTED: [&str; 14] = [
     "prohibited_unless",
     "sometimes",
     "date",
+    "after_or_equal",
 ];
 
 /// Rules that run even when the field is absent, blank or null, and stop the field's other rules
@@ -62,6 +63,11 @@ pub fn check_rules(rules: Rules) -> Result<(), String> {
                 "in" => !parameters.is_empty(),
                 "regex" => parameters.len() == 1 && translate_pcre(parameters[0]).is_ok(),
                 "prohibited_unless" => parameters.len() >= 2,
+                // Only another field the same rules declare (`after_or_equal:starts_at`): never a
+                // literal date, nor a word Laravel would read as a relative date (`today`).
+                "after_or_equal" => {
+                    parameters.len() == 1 && rules.iter().any(|(declared, _)| *declared == parameters[0])
+                }
                 _ => PORTED.contains(&name) && parameters.is_empty(),
             };
             if !well_formed {
@@ -247,6 +253,7 @@ impl<'a> Field<'a> {
             }
             "array" => value.is_array() || value.is_object(),
             "date" => is_valid_date(value),
+            "after_or_equal" => after_or_equal(value, arguments.get(parameters[0])),
             "min" => self.size() >= number(parameters[0]),
             "max" => self.size() <= number(parameters[0]),
             "in" => !(value.is_array() || value.is_object()) && parameters.contains(&php_string(value).as_str()),
@@ -290,6 +297,10 @@ impl<'a> Field<'a> {
             ("boolean", _) => format!("The {label} field must be true or false."),
             ("array", _) => format!("The {label} field must be an array."),
             ("date", _) => format!("The {label} field must be a valid date."),
+            ("after_or_equal", _) => format!(
+                "The {label} field must be a date after or equal to {}.",
+                parameters[0].replace('_', " ")
+            ),
             ("in", _) => format!("The selected {label} is invalid."),
             ("regex", _) => format!("The {label} field format is invalid."),
             ("prohibited_unless", _) => format!(
@@ -338,6 +349,37 @@ pub fn is_valid_date(value: &Value) -> bool {
         _ => return false,
     };
     year >= 1 && (1..=longest).contains(&day)
+}
+
+/// Laravel's `validateAfterOrEqual` against another field (`compareDates`): both sides become
+/// timestamps (`null` when not a date), and PHP compares them with `>=`. So a date passes against a
+/// missing, null or unreadable other side (`int >= null`), a value that is not a date fails against a
+/// date (`null >= int`) and passes against another non-date (`null >= null`), and a value that is
+/// neither a string nor a number always fails. "A date" is what [`is_valid_date`] accepts; the times
+/// compare to the second, as timestamps do.
+fn after_or_equal(value: &Value, other: Option<&Value>) -> bool {
+    if !(value.is_string() || value.is_number()) {
+        return false;
+    }
+    match (instant(value), other.and_then(instant)) {
+        (Some(own), Some(other)) => own >= other,
+        (_, None) => true,
+        (None, Some(_)) => false,
+    }
+}
+
+/// A date [`is_valid_date`] accepts as `(year, month, day, hour, minute, second)`, for comparing.
+fn instant(value: &Value) -> Option<[u32; 6]> {
+    static PARTS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ T]([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?)?")
+            .expect("a valid pattern")
+    });
+    if !is_valid_date(value) {
+        return None;
+    }
+    let parts = PARTS.captures(value.as_str()?)?;
+    let number = |index: usize| parts.get(index).map_or(0, |part| part.as_str().parse().unwrap_or(0));
+    Some([number(1), number(2), number(3), number(4), number(5), number(6)])
 }
 
 /// Laravel's `validateRequired`: not null, not blank text, not an empty list.
@@ -880,6 +922,71 @@ mod tests {
             message(&json!({ "due_date": "someday" }), RULES),
             "The due date field must be a valid date."
         );
+    }
+
+    /// Laravel's `after_or_equal:<field>`, as `cycles-create` declares it.
+    #[test]
+    fn after_or_equal_compares_with_the_other_field() {
+        const RULES: Rules = &[
+            ("starts_at", "required|date"),
+            ("ends_at", "required|date|after_or_equal:starts_at"),
+        ];
+        let passes = |starts: Value, ends: Value| {
+            validate_rules(&json!({ "starts_at": starts, "ends_at": ends }), RULES).is_ok()
+        };
+        // Equal, after, before.
+        assert!(passes(json!("2026-03-01"), json!("2026-03-01")));
+        assert!(passes(json!("2026-03-01"), json!("2026-03-02")));
+        assert!(passes(json!("2026-03-01 10:00"), json!("2026-03-01T10:00:00.9")));
+        assert_eq!(
+            message(&json!({ "starts_at": "2026-03-02", "ends_at": "2026-03-01" }), RULES),
+            "The ends at field must be a date after or equal to starts at."
+        );
+        assert_eq!(
+            message(
+                &json!({ "starts_at": "2026-03-01 10:00:01", "ends_at": "2026-03-01 10:00" }),
+                RULES
+            ),
+            "The ends at field must be a date after or equal to starts at."
+        );
+
+        // The other side not a date, or absent: the comparison passes (`int >= null`); the other
+        // field's own rules report it.
+        assert_eq!(
+            message(&json!({ "starts_at": "someday", "ends_at": "2026-03-01" }), RULES),
+            "The starts at field must be a valid date."
+        );
+        assert_eq!(
+            message(&json!({ "ends_at": "2026-03-01" }), RULES),
+            "The starts at field is required."
+        );
+        const OPTIONAL_START: Rules = &[
+            ("starts_at", "nullable|date"),
+            ("ends_at", "nullable|date|after_or_equal:starts_at"),
+        ];
+        assert!(validate_rules(&json!({ "ends_at": "2026-03-01" }), OPTIONAL_START).is_ok());
+        assert!(validate_rules(&json!({ "starts_at": null, "ends_at": "2026-03-01" }), OPTIONAL_START).is_ok());
+
+        // This side not a date: fails against a date (`null >= int`), as Laravel lists both messages.
+        assert_eq!(
+            message(&json!({ "starts_at": "2026-03-01", "ends_at": "someday" }), RULES),
+            "The ends at field must be a valid date. The ends at field must be a date after or equal to starts at."
+        );
+        // A field that is absent, blank or null is not compared (the rule is not implicit).
+        assert!(validate_rules(&json!({ "starts_at": "2026-03-01", "ends_at": null }), OPTIONAL_START).is_ok());
+        assert!(validate_rules(&json!({ "starts_at": "2026-03-01" }), OPTIONAL_START).is_ok());
+    }
+
+    #[test]
+    fn after_or_equal_names_a_field_never_a_literal_date() {
+        assert!(check_rules(&[("starts_at", "date"), ("ends_at", "after_or_equal:starts_at")]).is_ok());
+        // A word Laravel reads as a relative date (`strtotime('today')`), or any name the rules do
+        // not declare, would be compared with a missing argument and always pass: refused.
+        assert!(check_rules(&[("ends_at", "after_or_equal:today")]).is_err());
+        assert!(check_rules(&[("ends_at", "after_or_equal:starts_at")]).is_err());
+        assert!(check_rules(&[("ends_at", "after_or_equal:2026-01-01")]).is_err());
+        assert!(check_rules(&[("ends_at", "after_or_equal")]).is_err());
+        assert!(check_rules(&[("ends_at", "after_or_equal:a,b")]).is_err());
     }
 
     #[test]

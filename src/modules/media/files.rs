@@ -1,5 +1,6 @@
-//! What spatie/laravel-medialibrary does for PHP's `IssueResource`: a `media` row in the `attachment`
-//! collection and the file under `{media.id}/{file_name}` on the `public` disk.
+//! What spatie/laravel-medialibrary does for PHP's resources (`IssueResource` today; the project and
+//! cycle resources implement [`Mediable`] too): a `media` row in the `attachment` collection and the
+//! file under `{media.id}/{file_name}` on the `public` disk.
 //!
 //! The stored name is generated (40 random characters and an extension chosen from the file's
 //! contents), never derived from what the client called the file; the client's name is only
@@ -17,7 +18,7 @@ use tokio::io::AsyncReadExt;
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::issues::models::IssueResource;
-use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
+use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, MEDIA_OWNERS, Media};
 
 pub const DISK: &str = "public";
 pub const ATTACHMENT: &str = "attachment";
@@ -29,6 +30,24 @@ const NEUTRAL_TYPE: &str = "application/octet-stream";
 const EXECUTABLE: [&str; 8] = ["html", "htm", "xhtml", "shtml", "svg", "xml", "js", "mjs"];
 /// Text that starts a page or a script whatever the file is called.
 const MARKUP: [&str; 6] = ["<!doctype html", "<html", "<svg", "<?xml", "<script", "<iframe"];
+
+/// A model that owns media rows: PHP's `HasMedia`, whose class name is the rows' `model_type`.
+/// `Media::in_workspace` and `MEDIA_OWNERS` must list the same class: [`attach`] and
+/// [`delete_media_of`] refuse any other, since the door could never find its rows and a delete would
+/// silently leave them and their public files behind.
+pub trait Mediable {
+    const MORPH_CLASS: &'static str;
+
+    fn media_owner_id(&self) -> u64;
+}
+
+impl Mediable for IssueResource {
+    const MORPH_CLASS: &'static str = ISSUE_RESOURCE_MEDIA;
+
+    fn media_owner_id(&self) -> u64 {
+        self.id
+    }
+}
 
 /// How a file is stored: the extension of its stored name and the `mime_type` of its media row.
 #[derive(Debug, PartialEq, Eq)]
@@ -221,12 +240,13 @@ impl Drop for Written {
 /// PHP's `$resource->addMedia(..)->usingFileName($upload->hashName())->usingName($original)->toMediaCollection('attachment', 'public')`:
 /// the row first (it gives the id), then the file at `{id}/{file_name}`. Call inside the caller's
 /// transaction and `discard` `written` if it is undone.
-pub async fn attach(
+pub async fn attach<R: Mediable>(
     ws: &CurrentWorkspace,
-    resource: &IssueResource,
+    resource: &R,
     file: &UploadedFile,
     written: &Written,
 ) -> laravel::Result<Media> {
+    ensure_scoped::<R>()?;
     let classified = classify_file(file).await?;
     let mut file_name = laravel::str::random(40);
     if let Some(extension) = &classified.extension {
@@ -235,8 +255,8 @@ pub async fn attach(
     }
     let media = ws
         .create(NewMedia {
-            model_type: ISSUE_RESOURCE_MEDIA.to_owned(),
-            model_id: resource.id,
+            model_type: R::MORPH_CLASS.to_owned(),
+            model_id: resource.media_owner_id(),
             uuid: Some(laravel::str::uuid().to_string()),
             collection_name: ATTACHMENT.to_owned(),
             name: file.client_name().to_owned(),
@@ -257,6 +277,36 @@ pub async fn attach(
     written.record(path_of(&media));
     file.store_as(media.id.to_string(), &file_name).disk(DISK).await?;
     Ok(media)
+}
+
+/// Deletes the media rows of `resource` through the door and returns them. Call inside the
+/// caller's transaction; once it commits, remove their files with [`remove_files`].
+///
+/// **Call it before deleting (or trashing) `resource`**: the rows are found through their owner,
+/// so once the owner row is gone they are invisible and nothing is deleted. A class that
+/// `Media::in_workspace` does not list is an error, never an empty result.
+pub async fn delete_media_of<R: Mediable>(ws: &CurrentWorkspace, resource: &R) -> laravel::Result<Vec<Media>> {
+    ensure_scoped::<R>()?;
+    let media = ws
+        .query::<Media>()
+        .filter(Media::model_type.eq(R::MORPH_CLASS) & Media::model_id.eq(resource.media_owner_id()))
+        .get()
+        .await?;
+    for row in &media {
+        ws.force_delete(row).await?;
+    }
+    Ok(media)
+}
+
+fn ensure_scoped<R: Mediable>() -> laravel::Result<()> {
+    if MEDIA_OWNERS.contains(&R::MORPH_CLASS) {
+        Ok(())
+    } else {
+        Err(laravel::Error::msg(format!(
+            "media owner class `{}` is not listed in Media::in_workspace",
+            R::MORPH_CLASS
+        )))
+    }
 }
 
 /// The path of a media row's file on its disk: `{id}/{file_name}`.

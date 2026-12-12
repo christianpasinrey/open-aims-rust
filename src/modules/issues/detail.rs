@@ -13,18 +13,20 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
+use crate::core::text;
 use crate::core::workspace::{CurrentWorkspace, WorkspaceOwned};
 use crate::models::User;
 use crate::models::php_date::iso8601;
 use crate::modules::cycles::models::Cycle;
-use crate::modules::issues::handlers::{PRIORITIES, label_json, project_json};
+use crate::modules::issues::handlers::{label_json, project_json};
 use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, Issue, IssueActivity, IssueRelation, IssueResource};
+use crate::modules::issues::priority::{PRIORITIES, priority_name};
 use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media, url as media_url};
-use crate::modules::plans::models::{ISSUE_PLANABLE, Plan};
+use crate::modules::plans::attach::{Planable, current_plan};
 use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
-use crate::modules::workspaces::models::WorkspaceMember;
+use crate::modules::workspaces::members::member_users;
 
 /// Plans bigger than this are not sent inline (`plan_too_large`).
 const PLAN_INLINE_LIMIT: usize = 200 * 1024;
@@ -95,12 +97,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         None => None,
     };
     let relations = relations_of(&ws, &issue, children.iter().map(|child| child.team_id)).await?;
-    let plan = ws
-        .query::<Plan>()
-        .filter(Plan::planable_type.eq(ISSUE_PLANABLE) & Plan::planable_id.eq(issue.id) & Plan::is_current.eq(true))
-        .order_by(Plan::id.desc())
-        .first()
-        .await?;
+    let plan = current_plan(&ws, Planable::Issue(&issue)).await?;
 
     let named = payload_refs(&activities);
     let mut state_ids: HashSet<u64> = HashSet::from([issue.workflow_state_id]);
@@ -116,7 +113,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
     user_ids.extend(comments.iter().map(|comment| comment.user_id));
     user_ids.extend(activities.iter().filter_map(|activity| activity.actor_user_id));
     user_ids.extend(resources.iter().filter_map(|resource| resource.created_by_user_id));
-    let users = members_by_id(&ws, user_ids).await?;
+    let users = member_users(&ws, user_ids).await?;
     let known = Known {
         users: users.keys().copied().collect(),
         states: states.keys().copied().collect(),
@@ -172,7 +169,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         "git_branch_name": issue.git_branch_name,
         "priority": issue.priority,
         "priority_label": priority_label(issue.priority),
-        "estimate": issue.estimate.map(php_number),
+        "estimate": issue.estimate.map(text::php_number),
         "due_date": issue.due_date.map(|day| day.to_string()),
         "started_at": issue.started_at.as_ref().map(iso8601),
         "completed_at": issue.completed_at.as_ref().map(iso8601),
@@ -242,17 +239,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
 }
 
 fn priority_label(priority: u8) -> &'static str {
-    PRIORITIES.get(usize::from(priority)).copied().unwrap_or(PRIORITIES[0])
-}
-
-/// PHP encodes a float without a fraction as an integer (`3`, not `3.0`).
-#[allow(clippy::cast_possible_truncation)]
-fn php_number(value: f64) -> Value {
-    if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
-        json!(value as i64)
-    } else {
-        json!(value)
-    }
+    priority_name(priority).unwrap_or("No priority")
 }
 
 /// An `estimate_changed` payload holds floats; PHP encoded `3.0` as `3`, and so does the page.
@@ -262,7 +249,7 @@ fn activity_payload(activity: &IssueActivity, known: &Known) -> Option<Value> {
     if activity.kind == "estimate_changed" {
         for key in ["from", "to"] {
             if let Some(number) = payload.get(key).and_then(Value::as_f64) {
-                payload[key] = php_number(number);
+                payload[key] = text::php_number(number);
             }
         }
     }
@@ -494,31 +481,6 @@ async fn states_by_id(
         }
     }
     Ok(states)
-}
-
-/// The users among `ids` who are members of the workspace. `users` holds no workspace column, so
-/// membership is what ties a user to this page: a user row reached through a corrupt reference
-/// (an author who belongs to another workspace only) is never shown.
-pub(super) async fn members_by_id(ws: &CurrentWorkspace, ids: HashSet<u64>) -> laravel::Result<HashMap<u64, User>> {
-    if ids.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let ids: Vec<u64> = ids.into_iter().collect();
-    let members = ws
-        .query::<WorkspaceMember>()
-        .filter(WorkspaceMember::user_id.is_in(ids))
-        .pluck(WorkspaceMember::user_id)
-        .await?;
-    if members.is_empty() {
-        return Ok(HashMap::new());
-    }
-    Ok(User::query()
-        .filter(User::id.is_in(members))
-        .get()
-        .await?
-        .into_iter()
-        .map(|user| (user.id, user))
-        .collect())
 }
 
 /// The issue's relations with the issues at their other ends, skipping a relation whose other issue

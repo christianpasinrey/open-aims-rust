@@ -1,4 +1,5 @@
 mod current;
+pub mod members;
 pub mod resolve;
 mod search;
 

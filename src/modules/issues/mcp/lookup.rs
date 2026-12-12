@@ -1,5 +1,6 @@
-//! What `IssuesArchive`, `IssuesDelete` and `IssuesComment` each write inline in PHP: the workspace
-//! with a fixed failure text, and the team and issue an identifier names, with their own messages.
+//! What `IssuesArchive`, `IssuesDelete`, `IssuesComment`, `IssuesGet`, `IssuesUpdate` and
+//! `IssuesTransition` each write inline in PHP: the workspace with a fixed failure text (the first
+//! three), and the team and issue an identifier names, with their own messages.
 
 use serde_json::Value;
 
@@ -30,18 +31,32 @@ pub async fn resolve_or_no_active_workspace(
 /// issue is "Issue {typed} not found." (`typed` as the caller wrote it). `typed` passed the
 /// identifier rule, so it parses.
 pub async fn team_and_issue(ws: &CurrentWorkspace, typed: &str) -> Result<(Team, Issue), ToolError> {
-    let (key, number) =
-        identifier::parse(typed).ok_or_else(|| ToolError::failed("a validated identifier does not parse"))?;
-    let Some(team) = ws.query::<Team>().filter(Team::key.eq(&key)).first().await? else {
-        return Err(ToolError::message(format!("Team '{key}' not found.")));
-    };
+    let (key, number) = parse(typed)?;
+    let team = team(ws, &key).await?;
+    let issue = issue(ws, &team, number, typed).await?;
+    Ok((team, issue))
+}
+
+/// The upper-cased key and the number of an identifier that passed [`IDENTIFIER_RULE`]. For a tool
+/// that does something between the two lookups (`issues-transition` finds the state first).
+pub fn parse(typed: &str) -> Result<(String, u64), ToolError> {
+    identifier::parse(typed).ok_or_else(|| ToolError::failed("a validated identifier does not parse"))
+}
+
+/// The team `key` names: "Team '{key}' not found." otherwise.
+pub async fn team(ws: &CurrentWorkspace, key: &str) -> Result<Team, ToolError> {
+    match ws.query::<Team>().filter(Team::key.eq(key)).first().await? {
+        Some(team) => Ok(team),
+        None => Err(ToolError::message(format!("Team '{key}' not found."))),
+    }
+}
+
+/// The live issue `number` of `team`: "Issue {typed} not found." otherwise.
+pub async fn issue(ws: &CurrentWorkspace, team: &Team, number: u64, typed: &str) -> Result<Issue, ToolError> {
     let issue = ws
         .query::<Issue>()
         .filter(Issue::team_id.eq(team.id) & Issue::number.eq(number))
         .first()
         .await?;
-    match issue {
-        Some(issue) => Ok((team, issue)),
-        None => Err(ToolError::message(format!("Issue {typed} not found."))),
-    }
+    issue.ok_or_else(|| ToolError::message(format!("Issue {typed} not found.")))
 }

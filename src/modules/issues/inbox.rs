@@ -21,7 +21,7 @@ use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, Issue};
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{Team, WorkflowState};
-use crate::modules::workspaces::models::WorkspaceMember;
+use crate::modules::workspaces::members::member_users;
 
 const ASSIGNED_LIMIT: u64 = 50;
 const CREATED_LIMIT: u64 = 30;
@@ -90,7 +90,7 @@ pub async fn index(ws: CurrentWorkspace, request: Request) -> laravel::Result<Pa
             .await?,
         |state| state.id,
     );
-    let people = members(
+    let people = member_users(
         &ws,
         assigned
             .iter()
@@ -193,24 +193,6 @@ fn by_id<M>(rows: Vec<M>, key: impl Fn(&M) -> u64) -> HashMap<u64, M> {
     rows.into_iter().map(|row| (key(&row), row)).collect()
 }
 
-/// The users among `wanted` who are members of the workspace now, in one query. Whoever left (or
-/// never belonged) is absent, so a page never names them.
-async fn members(ws: &CurrentWorkspace, wanted: impl Iterator<Item = u64>) -> laravel::Result<HashMap<u64, User>> {
-    let wanted = ids(wanted);
-    if wanted.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let present = ws
-        .query::<WorkspaceMember>()
-        .filter(WorkspaceMember::user_id.is_in(wanted.clone()))
-        .select_column(WorkspaceMember::user_id);
-    let users = User::query()
-        .filter(User::id.is_in(wanted) & User::id.is_in(present))
-        .get()
-        .await?;
-    Ok(by_id(users, |user| user.id))
-}
-
 /// The issue `?preview=` names, as the right rail shows it, or `None`.
 async fn preview(ws: &CurrentWorkspace, request: &Request) -> laravel::Result<Option<Value>> {
     let Some(requested) = requested_preview(request) else {
@@ -238,7 +220,7 @@ async fn preview(ws: &CurrentWorkspace, request: &Request) -> laravel::Result<Op
         .limit(PREVIEW_COMMENTS)
         .get()
         .await?;
-    let people = members(
+    let people = member_users(
         ws,
         issue
             .assignee_user_id
