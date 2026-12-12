@@ -6,7 +6,14 @@ mod support;
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
-use app::modules::projects::models::{Project, ProjectActivity, ProjectMilestone, ProjectTeam};
+use app::modules::issues::models::Issue;
+use app::modules::media::files::path_of;
+use app::modules::media::models::{Media, PROJECT_RESOURCE_MEDIA};
+use app::modules::plans::models::{PROJECT_PLANABLE, Plan};
+use app::modules::projects::models::{
+    Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
+};
+use app::modules::teams::models::Label;
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -15,6 +22,7 @@ use serde_json::{Value, json};
 const OFF: u8 = 0;
 const ACTIVITY_INSERT: u8 = 1;
 const TEAM_LINK_INSERT: u8 = 2;
+const PROJECT_DELETE: u8 = 3;
 
 static INJECT: AtomicU8 = AtomicU8::new(OFF);
 
@@ -25,6 +33,11 @@ async fn rows() -> laravel::Result<Value> {
         "milestones": ProjectMilestone::query().order_by(ProjectMilestone::id).get().await?,
         "activities": ProjectActivity::query().count().await?,
         "teams": ProjectTeam::query().count().await?,
+        "issues": Issue::query().order_by(Issue::id).get().await?,
+        "members": ProjectMember::query().order_by(ProjectMember::id).get().await?,
+        "labels": ProjectLabel::query().order_by(ProjectLabel::id).get().await?,
+        "plans": Plan::query().count().await?,
+        "media": Media::query().count().await?,
     }))
 }
 
@@ -38,6 +51,7 @@ async fn a_failure_after_the_first_write_leaves_nothing_of_the_request(app: Appl
         let refuse = match INJECT.load(Ordering::SeqCst) {
             ACTIVITY_INSERT => sql.starts_with("insert into") && sql.contains("`project_activities`"),
             TEAM_LINK_INSERT => sql.starts_with("insert into") && sql.contains("`project_teams`"),
+            PROJECT_DELETE => sql.starts_with("delete from `projects`"),
             _ => false,
         };
         if refuse {
@@ -97,6 +111,109 @@ async fn a_failure_after_the_first_write_leaves_nothing_of_the_request(app: Appl
         assert_eq!(response.status().as_u16(), 500, "{what}");
         assert_eq!(rows().await?, before, "{what}: nothing persisted");
     }
+
+    // Task 3.3: members, labels, trash and restore write their rows before the activity; the force
+    // delete removes the media rows and plans before the project.
+    let disk = laravel::storage::fake("public")?;
+    let ws = a.door().await?;
+    ws.pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
+        .attach(&[a.team.id])
+        .await?;
+    let label = create!(Label::factory() { team: &a.team, name: "atomic" }).await?;
+    let mut issue = a.issues[0].clone();
+    laravel::model::update!(issue { project_id: project.id }).await?;
+    let before = rows().await?;
+    let requests = [
+        (
+            "member add",
+            app.post(format!("/projects/{slug}/members")),
+            json!({ "user_id": a.user.id }),
+        ),
+        (
+            "label attach",
+            app.post(format!("/projects/{slug}/labels")),
+            json!({ "label_id": label.id }),
+        ),
+        ("trash", app.delete(format!("/projects/{slug}")), json!({})),
+    ];
+    for (what, request, body) in requests {
+        INJECT.store(ACTIVITY_INSERT, Ordering::SeqCst);
+        let response = request
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .json(body)
+            .await;
+        INJECT.store(OFF, Ordering::SeqCst);
+        assert_eq!(response.status().as_u16(), 500, "{what}");
+        assert_eq!(rows().await?, before, "{what}: nothing persisted");
+    }
+
+    // Removals: the row goes before the activity.
+    create!(ProjectMember::factory() { project_id: project.id, user_id: a.user.id }).await?;
+    ws.pivot(ProjectLabel::project_id, project.id, ProjectLabel::label_id)
+        .attach(&[label.id])
+        .await?;
+    let before = rows().await?;
+    for (what, request) in [
+        (
+            "member remove",
+            app.delete(format!("/projects/{slug}/members/{}", a.user.id)),
+        ),
+        (
+            "label detach",
+            app.delete(format!("/projects/{slug}/labels/{}", label.id)),
+        ),
+    ] {
+        INJECT.store(ACTIVITY_INSERT, Ordering::SeqCst);
+        let response = request
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        INJECT.store(OFF, Ordering::SeqCst);
+        assert_eq!(response.status().as_u16(), 500, "{what}");
+        assert_eq!(rows().await?, before, "{what}: nothing persisted");
+    }
+
+    // Restore: the project, milestones and issues come back before the activity is written.
+    let response = app.delete(format!("/projects/{slug}")).acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
+    let before = rows().await?;
+    INJECT.store(ACTIVITY_INSERT, Ordering::SeqCst);
+    let response = app
+        .post(format!("/projects/{slug}/restore"))
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .await;
+    INJECT.store(OFF, Ordering::SeqCst);
+    assert_eq!(response.status().as_u16(), 500, "restore");
+    assert_eq!(rows().await?, before, "restore: still in the trash");
+
+    // Force delete: media rows and plans go before the project; a failure at the project keeps them,
+    // and keeps the file.
+    let resource = create!(ProjectResource::factory() {
+        project_id: project.id,
+        kind: "file",
+        name: "spec.pdf",
+        url: None::<String>,
+    })
+    .await?;
+    let media = create!(Media::factory() { model_type: PROJECT_RESOURCE_MEDIA, model_id: resource.id }).await?;
+    disk.put(&path_of(&media), "spec").await?;
+    create!(Plan::factory() { planable_type: PROJECT_PLANABLE, planable_id: project.id, format: "md", content: "x" })
+        .await?;
+    let before = rows().await?;
+    INJECT.store(PROJECT_DELETE, Ordering::SeqCst);
+    let response = app
+        .delete(format!("/projects/{slug}/force"))
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .await;
+    INJECT.store(OFF, Ordering::SeqCst);
+    assert_eq!(response.status().as_u16(), 500, "force delete");
+    assert_eq!(rows().await?, before, "force delete: plans and media rows kept");
+    assert!(disk.exists(&path_of(&media)).await?, "force delete: the file kept");
+    let response = app.post(format!("/projects/{slug}/restore")).acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
 
     // With the hook off, the same requests write.
     let response = app
