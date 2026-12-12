@@ -14,8 +14,8 @@ use app::modules::issues::models::{Issue, IssueActivity, IssueResource};
 use app::modules::issues::transitions::{StateStamps, stamps};
 use app::modules::media::files::path_of;
 use app::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
-use app::modules::plans::attach::{PlanDraft, attach_issue_plan};
-use app::modules::plans::models::{ISSUE_PLANABLE, Plan};
+use app::modules::plans::attach::{PlanDraft, Planable, attach_issue_plan, attach_plan, current_plan};
+use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use app::modules::projects::models::{Project, ProjectMilestone};
 use app::modules::workspaces::models::WorkspaceMember;
 use laravel::db;
@@ -555,5 +555,50 @@ async fn attaching_plans_counts_versions_and_keeps_one_current(app: Application)
     // Another issue starts at 1.
     let other = issue_numbered(&a, 11).await?;
     assert_eq!(attach(&ws, &other, "x", "md").await?.version, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_project_gets_its_own_plan_versions_and_current_plan(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+    let issue = issue_numbered(&a, 10).await?;
+    let draft = |content: &str| PlanDraft {
+        content: content.to_owned(),
+        format: "md".to_owned(),
+        libs: vec!["mermaid".to_owned()],
+        created_by_user_id: Some(a.user.id),
+    };
+    for content in ["one", "two"] {
+        db::transaction(async |_| {
+            ws.lock(&project).await?;
+            attach_plan(&ws, Planable::Project(&project), draft(content)).await
+        })
+        .await?;
+    }
+    attach(&ws, &issue, "issue plan", "md").await?;
+
+    let current = current_plan(&ws, Planable::Project(&project))
+        .await?
+        .expect("a current plan");
+    assert_eq!(
+        (
+            current.planable_type.as_str(),
+            current.version,
+            current.content.as_str()
+        ),
+        (PROJECT_PLANABLE, 2, "two")
+    );
+    assert_eq!(current.libs, Some(json!(["mermaid"])));
+    let issue_plan = current_plan(&ws, Planable::Issue(&issue)).await?.expect("the issue's");
+    assert_eq!((issue_plan.version, issue_plan.content.as_str()), (1, "issue plan"));
+    assert_eq!(
+        Plan::query()
+            .filter(Plan::planable_type.eq(PROJECT_PLANABLE) & Plan::is_current.eq(true))
+            .count()
+            .await?,
+        1
+    );
     Ok(())
 }
