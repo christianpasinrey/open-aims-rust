@@ -10,7 +10,6 @@ use app::core::workspace::{
     invitation_preview, join_workspace, pending_invitations,
 };
 use app::models::User;
-use app::modules::cycles::models::Cycle;
 use app::modules::issues::models::Issue;
 use app::modules::issues::models::{Attachment, Comment, IssueRelation, IssueResource, IssueSubscription, Reaction};
 use app::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
@@ -1896,26 +1895,35 @@ async fn force_delete_refuses_when_a_cascade_would_reach_another_workspace(app: 
     Ok(())
 }
 
-/// A row of a table no model owns yet (`issue_subscriptions`) cannot be judged, so it refuses.
+/// A row of a table no model owns yet (`github_linked_pull_requests`, Phase 5) cannot be judged, so
+/// it refuses.
 #[laravel::test]
 async fn force_delete_refuses_when_an_unclassified_table_points_at_the_row(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
     let ws_a = a.door().await?;
-    let cycle = create!(Cycle::factory() { team: &a.team }).await?;
-    let cycle_id = cycle.id;
-    laravel::db::query!("INSERT INTO cycle_resources (cycle_id, type, name) VALUES ({cycle_id}, 'link', 'doc')")
-        .statement()
-        .await?;
+    let (workspace_id, issue_id) = (a.workspace.id, a.issues[0].id);
+    laravel::db::query!(
+        "INSERT INTO github_installations (workspace_id, installation_id, account_login) \
+         VALUES ({workspace_id}, '1', 'acme')"
+    )
+    .statement()
+    .await?;
+    laravel::db::query!(
+        "INSERT INTO github_linked_pull_requests (issue_id, installation_id, pr_number, pr_title, pr_url, branch_name) \
+         SELECT {issue_id}, id, 1, 'PR', 'https://example.com/pr/1', 'main' FROM github_installations"
+    )
+    .statement()
+    .await?;
 
-    let error = ws_a.force_delete(&cycle).await.unwrap_err();
+    let error = ws_a.force_delete(&a.issues[0]).await.unwrap_err();
 
     assert_eq!(
         violation(&error),
         &WorkspaceViolation::Unjudged {
-            column: "cycle_resources.cycle_id".into()
+            column: "github_linked_pull_requests.issue_id".into()
         }
     );
-    app.assert_database_has("cycles", json!({ "id": cycle.id })).await;
+    app.assert_database_has("issues", json!({ "id": a.issues[0].id })).await;
 
     // An issue's own children (here a subscription, now a declared model) are judged and go with it.
     let (issue_id, user_id) = (a.issues[1].id, a.user.id);
@@ -4067,6 +4075,1197 @@ mod trashed_parents {
             .await;
         app.assert_database_missing("projects", json!({ "id": project.id }))
             .await;
+        Ok(())
+    }
+}
+
+// ---- Phase 3 task 0 ----
+// Projects, cycles, initiatives and views: their models, `PROJECT_RESOURCE_MEDIA` and
+// `CYCLE_RESOURCE_MEDIA`, the new `IMMUTABLE` columns, `force_delete` through them, and the bulk
+// soft delete `trash_all`/`restore_all` (decision D25).
+mod phase_3_door {
+    use app::core::workspace::{CurrentWorkspace, WorkspaceOwned, WorkspaceViolation};
+    use app::models::User;
+    use app::modules::cycles::models::{Cycle, CycleResource};
+    use app::modules::favourites::models::UserFavourite;
+    use app::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
+    use app::modules::issues::models::Issue;
+    use app::modules::media::models::{CYCLE_RESOURCE_MEDIA, Media, PROJECT_RESOURCE_MEDIA};
+    use app::modules::plans::models::{PROJECT_PLANABLE, Plan};
+    use app::modules::projects::models::{
+        Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
+    };
+    use app::modules::teams::models::{Label, Team};
+    use app::modules::views::models::IssueView;
+    use laravel::db;
+    use laravel::model::{Fill, IntoCreate, Model, create};
+    use laravel::testing::prelude::*;
+    use laravel::time::{Timestamp, ToSpan};
+    use laravel::validation::Sometimes;
+
+    use super::support::{WsFixture, join, two_workspaces};
+    use super::violation;
+
+    /// A project, a cycle and an initiative in `fixture`'s workspace.
+    struct Parents {
+        project: Project,
+        cycle: Cycle,
+        initiative: Initiative,
+    }
+
+    async fn parents(fixture: &WsFixture) -> laravel::Result<Parents> {
+        Ok(Parents {
+            project: create!(Project::factory() { workspace: &fixture.workspace }).await?,
+            cycle: create!(Cycle::factory() { team: &fixture.team }).await?,
+            initiative: create!(Initiative::factory() { workspace_id: fixture.workspace.id }).await?,
+        })
+    }
+
+    /// One row of each new model under `fixture`'s parents, as `(table, id)`.
+    async fn children(fixture: &WsFixture, parents: &Parents) -> laravel::Result<Vec<(&'static str, u64)>> {
+        let user = fixture.user.id;
+        let (project, cycle, initiative) = (parents.project.id, parents.cycle.id, parents.initiative.id);
+        let member = create!(ProjectMember::factory() { project_id: project, user_id: user }).await?;
+        let activity = create!(ProjectActivity::factory() { project_id: project }).await?;
+        let resource = create!(ProjectResource::factory() { project_id: project }).await?;
+        let cycle_resource = create!(CycleResource::factory() { cycle_id: cycle }).await?;
+        let initiative_member =
+            create!(InitiativeMember::factory() { initiative_id: initiative, user_id: user }).await?;
+        let link = create!(InitiativeProject::factory() { initiative_id: initiative, project_id: project }).await?;
+        let view = create!(IssueView::factory() { workspace_id: fixture.workspace.id, owner_user_id: user }).await?;
+        Ok(vec![
+            ("project_members", member.id),
+            ("project_activities", activity.id),
+            ("project_resources", resource.id),
+            ("cycle_resources", cycle_resource.id),
+            ("initiatives", initiative),
+            ("initiative_members", initiative_member.id),
+            ("initiative_projects", link.id),
+            ("issue_views", view.id),
+        ])
+    }
+
+    /// The ids of `M` the door shows.
+    async fn visible<M: WorkspaceOwned + Model<Key = u64>>(door: &CurrentWorkspace) -> laravel::Result<Vec<u64>> {
+        let rows = door.query::<M>().get().await?;
+        let mut ids = rows.iter().map(|row| *M::META.key.get(row)).collect::<Vec<_>>();
+        ids.sort_unstable();
+        Ok(ids)
+    }
+
+    #[laravel::test]
+    async fn rows_under_parents_of_another_workspace_are_invisible(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = children(&a, &parents(&a).await?).await?;
+        children(&b, &parents(&b).await?).await?;
+
+        let seen = [
+            ("project_members", visible::<ProjectMember>(&ws_a).await?),
+            ("project_activities", visible::<ProjectActivity>(&ws_a).await?),
+            ("project_resources", visible::<ProjectResource>(&ws_a).await?),
+            ("cycle_resources", visible::<CycleResource>(&ws_a).await?),
+            ("initiatives", visible::<Initiative>(&ws_a).await?),
+            ("initiative_members", visible::<InitiativeMember>(&ws_a).await?),
+            ("initiative_projects", visible::<InitiativeProject>(&ws_a).await?),
+            ("issue_views", visible::<IssueView>(&ws_a).await?),
+        ];
+        for ((table, ids), (mine_table, mine_id)) in seen.iter().zip(&mine) {
+            assert_eq!(table, mine_table);
+            assert_eq!(ids, &[*mine_id], "{table}: only A's row");
+        }
+
+        Ok(())
+    }
+
+    /// What `ws.create(draft)` refused with.
+    async fn refused<M: WorkspaceOwned>(door: &CurrentWorkspace, draft: impl IntoCreate<M>) -> laravel::Error {
+        door.create(draft).await.err().expect("the door refuses the row")
+    }
+
+    #[laravel::test]
+    async fn new_rows_need_parents_of_the_workspace_and_members(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let outsider = User::factory().create().await?;
+        let (mine, theirs) = (parents(&a).await?, parents(&b).await?);
+        let foreign = |column, model| WorkspaceViolation::ForeignParent { column, model };
+        let stranger = |column| WorkspaceViolation::NotAMember { column };
+
+        let cases: Vec<(laravel::Error, WorkspaceViolation)> = vec![
+            (
+                refused(
+                    &ws_a,
+                    ProjectMember::create().project_id(theirs.project.id).user_id(a.user.id),
+                )
+                .await,
+                foreign("project_id", "Project"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    ProjectMember::create().project_id(mine.project.id).user_id(outsider.id),
+                )
+                .await,
+                stranger("user_id"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    ProjectActivity::create()
+                        .project_id(theirs.project.id)
+                        .kind("created")
+                        .occurred_at(laravel::now()),
+                )
+                .await,
+                foreign("project_id", "Project"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    ProjectActivity::create()
+                        .project_id(mine.project.id)
+                        .actor_user_id(outsider.id)
+                        .kind("created")
+                        .occurred_at(laravel::now()),
+                )
+                .await,
+                stranger("actor_user_id"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    ProjectResource::create()
+                        .project_id(theirs.project.id)
+                        .kind("link")
+                        .name("x"),
+                )
+                .await,
+                foreign("project_id", "Project"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    ProjectResource::create()
+                        .project_id(mine.project.id)
+                        .kind("link")
+                        .name("x")
+                        .created_by_user_id(outsider.id),
+                )
+                .await,
+                stranger("created_by_user_id"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    CycleResource::create().cycle_id(theirs.cycle.id).kind("link").name("x"),
+                )
+                .await,
+                foreign("cycle_id", "Cycle"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    CycleResource::create()
+                        .cycle_id(mine.cycle.id)
+                        .kind("link")
+                        .name("x")
+                        .created_by_user_id(outsider.id),
+                )
+                .await,
+                stranger("created_by_user_id"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    Initiative::create()
+                        .name("Child")
+                        .slug("child")
+                        .parent_initiative_id(theirs.initiative.id),
+                )
+                .await,
+                foreign("parent_initiative_id", "Initiative"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    Initiative::create()
+                        .name("Owned")
+                        .slug("owned")
+                        .owner_user_id(outsider.id),
+                )
+                .await,
+                stranger("owner_user_id"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    InitiativeProject::create()
+                        .initiative_id(theirs.initiative.id)
+                        .project_id(mine.project.id),
+                )
+                .await,
+                foreign("initiative_id", "Initiative"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    InitiativeProject::create()
+                        .initiative_id(mine.initiative.id)
+                        .project_id(theirs.project.id),
+                )
+                .await,
+                foreign("project_id", "Project"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    IssueView::create()
+                        .name("Mine")
+                        .owner_user_id(a.user.id)
+                        .team_id(b.team.id)
+                        .filters(json!({})),
+                )
+                .await,
+                foreign("team_id", "Team"),
+            ),
+            (
+                refused(
+                    &ws_a,
+                    IssueView::create()
+                        .name("Theirs")
+                        .owner_user_id(outsider.id)
+                        .filters(json!({})),
+                )
+                .await,
+                stranger("owner_user_id"),
+            ),
+            // No PHP writer (D44): the generic door writes none, whatever the parent.
+            (
+                refused(
+                    &ws_a,
+                    InitiativeMember::create()
+                        .initiative_id(mine.initiative.id)
+                        .user_id(a.user.id),
+                )
+                .await,
+                WorkspaceViolation::NamedPathsOnly {
+                    model: "InitiativeMember",
+                },
+            ),
+        ];
+        for (error, expected) in &cases {
+            assert_eq!(violation(error), expected);
+        }
+        for table in [
+            "project_members",
+            "project_activities",
+            "project_resources",
+            "cycle_resources",
+            "initiative_members",
+            "initiative_projects",
+            "issue_views",
+        ] {
+            app.assert_database_count(table, 0).await;
+        }
+        app.assert_database_count("initiatives", 2).await;
+
+        // Rows of the workspace are taken.
+        ws_a.create(ProjectMember::create().project_id(mine.project.id).user_id(a.user.id))
+            .await?;
+        ws_a.create(
+            InitiativeProject::create()
+                .initiative_id(mine.initiative.id)
+                .project_id(mine.project.id),
+        )
+        .await?;
+        let view = ws_a
+            .create(
+                IssueView::create()
+                    .name("Team")
+                    .owner_user_id(a.user.id)
+                    .team_id(a.team.id)
+                    .filters(json!({})),
+            )
+            .await?;
+        assert_eq!(view.workspace_id, a.workspace.id);
+        let attach = ws_a
+            .pivot(
+                InitiativeMember::initiative_id,
+                mine.initiative.id,
+                InitiativeMember::user_id,
+            )
+            .attach(&[a.user.id])
+            .await
+            .unwrap_err();
+        assert_eq!(
+            violation(&attach),
+            &WorkspaceViolation::NamedPathsOnly {
+                model: "InitiativeMember"
+            }
+        );
+
+        Ok(())
+    }
+
+    /// `update` refuses `column` and rolls back: the row keeps its stored value.
+    async fn assert_frozen<M: WorkspaceOwned + Model<Key = u64>>(
+        door: &CurrentWorkspace,
+        row: &M,
+        changes: impl Fill<M>,
+        column: &'static str,
+    ) -> laravel::Result<()> {
+        let error = door.update(row, changes).await.err().expect("the update is refused");
+        assert_eq!(
+            violation(&error),
+            &WorkspaceViolation::Immutable { column },
+            "{}",
+            M::META.name
+        );
+        let stored = door
+            .query_with_trashed::<M>()
+            .filter(M::META.key.eq(*M::META.key.get(row)))
+            .first_or_fail()
+            .await?;
+        let field = M::META.columns.iter().find(|field| field.name == column).unwrap();
+        assert_eq!(
+            (field.value)(&stored),
+            (field.value)(row),
+            "{}.{column} rolled back",
+            M::META.name
+        );
+        Ok(())
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(Project)]
+    struct ProjectIdentity {
+        slug: Sometimes<String>,
+        creator_user_id: Sometimes<Option<u64>>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(ProjectMilestone)]
+    struct MilestoneProject {
+        project_id: Sometimes<u64>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(Cycle)]
+    struct CycleIdentity {
+        team_id: Sometimes<u64>,
+        number: Sometimes<u32>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(UserFavourite)]
+    struct FavouriteIdentity {
+        user_id: Sometimes<u64>,
+        kind: Sometimes<String>,
+        target_type: Sometimes<Option<String>>,
+        target_id: Sometimes<Option<u64>>,
+        href: Sometimes<String>,
+        sort_order: Sometimes<u32>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(ProjectMember)]
+    struct ProjectMemberPair {
+        project_id: Sometimes<u64>,
+        user_id: Sometimes<u64>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(ProjectActivity)]
+    struct ProjectActivityOrigin {
+        project_id: Sometimes<u64>,
+        actor_user_id: Sometimes<Option<u64>>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(ProjectResource)]
+    struct ProjectResourceOrigin {
+        project_id: Sometimes<u64>,
+        created_by_user_id: Sometimes<Option<u64>>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(CycleResource)]
+    struct CycleResourceOrigin {
+        cycle_id: Sometimes<u64>,
+        created_by_user_id: Sometimes<Option<u64>>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(Initiative)]
+    struct InitiativeSlug {
+        slug: Sometimes<String>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(InitiativeProject)]
+    struct InitiativeProjectLink {
+        initiative_id: Sometimes<u64>,
+        project_id: Sometimes<u64>,
+        sort_order: Sometimes<u32>,
+    }
+
+    #[derive(Default, Fill)]
+    #[fills(IssueView)]
+    struct ViewOwner {
+        owner_user_id: Sometimes<u64>,
+    }
+
+    /// Every `IMMUTABLE` column of the Phase 3 models, and of the four existing ones that gained
+    /// one (PHP never changes them), is refused by `update` and rolled back; what PHP does change
+    /// stays editable.
+    #[laravel::test]
+    async fn the_columns_php_never_changes_are_frozen(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let colleague = User::factory().create().await?;
+        join(&a.workspace, &colleague, "member").await?;
+        let (mine, other) = (parents(&a).await?, parents(&a).await?);
+        let other_team = create!(Team::factory() { workspace: &a.workspace, key: "OTH" }).await?;
+        let (user, project) = (a.user.id, mine.project.id);
+        let (cycle, initiative) = (mine.cycle.id, mine.initiative.id);
+        let milestone = create!(ProjectMilestone::factory() { project: &mine.project }).await?;
+        let favourite = create!(UserFavourite::factory() { workspace_id: a.workspace.id, user_id: user }).await?;
+        let member = create!(ProjectMember::factory() { project_id: project, user_id: user }).await?;
+        let activity = create!(ProjectActivity::factory() { project_id: project, actor_user_id: user }).await?;
+        let resource = create!(ProjectResource::factory() { project_id: project, created_by_user_id: user }).await?;
+        let cycle_resource = create!(CycleResource::factory() { cycle_id: cycle, created_by_user_id: user }).await?;
+        let link = create!(InitiativeProject::factory() { initiative_id: initiative, project_id: project }).await?;
+        let view = create!(IssueView::factory() { workspace_id: a.workspace.id, owner_user_id: user }).await?;
+        let moved = || Sometimes::Present("moved".to_owned());
+        let to_colleague = || Sometimes::Present(Some(colleague.id));
+
+        let project_row = &mine.project;
+        let slug = ProjectIdentity {
+            slug: moved(),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, project_row, slug, "slug").await?;
+        let creator = ProjectIdentity {
+            creator_user_id: to_colleague(),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, project_row, creator, "creator_user_id").await?;
+        let to_other = MilestoneProject {
+            project_id: Sometimes::Present(other.project.id),
+        };
+        assert_frozen(&ws_a, &milestone, to_other, "project_id").await?;
+        let to_team = CycleIdentity {
+            team_id: Sometimes::Present(other_team.id),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, &mine.cycle, to_team, "team_id").await?;
+        let renumber = CycleIdentity {
+            number: Sometimes::Present(0),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, &mine.cycle, renumber, "number").await?;
+        for (changes, column) in [
+            (
+                FavouriteIdentity {
+                    user_id: Sometimes::Present(colleague.id),
+                    ..Default::default()
+                },
+                "user_id",
+            ),
+            (
+                FavouriteIdentity {
+                    kind: Sometimes::Present("project".into()),
+                    ..Default::default()
+                },
+                "kind",
+            ),
+            (
+                FavouriteIdentity {
+                    target_type: Sometimes::Present(Some("project".into())),
+                    ..Default::default()
+                },
+                "target_type",
+            ),
+            (
+                FavouriteIdentity {
+                    target_id: Sometimes::Present(Some(project)),
+                    ..Default::default()
+                },
+                "target_id",
+            ),
+            (
+                FavouriteIdentity {
+                    href: Sometimes::Present("/elsewhere".into()),
+                    ..Default::default()
+                },
+                "href",
+            ),
+        ] {
+            assert_frozen(&ws_a, &favourite, changes, column).await?;
+        }
+        let pair = ProjectMemberPair {
+            project_id: Sometimes::Present(other.project.id),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, &member, pair, "project_id").await?;
+        let pair = ProjectMemberPair {
+            user_id: Sometimes::Present(colleague.id),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, &member, pair, "user_id").await?;
+        let origin = ProjectActivityOrigin {
+            project_id: Sometimes::Present(other.project.id),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, &activity, origin, "project_id").await?;
+        let origin = ProjectActivityOrigin {
+            actor_user_id: to_colleague(),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, &activity, origin, "actor_user_id").await?;
+        let origin = ProjectResourceOrigin {
+            project_id: Sometimes::Present(other.project.id),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, &resource, origin, "project_id").await?;
+        let origin = ProjectResourceOrigin {
+            created_by_user_id: to_colleague(),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, &resource, origin, "created_by_user_id").await?;
+        let origin = CycleResourceOrigin {
+            cycle_id: Sometimes::Present(other.cycle.id),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, &cycle_resource, origin, "cycle_id").await?;
+        let origin = CycleResourceOrigin {
+            created_by_user_id: to_colleague(),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, &cycle_resource, origin, "created_by_user_id").await?;
+        assert_frozen(&ws_a, &mine.initiative, InitiativeSlug { slug: moved() }, "slug").await?;
+        let relink = InitiativeProjectLink {
+            initiative_id: Sometimes::Present(other.initiative.id),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, &link, relink, "initiative_id").await?;
+        let relink = InitiativeProjectLink {
+            project_id: Sometimes::Present(other.project.id),
+            ..Default::default()
+        };
+        assert_frozen(&ws_a, &link, relink, "project_id").await?;
+        let hand_over = ViewOwner {
+            owner_user_id: Sometimes::Present(colleague.id),
+        };
+        assert_frozen(&ws_a, &view, hand_over, "owner_user_id").await?;
+
+        // What PHP does change: a favourite's and an initiative link's `sort_order` (D42).
+        let reorder = FavouriteIdentity {
+            sort_order: Sometimes::Present(7),
+            ..Default::default()
+        };
+        assert_eq!(ws_a.update(&favourite, reorder).await?.sort_order, 7);
+        let reorder = InitiativeProjectLink {
+            sort_order: Sometimes::Present(3),
+            ..Default::default()
+        };
+        assert_eq!(ws_a.update(&link, reorder).await?.sort_order, 3);
+
+        Ok(())
+    }
+
+    /// A media row of a resource the door cannot see is invisible and cannot be created, for project
+    /// and cycle resources as for issue resources; a type no PHP model has matches nothing.
+    #[laravel::test]
+    async fn project_and_cycle_resource_media_stay_in_the_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let (mine, theirs) = (parents(&a).await?, parents(&b).await?);
+        let my_project_resource =
+            create!(ProjectResource::factory() { project_id: mine.project.id, kind: "file" }).await?;
+        let my_cycle_resource = create!(CycleResource::factory() { cycle_id: mine.cycle.id, kind: "file" }).await?;
+        let their_project_resource =
+            create!(ProjectResource::factory() { project_id: theirs.project.id, kind: "file" }).await?;
+        let their_cycle_resource =
+            create!(CycleResource::factory() { cycle_id: theirs.cycle.id, kind: "file" }).await?;
+        let my_files = [
+            create!(Media::factory() { model_type: PROJECT_RESOURCE_MEDIA, model_id: my_project_resource.id })
+                .await?
+                .id,
+            create!(Media::factory() { model_type: CYCLE_RESOURCE_MEDIA, model_id: my_cycle_resource.id })
+                .await?
+                .id,
+        ];
+        create!(Media::factory() { model_type: PROJECT_RESOURCE_MEDIA, model_id: their_project_resource.id }).await?;
+        create!(Media::factory() { model_type: CYCLE_RESOURCE_MEDIA, model_id: their_cycle_resource.id }).await?;
+        // A's resource ids under a type no PHP model has, and a resource id that names nothing.
+        create!(Media::factory() { model_type: r"App\Modules\Cycles\Models\Cycle", model_id: my_cycle_resource.id })
+            .await?;
+        create!(Media::factory() { model_type: PROJECT_RESOURCE_MEDIA, model_id: 999_999_u64 }).await?;
+
+        assert_eq!(visible::<Media>(&ws_a).await?, my_files);
+
+        // A handler attaching a file reads the resource through the door first: B's is not there.
+        assert!(
+            ws_a.query::<ProjectResource>()
+                .find(their_project_resource.id)
+                .await?
+                .is_none()
+        );
+        assert!(
+            ws_a.query::<CycleResource>()
+                .find(their_cycle_resource.id)
+                .await?
+                .is_none()
+        );
+        for (model_type, model_id) in [
+            (PROJECT_RESOURCE_MEDIA, their_project_resource.id),
+            (CYCLE_RESOURCE_MEDIA, their_cycle_resource.id),
+            (r"App\Modules\Projects\Models\Project", mine.project.id),
+        ] {
+            let error = ws_a
+                .create(
+                    Media::create()
+                        .model_type(model_type)
+                        .model_id(model_id)
+                        .collection_name("attachment")
+                        .name("x")
+                        .file_name("x.pdf")
+                        .disk("public")
+                        .size(1_u64)
+                        .manipulations(json!([]))
+                        .custom_properties(json!([]))
+                        .generated_conversions(json!([]))
+                        .responsive_images(json!([])),
+                )
+                .await
+                .unwrap_err();
+            assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace, "{model_type}");
+        }
+
+        // A resource that still owns a file is not deleted from under it.
+        for error in [
+            ws_a.force_delete(&my_project_resource).await.unwrap_err(),
+            ws_a.force_delete(&my_cycle_resource).await.unwrap_err(),
+        ] {
+            assert_eq!(
+                violation(&error),
+                &WorkspaceViolation::PolymorphicDependants { table: "media" }
+            );
+        }
+
+        Ok(())
+    }
+
+    #[derive(Fill)]
+    #[fills(Issue)]
+    struct InProject {
+        project_id: Option<u64>,
+    }
+
+    /// Deleting a project (PHP's `forceDelete`) walks into every table that points at it: no
+    /// `Unjudged` any more. Plans and resource files refuse it until deleted, a row of B reached by
+    /// the cascade refuses it, and then milestones, members, teams, labels, resources, activity and
+    /// initiative links of the workspace go with it, and its issues, trashed ones included, lose
+    /// their `project_id`.
+    #[laravel::test]
+    async fn force_delete_of_a_project_judges_every_child(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = parents(&a).await?;
+        let theirs = parents(&b).await?;
+        let project = &mine.project;
+        let label = create!(Label::factory() { team: &a.team }).await?;
+        let milestone = create!(ProjectMilestone::factory() { project: project }).await?;
+        ws_a.pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
+            .attach(&[a.team.id])
+            .await?;
+        ws_a.pivot(ProjectLabel::project_id, project.id, ProjectLabel::label_id)
+            .attach(&[label.id])
+            .await?;
+        let rows = children(&a, &mine).await?;
+        let resource = rows.iter().find(|(table, _)| *table == "project_resources").unwrap().1;
+        let file = create!(Media::factory() { model_type: PROJECT_RESOURCE_MEDIA, model_id: resource }).await?;
+        let plan = create!(Plan::factory() { planable_type: PROJECT_PLANABLE, planable_id: project.id }).await?;
+        for issue in &a.issues[..2] {
+            ws_a.update(
+                issue,
+                InProject {
+                    project_id: Some(project.id),
+                },
+            )
+            .await?;
+        }
+        ws_a.trash(&a.issues[1]).await?;
+        ws_a.trash(&milestone).await?;
+        ws_a.trash(project).await?;
+
+        let error = ws_a.force_delete(project).await.unwrap_err();
+        assert_eq!(
+            violation(&error),
+            &WorkspaceViolation::PolymorphicDependants { table: "plans" }
+        );
+        ws_a.force_delete(&plan).await?;
+        let error = ws_a.force_delete(project).await.unwrap_err();
+        assert_eq!(
+            violation(&error),
+            &WorkspaceViolation::PolymorphicDependants { table: "media" }
+        );
+        ws_a.force_delete(&file).await?;
+
+        // B's initiative linked to A's project (a corrupt row) would lose its link.
+        let corrupt = create!(InitiativeProject::factory() {
+            initiative_id: theirs.initiative.id,
+            project_id: project.id,
+        })
+        .await?;
+        let error = ws_a.force_delete(project).await.unwrap_err();
+        assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+        app.assert_database_has("initiative_projects", json!({ "id": corrupt.id }))
+            .await;
+        app.assert_database_has("projects", json!({ "id": project.id })).await;
+        let corrupt_id = corrupt.id;
+        db::query!("DELETE FROM initiative_projects WHERE id = {corrupt_id}")
+            .statement()
+            .await?;
+
+        ws_a.force_delete(project).await?;
+        app.assert_database_missing("projects", json!({ "id": project.id }))
+            .await;
+        let cascaded = [
+            "project_members",
+            "project_activities",
+            "project_resources",
+            "initiative_projects",
+        ];
+        for (table, id) in rows.iter().filter(|(table, _)| cascaded.contains(table)) {
+            app.assert_database_missing(table, json!({ "id": id })).await;
+        }
+        app.assert_database_missing("project_milestones", json!({ "id": milestone.id }))
+            .await;
+        app.assert_database_missing("project_teams", json!({ "project_id": project.id }))
+            .await;
+        app.assert_database_missing("project_labels", json!({ "project_id": project.id }))
+            .await;
+        for issue in &a.issues[..2] {
+            app.assert_database_has("issues", json!({ "id": issue.id, "project_id": null }))
+                .await;
+        }
+        app.assert_database_has("initiatives", json!({ "id": mine.initiative.id }))
+            .await;
+        app.assert_database_has("projects", json!({ "id": theirs.project.id }))
+            .await;
+
+        Ok(())
+    }
+
+    /// A cycle's resources follow it; a team's views follow it. Neither is `Unjudged` any more, and a
+    /// row of B pointing at A's team still refuses.
+    #[laravel::test]
+    async fn force_delete_follows_cycle_resources_and_team_views(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = parents(&a).await?;
+        let cycle = &mine.cycle;
+        let resource = create!(CycleResource::factory() { cycle_id: cycle.id }).await?;
+        let file = create!(Media::factory() { model_type: CYCLE_RESOURCE_MEDIA, model_id: resource.id }).await?;
+
+        let error = ws_a.force_delete(cycle).await.unwrap_err();
+        assert_eq!(
+            violation(&error),
+            &WorkspaceViolation::PolymorphicDependants { table: "media" }
+        );
+        ws_a.force_delete(&file).await?;
+        ws_a.force_delete(cycle).await?;
+        app.assert_database_missing("cycle_resources", json!({ "id": resource.id }))
+            .await;
+        app.assert_database_missing("cycles", json!({ "id": cycle.id })).await;
+
+        let team = create!(Team::factory() { workspace: &a.workspace, key: "VWS" }).await?;
+        let view = create!(IssueView::factory() {
+            workspace_id: a.workspace.id,
+            owner_user_id: a.user.id,
+            team_id: team.id,
+        })
+        .await?;
+        let corrupt = create!(IssueView::factory() {
+            workspace_id: b.workspace.id,
+            owner_user_id: b.user.id,
+            team_id: team.id,
+        })
+        .await?;
+        let error = ws_a.force_delete(&team).await.unwrap_err();
+        assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+        app.assert_database_has("issue_views", json!({ "id": corrupt.id }))
+            .await;
+
+        let corrupt_id = corrupt.id;
+        db::query!("DELETE FROM issue_views WHERE id = {corrupt_id}")
+            .statement()
+            .await?;
+        ws_a.force_delete(&team).await?;
+        app.assert_database_missing("issue_views", json!({ "id": view.id }))
+            .await;
+        app.assert_database_missing("teams", json!({ "id": team.id })).await;
+
+        Ok(())
+    }
+
+    /// `(deleted_at, updated_at)` of an issue as stored, in seconds, read past the door's filters.
+    async fn stamps(issue: u64) -> laravel::Result<(Option<i64>, Option<i64>)> {
+        let rows: Vec<(Option<Timestamp>, Option<Timestamp>)> =
+            db::query!("SELECT deleted_at, updated_at FROM issues WHERE id = {issue}")
+                .select_as()
+                .await?;
+        let (deleted, updated) = rows.into_iter().next().expect("the issue exists");
+        Ok((deleted.map(|at| at.as_second()), updated.map(|at| at.as_second())))
+    }
+
+    /// PHP's project trash and restore (`ProjectWriteController::destroy`/`restore`): one `UPDATE`
+    /// per model, one instant on every row, no model events, inside the caller's transaction. Only
+    /// this workspace's rows change: B's issue with the same `project_id` (a corrupt row) keeps its
+    /// state both ways.
+    #[laravel::test]
+    async fn trash_all_and_restore_all_touch_only_the_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        for issue in &a.issues {
+            ws_a.update(
+                issue,
+                InProject {
+                    project_id: Some(project.id),
+                },
+            )
+            .await?;
+        }
+        let (project_id, b_issue) = (project.id, b.issues[0].id);
+        db::query!("UPDATE issues SET project_id = {project_id} WHERE id = {b_issue}")
+            .statement()
+            .await?;
+        // Trashed on its own an hour earlier: neither trashed again nor restored with the project.
+        app.travel(1.hours()).freeze_second();
+        ws_a.trash(&a.issues[2]).await?;
+        let earlier = stamps(a.issues[2].id).await?;
+        app.travel(1.hours()).freeze_second();
+        let at = laravel::now().timestamp();
+        let events = laravel::event::fake();
+
+        let trashed =
+            db::transaction(async |_| ws_a.trash_all::<Issue>(Issue::project_id.eq(project_id), at).await).await?;
+
+        assert_eq!(trashed, 2);
+        for issue in &a.issues[..2] {
+            assert_eq!(stamps(issue.id).await?, (Some(at.as_second()), Some(at.as_second())));
+        }
+        assert_eq!(stamps(a.issues[2].id).await?, earlier);
+        assert_eq!(stamps(b_issue).await?.0, None, "B's row is not trashed");
+        events.assert_not_dispatched::<laravel::model::Updated<Issue>>();
+        events.assert_not_dispatched::<laravel::model::Deleted<Issue>>();
+
+        app.travel(1.hours()).freeze_second();
+        let stamp = at;
+        db::query!("UPDATE issues SET deleted_at = {stamp} WHERE id = {b_issue}")
+            .statement()
+            .await?;
+        let window = Issue::deleted_at.ge(at) & Issue::deleted_at.le(at);
+        let restored = ws_a
+            .restore_all::<Issue>(Issue::project_id.eq(project_id) & window)
+            .await?;
+
+        assert_eq!(restored, 2);
+        let now = laravel::now().timestamp().as_second();
+        for issue in &a.issues[..2] {
+            assert_eq!(stamps(issue.id).await?, (None, Some(now)));
+        }
+        assert_eq!(stamps(a.issues[2].id).await?, earlier);
+        assert_eq!(stamps(b_issue).await?.0, Some(at.as_second()), "B's row stays trashed");
+        events.assert_not_dispatched::<laravel::model::Updated<Issue>>();
+
+        Ok(())
+    }
+
+    /// Ownership comes first: a milestone of a still-trashed project is not restored (restore the
+    /// project first, as `ws.restore` requires), and none under a trashed project is trashed.
+    #[laravel::test]
+    async fn restore_all_skips_rows_under_a_trashed_parent(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        create!(ProjectMilestone::factory() { project: &project }).await?;
+        create!(ProjectMilestone::factory() { project: &project }).await?;
+        let at = laravel::now().timestamp();
+        let project_id = project.id;
+        let of_project = || ProjectMilestone::project_id.eq(project_id);
+
+        assert_eq!(ws_a.trash_all::<ProjectMilestone>(of_project(), at).await?, 2);
+        ws_a.trash(&project).await?;
+        assert_eq!(ws_a.restore_all::<ProjectMilestone>(of_project()).await?, 0);
+        let live = ws_a
+            .query_with_trashed::<ProjectMilestone>()
+            .filter(ProjectMilestone::deleted_at.is_null())
+            .count()
+            .await?;
+        assert_eq!(live, 0);
+
+        let project = ws_a.restore(&project).await?;
+        assert_eq!(ws_a.restore_all::<ProjectMilestone>(of_project()).await?, 2);
+        assert_eq!(ws_a.query::<ProjectMilestone>().count().await?, 2);
+
+        ws_a.trash(&project).await?;
+        assert_eq!(ws_a.trash_all::<ProjectMilestone>(of_project(), at).await?, 0);
+
+        Ok(())
+    }
+
+    /// A model PHP does not soft-delete is an error, not a silent no-op; and a caller's transaction
+    /// that fails afterwards takes the bulk trash back with it.
+    #[laravel::test]
+    async fn trash_all_and_restore_all_need_soft_deletes(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let at = laravel::now().timestamp();
+        let team_id = a.team.id;
+
+        let error = ws_a.trash_all::<Team>(Team::id.eq(team_id), at).await.unwrap_err();
+        assert!(error.to_string().contains("has no soft deletes"), "{error}");
+        let error = ws_a.restore_all::<Team>(Team::id.eq(team_id)).await.unwrap_err();
+        assert!(error.to_string().contains("has no soft deletes"), "{error}");
+        app.assert_database_has("teams", json!({ "id": team_id, "deleted_at": null }))
+            .await;
+
+        let failed: laravel::Result<()> = db::transaction(async |_| {
+            ws_a.trash_all::<Issue>(Issue::team_id.eq(team_id), at).await?;
+            Err(laravel::Error::msg("the caller fails after the bulk trash"))
+        })
+        .await;
+        assert!(failed.is_err());
+        assert_eq!(ws_a.query::<Issue>().count().await?, 3);
+
+        Ok(())
+    }
+
+    /// Review I1: `InitiativeMember` is `REMOVABLE = false` (no PHP writer, D44), so the pivot's
+    /// `detach` and `sync` refuse it before reading anything, whatever the ids, and the row stays.
+    #[laravel::test]
+    async fn the_pivot_never_removes_initiative_members(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = parents(&a).await?;
+        let member =
+            create!(InitiativeMember::factory() { initiative_id: mine.initiative.id, user_id: a.user.id }).await?;
+        let members = || {
+            ws_a.pivot(
+                InitiativeMember::initiative_id,
+                mine.initiative.id,
+                InitiativeMember::user_id,
+            )
+        };
+        let refused = WorkspaceViolation::NamedPathsOnly {
+            model: "InitiativeMember",
+        };
+
+        for error in [
+            members().detach(&[a.user.id]).await.unwrap_err(),
+            members().detach(&[]).await.unwrap_err(),
+            members().sync(&[]).await.unwrap_err(),
+            members().sync(&[a.user.id]).await.unwrap_err(),
+        ] {
+            assert_eq!(violation(&error), &refused);
+        }
+        app.assert_database_has("initiative_members", json!({ "id": member.id }))
+            .await;
+
+        Ok(())
+    }
+
+    /// Review I2: the pattern Task 3.3 copies. PHP restores only the rows stamped with the project's
+    /// own `deleted_at` (±1 s). The project's `deleted_at` is read BEFORE `ws.restore` clears it,
+    /// and passed to `restore_all` as a window: a milestone trashed on its own earlier stays trashed.
+    #[laravel::test]
+    async fn restore_all_with_the_projects_window_leaves_earlier_rows_trashed(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let earlier = create!(ProjectMilestone::factory() { project: &project }).await?;
+        create!(ProjectMilestone::factory() { project: &project }).await?;
+        let project_id = project.id;
+        app.travel(1.hours()).freeze_second();
+        ws_a.trash(&earlier).await?;
+        app.travel(24.hours()).freeze_second();
+
+        // The trash handler: children and the project in one instant.
+        let at = laravel::now().timestamp();
+        db::transaction(async |_| {
+            ws_a.trash_all::<ProjectMilestone>(ProjectMilestone::project_id.eq(project_id), at)
+                .await?;
+            ws_a.trash(&project).await
+        })
+        .await?;
+        app.travel(1.hours()).freeze_second();
+
+        // The restore handler: read the stamp, restore the parent, then its children in the window.
+        let trashed = ws_a.query_with_trashed::<Project>().find_or_fail(project_id).await?;
+        let stamp = trashed.deleted_at.expect("the project is trashed");
+        let restored = db::transaction(async |_| {
+            ws_a.restore(&trashed).await?;
+            let window = ProjectMilestone::deleted_at.ge(stamp - 1.second())
+                & ProjectMilestone::deleted_at.le(stamp + 1.second());
+            ws_a.restore_all::<ProjectMilestone>(ProjectMilestone::project_id.eq(project_id) & window)
+                .await
+        })
+        .await?;
+
+        assert_eq!(restored, 1);
+        let live = ws_a.query::<ProjectMilestone>().get().await?;
+        assert_eq!(live.len(), 1);
+        assert_ne!(live[0].id, earlier.id, "the milestone trashed on its own stays trashed");
+
+        Ok(())
+    }
+
+    /// Review M2: a caller's `|` stays inside its own group, so it cannot widen the bulk write past
+    /// the workspace; and an owned-through model under another workspace's parent is never matched.
+    #[laravel::test]
+    async fn bulk_filters_cannot_reach_another_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let ws_b = b.door().await?;
+        let at = laravel::now().timestamp();
+        let b_workspace = b.workspace.id;
+
+        let wide = Issue::id.gt(0_u64) | Issue::workspace_id.eq(b_workspace);
+        assert_eq!(ws_a.trash_all::<Issue>(wide, at).await?, 3);
+        assert_eq!(ws_b.query::<Issue>().count().await?, 3, "B's issues stay live");
+        for issue in &b.issues {
+            ws_b.trash(issue).await?;
+        }
+        let wide = Issue::id.gt(0_u64) | Issue::workspace_id.eq(b_workspace);
+        assert_eq!(ws_a.restore_all::<Issue>(wide).await?, 3);
+        assert_eq!(ws_b.query::<Issue>().count().await?, 0, "B's issues stay trashed");
+
+        let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
+        let b_milestone = create!(ProjectMilestone::factory() { project: &b_project }).await?;
+        let of_b = || ProjectMilestone::project_id.eq(b_project.id) | ProjectMilestone::id.eq(b_milestone.id);
+        assert_eq!(ws_a.trash_all::<ProjectMilestone>(of_b(), at).await?, 0);
+        assert!(ws_b.query::<ProjectMilestone>().find(b_milestone.id).await?.is_some());
+        ws_b.trash(&b_milestone).await?;
+        assert_eq!(ws_a.restore_all::<ProjectMilestone>(of_b()).await?, 0);
+        assert!(ws_b.query::<ProjectMilestone>().find(b_milestone.id).await?.is_none());
+
+        Ok(())
+    }
+
+    /// Review M3: deleting an initiative walks its members, its project links and its child
+    /// initiatives (`SET NULL`). A child initiative of B refuses; then the workspace's own cascade.
+    #[laravel::test]
+    async fn force_delete_of_an_initiative_judges_its_children(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = parents(&a).await?;
+        let theirs = parents(&b).await?;
+        let initiative = &mine.initiative;
+        let member = create!(InitiativeMember::factory() { initiative_id: initiative.id, user_id: a.user.id }).await?;
+        let link = create!(InitiativeProject::factory() {
+            initiative_id: initiative.id,
+            project_id: mine.project.id,
+        })
+        .await?;
+        let child = create!(Initiative::factory() {
+            workspace_id: a.workspace.id,
+            parent_initiative_id: initiative.id,
+        })
+        .await?;
+
+        // B's child initiative under A's (a corrupt row) would lose its parent.
+        let corrupt_child = create!(Initiative::factory() {
+            workspace_id: b.workspace.id,
+            parent_initiative_id: initiative.id,
+        })
+        .await?;
+        let error = ws_a.force_delete(initiative).await.unwrap_err();
+        assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+        app.assert_database_has(
+            "initiatives",
+            json!({ "id": corrupt_child.id, "parent_initiative_id": initiative.id }),
+        )
+        .await;
+        let corrupt_id = corrupt_child.id;
+        db::query!("UPDATE initiatives SET parent_initiative_id = NULL WHERE id = {corrupt_id}")
+            .statement()
+            .await?;
+
+        // A link of A's initiative to B's project (a corrupt reference) is still A's row: it is
+        // owned through the initiative, so it goes with it, and B's project is not touched.
+        let corrupt_link = create!(InitiativeProject::factory() {
+            initiative_id: initiative.id,
+            project_id: theirs.project.id,
+        })
+        .await?;
+
+        ws_a.force_delete(initiative).await?;
+        app.assert_database_missing("initiative_projects", json!({ "id": corrupt_link.id }))
+            .await;
+        app.assert_database_has("projects", json!({ "id": theirs.project.id }))
+            .await;
+        app.assert_database_missing("initiatives", json!({ "id": initiative.id }))
+            .await;
+        app.assert_database_missing("initiative_members", json!({ "id": member.id }))
+            .await;
+        app.assert_database_missing("initiative_projects", json!({ "id": link.id }))
+            .await;
+        app.assert_database_has("initiatives", json!({ "id": child.id, "parent_initiative_id": null }))
+            .await;
+        app.assert_database_has("projects", json!({ "id": mine.project.id }))
+            .await;
+
+        Ok(())
+    }
+
+    #[derive(Fill)]
+    #[fills(IssueView)]
+    struct ViewTeam {
+        team_id: Option<u64>,
+    }
+
+    /// Review M4: moving a view to a team of B is `ForeignParent` and rolls back; to a team of A it
+    /// is taken.
+    #[laravel::test]
+    async fn a_view_moves_only_to_a_team_of_the_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let view = create!(IssueView::factory() { workspace_id: a.workspace.id, owner_user_id: a.user.id }).await?;
+
+        let error = ws_a
+            .update(
+                &view,
+                ViewTeam {
+                    team_id: Some(b.team.id),
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            violation(&error),
+            &WorkspaceViolation::ForeignParent {
+                column: "team_id",
+                model: "Team"
+            }
+        );
+        app.assert_database_has("issue_views", json!({ "id": view.id, "team_id": null }))
+            .await;
+
+        let moved = ws_a
+            .update(
+                &view,
+                ViewTeam {
+                    team_id: Some(a.team.id),
+                },
+            )
+            .await?;
+        assert_eq!(moved.team_id, Some(a.team.id));
+
         Ok(())
     }
 }
