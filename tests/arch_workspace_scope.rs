@@ -18,15 +18,19 @@ use std::path::{Path, PathBuf};
 
 use app::core::workspace::WorkspaceOwned;
 use app::models::User;
-use app::modules::cycles::models::Cycle;
+use app::modules::cycles::models::{Cycle, CycleResource};
 use app::modules::favourites::models::UserFavourite;
+use app::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use app::modules::issues::models::{
     Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
 use app::modules::media::models::Media;
 use app::modules::plans::models::Plan;
-use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
+use app::modules::projects::models::{
+    Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
+};
 use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
+use app::modules::views::models::IssueView;
 use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 use app::oauth::models::{AccessToken, AuthCode, Client, RefreshToken};
 use laravel::model::Model;
@@ -265,6 +269,15 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<Attachment>(),
             owned::<Reaction>(),
             owned::<Plan>(),
+            // Phase 3: owned through their project, cycle or initiative, or by `workspace_id`.
+            owned::<ProjectMember>(),
+            owned::<ProjectActivity>(),
+            owned::<ProjectResource>(),
+            owned::<CycleResource>(),
+            owned::<Initiative>(),
+            owned::<InitiativeMember>(),
+            owned::<InitiativeProject>(),
+            owned::<IssueView>(),
         ]),
         BTreeMap::from([
             unowned::<User>("an account, which belongs to workspaces through workspace_members"),

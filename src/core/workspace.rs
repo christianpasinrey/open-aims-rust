@@ -26,15 +26,19 @@ use laravel::time::{SignedDuration, Timestamp};
 
 use crate::core::text::slug;
 use crate::models::User;
-use crate::modules::cycles::models::Cycle;
+use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::favourites::models::UserFavourite;
+use crate::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use crate::modules::issues::models::{
     Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
-use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
+use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, ISSUE_RESOURCE_MEDIA, Media, PROJECT_RESOURCE_MEDIA};
 use crate::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
-use crate::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
+use crate::modules::projects::models::{
+    Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
+};
 use crate::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
+use crate::modules::views::models::IssueView;
 use crate::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 
 /// The session key PHP's `ResolveWorkspace` reads and writes.
@@ -297,6 +301,14 @@ fn frozen_columns_unchanged<M: WorkspaceOwned>(before: &M, after: &M) -> laravel
     Ok(())
 }
 
+/// The column a bulk soft delete stamps besides `deleted_at`, when the model has it.
+const UPDATED_AT: &str = "updated_at";
+
+/// `M`'s `deleted_at`, or an error for a model PHP does not soft-delete.
+fn soft_deletes<M: WorkspaceOwned>() -> laravel::Result<Column<M, Option<Timestamp>>> {
+    M::DELETED_AT.ok_or_else(|| laravel::Error::msg(format!("`{}` has no soft deletes", M::META.name)))
+}
+
 /// Ownership through a parent: the rows whose `foreign_key` points at a row of `P` in the workspace
 /// that is not soft-deleted, nor owned through a soft-deleted row itself (PHP reaches such a row
 /// only through its parent's `SoftDeletes` relation, so a comment of a trashed issue is a `404`).
@@ -522,6 +534,42 @@ impl CurrentWorkspace {
             Ok(current)
         })
         .await
+    }
+
+    /// Soft-deletes, with one `UPDATE`, every row of `M` that `filter` matches among the rows
+    /// [`query`](Self::query) sees (this workspace, not trashed, under live parents), setting
+    /// `deleted_at` and `updated_at` to `at`: PHP's `Model::query()->where(..)->update(['deleted_at'
+    /// => $now])` in the project trash cascade, so every row gets the same instant. No hooks and no
+    /// events, as PHP's query `update`. Joins the caller's transaction. Returns how many rows changed.
+    /// A model without [`WorkspaceOwned::DELETED_AT`] is an error.
+    pub async fn trash_all<M: WorkspaceOwned>(&self, filter: Condition, at: Timestamp) -> laravel::Result<u64> {
+        if !M::REMOVABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        let deleted_at = soft_deletes::<M>()?;
+        let mut values = db::Values::new().set(deleted_at.name(), at);
+        if M::META.columns.iter().any(|field| field.name == UPDATED_AT) {
+            values = values.set(UPDATED_AT, at);
+        }
+        self.query::<M>().filter(filter).update_values(values).await
+    }
+
+    /// Un-trashes, with one `UPDATE`, every trashed row of `M` in this workspace that `filter`
+    /// matches and whose parents are all live (a milestone of a project that is still trashed stays
+    /// trashed: restore the parent first), setting `deleted_at` to `NULL` and `updated_at` to now: PHP's
+    /// query `update(['deleted_at' => null])` in the project restore. No hooks and no events. Joins
+    /// the caller's transaction. Returns how many rows changed. A model without
+    /// [`WorkspaceOwned::DELETED_AT`] is an error.
+    pub async fn restore_all<M: WorkspaceOwned>(&self, filter: Condition) -> laravel::Result<u64> {
+        if !M::UPDATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        let deleted_at = soft_deletes::<M>()?;
+        self.under_live_parents::<M>()
+            .filter(deleted_at.is_not_null())
+            .filter(filter)
+            .update_values(db::Values::new().set(deleted_at.name(), None::<Timestamp>))
+            .await
     }
 
     /// Deletes `row` for good: PHP's `delete()` on a model without soft deletes, `forceDelete()` on
@@ -867,8 +915,10 @@ impl<P: JoinRow> Pivot<'_, P> {
         .await
     }
 
-    /// Removes the join rows to `ids` and returns the ids that were joined.
+    /// Removes the join rows to `ids` and returns the ids that were joined. A join model with
+    /// `REMOVABLE = false` is `NamedPathsOnly`, before anything is read.
     pub async fn detach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        removable::<P>()?;
         db::transaction(async |_| {
             let existing = self.joined().await?;
             let mut detached = Vec::new();
@@ -883,8 +933,10 @@ impl<P: JoinRow> Pivot<'_, P> {
         .await
     }
 
-    /// Makes `ids` exactly the joined rows: removes the others, adds the missing ones.
+    /// Makes `ids` exactly the joined rows: removes the others, adds the missing ones. It may remove,
+    /// so a join model with `REMOVABLE = false` is `NamedPathsOnly`, before anything is read.
     pub async fn sync(&self, ids: &[u64]) -> laravel::Result<Synced> {
+        removable::<P>()?;
         db::transaction(async |_| {
             let existing = self.joined().await?;
             let detached = existing
@@ -998,6 +1050,15 @@ impl<P: JoinRow> Pivot<'_, P> {
                     column.name()
                 ))
             })
+    }
+}
+
+/// `NamedPathsOnly` for a join model the generic door must not remove rows of.
+fn removable<P: JoinRow>() -> laravel::Result<()> {
+    if P::REMOVABLE {
+        Ok(())
+    } else {
+        Err(WorkspaceViolation::NamedPathsOnly { model: P::META.name }.into())
     }
 }
 
@@ -1858,9 +1919,14 @@ async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Re
     let refuse = |table: &'static str| -> laravel::Result<()> {
         Err(WorkspaceViolation::PolymorphicDependants { table }.into())
     };
-    if table == IssueResource::META.table {
+    let mediable = [
+        (IssueResource::META.table, ISSUE_RESOURCE_MEDIA),
+        (ProjectResource::META.table, PROJECT_RESOURCE_MEDIA),
+        (CycleResource::META.table, CYCLE_RESOURCE_MEDIA),
+    ];
+    if let Some((_, model_type)) = mediable.into_iter().find(|(mediable, _)| *mediable == table) {
         let media = __query::<Media>()
-            .filter(Media::model_type.eq(ISSUE_RESOURCE_MEDIA) & Media::model_id.is_in(keys.to_vec()))
+            .filter(Media::model_type.eq(model_type) & Media::model_id.is_in(keys.to_vec()))
             .shared_lock()
             .count()
             .await?;
@@ -1979,6 +2045,14 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<Attachment>(),
     owned_table::<Reaction>(),
     owned_table::<Plan>(),
+    owned_table::<ProjectMember>(),
+    owned_table::<ProjectActivity>(),
+    owned_table::<ProjectResource>(),
+    owned_table::<CycleResource>(),
+    owned_table::<Initiative>(),
+    owned_table::<InitiativeMember>(),
+    owned_table::<InitiativeProject>(),
+    owned_table::<IssueView>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.
