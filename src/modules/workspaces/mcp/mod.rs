@@ -4,7 +4,7 @@ pub mod members;
 pub mod resolve;
 mod search;
 
-pub use board_overview::{MAX_ACTIVE_CYCLES, MAX_PROJECTS, MAX_TEAMS, MAX_WORKSPACES};
+pub use board_overview::{MAX_PROJECTS, MAX_STATES, MAX_TEAMS, MAX_WORKSPACES};
 
 use crate::mcp::Tool;
 

@@ -346,7 +346,11 @@ fn date_parts(text: &str) -> Option<DateParts> {
         .expect("a valid pattern")
     });
     let parts = DATE.captures(text)?;
-    let number = |index: usize| parts.get(index).map_or(0, |part| part.as_str().parse::<i64>().unwrap_or(0));
+    let number = |index: usize| {
+        parts
+            .get(index)
+            .map_or(0, |part| part.as_str().parse::<i64>().unwrap_or(0))
+    };
     let (year, month, day) = (number(1), number(2), number(3));
     let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
     let longest = match month {
@@ -359,7 +363,11 @@ fn date_parts(text: &str) -> Option<DateParts> {
     if year < 1 || !(1..=longest).contains(&day) {
         return None;
     }
-    let sign = if parts.get(7).is_some_and(|sign| sign.as_str() == "-") { -1 } else { 1 };
+    let sign = if parts.get(7).is_some_and(|sign| sign.as_str() == "-") {
+        -1
+    } else {
+        1
+    };
     Some(DateParts {
         year,
         month,
@@ -411,7 +419,11 @@ fn after_or_equal(value: &Value, other: Option<&Value>) -> bool {
 fn instant(value: &Value) -> Option<i64> {
     let parts = date_parts(value.as_str()?)?;
     // Days from 1970-01-01 (Howard Hinnant's civil algorithm).
-    let (year, month) = if parts.month <= 2 { (parts.year - 1, parts.month + 9) } else { (parts.year, parts.month - 3) };
+    let (year, month) = if parts.month <= 2 {
+        (parts.year - 1, parts.month + 9)
+    } else {
+        (parts.year, parts.month - 3)
+    };
     let era = year.div_euclid(400);
     let year_of_era = year - era * 400;
     let day_of_year = (153 * month + 2) / 5 + parts.day - 1;
@@ -984,8 +996,14 @@ mod tests {
         assert!(passes(json!("2026-03-01"), json!("2026-03-02")));
         assert!(passes(json!("2026-03-01 10:00"), json!("2026-03-01T10:00:00.9")));
         // Offset-aware, as PHP's `strtotime` comparison is (fixtures `cycles_create_date_mixed_forms_*`).
-        assert!(passes(json!("2026-03-20T10:00:00+02:00"), json!("2026-03-20T09:00:00Z")));
-        assert!(!passes(json!("2026-03-21T10:00:00+02:00"), json!("2026-03-21T07:00:00Z")));
+        assert!(passes(
+            json!("2026-03-20T10:00:00+02:00"),
+            json!("2026-03-20T09:00:00Z")
+        ));
+        assert!(!passes(
+            json!("2026-03-21T10:00:00+02:00"),
+            json!("2026-03-21T07:00:00Z")
+        ));
         assert!(!passes(json!("2026-03-22T10:00:00Z"), json!("2026-03-22T09:59:59Z")));
         assert_eq!(
             message(&json!({ "starts_at": "2026-03-02", "ends_at": "2026-03-01" }), RULES),

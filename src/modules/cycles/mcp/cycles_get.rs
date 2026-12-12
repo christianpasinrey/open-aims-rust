@@ -1,10 +1,10 @@
 //! PHP: `App\Modules\Cycles\Mcp\Tools\CyclesGet`.
 //!
-//! A fixed number of queries whatever the cycle holds: the team, the cycle, its issues, then the
+//! A fixed number of queries whatever the cycle holds: the team, the cycle, the counts, its issues, then the
 //! states, teams and people of exactly those issues, each in one query. Archived and trashed issues
-//! are left out; at most [`MAX_ISSUES`](super::MAX_ISSUES) issues are read, in PHP's order
-//! (`sort_order`, `number`; the id breaks the ties PHP leaves open) and the totals are those of what
-//! was read. People are shown only while they are members (decision D46): an assignee who left is
+//! are left out. The progress and the assignee groups cover every issue of the cycle; the list holds at most
+//! [`MAX_ISSUES`](super::MAX_ISSUES) of them, in PHP's order (`sort_order`, `number`; the id breaks the ties PHP
+//! leaves open), and `issues_truncated: true` is added when it was cut. People are shown only while they are members (decision D46): an assignee who left is
 //! not named, and their issues join the single "Unassigned" group.
 
 use std::collections::HashMap;
@@ -21,7 +21,7 @@ use crate::models::php_date::iso8601;
 use crate::modules::cycles::list::date_string;
 use crate::modules::cycles::lookup::cycle_by_number;
 use crate::modules::issues::models::Issue;
-use crate::modules::projects::lookup::{group_by_assignee, percent};
+use crate::modules::projects::lookup::percent;
 use crate::modules::teams::models::{Team, WorkflowState};
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 use crate::modules::workspaces::members::member_users;
@@ -94,15 +94,34 @@ async fn cycles_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         )));
     };
 
-    let issues = ws
-        .query::<Issue>()
-        .filter(Issue::cycle_id.eq(cycle.id) & Issue::archived_at.is_null())
-        .order_by(Issue::sort_order)
-        .order_by(Issue::number)
-        .order_by(Issue::id)
-        .limit(MAX_ISSUES)
-        .get()
-        .await?;
+    // The totals are those of every issue of the cycle (counted by the database), the list is cut at
+    // MAX_ISSUES: past it `issues_truncated: true` is added.
+    let of_cycle = || {
+        ws.query::<Issue>()
+            .filter(Issue::cycle_id.eq(cycle.id) & Issue::archived_at.is_null())
+    };
+    let of_kind = |kind: &str| {
+        let states = ws
+            .query::<WorkflowState>()
+            .filter(WorkflowState::kind.eq(kind))
+            .select_column(WorkflowState::id);
+        of_cycle().filter(Issue::workflow_state_id.is_in(states))
+    };
+    let total = of_cycle().count().await?;
+    let started = of_kind("started").count().await?;
+    let completed = of_kind("completed").count().await?;
+    let ordered = |query: laravel::db::Builder<Issue>| {
+        query
+            .order_by(Issue::sort_order)
+            .order_by(Issue::number)
+            .order_by(Issue::id)
+    };
+    let issues = ordered(of_cycle()).limit(MAX_ISSUES).get().await?;
+    // The groups: who each issue is assigned to, in the list's order, and who of them is done.
+    let assignees = ordered(of_cycle()).pluck(Issue::assignee_user_id).await?;
+    let done = ordered(of_kind("completed")).pluck(Issue::assignee_user_id).await?;
+    let group_people = member_users(&ws, assignees.iter().flatten().copied()).await?;
+    let groups = assignee_groups(&assignees, &done, &group_people);
 
     let state_ids: Vec<u64> = issues.iter().map(|issue| issue.workflow_state_id).collect();
     let states: HashMap<u64, WorkflowState> = if issues.is_empty() {
@@ -128,16 +147,10 @@ async fn cycles_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
             .collect()
     };
     let people = member_users(&ws, issues.iter().filter_map(|issue| issue.assignee_user_id)).await?;
-
-    let kind = |issue: &Issue| states.get(&issue.workflow_state_id).map(|state| state.kind.as_str());
     let assignee = |issue: &Issue| -> Option<&User> { issue.assignee_user_id.and_then(|id| people.get(&id)) };
-    let total = issues.len() as u64;
-    let completed = issues.iter().filter(|issue| kind(issue) == Some("completed")).count() as u64;
-    let started = issues.iter().filter(|issue| kind(issue) == Some("started")).count() as u64;
-    let groups = group_by_assignee(&issues, assignee, |issue| kind(issue) == Some("completed"));
 
     let now = laravel::now().timestamp();
-    Ok(json!({
+    let mut answer = json!({
         "team_key": team.key,
         "number": cycle.number,
         "name": cycle.name,
@@ -152,11 +165,7 @@ async fn cycles_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
             "completed": completed,
             "percent": percent(completed, total),
         },
-        "assignees": groups.iter().map(|group| json!({
-            "name": group.user.map_or("Unassigned", |user| user.name.as_str()),
-            "total": group.total,
-            "completed": group.completed,
-        })).collect::<Vec<_>>(),
+        "assignees": groups,
         "issues": issues.iter().map(|issue| json!({
             "identifier": format!(
                 "{}-{}",
@@ -169,5 +178,50 @@ async fn cycles_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
             "assignee": assignee(issue).map(|user| &user.name),
         })).collect::<Vec<_>>(),
         "url": cycle_url(cycle.number, &team.key),
-    }))
+    });
+    if total > issues.len() as u64 {
+        // Next to the list, before the url: only when the list was cut.
+        let mut cut = serde_json::Map::new();
+        for (key, value) in answer.as_object().cloned().unwrap_or_default() {
+            if key == "url" {
+                cut.insert("issues_truncated".to_owned(), json!(true));
+            }
+            cut.insert(key, value);
+        }
+        answer = Value::Object(cut);
+    }
+    Ok(answer)
+}
+
+/// The assignee groups of the whole cycle, in the order each group first appears; `done` is the assignee of each
+/// completed issue. A person who is not a member any more is not named and shares the "Unassigned" group with the
+/// issues nobody has (decision D46).
+fn assignee_groups(assignees: &[Option<u64>], done: &[Option<u64>], people: &HashMap<u64, User>) -> Vec<Value> {
+    let key = |assignee: &Option<u64>| assignee.filter(|id| people.contains_key(id)).unwrap_or(0);
+    let mut order: Vec<u64> = Vec::new();
+    let mut totals: HashMap<u64, (u64, u64)> = HashMap::new();
+    for assignee in assignees {
+        let key = key(assignee);
+        let entry = totals.entry(key).or_insert_with(|| {
+            order.push(key);
+            (0, 0)
+        });
+        entry.0 += 1;
+    }
+    for assignee in done {
+        if let Some(entry) = totals.get_mut(&key(assignee)) {
+            entry.1 += 1;
+        }
+    }
+    order
+        .into_iter()
+        .map(|key| {
+            let (total, completed) = totals[&key];
+            json!({
+                "name": people.get(&key).map_or("Unassigned", |user| user.name.as_str()),
+                "total": total,
+                "completed": completed,
+            })
+        })
+        .collect()
 }

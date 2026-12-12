@@ -96,22 +96,20 @@ async fn initiatives_create(ctx: &McpContext, arguments: &Value) -> Result<Value
         }
     };
 
-    let initiative = create_initiative(
-        &ws,
-        NewInitiativeInput {
-            name: args.get("name").map(php_string).unwrap_or_default(),
-            description: args.get("description").map(php_string),
-            state: args.get("state").map(php_string),
-            owner_user_id,
-            parent_initiative_id: None,
-            color: args.get("color").map(php_string),
-            icon: args.get("icon").map(php_string),
-            start_date: date_argument(args.get("start_date"))?,
-            target_date: date_argument(args.get("target_date"))?,
-            slug: SlugStyle::Mcp,
-        },
-    )
-    .await?;
+    let input = NewInitiativeInput {
+        name: args.get("name").map(php_string).unwrap_or_default(),
+        description: args.get("description").map(php_string),
+        state: args.get("state").map(php_string),
+        owner_user_id,
+        parent_initiative_id: None,
+        color: args.get("color").map(php_string),
+        icon: args.get("icon").map(php_string),
+        start_date: date_argument(args.get("start_date"))?,
+        target_date: date_argument(args.get("target_date"))?,
+        slug: SlugStyle::Mcp,
+    };
+    // `ws.create` is one transaction with its read-back: a failure after the insert leaves no initiative.
+    let initiative = create_initiative(&ws, input).await?;
 
     Ok(json!({
         "slug": initiative.slug,

@@ -392,7 +392,9 @@ pub async fn replay_all(app: &Application, cases: &[Value]) -> laravel::Result<V
             slugs.register(name, created["slug"].as_str().unwrap());
         }
         let team_key = arguments["team_key"].as_str();
-        let identifier = (tool == "issues-update").then(|| arguments["identifier"].as_str()).flatten();
+        let identifier = (tool == "issues-update")
+            .then(|| arguments["identifier"].as_str())
+            .flatten();
         let effects = slugs.swap(&Box::pin(snapshot(team_key, initiative, identifier)).await?);
 
         let mut reply = reply;
@@ -427,7 +429,10 @@ pub async fn snapshot(
 ) -> laravel::Result<Value> {
     let due_date = match identifier.and_then(|text| text.split_once('-')) {
         Some((key, number)) => {
-            let team = Team::query().filter(Team::key.eq(key.to_ascii_uppercase())).first().await?;
+            let team = Team::query()
+                .filter(Team::key.eq(key.to_ascii_uppercase()))
+                .first()
+                .await?;
             match (team, number.parse::<u64>()) {
                 (Some(team), Ok(number)) => Issue::query()
                     .filter(Issue::team_id.eq(team.id) & Issue::number.eq(number))

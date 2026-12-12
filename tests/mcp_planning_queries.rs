@@ -34,7 +34,11 @@ static STATEMENTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 const OFF: u8 = 0;
 const CYCLE_INSERT: u8 = 1;
 const INITIATIVE_INSERT: u8 = 2;
+/// The insert goes through and the statement after it is refused: the write is done when the call fails.
+const CYCLE_AFTER_INSERT: u8 = 3;
+const INITIATIVE_AFTER_INSERT: u8 = 4;
 static INJECT: AtomicU8 = AtomicU8::new(OFF);
+static REFUSE_NEXT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn now() -> ZonedDateTime {
     laravel::now()
@@ -144,6 +148,15 @@ async fn the_planning_tools_run_a_fixed_number_of_queries_lock_the_team_first_an
     });
     db::manager().before_executing(|query| {
         let sql = query.sql.to_lowercase();
+        if REFUSE_NEXT.swap(false, Ordering::SeqCst) {
+            return Err(laravel::Error::msg("injected failure after the insert"));
+        }
+        let inserts = |table: &str| sql.starts_with("insert into") && sql.contains(table);
+        match INJECT.load(Ordering::SeqCst) {
+            CYCLE_AFTER_INSERT if inserts("`cycles`") => REFUSE_NEXT.store(true, Ordering::SeqCst),
+            INITIATIVE_AFTER_INSERT if inserts("`initiatives`") => REFUSE_NEXT.store(true, Ordering::SeqCst),
+            _ => {}
+        }
         let refuse = match INJECT.load(Ordering::SeqCst) {
             CYCLE_INSERT => sql.starts_with("insert into") && sql.contains("`cycles`"),
             INITIATIVE_INSERT => sql.starts_with("insert into") && sql.contains("`initiatives`"),
@@ -216,7 +229,7 @@ async fn the_planning_tools_run_a_fixed_number_of_queries_lock_the_team_first_an
     // The documented numbers (shared middleware included): a change that adds a fixed query shows here.
     assert_eq!(
         counts.iter().map(|(_, one, _)| *one).collect::<Vec<_>>(),
-        [13, 9, 5, 7, 5],
+        [13, 15, 5, 7, 5],
         "the documented query counts: board-overview, cycles-get, cycles-list, initiatives-list, views-list"
     );
 
@@ -287,5 +300,33 @@ async fn the_planning_tools_run_a_fixed_number_of_queries_lock_the_team_first_an
     INJECT.store(OFF, Ordering::SeqCst);
     assert_eq!(refused["error"]["code"], -32603, "{refused}");
     assert_eq!(Initiative::query().count().await?, initiatives, "no initiative");
+
+    // The failure comes after the insert: the row is written when the call fails, and must not stay.
+    INJECT.store(CYCLE_AFTER_INSERT, Ordering::SeqCst);
+    let refused = call(
+        &app,
+        &a.user,
+        "cycles-create",
+        json!({ "team_key": "AAA", "starts_at": "2032-01-01", "ends_at": "2032-01-14" }),
+    )
+    .await;
+    INJECT.store(OFF, Ordering::SeqCst);
+    REFUSE_NEXT.store(false, Ordering::SeqCst);
+    assert_eq!(refused["error"]["code"], -32603, "{refused}");
+    assert_eq!(
+        Cycle::query().count().await?,
+        cycles + 1,
+        "the failed create left no cycle (the earlier successful one is the only new row)"
+    );
+    INJECT.store(INITIATIVE_AFTER_INSERT, Ordering::SeqCst);
+    let refused = call(&app, &a.user, "initiatives-create", json!({ "name": "Refused after" })).await;
+    INJECT.store(OFF, Ordering::SeqCst);
+    REFUSE_NEXT.store(false, Ordering::SeqCst);
+    assert_eq!(refused["error"]["code"], -32603, "{refused}");
+    assert_eq!(
+        Initiative::query().count().await?,
+        initiatives,
+        "no initiative after a failure past the insert"
+    );
     Ok(())
 }

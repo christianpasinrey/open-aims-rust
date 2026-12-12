@@ -3,7 +3,8 @@
 //! The views the caller can see ([`visible_to`]: their own personal ones, every team and workspace
 //! view) of the workspace the token or `workspace_slug` selects, by scope and name (the id breaks
 //! PHP's ties). Two queries whatever the number of views: the views and their owners, who are named
-//! only while members (decision D46). At most [`MAX_VIEWS`] views; PHP lists them all.
+//! only while members (decision D46). At most [`MAX_VIEWS`] views are listed: past it `count` is still the number of visible views and
+//! `truncated: true` is added (PHP lists them all).
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -57,19 +58,25 @@ impl Tool for ViewsList {
 
 async fn views_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
-    let views = ws
-        .query::<IssueView>()
-        .filter(visible_to(ctx.user.id))
+    let visible = || ws.query::<IssueView>().filter(visible_to(ctx.user.id));
+    let mut views = visible()
         .order_by(IssueView::scope)
         .order_by(IssueView::name)
         .order_by(IssueView::id)
-        .limit(MAX_VIEWS)
+        .limit(MAX_VIEWS + 1)
         .get()
         .await?;
+    let truncated = views.len() as u64 > MAX_VIEWS;
+    views.truncate(MAX_VIEWS as usize);
+    let count = if truncated {
+        visible().count().await?
+    } else {
+        views.len() as u64
+    };
     let owners = member_users(&ws, views.iter().map(|view| view.owner_user_id)).await?;
 
-    Ok(json!({
-        "count": views.len(),
+    let mut answer = json!({
+        "count": count,
         "views": views.iter().map(|view| json!({
             "id": view.id,
             "name": view.name,
@@ -79,5 +86,9 @@ async fn views_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
             "owner": owners.get(&view.owner_user_id).map(|owner| &owner.name),
             "url": format!("/views/{}", view.id),
         })).collect::<Vec<_>>(),
-    }))
+    });
+    if truncated {
+        answer["truncated"] = json!(true);
+    }
+    Ok(answer)
 }

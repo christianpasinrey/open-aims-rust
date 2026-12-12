@@ -584,27 +584,64 @@ async fn an_initiative_made_by_the_tool_has_its_own_slug_and_never_a_completion_
 }
 
 // ---- bounds this port puts on lists PHP leaves open (recorded deviations) ----
+//
+// Every list stops at its bound, the totals are exact whatever the bound cuts, and a list that was cut
+// says so with `truncated: true` (a key PHP's answers do not have, absent from every answer that was not cut).
+// Each bound is tested at the bound (nothing cut) and one past it.
+
+use app::modules::cycles::mcp::{MAX_CYCLES, MAX_ISSUES};
+use app::modules::views::mcp::MAX_VIEWS;
+use app::modules::workspaces::mcp::{MAX_PROJECTS, MAX_STATES, MAX_TEAMS, MAX_WORKSPACES};
 
 #[laravel::test]
-async fn cycles_list_and_cycles_get_are_bounded(app: Application) -> laravel::Result<()> {
+async fn cycles_list_stops_at_its_bound_and_counts_every_cycle(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
-    let limit = app::modules::cycles::mcp::MAX_CYCLES;
-    let issue_limit = app::modules::cycles::mcp::MAX_ISSUES;
-    for number in 1..=(limit + 1) {
+    for number in 1..=MAX_CYCLES {
         create!(Cycle::factory() {
             team: &a.team, number: number as u32, name: format!("C{number}"),
             starts_at: now() + (number as i64).days(), ends_at: now() + (number as i64 + 1).days(),
         })
         .await?;
     }
-    let listed = payload(&call_tool(&app, &a.user, "cycles-list", json!({ "team_key": "AAA" })).await);
-    assert_eq!(listed["count"], limit);
-    assert_eq!(listed["cycles"].as_array().unwrap().len(), limit as usize);
-    // The newest starts come first: the oldest one is the one left out.
-    assert_eq!(listed["cycles"][0]["number"], limit + 1);
+    let at_the_bound = payload(&call_tool(&app, &a.user, "cycles-list", json!({ "team_key": "AAA" })).await);
+    assert_eq!(at_the_bound["count"], MAX_CYCLES);
+    assert_eq!(at_the_bound["cycles"].as_array().unwrap().len(), MAX_CYCLES as usize);
+    assert!(at_the_bound.get("truncated").is_none(), "nothing was cut");
 
-    let cycle = Cycle::query().filter(Cycle::number.eq(1_u32)).first().await?.unwrap();
-    for n in 0..=issue_limit {
+    let extra = MAX_CYCLES + 1;
+    create!(Cycle::factory() {
+        team: &a.team, number: extra as u32, name: "Last",
+        starts_at: now() + (extra as i64).days(), ends_at: now() + (extra as i64 + 1).days(),
+    })
+    .await?;
+    let past = payload(&call_tool(&app, &a.user, "cycles-list", json!({ "team_key": "AAA" })).await);
+    assert_eq!(past["count"], extra, "the number of cycles, not the length of the list");
+    assert_eq!(past["cycles"].as_array().unwrap().len(), MAX_CYCLES as usize);
+    assert_eq!(past["cycles"][0]["number"], extra, "the newest starts first");
+    assert_eq!(past["truncated"], true);
+    assert_eq!(keys(&past), ["team_key", "count", "cycles", "truncated"]);
+    // A view that matches few cycles is not cut: `upcoming` matches them all here, `current` none.
+    let current = payload(
+        &call_tool(
+            &app,
+            &a.user,
+            "cycles-list",
+            json!({ "team_key": "AAA", "view": "current" }),
+        )
+        .await,
+    );
+    assert_eq!(current["count"], 0);
+    assert!(current.get("truncated").is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn cycles_get_counts_every_issue_and_lists_the_first_ones(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let cycle = cycle_of(&a, 1, now() - 1.days(), now() + 1.days()).await?;
+    let other = create!(User::factory() { name: "Other Person" }).await?;
+    join(&a.workspace, &other, "member").await?;
+    for n in 0..MAX_ISSUES {
         Issue::factory()
             .in_team(&a.team, &a.states[2], &a.user)
             .create()
@@ -612,40 +649,216 @@ async fn cycles_list_and_cycles_get_are_bounded(app: Application) -> laravel::Re
             .cycle_id(cycle.id)
             .await?;
     }
-    let got = payload(&call_tool(&app, &a.user, "cycles-get", json!({ "team_key": "AAA", "number": 1 })).await);
-    assert_eq!(got["issues"].as_array().unwrap().len(), issue_limit as usize);
-    assert_eq!(got["progress"]["total"], issue_limit);
+    let at_the_bound =
+        payload(&call_tool(&app, &a.user, "cycles-get", json!({ "team_key": "AAA", "number": 1 })).await);
+    assert_eq!(at_the_bound["issues"].as_array().unwrap().len(), MAX_ISSUES as usize);
+    assert!(at_the_bound.get("issues_truncated").is_none(), "nothing was cut");
+
+    // One more, the last in the list's order, done and assigned to someone else.
+    Issue::factory()
+        .in_team(&a.team, &a.states[4], &a.user)
+        .create()
+        .number(100 + MAX_ISSUES)
+        .cycle_id(cycle.id)
+        .assignee_user_id(other.id)
+        .sort_order(1_u64)
+        .await?;
+    let past = payload(&call_tool(&app, &a.user, "cycles-get", json!({ "team_key": "AAA", "number": 1 })).await);
+    assert_eq!(past["issues"].as_array().unwrap().len(), MAX_ISSUES as usize);
+    assert_eq!(past["issues_truncated"], true);
+    let order = keys(&past);
+    let at = order.iter().position(|key| key == "issues").unwrap();
+    assert_eq!(order[at + 1], "issues_truncated", "next to the list: {order:?}");
+    // The totals are those of every issue, not of the list.
+    assert_eq!(
+        past["progress"],
+        json!({ "total": MAX_ISSUES + 1, "started": 0, "completed": 1, "percent": 0 })
+    );
+    assert_eq!(
+        past["assignees"],
+        json!([
+            { "name": "Unassigned", "total": MAX_ISSUES, "completed": 0 },
+            { "name": "Other Person", "total": 1, "completed": 1 },
+        ])
+    );
+    assert!(
+        !text(&call_tool(&app, &a.user, "cycles-get", json!({ "team_key": "AAA", "number": 1 })).await)
+            .contains("Other Person\",\"estimate")
+    );
     Ok(())
 }
 
 #[laravel::test]
-async fn views_list_and_board_overview_are_bounded(app: Application) -> laravel::Result<()> {
+async fn views_list_stops_at_its_bound_and_counts_every_view(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
-    let views = app::modules::views::mcp::MAX_VIEWS;
-    for n in 0..=views {
+    for n in 0..MAX_VIEWS {
         create!(IssueView::factory() {
             workspace_id: a.workspace.id, owner_user_id: a.user.id, name: format!("V{n:04}"), scope: "workspace",
         })
         .await?;
     }
-    let listed = payload(&call_tool(&app, &a.user, "views-list", json!({})).await);
-    assert_eq!(listed["count"], views);
-    assert_eq!(listed["views"][0]["name"], "V0000");
+    let at_the_bound = payload(&call_tool(&app, &a.user, "views-list", json!({})).await);
+    assert_eq!(at_the_bound["count"], MAX_VIEWS);
+    assert!(at_the_bound.get("truncated").is_none());
 
-    let projects = app::modules::workspaces::mcp::MAX_PROJECTS;
-    for n in 0..=projects {
+    create!(IssueView::factory() {
+        workspace_id: a.workspace.id, owner_user_id: a.user.id, name: "V9999", scope: "workspace",
+    })
+    .await?;
+    let past = payload(&call_tool(&app, &a.user, "views-list", json!({})).await);
+    assert_eq!(past["count"], MAX_VIEWS + 1);
+    assert_eq!(past["views"].as_array().unwrap().len(), MAX_VIEWS as usize);
+    assert_eq!(past["views"][0]["name"], "V0000");
+    assert_eq!(past["truncated"], true);
+    Ok(())
+}
+
+#[laravel::test]
+async fn board_overview_cuts_its_lists_at_the_bounds_and_says_so(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    // Teams: the fixture has one.
+    for n in 1..MAX_TEAMS {
+        create!(Team::factory() { workspace: &a.workspace, name: format!("T{n:04}"), key: format!("K{n}") }).await?;
+    }
+    for n in 0..MAX_PROJECTS {
         create!(Project::factory() { workspace: &a.workspace, name: format!("P{n:04}"), slug: format!("p-{n:04}") })
             .await?;
     }
-    let body = overview(&app, &a.user, json!({})).await;
-    assert_eq!(body["projects"].as_array().unwrap().len(), projects as usize);
-    assert_eq!(body["projects"][0]["name"], "P0000");
-
-    let teams = app::modules::workspaces::mcp::MAX_TEAMS;
-    for n in 0..=teams {
-        create!(Team::factory() { workspace: &a.workspace, name: format!("T{n:04}"), key: format!("K{n}") }).await?;
+    let at_the_bound = overview(&app, &a.user, json!({})).await;
+    assert_eq!(at_the_bound["teams"].as_array().unwrap().len(), MAX_TEAMS as usize);
+    assert_eq!(
+        at_the_bound["projects"].as_array().unwrap().len(),
+        MAX_PROJECTS as usize
+    );
+    for key in ["teams_truncated", "projects_truncated", "workspaces_truncated"] {
+        assert!(at_the_bound.get(key).is_none(), "{key}: nothing was cut");
     }
+
+    create!(Team::factory() { workspace: &a.workspace, name: "T9999", key: "LAST" }).await?;
+    create!(Project::factory() { workspace: &a.workspace, name: "P9999", slug: "p-9999" }).await?;
+    let past = overview(&app, &a.user, json!({})).await;
+    assert_eq!(past["teams"].as_array().unwrap().len(), MAX_TEAMS as usize);
+    assert_eq!(past["projects"].as_array().unwrap().len(), MAX_PROJECTS as usize);
+    assert_eq!(past["projects"][0]["name"], "P0000");
+    assert_eq!(
+        (past["teams_truncated"].clone(), past["projects_truncated"].clone()),
+        (json!(true), json!(true))
+    );
+    assert!(past.get("workspaces_truncated").is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn board_overview_cuts_a_teams_states_at_the_bound(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    // The fixture team has 6 states: up to the bound, then one past it.
+    for n in 6..MAX_STATES {
+        create!(WorkflowState::factory() { team: &a.team, name: format!("S{n}"), kind: "unstarted", position: n as u16 }).await?;
+    }
+    let at_the_bound = overview(&app, &a.user, json!({})).await;
+    assert_eq!(
+        at_the_bound["teams"][0]["states"].as_array().unwrap().len(),
+        MAX_STATES as usize
+    );
+    assert!(at_the_bound["teams"][0].get("states_truncated").is_none());
+
+    create!(WorkflowState::factory() { team: &a.team, name: "Past", kind: "unstarted", position: 999_u16 }).await?;
+    let past = overview(&app, &a.user, json!({})).await;
+    assert_eq!(
+        past["teams"][0]["states"].as_array().unwrap().len(),
+        MAX_STATES as usize
+    );
+    assert_eq!(past["teams"][0]["states_truncated"], true);
+    assert_eq!(
+        keys(&past["teams"][0]),
+        [
+            "id",
+            "key",
+            "name",
+            "color",
+            "icon",
+            "states",
+            "active_cycle",
+            "states_truncated"
+        ]
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn board_overview_cuts_the_callers_workspaces_at_the_bound_and_keeps_the_active_one(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let caller = create!(User::factory() {}).await?;
+    // Named so that the active workspace sorts last by name.
+    let active =
+        create!(app::modules::workspaces::models::Workspace::factory() { owner: &caller, name: "ZZZ active" }).await?;
+    join(&active, &caller, "owner").await?;
+    for n in 1..MAX_WORKSPACES {
+        let other = create!(app::modules::workspaces::models::Workspace::factory() { owner: &caller, name: format!("W{n:04}") }).await?;
+        join(&other, &caller, "owner").await?;
+    }
+    let at_the_bound = overview(&app, &caller, json!({ "workspace_slug": active.slug })).await;
+    assert_eq!(at_the_bound["workspaces"].as_array().unwrap().len(), MAX_WORKSPACES);
+    assert!(at_the_bound.get("workspaces_truncated").is_none());
+
+    let one_more =
+        create!(app::modules::workspaces::models::Workspace::factory() { owner: &caller, name: "A first" }).await?;
+    join(&one_more, &caller, "owner").await?;
+    let past = overview(&app, &caller, json!({ "workspace_slug": active.slug })).await;
+    assert_eq!(past["workspaces"].as_array().unwrap().len(), MAX_WORKSPACES);
+    assert_eq!(past["workspaces_truncated"], true);
+    let active_rows: Vec<&Value> = past["workspaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["is_active"] == true)
+        .collect();
+    assert_eq!(
+        active_rows.len(),
+        1,
+        "the active workspace is listed even past the bound"
+    );
+    let _ = a;
+    Ok(())
+}
+
+// ---- review I1: each team's active cycle does not depend on the other teams' cycles ----
+
+#[laravel::test]
+async fn board_overview_shows_every_teams_active_cycle_whatever_the_others_have(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let busy = create!(Team::factory() { workspace: &a.workspace, name: "Busy", key: "BUSY" }).await?;
+    // More open cycles than any fixed read could hold, all newer than the other team's current one.
+    for number in 1..=1005_u32 {
+        create!(Cycle::factory() {
+            team: &busy, number: number, name: format!("Open {number}"),
+            starts_at: now() - 1.hours(), ends_at: now() + 5.days(),
+        })
+        .await?;
+    }
+    cycle_of(&a, 1, now() - 10.days(), now() + 10.days()).await?;
+    cycle_of(&a, 2, now() - 20.days(), now() - 11.days()).await?;
+
     let body = overview(&app, &a.user, json!({})).await;
-    assert_eq!(body["teams"].as_array().unwrap().len(), teams as usize);
+    let by_key = |key: &str| {
+        body["teams"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|team| team["key"] == key)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        by_key("AAA")["active_cycle"]["number"],
+        1,
+        "the older team's only current cycle is shown"
+    );
+    // The latest start wins.
+    assert_eq!(by_key("BUSY")["active_cycle"]["number"], 1005);
     Ok(())
 }

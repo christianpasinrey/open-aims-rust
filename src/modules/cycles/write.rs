@@ -31,6 +31,9 @@ pub struct TeamQuery {
 
 /// What a new cycle is made of.
 pub struct NewCycleInput {
+    /// `None` is "Cycle N"; a blank string is kept as it is (the tool's PHP stores it). The page never passes
+    /// one: the request middleware turns "" and whitespace into null before the handler reads it, so a new caller
+    /// that skips that middleware must decide for itself.
     pub name: Option<String>,
     pub number: Option<u32>,
     pub starts_at: Timestamp,

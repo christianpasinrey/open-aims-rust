@@ -2,7 +2,8 @@
 //!
 //! The filters run in SQL as PHP's do; `is_current` ignores `completed_at` (a cycle closed early
 //! that still spans now is "current" in the row and absent from the `current` view). Newest start
-//! first, ties by id (PHP leaves them open); at most [`MAX_CYCLES`](super::MAX_CYCLES) cycles.
+//! first, ties by id (PHP leaves them open). The list holds at most [`MAX_CYCLES`](super::MAX_CYCLES) cycles: past
+//! it `count` is still the number of matching cycles and `truncated: true` is added (PHP lists every cycle).
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -67,23 +68,36 @@ async fn cycles_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
     let team = team_by_key(&ws, &args.get("team_key").map(php_string).unwrap_or_default()).await?;
 
     let now = laravel::now().timestamp();
-    let mut cycles = ws.query::<Cycle>().filter(Cycle::team_id.eq(team.id));
-    cycles = match args.get("view").map(php_string).as_deref().unwrap_or("all") {
-        "current" => cycles.filter(Cycle::completed_at.is_null() & Cycle::starts_at.le(now) & Cycle::ends_at.ge(now)),
-        "upcoming" => cycles.filter(Cycle::starts_at.gt(now)),
-        "completed" => cycles.filter(Cycle::completed_at.is_not_null() | Cycle::ends_at.lt(now)),
-        _ => cycles,
+    let view = args.get("view").map(php_string).unwrap_or_else(|| "all".to_owned());
+    let matching = || {
+        let cycles = ws.query::<Cycle>().filter(Cycle::team_id.eq(team.id));
+        match view.as_str() {
+            "current" => {
+                cycles.filter(Cycle::completed_at.is_null() & Cycle::starts_at.le(now) & Cycle::ends_at.ge(now))
+            }
+            "upcoming" => cycles.filter(Cycle::starts_at.gt(now)),
+            "completed" => cycles.filter(Cycle::completed_at.is_not_null() | Cycle::ends_at.lt(now)),
+            _ => cycles,
+        }
     };
-    let cycles = cycles
+    // One row more than the bound says whether the list was cut; `count` stays the number of matching cycles.
+    let mut cycles = matching()
         .order_by(Cycle::starts_at.desc())
         .order_by(Cycle::id)
-        .limit(MAX_CYCLES)
+        .limit(MAX_CYCLES + 1)
         .get()
         .await?;
+    let truncated = cycles.len() as u64 > MAX_CYCLES;
+    cycles.truncate(MAX_CYCLES as usize);
+    let count = if truncated {
+        matching().count().await?
+    } else {
+        cycles.len() as u64
+    };
 
-    Ok(json!({
+    let mut answer = json!({
         "team_key": team.key,
-        "count": cycles.len(),
+        "count": count,
         "cycles": cycles.iter().map(|cycle| json!({
             "number": cycle.number,
             "name": cycle.name,
@@ -93,5 +107,9 @@ async fn cycles_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
             "is_current": spans(cycle, now),
             "url": cycle_url(cycle.number, &team.key),
         })).collect::<Vec<_>>(),
-    }))
+    });
+    if truncated {
+        answer["truncated"] = json!(true);
+    }
+    Ok(answer)
 }
