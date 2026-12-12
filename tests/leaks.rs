@@ -4970,7 +4970,10 @@ mod phase_3_task_9 {
             (got["total_issues"].clone(), got["teams"].clone()),
             (json!(2), json!(["ENG"]))
         );
-        assert_eq!((got["completed_issues"].clone(), got["progress_percent"].clone()), (json!(0), json!(0)));
+        assert_eq!(
+            (got["completed_issues"].clone(), got["progress_percent"].clone()),
+            (json!(0), json!(0))
+        );
         // The milestone has ENG-1 only: B's issue on its id is not counted.
         assert_eq!(got["milestones"].as_array().unwrap().len(), 1);
         assert_eq!(
@@ -5174,8 +5177,8 @@ mod phase_3_task_9 {
             .archived_at(laravel::now())
             .await?;
         let ws_a = data.a.door().await?;
-        let counts = app::modules::projects::counts::milestone_counts_including_archived(&ws_a, &[data.a.milestone.id])
-            .await?;
+        let counts =
+            app::modules::projects::counts::milestone_counts_including_archived(&ws_a, &[data.a.milestone.id]).await?;
         assert_eq!(counts.get(&data.a.milestone.id), Some(&(1, 0)), "only ENG-1");
         // And an archived issue of A's own counts, which the milestone page's count leaves out.
         Issue::factory()
@@ -5187,8 +5190,8 @@ mod phase_3_task_9 {
             .project_milestone_id(data.a.milestone.id)
             .archived_at(laravel::now())
             .await?;
-        let counts = app::modules::projects::counts::milestone_counts_including_archived(&ws_a, &[data.a.milestone.id])
-            .await?;
+        let counts =
+            app::modules::projects::counts::milestone_counts_including_archived(&ws_a, &[data.a.milestone.id]).await?;
         assert_eq!(counts.get(&data.a.milestone.id), Some(&(2, 1)));
         let page = app::modules::projects::counts::milestone_counts(&ws_a, &[data.a.milestone.id]).await?;
         assert_eq!(page.get(&data.a.milestone.id), Some(&(1, 0)));
@@ -5202,7 +5205,8 @@ mod phase_3_task_9 {
         let (a, b) = two_workspaces(&app).await?;
         support::join(&b.workspace, &a.user, "member").await?;
         let mine = create!(Project::factory() { workspace: &a.workspace, name: "Shared in A", slug: "shared" }).await?;
-        let theirs = create!(Project::factory() { workspace: &b.workspace, name: "Shared in B", slug: "shared" }).await?;
+        let theirs =
+            create!(Project::factory() { workspace: &b.workspace, name: "Shared in B", slug: "shared" }).await?;
         let (slug_a, slug_b) = (a.workspace.slug.clone(), b.workspace.slug.clone());
 
         for (workspace, name) in [(&slug_a, "Shared in A"), (&slug_b, "Shared in B")] {
@@ -5216,7 +5220,8 @@ mod phase_3_task_9 {
                 .await,
             );
             assert_eq!(got["name"], name);
-            let listed = payload(&call_tool(&app, &a.user, "projects-list", json!({ "workspace_slug": workspace })).await);
+            let listed =
+                payload(&call_tool(&app, &a.user, "projects-list", json!({ "workspace_slug": workspace })).await);
             assert_eq!(listed["count"], 1);
             assert_eq!(listed["projects"][0]["name"], name);
         }
@@ -5240,8 +5245,15 @@ mod phase_3_task_9 {
 
         let (ws_a, ws_b) = (a.door().await?, b.door().await?);
         assert_eq!(ws_a.query::<Project>().pluck(Project::name).await?, vec!["Shared in A"]);
-        assert_eq!(ws_b.query::<Project>().pluck(Project::name).await?, vec!["Renamed in B"]);
-        let milestones = |project: &Project| ProjectMilestone::query().filter(ProjectMilestone::project_id.eq(project.id)).count();
+        assert_eq!(
+            ws_b.query::<Project>().pluck(Project::name).await?,
+            vec!["Renamed in B"]
+        );
+        let milestones = |project: &Project| {
+            ProjectMilestone::query()
+                .filter(ProjectMilestone::project_id.eq(project.id))
+                .count()
+        };
         assert_eq!((milestones(&mine).await?, milestones(&theirs).await?), (1, 0));
         Ok(())
     }

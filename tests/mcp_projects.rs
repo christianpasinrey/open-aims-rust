@@ -656,17 +656,38 @@ async fn team_keys_are_capped_at_100_and_deduplicated_in_linear_time(app: Applic
     let quiet =
         |name: &str, keys: Value| json!({ "name": name, "team_keys": keys, "skip_scrum": true, "skip_plan": true });
 
-    let at_the_cap = call_tool(&app, &a.user, "projects-create", quiet("At the cap", many_keys("AAA", 100))).await;
+    let at_the_cap = call_tool(
+        &app,
+        &a.user,
+        "projects-create",
+        quiet("At the cap", many_keys("AAA", 100)),
+    )
+    .await;
     assert_eq!(at_the_cap["isError"], false, "{at_the_cap}");
     assert!(named("At the cap").await?.is_some());
 
     let before = Project::query().count().await?;
-    let over = call_tool(&app, &a.user, "projects-create", quiet("Over the cap", many_keys("AAA", 101))).await;
-    assert_eq!(error_text(&over), "The team keys field must not have more than 100 items.");
+    let over = call_tool(
+        &app,
+        &a.user,
+        "projects-create",
+        quiet("Over the cap", many_keys("AAA", 101)),
+    )
+    .await;
+    assert_eq!(
+        error_text(&over),
+        "The team keys field must not have more than 100 items."
+    );
     assert_eq!(Project::query().count().await?, before, "nothing was written");
 
     // 100 copies of one key are one team.
-    let repeated = call_tool(&app, &a.user, "projects-create", quiet("Repeated", json!(vec!["aaa"; 100]))).await;
+    let repeated = call_tool(
+        &app,
+        &a.user,
+        "projects-create",
+        quiet("Repeated", json!(vec!["aaa"; 100])),
+    )
+    .await;
     assert_eq!(repeated["isError"], false, "{repeated}");
     let links = ProjectTeam::query()
         .filter(ProjectTeam::project_id.eq(named("Repeated").await?.unwrap().id))
@@ -677,7 +698,10 @@ async fn team_keys_are_capped_at_100_and_deduplicated_in_linear_time(app: Applic
     // A JSON object counts by its entries, as an array does.
     let object: serde_json::Map<String, Value> = (0..101).map(|n| (format!("k{n}"), json!("AAA"))).collect();
     let refused = call_tool(&app, &a.user, "projects-create", quiet("Object", Value::Object(object))).await;
-    assert_eq!(error_text(&refused), "The team keys field must not have more than 100 items.");
+    assert_eq!(
+        error_text(&refused),
+        "The team keys field must not have more than 100 items."
+    );
     Ok(())
 }
 

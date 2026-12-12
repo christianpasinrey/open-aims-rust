@@ -377,9 +377,7 @@ async fn assert_ids_are_the_rows(name: &str, reply: &Value, target: Option<u64>)
     if let Some(id) = payload.get("plan").and_then(|plan| plan.get("id")) {
         let current = Plan::query()
             .filter(
-                Plan::planable_type.eq(PROJECT_PLANABLE)
-                    & Plan::planable_id.eq(project_id)
-                    & Plan::is_current.eq(true),
+                Plan::planable_type.eq(PROJECT_PLANABLE) & Plan::planable_id.eq(project_id) & Plan::is_current.eq(true),
             )
             .first()
             .await?
@@ -601,17 +599,24 @@ pub async fn assert_projects_case(app: &Application, cases: &[Value], name: &str
         .position(|case| case["name"] == name)
         .expect("a case of the file");
     let case = &cases[position];
-    let outcomes = OUTCOMES
-        .get_or_try_init(|| Box::pin(replay_all(app, cases)))
-        .await?;
+    let outcomes = OUTCOMES.get_or_try_init(|| Box::pin(replay_all(app, cases))).await?;
     let outcome = &outcomes[position];
     let (reply, expected) = (&outcome.reply, &case["response"]);
     // What the replay compares besides the text: the envelope (one text item, a request id).
     assert_eq!(reply["jsonrpc"], "2.0", "{name}");
     if expected.get("error").is_none() {
-        let content = reply["result"]["content"].as_array().unwrap_or_else(|| panic!("{name}: {reply}"));
-        assert_eq!(content.len(), expected["content"].as_array().unwrap().len(), "{name}: content items");
-        assert_eq!(content[0]["type"], expected["content"][0]["type"], "{name}: content type");
+        let content = reply["result"]["content"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{name}: {reply}"));
+        assert_eq!(
+            content.len(),
+            expected["content"].as_array().unwrap().len(),
+            "{name}: content items"
+        );
+        assert_eq!(
+            content[0]["type"], expected["content"][0]["type"],
+            "{name}: content type"
+        );
     }
 
     // PHP answered with a JSON-RPC error: no deviation of this port keeps it.
