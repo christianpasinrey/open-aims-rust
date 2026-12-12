@@ -9,6 +9,7 @@ use laravel::prelude::*;
 use serde_json::Value;
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::modules::issues::identifier::IssueCall;
 use crate::modules::issues::models::{Issue, IssueResource};
 use crate::modules::issues::{activity, identifier};
 use crate::modules::media::files;
@@ -54,7 +55,8 @@ async fn add_link(ws: &CurrentWorkspace, issue: &Issue, form: LinkForm) -> larav
                 url: Some(form.url),
                 created_by_user_id: user_id,
             })
-            .await?;
+            .await
+            .map_err(|error| identifier::gone_since_read(IssueCall::Child, error))?;
         activity::resource_added(
             ws,
             issue,
@@ -82,7 +84,8 @@ async fn add_file(ws: &CurrentWorkspace, issue: &Issue, form: FileForm) -> larav
                 url: None,
                 created_by_user_id: user_id,
             })
-            .await?;
+            .await
+            .map_err(|error| identifier::gone_since_read(IssueCall::Child, error))?;
         files::attach(ws, &resource, &form.file, written).await?;
         activity::resource_added(ws, issue, Some(user_id), resource.id, "file", &resource.name, None).await
     })

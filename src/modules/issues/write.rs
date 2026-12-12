@@ -428,7 +428,8 @@ async fn set_archived(ws: &CurrentWorkspace, issue: &Issue, at: Option<Timestamp
 /// The write of an archive or an unarchive, shared with the `issues-archive` MCP tool (which records
 /// no activity, as PHP's does not): `archived_at` set or cleared. `ws.update` locks the row and
 /// writes in its own transaction, which joins the caller's (a savepoint inside it), so nothing more
-/// is needed here.
+/// is needed here. `issue` was read through this door (the fill changes no reference): gone since
+/// is [`identifier::IssueNotFound::Issue`].
 pub async fn write_archived(ws: &CurrentWorkspace, issue: &Issue, at: Option<Timestamp>) -> laravel::Result<Issue> {
     ws.update(
         issue,
@@ -437,6 +438,7 @@ pub async fn write_archived(ws: &CurrentWorkspace, issue: &Issue, at: Option<Tim
         },
     )
     .await
+    .map_err(|error| identifier::gone_since_read(IssueCall::Row, error))
 }
 
 /// `DELETE /issues/{identifier}`: a soft delete, with no activity (as PHP).
@@ -447,8 +449,12 @@ pub async fn destroy(ws: CurrentWorkspace, Params(identifier): Params<String>) -
 }
 
 /// The soft delete of an issue, shared with the `issues-delete` MCP tool. Neither records activity (as PHP).
+/// `issue` was read through this door: gone since (a project trash took it) is
+/// [`identifier::IssueNotFound::Issue`].
 pub async fn trash_issue(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Result<()> {
-    ws.trash(issue).await
+    ws.trash(issue)
+        .await
+        .map_err(|error| identifier::gone_since_read(IssueCall::Row, error))
 }
 
 /// The ids a request points at, which PHP checks with `exists:<table>,id` over the whole database

@@ -16,8 +16,9 @@ use super::graph::issue_graph;
 use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::validation::{Rules, php_bool, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
+use crate::modules::issues::identifier::{self, IssueCall, IssueNotFound};
 use crate::modules::issues::models::{Issue, IssueRelation};
-use crate::modules::issues::refs::find_issue_by_identifier;
+use crate::modules::issues::refs::{find_issue_by_identifier, issue_not_found_text};
 use crate::modules::teams::models::Team;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
@@ -114,10 +115,14 @@ async fn issues_link(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
     let args = validate(&IssuesLink, arguments)?;
 
-    let from = find_issue_by_identifier(&ws, &args.get("from").map(php_string).unwrap_or_default())
+    let (from_typed, to_typed) = (
+        args.get("from").map(php_string).unwrap_or_default(),
+        args.get("to").map(php_string).unwrap_or_default(),
+    );
+    let from = find_issue_by_identifier(&ws, &from_typed)
         .await?
         .map_err(ToolError::Message)?;
-    let to = find_issue_by_identifier(&ws, &args.get("to").map(php_string).unwrap_or_default())
+    let to = find_issue_by_identifier(&ws, &to_typed)
         .await?
         .map_err(ToolError::Message)?;
 
@@ -142,8 +147,17 @@ async fn issues_link(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
         // Both issues locked in id order, whichever way the call names them: concurrent calls
         // queue here instead of each seeing no edge.
         let (first, second) = if from.id < to.id { (&from, &to) } else { (&to, &from) };
-        ws.lock(first).await?;
-        ws.lock(second).await?;
+        for issue in [first, second] {
+            // Both were read through this door above: one gone since is the lookup's "not found".
+            if let Err(error) = ws.lock(issue).await {
+                let error = identifier::gone_since_read(IssueCall::Row, error);
+                if error.downcast_ref::<IssueNotFound>() != Some(&IssueNotFound::Issue) {
+                    return Err(error);
+                }
+                let typed = if issue.id == from.id { &from_typed } else { &to_typed };
+                return Ok(Err(issue_not_found_text(typed)));
+            }
+        }
 
         let mut ends = IssueRelation::source_issue_id.eq(from.id) & IssueRelation::target_issue_id.eq(to.id);
         if symmetric {

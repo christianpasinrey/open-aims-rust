@@ -9,9 +9,10 @@ use async_trait::async_trait;
 use laravel::model::Fill;
 use serde_json::{Value, json};
 
-use super::lookup::{IDENTIFIER_RULE, resolve_or_no_active_workspace, team_and_issue};
+use super::lookup::{IDENTIFIER_RULE, not_found_since_lookup, resolve_or_no_active_workspace, team_and_issue};
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
+use crate::modules::issues::identifier::{self, IssueCall};
 use crate::modules::issues::models::Comment;
 
 const DESCRIPTION: &str = "Post a markdown comment on an issue as the authenticated user.";
@@ -77,7 +78,13 @@ async fn issues_comment(ctx: &McpContext, arguments: &Value) -> Result<Value, To
             parent_comment_id: None,
             body: args.get("body").map(php_string).unwrap_or_default(),
         })
-        .await?;
+        .await
+        // The issue was read through this door just above: refused as a parent now, it is gone.
+        .map_err(|error| {
+            not_found_since_lookup(identifier::gone_since_read(IssueCall::Child, error), || {
+                format!("Issue {typed} not found.")
+            })
+        })?;
 
     Ok(json!({
         "comment_id": comment.id,
