@@ -24,10 +24,6 @@ GET /graphs/{graph}/impact
 GET /initiatives
 GET /initiatives/{slug}
 GET /map
-GET /projects
-GET /projects/{slug}
-GET /projects/{slug}/milestones/{milestone}
-GET /projects/{slug}/preview
 GET /settings
 GET /settings/appearance
 GET /settings/developer
@@ -50,10 +46,6 @@ HEAD /graphs/{graph}/impact
 HEAD /initiatives
 HEAD /initiatives/{slug}
 HEAD /map
-HEAD /projects
-HEAD /projects/{slug}
-HEAD /projects/{slug}/milestones/{milestone}
-HEAD /projects/{slug}/preview
 HEAD /settings
 HEAD /settings/appearance
 HEAD /settings/developer

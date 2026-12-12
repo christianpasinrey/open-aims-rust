@@ -11,6 +11,7 @@ use crate::http::handlers::{
 use crate::http::middleware::{require_password, resolve_workspace};
 use crate::modules::issues::routes as issues;
 use crate::modules::plans::routes as plans;
+use crate::modules::projects::read_routes::read_routes as project_read_routes;
 use crate::modules::projects::routes as projects;
 use crate::modules::teams::labels::routes as labels;
 use crate::modules::teams::routes as teams;
@@ -64,6 +65,7 @@ pub fn routes(route: &mut Router) {
         route.any("/dashboard", dashboard::show);
         issues::routes(route);
         plans::routes(route);
+        project_read_routes(route);
         projects::routes(route);
         labels::routes(route);
         teams::routes(route);
