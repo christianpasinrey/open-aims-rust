@@ -771,3 +771,39 @@ async fn issues_create_answers_the_estimate_like_php(app: Application) -> larave
     }
     Ok(())
 }
+
+/// Review 3.1, M4: the issue page re-encodes an `estimate_changed` payload with the same rule
+/// (PHP decodes the stored JSON and `json_encode`s it again): a whole value below 1e17 is an
+/// integer, from 1e17 up and fractions stay floats (`p3-1-core-numbers.json`'s tokens).
+#[laravel::test]
+async fn estimate_changed_payloads_follow_phps_number_rule(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let issue = issue_numbered(&a, 10).await?;
+    for (from, to) in [(9_007_199_254_741_000.0_f64, 3.0_f64), (1e17, 2.5)] {
+        create!(IssueActivity::factory() {
+            issue_id: issue.id,
+            actor_user_id: a.user.id,
+            kind: "estimate_changed",
+            payload: json!({ "from": from, "to": to }),
+        })
+        .await?;
+    }
+
+    let props = props_of(&app, &a.user, "/issues/AAA-10").await;
+    let mut payloads: Vec<Value> = props["activities"]
+        .as_array()
+        .expect("activities")
+        .iter()
+        .filter(|activity| activity["kind"] == "estimate_changed")
+        .map(|activity| activity["payload"].clone())
+        .collect();
+    payloads.sort_by_key(Value::to_string);
+    assert_eq!(
+        payloads,
+        [
+            json!({ "from": 1e17, "to": 2.5 }),
+            json!({ "from": 9_007_199_254_741_000_i64, "to": 3 }),
+        ]
+    );
+    Ok(())
+}

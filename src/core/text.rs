@@ -122,5 +122,8 @@ mod tests {
         assert_eq!(php_number(99_999_999_999_999_984.0), json!(99_999_999_999_999_980_i64));
         assert_eq!(php_number(1e17), json!(1e17));
         assert!(php_number(1e17).is_f64());
+        // Known difference, recorded (review 3.1 N1): PHP writes `-0` for negative zero, this
+        // writes `0`. A client can store it (`-0` passes `numeric|min:0`); both read as zero.
+        assert_eq!(php_number(-0.0), json!(0));
     }
 }
