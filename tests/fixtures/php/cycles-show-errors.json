@@ -1,0 +1,96 @@
+[
+    {
+        "name": "show_without_team",
+        "uri": "/cycles/3",
+        "status": 404,
+        "body": {
+            "message": "Team is required."
+        }
+    },
+    {
+        "name": "show_blank_team",
+        "uri": "/cycles/3?team=",
+        "status": 404,
+        "body": {
+            "message": "Team is required."
+        }
+    },
+    {
+        "name": "show_unknown_team",
+        "uri": "/cycles/3?team=NOPE",
+        "status": 404,
+        "body": {
+            "message": "Team not found."
+        }
+    },
+    {
+        "name": "show_team_of_another_workspace",
+        "uri": "/cycles/1?team=OTH",
+        "status": 404,
+        "body": {
+            "message": "Team not found."
+        }
+    },
+    {
+        "name": "show_unknown_number",
+        "uri": "/cycles/99?team=CYC",
+        "status": 404,
+        "body": {
+            "message": "Cycle not found."
+        }
+    },
+    {
+        "name": "show_number_of_another_team",
+        "uri": "/cycles/1?team=EMP",
+        "status": 404,
+        "body": {
+            "message": "Cycle not found."
+        }
+    },
+    {
+        "name": "show_number_zero",
+        "uri": "/cycles/0?team=CYC",
+        "status": 404,
+        "body": {
+            "message": "Cycle not found."
+        }
+    },
+    {
+        "name": "show_leading_zeros",
+        "uri": "/cycles/0003?team=CYC",
+        "status": 200,
+        "body": "page"
+    },
+    {
+        "name": "show_not_a_number",
+        "uri": "/cycles/abc?team=CYC",
+        "status": 404,
+        "body": {
+            "message": "The route cycles/abc could not be found."
+        }
+    },
+    {
+        "name": "show_number_beyond_u32",
+        "uri": "/cycles/4294967296?team=CYC",
+        "status": 404,
+        "body": {
+            "message": "Cycle not found."
+        }
+    },
+    {
+        "name": "show_number_beyond_i64",
+        "uri": "/cycles/99999999999999999999?team=CYC",
+        "status": 500,
+        "body": {
+            "message": "Server Error"
+        }
+    },
+    {
+        "name": "show_team_array",
+        "uri": "/cycles/3?team[]=CYC",
+        "status": 404,
+        "body": {
+            "message": "Team is required."
+        }
+    }
+]

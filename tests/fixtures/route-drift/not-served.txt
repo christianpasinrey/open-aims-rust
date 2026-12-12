@@ -13,8 +13,6 @@ DELETE /settings/developer/tokens/{tokenId}
 DELETE /settings/github
 DELETE /settings/profile
 DELETE /views/{view}
-GET /cycles
-GET /cycles/{number}
 GET /gh/install
 GET /gh/install/callback
 GET /graphs/map
@@ -35,8 +33,6 @@ GET /trash
 GET /views
 GET /views/{view}
 GET /workspace/github
-HEAD /cycles
-HEAD /cycles/{number}
 HEAD /gh/install
 HEAD /gh/install/callback
 HEAD /graphs/map
@@ -59,14 +55,12 @@ HEAD /views/{view}
 HEAD /workspace/github
 OPTIONS /settings
 OPTIONS /settings/github
-PATCH /cycles/{number}
 PATCH /favourites/{id}
 PATCH /initiatives/{slug}
 PATCH /settings
 PATCH /settings/github
 PATCH /settings/profile
 PATCH /views/{view}
-POST /cycles
 POST /cycles/{number}/resources
 POST /favourites/toggle
 POST /gh/reconcile
