@@ -43,3 +43,65 @@ export function safeFavouriteHref(
 
     return safeHref(href);
 }
+
+/** How the sidebar renders a stored favourite (see {@link favouriteTarget}). */
+export type FavouriteTarget =
+    | { kind: 'app'; href: string }
+    | {
+          kind: 'external';
+          href: string;
+          target: '_blank';
+          rel: 'noopener noreferrer';
+      }
+    | { kind: 'text' };
+
+/**
+ * A stored favourite as the sidebar renders it. Only an app path is an Inertia `Link`: an Inertia
+ * visit to another origin that answers plain HTML is written into a frame of the app's own origin,
+ * where its scripts would run with the user's session. An absolute http(s) address is a plain
+ * anchor opened apart (`noopener noreferrer`); anything {@link safeFavouriteHref} drops is text.
+ */
+export function favouriteTarget(
+    href: string | null | undefined,
+): FavouriteTarget {
+    const safe = safeFavouriteHref(href);
+
+    if (!safe) {
+        return { kind: 'text' };
+    }
+
+    if (safe.startsWith('/')) {
+        return { kind: 'app', href: safe };
+    }
+
+    return {
+        kind: 'external',
+        href: safe,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+    };
+}
+
+/** The element and attributes of a favourite's link in the sidebar. */
+export function favouriteLink(href: string | null | undefined): {
+    element: 'link' | 'a' | 'span';
+    attributes: Record<string, string>;
+} {
+    const target = favouriteTarget(href);
+
+    switch (target.kind) {
+        case 'app':
+            return { element: 'link', attributes: { href: target.href } };
+        case 'external':
+            return {
+                element: 'a',
+                attributes: {
+                    href: target.href,
+                    target: target.target,
+                    rel: target.rel,
+                },
+            };
+        default:
+            return { element: 'span', attributes: {} };
+    }
+}
