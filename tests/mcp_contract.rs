@@ -85,6 +85,40 @@ async fn ported_tools_match_the_php_contract(app: Application) -> laravel::Resul
     Ok(())
 }
 
+/// Phase 3's twelve tools (task 3.9's five, task 3.10's seven) are all published, in PHP's order, and
+/// each equals PHP's entry (`ported_tools_match_the_php_contract` compares the entries).
+#[laravel::test]
+async fn the_twelve_phase_3_tools_are_listed_in_php_order(app: Application) -> laravel::Result<()> {
+    const PHASE_3: [&str; 12] = [
+        "cycles-list",
+        "cycles-get",
+        "cycles-create",
+        "initiatives-list",
+        "initiatives-create",
+        "projects-list",
+        "projects-get",
+        "projects-create",
+        "projects-update",
+        "projects-add-milestone",
+        "views-list",
+        "board-overview",
+    ];
+    let listed: Vec<String> = listed_tools(&app)
+        .await?
+        .iter()
+        .map(|tool| name(tool).to_owned())
+        .filter(|tool| PHASE_3.contains(&tool.as_str()))
+        .collect();
+    assert_eq!(listed, PHASE_3);
+    let php: Vec<String> = php_tools()
+        .iter()
+        .map(|tool| name(tool).to_owned())
+        .filter(|tool| PHASE_3.contains(&tool.as_str()))
+        .collect();
+    assert_eq!(php, PHASE_3, "PHP lists them in this order");
+    Ok(())
+}
+
 /// Clients show tools in the order they are listed.
 #[laravel::test]
 async fn tools_list_order_matches_php_for_ported_tools(app: Application) -> laravel::Result<()> {
@@ -283,6 +317,36 @@ const LENIENT: &[(&str, &str)] = &[
         "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
     ),
     // ---- end Phase 3 task 9 ----
+    // ---- Phase 3 task 10 ----
+    (
+        "cycles_list_view_null",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "cycles_get_number_as_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "cycles_create_number_as_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "cycles_create_name_null_is_the_default",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "initiatives_list_state_null_is_no_filter",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "initiatives_list_limit_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "initiatives_create_state_null_is_planned",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    // ---- end Phase 3 task 10 ----
     // ---- Task 2.8 ----
     (
         "issues_unarchive_string_one",
@@ -344,6 +408,36 @@ const REFUSED_FOR_ITS_VALUE: &[&str] = &[
     "projects_add_milestone_name_201",
     "projects_add_milestone_validation_errors",
     // ---- end Phase 3 task 9 ----
+    // ---- Phase 3 task 10 ----
+    "cycles_list_view_invalid",
+    "cycles_list_team_17",
+    "cycles_list_team_empty",
+    "cycles_get_number_zero",
+    "cycles_get_number_negative",
+    "cycles_get_validation_errors",
+    "cycles_create_name_201",
+    "cycles_create_number_zero",
+    "cycles_create_number_negative",
+    "cycles_create_ends_before_starts",
+    "cycles_create_dates_not_dates",
+    "cycles_create_team_17",
+    "initiatives_list_state_invalid",
+    "initiatives_list_limit_0",
+    "initiatives_list_limit_101",
+    "initiatives_list_validation_errors",
+    "initiatives_create_owner_too_long",
+    "initiatives_create_name_201",
+    "initiatives_create_name_empty",
+    "initiatives_create_state_invalid",
+    "initiatives_create_color_10_is_a_failure_in_php",
+    "initiatives_create_color_33",
+    "initiatives_create_icon_65",
+    "initiatives_create_dates_not_dates",
+    "initiatives_create_validation_errors",
+    "cycles_create_with_t_and_z",
+    "cycles_create_with_an_offset",
+    "initiatives_create_dates_with_t_and_z",
+    // ---- end Phase 3 task 10 ----
     "issues_get_invalid_identifier",
     "board_issue_invalid_identifier",
     "board_issues_query_too_long",
