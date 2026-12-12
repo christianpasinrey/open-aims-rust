@@ -344,6 +344,15 @@ foreach ([
 }
 write_fixture($outDir, 'projects-read-errors.json', $p34_errors);
 
+// The file the section uploaded, from the redirected storage (as section p2-4 does).
+foreach (DB::table('media')->where('model_type', App\Modules\Projects\Models\ProjectResource::class)->pluck('id') as $p34_mediaId) {
+    $p34_dir = storage_path('app/public').DIRECTORY_SEPARATOR.$p34_mediaId;
+    foreach (glob($p34_dir.DIRECTORY_SEPARATOR.'*') ?: [] as $p34_stored) {
+        @unlink($p34_stored);
+    }
+    @rmdir($p34_dir);
+}
+
 DB::rollBack();
 app()->forgetInstance('current.workspace');
 app('auth')->forgetGuards();
