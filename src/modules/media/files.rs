@@ -18,7 +18,7 @@ use tokio::io::AsyncReadExt;
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::issues::models::IssueResource;
-use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
+use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, MEDIA_OWNERS, Media};
 
 pub const DISK: &str = "public";
 pub const ATTACHMENT: &str = "attachment";
@@ -31,13 +31,10 @@ const EXECUTABLE: [&str; 8] = ["html", "htm", "xhtml", "shtml", "svg", "xml", "j
 /// Text that starts a page or a script whatever the file is called.
 const MARKUP: [&str; 6] = ["<!doctype html", "<html", "<svg", "<?xml", "<script", "<iframe"];
 
-/// The media owner classes `Media::in_workspace` lists. A `Mediable` whose class is not here is
-/// refused by [`attach`] and [`delete_media_of`]: the door could never find its rows, so a delete
-/// would silently leave them and their public files behind. Keep it equal to `in_workspace`.
-const SCOPED_OWNERS: [&str; 1] = [ISSUE_RESOURCE_MEDIA];
-
 /// A model that owns media rows: PHP's `HasMedia`, whose class name is the rows' `model_type`.
-/// `Media::in_workspace` (and [`SCOPED_OWNERS`]) must list the same class.
+/// `Media::in_workspace` and `MEDIA_OWNERS` must list the same class: [`attach`] and
+/// [`delete_media_of`] refuse any other, since the door could never find its rows and a delete would
+/// silently leave them and their public files behind.
 pub trait Mediable {
     const MORPH_CLASS: &'static str;
 
@@ -302,7 +299,7 @@ pub async fn delete_media_of<R: Mediable>(ws: &CurrentWorkspace, resource: &R) -
 }
 
 fn ensure_scoped<R: Mediable>() -> laravel::Result<()> {
-    if SCOPED_OWNERS.contains(&R::MORPH_CLASS) {
+    if MEDIA_OWNERS.contains(&R::MORPH_CLASS) {
         Ok(())
     } else {
         Err(laravel::Error::msg(format!(
@@ -361,6 +358,26 @@ mod tests {
 
     fn text(content: &str) -> Classified {
         classify(content.as_bytes(), content.len() as u64, None)
+    }
+
+    /// The owner classes the helpers accept are exactly the ones `Media::in_workspace` scopes, in both
+    /// directions: one accepted but not scoped would delete nothing; one scoped but not accepted would
+    /// be refused although the door can see its rows.
+    #[test]
+    fn the_accepted_owner_classes_are_the_ones_the_door_scopes() {
+        use std::collections::BTreeSet;
+
+        use crate::core::workspace::WorkspaceOwned;
+
+        let condition = format!("{:?}", Media::in_workspace(1));
+        let class = regex::Regex::new(r#""(App(?:\\\\[A-Za-z]+)+)""#).expect("a valid pattern");
+        let scoped: BTreeSet<String> = class
+            .captures_iter(&condition)
+            .map(|found| found[1].replace(r"\\", r"\"))
+            .collect();
+        assert!(!scoped.is_empty(), "no class found in {condition}");
+        let accepted: BTreeSet<String> = MEDIA_OWNERS.iter().map(|class| (*class).to_owned()).collect();
+        assert_eq!(accepted, scoped);
     }
 
     #[test]

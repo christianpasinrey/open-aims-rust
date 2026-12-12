@@ -16,6 +16,10 @@ pub const PROJECT_RESOURCE_MEDIA: &str = r"App\Modules\Projects\Models\ProjectRe
 /// The `model_type` of a cycle resource's file.
 pub const CYCLE_RESOURCE_MEDIA: &str = r"App\Modules\Cycles\Models\CycleResource";
 
+/// Every owner class `Media::in_workspace` scopes: what `media::files` accepts from a `Mediable`.
+/// `files`' test `the_accepted_owner_classes_are_the_ones_the_door_scopes` fails when the two differ.
+pub const MEDIA_OWNERS: [&str; 3] = [ISSUE_RESOURCE_MEDIA, PROJECT_RESOURCE_MEDIA, CYCLE_RESOURCE_MEDIA];
+
 /// A file of spatie/laravel-medialibrary (`media`). The table has no foreign key and its owner is
 /// polymorphic (`model_type`, `model_id`), so no reference can be declared: a media row is in a
 /// workspace when its owner is, and the owner types are listed one by one in `in_workspace`. A row
