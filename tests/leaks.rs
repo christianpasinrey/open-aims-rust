@@ -3715,7 +3715,8 @@ mod phase_3_cycles {
             .await?;
 
         // And A's issues pointing at B's state and B's label.
-        let b_label = create!(app::modules::teams::models::Label::factory() { team: &b.team, name: "Secret label of B" }).await?;
+        let b_label =
+            create!(app::modules::teams::models::Label::factory() { team: &b.team, name: "Secret label of B" }).await?;
         let corrupt = Issue::factory()
             .in_team(&a.team, &a.states[4], &a.user)
             .create()
@@ -3724,7 +3725,8 @@ mod phase_3_cycles {
             .cycle_id(cycle.id)
             .workflow_state_id(b.states[4].id)
             .await?;
-        create!(app::modules::teams::models::IssueLabel::factory() { issue_id: corrupt.id, label_id: b_label.id }).await?;
+        create!(app::modules::teams::models::IssueLabel::factory() { issue_id: corrupt.id, label_id: b_label.id })
+            .await?;
 
         let show = app.get("/cycles/1?team=AAA").acting_as(&a.user).await;
         show.assert_ok();
@@ -3740,7 +3742,12 @@ mod phase_3_cycles {
             json!({ "total": 2, "completed": 1, "started": 0, "percent": 50, "scope_change_percent": null }),
             "B's issue is not counted and an issue with a state of B is not completed"
         );
-        let own = props["issues"].as_array().unwrap().iter().find(|issue| issue["number"] == 51).unwrap();
+        let own = props["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|issue| issue["number"] == 51)
+            .unwrap();
         assert_eq!((&own["state"], &own["labels"]), (&Value::Null, &json!([])));
         assert_eq!(props["labels_breakdown"], json!([]));
 

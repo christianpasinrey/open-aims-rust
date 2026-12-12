@@ -148,7 +148,10 @@ mod tests {
     /// oracle the counting by days is compared with. The ideal line is PHP's expression too.
     fn php_series(entries: &[Entry<'_>], starts_at: Timestamp, ends_at: Timestamp, now: Timestamp) -> Value {
         let first = starts_at.as_second().div_euclid(DAY_SECONDS);
-        let last = ends_at.as_second().div_euclid(DAY_SECONDS).min(first + MAX_POINTS as i64 - 1);
+        let last = ends_at
+            .as_second()
+            .div_euclid(DAY_SECONDS)
+            .min(first + MAX_POINTS as i64 - 1);
         let up_to = now.as_microsecond().min(ends_at.as_microsecond());
         let mut points: Vec<(String, i64, i64, i64, bool)> = Vec::new();
         for day in first..=last {
@@ -235,8 +238,16 @@ mod tests {
             let span = (length.max(1) + 10) * 86_400;
             let moment = |rng: &mut Rng| {
                 let at = start - 5 * 86_400 + i64::try_from(rng.below(u64::try_from(span).unwrap())).unwrap();
-                let at = if rng.below(5) == 0 { at.div_euclid(86_400) * 86_400 + 86_399 } else { at };
-                if rng.below(4) == 0 { None } else { Some(Timestamp::from_second(at).unwrap()) }
+                let at = if rng.below(5) == 0 {
+                    at.div_euclid(86_400) * 86_400 + 86_399
+                } else {
+                    at
+                };
+                if rng.below(4) == 0 {
+                    None
+                } else {
+                    Some(Timestamp::from_second(at).unwrap())
+                }
             };
             let entries: Vec<Entry<'_>> = (0..rng.below(30))
                 .map(|_| Entry {

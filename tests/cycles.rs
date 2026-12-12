@@ -1415,7 +1415,13 @@ mod more {
             props["assignees"],
             json!([{ "user": null, "completed": 2, "total": 3, "percent": 67 }])
         );
-        assert!(props["issues"].as_array().unwrap().iter().all(|issue| issue["assignee"].is_null()));
+        assert!(
+            props["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|issue| issue["assignee"].is_null())
+        );
         let text = serde_json::to_string(props).unwrap();
         assert!(leavers.iter().all(|leaver| !text.contains(&leaver.email)));
         Ok(())
