@@ -298,10 +298,13 @@ fn plan_urls() -> Regex {
     Regex::new(r"/plans/\d+/raw").unwrap()
 }
 
-/// One case's answer (the JSON-RPC reply) and its effects, both with slugs as placeholders.
+/// One case's answer (the JSON-RPC reply) and its effects, both with slugs as placeholders, and what
+/// was wrong with the ids it answered (review 3.9 m-d: checked per case, so a wrong id fails only its
+/// own case instead of panicking inside the shared replay and failing all of them).
 pub struct Outcome {
     pub reply: Value,
     pub effects: Value,
+    pub id_problem: Option<String>,
 }
 
 /// Replays every case once, in file order, on one fresh world, and keeps what each one answered and
@@ -344,27 +347,30 @@ pub async fn replay_all(app: &Application, cases: &[Value]) -> laravel::Result<V
                 None => None,
             },
         };
-        assert_ids_are_the_rows(case["name"].as_str().unwrap(), &reply, target).await?;
+        let id_problem = ids_are_the_rows(case["name"].as_str().unwrap(), &reply, target).await?;
         let effects = slugs.swap(&Box::pin(snapshot(target)).await?);
         outcomes.push(Outcome {
             reply: swap_reply(&slugs, &reply),
             effects,
+            id_problem,
         });
     }
     Ok(outcomes)
 }
 
-/// The fixtures write ids as ordinals, so the ids a tool answers are checked here against the rows:
+/// The fixtures write ids as ordinals, so the ids a tool answers are checked here against the rows
+/// (a mismatch is returned, and asserted by its own case):
 /// `milestone_id` is the milestone just added, `plan.id` the project's current plan.
-async fn assert_ids_are_the_rows(name: &str, reply: &Value, target: Option<u64>) -> laravel::Result<()> {
-    let Some(project_id) = target else { return Ok(()) };
+async fn ids_are_the_rows(name: &str, reply: &Value, target: Option<u64>) -> laravel::Result<Option<String>> {
+    let Some(project_id) = target else { return Ok(None) };
     let Some(payload) = reply["result"]["content"][0]["text"]
         .as_str()
         .and_then(|text| serde_json::from_str::<Value>(text).ok())
         .filter(|_| reply["result"]["isError"] == false)
     else {
-        return Ok(());
+        return Ok(None);
     };
+    let mut problems = Vec::new();
     if let Some(id) = payload.get("milestone_id") {
         let newest = ProjectMilestone::query()
             .filter(ProjectMilestone::project_id.eq(project_id))
@@ -372,7 +378,12 @@ async fn assert_ids_are_the_rows(name: &str, reply: &Value, target: Option<u64>)
             .first()
             .await?
             .expect("the milestone was added");
-        assert_eq!(*id, json!(newest.id), "{name}: milestone_id is the new row's id");
+        if *id != json!(newest.id) {
+            problems.push(format!(
+                "{name}: milestone_id {id} is not the new row's id {}",
+                newest.id
+            ));
+        }
     }
     if let Some(id) = payload.get("plan").and_then(|plan| plan.get("id")) {
         let current = Plan::query()
@@ -382,9 +393,14 @@ async fn assert_ids_are_the_rows(name: &str, reply: &Value, target: Option<u64>)
             .first()
             .await?
             .expect("a current plan");
-        assert_eq!(*id, json!(current.id), "{name}: plan.id is the current plan's id");
+        if *id != json!(current.id) {
+            problems.push(format!(
+                "{name}: plan.id {id} is not the current plan's id {}",
+                current.id
+            ));
+        }
     }
-    Ok(())
+    Ok((!problems.is_empty()).then(|| problems.join("; ")))
 }
 
 static OUTCOMES: tokio::sync::OnceCell<Vec<Outcome>> = tokio::sync::OnceCell::const_new();
@@ -602,7 +618,10 @@ pub async fn assert_projects_case(app: &Application, cases: &[Value], name: &str
     let outcomes = OUTCOMES.get_or_try_init(|| Box::pin(replay_all(app, cases))).await?;
     let outcome = &outcomes[position];
     let (reply, expected) = (&outcome.reply, &case["response"]);
-    // What the replay compares besides the text: the envelope (one text item, a request id).
+    // What the replay compares besides the text: the envelope (`jsonrpc`, one text item) and the ids
+    // the tool answered against the rows. The JSON-RPC `id` is not compared (review 3.9 m-c): each
+    // call sends its own.
+    assert_eq!(outcome.id_problem, None, "{name}");
     assert_eq!(reply["jsonrpc"], "2.0", "{name}");
     if expected.get("error").is_none() {
         let content = reply["result"]["content"]
