@@ -58,6 +58,7 @@ async fn every_initiative_write_locks_the_initiative_first(app: Application) -> 
     db::manager().before_executing(|query| {
         let sql = query.sql.to_lowercase();
         let entry = if sql.contains("for update") && sql.contains("from `initiatives`") {
+            PAIR_LOCKS.lock().unwrap().push(sql.clone());
             "initiative lock".to_owned()
         } else {
             format!("query: {sql}")
@@ -102,5 +103,43 @@ async fn every_initiative_write_locks_the_initiative_first(app: Application) -> 
         .await;
     assert_eq!(response.status().as_u16(), 302, "detach");
     first_in_the_transaction(&STATEMENTS.lock().unwrap(), "detach");
+
+    // Final review m6: an edit that sets another initiative as the parent locks both rows in one
+    // statement, in id order (the issue parent-pair rule), so two edits that make A and B each other's
+    // parent queue on the lower id instead of each holding its row and waiting for the other's
+    // foreign-key lock (a deadlock, a `500`). PHP accepts the cycle (D43) and so does the port.
+    let other_initiative = create!(Initiative::factory() { workspace_id: a.workspace.id, slug: "parent" }).await?;
+    for (what, body) in [
+        ("set a parent", json!({ "parent_initiative_id": other_initiative.id })),
+        ("clear the parent", json!({ "parent_initiative_id": null })),
+    ] {
+        STATEMENTS.lock().unwrap().clear();
+        PAIR_LOCKS.lock().unwrap().clear();
+        let response = app
+            .patch(format!("/initiatives/{slug}"))
+            .acting_as(&a.user)
+            .json(body)
+            .await;
+        assert_eq!(response.status().as_u16(), 302, "{what}");
+        first_in_the_transaction(&STATEMENTS.lock().unwrap(), what);
+        let locks: Vec<String> = PAIR_LOCKS.lock().unwrap().drain(..).collect();
+        let pair = what == "set a parent";
+        // The first lock is the edit's own (the update then locks its row again through the door).
+        assert_eq!(
+            locks[0].contains("`initiatives`.`id` in (") && locks[0].contains("order by `initiatives`.`id` asc"),
+            pair,
+            "{what}: {}",
+            locks[0]
+        );
+    }
+    let stored = Initiative::query()
+        .filter(Initiative::id.eq(initiative.id))
+        .first()
+        .await?
+        .expect("the initiative");
+    assert_eq!(stored.parent_initiative_id, None);
     Ok(())
 }
+
+/// The SQL of every initiative lock statement, for the pair-lock check.
+static PAIR_LOCKS: Mutex<Vec<String>> = Mutex::new(Vec::new());

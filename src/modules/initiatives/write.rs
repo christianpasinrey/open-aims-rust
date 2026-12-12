@@ -243,7 +243,7 @@ pub async fn update(ws: CurrentWorkspace, Params(slug): Params<String>, request:
     // The stamp rule reads the row as stored now and the parent check reads another initiative:
     // the row is locked first.
     db::transaction(async |_| {
-        let locked = ws.lock(&initiative).await?;
+        let locked = lock_with_parent(&ws, &initiative, &form.parent_initiative_id).await?;
         let parent = match form.parent_initiative_id {
             Sometimes::Present(parent) => Sometimes::Present(parent_in_workspace(&ws, parent, Some(locked.id)).await?),
             Sometimes::Missing => Sometimes::Missing,
@@ -269,6 +269,35 @@ pub async fn update(ws: CurrentWorkspace, Params(slug): Params<String>, request:
     .await?;
 
     Ok(Redirect::back())
+}
+
+/// The first statement of an edit: the initiative's row, and when the edit names another initiative
+/// as the parent, both rows in one `FOR UPDATE` in id order (the issue parent pair's rule). Two edits
+/// that make A and B each other's parent (a cycle PHP accepts, D43) then queue on the lower id;
+/// locking only their own rows, each held it and waited for the other's foreign-key lock (a deadlock,
+/// a `500`; final review m6). A parent that is not an initiative of the workspace is not locked (the
+/// edit stores `null` for it, as before).
+async fn lock_with_parent(
+    ws: &CurrentWorkspace,
+    initiative: &Initiative,
+    parent: &Sometimes<Option<i64>>,
+) -> laravel::Result<Initiative> {
+    let other = match parent {
+        Sometimes::Present(Some(id)) => u64::try_from(*id).ok().filter(|id| *id != initiative.id),
+        _ => None,
+    };
+    let Some(other) = other else {
+        return ws.lock(initiative).await;
+    };
+    ws.query::<Initiative>()
+        .filter(Initiative::id.is_in(vec![initiative.id, other]))
+        .order_by(Initiative::id)
+        .lock_for_update()
+        .get()
+        .await?
+        .into_iter()
+        .find(|row| row.id == initiative.id)
+        .ok_or_else(|| laravel::abort_with(404, "Initiative not found."))
 }
 
 #[laravel::input]
