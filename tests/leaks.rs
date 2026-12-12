@@ -3568,3 +3568,167 @@ async fn leak_issues_index_and_issues_list_name_assignees_only_while_members(app
     Ok(())
 }
 // ---- end Phase 2 task 11 ----
+
+// ---- Phase 3 task 4 ----
+mod projects_read_leaks {
+    use super::*;
+    use app::modules::projects::models::ProjectActivity;
+
+    async fn get_json(app: &Application, user: &User, uri: &str) -> (u16, serde_json::Value) {
+        let response = app.get(uri).acting_as(user).header("accept", "application/json").await;
+        let text = response.text();
+        // A page answers HTML to a plain GET: keep its text; errors and previews are JSON.
+        let body = serde_json::from_str(&text).unwrap_or(serde_json::Value::String(text));
+        (response.status().into(), body)
+    }
+
+    /// B's project slug and B's milestone id, asked by a member of A: the answer of a nonexistent
+    /// one, on the four read routes; A's own rows are listed.
+    #[laravel::test]
+    async fn leak_project_read_routes(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let a_project = create!(Project::factory() { workspace: &a.workspace, slug: "mine", name: "Mine" }).await?;
+        let a_milestone = create!(ProjectMilestone::factory() { project: &a_project }).await?;
+        let b_project = create!(Project::factory() { workspace: &b.workspace, slug: "theirs", name: "Theirs" }).await?;
+        let b_milestone = create!(ProjectMilestone::factory() { project: &b_project }).await?;
+
+        let list = get_json(&app, &a.user, "/projects").await;
+        assert_eq!(list.0, 200);
+        let page = app.get("/projects").acting_as(&a.user).await;
+        let names: Vec<String> = page.assert_inertia().page().props["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|project| project["name"].as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(names, ["Mine"]);
+        let filtered = app.get("/projects?team=BBB").acting_as(&a.user).await;
+        // B's team key is no team here (PHP: an unknown key filters nothing): A's own list, no team.
+        assert_eq!(
+            filtered.assert_inertia().page().props["projects"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(filtered.assert_inertia().page().props["team"], json!(null));
+
+        for (route, own) in [("/projects/{}", 200), ("/projects/{}/preview", 200)] {
+            let mine = get_json(&app, &a.user, &route.replace("{}", "mine")).await;
+            assert_eq!(mine.0, own, "{route}: A's own project");
+            let theirs = get_json(&app, &a.user, &route.replace("{}", "theirs")).await;
+            let nothing = get_json(&app, &a.user, &route.replace("{}", "nothing")).await;
+            assert_eq!(theirs, nothing, "{route}: B's project answers like a nonexistent one");
+            assert_eq!(theirs.0, 404);
+        }
+        let milestone = |slug: &str, id: u64| format!("/projects/{slug}/milestones/{id}");
+        assert_eq!(get_json(&app, &a.user, &milestone("mine", a_milestone.id)).await.0, 200);
+        let theirs = get_json(&app, &a.user, &milestone("theirs", b_milestone.id)).await;
+        let nothing = get_json(&app, &a.user, &milestone("nothing", b_milestone.id)).await;
+        assert_eq!(theirs, nothing, "B's project and milestone");
+        // B's milestone under A's project: the message of a milestone that is not there.
+        let crossed = get_json(&app, &a.user, &milestone("mine", b_milestone.id)).await;
+        let unknown = get_json(&app, &a.user, &milestone("mine", 999_999_999)).await;
+        assert_eq!(crossed, unknown);
+        assert_eq!(crossed.0, 404);
+        Ok(())
+    }
+
+    /// Corrupt rows of A's project that point at B: an issue of B, a label of B, an activity naming
+    /// B's label, milestone and user, B's user as lead and member. Nothing of B shows, nothing is a 500.
+    #[laravel::test]
+    async fn leak_project_read_corrupt_rows(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let project = create!(Project::factory() {
+            workspace: &a.workspace, slug: "mine", name: "Mine", lead_user_id: b.user.id,
+        })
+        .await?;
+        let milestone = create!(ProjectMilestone::factory() { project: &project, name: "Own milestone" }).await?;
+        let b_label = create!(Label::factory() { team: &b.team, name: "secret-label" }).await?;
+        let b_project = create!(Project::factory() { workspace: &b.workspace, name: "Theirs" }).await?;
+        let b_milestone = create!(ProjectMilestone::factory() { project: &b_project, name: "secret-ms" }).await?;
+
+        // An issue of B (B's team and state, a title of B's) claiming A's project and milestone, and
+        // one of A as the control.
+        let leaked = Issue::factory()
+            .in_team(&b.team, &b.states[4], &b.user)
+            .create()
+            .number(77)
+            .title("secret-issue")
+            .project_id(project.id)
+            .project_milestone_id(milestone.id)
+            .await?;
+        let own = Issue::factory()
+            .in_team(&a.team, &a.states[4], &a.user)
+            .create()
+            .number(78)
+            .title("own-issue")
+            .project_id(project.id)
+            .project_milestone_id(milestone.id)
+            .await?;
+        let (project_id, label_id) = (project.id, b_label.id);
+        db::query!("INSERT INTO project_labels (project_id, label_id) VALUES ({project_id}, {label_id})")
+            .statement()
+            .await?;
+        let (project_id, user_id) = (project.id, b.user.id);
+        db::query!("INSERT INTO project_members (project_id, user_id, role) VALUES ({project_id}, {user_id}, 'lead')")
+            .statement()
+            .await?;
+        for (kind, payload) in [
+            (
+                "label_added",
+                json!({ "label_id": b_label.id, "label_name": "secret-label", "label_color": "#000" }),
+            ),
+            (
+                "milestone_added",
+                json!({ "milestone_id": b_milestone.id, "milestone_name": "secret-ms" }),
+            ),
+            ("lead_set", json!({ "user_id": b.user.id, "user_name": "secret-user" })),
+        ] {
+            create!(ProjectActivity::factory() {
+                project_id: project.id, actor_user_id: b.user.id, kind: kind, payload: payload,
+            })
+            .await?;
+        }
+
+        for uri in [
+            "/projects".to_owned(),
+            "/projects/mine".to_owned(),
+            "/projects/mine/preview".to_owned(),
+            format!("/projects/mine/milestones/{}", milestone.id),
+        ] {
+            let (status, body) = get_json(&app, &a.user, &uri).await;
+            assert_eq!(status, 200, "{uri}");
+            let text = body.to_string();
+            for secret in [
+                "secret-issue",
+                "secret-label",
+                "secret-ms",
+                "secret-user",
+                b.user.email.as_str(),
+                b.user.name.as_str(),
+                b.team.key.as_str(),
+            ] {
+                assert!(!text.contains(secret), "{uri} shows {secret}");
+            }
+        }
+        let page = app.get("/projects/mine").acting_as(&a.user).await;
+        let props = page.assert_inertia().page().props.clone();
+        assert_eq!(
+            props["progress"]["total"], 1,
+            "only A's issue is counted ({} is B's)",
+            leaked.id
+        );
+        assert_eq!(props["issues"][0]["title"], "own-issue");
+        assert_eq!(props["issues"][0]["id"], own.id);
+        assert_eq!(props["project"]["lead"], json!(null));
+        assert_eq!(props["labels"], json!([]));
+        let list = app.get("/projects").acting_as(&a.user).await;
+        let list = list.assert_inertia().page().props["projects"][0].clone();
+        assert_eq!(list["total_issues"], 1);
+        assert_eq!(list["lead"], json!(null));
+        assert_eq!(list["members"], json!([]));
+        Ok(())
+    }
+}
+// ---- end Phase 3 task 4 ----

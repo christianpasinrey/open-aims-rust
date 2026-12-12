@@ -1424,6 +1424,22 @@ Characterization first (`tests/issues_core.rs`, committed and green on the untou
 
 **`after_or_equal:<field>`** (for `cycles-create`): Laravel's `compareDates` against another field, `>=` on timestamps where a side that is not a date is `null`. So it passes against a missing, null or unreadable other side (that field's own rules report it), fails for a value that is not a date against a date (Laravel lists it after the `date` message), passes when neither is a date, and always fails for a value that is neither a string nor a number. Message "The :attribute field must be a date after or equal to :date." with `:date` the other field's display name. Only a field the same rules declare may be named: a literal date, or a word Laravel would read as a relative date (`today`), is refused at boot (review 3.1, M9). "A date" is the port's narrowed `date` rule. Known difference: `php_number(-0.0)` writes `0`, PHP `-0` (review 3.1, N1).
 
+### Task 3.4: projects read (index, show, preview, milestone page)
+
+Files: `src/modules/projects/{counts,list,lookup,show,preview,milestone_show,read_routes}.rs`; dump section `tools/reference/sections/p3-4-projects-read.php`; tests `tests/projects_read.rs`, `tests/projects_read_queries.rs`, leak tests in `tests/leaks.rs` (`projects_read_leaks`). `issues/detail.rs` made `payload_id`, `present` and `only_if_found` `pub(crate)` (a pure move, its own commit) so the project page blanks payload names the same way.
+
+- **Counts (D48, D49).** `counts::issue_counts(ws, project_ids, Archived)` and `milestone_counts(ws, ids)`: two `pluck` queries (all the issues of the ids, then those in a state of type `completed`) and a tally in memory. The list counts archived issues, the project and milestone pages do not, the preview counts by `completed_at`. Trashed issues never count (the door).
+- **Sort (list).** The inner order by name is the database's; `status`, `target` (no date last) and `issues` (biggest first) are stable sorts in memory, which gives PHP's `ORDER BY` including its tie-break by name.
+- **Users (D46).** A lead, member, assignee, creator or actor is shown only while a member of the workspace (`member_users`). A milestone page's assignee buckets are keyed by `assignee_user_id` as PHP, so a bucket of a member who left has `user: null`; the project page buckets by the present assignee, as PHP does with its loaded relation, so his issues join the unassigned bucket.
+- **Activity payloads (D47).** `lead_set`, `member_added`, `member_removed` (user id), `label_added`, `label_removed` (label id) and the `milestone_*` kinds (milestone id) keep only the id when the row is not found in the workspace; kinds that name nothing foreign pass; **a kind the page does not know has every value `null`** (fail closed; PHP shows what is stored).
+- **Deviation (D29).** `linked_branches`, `linked_pull_requests`, `available_github_sources` are `[]` until Phase 5.
+- **Deviation (D37).** A `{milestone}` that is not a number or does not fit `u64` answers 404.
+- **PHP JSON detail.** The preview's `issues.progress` is `0` or `1` for whole values: Laravel's JSON encoder does not preserve the zero fraction, so it goes through `php_number`.
+- **D50.** `projects/Show` emits `milestones[].target_date` as `2026-02-01T00:00:00.000000Z` (a `Carbon`); the other pages `YYYY-MM-DD`.
+- **Query counts** (shared middleware included): list 16, project page 33, milestone page 22, preview 7, the same with 1 and 21 rows of everything.
+- **Ties.** PHP does not order issues with the same priority and `updated_at`; the port adds `id`. Projects' teams and labels are listed by id (PHP's `belongsToMany` load is unordered).
+- The routes live in `read_routes.rs` (not `routes.rs`) so the write task can own `routes.rs` without a conflict; both register from `src/routes/web.rs`.
+
 ## Phase 2 close-out
 
 Run on 2026-12-11 in a fresh worktree (branch `feat/phase-2-task-11`, base `feat/phase-2` at `5ba4ec3`): `npm ci`, `cargo clean` before the clean run (an empty `target/`), MySQL 8.4.3, databases `open_aims_rust_p2t11`, `open_aims_rust_test_p2t11*` and `aims_reference_p2t11` created for the run and dropped at the end. Every number below is from the final code of the branch.

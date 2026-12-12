@@ -1,0 +1,185 @@
+//! What the four read routes of a project share: finding the project, the `404`s, and the rows the
+//! project page and the milestone page both list (the issues, their states, labels and assignees).
+
+use std::collections::{HashMap, HashSet};
+
+use laravel::errors::Status;
+use serde_json::{Value, json};
+
+use crate::core::workspace::CurrentWorkspace;
+use crate::models::User;
+use crate::models::php_date::iso8601;
+use crate::modules::issues::handlers::{label_json, labels_by_issue};
+use crate::modules::issues::models::Issue;
+use crate::modules::projects::models::{Project, ProjectTeam};
+use crate::modules::teams::models::{Team, WorkflowState};
+use crate::modules::workspaces::members::member_users;
+
+/// The two `404`s of these routes, with PHP's messages.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error, Status)]
+#[status(404)]
+pub enum NotFound {
+    #[error("Project not found.")]
+    Project,
+    #[error("Milestone not found.")]
+    Milestone,
+}
+
+/// The issues a project or milestone page lists: PHP's cap.
+pub const ISSUE_LIMIT: u64 = 500;
+
+/// The live project of this workspace with that slug.
+pub async fn project_by_slug(ws: &CurrentWorkspace, slug: &str) -> laravel::Result<Result<Project, NotFound>> {
+    let project = ws.query::<Project>().filter(Project::slug.eq(slug)).first().await?;
+    Ok(project.ok_or(NotFound::Project))
+}
+
+pub fn user_json(user: &User) -> Value {
+    json!({ "id": user.id, "name": user.name, "email": user.email })
+}
+
+pub fn team_json(team: &Team) -> Value {
+    json!({ "id": team.id, "name": team.name, "key": team.key, "color": team.color })
+}
+
+pub fn state_json(state: &WorkflowState) -> Value {
+    json!({
+        "id": state.id, "name": state.name, "type": state.kind, "color": state.color, "position": state.position,
+    })
+}
+
+/// The project's teams, by id (PHP's `belongsToMany` load is unordered).
+pub async fn teams_of(ws: &CurrentWorkspace, project: &Project) -> laravel::Result<Vec<Team>> {
+    let ids = ws
+        .query::<ProjectTeam>()
+        .filter(ProjectTeam::project_id.eq(project.id))
+        .pluck(ProjectTeam::team_id)
+        .await?;
+    teams_by_ids(ws, ids).await
+}
+
+pub async fn teams_by_ids(ws: &CurrentWorkspace, ids: Vec<u64>) -> laravel::Result<Vec<Team>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    ws.query::<Team>()
+        .filter(Team::id.is_in(ids))
+        .order_by(Team::id)
+        .get()
+        .await
+}
+
+/// The states of `team_ids`, grouped by name with the first by position standing for the group
+/// (PHP's `->groupBy('name')->map(first)`), in the order the groups first appear.
+pub async fn states_by_name(ws: &CurrentWorkspace, team_ids: Vec<u64>) -> laravel::Result<Vec<WorkflowState>> {
+    if team_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let states = ws
+        .query::<WorkflowState>()
+        .filter(WorkflowState::team_id.is_in(team_ids))
+        .order_by(WorkflowState::position)
+        .order_by(WorkflowState::id)
+        .get()
+        .await?;
+    let mut seen = HashSet::new();
+    Ok(states
+        .into_iter()
+        .filter(|state| seen.insert(state.name.clone()))
+        .collect())
+}
+
+/// The project's (or milestone's) issues as both pages list them: not archived, urgent first and
+/// "no priority" last, newest update first, at most [`ISSUE_LIMIT`].
+pub async fn page_issues(ws: &CurrentWorkspace, scope: laravel::db::Condition) -> laravel::Result<Vec<Issue>> {
+    ws.query::<Issue>()
+        .filter(scope & Issue::archived_at.is_null())
+        .in_order_of(Issue::priority, [1_u8, 2, 3, 4, 0])
+        .order_by(Issue::updated_at.desc())
+        .order_by(Issue::id)
+        .limit(ISSUE_LIMIT)
+        .get()
+        .await
+}
+
+/// An issue's row as the project and milestone pages show it, with everything read once for all of
+/// `issues`: its team key, state, member assignee and labels. A state or label outside the workspace
+/// (a corrupt row) is `null`/absent; so is an assignee who is no longer a member.
+pub struct IssueRows {
+    pub teams: HashMap<u64, Team>,
+    pub states: HashMap<u64, WorkflowState>,
+    pub assignees: HashMap<u64, User>,
+    labels: HashMap<u64, Vec<crate::modules::teams::models::Label>>,
+}
+
+impl IssueRows {
+    pub async fn load(ws: &CurrentWorkspace, issues: &[Issue], extra_team_ids: &[u64]) -> laravel::Result<Self> {
+        let team_ids: Vec<u64> = issues
+            .iter()
+            .map(|issue| issue.team_id)
+            .chain(extra_team_ids.iter().copied())
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let teams = teams_by_ids(ws, team_ids).await?;
+        let state_ids: Vec<u64> = issues
+            .iter()
+            .map(|issue| issue.workflow_state_id)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        let states = if state_ids.is_empty() {
+            Vec::new()
+        } else {
+            ws.query::<WorkflowState>()
+                .filter(WorkflowState::id.is_in(state_ids))
+                .get()
+                .await?
+        };
+        let assignees = member_users(ws, issues.iter().filter_map(|issue| issue.assignee_user_id)).await?;
+        Ok(Self {
+            teams: teams.into_iter().map(|team| (team.id, team)).collect(),
+            states: states.into_iter().map(|state| (state.id, state)).collect(),
+            assignees,
+            labels: labels_by_issue(ws, issues).await?,
+        })
+    }
+
+    pub fn assignee(&self, issue: &Issue) -> Option<&User> {
+        issue.assignee_user_id.and_then(|id| self.assignees.get(&id))
+    }
+
+    pub fn state(&self, issue: &Issue) -> Option<&WorkflowState> {
+        self.states.get(&issue.workflow_state_id)
+    }
+
+    pub fn json(&self, issue: &Issue) -> Value {
+        let state = self.state(issue);
+        json!({
+            "id": issue.id,
+            "identifier": format!("{}-{}", self.teams.get(&issue.team_id).map_or("?", |team| team.key.as_str()), issue.number),
+            "title": issue.title,
+            "priority": issue.priority,
+            "state_name": state.map(|state| &state.name),
+            "state": state.map(|state| json!({ "name": state.name, "type": state.kind, "color": state.color })),
+            "assignee": self.assignee(issue).map(|user| json!({ "id": user.id, "name": user.name })),
+            "labels": self.labels.get(&issue.id).map(|labels| labels.iter().map(label_json).collect::<Vec<_>>()).unwrap_or_default(),
+            "updated_at": issue.updated_at.as_ref().map(iso8601),
+        })
+    }
+}
+
+/// `(int) round(done / total * 100)`, `0` for no issues.
+pub fn percent(done: u64, total: u64) -> u64 {
+    if total > 0 {
+        #[allow(
+            clippy::cast_precision_loss,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss
+        )]
+        let percent = ((done as f64 / total as f64) * 100.0).round() as u64;
+        percent
+    } else {
+        0
+    }
+}

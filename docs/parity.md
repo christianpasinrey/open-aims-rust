@@ -135,17 +135,17 @@ Two numbers must reconcile with `route:list`:
 | POST | `/projects/{slug}/labels` | projects.labels.attach | `Projects\ProjectWriteController@attachLabel` | web,auth,verified | redirect | P3 | todo |  |
 | DELETE | `/projects/{slug}/members/{userId}` | projects.members.detach | `Projects\ProjectWriteController@detachMember` | web,auth,verified | redirect | P3 | todo |  |
 | POST | `/projects/{slug}/members` | projects.members.attach | `Projects\ProjectWriteController@attachMember` | web,auth,verified | redirect | P3 | todo |  |
-| GET | `/projects/{slug}/milestones/{milestone}` | projects.milestones.show | `Projects\ProjectMilestoneDetailController@show` | web,auth,verified | Inertia `projects/milestones/Show` | P3 | todo |  |
+| GET | `/projects/{slug}/milestones/{milestone}` | projects.milestones.show | `Projects\ProjectMilestoneDetailController@show` | web,auth,verified | Inertia `projects/milestones/Show` | P3 | done | `projects::milestone_show::show`; `tests/projects_read.rs`, fixtures `inertia-project-milestone*.json`. A non-numeric or oversized `{milestone}` answers 404 (D37). |
 | PATCH | `/projects/{slug}/milestones/{milestone}` | projects.milestones.update | `Projects\ProjectWriteController@updateMilestone` | web,auth,verified | redirect | P3 | todo |  |
 | POST | `/projects/{slug}/milestones` | projects.milestones.store | `Projects\ProjectWriteController@storeMilestone` | web,auth,verified | redirect | P3 | todo |  |
-| GET | `/projects/{slug}/preview` | projects.preview | `Projects\ProjectPreviewController@show` | web,auth,verified | JSON | P3 | todo |  |
+| GET | `/projects/{slug}/preview` | projects.preview | `Projects\ProjectPreviewController@show` | web,auth,verified | JSON | P3 | done | `projects::preview::show`; `projects-preview.json`. `issues.progress` is `0`/`1` (not `0.0`/`1.0`): PHP's JSON drops the zero fraction. |
 | DELETE | `/projects/{slug}/resources/{id}` | projects.resources.destroy | `Projects\ProjectResourceController@destroy` | web,auth,verified | redirect | P3 | todo |  |
 | POST | `/projects/{slug}/resources` | projects.resources.store | `Projects\ProjectResourceController@store` | web,auth,verified | redirect | P3 | todo |  |
 | POST | `/projects/{slug}/restore` | projects.restore | `Projects\ProjectWriteController@restore` | web,auth,verified | redirect | P3 | todo | ⚠ Restores soft-deleted issues by `deleted_at` window with `withoutGlobalScopes` (ProjectWriteController.php:280-283); filters by `project_id` only. |
 | DELETE | `/projects/{slug}` | projects.destroy | `Projects\ProjectWriteController@destroy` | web,auth,verified | redirect | P3 | todo |  |
-| GET | `/projects/{slug}` | projects.show | `Projects\ProjectDetailController@show` | web,auth,verified | Inertia `projects/Show` | P3 | todo |  |
+| GET | `/projects/{slug}` | projects.show | `Projects\ProjectDetailController@show` | web,auth,verified | Inertia `projects/Show` | P3 | done | `projects::show::show`; the three GitHub props are `[]` until Phase 5 (D29). `tests/projects_read.rs`. |
 | PATCH | `/projects/{slug}` | projects.update | `Projects\ProjectWriteController@update` | web,auth,verified | redirect | P3 | todo |  |
-| GET | `/projects` | projects.index | `Projects\ProjectListController@index` | web,auth,verified | Inertia `projects/Index` | P3 | todo |  |
+| GET | `/projects` | projects.index | `Projects\ProjectListController@index` | web,auth,verified | Inertia `projects/Index` | P3 | done | `projects::list::index`; `tests/projects_read.rs`, fixtures `inertia-projects-index*.json`. |
 | POST | `/projects` | projects.store | `Projects\ProjectWriteController@store` | web,auth,verified | redirect | P3 | todo |  |
 | GET | `/trash` | trash.index | `Projects\TrashController@index` | web,auth,verified | Inertia `trash/Index` | P6 | todo | ⚠ Per-project count query with `withoutGlobalScopes` (TrashController.php:33), N+1 (one count per trashed project). |
 
@@ -278,9 +278,9 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/initiatives/Show.vue` | `GET /initiatives/{slug}` | tab, initiative, projects, available_projects, members, progress | no | todo |  |
 | `resources/js/pages/issues/Index.vue` | `GET /issues` | team, states, labels, projects, issues, priorities, filters ; issues, states, labels, projects, team, priorities, filters | yes | done | Whole page compared with `tests/fixtures/php/inertia-issues-index.json` (`issues_index_matches_the_php_contract`); empty-team branch in `issues_index_honours_each_filter`. |
 | `resources/js/pages/issues/Show.vue` | `GET /issues/{identifier}` | team, issue, comments, states, priorities, cycles, labels, projects, legacy_linked_pull_requests, linked_branches, linked_pull_requests, available_github_sources, activities, relations (`blocks`, `blocked_by`, `related`, `duplicate_of`; `IssueDetailController.php:319`) | no | partial | The four GitHub props (`legacy_linked_pull_requests`, `linked_branches`, `linked_pull_requests`, `available_github_sources`) are `[]` until Phase 5 (D8). `children` lists the real children (D6; the page renders them as "Sub-issues"). |
-| `resources/js/pages/projects/Index.vue` | `GET /projects` | team, projects, states, members, filters ; projects, states, team, members, filters | no | todo |  |
-| `resources/js/pages/projects/Show.vue` | `GET /projects/{slug}` | tab, progress, assignees, labels, available_labels, available_members, activities, states, project, issues, linked_branches, linked_pull_requests, available_github_sources | no | todo |  |
-| `resources/js/pages/projects/milestones/Show.vue` | `GET /projects/{slug}/milestones/{milestone}` | project, milestone, progress, state_breakdown, assignees, states, milestones, issues | no | todo |  |
+| `resources/js/pages/projects/Index.vue` | `GET /projects` | team, projects, states, members, filters ; projects, states, team, members, filters | no | done | Same props and order as PHP; a lead or member who left the workspace is `null`/absent (D46). |
+| `resources/js/pages/projects/Show.vue` | `GET /projects/{slug}` | tab, progress, assignees, labels, available_labels, available_members, activities, states, project, issues, linked_branches, linked_pull_requests, available_github_sources | no | partial | `linked_branches`, `linked_pull_requests` and `available_github_sources` are `[]` until Phase 5 (D29). Users who left are `null`/absent (D46); payload names that do not resolve in the workspace are `null` (D47); an activity of an unknown kind has every value `null`. |
+| `resources/js/pages/projects/milestones/Show.vue` | `GET /projects/{slug}/milestones/{milestone}` | project, milestone, progress, state_breakdown, assignees, states, milestones, issues | no | done | Same props and order as PHP; an assignee who left is `user: null` in their bucket (D46). |
 | `resources/js/pages/settings/Appearance.vue` | `GET /settings/appearance` | (none; `Route::inertia`) | no | todo |  |
 | `resources/js/pages/settings/Developer.vue` | `GET /settings/developer` | mcp | no | todo |  |
 | `resources/js/pages/settings/Profile.vue` | `GET /settings/profile` | mustVerifyEmail, status | no | todo |  |
@@ -705,10 +705,10 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Mcp/Workspaces/WorkspacesCreateTest.php` | 7 | MCP | - | todo |
 | `tests/Feature/Notifications/EmailNotificationsTest.php` | 8 | Notifications | - | todo |
 | `tests/Feature/PlanRawControllerTest.php` | 2 | Core | - | done |
-| `tests/Feature/Projects/ProjectDetailControllerTest.php` | 4 | Projects | - | todo |
-| `tests/Feature/Projects/ProjectListControllerTest.php` | 9 | Projects | - | todo |
-| `tests/Feature/Projects/ProjectMilestoneDetailTest.php` | 5 | Projects | - | todo |
-| `tests/Feature/Projects/ProjectMilestoneProgressTest.php` | 1 | Projects | - | todo |
+| `tests/Feature/Projects/ProjectDetailControllerTest.php` | 4 | Projects | `tests/projects_read.rs` | done |
+| `tests/Feature/Projects/ProjectListControllerTest.php` | 9 | Projects | `tests/projects_read.rs` | done |
+| `tests/Feature/Projects/ProjectMilestoneDetailTest.php` | 5 | Projects | `tests/projects_read.rs` | done |
+| `tests/Feature/Projects/ProjectMilestoneProgressTest.php` | 1 | Projects | `tests/projects_read.rs` | done |
 | `tests/Feature/Projects/ProjectMilestoneUpdateTest.php` | 6 | Projects | - | todo |
 | `tests/Feature/Projects/ProjectWriteControllerTest.php` | 8 | Projects | - | todo |
 | `tests/Feature/Settings/PersonalTokensTest.php` | 14 | Settings | - | todo |
