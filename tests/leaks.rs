@@ -3650,14 +3650,18 @@ mod projects_read_leaks {
 
         // An issue of B (B's team and state, a title of B's) claiming A's project and milestone, and
         // one of A as the control.
+        // B's issue is in a state that is not `completed` but has `completed_at`, so the preview's
+        // count and the state-based counts and percentages each tell it from A's (Done) issue.
         let leaked = Issue::factory()
-            .in_team(&b.team, &b.states[4], &b.user)
+            .in_team(&b.team, &b.states[2], &b.user)
             .create()
             .number(77)
             .title("secret-issue")
             .project_id(project.id)
             .project_milestone_id(milestone.id)
+            .completed_at(laravel::now().timestamp())
             .await?;
+        // A's own issue is assigned to B's user: not a member here, so unassigned.
         let own = Issue::factory()
             .in_team(&a.team, &a.states[4], &a.user)
             .create()
@@ -3665,7 +3669,39 @@ mod projects_read_leaks {
             .title("own-issue")
             .project_id(project.id)
             .project_milestone_id(milestone.id)
+            .assignee_user_id(b.user.id)
             .await?;
+        // Join rows and resources that point at B: A's team and B's team on the project, B's label
+        // on A's issue, a file resource created by B's user, and a resource and file of B's own.
+        let (project_id, own_id, a_team, b_team) = (project.id, own.id, a.team.id, b.team.id);
+        let b_label_id = b_label.id;
+        db::query!(
+            "INSERT INTO project_teams (project_id, team_id) VALUES ({project_id}, {a_team}), ({project_id}, {b_team})"
+        )
+        .statement()
+        .await?;
+        db::query!("INSERT INTO issue_labels (issue_id, label_id) VALUES ({own_id}, {b_label_id})")
+            .statement()
+            .await?;
+        let own_file = create!(app::modules::projects::models::ProjectResource::factory() {
+            project_id: project.id, kind: "file", name: "own.pdf", url: Option::<String>::None,
+            created_by_user_id: b.user.id,
+        })
+        .await?;
+        create!(app::modules::media::models::Media::factory() {
+            model_type: app::modules::media::models::PROJECT_RESOURCE_MEDIA,
+            model_id: own_file.id, file_name: "own.pdf",
+        })
+        .await?;
+        let b_file = create!(app::modules::projects::models::ProjectResource::factory() {
+            project_id: b_project.id, kind: "file", name: "secret-file.pdf", url: Option::<String>::None,
+        })
+        .await?;
+        create!(app::modules::media::models::Media::factory() {
+            model_type: app::modules::media::models::PROJECT_RESOURCE_MEDIA,
+            model_id: b_file.id, file_name: "secret-file.pdf",
+        })
+        .await?;
         let (project_id, label_id) = (project.id, b_label.id);
         db::query!("INSERT INTO project_labels (project_id, label_id) VALUES ({project_id}, {label_id})")
             .statement()
@@ -3705,6 +3741,7 @@ mod projects_read_leaks {
                 "secret-label",
                 "secret-ms",
                 "secret-user",
+                "secret-file",
                 b.user.email.as_str(),
                 b.user.name.as_str(),
                 b.team.key.as_str(),
@@ -3723,9 +3760,70 @@ mod projects_read_leaks {
         assert_eq!(props["issues"][0]["id"], own.id);
         assert_eq!(props["project"]["lead"], json!(null));
         assert_eq!(props["labels"], json!([]));
+        assert_eq!(
+            props["issues"][0]["assignee"],
+            json!(null),
+            "B's user is not a member here"
+        );
+        assert_eq!(
+            props["issues"][0]["labels"],
+            json!([]),
+            "B's label is not readable here"
+        );
+        assert_eq!(
+            props["assignees"],
+            json!([{ "user": null, "total": 1, "completed": 1, "percent": 100 }])
+        );
+        // The project's teams: A's own, not B's; so are the states and the label pool.
+        let team_ids: Vec<u64> = props["project"]["teams"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|team| team["id"].as_u64().unwrap())
+            .collect();
+        assert_eq!(team_ids, [a.team.id]);
+        let state_ids: Vec<u64> = props["states"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|state| state["id"].as_u64().unwrap())
+            .collect();
+        assert!(!state_ids.is_empty() && state_ids.iter().all(|id| a.state_ids().contains(id)));
+        assert_eq!(props["available_labels"], json!([]), "B's label is not in the pool");
+        // The milestone's counts and the resource's creator.
+        assert_eq!(props["project"]["milestones"][0]["issue_count"], 1);
+        assert_eq!(props["project"]["milestones"][0]["completed_count"], 1);
+        assert_eq!(props["project"]["milestones"][0]["percent"], 100);
+        assert_eq!(props["project"]["resources"][0]["creator"], json!(null));
+        assert_eq!(props["project"]["resources"].as_array().unwrap().len(), 1);
+
+        let (_, preview) = get_json(&app, &a.user, "/projects/mine/preview").await;
+        assert_eq!(preview["issues"]["total"], 1, "the preview counts only A's issues");
+        assert_eq!(preview["issues"]["completed"], 0, "B's completed_at is not counted");
+
+        let page = app
+            .get(format!("/projects/mine/milestones/{}", milestone.id))
+            .acting_as(&a.user)
+            .await;
+        let props = page.assert_inertia().page().props.clone();
+        assert_eq!(props["progress"]["total"], 1);
+        assert_eq!(props["progress"]["completed"], 1);
+        assert_eq!(props["progress"]["percent"], 100);
+        assert_eq!(props["milestones"][0]["percent"], 100);
+        assert_eq!(props["assignees"].as_array().unwrap().len(), 1);
+        assert_eq!(props["assignees"][0]["user"], json!(null));
+        let team_ids: Vec<u64> = props["project"]["teams"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|team| team["id"].as_u64().unwrap())
+            .collect();
+        assert_eq!(team_ids, [a.team.id]);
+
         let list = app.get("/projects").acting_as(&a.user).await;
         let list = list.assert_inertia().page().props["projects"][0].clone();
         assert_eq!(list["total_issues"], 1);
+        assert_eq!(list["completed_issues"], 1);
         assert_eq!(list["lead"], json!(null));
         assert_eq!(list["members"], json!([]));
         Ok(())

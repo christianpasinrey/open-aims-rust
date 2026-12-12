@@ -1427,7 +1427,10 @@ async fn a_leavers_issues_join_the_unassigned_bucket_on_both_pages(app: Applicat
         let buckets = page["props"]["assignees"].as_array().unwrap();
         let unassigned: Vec<&Value> = buckets.iter().filter(|bucket| bucket["user"].is_null()).collect();
         assert_eq!(unassigned.len(), 1, "{uri}: exactly one unassigned bucket: {buckets:?}");
-        assert_eq!(unassigned[0]["total"], 2, "{uri}: the unassigned and the leaver's issue");
+        assert_eq!(
+            unassigned[0]["total"], 2,
+            "{uri}: the unassigned and the leaver's issue"
+        );
         assert_eq!(unassigned[0]["completed"], 1, "{uri}");
         assert_eq!(buckets.len(), 2, "{uri}");
         assert!(!page.to_string().contains(&leaver.email), "{uri}");

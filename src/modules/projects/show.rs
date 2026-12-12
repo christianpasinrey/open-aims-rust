@@ -22,7 +22,8 @@ use crate::modules::plans::attach::{Planable, current_plan};
 use crate::modules::projects::counts::milestone_counts;
 use crate::modules::projects::list::workspace_users;
 use crate::modules::projects::lookup::{
-    IssueRows, assignee_buckets, page_issues, percent, project_by_slug, state_json, states_by_name, team_json, teams_of, user_json,
+    IssueRows, assignee_buckets, page_issues, percent, project_by_slug, state_json, states_by_name, team_json,
+    teams_of, user_json,
 };
 use crate::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource,

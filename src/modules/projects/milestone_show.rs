@@ -13,7 +13,8 @@ use crate::models::php_date::iso8601;
 use crate::modules::issues::models::Issue;
 use crate::modules::projects::counts::milestone_counts;
 use crate::modules::projects::lookup::{
-    IssueRows, NotFound, assignee_buckets, page_issues, percent, project_by_slug, state_json, states_by_name, team_json, teams_of,
+    IssueRows, NotFound, assignee_buckets, page_issues, percent, project_by_slug, state_json, states_by_name,
+    team_json, teams_of,
 };
 use crate::modules::projects::models::ProjectMilestone;
 

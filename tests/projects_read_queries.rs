@@ -9,10 +9,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use app::models::User;
 use app::modules::issues::models::Issue;
+use app::modules::media::models::{Media, PROJECT_RESOURCE_MEDIA};
+use app::modules::plans::models::{PROJECT_PLANABLE, Plan};
 use app::modules::projects::models::{
     Project, ProjectActivity, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
 };
-use app::modules::teams::models::{IssueLabel, Label};
+use app::modules::teams::models::{IssueLabel, Label, Team};
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -75,6 +77,30 @@ async fn grow_project(
         create!(IssueLabel::factory() { issue_id: issue.id, label_id: label.id }).await?;
         create!(ProjectMilestone::factory() { project: project, name: format!("Milestone {n}") }).await?;
         create!(ProjectResource::factory() { project_id: project.id, created_by_user_id: member.id }).await?;
+        let file = create!(ProjectResource::factory() {
+            project_id: project.id,
+            kind: "file",
+            name: format!("file {n}.pdf"),
+            url: Option::<String>::None,
+            created_by_user_id: member.id,
+        })
+        .await?;
+        create!(Media::factory() {
+            model_type: PROJECT_RESOURCE_MEDIA,
+            model_id: file.id,
+            file_name: format!("file-{n}.pdf"),
+        })
+        .await?;
+        // A member of the project of their own, and another team of the project.
+        let teammate = create!(User::factory() {}).await?;
+        join(&a.workspace, &teammate, "member").await?;
+        create!(ProjectMember::factory() { project_id: project.id, user_id: teammate.id }).await?;
+        let team = create!(Team::factory() { workspace: &a.workspace }).await?;
+        a.door()
+            .await?
+            .pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
+            .attach(&[team.id])
+            .await?;
         for (kind, payload) in [
             ("lead_set", json!({ "user_id": member.id, "user_name": "x" })),
             (
@@ -111,6 +137,10 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
         .attach(&[a.team.id])
         .await?;
     let milestone = create!(ProjectMilestone::factory() { project: &project, name: "Main" }).await?;
+    create!(Plan::factory() {
+        planable_type: PROJECT_PLANABLE, planable_id: project.id, format: "html", is_current: true,
+    })
+    .await?;
     let show = "/projects/pages".to_owned();
     let page = format!("/projects/pages/milestones/{}", milestone.id);
 
@@ -137,7 +167,7 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
 
     assert_eq!(one, twenty_one, "the pages' queries depend on the number of rows");
     // Pinned: the list, the project page, the milestone page, the preview.
-    assert_eq!(one, [16, 33, 22, 7], "queries per page: list, show, milestone, preview");
+    assert_eq!(one, [16, 33, 21, 7], "queries per page: list, show, milestone, preview");
     eprintln!("GET /projects, /projects/pages, milestone, preview: {one:?} queries");
     Ok(())
 }
