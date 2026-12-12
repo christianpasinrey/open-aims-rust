@@ -947,6 +947,13 @@ enum Duplicate {
     Refuse,
 }
 
+/// How [`Pivot`] reads the owner's join rows before writing.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum JoinRead {
+    /// `FOR UPDATE`: locks the rows read and, for an owner with none, the gap they would sit in.
+    Locking,
+}
+
 /// What [`Pivot::sync`] changed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Synced {
@@ -959,14 +966,16 @@ impl<P: JoinRow> Pivot<'_, P> {
     /// `syncWithoutDetaching`, and `firstOrCreate` for a join model). An id outside the workspace,
     /// or a user who is not a member, refuses the whole call with the reference's violation.
     pub async fn attach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
-        db::transaction(async |_| {
-            let existing = self.joined().await?;
-            self.insert(
-                ids.iter().copied().filter(|id| !existing.contains(id)),
-                Duplicate::AlreadyJoined,
-            )
-            .await
-        })
+        db::transaction(async |_| self.attach_with(JoinRead::Locking, ids).await).await
+    }
+
+    /// `attach`'s body, with the owner's join rows read as `read` says.
+    async fn attach_with(&self, read: JoinRead, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        let existing = self.joined(read).await?;
+        self.insert(
+            ids.iter().copied().filter(|id| !existing.contains(id)),
+            Duplicate::AlreadyJoined,
+        )
         .await
     }
 
@@ -1015,7 +1024,7 @@ impl<P: JoinRow> Pivot<'_, P> {
     pub async fn detach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
         removable::<P>()?;
         db::transaction(async |_| {
-            let existing = self.joined().await?;
+            let existing = self.joined(JoinRead::Locking).await?;
             let mut detached = Vec::new();
             for id in ids {
                 if existing.contains(id) && !detached.contains(id) {
@@ -1032,36 +1041,35 @@ impl<P: JoinRow> Pivot<'_, P> {
     /// so a join model with `REMOVABLE = false` is `NamedPathsOnly`, before anything is read.
     pub async fn sync(&self, ids: &[u64]) -> laravel::Result<Synced> {
         removable::<P>()?;
-        db::transaction(async |_| {
-            let existing = self.joined().await?;
-            let detached = existing
-                .iter()
-                .copied()
-                .filter(|id| !ids.contains(id))
-                .collect::<Vec<_>>();
-            self.remove(&detached).await?;
-            let attached = self
-                .insert(
-                    ids.iter().copied().filter(|id| !existing.contains(id)),
-                    Duplicate::AlreadyJoined,
-                )
-                .await?;
-            Ok(Synced { attached, detached })
-        })
-        .await
+        db::transaction(async |_| self.sync_with(JoinRead::Locking, ids).await).await
     }
 
-    /// The ids joined to the owner now, locked until the transaction ends, after
-    /// [`lock_owner`](Self::lock_owner).
-    async fn joined(&self) -> laravel::Result<Vec<u64>> {
-        self.lock_owner().await?;
-        let rows = self
-            .door
-            .query::<P>()
-            .filter(self.owner.eq(self.owner_id))
-            .lock_for_update()
-            .get()
+    /// `sync`'s body, with the owner's join rows read as `read` says.
+    async fn sync_with(&self, read: JoinRead, ids: &[u64]) -> laravel::Result<Synced> {
+        let existing = self.joined(read).await?;
+        let detached = existing
+            .iter()
+            .copied()
+            .filter(|id| !ids.contains(id))
+            .collect::<Vec<_>>();
+        self.remove(&detached).await?;
+        let attached = self
+            .insert(
+                ids.iter().copied().filter(|id| !existing.contains(id)),
+                Duplicate::AlreadyJoined,
+            )
             .await?;
+        Ok(Synced { attached, detached })
+    }
+
+    /// The ids joined to the owner now, after [`lock_owner`](Self::lock_owner), read as `read` says.
+    async fn joined(&self, read: JoinRead) -> laravel::Result<Vec<u64>> {
+        self.lock_owner().await?;
+        let rows = self.door.query::<P>().filter(self.owner.eq(self.owner_id));
+        let rows = match read {
+            JoinRead::Locking => rows.lock_for_update(),
+        };
+        let rows = rows.get().await?;
         Ok(rows.iter().map(|row| *self.related.get(row)).collect())
     }
 
