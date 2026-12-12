@@ -2798,4 +2798,99 @@ fn project_creates_with_teams_never_deadlock() {
         assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
     });
 }
+
+/// Task 3.11 fix round 1 (review I1): team creation's workspace lock mixed with the writers that
+/// insert rows with a foreign key to `workspaces`. Ten rounds, each at once: four web `POST /teams`, eight
+/// `POST /projects` linking `ENG` and eight `issues-create` in `ENG`. While a team creation WAITS for
+/// the workspace row's `X` lock, every later foreign-key `S` request on that row queues behind it
+/// (InnoDB queues behind waiting locks too), so a project create holding `S` on the workspace and
+/// waiting on `ENG`'s row, an issue create holding `ENG`'s row (the counter) and waiting on the
+/// workspace, and the queued team creation make a cycle. No answer may fail; the deadlocks InnoDB
+/// picks must be absorbed by the retries of every root involved. Prints the deadlocks, the lock wait
+/// timeouts and the slowest answer.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn team_creates_mixed_with_project_and_issue_creates_never_fail() {
+    real_test("mixed_workspace_writers", 0, async |w| {
+        let before = w.lock_errors().await;
+        let web = w.web_session(&w.ada.user).await;
+        let mut failures: Vec<String> = Vec::new();
+        let mut slowest = Duration::ZERO;
+        for round in 0..10 {
+            type Call<'a> = std::pin::Pin<Box<dyn Future<Output = (Duration, Result<(), String>)> + 'a>>;
+            let mut calls: Vec<Call<'_>> = Vec::new();
+            for n in 0..4 {
+                let web = &web;
+                calls.push(Box::pin(async move {
+                    let started = Instant::now();
+                    let (status, body) = w
+                        .web_post(web, "/teams", json!({ "name": format!("Mixed {round} {n}") }))
+                        .await;
+                    let ok = if status == 302 {
+                        Ok(())
+                    } else {
+                        Err(format!("POST /teams {status}: {body}"))
+                    };
+                    (started.elapsed(), ok)
+                }));
+            }
+            for n in 0..8 {
+                let web = &web;
+                calls.push(Box::pin(async move {
+                    let started = Instant::now();
+                    let (status, body) = w
+                        .web_post(
+                            web,
+                            "/projects",
+                            json!({ "name": format!("Mixed project {round}-{n}"), "team_keys": ["ENG"] }),
+                        )
+                        .await;
+                    let ok = if status == 302 {
+                        Ok(())
+                    } else {
+                        Err(format!("POST /projects {status}: {body}"))
+                    };
+                    (started.elapsed(), ok)
+                }));
+            }
+            for n in 0..8_usize {
+                calls.push(Box::pin(async move {
+                    let started = Instant::now();
+                    let answer = w
+                        .tool(
+                            either(w, n),
+                            "issues-create",
+                            json!({
+                                "team_key": "ENG",
+                                "title": format!("mixed {round}-{n}"),
+                                "skip_scrum": true,
+                                "skip_plan": true,
+                            }),
+                        )
+                        .await;
+                    let ok = match answer {
+                        Answer::Done(_) => Ok(()),
+                        other => Err(format!("issues-create: {other:?}")),
+                    };
+                    (started.elapsed(), ok)
+                }));
+            }
+            let count = calls.len();
+            for (took, answer) in stream::iter(calls).buffered(count).collect::<Vec<_>>().await {
+                slowest = slowest.max(took);
+                if let Err(failure) = answer {
+                    failures.push(format!("round {round}: {failure}"));
+                }
+            }
+        }
+        let seen = w.lock_errors().await - before;
+        eprintln!(
+            "[real_server] mixed_workspace_writers: deadlocks {}, lock wait timeouts {}, failed answers {}, slowest {slowest:?}",
+            seen.deadlocks,
+            seen.timeouts,
+            failures.len()
+        );
+        assert!(failures.is_empty(), "{} failed answers: {failures:#?}", failures.len());
+    });
+}
 // ---- end Phase 3 task 11 ----
