@@ -1384,7 +1384,10 @@ async fn attach_label_refuses_a_label_off_the_projects_teams(app: Application) -
     assert_eq!(refused?, LabelAttach::NotOnProjectTeams);
     // Another workspace's label is a label nobody has (D22).
     let foreign = create!(Label::factory() { team: &b.team, name: "theirs" }).await?;
-    assert_eq!(attach_label(&ws, &project, foreign.id).await?, LabelAttach::UnknownLabel);
+    assert_eq!(
+        attach_label(&ws, &project, foreign.id).await?,
+        LabelAttach::UnknownLabel
+    );
     // On the project's team: attached once.
     ws.pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
         .attach(&[a.team.id])
@@ -1411,9 +1414,21 @@ async fn a_write_on_a_project_trashed_meanwhile_is_not_found(app: Application) -
 
     let status = |result: laravel::Result<()>| result.err().map(|error| error.status().as_u16());
     assert_eq!(status(trash_project(&ws, &stale).await), Some(404), "trash again");
-    assert_eq!(status(add_member(&ws, &stale, a.user.id, "lead").await.map(|_| ())), Some(404), "member add");
-    assert_eq!(status(remove_member(&ws, &stale, a.user.id).await.map(|_| ())), Some(404), "member remove");
-    assert_eq!(status(detach_label(&ws, &stale, 1).await.map(|_| ())), Some(404), "label detach");
+    assert_eq!(
+        status(add_member(&ws, &stale, a.user.id, "lead").await.map(|_| ())),
+        Some(404),
+        "member add"
+    );
+    assert_eq!(
+        status(remove_member(&ws, &stale, a.user.id).await.map(|_| ())),
+        Some(404),
+        "member remove"
+    );
+    assert_eq!(
+        status(detach_label(&ws, &stale, 1).await.map(|_| ())),
+        Some(404),
+        "label detach"
+    );
     Ok(())
 }
 
@@ -1430,7 +1445,10 @@ async fn the_force_delete_refuses_to_run_inside_another_transaction(app: Applica
     assert!(nested.is_err(), "refused inside a transaction");
     assert!(project_row(project.id).await?.is_some(), "nothing deleted");
     force_delete_project(&ws, &project).await?;
-    assert!(project_row(project.id).await?.is_none(), "deleted as the outermost transaction");
+    assert!(
+        project_row(project.id).await?.is_none(),
+        "deleted as the outermost transaction"
+    );
     Ok(())
 }
 
