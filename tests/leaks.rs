@@ -4072,7 +4072,11 @@ mod initiative_leaks {
                     _ => app.delete(&uri),
                 };
                 let request = request.acting_as(&a.user).header("accept", "application/json");
-                let response = if body.is_null() { request.await } else { request.json(body).await };
+                let response = if body.is_null() {
+                    request.await
+                } else {
+                    request.json(body).await
+                };
                 answers.push(answer(&response));
             }
             assert_eq!(answers[0].0, 404, "{answers:?}");
@@ -4091,7 +4095,10 @@ mod initiative_leaks {
         let own = create!(Initiative::factory() { workspace_id: a.workspace.id, slug: "mine" }).await?;
         let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
         let mut trashed = create!(Project::factory() { workspace: &a.workspace }).await?;
-        laravel::model::update!(trashed { deleted_at: laravel::now() }).await?;
+        laravel::model::update!(trashed {
+            deleted_at: laravel::now()
+        })
+        .await?;
         let a_project = create!(Project::factory() { workspace: &a.workspace }).await?;
 
         let mut answers = Vec::new();
@@ -4118,7 +4125,10 @@ mod initiative_leaks {
         assert_eq!(response.status().as_u16(), 302);
         let links = InitiativeProject::query().get().await?;
         assert_eq!(
-            links.iter().map(|link| (link.initiative_id, link.project_id)).collect::<Vec<_>>(),
+            links
+                .iter()
+                .map(|link| (link.initiative_id, link.project_id))
+                .collect::<Vec<_>>(),
             vec![(own.id, a_project.id)]
         );
         Ok(())
@@ -4144,7 +4154,13 @@ mod initiative_leaks {
                 } else {
                     app.patch("/initiatives/mine")
                 };
-                answer(&request.acting_as(user).header("accept", "application/json").json(body).await)
+                answer(
+                    &request
+                        .acting_as(user)
+                        .header("accept", "application/json")
+                        .json(body)
+                        .await,
+                )
             }
         };
         for create in [true, false] {
@@ -4157,11 +4173,28 @@ mod initiative_leaks {
             };
             let foreign_owner = write(create, body(b.user.id)).await;
             assert_eq!(foreign_owner.0, 422, "create: {create}");
-            assert_eq!(foreign_owner.1["errors"]["owner_user_id"][0], "The selected owner user id is invalid.");
-            assert_eq!(foreign_owner, write(create, body(999_999)).await, "B's user answers like nobody");
-            assert_eq!(foreign_owner, write(create, body(stranger.id)).await, "and like a user of no workspace");
+            assert_eq!(
+                foreign_owner.1["errors"]["owner_user_id"][0],
+                "The selected owner user id is invalid."
+            );
+            assert_eq!(
+                foreign_owner,
+                write(create, body(999_999)).await,
+                "B's user answers like nobody"
+            );
+            assert_eq!(
+                foreign_owner,
+                write(create, body(stranger.id)).await,
+                "and like a user of no workspace"
+            );
         }
-        assert_eq!(Initiative::query().filter(Initiative::workspace_id.eq(a.workspace.id)).count().await?, 1);
+        assert_eq!(
+            Initiative::query()
+                .filter(Initiative::workspace_id.eq(a.workspace.id))
+                .count()
+                .await?,
+            1
+        );
         assert_eq!(Initiative::find_or_fail(own.id).await?.owner_user_id, None);
 
         let created = write(true, json!({ "name": "Child", "parent_initiative_id": foreign.id })).await;
@@ -4176,7 +4209,13 @@ mod initiative_leaks {
         {
             assert_eq!(row.parent_initiative_id, None, "{} points at nothing", row.slug);
         }
-        assert_eq!(Initiative::query().filter(Initiative::workspace_id.eq(a.workspace.id)).count().await?, 3);
+        assert_eq!(
+            Initiative::query()
+                .filter(Initiative::workspace_id.eq(a.workspace.id))
+                .count()
+                .await?,
+            3
+        );
         assert_eq!(b_state(&b).await?, before, "B's rows are unchanged");
         Ok(())
     }
@@ -4189,7 +4228,7 @@ mod initiative_leaks {
         let (a, b) = two_workspaces(&app).await?;
         let a_project =
             create!(Project::factory() { workspace: &a.workspace, name: "Alpha project", slug: "alpha" }).await?;
-        let a_free = create!(Project::factory() { workspace: &a.workspace, name: "Free project" }).await?;
+        let _a_free = create!(Project::factory() { workspace: &a.workspace, name: "Free project" }).await?;
         let b_project = create!(Project::factory() {
             workspace: &b.workspace,
             name: "Secret project",
@@ -4197,7 +4236,12 @@ mod initiative_leaks {
             lead_user_id: b.user.id,
         })
         .await?;
-        for (project, state, number) in [(&a_project, 4, 10), (&a_project, 2, 11), (&b_project, 4, 20), (&b_project, 4, 21)] {
+        for (project, state, number) in [
+            (&a_project, 4, 10),
+            (&a_project, 2, 11),
+            (&b_project, 4, 20),
+            (&b_project, 4, 21),
+        ] {
             let owner = if project.id == a_project.id { &a } else { &b };
             Issue::factory()
                 .in_team(&owner.team, &owner.states[state], &owner.user)
@@ -4227,15 +4271,21 @@ mod initiative_leaks {
             parent_initiative_id: own.id,
         })
         .await?;
-        create!(InitiativeProject::factory() { initiative_id: own.id, project_id: a_project.id, sort_order: 1_u32 }).await?;
-        create!(InitiativeProject::factory() { initiative_id: own.id, project_id: b_project.id, sort_order: 2_u32 }).await?;
+        create!(InitiativeProject::factory() { initiative_id: own.id, project_id: a_project.id, sort_order: 1_u32 })
+            .await?;
+        create!(InitiativeProject::factory() { initiative_id: own.id, project_id: b_project.id, sort_order: 2_u32 })
+            .await?;
         create!(InitiativeMember::factory() { initiative_id: own.id, user_id: b.user.id, role: "lead" }).await?;
         create!(InitiativeMember::factory() { initiative_id: own.id, user_id: a.user.id, role: "member" }).await?;
 
         let show = app.get("/initiatives/mine").acting_as(&a.user).await;
         show.assert_ok();
         let page = props(&show);
-        assert_eq!(names(&page["projects"]), ["Alpha project"], "only A's project is listed");
+        assert_eq!(
+            names(&page["projects"]),
+            ["Alpha project"],
+            "only A's project is listed"
+        );
         assert_eq!(names(&page["available_projects"]), ["Free project"]);
         assert_eq!(page["progress"]["total_projects"], 1);
         assert_eq!(page["progress"]["total_issues"], 2, "B's issues are not counted");

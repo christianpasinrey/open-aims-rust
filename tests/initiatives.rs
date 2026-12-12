@@ -69,7 +69,6 @@ const DEFAULT_STATES: [(&str, &str, &str); 6] = [
 struct World {
     users: HashMap<&'static str, User>,
     a: Workspace,
-    c: Workspace,
     projects: HashMap<&'static str, Project>,
     inits: HashMap<&'static str, Initiative>,
 }
@@ -185,7 +184,7 @@ impl World {
             }
             workspaces.push(workspace);
         }
-        let [a, b, c]: [Workspace; 3] = workspaces.try_into().unwrap();
+        let [a, b, _c]: [Workspace; 3] = workspaces.try_into().unwrap();
 
         at(app, 3);
         let core = create!(Team::factory() { workspace: &a, name: "Core", key: "PRJ", color: "#6366f1" }).await?;
@@ -310,7 +309,10 @@ impl World {
             }
             let mut made = draft.await?;
             if trashed {
-                update!(made { deleted_at: laravel::now() }).await?;
+                update!(made {
+                    deleted_at: laravel::now()
+                })
+                .await?;
             }
             Ok::<_, laravel::Error>(())
         };
@@ -532,13 +534,15 @@ impl World {
 
         at(app, 9);
         let mut delta = projects["delta"].clone();
-        update!(delta { deleted_at: laravel::now() }).await?;
+        update!(delta {
+            deleted_at: laravel::now()
+        })
+        .await?;
 
         app.travel_to(instant(REQUESTS));
         Ok(Self {
             users,
             a,
-            c,
             projects,
             inits,
         })
@@ -776,7 +780,11 @@ async fn the_not_found_answers_match_php(app: Application) -> laravel::Result<()
     let world = World::new(&app).await?;
     for case in fixture("initiatives-read-errors.json").as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
-        let who = if name == "own_slug_in_an_empty_workspace" { "zed" } else { "ola" };
+        let who = if name == "own_slug_in_an_empty_workspace" {
+            "zed"
+        } else {
+            "ola"
+        };
         let response = app
             .get(case["uri"].as_str().unwrap())
             .acting_as(&world.users[who])
@@ -788,7 +796,10 @@ async fn the_not_found_answers_match_php(app: Application) -> laravel::Result<()
             "{name}: status"
         );
         // The framework words its own "method not supported" and PHP's JSON has no body for a page.
-        if let Some(message) = case["body"]["message"].as_str().filter(|m| !m.starts_with("The GET method")) {
+        if let Some(message) = case["body"]["message"]
+            .as_str()
+            .filter(|m| !m.starts_with("The GET method"))
+        {
             assert_eq!(response.json()["message"], message, "{name}: message");
         }
     }
@@ -890,7 +901,12 @@ fn expected_state(baseline: &Value) -> State {
         .as_array()
         .unwrap()
         .iter()
-        .map(|link| (format!("{}|{}", link["initiative"], link["project"].as_str().unwrap()), link.clone()))
+        .map(|link| {
+            (
+                format!("{}|{}", link["initiative"], link["project"].as_str().unwrap()),
+                link.clone(),
+            )
+        })
         .collect();
     (
         baseline["initiatives"].as_array().unwrap().clone(),
@@ -1119,7 +1135,11 @@ async fn create_initiative_makes_the_slug_and_the_stamp_of_each_style(app: Appli
         .expect("a member");
 
     let tool = create_initiative(&ws, input("!!!", Some("completed"), SlugStyle::Mcp)).await?;
-    assert!(Regex::new(r"^-[A-Za-z0-9]{6}$").unwrap().is_match(&tool.slug), "{}", tool.slug);
+    assert!(
+        Regex::new(r"^-[A-Za-z0-9]{6}$").unwrap().is_match(&tool.slug),
+        "{}",
+        tool.slug
+    );
     assert_eq!(tool.completed_at, None, "the tool never stamps");
     assert_eq!((tool.state.as_str(), tool.color.as_str()), ("completed", "#6366f1"));
 
@@ -1137,7 +1157,11 @@ async fn create_initiative_makes_the_slug_and_the_stamp_of_each_style(app: Appli
         "{}",
         page.slug
     );
-    assert_eq!(page.completed_at, Some(laravel::now().into()), "the page stamps a finished state");
+    assert_eq!(
+        page.completed_at,
+        Some(laravel::now().into()),
+        "the page stamps a finished state"
+    );
     assert_eq!(page.workspace_id, world.a.id);
     Ok(())
 }
