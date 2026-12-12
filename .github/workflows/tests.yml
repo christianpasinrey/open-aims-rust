@@ -4,7 +4,10 @@ on:
     push:
         branches:
             - master
-            - 'feat/**'
+            # Integration branches only (feat/phase-3, not feat/phase-3-task-5): every task branch is
+            # run locally before it merges, and a run per task push used up the account's Actions minutes.
+            - 'feat/phase-[0-9]'
+            - 'feat/phase-[0-9][0-9]'
     pull_request:
         branches:
             - master

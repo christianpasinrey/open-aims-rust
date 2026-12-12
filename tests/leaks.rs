@@ -4802,6 +4802,261 @@ mod initiative_leaks {
 }
 // ---- end Phase 3 task 7 ----
 
+// ---- Phase 3 task 5: project and cycle resources ----
+mod resources_leaks {
+    use app::models::User;
+    use app::modules::cycles::models::{Cycle, CycleResource};
+    use app::modules::media::files::path_of;
+    use app::modules::media::models::Media;
+    use app::modules::projects::models::{Project, ProjectActivity, ProjectResource};
+    use laravel::http::client::Attachment;
+    use laravel::model::create;
+    use laravel::storage::FakeDisk;
+    use laravel::testing::TestResponse;
+    use laravel::testing::prelude::*;
+    use serde_json::{Value, json};
+
+    use crate::support::{WsFixture, two_workspaces};
+
+    /// Everything these routes can write, and the files on the disk.
+    async fn state(disk: &FakeDisk) -> laravel::Result<Value> {
+        use laravel::stream::TryStreamExt;
+        let mut files: Vec<String> = disk.all_files("").try_collect().await?;
+        files.sort();
+        Ok(json!({
+            "project_resources": ProjectResource::query().order_by(ProjectResource::id).get().await?,
+            "cycle_resources": CycleResource::query().order_by(CycleResource::id).get().await?,
+            "media": Media::query().order_by(Media::id).get().await?,
+            "activities": ProjectActivity::query().count().await?,
+            "files": files,
+        }))
+    }
+
+    fn answer(response: &TestResponse) -> (u16, Value) {
+        (response.status().as_u16(), response.json())
+    }
+
+    async fn link(app: &Application, user: &User, uri: &str) -> TestResponse {
+        link_with(app, user, uri, json!({})).await
+    }
+
+    async fn link_with(app: &Application, user: &User, uri: &str, extra: Value) -> TestResponse {
+        let mut body = json!({ "type": "link", "name": "x", "url": "https://example.test/x" });
+        for (key, value) in extra.as_object().unwrap() {
+            body[key] = value.clone();
+        }
+        app.post(uri)
+            .acting_as(user)
+            .header("accept", "application/json")
+            .json(body)
+            .await
+    }
+
+    async fn file(app: &Application, user: &User, uri: &str) -> TestResponse {
+        app.post(uri)
+            .acting_as(user)
+            .attach("file", Attachment::from_data("x", "x.txt"))
+            .form([("type", "file")])
+            .header("accept", "application/json")
+            .await
+    }
+
+    async fn delete(app: &Application, user: &User, uri: &str) -> TestResponse {
+        app.delete(uri)
+            .acting_as(user)
+            .header("accept", "application/json")
+            .await
+    }
+
+    async fn a_door_sees_no_media_of(a: &WsFixture, media: &Media) -> laravel::Result<()> {
+        let seen = a
+            .door()
+            .await?
+            .query::<Media>()
+            .filter(Media::id.eq(media.id))
+            .first()
+            .await?;
+        assert!(seen.is_none(), "B's media row is invisible from A's door");
+        Ok(())
+    }
+
+    /// B's project holds a link and a file; a user of A names B's slug, B's resource ids (through B's
+    /// slug and through A's own project) and ids that exist nowhere: B's slug answers like an unknown
+    /// one, B's ids like ids that do not exist, and no row or file of B changes.
+    #[laravel::test]
+    async fn leak_project_resources_with_slugs_and_ids_of_another_workspace(app: Application) -> laravel::Result<()> {
+        let disk = laravel::storage::fake("public")?;
+        let (a, b) = two_workspaces(&app).await?;
+        let own = create!(Project::factory() { workspace: &a.workspace, slug: "mine" }).await?;
+        create!(Project::factory() { workspace: &b.workspace, slug: "theirs" }).await?;
+        assert_eq!(
+            link(&app, &b.user, "/projects/theirs/resources")
+                .await
+                .status()
+                .as_u16(),
+            302
+        );
+        assert_eq!(
+            file(&app, &b.user, "/projects/theirs/resources")
+                .await
+                .status()
+                .as_u16(),
+            302
+        );
+        let foreign = ProjectResource::query().order_by(ProjectResource::id).get().await?;
+        let foreign_media = Media::query().first().await?.expect("B's file has a media row");
+        assert_eq!(foreign.len(), 2);
+        assert_eq!(
+            link(&app, &a.user, "/projects/mine/resources").await.status().as_u16(),
+            302
+        );
+        assert_eq!(
+            file(&app, &a.user, "/projects/mine/resources").await.status().as_u16(),
+            302
+        );
+        let before = state(&disk).await?;
+
+        let theirs = (
+            link(&app, &a.user, "/projects/theirs/resources").await,
+            file(&app, &a.user, "/projects/theirs/resources").await,
+        );
+        let nobody = (
+            link(&app, &a.user, "/projects/nobody/resources").await,
+            file(&app, &a.user, "/projects/nobody/resources").await,
+        );
+        assert_eq!(answer(&theirs.0), answer(&nobody.0), "B's slug is a slug nobody has");
+        assert_eq!(answer(&theirs.1), answer(&nobody.1));
+        assert_eq!(theirs.0.status().as_u16(), 404);
+
+        let unknown = answer(&delete(&app, &a.user, "/projects/mine/resources/999999").await);
+        assert_eq!(unknown.0, 404);
+        for resource in &foreign {
+            let through_a = format!("/projects/mine/resources/{}", resource.id);
+            assert_eq!(
+                answer(&delete(&app, &a.user, &through_a).await),
+                unknown,
+                "B's resource id through A's project: {through_a}"
+            );
+            // Through B's slug it is a slug nobody has: the same answer, body and all.
+            let through_b = format!("/projects/theirs/resources/{}", resource.id);
+            let nobody = format!("/projects/nobody/resources/{}", resource.id);
+            assert_eq!(
+                answer(&delete(&app, &a.user, &through_b).await),
+                answer(&delete(&app, &a.user, &nobody).await),
+                "{through_b}"
+            );
+        }
+
+        assert_eq!(
+            state(&disk).await?,
+            before,
+            "nothing changed, no file stored or removed"
+        );
+        disk.assert_exists(&path_of(&foreign_media)).await;
+        a_door_sees_no_media_of(&a, &foreign_media).await?;
+        // A's own rows are there: its resources are not B's.
+        assert_eq!(
+            ProjectResource::query()
+                .filter(ProjectResource::project_id.eq(own.id))
+                .count()
+                .await?,
+            2
+        );
+        Ok(())
+    }
+
+    /// The same for cycles: B's team key in the query and in the body, B's cycle numbers and B's
+    /// resource ids.
+    #[laravel::test]
+    async fn leak_cycle_resources_with_team_keys_numbers_and_ids_of_another_workspace(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let disk = laravel::storage::fake("public")?;
+        let (a, b) = two_workspaces(&app).await?;
+        let own = create!(Cycle::factory() { team: &a.team, number: 1_u32 }).await?;
+        create!(Cycle::factory() { team: &b.team, number: 1_u32 }).await?;
+        create!(Cycle::factory() { team: &b.team, number: 7_u32 }).await?;
+        for number in [1, 7] {
+            let uri = format!("/cycles/{number}/resources?team={}", b.team.key);
+            assert_eq!(link(&app, &b.user, &uri).await.status().as_u16(), 302);
+            assert_eq!(file(&app, &b.user, &uri).await.status().as_u16(), 302);
+        }
+        let foreign = CycleResource::query().order_by(CycleResource::id).get().await?;
+        let foreign_media = Media::query().first().await?.expect("B's file has a media row");
+        assert_eq!(foreign.len(), 4);
+        let a_uri = format!("/cycles/1/resources?team={}", a.team.key);
+        assert_eq!(link(&app, &a.user, &a_uri).await.status().as_u16(), 302);
+        assert_eq!(file(&app, &a.user, &a_uri).await.status().as_u16(), 302);
+        let before = state(&disk).await?;
+
+        // B's key, in the query and in the body, answers like a key nobody has.
+        let b_key = b.team.key.clone();
+        let in_query = |key: &str| format!("/cycles/1/resources?team={key}");
+        let by_query = (
+            answer(&link(&app, &a.user, &in_query(&b_key)).await),
+            answer(&link(&app, &a.user, &in_query("ZZZ")).await),
+        );
+        assert_eq!(by_query.0, by_query.1, "B's team key is a key nobody has");
+        assert_eq!(by_query.0.0, 404);
+        let by_body = (
+            answer(&link_with(&app, &a.user, "/cycles/1/resources", json!({ "team": b_key })).await),
+            answer(&link_with(&app, &a.user, "/cycles/1/resources", json!({ "team": "ZZZ" })).await),
+        );
+        assert_eq!(by_body.0, by_body.1);
+        assert_eq!(by_body.0, by_query.0);
+
+        // B's cycle number 7 through A's team is a cycle that does not exist, with or without a team.
+        let seven = answer(&link(&app, &a.user, &format!("/cycles/7/resources?team={}", a.team.key)).await);
+        let ninety_nine = answer(&link(&app, &a.user, &format!("/cycles/99/resources?team={}", a.team.key)).await);
+        assert_eq!(seven, ninety_nine);
+        assert_eq!(seven.0, 404);
+        assert_eq!(answer(&link(&app, &a.user, "/cycles/7/resources").await), seven);
+
+        // B's resource ids through A's cycle, with and without the team, and through B's key.
+        let unknown = answer(
+            &delete(
+                &app,
+                &a.user,
+                &format!("/cycles/1/resources/999999?team={}", a.team.key),
+            )
+            .await,
+        );
+        assert_eq!(unknown.0, 404);
+        for resource in &foreign {
+            for uri in [
+                format!("/cycles/1/resources/{}?team={}", resource.id, a.team.key),
+                format!("/cycles/1/resources/{}", resource.id),
+            ] {
+                assert_eq!(answer(&delete(&app, &a.user, &uri).await), unknown, "{uri}");
+            }
+            // Through B's key it is a key nobody has: the same answer, body and all.
+            let through_b = format!("/cycles/1/resources/{}?team={b_key}", resource.id);
+            let nobody = format!("/cycles/1/resources/{}?team=ZZZ", resource.id);
+            assert_eq!(
+                answer(&delete(&app, &a.user, &through_b).await),
+                answer(&delete(&app, &a.user, &nobody).await),
+                "{through_b}"
+            );
+        }
+
+        assert_eq!(
+            state(&disk).await?,
+            before,
+            "nothing changed, no file stored or removed"
+        );
+        disk.assert_exists(&path_of(&foreign_media)).await;
+        a_door_sees_no_media_of(&a, &foreign_media).await?;
+        assert_eq!(
+            CycleResource::query()
+                .filter(CycleResource::cycle_id.eq(own.id))
+                .count()
+                .await?,
+            2
+        );
+        Ok(())
+    }
+}
+// ---- end Phase 3 task 5 ----
 // ---- Phase 3 task 9 ----
 // The project tools (`projects-list`, `projects-get`, `projects-create`, `projects-update`,
 // `projects-add-milestone`) on the PHP dump's dataset. B's values answer like values that name

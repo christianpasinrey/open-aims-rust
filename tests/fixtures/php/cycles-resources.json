@@ -1,0 +1,3397 @@
+[
+    {
+        "name": "link_valid",
+        "as": "ada",
+        "at": "2026-03-01T10:01:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Design doc",
+            "url": "https://example.test/design"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Design doc",
+                "url": "https://example.test/design",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:01:00Z",
+                "updated_at": "2026-03-01T10:01:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_http_with_query_and_unicode_name",
+        "as": "ada",
+        "at": "2026-03-01T10:02:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Informe ñ",
+            "url": "http://example.test/a/b?x=1&y=2#frag"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Informe ñ",
+                "url": "http://example.test/a/b?x=1&y=2#frag",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:02:00Z",
+                "updated_at": "2026-03-01T10:02:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_as_guest",
+        "as": "gus",
+        "at": "2026-03-01T10:03:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "By a guest",
+            "url": "https://example.test/guest"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "By a guest",
+                "url": "https://example.test/guest",
+                "created_by": "p35-gus@example.test",
+                "created_at": "2026-03-01T10:03:00Z",
+                "updated_at": "2026-03-01T10:03:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_on_another_owner",
+        "as": "ada",
+        "at": "2026-03-01T10:04:00Z",
+        "method": "POST",
+        "uri": "/cycles/2/resources?team=ENG",
+        "referer": "/cycles/2",
+        "fields": {
+            "type": "link",
+            "name": "On the second one",
+            "url": "https://example.test/two"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/2",
+        "resources_added": [
+            {
+                "owner": "ENG#2",
+                "type": "link",
+                "is_plan": null,
+                "name": "On the second one",
+                "url": "https://example.test/two",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:04:00Z",
+                "updated_at": "2026-03-01T10:04:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_name_200_is_accepted",
+        "as": "ada",
+        "at": "2026-03-01T10:05:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+            "url": "https://example.test/n"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+                "url": "https://example.test/n",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:05:00Z",
+                "updated_at": "2026-03-01T10:05:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_name_201",
+        "as": "ada",
+        "at": "2026-03-01T10:06:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+            "url": "https://example.test/n"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field must not be greater than 200 characters.",
+            "errors": {
+                "name": [
+                    "The name field must not be greater than 200 characters."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_missing_name",
+        "as": "ada",
+        "at": "2026-03-01T10:07:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_missing_url",
+        "as": "ada",
+        "at": "2026-03-01T10:08:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "No url"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field is required.",
+            "errors": {
+                "url": [
+                    "The url field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_missing_both",
+        "as": "ada",
+        "at": "2026-03-01T10:09:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field is required. (and 1 more error)",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ],
+                "url": [
+                    "The url field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_bad_url",
+        "as": "ada",
+        "at": "2026-03-01T10:10:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Bad",
+            "url": "not a url"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must be a valid URL.",
+            "errors": {
+                "url": [
+                    "The url field must be a valid URL."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_url_without_scheme",
+        "as": "ada",
+        "at": "2026-03-01T10:11:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Bad",
+            "url": "example.test/design"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must be a valid URL.",
+            "errors": {
+                "url": [
+                    "The url field must be a valid URL."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_url_1024_is_accepted",
+        "as": "ada",
+        "at": "2026-03-01T10:12:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Long url",
+            "url": "https://example.test/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Long url",
+                "url": "https://example.test/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:12:00Z",
+                "updated_at": "2026-03-01T10:12:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_url_1025",
+        "as": "ada",
+        "at": "2026-03-01T10:13:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Long url",
+            "url": "https://example.test/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must not be greater than 1024 characters.",
+            "errors": {
+                "url": [
+                    "The url field must not be greater than 1024 characters."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_url_javascript",
+        "as": "ada",
+        "at": "2026-03-01T10:14:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Script",
+            "url": "javascript:alert(1)"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must be a valid URL.",
+            "errors": {
+                "url": [
+                    "The url field must be a valid URL."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_url_javascript_with_slashes",
+        "as": "ada",
+        "at": "2026-03-01T10:15:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Script",
+            "url": "javascript://example.test/%0Aalert(1)"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must be a valid URL.",
+            "errors": {
+                "url": [
+                    "The url field must be a valid URL."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_url_data",
+        "as": "ada",
+        "at": "2026-03-01T10:16:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Data",
+            "url": "data:text/html,<script>alert(1)</script>"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must be a valid URL.",
+            "errors": {
+                "url": [
+                    "The url field must be a valid URL."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_url_ftp",
+        "as": "ada",
+        "at": "2026-03-01T10:17:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Ftp",
+            "url": "ftp://example.test/file"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Ftp",
+                "url": "ftp://example.test/file",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:17:00Z",
+                "updated_at": "2026-03-01T10:17:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_url_mailto",
+        "as": "ada",
+        "at": "2026-03-01T10:18:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Mail",
+            "url": "mailto:someone@example.test"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must be a valid URL.",
+            "errors": {
+                "url": [
+                    "The url field must be a valid URL."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_name_and_url_are_trimmed",
+        "as": "ada",
+        "at": "2026-03-01T10:19:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "  Padded name \t",
+            "url": "  https://example.test/padded  "
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Padded name",
+                "url": "https://example.test/padded",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:19:00Z",
+                "updated_at": "2026-03-01T10:19:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_empty_name",
+        "as": "ada",
+        "at": "2026-03-01T10:20:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_blank_name",
+        "as": "ada",
+        "at": "2026-03-01T10:21:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "   ",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "link_name_not_a_string",
+        "as": "ada",
+        "at": "2026-03-01T10:22:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": [
+                "x"
+            ],
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "type_missing",
+        "as": "ada",
+        "at": "2026-03-01T10:23:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "Resource type must be \"file\" or \"link\"."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "type_other",
+        "as": "ada",
+        "at": "2026-03-01T10:24:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "other",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "Resource type must be \"file\" or \"link\"."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "type_uppercase",
+        "as": "ada",
+        "at": "2026-03-01T10:25:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "LINK",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "Resource type must be \"file\" or \"link\"."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "type_with_spaces_is_trimmed",
+        "as": "ada",
+        "at": "2026-03-01T10:26:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": " link ",
+            "name": "Trimmed type",
+            "url": "https://example.test/t"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Trimmed type",
+                "url": "https://example.test/t",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:26:00Z",
+                "updated_at": "2026-03-01T10:26:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "type_array",
+        "as": "ada",
+        "at": "2026-03-01T10:27:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": [
+                "link"
+            ],
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "Resource type must be \"file\" or \"link\"."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "file_pdf",
+        "as": "ada",
+        "at": "2026-03-01T10:28:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "report.pdf",
+            "content_b64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlcgo8PCAvUm9vdCAxIDAgUiA+PgolJUVPRgo="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "report.pdf",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:28:00Z",
+                "updated_at": "2026-03-01T10:28:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "report.pdf",
+                "file_name": "<hash>.pdf",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/pdf",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 77,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:28:00Z",
+                "updated_at": "2026-03-01T10:28:00Z",
+                "stored": true,
+                "stored_size": 77
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_png",
+        "as": "ada",
+        "at": "2026-03-01T10:29:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "photo.png",
+            "content_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "photo.png",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:29:00Z",
+                "updated_at": "2026-03-01T10:29:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "photo.png",
+                "file_name": "<hash>.png",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "image/png",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 70,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:29:00Z",
+                "updated_at": "2026-03-01T10:29:00Z",
+                "stored": true,
+                "stored_size": 70
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_txt",
+        "as": "ada",
+        "at": "2026-03-01T10:30:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "notes.txt",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:30:00Z",
+                "updated_at": "2026-03-01T10:30:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "notes.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 24,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:30:00Z",
+                "updated_at": "2026-03-01T10:30:00Z",
+                "stored": true,
+                "stored_size": 24
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_csv",
+        "as": "ada",
+        "at": "2026-03-01T10:31:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "table.csv",
+            "content_b64": "aWQsbmFtZSx0b3RhbAoxLEFkYSwxMAoyLEJlbiwyMAozLENsZW8sMzAK"
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "table.csv",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:31:00Z",
+                "updated_at": "2026-03-01T10:31:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "table.csv",
+                "file_name": "<hash>.csv",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/csv",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 42,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:31:00Z",
+                "updated_at": "2026-03-01T10:31:00Z",
+                "stored": true,
+                "stored_size": 42
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_html",
+        "as": "ada",
+        "at": "2026-03-01T10:32:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "plan.html",
+            "content_b64": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPjxoZWFkPjx0aXRsZT5QbGFuPC90aXRsZT48L2hlYWQ+PGJvZHk+PHNjcmlwdD5hbGVydChkb2N1bWVudC5kb21haW4pPC9zY3JpcHQ+PC9ib2R5PjwvaHRtbD4K"
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "plan.html",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:32:00Z",
+                "updated_at": "2026-03-01T10:32:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "plan.html",
+                "file_name": "<hash>.html",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/html",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 114,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:32:00Z",
+                "updated_at": "2026-03-01T10:32:00Z",
+                "stored": true,
+                "stored_size": 114
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_svg",
+        "as": "ada",
+        "at": "2026-03-01T10:33:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "logo.svg",
+            "content_b64": "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0PjxyZWN0IHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjwvc3ZnPgo="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "logo.svg",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:33:00Z",
+                "updated_at": "2026-03-01T10:33:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "logo.svg",
+                "file_name": "<hash>.svg",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "image/svg+xml",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 164,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:33:00Z",
+                "updated_at": "2026-03-01T10:33:00Z",
+                "stored": true,
+                "stored_size": 164
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_svg_bare",
+        "as": "ada",
+        "at": "2026-03-01T10:34:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "bare.svg",
+            "content_b64": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHJlY3Qgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIi8+PC9zdmc+Cg=="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "bare.svg",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:34:00Z",
+                "updated_at": "2026-03-01T10:34:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "bare.svg",
+                "file_name": "<hash>.svg",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "image/svg+xml",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 100,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:34:00Z",
+                "updated_at": "2026-03-01T10:34:00Z",
+                "stored": true,
+                "stored_size": 100
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_xml",
+        "as": "ada",
+        "at": "2026-03-01T10:35:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "data.xml",
+            "content_b64": "PD94bWwgdmVyc2lvbj0iMS4wIj8+Cjxyb290PjxpdGVtPjE8L2l0ZW0+PC9yb290Pgo="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "data.xml",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:35:00Z",
+                "updated_at": "2026-03-01T10:35:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "data.xml",
+                "file_name": "<hash>.xml",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/xml",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 50,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:35:00Z",
+                "updated_at": "2026-03-01T10:35:00Z",
+                "stored": true,
+                "stored_size": 50
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_js",
+        "as": "ada",
+        "at": "2026-03-01T10:36:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "app.js",
+            "content_b64": "ZnVuY3Rpb24gcnVuKCkgeyByZXR1cm4gZG9jdW1lbnQuY29va2llOyB9CnJ1bigpOwo="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "app.js",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:36:00Z",
+                "updated_at": "2026-03-01T10:36:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "app.js",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 50,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:36:00Z",
+                "updated_at": "2026-03-01T10:36:00Z",
+                "stored": true,
+                "stored_size": 50
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_php_content",
+        "as": "ada",
+        "at": "2026-03-01T10:37:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "harmless.txt",
+            "content_b64": "PD9waHAgZWNobyAneCc7Cg=="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "harmless.txt",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:37:00Z",
+                "updated_at": "2026-03-01T10:37:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "harmless.txt",
+                "file_name": "<hash>",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/x-php",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 16,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:37:00Z",
+                "updated_at": "2026-03-01T10:37:00Z",
+                "stored": true,
+                "stored_size": 16
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_binary",
+        "as": "ada",
+        "at": "2026-03-01T10:38:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "blob.dat",
+            "content_b64": "AAECA2JpbmFyef/+AA=="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "blob.dat",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:38:00Z",
+                "updated_at": "2026-03-01T10:38:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "blob.dat",
+                "file_name": "<hash>.bin",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/octet-stream",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 13,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:38:00Z",
+                "updated_at": "2026-03-01T10:38:00Z",
+                "stored": true,
+                "stored_size": 13
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_empty",
+        "as": "ada",
+        "at": "2026-03-01T10:39:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "empty.txt",
+            "content_b64": ""
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "empty.txt",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:39:00Z",
+                "updated_at": "2026-03-01T10:39:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "empty.txt",
+                "file_name": "<hash>",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/x-empty",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 0,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:39:00Z",
+                "updated_at": "2026-03-01T10:39:00Z",
+                "stored": true,
+                "stored_size": 0
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_with_a_display_name",
+        "as": "ada",
+        "at": "2026-03-01T10:40:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file",
+            "name": "Quarterly report"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "report.pdf",
+            "content_b64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlcgo8PCAvUm9vdCAxIDAgUiA+PgolJUVPRgo="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "Quarterly report",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:40:00Z",
+                "updated_at": "2026-03-01T10:40:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "report.pdf",
+                "file_name": "<hash>.pdf",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/pdf",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 77,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:40:00Z",
+                "updated_at": "2026-03-01T10:40:00Z",
+                "stored": true,
+                "stored_size": 77
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_with_a_blank_display_name",
+        "as": "ada",
+        "at": "2026-03-01T10:41:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file",
+            "name": "   "
+        },
+        "status": 422,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "response": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "file_with_an_empty_display_name",
+        "as": "ada",
+        "at": "2026-03-01T10:42:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file",
+            "name": ""
+        },
+        "status": 422,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "response": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "file_with_a_padded_display_name",
+        "as": "ada",
+        "at": "2026-03-01T10:43:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file",
+            "name": "  Padded \t"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "Padded",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:43:00Z",
+                "updated_at": "2026-03-01T10:43:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "notes.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 24,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:43:00Z",
+                "updated_at": "2026-03-01T10:43:00Z",
+                "stored": true,
+                "stored_size": 24
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_display_name_200_is_accepted",
+        "as": "ada",
+        "at": "2026-03-01T10:44:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file",
+            "name": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:44:00Z",
+                "updated_at": "2026-03-01T10:44:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "notes.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 24,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:44:00Z",
+                "updated_at": "2026-03-01T10:44:00Z",
+                "stored": true,
+                "stored_size": 24
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_display_name_201",
+        "as": "ada",
+        "at": "2026-03-01T10:45:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file",
+            "name": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "status": 422,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "response": {
+            "message": "The name field must not be greater than 200 characters.",
+            "errors": {
+                "name": [
+                    "The name field must not be greater than 200 characters."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "file_display_name_not_a_string",
+        "as": "ada",
+        "at": "2026-03-01T10:46:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file",
+            "name": [
+                "x"
+            ]
+        },
+        "status": 422,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "response": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "file_as_guest",
+        "as": "gus",
+        "at": "2026-03-01T10:47:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "notes.txt",
+                "url": null,
+                "created_by": "p35-gus@example.test",
+                "created_at": "2026-03-01T10:47:00Z",
+                "updated_at": "2026-03-01T10:47:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "notes.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 24,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:47:00Z",
+                "updated_at": "2026-03-01T10:47:00Z",
+                "stored": true,
+                "stored_size": 24
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_on_another_owner",
+        "as": "ada",
+        "at": "2026-03-01T10:48:00Z",
+        "method": "POST",
+        "uri": "/cycles/2/resources?team=ENG",
+        "referer": "/cycles/2",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "photo.png",
+            "content_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        },
+        "location": "http://localhost/cycles/2",
+        "resources_added": [
+            {
+                "owner": "ENG#2",
+                "type": "file",
+                "is_plan": null,
+                "name": "photo.png",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:48:00Z",
+                "updated_at": "2026-03-01T10:48:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "photo.png",
+                "file_name": "<hash>.png",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "image/png",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 70,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:48:00Z",
+                "updated_at": "2026-03-01T10:48:00Z",
+                "stored": true,
+                "stored_size": 70
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_traversal_name",
+        "as": "ada",
+        "at": "2026-03-01T10:49:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "../../x.php",
+            "content_b64": "cGxhaW4gdGV4dAo="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "x.php",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:49:00Z",
+                "updated_at": "2026-03-01T10:49:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "x.php",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 11,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:49:00Z",
+                "updated_at": "2026-03-01T10:49:00Z",
+                "stored": true,
+                "stored_size": 11
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_windows_traversal_name",
+        "as": "ada",
+        "at": "2026-03-01T10:50:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "..\\..\\evil.txt",
+            "content_b64": "cGxhaW4gdGV4dAo="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "evil.txt",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:50:00Z",
+                "updated_at": "2026-03-01T10:50:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "evil.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 11,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:50:00Z",
+                "updated_at": "2026-03-01T10:50:00Z",
+                "stored": true,
+                "stored_size": 11
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_unicode_name",
+        "as": "ada",
+        "at": "2026-03-01T10:51:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "Informe final (v2) ñ.pdf",
+            "content_b64": "JVBERi0xLjQKJSVFT0YK"
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "Informe final (v2) ñ.pdf",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:51:00Z",
+                "updated_at": "2026-03-01T10:51:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "Informe final (v2) ñ.pdf",
+                "file_name": "<hash>.pdf",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/pdf",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 15,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:51:00Z",
+                "updated_at": "2026-03-01T10:51:00Z",
+                "stored": true,
+                "stored_size": 15
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_original_name_246_chars_without_a_display_name",
+        "as": "ada",
+        "at": "2026-03-01T10:52:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 500,
+        "file": {
+            "client_name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt",
+            "content_b64": "cGxhaW4gdGV4dAo="
+        },
+        "response": {
+            "message": "Server Error"
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "file_original_name_250_chars_with_a_display_name",
+        "as": "ada",
+        "at": "2026-03-01T10:53:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file",
+            "name": "Short"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt",
+            "content_b64": "cGxhaW4gdGV4dAo="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "Short",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:53:00Z",
+                "updated_at": "2026-03-01T10:53:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 11,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:53:00Z",
+                "updated_at": "2026-03-01T10:53:00Z",
+                "stored": true,
+                "stored_size": 11
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_missing",
+        "as": "ada",
+        "at": "2026-03-01T10:54:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 422,
+        "response": {
+            "message": "The file field is required.",
+            "errors": {
+                "file": [
+                    "The file field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "file_field_is_text",
+        "as": "ada",
+        "at": "2026-03-01T10:55:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file",
+            "file": "not a file"
+        },
+        "status": 422,
+        "response": {
+            "message": "The file field must be a file.",
+            "errors": {
+                "file": [
+                    "The file field must be a file."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "file_9mb",
+        "as": "ada",
+        "at": "2026-03-01T10:56:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "nine.bin",
+            "zeros": 9000000
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "nine.bin",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:56:00Z",
+                "updated_at": "2026-03-01T10:56:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "nine.bin",
+                "file_name": "<hash>.bin",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/octet-stream",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 9000000,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:56:00Z",
+                "updated_at": "2026-03-01T10:56:00Z",
+                "stored": true,
+                "stored_size": 9000000
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_11mb",
+        "as": "ada",
+        "at": "2026-03-01T10:57:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 500,
+        "file": {
+            "client_name": "eleven.bin",
+            "zeros": 11000000
+        },
+        "response": {
+            "message": "Server Error"
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "file_exactly_25600_kb",
+        "as": "ada",
+        "at": "2026-03-01T10:58:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 500,
+        "file": {
+            "client_name": "twentyfive.bin",
+            "zeros": 26214400
+        },
+        "response": {
+            "message": "Server Error"
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "file_25601_kb",
+        "as": "ada",
+        "at": "2026-03-01T10:59:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 422,
+        "file": {
+            "client_name": "over.bin",
+            "zeros": 26215424
+        },
+        "response": {
+            "message": "The file field must not be greater than 25600 kilobytes.",
+            "errors": {
+                "file": [
+                    "The file field must not be greater than 25600 kilobytes."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "file_with_an_empty_client_name",
+        "as": "ada",
+        "at": "2026-03-01T11:00:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 422,
+        "file": {
+            "client_name": "",
+            "content_b64": "aGVsbG8K"
+        },
+        "response": {
+            "message": "The file field is required.",
+            "errors": {
+                "file": [
+                    "The file field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "file_windows_1252_text",
+        "as": "ada",
+        "at": "2026-03-01T11:01:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "latin1.txt",
+            "content_b64": "Q2Fm6SBjcuhtZSBicvts6WUKc2Vjb25kIGxpbmUK"
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "latin1.txt",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:01:00Z",
+                "updated_at": "2026-03-01T11:01:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "latin1.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 30,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T11:01:00Z",
+                "updated_at": "2026-03-01T11:01:00Z",
+                "stored": true,
+                "stored_size": 30
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "file_windows_1252_csv",
+        "as": "ada",
+        "at": "2026-03-01T11:02:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "latin1.csv",
+            "content_b64": "aWQsbmFtZSxjaXR5CjEsSm9z6SxN4WxhZ2EKMixSZW7pZSxPcmzpYW5zCg=="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "latin1.csv",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:02:00Z",
+                "updated_at": "2026-03-01T11:02:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "latin1.csv",
+                "file_name": "<hash>.csv",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/csv",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 43,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T11:02:00Z",
+                "updated_at": "2026-03-01T11:02:00Z",
+                "stored": true,
+                "stored_size": 43
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "add_to_an_unknown_owner",
+        "as": "ada",
+        "at": "2026-03-01T11:03:00Z",
+        "method": "POST",
+        "uri": "/cycles/99/resources?team=ENG",
+        "referer": "/cycles/99",
+        "fields": {
+            "type": "link",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 404,
+        "response": {
+            "message": "Cycle not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "add_to_an_unknown_owner_invalid_type",
+        "as": "ada",
+        "at": "2026-03-01T11:04:00Z",
+        "method": "POST",
+        "uri": "/cycles/99/resources?team=ENG",
+        "referer": "/cycles/99",
+        "fields": {
+            "type": "other"
+        },
+        "status": 404,
+        "response": {
+            "message": "Cycle not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "add_to_an_owner_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T11:05:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=OPS",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "add_to_an_owner_of_another_workspace_invalid_type",
+        "as": "ada",
+        "at": "2026-03-01T11:06:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=OPS",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "other"
+        },
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "b_link",
+        "as": "ben",
+        "at": "2026-03-01T11:07:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=OPS",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "B link",
+            "url": "https://example.test/b"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "OPS#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "B link",
+                "url": "https://example.test/b",
+                "created_by": "p35-ben@example.test",
+                "created_at": "2026-03-01T11:07:00Z",
+                "updated_at": "2026-03-01T11:07:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "b_file",
+        "as": "ben",
+        "at": "2026-03-01T11:08:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=OPS",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "report.pdf",
+            "content_b64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlcgo8PCAvUm9vdCAxIDAgUiA+PgolJUVPRgo="
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "OPS#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "report.pdf",
+                "url": null,
+                "created_by": "p35-ben@example.test",
+                "created_at": "2026-03-01T11:08:00Z",
+                "updated_at": "2026-03-01T11:08:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "report.pdf",
+                "file_name": "<hash>.pdf",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/pdf",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 77,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T11:08:00Z",
+                "updated_at": "2026-03-01T11:08:00Z",
+                "stored": true,
+                "stored_size": 77
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "add_as_ben_to_an_owner_of_alpha",
+        "as": "ben",
+        "at": "2026-03-01T11:09:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "add_to_a_huge_number",
+        "as": "ada",
+        "at": "2026-03-01T11:10:00Z",
+        "method": "POST",
+        "uri": "/cycles/99999999999/resources?team=ENG",
+        "referer": "/cycles/99999999999",
+        "fields": {
+            "type": "link",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 404,
+        "response": {
+            "message": "Cycle not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "team_from_the_query_in_lower_case",
+        "as": "ada",
+        "at": "2026-03-01T11:11:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=eng",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Query team",
+            "url": "https://example.test/q"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Query team",
+                "url": "https://example.test/q",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:11:00Z",
+                "updated_at": "2026-03-01T11:11:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "team_from_the_body",
+        "as": "ada",
+        "at": "2026-03-01T11:12:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Body team",
+            "url": "https://example.test/b",
+            "team": "ENG"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Body team",
+                "url": "https://example.test/b",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:12:00Z",
+                "updated_at": "2026-03-01T11:12:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "team_from_the_body_lower_case_file",
+        "as": "ada",
+        "at": "2026-03-01T11:13:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "file",
+            "team": "eng"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "notes.txt",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:13:00Z",
+                "updated_at": "2026-03-01T11:13:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Cycles\\Models\\CycleResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "notes.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 24,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T11:13:00Z",
+                "updated_at": "2026-03-01T11:13:00Z",
+                "stored": true,
+                "stored_size": 24
+            }
+        ],
+        "media_removed": []
+    },
+    {
+        "name": "no_team_is_the_first_team",
+        "as": "ada",
+        "at": "2026-03-01T11:14:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "No team",
+            "url": "https://example.test/n"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "No team",
+                "url": "https://example.test/n",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:14:00Z",
+                "updated_at": "2026-03-01T11:14:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "empty_team_is_the_first_team",
+        "as": "ada",
+        "at": "2026-03-01T11:15:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Empty team",
+            "url": "https://example.test/e"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Empty team",
+                "url": "https://example.test/e",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:15:00Z",
+                "updated_at": "2026-03-01T11:15:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "team_array_in_the_query_is_the_first_team",
+        "as": "ada",
+        "at": "2026-03-01T11:16:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team[]=OPS",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Array team",
+            "url": "https://example.test/a"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Array team",
+                "url": "https://example.test/a",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:16:00Z",
+                "updated_at": "2026-03-01T11:16:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "query_team_wins_over_the_body",
+        "as": "ada",
+        "at": "2026-03-01T11:17:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Query wins",
+            "url": "https://example.test/w",
+            "team": "OPS"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Query wins",
+                "url": "https://example.test/w",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:17:00Z",
+                "updated_at": "2026-03-01T11:17:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "body_team_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T11:18:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "x",
+            "url": "https://example.test/x",
+            "team": "OPS"
+        },
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "unknown_team",
+        "as": "ada",
+        "at": "2026-03-01T11:19:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=NOPE",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "unknown_team_invalid_type",
+        "as": "ada",
+        "at": "2026-03-01T11:20:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources?team=NOPE",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "other"
+        },
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "ben_without_a_team_is_his_first_team",
+        "as": "ben",
+        "at": "2026-03-01T11:21:00Z",
+        "method": "POST",
+        "uri": "/cycles/1/resources",
+        "referer": "/cycles/1",
+        "fields": {
+            "type": "link",
+            "name": "Ben default",
+            "url": "https://example.test/bd"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [
+            {
+                "owner": "OPS#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Ben default",
+                "url": "https://example.test/bd",
+                "created_by": "p35-ben@example.test",
+                "created_at": "2026-03-01T11:21:00Z",
+                "updated_at": "2026-03-01T11:21:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "second_cycle_no_team",
+        "as": "ada",
+        "at": "2026-03-01T11:22:00Z",
+        "method": "POST",
+        "uri": "/cycles/2/resources",
+        "referer": "/cycles/2",
+        "fields": {
+            "type": "link",
+            "name": "Second cycle",
+            "url": "https://example.test/c2"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/2",
+        "resources_added": [
+            {
+                "owner": "ENG#2",
+                "type": "link",
+                "is_plan": null,
+                "name": "Second cycle",
+                "url": "https://example.test/c2",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:22:00Z",
+                "updated_at": "2026-03-01T11:22:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_a_link",
+        "as": "ada",
+        "at": "2026-03-01T11:23:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:link_valid}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Design doc",
+                "url": "https://example.test/design",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:01:00Z",
+                "updated_at": "2026-03-01T10:01:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_a_link_twice_is_not_found",
+        "as": "ada",
+        "at": "2026-03-01T11:24:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:link_valid}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Resource not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_a_file",
+        "as": "ada",
+        "at": "2026-03-01T11:25:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:file_pdf}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "report.pdf",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:28:00Z",
+                "updated_at": "2026-03-01T10:28:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": [
+            {
+                "name": "report.pdf",
+                "file_still_stored": false
+            }
+        ]
+    },
+    {
+        "name": "delete_a_file_with_a_display_name",
+        "as": "ada",
+        "at": "2026-03-01T11:26:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:file_with_a_display_name}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "Quarterly report",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:40:00Z",
+                "updated_at": "2026-03-01T10:40:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": [
+            {
+                "name": "report.pdf",
+                "file_still_stored": false
+            }
+        ]
+    },
+    {
+        "name": "delete_as_guest",
+        "as": "gus",
+        "at": "2026-03-01T11:27:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:link_as_guest}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "By a guest",
+                "url": "https://example.test/guest",
+                "created_by": "p35-gus@example.test",
+                "created_at": "2026-03-01T10:03:00Z",
+                "updated_at": "2026-03-01T10:03:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_an_unknown_id",
+        "as": "ada",
+        "at": "2026-03-01T11:28:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/999999?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Resource not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_id_of_another_owner",
+        "as": "ada",
+        "at": "2026-03-01T11:29:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:link_on_another_owner}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Resource not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_through_the_right_owner",
+        "as": "ada",
+        "at": "2026-03-01T11:30:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/2/resources/{made:link_on_another_owner}?team=ENG",
+        "referer": "/cycles/2",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/cycles/2",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "ENG#2",
+                "type": "link",
+                "is_plan": null,
+                "name": "On the second one",
+                "url": "https://example.test/two",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:04:00Z",
+                "updated_at": "2026-03-01T10:04:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_id_of_another_workspace_link",
+        "as": "ada",
+        "at": "2026-03-01T11:31:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:b_link}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Resource not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_id_of_another_workspace_file",
+        "as": "ada",
+        "at": "2026-03-01T11:32:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:b_file}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Resource not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_through_an_owner_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T11:33:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:link_http_with_query_and_unicode_name}?team=OPS",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_unknown_owner",
+        "as": "ada",
+        "at": "2026-03-01T11:34:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/99/resources/1?team=ENG",
+        "referer": "/cycles/99",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Cycle not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_non_numeric_id",
+        "as": "ada",
+        "at": "2026-03-01T11:35:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/abc?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "The route cycles/1/resources/abc could not be found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_id_with_a_plus_sign",
+        "as": "ada",
+        "at": "2026-03-01T11:36:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/+{made:link_name_200_is_accepted}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "The route cycles/1/resources/+5 could not be found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_by_ben_his_own_file",
+        "as": "ben",
+        "at": "2026-03-01T11:37:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:b_file}?team=OPS",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "OPS#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "report.pdf",
+                "url": null,
+                "created_by": "p35-ben@example.test",
+                "created_at": "2026-03-01T11:08:00Z",
+                "updated_at": "2026-03-01T11:08:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": [
+            {
+                "name": "report.pdf",
+                "file_still_stored": false
+            }
+        ]
+    },
+    {
+        "name": "delete_a_link_without_a_team",
+        "as": "ada",
+        "at": "2026-03-01T11:38:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:team_from_the_body}",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Body team",
+                "url": "https://example.test/b",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:12:00Z",
+                "updated_at": "2026-03-01T11:12:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_with_an_unknown_team",
+        "as": "ada",
+        "at": "2026-03-01T11:39:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:team_from_the_query_in_lower_case}?team=NOPE",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_without_a_team",
+        "as": "ada",
+        "at": "2026-03-01T11:40:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:team_from_the_query_in_lower_case}",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Query team",
+                "url": "https://example.test/q",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:11:00Z",
+                "updated_at": "2026-03-01T11:11:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_a_file_of_the_body_team",
+        "as": "ada",
+        "at": "2026-03-01T11:41:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:team_from_the_body_lower_case_file}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "ENG#1",
+                "type": "file",
+                "is_plan": null,
+                "name": "notes.txt",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:13:00Z",
+                "updated_at": "2026-03-01T11:13:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": [
+            {
+                "name": "notes.txt",
+                "file_still_stored": false
+            }
+        ]
+    },
+    {
+        "name": "delete_with_the_body_team_of_a_sibling_team",
+        "as": "ada",
+        "at": "2026-03-01T11:42:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:no_team_is_the_first_team}",
+        "referer": "/cycles/1",
+        "fields": {
+            "team": "DES"
+        },
+        "status": 404,
+        "response": {
+            "message": "Resource not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_with_a_body_team_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T11:43:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:no_team_is_the_first_team}",
+        "referer": "/cycles/1",
+        "fields": {
+            "team": "OPS"
+        },
+        "status": 404,
+        "response": {
+            "message": "Team not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_with_the_query_team_over_the_body_team",
+        "as": "ada",
+        "at": "2026-03-01T11:44:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:no_team_is_the_first_team}?team=ENG",
+        "referer": "/cycles/1",
+        "fields": {
+            "team": "DES"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "No team",
+                "url": "https://example.test/n",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:14:00Z",
+                "updated_at": "2026-03-01T11:14:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": []
+    },
+    {
+        "name": "delete_with_the_body_team",
+        "as": "ada",
+        "at": "2026-03-01T11:45:00Z",
+        "method": "DELETE",
+        "uri": "/cycles/1/resources/{made:empty_team_is_the_first_team}",
+        "referer": "/cycles/1",
+        "fields": {
+            "team": "eng"
+        },
+        "status": 302,
+        "location": "http://localhost/cycles/1",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "ENG#1",
+                "type": "link",
+                "is_plan": null,
+                "name": "Empty team",
+                "url": "https://example.test/e",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:15:00Z",
+                "updated_at": "2026-03-01T11:15:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": []
+    }
+]
