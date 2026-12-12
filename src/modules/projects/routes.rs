@@ -1,6 +1,9 @@
+use laravel::http::middleware::{LimitUploads, Timeout};
 use laravel::prelude::*;
+use laravel::time::ToSpan;
 
-use crate::modules::projects::{labels, lifecycle, members, milestones, write};
+use crate::modules::media::files::{UPLOAD_LIMIT_MB, UPLOAD_TIMEOUT_SECONDS};
+use crate::modules::projects::{labels, lifecycle, members, milestones, resources, write};
 
 /// Registered inside the `web` group's `Authenticate` routes: PHP's `['web', 'auth', 'verified']`.
 pub fn routes(route: &mut Router) {
@@ -15,4 +18,11 @@ pub fn routes(route: &mut Router) {
     route.delete("/projects/{slug}/members/{userId}", members::destroy);
     route.post("/projects/{slug}/labels", labels::store);
     route.delete("/projects/{slug}/labels/{labelId}", labels::destroy);
+
+    // An upload route: the same body limit and timeout as the issue resources (see `media::files`).
+    route
+        .post("/projects/{slug}/resources", resources::store)
+        .middleware(LimitUploads::megabytes(UPLOAD_LIMIT_MB))
+        .middleware(Timeout::after(UPLOAD_TIMEOUT_SECONDS.seconds()));
+    route.delete("/projects/{slug}/resources/{id}", resources::destroy);
 }

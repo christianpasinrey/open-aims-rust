@@ -168,17 +168,15 @@ impl World {
 }
 
 async fn door(workspace: &DumpWorkspace) -> laravel::Result<CurrentWorkspace> {
-    Ok(CurrentWorkspace::for_member(workspace.workspace.clone(), workspace.user.id)
-        .await?
-        .expect("the owner is a member"))
+    Ok(
+        CurrentWorkspace::for_member(workspace.workspace.clone(), workspace.user.id)
+            .await?
+            .expect("the owner is a member"),
+    )
 }
 
 fn fixture(owner: Owner) -> Vec<Value> {
-    let path = format!(
-        "{}/tests/fixtures/php/{}",
-        env!("CARGO_MANIFEST_DIR"),
-        owner.fixture()
-    );
+    let path = format!("{}/tests/fixtures/php/{}", env!("CARGO_MANIFEST_DIR"), owner.fixture());
     serde_json::from_str(&std::fs::read_to_string(path).expect("the fixture exists")).expect("valid JSON")
 }
 
@@ -631,7 +629,10 @@ async fn replay(app: &Application, owner: Owner) -> laravel::Result<()> {
                 }
                 assert_eq!(json!(activities), *expected, "{name}: activities");
             }
-            None => assert!(new_activities.is_empty(), "{name}: a cycle resource records no activity"),
+            None => assert!(
+                new_activities.is_empty(),
+                "{name}: a cycle resource records no activity"
+            ),
         }
     }
     Ok(())
@@ -781,10 +782,14 @@ async fn a_body_over_the_route_limit_is_refused_before_it_is_validated(app: Appl
             .header("accept", "application/json")
             .await;
 
-        assert_eq!(response.status().as_u16(), 413, "{owner:?}: 30 MB is over the route's 26 MB");
-        assert!(resource_rows(owner).await?.is_empty(), "{owner:?}");
+        assert_eq!(
+            response.status().as_u16(),
+            413,
+            "{owner:?}: 30 MB is over the route's 26 MB"
+        );
+        assert_eq!(resource_rows(owner).await?.len(), 1, "{owner:?}: only the 20 MB file");
     }
-    assert!(all_files(&world.disk).await?.is_empty());
+    assert_eq!(all_files(&world.disk).await?.len(), 2, "one file per owner, none for the big body");
     Ok(())
 }
 
