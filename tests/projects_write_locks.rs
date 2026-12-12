@@ -14,9 +14,11 @@ mod support;
 
 use std::sync::Mutex;
 
-use app::modules::projects::models::{Project, ProjectMilestone, ProjectTeam};
+use app::modules::cycles::models::{Cycle, CycleResource};
+use app::modules::projects::models::{Project, ProjectMilestone, ProjectResource, ProjectTeam};
 use app::modules::teams::models::Label;
 use laravel::db;
+use laravel::http::client::Attachment;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::json;
@@ -24,7 +26,7 @@ use serde_json::json;
 /// Every statement in order: `project lock`, `milestone lock`, `begin {level}`, `query: ..`.
 static STATEMENTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-fn first_in_the_transaction(statements: &[String], what: &str) -> usize {
+fn first_in_the_transaction(statements: &[String], what: &str, lock: &str) -> usize {
     let level = |statement: &String| {
         statement
             .strip_prefix("begin ")
@@ -45,8 +47,8 @@ fn first_in_the_transaction(statements: &[String], what: &str) -> usize {
         .unwrap_or_else(|| panic!("{what}: an empty transaction"));
     assert_eq!(
         statements[begin + 1 + first],
-        "project lock",
-        "{what}: the first statement of the transaction must lock the project: {statements:#?}"
+        lock,
+        "{what}: the first statement of the transaction must be `{lock}`: {statements:#?}"
     );
     begin + 1 + first
 }
@@ -69,6 +71,8 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
             "milestone lock".to_owned()
         } else if sql.contains("for update") && sql.contains("from `projects`") {
             "project lock".to_owned()
+        } else if sql.contains("for update") && sql.contains("from `cycles`") {
+            "cycle lock".to_owned()
         } else {
             format!("query: {sql}")
         };
@@ -81,6 +85,53 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
     });
 
     let slug = project.slug.clone();
+
+    // Task 3.5: the resources of a project lock the project first, those of a cycle the cycle.
+    let cycle = create!(Cycle::factory() { team: &a.team, number: 1_u32 }).await?;
+    let project_resource = create!(ProjectResource::factory() { project_id: project.id }).await?;
+    let cycle_resource = create!(CycleResource::factory() { cycle_id: cycle.id }).await?;
+    let link = json!({ "type": "link", "name": "x", "url": "https://example.test/x" });
+    let cycle_uri = format!("/cycles/1/resources?team={}", a.team.key);
+    let resource_requests = [
+        (
+            "project link add",
+            "project lock",
+            app.post(format!("/projects/{slug}/resources")).json(link.clone()),
+        ),
+        (
+            "project file add",
+            "project lock",
+            app.post(format!("/projects/{slug}/resources"))
+                .attach("file", Attachment::from_data("hello\n", "notes.txt"))
+                .form([("type", "file")]),
+        ),
+        (
+            "project resource remove",
+            "project lock",
+            app.delete(format!("/projects/{slug}/resources/{}", project_resource.id)),
+        ),
+        ("cycle link add", "cycle lock", app.post(&cycle_uri).json(link)),
+        (
+            "cycle file add",
+            "cycle lock",
+            app.post(&cycle_uri)
+                .attach("file", Attachment::from_data("hello\n", "notes.txt"))
+                .form([("type", "file")]),
+        ),
+        (
+            "cycle resource remove",
+            "cycle lock",
+            app.delete(format!("/cycles/1/resources/{}?team={}", cycle_resource.id, a.team.key)),
+        ),
+    ];
+    for (what, lock, request) in resource_requests {
+        STATEMENTS.lock().unwrap().clear();
+        let response = request.acting_as(&a.user).await;
+        assert_eq!(response.status().as_u16(), 302, "{what}");
+        let statements = STATEMENTS.lock().unwrap().clone();
+        first_in_the_transaction(&statements, what, lock);
+    }
+
     let requests = [
         (
             "project edit",
@@ -128,7 +179,7 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
         let response = request.acting_as(&a.user).json(body).await;
         assert_eq!(response.status().as_u16(), 302, "{what}");
         let statements = STATEMENTS.lock().unwrap().clone();
-        let at = first_in_the_transaction(&statements, what);
+        let at = first_in_the_transaction(&statements, what, "project lock");
         if what == "milestone edit" {
             let milestone_lock = statements
                 .iter()
