@@ -789,7 +789,11 @@ async fn a_body_over_the_route_limit_is_refused_before_it_is_validated(app: Appl
         );
         assert_eq!(resource_rows(owner).await?.len(), 1, "{owner:?}: only the 20 MB file");
     }
-    assert_eq!(all_files(&world.disk).await?.len(), 2, "one file per owner, none for the big body");
+    assert_eq!(
+        all_files(&world.disk).await?.len(),
+        2,
+        "one file per owner, none for the big body"
+    );
     Ok(())
 }
 
@@ -1179,6 +1183,70 @@ async fn the_media_of_a_resource_is_invisible_from_another_workspace(app: Applic
         };
         assert!(seen_by(door(&world.a).await?).await?, "{owner:?}: A sees its file");
         assert!(!seen_by(door(&world.b).await?).await?, "{owner:?}: B does not");
+    }
+    Ok(())
+}
+
+/// A resource of ANOTHER project or cycle of the same workspace, named through this owner's URL,
+/// answers like an id that does not exist: the row, its media row and its file stay, and no activity
+/// is written on either project.
+#[laravel::test]
+async fn a_resource_of_a_sibling_owner_is_not_found_and_nothing_changes(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    for owner in OWNERS {
+        let (sibling_route, sibling_item): (&str, fn(u64) -> String) = match owner {
+            Owner::Project => ("/projects/website/resources", |id| {
+                format!("/projects/website/resources/{id}")
+            }),
+            Owner::Cycle => ("/cycles/2/resources?team=ENG", |id| {
+                format!("/cycles/2/resources/{id}?team=ENG")
+            }),
+        };
+        app.post(sibling_route)
+            .acting_as(&world.a.user)
+            .attach("file", Attachment::from_data(b"sibling\n".to_vec(), "s.txt"))
+            .form([("type", "file")])
+            .header("accept", "application/json")
+            .await
+            .assert_redirect();
+        let sibling = resource_rows(owner).await?.pop().unwrap();
+        let media = media_rows(owner).await?.pop().unwrap();
+        let activities = activity_rows().await?.len();
+
+        let through_main = app
+            .delete(owner.item(sibling.id))
+            .acting_as(&world.a.user)
+            .header("accept", "application/json")
+            .await;
+        let unknown = app
+            .delete(owner.item(9_999_999))
+            .acting_as(&world.a.user)
+            .header("accept", "application/json")
+            .await;
+        assert_eq!(through_main.status().as_u16(), 404, "{owner:?}");
+        assert_eq!(through_main.json(), unknown.json(), "{owner:?}");
+
+        assert!(
+            resource_rows(owner).await?.iter().any(|row| row.id == sibling.id),
+            "{owner:?}: the row stays"
+        );
+        assert!(
+            media_rows(owner).await?.iter().any(|row| row.id == media.id),
+            "{owner:?}: the media row stays"
+        );
+        world.disk.assert_exists(&path_of(&media)).await;
+        assert_eq!(
+            activity_rows().await?.len(),
+            activities,
+            "{owner:?}: no activity written"
+        );
+
+        // Through its own owner it goes.
+        app.delete(sibling_item(sibling.id))
+            .acting_as(&world.a.user)
+            .await
+            .assert_redirect();
+        world.disk.assert_missing(&path_of(&media)).await;
     }
     Ok(())
 }

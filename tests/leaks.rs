@@ -4889,13 +4889,31 @@ mod resources_leaks {
         let (a, b) = two_workspaces(&app).await?;
         let own = create!(Project::factory() { workspace: &a.workspace, slug: "mine" }).await?;
         create!(Project::factory() { workspace: &b.workspace, slug: "theirs" }).await?;
-        assert_eq!(link(&app, &b.user, "/projects/theirs/resources").await.status().as_u16(), 302);
-        assert_eq!(file(&app, &b.user, "/projects/theirs/resources").await.status().as_u16(), 302);
+        assert_eq!(
+            link(&app, &b.user, "/projects/theirs/resources")
+                .await
+                .status()
+                .as_u16(),
+            302
+        );
+        assert_eq!(
+            file(&app, &b.user, "/projects/theirs/resources")
+                .await
+                .status()
+                .as_u16(),
+            302
+        );
         let foreign = ProjectResource::query().order_by(ProjectResource::id).get().await?;
         let foreign_media = Media::query().first().await?.expect("B's file has a media row");
         assert_eq!(foreign.len(), 2);
-        assert_eq!(link(&app, &a.user, "/projects/mine/resources").await.status().as_u16(), 302);
-        assert_eq!(file(&app, &a.user, "/projects/mine/resources").await.status().as_u16(), 302);
+        assert_eq!(
+            link(&app, &a.user, "/projects/mine/resources").await.status().as_u16(),
+            302
+        );
+        assert_eq!(
+            file(&app, &a.user, "/projects/mine/resources").await.status().as_u16(),
+            302
+        );
         let before = state(&disk).await?;
 
         let theirs = (
@@ -4923,7 +4941,11 @@ mod resources_leaks {
             assert_eq!(answer(&delete(&app, &a.user, &through_b).await).0, 404, "{through_b}");
         }
 
-        assert_eq!(state(&disk).await?, before, "nothing changed, no file stored or removed");
+        assert_eq!(
+            state(&disk).await?,
+            before,
+            "nothing changed, no file stored or removed"
+        );
         disk.assert_exists(&path_of(&foreign_media)).await;
         a_door_sees_no_media_of(&a, &foreign_media).await?;
         // A's own rows are there: its resources are not B's.
@@ -4985,7 +5007,14 @@ mod resources_leaks {
         assert_eq!(answer(&link(&app, &a.user, "/cycles/7/resources").await), seven);
 
         // B's resource ids through A's cycle, with and without the team, and through B's key.
-        let unknown = answer(&delete(&app, &a.user, &format!("/cycles/1/resources/999999?team={}", a.team.key)).await);
+        let unknown = answer(
+            &delete(
+                &app,
+                &a.user,
+                &format!("/cycles/1/resources/999999?team={}", a.team.key),
+            )
+            .await,
+        );
         assert_eq!(unknown.0, 404);
         for resource in &foreign {
             for uri in [
@@ -4998,7 +5027,11 @@ mod resources_leaks {
             assert_eq!(answer(&delete(&app, &a.user, &through_b).await).0, 404, "{through_b}");
         }
 
-        assert_eq!(state(&disk).await?, before, "nothing changed, no file stored or removed");
+        assert_eq!(
+            state(&disk).await?,
+            before,
+            "nothing changed, no file stored or removed"
+        );
         disk.assert_exists(&path_of(&foreign_media)).await;
         a_door_sees_no_media_of(&a, &foreign_media).await?;
         assert_eq!(
