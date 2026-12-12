@@ -22,7 +22,8 @@
 //! (which the app would honour beside `DATABASE_URL`) is set.
 //!
 //! **Clean-up.** [`Guard`] kills the server it started (by its own `Child`, never anything else) and
-//! drops the database when the test ends, whether it passed, failed or panicked.
+//! drops the database when the test ends, whether it passed, failed or panicked; connections still
+//! on that database (a test's own transaction left open by a panic) are ended first.
 //!
 //! **Lock errors.** Every test prints how many deadlocks and lock wait timeouts InnoDB counted
 //! during it (`LockErrors`, from `information_schema.INNODB_METRICS`), so a green run says how many
@@ -266,6 +267,23 @@ async fn drop_database(env: &[(&'static str, String)]) -> laravel::Result<()> {
     assert_harness_database(&name);
     let app = test_application(env);
     app.scope(async || {
+        // A test that panicked inside one of its own transactions (a forced order) leaves that
+        // connection open with its locks, and the drop would wait on it: end every other
+        // connection still using this database first (review 3.12 m5). The name was checked above.
+        let others: Vec<u64> =
+            db::query!("SELECT ID FROM information_schema.PROCESSLIST WHERE DB = {name} AND ID <> CONNECTION_ID()")
+                .select()
+                .await?
+                .into_iter()
+                .filter_map(|row| row.try_get::<u64>("ID").ok())
+                .collect();
+        for id in others {
+            // Gone already is fine.
+            let _ = db::default_connection()?
+                .query(AssertSqlSafe(format!("KILL {id}")))
+                .unprepared()
+                .await;
+        }
         // One connection for both statements; never wait forever on a metadata lock that a dying
         // connection still holds.
         db::default_connection()?
@@ -1046,6 +1064,7 @@ fn creates_with_labels_in_two_teams_never_fail() {
                 assert_eq!((issues, links, plans), (10, 20, 10), "round {round}, team {key}");
             }
         }
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
     });
 }
@@ -2074,6 +2093,7 @@ fn a_create_waits_for_a_pending_rename_and_answers_the_renamed_label() {
             let waits = global_status("Innodb_row_lock_waits").await - waits_before;
             let duplicates = errors_raised(DUPLICATE_ENTRY).await - duplicates_before;
             eprintln!("[real_server] round {round}: row lock waits {waits}, duplicate-key errors {duplicates}");
+            // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
             assert!(
                 waits >= 1 && duplicates == 0,
                 "round {round}: the create must wait on a lock ({waits} waits) and never reach the \
@@ -2563,6 +2583,7 @@ fn a_milestone_resolved_before_a_concurrent_project_move_is_refused() {
             )))
             .await;
         eprintln!("[real_server] milestone_vs_project_move: row lock waits {waits}, answer {answer:?}");
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert!(waits >= 1, "the call did not wait for the issue lock");
         assert!(
             matches!(&answer, Answer::Refused(text) if text.starts_with("Milestone 'Alpha' not found in project 'Other'")),
@@ -2657,6 +2678,7 @@ fn teams_created_at_once_without_a_key_take_the_next_suffix() {
             )))
             .await;
         assert_eq!(states, 14 * 6, "every team got its six states");
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
     });
 }
@@ -2694,6 +2716,7 @@ fn onboardings_at_once_never_fail() {
             )))
             .await;
         assert_eq!(teams, 10, "one ACM team per new workspace");
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
     });
 }
@@ -2759,6 +2782,7 @@ fn a_workspace_lock_holds_one_row_and_never_delays_another_workspace() {
         held.expect("the side transaction");
         eprintln!("[real_server] workspace_lock: B's create took {took:?}, row lock waits {waits}");
         assert_eq!(answer.done()["key"], "ELS", "{answer:?}");
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert_eq!(waits, 0, "A's lock delayed B's create ({took:?})");
     });
 }
@@ -2804,6 +2828,7 @@ fn project_creates_with_teams_never_deadlock() {
                 .await;
             assert_eq!(links, 30, "round {round}: ten projects with one team, ten with two");
         }
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
     });
 }
@@ -3483,7 +3508,8 @@ async fn favourite_id(w: &World, href: &str) -> u64 {
 /// never a door error. Red with the re-read removed: the door refuses the vanished row (`403`).
 /// Then ten rounds of a real toggle and a `DELETE` of one favourite at once: either the toggle
 /// removed it first (the delete is a `404`, no row) or the delete went first (the toggle stars it
-/// again, one row); nothing else.
+/// again, one row); nothing else. The rounds may all fall one way (a final run had ten "toggle
+/// first"): they guard the outcomes, while the forced order above is what proves the re-read.
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn a_favourite_delete_behind_a_removal_answers_not_found() {
@@ -3704,7 +3730,9 @@ fn member_adds_of_one_user_make_one_row_and_one_activity() {
 /// The trash locks the project, then stamps its issues with one `UPDATE` (taking their row locks in
 /// one statement); each update locks its issue first. So no cycle: whichever holds an issue first
 /// goes first. Every issue ends trashed at the project's instant; an update that ran before the trash
-/// is written (its title), one that came after is "Issue ENG-n not found.", nothing else.
+/// is written (its title), one that came after is "Issue ENG-n not found.", nothing else. A "not
+/// found" here may come from the lookup (the trash committed first) as well as from the lock, so the
+/// rounds may never hit the narrow interleaving; the forced orders below are what prove it.
 ///
 /// Then the order forced, for each caller of the issue edit (`issues-update`, `issues-transition`,
 /// web `PATCH /issues/{identifier}`): the test's transaction trashes the project (`trash_project`,
@@ -4116,7 +4144,8 @@ fn project_writes_behind_a_trash_answer_not_found() {
 /// force delete holds: a deadlock. When InnoDB picks the force delete, its retry must take the
 /// project again (queued behind the test's shared lock, seen again), and succeed once the test
 /// commits: `302` to `/trash`, the project gone, the issue released. When InnoDB picks the test's
-/// transaction, the round is repeated on a new project. Red with one attempt: a `500`.
+/// transaction, the round is repeated on a new project. Red with one attempt: a `500` ("Deadlock
+/// found when trying to get lock" in the server log).
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn a_force_delete_absorbs_a_deadlock_with_an_issue_edit() {
@@ -4161,16 +4190,22 @@ fn a_force_delete_absorbs_a_deadlock_with_an_issue_edit() {
                     .expect("the thread id")
                     .expect("a thread id");
                 let _ = ready_tx.send(());
-                // The force delete's walk waits for the issue.
-                wait_for_a_waiter_on(thread).await;
+                // The force delete's walk waits for the issue. Every way out of here ends the
+                // transaction, so a failed round never leaves it open (review m5).
+                if !a_waiter_on(thread, Duration::from_secs(10)).await {
+                    let _ = transaction.rollback().await;
+                    return false;
+                }
                 let survived = db::query!(transaction, "SELECT id FROM projects WHERE id = {project_id} FOR SHARE")
                     .select()
                     .await
                     .is_ok();
                 if survived {
-                    // The retried attempt waits for the project.
-                    wait_for_a_waiter_on(thread).await;
+                    // The retried attempt waits for the project (with one attempt nothing comes,
+                    // and the request has answered its 500).
+                    let retried = a_waiter_on(thread, Duration::from_secs(5)).await;
                     transaction.commit().await.expect("the commit");
+                    eprintln!("[real_server] force_delete_deadlock: the retry queued on the project: {retried}");
                 } else {
                     let _ = transaction.rollback().await;
                 }
@@ -4192,7 +4227,10 @@ fn a_force_delete_absorbs_a_deadlock_with_an_issue_edit() {
             let row = w.issue_row(issue_id).await;
             let released: Option<u64> = row.try_get("project_id").expect("project_id");
             assert_eq!((left, released), (0, None), "round {round}");
-            if side_survived && seen.deadlocks > 0 {
+            // The test's transaction survived its `FOR SHARE`, which closes a cycle with the force
+            // delete: only the force delete's rollback as the victim lets it through, so the `302`
+            // came from the retry. The deadlock counter (whole server) is printed, not relied on.
+            if side_survived {
                 let status = db::query!("SHOW ENGINE INNODB STATUS")
                     .select_one()
                     .await
@@ -4311,6 +4349,7 @@ fn projects_create_with_teams_never_deadlocks() {
             assert_eq!(links, 30, "round {round}: ten projects with one team, ten with two");
         }
         print_histogram("projects_create_tool", &histogram);
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
     });
 }
