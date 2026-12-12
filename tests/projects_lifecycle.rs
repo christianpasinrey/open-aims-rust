@@ -512,12 +512,18 @@ enum Deviation {
     LiveForceIsNotFound,
     /// D22: a label of another workspace is refused like an unknown id, nothing is written.
     ForeignLabelIsInvalid,
+    /// D23 as ruled: a user who exists but is not a member of the workspace is refused like an id
+    /// nobody has (PHP: 403 "User is not a member of this workspace.", which tells that the id exists).
+    NonMemberIsInvalid,
 }
 
 fn deviation(name: &str) -> Option<Deviation> {
     match name {
         "force_a_live_project_php_deletes_it" => Some(Deviation::LiveForceIsNotFound),
         "label_attach_label_of_another_workspace_is_a_403_in_php" => Some(Deviation::ForeignLabelIsInvalid),
+        "member_add_existing_user_not_a_member"
+        | "member_add_user_of_another_workspace"
+        | "member_add_inertia_not_a_member" => Some(Deviation::NonMemberIsInvalid),
         _ => None,
     }
 }
@@ -699,6 +705,22 @@ async fn the_project_lifecycle_routes_answer_and_write_like_php(app: Application
                 assert_eq!(all_rows().await?, before, "{name}: nothing changes");
                 continue;
             }
+            Some(Deviation::NonMemberIsInvalid) => {
+                assert_eq!(status, 403, "{name}: PHP's answer");
+                let invalid = json!({ "user_id": ["The selected user id is invalid."] });
+                if case["inertia"].as_bool().unwrap() {
+                    assert_eq!(response.status().as_u16(), 302, "{name}");
+                    let flashed = response
+                        .session("errors")
+                        .map_or(Value::Null, |bags| bags["default"].clone());
+                    assert_eq!(flashed, invalid, "{name}");
+                } else {
+                    assert_eq!(response.status().as_u16(), 422, "{name}");
+                    assert_eq!(response.json()["errors"], invalid, "{name}");
+                }
+                assert_eq!(all_rows().await?, before, "{name}: nothing changes");
+                continue;
+            }
             None => {}
         }
 
@@ -786,5 +808,391 @@ async fn delete_media_of_reaches_the_media_of_a_resource_under_a_trashed_project
     assert_eq!(deleted.iter().map(|row| row.id).collect::<Vec<_>>(), vec![media.id]);
     assert!(Media::query().filter(Media::id.eq(media.id)).first().await?.is_none());
     assert!(Media::query().filter(Media::id.eq(foreign_media.id)).first().await?.is_some());
+    Ok(())
+}
+
+use support::WsFixture;
+
+async fn issue_in(ws: &WsFixture, title: &str, project: Option<u64>, milestone: Option<u64>) -> laravel::Result<Issue> {
+    Issue::factory()
+        .in_team(&ws.team, &ws.states[1], &ws.user)
+        .create()
+        .title(title)
+        .project_id(project)
+        .project_milestone_id(milestone)
+        .await
+}
+
+async fn issue_row(id: u64) -> laravel::Result<Issue> {
+    Ok(Issue::query().filter(Issue::id.eq(id)).first().await?.expect("the issue"))
+}
+
+async fn project_row(id: u64) -> laravel::Result<Option<Project>> {
+    Project::query().filter(Project::id.eq(id)).first().await
+}
+
+/// Every row of `project` and of what hangs from it, for a before/after comparison.
+async fn rows_of(project: u64) -> laravel::Result<Value> {
+    let resources: Vec<u64> = ProjectResource::query()
+        .filter(ProjectResource::project_id.eq(project))
+        .pluck(ProjectResource::id)
+        .await?;
+    Ok(json!({
+        "project": project_row(project).await?,
+        "issues": Issue::query().filter(Issue::project_id.eq(project)).order_by(Issue::id).get().await?,
+        "milestones": ProjectMilestone::query().filter(ProjectMilestone::project_id.eq(project)).order_by(ProjectMilestone::id).get().await?,
+        "activities": ProjectActivity::query().filter(ProjectActivity::project_id.eq(project)).count().await?,
+        "members": ProjectMember::query().filter(ProjectMember::project_id.eq(project)).count().await?,
+        "labels": ProjectLabel::query().filter(ProjectLabel::project_id.eq(project)).count().await?,
+        "resources": resources.len(),
+        "media": Media::query().filter(Media::model_type.eq(PROJECT_RESOURCE_MEDIA) & Media::model_id.is_in(resources)).count().await?,
+        "plans": Plan::query().filter(Plan::planable_type.eq(PROJECT_PLANABLE) & Plan::planable_id.eq(project)).count().await?,
+    }))
+}
+
+/// One project with a live, an archived and an earlier-trashed issue, two milestones (one trashed
+/// earlier), and around it: another project of the same workspace and an issue of B carrying this
+/// project's id (a corrupt row).
+struct Cascade {
+    project: Project,
+    other: Project,
+    live: Issue,
+    archived: Issue,
+    earlier: Issue,
+    milestone: ProjectMilestone,
+    earlier_milestone: ProjectMilestone,
+    other_issue: Issue,
+    foreign: Issue,
+}
+
+async fn cascade(a: &WsFixture, b: &WsFixture) -> laravel::Result<Cascade> {
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "mobile" }).await?;
+    let other = create!(Project::factory() { workspace: &a.workspace, slug: "other" }).await?;
+    let milestone = milestone(&project, "Live", None).await?;
+    let earlier_milestone = milestone_trashed_at(&project, "Earlier", "2026-01-01T08:00:00Z").await?;
+    let live = issue_in(a, "live", Some(project.id), Some(milestone.id)).await?;
+    let mut archived = issue_in(a, "archived", Some(project.id), None).await?;
+    update!(archived { archived_at: at("2026-01-02T08:00:00Z") }).await?;
+    let mut earlier = issue_in(a, "earlier", Some(project.id), None).await?;
+    update!(earlier { deleted_at: at("2026-01-01T08:00:00Z") }).await?;
+    let other_issue = issue_in(a, "other", Some(other.id), None).await?;
+    let foreign = issue_in(b, "foreign", Some(project.id), None).await?;
+    Ok(Cascade {
+        project,
+        other,
+        live,
+        archived,
+        earlier,
+        milestone,
+        earlier_milestone,
+        other_issue,
+        foreign,
+    })
+}
+
+async fn milestone_trashed_at(project: &Project, name: &str, deleted: &str) -> laravel::Result<ProjectMilestone> {
+    milestone(project, name, Some(deleted)).await
+}
+
+#[laravel::test]
+async fn the_trash_stamps_one_instant_and_the_restore_takes_back_exactly_that(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let world = cascade(&a, &b).await?;
+    let other_before = rows_of(world.other.id).await?;
+    let foreign_before = json!(issue_row(world.foreign.id).await?);
+
+    app.travel_to(at("2026-03-01T10:00:00Z"));
+    let response = app.delete("/projects/mobile").acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
+    assert_eq!(response.header("location"), Some("/projects"));
+
+    let trashed = project_row(world.project.id).await?.unwrap();
+    let instant = trashed.deleted_at.expect("trashed");
+    assert_eq!(instant, at("2026-03-01T10:00:00Z"));
+    assert_eq!(trashed.updated_at, Some(instant));
+    for issue in [&world.live, &world.archived] {
+        let row = issue_row(issue.id).await?;
+        assert_eq!(row.deleted_at, Some(instant), "{}", row.title);
+        assert_eq!(row.updated_at, Some(instant), "{}", row.title);
+    }
+    assert_eq!(issue_row(world.earlier.id).await?.deleted_at, world.earlier.deleted_at.or(Some(at("2026-01-01T08:00:00Z"))));
+    let milestones: HashMap<u64, ProjectMilestone> = ProjectMilestone::query()
+        .filter(ProjectMilestone::project_id.eq(world.project.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|row| (row.id, row))
+        .collect();
+    assert_eq!(milestones[&world.milestone.id].deleted_at, Some(instant));
+    assert_eq!(milestones[&world.earlier_milestone.id].deleted_at, Some(at("2026-01-01T08:00:00Z")));
+    let activity = ProjectActivity::query()
+        .filter(ProjectActivity::project_id.eq(world.project.id))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!((activity.kind.as_str(), activity.occurred_at, activity.payload), ("trashed", instant, None));
+    // Only this project's rows of this workspace.
+    assert_eq!(rows_of(world.other.id).await?, other_before);
+    assert_eq!(json!(issue_row(world.foreign.id).await?), foreign_before);
+    assert_eq!(issue_row(world.other_issue.id).await?.deleted_at, None);
+
+    // B's corrupt issue trashed in the same second, by itself: the restore must not revive it.
+    let mut foreign = issue_row(world.foreign.id).await?;
+    update!(foreign { deleted_at: instant }).await?;
+    let foreign_trashed = json!(issue_row(world.foreign.id).await?);
+
+    app.travel_to(at("2026-03-01T11:00:00Z"));
+    let response = app.post("/projects/mobile/restore").acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
+    assert_eq!(response.header("location"), Some("/projects/mobile"));
+    assert_eq!(project_row(world.project.id).await?.unwrap().deleted_at, None);
+    for issue in [&world.live, &world.archived] {
+        assert_eq!(issue_row(issue.id).await?.deleted_at, None);
+    }
+    assert_eq!(issue_row(world.earlier.id).await?.deleted_at, Some(at("2026-01-01T08:00:00Z")), "trashed earlier: stays");
+    let milestones: HashMap<u64, ProjectMilestone> = ProjectMilestone::query()
+        .filter(ProjectMilestone::project_id.eq(world.project.id))
+        .get()
+        .await?
+        .into_iter()
+        .map(|row| (row.id, row))
+        .collect();
+    assert_eq!(milestones[&world.milestone.id].deleted_at, None, "the milestone of the trash comes back");
+    assert_eq!(milestones[&world.earlier_milestone.id].deleted_at, Some(at("2026-01-01T08:00:00Z")));
+    assert_eq!(json!(issue_row(world.foreign.id).await?), foreign_trashed, "B's issue stays as it was");
+    assert_eq!(rows_of(world.other.id).await?, other_before);
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_window_is_one_second_either_side_of_the_project(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "edges" }).await?;
+    let mut rows = Vec::new();
+    for (title, deleted, back) in [
+        ("w0", "2026-03-01T08:30:00Z", true),
+        ("wplus1", "2026-03-01T08:30:01Z", true),
+        ("wminus1", "2026-03-01T08:29:59Z", true),
+        ("wplus2", "2026-03-01T08:30:02Z", false),
+        ("wminus2", "2026-03-01T08:29:58Z", false),
+    ] {
+        let mut issue = issue_in(&a, title, Some(project.id), None).await?;
+        update!(issue { deleted_at: at(deleted) }).await?;
+        rows.push((issue.id, title, back));
+    }
+    let plus_one = milestone(&project, "m+1", Some("2026-03-01T08:30:01Z")).await?;
+    let plus_two = milestone(&project, "m+2", Some("2026-03-01T08:30:02Z")).await?;
+    trash(&project, "2026-03-01T08:30:00Z").await?;
+
+    let response = app.post("/projects/edges/restore").acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
+    for (id, title, back) in rows {
+        assert_eq!(issue_row(id).await?.deleted_at.is_none(), back, "{title}");
+    }
+    let milestone_back = |id: u64| async move {
+        ProjectMilestone::query()
+            .filter(ProjectMilestone::id.eq(id))
+            .first()
+            .await
+            .map(|row| row.unwrap().deleted_at.is_none())
+    };
+    assert!(milestone_back(plus_one.id).await?);
+    assert!(!milestone_back(plus_two.id).await?);
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_force_delete_takes_plans_media_and_files_and_releases_the_issues(app: Application) -> laravel::Result<()> {
+    use app::modules::media::files::path_of;
+    let disk = laravel::storage::fake("public")?;
+    let (a, b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let world = cascade(&a, &b).await?;
+    // B's corrupt issue would make the door refuse the delete (it cannot change another workspace's
+    // row through the foreign key): that refusal has its own test; here the project is clean.
+    let mut foreign = issue_row(world.foreign.id).await?;
+    update!(foreign { project_id: None::<u64> }).await?;
+
+    let (_, media) = file_resource(&world.project, "spec").await?;
+    disk.put(&path_of(&media), "spec").await?;
+    let (_, kept_media) = file_resource(&world.other, "kept").await?;
+    disk.put(&path_of(&kept_media), "kept").await?;
+    let b_project = create!(Project::factory() { workspace: &b.workspace, slug: "b-project" }).await?;
+    let (_, b_media) = file_resource(&b_project, "b-file").await?;
+    disk.put(&path_of(&b_media), "B's").await?;
+    create!(Plan::factory() { planable_type: PROJECT_PLANABLE, planable_id: world.project.id, format: "md", content: "x" }).await?;
+    create!(Plan::factory() { planable_type: PROJECT_PLANABLE, planable_id: world.other.id, format: "md", content: "y" }).await?;
+    create!(ProjectMember::factory() { project_id: world.project.id, user_id: a.user.id }).await?;
+    let label = create!(Label::factory() { team: &a.team, name: "keep" }).await?;
+    ws.pivot(ProjectLabel::project_id, world.project.id, ProjectLabel::label_id)
+        .attach(&[label.id])
+        .await?;
+    let initiative = create!(Initiative::factory() { workspace_id: a.workspace.id }).await?;
+    create!(InitiativeProject::factory() { initiative_id: initiative.id, project_id: world.project.id }).await?;
+    let other_before = rows_of(world.other.id).await?;
+    let b_before = rows_of(b_project.id).await?;
+
+    let response = app.delete("/projects/mobile").acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
+    let response = app.delete("/projects/mobile/force").acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
+    assert_eq!(response.header("location"), Some("/trash"));
+
+    let after = rows_of(world.project.id).await?;
+    assert_eq!(after["project"], Value::Null);
+    for key in ["milestones", "issues"] {
+        assert_eq!(after[key], json!([]), "{key}");
+    }
+    for key in ["activities", "members", "labels", "resources", "media", "plans"] {
+        assert_eq!(after[key], json!(0), "{key}");
+    }
+    assert!(!disk.exists(&path_of(&media)).await?, "the project's file is gone");
+    assert!(disk.exists(&path_of(&kept_media)).await?, "another project's file stays");
+    assert!(disk.exists(&path_of(&b_media)).await?, "B's file stays");
+    assert_eq!(InitiativeProject::query().filter(InitiativeProject::project_id.eq(world.project.id)).count().await?, 0);
+    assert!(Label::query().filter(Label::id.eq(label.id)).first().await?.is_some(), "the label itself stays");
+    // D45: the issues stay trashed, released from the project and its milestone by the foreign keys.
+    for issue in [&world.live, &world.archived, &world.earlier] {
+        let row = issue_row(issue.id).await?;
+        assert_eq!((row.project_id, row.project_milestone_id), (None, None), "{}", row.title);
+        assert!(row.deleted_at.is_some(), "{}", row.title);
+    }
+    assert_eq!(rows_of(world.other.id).await?, other_before);
+    assert_eq!(rows_of(b_project.id).await?, b_before);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_live_project_is_not_force_deleted(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let world = cascade(&a, &b).await?;
+    create!(Plan::factory() { planable_type: PROJECT_PLANABLE, planable_id: world.project.id, format: "md", content: "x" }).await?;
+    let before = rows_of(world.project.id).await?;
+    let response = app
+        .delete("/projects/mobile/force")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .await;
+    assert_eq!(response.status().as_u16(), 404);
+    assert_eq!(response.json()["message"], "Project not found.");
+    assert_eq!(rows_of(world.project.id).await?, before);
+    Ok(())
+}
+
+/// The schema would null `project_id` on B's corrupt issue: the door refuses to reach into another
+/// workspace, so the whole delete is refused and nothing (rows, files) goes.
+#[laravel::test]
+async fn a_force_delete_that_would_reach_another_workspace_is_refused_whole(app: Application) -> laravel::Result<()> {
+    use app::modules::media::files::path_of;
+    let disk = laravel::storage::fake("public")?;
+    let (a, b) = two_workspaces(&app).await?;
+    let world = cascade(&a, &b).await?;
+    let (_, media) = file_resource(&world.project, "spec").await?;
+    disk.put(&path_of(&media), "spec").await?;
+    create!(Plan::factory() { planable_type: PROJECT_PLANABLE, planable_id: world.project.id, format: "md", content: "x" }).await?;
+    trash(&world.project, "2026-03-01T08:00:00Z").await?;
+    let before = rows_of(world.project.id).await?;
+    let foreign = json!(issue_row(world.foreign.id).await?);
+
+    let response = app
+        .delete("/projects/mobile/force")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .await;
+    assert!(response.status().is_client_error(), "{}", response.status());
+    assert_eq!(rows_of(world.project.id).await?, before);
+    assert_eq!(json!(issue_row(world.foreign.id).await?), foreign);
+    assert!(disk.exists(&path_of(&media)).await?, "the file stays with its row");
+    Ok(())
+}
+
+#[laravel::test]
+async fn adding_one_member_twice_makes_one_row_and_one_activity(app: Application) -> laravel::Result<()> {
+    use app::modules::projects::members::add_member;
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "crew" }).await?;
+    let (first, second) = tokio::join!(
+        add_member(&ws, &project, a.user.id, "lead"),
+        add_member(&ws, &project, a.user.id, "contributor")
+    );
+    assert_eq!([first?, second?].iter().filter(|made| **made).count(), 1);
+    assert_eq!(ProjectMember::query().filter(ProjectMember::project_id.eq(project.id)).count().await?, 1);
+    let kinds: Vec<String> = ProjectActivity::query()
+        .filter(ProjectActivity::project_id.eq(project.id))
+        .pluck(ProjectActivity::kind)
+        .await?;
+    assert_eq!(kinds, ["member_added"]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn every_role_may_call_every_lifecycle_route_as_php(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let label = create!(Label::factory() { team: &a.team, name: "roles" }).await?;
+    for role in ["owner", "admin", "member", "guest"] {
+        let user = if role == "owner" {
+            a.user.clone()
+        } else {
+            let user = User::factory().create().await?;
+            join(&a.workspace, &user, role).await?;
+            user
+        };
+        let slug = format!("by-{role}");
+        let project = create!(Project::factory() { workspace: &a.workspace, slug: &slug }).await?;
+        a.door()
+            .await?
+            .pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
+            .attach(&[a.team.id])
+            .await?;
+        let requests = [
+            ("member add", app.post(format!("/projects/{slug}/members")).json(json!({ "user_id": user.id }))),
+            ("member remove", app.delete(format!("/projects/{slug}/members/{}", user.id))),
+            ("label attach", app.post(format!("/projects/{slug}/labels")).json(json!({ "label_id": label.id }))),
+            ("label detach", app.delete(format!("/projects/{slug}/labels/{}", label.id))),
+            ("destroy", app.delete(format!("/projects/{slug}"))),
+            ("restore", app.post(format!("/projects/{slug}/restore"))),
+            ("destroy again", app.delete(format!("/projects/{slug}"))),
+            ("force", app.delete(format!("/projects/{slug}/force"))),
+        ];
+        for (what, request) in requests {
+            let response = request.acting_as(&user).from(&format!("/projects/{slug}")).await;
+            assert_eq!(response.status().as_u16(), 302, "{role}: {what}");
+        }
+        assert!(project_row(project.id).await?.is_none(), "{role}: deleted for good");
+    }
+    Ok(())
+}
+
+/// A link to another workspace's label (a corrupt row): detaching it records the id with no name and
+/// no colour, never B's.
+#[laravel::test]
+async fn detaching_a_corrupt_link_to_another_workspaces_label_records_no_name(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "crew" }).await?;
+    let foreign = create!(Label::factory() { team: &b.team, name: "b-secret", color: "#123456" }).await?;
+    // Written past the door on purpose: the row the port must cope with.
+    laravel::db::table("project_labels")
+        .insert(laravel::db::Values::new().set("project_id", project.id).set("label_id", foreign.id))
+        .await?;
+
+    let response = app
+        .delete(format!("/projects/crew/labels/{}", foreign.id))
+        .acting_as(&a.user)
+        .from("/projects/crew")
+        .await;
+    assert_eq!(response.status().as_u16(), 302);
+    assert_eq!(ProjectLabel::query().filter(ProjectLabel::project_id.eq(project.id)).count().await?, 0);
+    let activity = ProjectActivity::query()
+        .filter(ProjectActivity::project_id.eq(project.id))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(activity.kind, "label_removed");
+    assert_eq!(
+        activity.payload,
+        Some(json!({ "label_id": foreign.id, "label_name": null, "label_color": null }))
+    );
+    assert!(Label::query().filter(Label::id.eq(foreign.id)).first().await?.is_some());
     Ok(())
 }

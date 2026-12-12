@@ -1,9 +1,11 @@
 //! PHP's `ProjectWriteController::attachMember` and `detachMember`: who works on a project.
 //!
-//! No granular permission, as in PHP (decision D21). A user who exists but is not a member of the
-//! workspace is PHP's 403 (decision D23: `exists:users` already tells that a user id exists, and
-//! nothing of another workspace is shown). Each write and its activity run in one transaction that
-//! locks the project first, so two concurrent adds of one user make one row and one activity.
+//! No granular permission, as in PHP (decision D21). A user who is not a member of the workspace is
+//! refused exactly like an id nobody has (422 "The selected user id is invalid."): PHP answers 403
+//! "User is not a member of this workspace." for a user who exists, which tells any member which
+//! user ids exist elsewhere in the instance (controller's ruling on D23, in the line of D22). Each
+//! write and its activity run in one transaction that locks the project first, so two concurrent adds
+//! of one user make one row and one activity.
 
 use laravel::db;
 use laravel::model::Fill;
@@ -11,7 +13,6 @@ use laravel::prelude::*;
 use laravel::validation::{InvalidInput, Sometimes};
 
 use crate::core::workspace::CurrentWorkspace;
-use crate::models::User;
 use crate::modules::projects::activity;
 use crate::modules::projects::lookup::project_by_slug;
 use crate::modules::projects::models::{Project, ProjectMember};
@@ -84,29 +85,27 @@ struct AddMember {
 pub async fn store(ws: CurrentWorkspace, Params(slug): Params<String>, request: Request) -> laravel::Result<Redirect> {
     let project = project_by_slug(&ws, &slug).await?;
     let form: AddMember = request.validate().await?;
-    // PHP's `exists:users,id`: users belong to the instance, not to a workspace.
-    let user = match u64::try_from(form.user_id) {
-        Ok(id) => User::find(id).await?,
+    // PHP's `exists:users,id` and its 403 for a non-member, as one answer over the members of this
+    // workspace: another workspace's user and a user nobody knows are refused alike.
+    let member = match u64::try_from(form.user_id) {
+        Ok(id) => {
+            ws.query::<WorkspaceMember>()
+                .filter(WorkspaceMember::user_id.eq(id))
+                .first()
+                .await?
+        }
         Err(_) => None,
     };
-    let Some(user) = user else {
+    let Some(member) = member else {
         return Err(InvalidInput::new()
             .with("user_id", "The selected user id is invalid.")
             .into());
     };
-    let member = ws
-        .query::<WorkspaceMember>()
-        .filter(WorkspaceMember::user_id.eq(user.id))
-        .exists()
-        .await?;
-    if !member {
-        return Err(laravel::abort_with(403, "User is not a member of this workspace."));
-    }
     let role = match &form.role {
         Sometimes::Present(role) => role.as_str(),
         Sometimes::Missing => "contributor",
     };
-    add_member(&ws, &project, user.id, role).await?;
+    add_member(&ws, &project, member.user_id, role).await?;
     Ok(Redirect::back())
 }
 
