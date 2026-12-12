@@ -186,7 +186,7 @@ impl Tool for IssuesCreate {
     }
 }
 
-#[derive(Fill)]
+#[derive(Clone, Fill)]
 #[fills(Issue)]
 struct NewIssue {
     team_id: u64,
@@ -347,7 +347,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         }
     }
 
-    let mut draft = NewIssue {
+    let draft = NewIssue {
         team_id: team.id,
         number: 0,
         title: args.get("title").map(php_string).unwrap_or_default(),
@@ -376,8 +376,13 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     // Everything the call writes, in PHP's order, in one transaction: the team's counter (its row
     // stays locked until commit), the issue, its labels, its `created` activity and its plan. A
     // failure anywhere leaves none of them, the counter included. (PHP commits the counter and the
-    // issue first and writes the rest after.)
-    let (issue, plan) = db::transaction(async |_| {
+    // issue first and writes the rest after.) Run again from the start, three attempts, when MySQL
+    // picks it as a deadlock victim: the label links' locking read takes the `issue_labels` gap after
+    // the newest issue, which concurrent creates in other teams share (review 3.1, I1). Each attempt
+    // works on its own copies and reaches nothing outside the database (model events wait for the
+    // commit), so a second run is safe.
+    let (issue, plan) = db::transaction_with_attempts(3, async |_| {
+        let (mut draft, plan) = (draft.clone(), plan.clone());
         draft.number = ws.increment(&team, Team::issue_counter).await?;
         write_issue(&ws, draft, &labels.ids, plan).await
     })
@@ -410,9 +415,12 @@ async fn write_issue(
     let actor = Some(draft.creator_user_id);
     let issue = ws.create(draft).await?;
 
-    ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
-        .attach(label_ids)
-        .await?;
+    // No labels, no locking read of `issue_labels` (and no gap lock to contend for).
+    if !label_ids.is_empty() {
+        ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
+            .attach(label_ids)
+            .await?;
+    }
 
     activity::created(ws, &issue, actor).await?;
 
