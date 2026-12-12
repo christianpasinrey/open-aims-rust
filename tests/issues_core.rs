@@ -735,3 +735,39 @@ async fn media_of_an_unlisted_class_is_an_error_not_silence(app: Application) ->
     assert_eq!(Media::query().filter(Media::model_id.eq(resource.id)).count().await?, 0);
     Ok(())
 }
+
+/// Review 3.1, M6: `issues-create` answers with the estimate as PHP writes it
+/// (`p3-1-core-create-numbers.json`): `3`, not `3.0`.
+#[laravel::test]
+async fn issues_create_answers_the_estimate_like_php(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let mut team = a.team.clone();
+    laravel::model::update!(team { issue_counter: 3_u64 }).await?;
+    let sent = |label: &str| -> Value {
+        match label {
+            "3" => json!(3),
+            "2.5" => json!(2.5),
+            "2e15" => json!(2e15),
+            "\"4\"" => json!("4"),
+            other => panic!("a case this test does not know: {other}"),
+        }
+    };
+    let cases = support::mcp::fixture("p3-1-core-create-numbers.json");
+    for case in cases.as_array().expect("a list of cases") {
+        let label = case["estimate"].as_str().expect("a label");
+        let expected: Value =
+            serde_json::from_str(case["issues_create"].as_str().expect("a raw token")).expect("a JSON number");
+        let created = payload(
+            &call_tool(
+                &app,
+                &a.user,
+                "issues-create",
+                json!({ "team_key": "AAA", "title": format!("estimate {label}"), "estimate": sent(label),
+                        "skip_plan": true, "skip_scrum": true }),
+            )
+            .await,
+        );
+        assert_eq!(created["estimate"], expected, "{case}");
+    }
+    Ok(())
+}

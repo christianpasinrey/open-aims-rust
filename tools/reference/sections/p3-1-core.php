@@ -14,6 +14,8 @@ declare(strict_types=1);
  * as `1.0e+17`: the tokens are of the stored value, and tests/issues_core.rs replays them by storing
  * the token's own value.
  *
+ * Also p3-1-core-create-numbers.json: the estimate token `issues-create` answers with.
+ *
  * Included by dump-contract.php (see sections/README.md). Its own workspace (`p31-` email and
  * slug), seeded the core's way; everything rolls back.
  */
@@ -97,6 +99,23 @@ foreach ($p31_estimates as $p31_i => [$p31_label, $p31_value]) {
 }
 
 write_fixture($outDir, 'p3-1-core-numbers.json', $p31_cases);
+
+// `issues-create` answers with the estimate it was given (review 3.1, M6): p3-1-core-create-numbers.json.
+$p31_created = [];
+foreach ([['3', 3], ['2.5', 2.5], ['2e15', 2e15], ['"4"', '4']] as $p31_i => [$p31_label, $p31_value]) {
+    $p31_reply = mcp($kernel, $p31['user'], 'tools/call', [
+        'name' => 'issues-create',
+        'arguments' => (object) [
+            'team_key' => 'NUM', 'title' => "Created with {$p31_label}", 'estimate' => $p31_value,
+            'skip_plan' => true, 'skip_scrum' => true, 'workspace_slug' => 'p31-numbers-lab',
+        ],
+    ], 400 + $p31_i);
+    if (! isset($p31_reply->result->content[0]->text) || ($p31_reply->result->isError ?? false)) {
+        throw new RuntimeException("issues-create {$p31_label} failed: ".json_encode($p31_reply));
+    }
+    $p31_created[] = ['estimate' => $p31_label, 'issues_create' => $p31_token($p31_reply->result->content[0]->text, "issues-create {$p31_label}")];
+}
+write_fixture($outDir, 'p3-1-core-create-numbers.json', $p31_created);
 
 DB::rollBack();
 app('auth')->forgetGuards();

@@ -391,7 +391,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     Ok(json!({
         "identifier": format!("{}-{}", team.key, issue.number),
         "title": issue.title,
-        "estimate": issue.estimate,
+        "estimate": issue.estimate.map(crate::core::text::php_number),
         "parent": parent_id.and(parent.as_deref()).map(|parent| php_trim(parent).to_ascii_uppercase()),
         "acceptance_criteria": criteria,
         "labels_applied": labels.applied,

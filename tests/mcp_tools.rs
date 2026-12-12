@@ -1157,7 +1157,8 @@ async fn issues_create_with_estimate_parent_criteria_and_html_plan(app: Applicat
     .await;
 
     let created = payload(&result);
-    assert_eq!(created["estimate"], json!(3.0));
+    // PHP writes `3` (p3-1-core-create-numbers.json; review 3.1 M6).
+    assert_eq!(created["estimate"], json!(3));
     assert_eq!(created["parent"], "ENG-1");
     assert_eq!(created["plan"]["format"], "html");
     assert_eq!(created["plan"]["libs"], json!(["mermaid"]));

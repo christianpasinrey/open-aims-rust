@@ -1,0 +1,18 @@
+[
+    {
+        "estimate": "3",
+        "issues_create": "3"
+    },
+    {
+        "estimate": "2.5",
+        "issues_create": "2.5"
+    },
+    {
+        "estimate": "2e15",
+        "issues_create": "2000000000000000"
+    },
+    {
+        "estimate": "\"4\"",
+        "issues_create": "4"
+    }
+]
