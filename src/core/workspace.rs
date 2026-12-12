@@ -769,9 +769,14 @@ impl CurrentWorkspace {
     /// writes nothing.
     ///
     /// It serialises EVERY caller in the workspace, and every insert of a row with a foreign key to
-    /// `workspaces` waits for it, so it is only for rare, workspace-wide uniqueness decisions that
-    /// a plain read cannot make safely and a locking probe would make with gap locks: today, team
-    /// keys. Not for per-team, per-project or per-issue work (lock that row instead).
+    /// `workspaces` waits for it, not only while it is held but also while it is WAITING: InnoDB
+    /// queues a new shared lock behind a waiting exclusive one, so a queued `lock_workspace` stalls
+    /// every later foreign-key insert of the workspace (each bounded by `DB_LOCK_WAIT_TIMEOUT`) and
+    /// can close a deadlock cycle with two writers that hold the workspace row and a team row in
+    /// opposite order (task 3.11, review I1). So: only for rare, workspace-wide uniqueness decisions
+    /// that a plain read cannot make safely and a locking probe would make with gap locks (team keys
+    /// today), never for per-team, per-project or per-issue work (lock that row instead), and every
+    /// caller must run again after a deadlock.
     ///
     /// Call it as the FIRST statement of the outermost transaction: its snapshot then opens after
     /// the lock, so plain reads see what earlier holders committed; called after an insert whose
@@ -781,7 +786,9 @@ impl CurrentWorkspace {
     /// nothing, so it is an error there.
     ///
     /// Callers: `teams::provisioner::create_team_with` (`POST /teams`, `teams-create`, and workspace
-    /// onboarding after `create_workspace`).
+    /// onboarding after `create_workspace`), each root run again after a deadlock
+    /// (`teams::provisioner::retrying_deadlocks`). "First statement" is not checked here: the
+    /// statement-order test of those callers pins it.
     pub async fn lock_workspace(&self) -> laravel::Result<()> {
         let id = self.workspace.id;
         db::transaction(async |transaction| {
@@ -972,8 +979,12 @@ impl<P: JoinRow> Pivot<'_, P> {
     /// no other transaction can hold or create a join row for it (their foreign-key check waits on
     /// the uncommitted owner row). And why it should be: for an owner with no join rows, that read
     /// locks the gap after the newest owner's rows, which every concurrent create shares, and their
-    /// inserts deadlock (task 3.1, I1). A plain read checks the misuse instead: an owner that already
-    /// has join rows, or an insert the unique key refuses, is an error, never a partial attach.
+    /// inserts deadlock (task 3.1, I1). A plain read checks the misuse instead, as far as a snapshot
+    /// read can: an owner that already has join rows in this transaction's view is an error, and an
+    /// insert the unique key refuses is an error. A caller whose view predates another writer's
+    /// commit can still add ids disjoint from that writer's, which is what `attach` would do; misuse
+    /// therefore gives an error or `attach`'s result, never a duplicate (every join table has a
+    /// unique key over its pair) and never a row of another workspace.
     pub async fn attach_new(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
         db::transaction(async |_| {
             self.lock_owner().await?;
