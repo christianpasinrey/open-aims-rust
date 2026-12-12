@@ -195,3 +195,32 @@ fn digits_to_int(value: &str) -> Option<i64> {
     }
     Some(value.parse().unwrap_or(i64::MAX))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::weighted_completion;
+
+    /// `([(total, completed)], (int) round(..))`, run through PHP 8.4.16 with the controller's own
+    /// arithmetic. The `(c/t)*100` of 57/200, 23/40, 29/200 and 113/200 is a hair under the half, which
+    /// PHP 8.4 (no pre-rounding) rounds down.
+    #[test]
+    fn rounds_like_php() {
+        for (projects, expected) in [
+            (vec![], 0),
+            (vec![(0, 0)], 0),
+            (vec![(3, 2), (3, 1), (0, 0)], 43),
+            (vec![(8, 1)], 13),
+            (vec![(200, 57)], 28),
+            (vec![(40, 23)], 57),
+            (vec![(200, 29)], 14),
+            (vec![(200, 113)], 56),
+            (vec![(7, 3), (11, 5), (13, 6)], 45),
+            (vec![(3, 1), (3, 1), (3, 1)], 33),
+            (vec![(1, 1), (0, 0)], 50),
+            (vec![(6, 1), (6, 5)], 50),
+            (vec![(9, 4), (2, 1), (17, 8)], 46),
+        ] {
+            assert_eq!(weighted_completion(&projects), expected, "{projects:?}");
+        }
+    }
+}
