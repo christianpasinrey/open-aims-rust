@@ -139,7 +139,8 @@ struct StoreProject {
     name: String,
     #[validate(invalid = "The description field must be a string.")]
     description: Option<String>,
-    #[validate(each(max_length(16)))]
+    // At most 100, as `projects-create` (deviation: PHP has no cap; security review I1).
+    #[validate(max_items(100), each(max_length(16)))]
     team_keys: Option<Vec<String>>,
     lead_user_id: Option<u64>,
     #[validate(one_of("backlog", "planned", "started", "paused", "completed", "canceled"))]

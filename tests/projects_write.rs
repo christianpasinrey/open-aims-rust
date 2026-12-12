@@ -587,6 +587,73 @@ async fn store_creates_a_project_with_a_unique_slug_and_attaches_selected_teams(
     Ok(())
 }
 
+/// Final security review I1: the web route takes at most 100 `team_keys`, as `projects-create` does
+/// since task 3.9 (PHP has no cap; a member could send hundreds of thousands, de-duplicated in
+/// quadratic time, then one `IN` list past MySQL's placeholder limit). Both transports read the keys
+/// through one function (`projects::write::team_ids_of`), linear in the input.
+#[laravel::test]
+async fn store_takes_at_most_100_team_keys_and_counts_each_once(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let keys = |count: usize| {
+        let mut keys: Vec<String> = (1..count).map(|n| format!("K{n}")).collect();
+        keys.push("aaa".to_owned());
+        json!(keys)
+    };
+    let store = |name: &str, team_keys: Value| {
+        app.post("/projects")
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .json(json!({ "name": name, "team_keys": team_keys }))
+    };
+
+    let response = store("At the cap", keys(100)).await;
+    assert_eq!(response.status().as_u16(), 302, "{}", response.text());
+    let project = Project::query()
+        .filter(Project::name.eq("At the cap"))
+        .first()
+        .await?
+        .expect("created");
+    let links = ProjectTeam::query()
+        .filter(ProjectTeam::project_id.eq(project.id))
+        .pluck(ProjectTeam::team_id)
+        .await?;
+    assert_eq!(links, vec![a.team.id], "the one key that names a team");
+
+    let before = (Project::query().count().await?, ProjectTeam::query().count().await?);
+    let response = store("Over the cap", keys(101)).await;
+    assert_eq!(response.status().as_u16(), 422);
+    assert_eq!(
+        response.json()["errors"]["team_keys"][0],
+        json!("The team keys field must not have more than 100 items.")
+    );
+    assert_eq!(
+        (Project::query().count().await?, ProjectTeam::query().count().await?),
+        before,
+        "nothing written"
+    );
+
+    // A hundred spellings of one key are one team.
+    let response = store(
+        "Repeated",
+        json!(vec!["aaa"; 50].into_iter().chain(vec!["AAA"; 50]).collect::<Vec<_>>()),
+    )
+    .await;
+    assert_eq!(response.status().as_u16(), 302);
+    let repeated = Project::query()
+        .filter(Project::name.eq("Repeated"))
+        .first()
+        .await?
+        .expect("created");
+    assert_eq!(
+        ProjectTeam::query()
+            .filter(ProjectTeam::project_id.eq(repeated.id))
+            .count()
+            .await?,
+        1
+    );
+    Ok(())
+}
+
 #[laravel::test]
 async fn store_rejects_a_missing_name(app: Application) -> laravel::Result<()> {
     let (a, _b) = support::two_workspaces(&app).await?;
