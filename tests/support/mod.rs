@@ -111,6 +111,7 @@ pub mod actions_world;
 pub mod mcp;
 pub mod php_dataset;
 pub mod php_dump;
+pub mod projects_world;
 pub mod read_world;
 // ---- Phase 2 task 7 ----
 pub mod write_world;

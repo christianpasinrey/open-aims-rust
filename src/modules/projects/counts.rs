@@ -38,6 +38,15 @@ pub async fn milestone_counts(
     count_by(ws, Issue::project_milestone_id, milestone_ids, Archived::Excluded).await
 }
 
+/// [`milestone_counts`] with the archived issues counted too, as `projects-get` shows them (PHP's
+/// `withCount` on the milestones has no `archived_at` filter, unlike the milestone page).
+pub async fn milestone_counts_including_archived(
+    ws: &CurrentWorkspace,
+    milestone_ids: &[u64],
+) -> laravel::Result<HashMap<u64, (u64, u64)>> {
+    count_by(ws, Issue::project_milestone_id, milestone_ids, Archived::Included).await
+}
+
 async fn count_by(
     ws: &CurrentWorkspace,
     column: Column<Issue, Option<u64>>,
