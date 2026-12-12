@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::date_argument;
 use crate::mcp::validation::{Rules, php_int, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
+use crate::modules::projects::lookup::lock_project;
 use crate::modules::projects::milestones::{MilestoneOrder, NewMilestoneInput, add_milestone};
 use crate::modules::projects::models::Project;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
@@ -89,10 +90,13 @@ async fn projects_add_milestone(ctx: &McpContext, arguments: &Value) -> Result<V
         sort_order,
     };
 
-    let milestone = Box::pin(db::transaction(async |_| {
+    let added = Box::pin(db::transaction(async |_| {
+        // The first statement: the project, locked, or "not found" if it was trashed meanwhile.
+        lock_project(&ws, &project).await?;
         add_milestone(&ws, &project, input.clone(), MilestoneOrder::Zero).await
     }))
-    .await?;
+    .await;
+    let milestone = super::not_found_if_trashed(added, &slug)?;
 
     Ok(json!({
         "milestone_id": milestone.id,

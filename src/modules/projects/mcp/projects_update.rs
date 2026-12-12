@@ -16,6 +16,7 @@ use crate::mcp::validation::{Rules, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::plans::attach::{Planable, attach_plan};
 use crate::modules::plans::mcp::plan_summary;
+use crate::modules::projects::lookup::lock_project;
 use crate::modules::projects::models::Project;
 use crate::modules::projects::write::{CompletionRule, ProjectEdit, save_project_edit};
 use crate::modules::workspaces::mcp::members::workspace_member;
@@ -33,28 +34,67 @@ const DESCRIPTION: &str = "Partial update of a project. Send only the fields you
      if needed. Goal and Scope live inside `description` (headings \"## Goal\" / \"## Scope\"); read the \
      current description with `projects-get` first so you do not drop them when you rewrite it.";
 
-const RULES: Rules = &[
-    ("slug", "required|string|max:200"),
-    ("name", "sometimes|required|string|max:200"),
-    ("description", "sometimes|nullable|string"),
-    (
-        "state",
-        "sometimes|nullable|string|in:backlog,planned,started,paused,completed,canceled",
-    ),
-    ("lead", "sometimes|nullable|string|max:255"),
-    ("color", "sometimes|nullable|string|max:9"),
-    ("icon", "sometimes|nullable|string|max:64"),
-    ("start_date", "sometimes|nullable|date"),
-    ("target_date", "sometimes|nullable|date"),
-    ("plan_content", "sometimes|nullable|string"),
-    ("plan_format", "sometimes|nullable|string|in:md,html"),
-    (
-        "plan_libs",
-        "sometimes|nullable|array|prohibited_unless:plan_format,html",
-    ),
-    ("plan_libs.*", "string|in:mermaid,chart"),
-    ("skip_plan", "sometimes|nullable|boolean"),
-];
+/// The rules, with the two that decision D31 changes as parameters: `state` and `color` are `nullable` in PHP
+/// (a null passes and the column refuses it), `required` here, so a null joins the other validation
+/// errors in rule order. Only a null picks a stricter variant: a blank string is not `required`-checked
+/// (PHP saves a blank colour, and refuses a blank state with a failure).
+macro_rules! update_rules {
+    ($state:expr, $color:expr) => {
+        &[
+            ("slug", "required|string|max:200"),
+            ("name", "sometimes|required|string|max:200"),
+            ("description", "sometimes|nullable|string"),
+            ("state", $state),
+            ("lead", "sometimes|nullable|string|max:255"),
+            ("color", $color),
+            ("icon", "sometimes|nullable|string|max:64"),
+            ("start_date", "sometimes|nullable|date"),
+            ("target_date", "sometimes|nullable|date"),
+            ("plan_content", "sometimes|nullable|string"),
+            ("plan_format", "sometimes|nullable|string|in:md,html"),
+            ("plan_libs", "sometimes|nullable|array|prohibited_unless:plan_format,html"),
+            ("plan_libs.*", "string|in:mermaid,chart"),
+            ("skip_plan", "sometimes|nullable|boolean"),
+        ]
+    };
+}
+
+const STATE: &str = "sometimes|nullable|string|in:backlog,planned,started,paused,completed,canceled";
+const STATE_REQUIRED: &str = "sometimes|required|string|in:backlog,planned,started,paused,completed,canceled";
+const COLOR: &str = "sometimes|nullable|string|max:9";
+const COLOR_REQUIRED: &str = "sometimes|required|string|max:9";
+
+const RULES: Rules = update_rules!(STATE, COLOR);
+const RULES_STATE_REQUIRED: Rules = update_rules!(STATE_REQUIRED, COLOR);
+const RULES_COLOR_REQUIRED: Rules = update_rules!(STATE, COLOR_REQUIRED);
+const RULES_BOTH_REQUIRED: Rules = update_rules!(STATE_REQUIRED, COLOR_REQUIRED);
+
+/// A rule set to validate with (the tool itself is registered with [`RULES`]).
+struct Variant(Rules);
+
+#[async_trait]
+impl Tool for Variant {
+    fn name(&self) -> &'static str {
+        "projects-update"
+    }
+
+    fn description(&self) -> &'static str {
+        DESCRIPTION
+    }
+
+    fn input_schema(&self) -> Value {
+        ProjectsUpdate.input_schema()
+    }
+
+    fn rules(&self) -> Rules {
+        self.0
+    }
+
+    async fn call(&self, _ctx: &McpContext, _arguments: Value) -> ToolOutput {
+        ToolOutput::Failure
+    }
+}
+
 
 pub struct ProjectsUpdate;
 
@@ -134,17 +174,15 @@ impl Tool for ProjectsUpdate {
 
 async fn projects_update(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
-    let args = validate(&ProjectsUpdate, arguments)?;
-
-    // Decision D31: PHP lets a null `state` or `color` through the rules and the column refuses it.
-    let required: Vec<String> = ["state", "color"]
-        .into_iter()
-        .filter(|field| args.present(field).is_some_and(Value::is_null))
-        .map(|field| format!("The {field} field is required."))
-        .collect();
-    if !required.is_empty() {
-        return Err(ToolError::message(required.join(" ")));
-    }
+    // Decision D31: a null `state` or `color` is refused with the other validation errors, in rule order.
+    let null = |field: &str| arguments.get(field).is_some_and(Value::is_null);
+    let rules = match (null("state"), null("color")) {
+        (false, false) => RULES,
+        (true, false) => RULES_STATE_REQUIRED,
+        (false, true) => RULES_COLOR_REQUIRED,
+        (true, true) => RULES_BOTH_REQUIRED,
+    };
+    let args = validate(&Variant(rules), arguments)?;
 
     let plan = PlanArgs::read(&args);
     plan.require()?;
@@ -199,7 +237,9 @@ async fn projects_update(ctx: &McpContext, arguments: &Value) -> Result<Value, T
     }
 
     let draft = plan.draft(ctx.user.id);
-    let (fields, stored) = Box::pin(db::transaction_with_attempts(3, async |_| {
+    let saved = Box::pin(db::transaction_with_attempts(3, async |_| {
+        // The first statement: the project, locked, or "not found" if it was trashed meanwhile.
+        lock_project(&ws, &project).await?;
         let (_, fields) = Box::pin(save_project_edit(&ws, &project, edit.clone(), CompletionRule::Mcp)).await?;
         let stored = match draft.clone() {
             Some(draft) => Some(Box::pin(attach_plan(&ws, Planable::Project(&project), draft)).await?),
@@ -207,7 +247,8 @@ async fn projects_update(ctx: &McpContext, arguments: &Value) -> Result<Value, T
         };
         Ok((fields, stored))
     }))
-    .await?;
+    .await;
+    let (fields, stored) = super::not_found_if_trashed(saved, &slug)?;
 
     Ok(json!({
         "slug": project.slug,

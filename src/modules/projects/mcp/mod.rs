@@ -90,3 +90,36 @@ fn date_argument(value: Option<&Value>) -> Result<Option<Date>, ToolError> {
 fn project_url(slug: &str) -> String {
     format!("/projects/{slug}")
 }
+
+/// A project trashed between the tool's lookup and its lock (`lock_project` answers 404): the same
+/// "not found" as an unknown slug, where the generic failure would hide what happened.
+fn not_found_if_trashed<T>(result: laravel::Result<T>, slug: &str) -> Result<T, ToolError> {
+    result.map_err(|error| {
+        if error.status() == 404 {
+            ToolError::message(format!("Project '{slug}' not found."))
+        } else {
+            error.into()
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::not_found_if_trashed;
+    use crate::mcp::ToolError;
+
+    #[test]
+    fn a_project_trashed_meanwhile_is_not_found_and_any_other_failure_stays_a_failure() {
+        let trashed = laravel::abort_with(404, "Project not found.");
+        match not_found_if_trashed::<()>(Err(trashed), "gone") {
+            Err(ToolError::Message(message)) => assert_eq!(message, "Project 'gone' not found."),
+            other => panic!("{other:?}"),
+        }
+        let broken = laravel::Error::msg("database down");
+        assert!(matches!(
+            not_found_if_trashed::<()>(Err(broken), "gone"),
+            Err(ToolError::Failed(_))
+        ));
+        assert_eq!(not_found_if_trashed(Ok(3), "gone").unwrap(), 3);
+    }
+}

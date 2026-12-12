@@ -3,7 +3,11 @@
 //! The project, its team links, its `created` activity and its plan are one transaction (decision
 //! D32; PHP writes the project, then the activity, then the plan separately). The write itself is
 //! [`create_project`], the function the web route calls, with PHP's tool slug (`SlugStyle::Mcp`).
-//! `color` is `max:9` as the column is (decision D30; PHP says 32 and fails from 10 characters).
+//! `color` is `max:9` as the column is (decision D30; PHP says 32 and fails from 10 characters), and
+//! `team_keys` has at most 100 items (PHP has no cap: the placeholder limit of MySQL and the work a
+//! caller can ask for are the reasons, recorded as a deliberate deviation).
+
+use std::collections::HashSet;
 
 use async_trait::async_trait;
 use laravel::db;
@@ -35,7 +39,7 @@ const DESCRIPTION: &str = "Create a new project. Attaches to one or more teams v
 
 const RULES: Rules = &[
     ("name", "required|string|max:200"),
-    ("team_keys", "required|array|min:1"),
+    ("team_keys", "required|array|min:1|max:100"),
     ("team_keys.*", "string|max:16"),
     ("description", "nullable|string"),
     ("goal", "nullable|string"),
@@ -206,13 +210,14 @@ async fn projects_create(ctx: &McpContext, arguments: &Value) -> Result<Value, T
     let plan = PlanArgs::read(&args);
     plan.require()?;
 
-    let mut keys: Vec<String> = Vec::new();
-    for key in args.items("team_keys").into_iter().map(php_string) {
-        let key = key.to_ascii_uppercase();
-        if !keys.contains(&key) {
-            keys.push(key);
-        }
-    }
+    // At most 100 keys (the rule), each once: linear in the input, whatever order it came in.
+    let mut seen = HashSet::new();
+    let keys: Vec<String> = args
+        .items("team_keys")
+        .into_iter()
+        .map(|key| php_string(key).to_ascii_uppercase())
+        .filter(|key| seen.insert(key.clone()))
+        .collect();
     let team_ids = ws
         .query::<Team>()
         .filter(Team::key.is_in(keys))
