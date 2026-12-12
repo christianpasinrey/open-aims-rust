@@ -795,6 +795,7 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 
 - **D57:** label links written by `issues-create` carry `created_at`/`updated_at` like every other label writer (PHP's `sync()` leaves them `NULL`; nothing reads them) ("Task 3.1").
 - **Estimate precision:** an estimate is stored with full double precision and shown so on the issue page and in `issues-get`; PHP rounds it to 14 significant digits on store (both answer `issues-create` with the full value) ("Task 3.1").
+- **D22 (projects):** a project's `lead_user_id` must be a member of the workspace (`422` "The selected lead user id is invalid."); PHP accepts any user. Also: `priority` text reports one message instead of two, and dates are `YYYY-MM-DD` ("Task 3.2").
 
 ## Teams (Task 1.6)
 
@@ -1423,6 +1424,26 @@ Characterization first (`tests/issues_core.rs`, committed and green on the untou
 **`issues-create`'s `estimate`** goes through `php_number` too (review 3.1, M6): PHP answers `3`, not `3.0` (`p3-1-core-create-numbers.json`).
 
 **`after_or_equal:<field>`** (for `cycles-create`): Laravel's `compareDates` against another field, `>=` on timestamps where a side that is not a date is `null`. So it passes against a missing, null or unreadable other side (that field's own rules report it), fails for a value that is not a date against a date (Laravel lists it after the `date` message), passes when neither is a date, and always fails for a value that is neither a string nor a number. Message "The :attribute field must be a date after or equal to :date." with `:date` the other field's display name. Only a field the same rules declare may be named: a literal date, or a word Laravel would read as a relative date (`today`), is refused at boot (review 3.1, M9). "A date" is the port's narrowed `date` rule. Known difference: `php_number(-0.0)` writes `0`, PHP `-0` (review 3.1, N1).
+
+### Task 3.2: projects, create and edit (web) and the project activity recorder
+
+Dump section `p3-2-projects-write.php` (`projects-write.json`, 152 cases), replayed by `tests/projects_write.rs`; atomicity in `tests/projects_write_atomic.rs` (hook refuses the activity or team-link insert: nothing persisted, seen red with the transaction removed); leaks in `tests/leaks.rs` (`leak_project_*`, 3 tests, seen red with an unscoped lookup, an unscoped lead check and an unscoped milestone lookup).
+
+**Public signatures** (`src/modules/projects/`): `lookup::{project_by_slug, trashed_or_live_project_by_slug}`; `activity::{ProjectSnapshot, snapshot, log, created, record, milestone_added, milestone_updated}`; `write::{SlugStyle::{Web, Mcp}, NewProjectInput, create_project, CompletionRule::{Web, Mcp}, ProjectEdit, save_project_edit}`; `milestones::{MilestoneOrder::{Next, Zero}, NewMilestoneInput, add_milestone, MilestoneEdit, save_milestone_edit}`.
+- `create_project` and `save_project_edit` write the `created` / diff activity themselves, with the door's user as actor, inside the caller's transaction, so the web and the tools cannot drift. `create_project` with `SlugStyle::Mcp` also never stamps `completed_at` (PHP's `projects-create` does not; the page does for `completed`/`canceled`): the style stands for "which caller".
+- `save_project_edit` locks the project first, decides `completed_at` from the locked row, and returns PHP's `updated_fields` for `projects-update` in the tool's order (`name`, `description`, `color`, `icon`, `start_date`, `target_date`, `state`, `completed_at`, `lead_user_id`, then `priority`). The MCP rule follows `ProjectsUpdate.php:94-99`: `completed` always stamps; any other state clears only an existing stamp (D34's summary line says "always"; the code does not touch a project with none, which the key list shows).
+- The team links of a new project use `ws.pivot(..).attach`, whose locking read of a brand-new project id takes a shared gap lock (as Task 3.1, I1): the web route runs `create_project` under `db::transaction_with_attempts(3, ..)`; 3.9's tool must too, as the outermost transaction.
+- Slugs: the web probes five lower-case suffixes with `query_with_trashed` (a trashed project keeps its slug in the unique index), then `-YmdHis`; the tool style is `slug(name)-Str::random(6)` with no probe and no `project` fallback (an all-symbol name gives `-abc123`, as PHP).
+- `milestone_updated`'s `fields` follow the table's column order (`name`, `description`, `target_date`), as `getDirty()`; a date set to the same day is not a change.
+
+**Deviations** (each pinned by a test):
+- **D22:** a `lead_user_id` of a user who is not a member of the workspace, of another workspace, or of nobody is `422` "The selected lead user id is invalid." (PHP accepts any user). Checked after the typed validation, like the issue routes' ids.
+- `priority: "high"` (text) answers only "The priority field must be an integer."; PHP lists that and "The selected priority is invalid.".
+- Dates: the `date` rules take `YYYY-MM-DD` (PHP takes anything `strtotime` reads); `completed_at` also takes RFC 3339 and `YYYY-MM-DD HH:MM:SS` (UTC), the shapes the page and the tools send.
+- Route `PATCH /projects/{slug}/milestones/{milestone}`: a non-numeric id is the framework's 404 (PHP `whereNumber`), a number too big for 64 bits is "Milestone not found.".
+- No role check on any route (D21): a guest creates and edits, pinned by `the_project_write_routes_by_role_follow_php`.
+
+**Seam for Phase 5:** PHP's `ProjectObserver` mails hang off `activity::log` (every row passes there) and the project `Updated`/`Created` events of the door.
 
 ## Phase 2 close-out
 
