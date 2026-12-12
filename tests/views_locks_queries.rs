@@ -112,6 +112,7 @@ async fn the_index_runs_a_fixed_number_of_queries_and_the_writes_lock_in_order(
     STATEMENTS.lock().unwrap().clear();
     app.get("/views").acting_as(&a.user).await.assert_ok();
     let large = queries(&statements());
+    eprintln!("GET /views: {small} queries");
     assert_eq!(small, large, "the number of queries grew with the views: {:#?}", statements());
 
     // ---- the toggle ----
