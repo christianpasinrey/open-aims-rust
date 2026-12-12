@@ -5079,4 +5079,193 @@ mod phase_3_door {
 
         Ok(())
     }
+
+    /// Review I2: the pattern Task 3.3 copies. PHP restores only the rows stamped with the project's
+    /// own `deleted_at` (±1 s). The project's `deleted_at` is read BEFORE `ws.restore` clears it,
+    /// and passed to `restore_all` as a window: a milestone trashed on its own earlier stays trashed.
+    #[laravel::test]
+    async fn restore_all_with_the_projects_window_leaves_earlier_rows_trashed(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let earlier = create!(ProjectMilestone::factory() { project: &project }).await?;
+        create!(ProjectMilestone::factory() { project: &project }).await?;
+        let project_id = project.id;
+        app.travel(1.hours()).freeze_second();
+        ws_a.trash(&earlier).await?;
+        app.travel(24.hours()).freeze_second();
+
+        // The trash handler: children and the project in one instant.
+        let at = laravel::now().timestamp();
+        db::transaction(async |_| {
+            ws_a.trash_all::<ProjectMilestone>(ProjectMilestone::project_id.eq(project_id), at)
+                .await?;
+            ws_a.trash(&project).await
+        })
+        .await?;
+        app.travel(1.hours()).freeze_second();
+
+        // The restore handler: read the stamp, restore the parent, then its children in the window.
+        let trashed = ws_a.query_with_trashed::<Project>().find_or_fail(project_id).await?;
+        let stamp = trashed.deleted_at.expect("the project is trashed");
+        let restored = db::transaction(async |_| {
+            ws_a.restore(&trashed).await?;
+            let window = ProjectMilestone::deleted_at.ge(stamp - 1.second())
+                & ProjectMilestone::deleted_at.le(stamp + 1.second());
+            ws_a.restore_all::<ProjectMilestone>(ProjectMilestone::project_id.eq(project_id) & window)
+                .await
+        })
+        .await?;
+
+        assert_eq!(restored, 1);
+        let live = ws_a.query::<ProjectMilestone>().get().await?;
+        assert_eq!(live.len(), 1);
+        assert_ne!(live[0].id, earlier.id, "the milestone trashed on its own stays trashed");
+
+        Ok(())
+    }
+
+    /// Review M2: a caller's `|` stays inside its own group, so it cannot widen the bulk write past
+    /// the workspace; and an owned-through model under another workspace's parent is never matched.
+    #[laravel::test]
+    async fn bulk_filters_cannot_reach_another_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let ws_b = b.door().await?;
+        let at = laravel::now().timestamp();
+        let b_workspace = b.workspace.id;
+
+        let wide = Issue::id.gt(0_u64) | Issue::workspace_id.eq(b_workspace);
+        assert_eq!(ws_a.trash_all::<Issue>(wide, at).await?, 3);
+        assert_eq!(ws_b.query::<Issue>().count().await?, 3, "B's issues stay live");
+        for issue in &b.issues {
+            ws_b.trash(issue).await?;
+        }
+        let wide = Issue::id.gt(0_u64) | Issue::workspace_id.eq(b_workspace);
+        assert_eq!(ws_a.restore_all::<Issue>(wide).await?, 3);
+        assert_eq!(ws_b.query::<Issue>().count().await?, 0, "B's issues stay trashed");
+
+        let b_project = create!(Project::factory() { workspace: &b.workspace }).await?;
+        let b_milestone = create!(ProjectMilestone::factory() { project: &b_project }).await?;
+        let of_b = || ProjectMilestone::project_id.eq(b_project.id) | ProjectMilestone::id.eq(b_milestone.id);
+        assert_eq!(ws_a.trash_all::<ProjectMilestone>(of_b(), at).await?, 0);
+        assert!(ws_b.query::<ProjectMilestone>().find(b_milestone.id).await?.is_some());
+        ws_b.trash(&b_milestone).await?;
+        assert_eq!(ws_a.restore_all::<ProjectMilestone>(of_b()).await?, 0);
+        assert!(ws_b.query::<ProjectMilestone>().find(b_milestone.id).await?.is_none());
+
+        Ok(())
+    }
+
+    /// Review M3: deleting an initiative walks its members, its project links and its child
+    /// initiatives (`SET NULL`). A child initiative of B refuses; then the workspace's own cascade.
+    #[laravel::test]
+    async fn force_delete_of_an_initiative_judges_its_children(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = parents(&a).await?;
+        let theirs = parents(&b).await?;
+        let initiative = &mine.initiative;
+        let member = create!(InitiativeMember::factory() { initiative_id: initiative.id, user_id: a.user.id }).await?;
+        let link = create!(InitiativeProject::factory() {
+            initiative_id: initiative.id,
+            project_id: mine.project.id,
+        })
+        .await?;
+        let child = create!(Initiative::factory() {
+            workspace_id: a.workspace.id,
+            parent_initiative_id: initiative.id,
+        })
+        .await?;
+
+        // B's child initiative under A's (a corrupt row) would lose its parent.
+        let corrupt_child = create!(Initiative::factory() {
+            workspace_id: b.workspace.id,
+            parent_initiative_id: initiative.id,
+        })
+        .await?;
+        let error = ws_a.force_delete(initiative).await.unwrap_err();
+        assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+        app.assert_database_has(
+            "initiatives",
+            json!({ "id": corrupt_child.id, "parent_initiative_id": initiative.id }),
+        )
+        .await;
+        let corrupt_id = corrupt_child.id;
+        db::query!("UPDATE initiatives SET parent_initiative_id = NULL WHERE id = {corrupt_id}")
+            .statement()
+            .await?;
+
+        // A link of A's initiative to B's project (a corrupt reference) is still A's row: it is
+        // owned through the initiative, so it goes with it, and B's project is not touched.
+        let corrupt_link = create!(InitiativeProject::factory() {
+            initiative_id: initiative.id,
+            project_id: theirs.project.id,
+        })
+        .await?;
+
+        ws_a.force_delete(initiative).await?;
+        app.assert_database_missing("initiative_projects", json!({ "id": corrupt_link.id }))
+            .await;
+        app.assert_database_has("projects", json!({ "id": theirs.project.id }))
+            .await;
+        app.assert_database_missing("initiatives", json!({ "id": initiative.id }))
+            .await;
+        app.assert_database_missing("initiative_members", json!({ "id": member.id }))
+            .await;
+        app.assert_database_missing("initiative_projects", json!({ "id": link.id }))
+            .await;
+        app.assert_database_has("initiatives", json!({ "id": child.id, "parent_initiative_id": null }))
+            .await;
+        app.assert_database_has("projects", json!({ "id": mine.project.id }))
+            .await;
+
+        Ok(())
+    }
+
+    #[derive(Fill)]
+    #[fills(IssueView)]
+    struct ViewTeam {
+        team_id: Option<u64>,
+    }
+
+    /// Review M4: moving a view to a team of B is `ForeignParent` and rolls back; to a team of A it
+    /// is taken.
+    #[laravel::test]
+    async fn a_view_moves_only_to_a_team_of_the_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let view = create!(IssueView::factory() { workspace_id: a.workspace.id, owner_user_id: a.user.id }).await?;
+
+        let error = ws_a
+            .update(
+                &view,
+                ViewTeam {
+                    team_id: Some(b.team.id),
+                },
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            violation(&error),
+            &WorkspaceViolation::ForeignParent {
+                column: "team_id",
+                model: "Team"
+            }
+        );
+        app.assert_database_has("issue_views", json!({ "id": view.id, "team_id": null }))
+            .await;
+
+        let moved = ws_a
+            .update(
+                &view,
+                ViewTeam {
+                    team_id: Some(a.team.id),
+                },
+            )
+            .await?;
+        assert_eq!(moved.team_id, Some(a.team.id));
+
+        Ok(())
+    }
 }
