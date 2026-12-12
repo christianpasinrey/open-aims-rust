@@ -22,10 +22,6 @@ GET /graphs/{graph}/impact
 GET /initiatives
 GET /initiatives/{slug}
 GET /map
-GET /projects
-GET /projects/{slug}
-GET /projects/{slug}/milestones/{milestone}
-GET /projects/{slug}/preview
 GET /settings
 GET /settings/appearance
 GET /settings/developer
@@ -46,10 +42,6 @@ HEAD /graphs/{graph}/impact
 HEAD /initiatives
 HEAD /initiatives/{slug}
 HEAD /map
-HEAD /projects
-HEAD /projects/{slug}
-HEAD /projects/{slug}/milestones/{milestone}
-HEAD /projects/{slug}/preview
 HEAD /settings
 HEAD /settings/appearance
 HEAD /settings/developer
@@ -65,8 +57,6 @@ OPTIONS /settings
 OPTIONS /settings/github
 PATCH /favourites/{id}
 PATCH /initiatives/{slug}
-PATCH /projects/{slug}
-PATCH /projects/{slug}/milestones/{milestone}
 PATCH /settings
 PATCH /settings/github
 PATCH /settings/profile
@@ -79,10 +69,8 @@ POST /gh/webhook
 POST /github-links
 POST /initiatives
 POST /initiatives/{slug}/projects
-POST /projects
 POST /projects/{slug}/labels
 POST /projects/{slug}/members
-POST /projects/{slug}/milestones
 POST /projects/{slug}/resources
 POST /projects/{slug}/restore
 POST /settings

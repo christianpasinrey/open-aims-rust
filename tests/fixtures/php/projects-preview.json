@@ -1,0 +1,174 @@
+[
+    {
+        "name": "full",
+        "uri": "/projects/platform-core/preview",
+        "status": 200,
+        "body": {
+            "name": "Platform",
+            "slug": "platform-core",
+            "description": "The platform rebuild, phase one: a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long …",
+            "state": "started",
+            "color": "#0ea5e9",
+            "icon": "rocket",
+            "start_date": "2026-02-01",
+            "target_date": "2026-04-01",
+            "completed_at": null,
+            "lead": {
+                "id": "<id:lead:1>",
+                "name": "Sam Owner",
+                "email": "sam@proj.test"
+            },
+            "issues": {
+                "total": 9,
+                "completed": 4,
+                "progress": 0.44
+            }
+        }
+    },
+    {
+        "name": "no_issues",
+        "uri": "/projects/website/preview",
+        "status": 200,
+        "body": {
+            "name": "Website",
+            "slug": "website",
+            "description": null,
+            "state": "planned",
+            "color": "#f97316",
+            "icon": "globe",
+            "start_date": null,
+            "target_date": "2026-03-01",
+            "completed_at": null,
+            "lead": {
+                "id": "<id:lead:1>",
+                "name": "Mia Member",
+                "email": "mia@proj.test"
+            },
+            "issues": {
+                "total": 0,
+                "completed": 0,
+                "progress": 0
+            }
+        }
+    },
+    {
+        "name": "minimal",
+        "uri": "/projects/minimal/preview",
+        "status": 200,
+        "body": {
+            "name": "Minimal",
+            "slug": "minimal",
+            "description": null,
+            "state": "backlog",
+            "color": "#6366f1",
+            "icon": null,
+            "start_date": null,
+            "target_date": null,
+            "completed_at": null,
+            "lead": null,
+            "issues": {
+                "total": 0,
+                "completed": 0,
+                "progress": 0
+            }
+        }
+    },
+    {
+        "name": "short_description",
+        "uri": "/projects/ideas/preview",
+        "status": 200,
+        "body": {
+            "name": "Ideas",
+            "slug": "ideas",
+            "description": "Short and sweet",
+            "state": "backlog",
+            "color": "#a855f7",
+            "icon": null,
+            "start_date": null,
+            "target_date": null,
+            "completed_at": null,
+            "lead": null,
+            "issues": {
+                "total": 0,
+                "completed": 0,
+                "progress": 0
+            }
+        }
+    },
+    {
+        "name": "trashed",
+        "uri": "/projects/gone/preview",
+        "status": 404,
+        "body": {
+            "message": "Project not found."
+        }
+    },
+    {
+        "name": "unknown",
+        "uri": "/projects/nope/preview",
+        "status": 404,
+        "body": {
+            "message": "Project not found."
+        }
+    },
+    {
+        "name": "upper_case_slug",
+        "uri": "/projects/PLATFORM-CORE/preview",
+        "status": 200,
+        "body": {
+            "name": "Platform",
+            "slug": "platform-core",
+            "description": "The platform rebuild, phase one: a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long description that goes on and on. a long …",
+            "state": "started",
+            "color": "#0ea5e9",
+            "icon": "rocket",
+            "start_date": "2026-02-01",
+            "target_date": "2026-04-01",
+            "completed_at": null,
+            "lead": {
+                "id": "<id:lead:1>",
+                "name": "Sam Owner",
+                "email": "sam@proj.test"
+            },
+            "issues": {
+                "total": 9,
+                "completed": 4,
+                "progress": 0.44
+            }
+        }
+    },
+    {
+        "name": "slug_of_another_workspace",
+        "uri": "/projects/platform/preview",
+        "status": 404,
+        "body": {
+            "message": "Project not found."
+        }
+    },
+    {
+        "name": "left_lead",
+        "uri": "/projects/legacy/preview",
+        "status": 200,
+        "body": {
+            "name": "Legacy",
+            "slug": "legacy",
+            "description": "Wrap it up",
+            "state": "completed",
+            "color": "#64748b",
+            "icon": null,
+            "start_date": "2026-01-05",
+            "target_date": "2026-02-20",
+            "completed_at": "2026-02-20T10:00:00+00:00",
+            "lead": {
+                "id": "<id:lead:1>",
+                "name": "Leo Leaver",
+                "email": "leo@proj.test"
+            },
+            "issues": {
+                "total": 1,
+                "completed": 1,
+                "progress": 1
+            }
+        }
+    }
+]
