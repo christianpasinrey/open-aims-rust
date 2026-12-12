@@ -5324,7 +5324,7 @@ mod phase_3_task_11 {
     }
 
     #[laravel::test]
-    async fn attach_new_refuses_a_row_of_another_workspace_at_either_end(app: Application) -> laravel::Result<()> {
+    async fn attach_new_refuses_a_related_row_of_another_workspace(app: Application) -> laravel::Result<()> {
         let (a, b) = two_workspaces(&app).await?;
         let ws_a = a.door().await?;
         let [own] = <[Label; 1]>::try_from(labels(&a, &["own"]).await?).unwrap();
@@ -5346,8 +5346,15 @@ mod phase_3_task_11 {
             );
             assert_eq!(label_ids_of(&ws_a, &issue).await?, Vec::<u64>::new(), "rolled back");
         }
+        Ok(())
+    }
 
-        // B's new issue: A's door refuses it as the owner before writing anything.
+    /// B's new issue: A's door refuses it as the owner before writing anything.
+    #[laravel::test]
+    async fn attach_new_refuses_an_owner_of_another_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let [foreign] = <[Label; 1]>::try_from(labels(&b, &["foreign"]).await?).unwrap();
         let ws_b = b.door().await?;
         let theirs = new_issue(&ws_b, &b, 52).await?;
         let error = ws_a
