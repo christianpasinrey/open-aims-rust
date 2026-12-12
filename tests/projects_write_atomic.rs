@@ -165,10 +165,7 @@ async fn a_failure_after_the_first_write_leaves_nothing_of_the_request(app: Appl
         ),
     ] {
         INJECT.store(ACTIVITY_INSERT, Ordering::SeqCst);
-        let response = request
-            .acting_as(&a.user)
-            .header("accept", "application/json")
-            .await;
+        let response = request.acting_as(&a.user).header("accept", "application/json").await;
         INJECT.store(OFF, Ordering::SeqCst);
         assert_eq!(response.status().as_u16(), 500, "{what}");
         assert_eq!(rows().await?, before, "{what}: nothing persisted");
