@@ -137,5 +137,44 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
             assert!(at < milestone_lock, "{what}: project, then milestone: {statements:#?}");
         }
     }
+
+    // Task 3.9: the tools take the same locks. `projects-update` and `projects-add-milestone` lock the
+    // project as the first statement of their outermost transaction (the plan and the activity come
+    // after it); `projects-create` has no row to lock yet, its first statement is the insert.
+    let tooled = create!(Project::factory() { workspace: &a.workspace, name: "Tooled" }).await?;
+    let tool_calls = [
+        ("projects-update", json!({ "slug": tooled.slug, "name": "Renamed", "plan_content": "plan" })),
+        ("projects-update, no plan", json!({ "slug": tooled.slug, "state": "completed", "skip_plan": true })),
+        ("projects-add-milestone", json!({ "project_slug": tooled.slug, "name": "M3" })),
+    ];
+    for (what, arguments) in tool_calls {
+        let tool = what.split(',').next().unwrap();
+        STATEMENTS.lock().unwrap().clear();
+        let answer = support::mcp::call_tool(&app, &a.user, tool, arguments).await;
+        assert_eq!(answer["isError"], false, "{what}: {answer}");
+        first_in_the_transaction(&STATEMENTS.lock().unwrap().clone(), what);
+    }
+    STATEMENTS.lock().unwrap().clear();
+    let made = support::mcp::call_tool(
+        &app,
+        &a.user,
+        "projects-create",
+        json!({ "name": "Made by tool", "team_keys": [a.team.key], "skip_scrum": true, "plan_content": "plan" }),
+    )
+    .await;
+    assert_eq!(made["isError"], false, "{made}");
+    let statements = STATEMENTS.lock().unwrap().clone();
+    let begin = statements.iter().rposition(|statement| statement == "begin 0").expect("a transaction");
+    let first = statements[begin + 1..]
+        .iter()
+        .find(|statement| !statement.starts_with("begin "))
+        .expect("a statement in it");
+    assert!(
+        first.starts_with("query: insert into `projects`"),
+        "projects-create: the project insert comes first: {statements:#?}"
+    );
+    let insert = statements.iter().position(|statement| statement == first).unwrap();
+    let lock = statements.iter().position(|statement| statement == "project lock").expect("the plan locks the project");
+    assert!(insert < lock, "projects-create: the plan locks the project it just created: {statements:#?}");
     Ok(())
 }

@@ -257,6 +257,32 @@ const LENIENT: &[(&str, &str)] = &[
         "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
     ),
     // ---- end task 7 ----
+    // ---- Phase 3 task 9 ----
+    (
+        "projects_list_limit_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "projects_create_skip_scrum_string_one",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "projects_update_clear_nullable_fields",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "projects_update_lead_null_clears_it",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "projects_update_plan_null",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "projects_add_milestone_sort_order_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    // ---- end Phase 3 task 9 ----
     // ---- Task 2.8 ----
     (
         "issues_unarchive_string_one",
@@ -284,6 +310,40 @@ const LENIENT: &[(&str, &str)] = &[
 /// Cases Laravel's validation refused for a value rule (`regex`, `in`, `min`, `max`, a blank
 /// `required`) that fits the schema's types: the published schema cannot say it. Append your own.
 const REFUSED_FOR_ITS_VALUE: &[&str] = &[
+    // ---- Phase 3 task 9 ----
+    "projects_list_team_too_long",
+    "projects_list_status_invalid",
+    "projects_list_lead_too_long",
+    "projects_list_limit_0",
+    "projects_list_limit_101",
+    "projects_list_validation_errors",
+    "projects_get_slug_201",
+    "projects_create_plan_format_invalid",
+    "projects_create_plan_libs_with_md",
+    "projects_create_plan_libs_without_format",
+    "projects_create_plan_libs_unknown",
+    "projects_create_team_keys_empty",
+    "projects_create_team_key_too_long",
+    "projects_create_state_invalid",
+    "projects_create_color_10_is_a_failure_in_php",
+    "projects_create_color_33",
+    "projects_create_icon_65",
+    "projects_create_start_date_invalid",
+    "projects_create_name_201",
+    "projects_update_state_invalid",
+    "projects_update_color_10_is_a_failure_in_php",
+    "projects_update_color_33",
+    "projects_update_name_blank",
+    "projects_update_name_201",
+    "projects_update_start_date_invalid",
+    "projects_update_plan_libs_with_md",
+    "projects_update_plan_libs_unknown",
+    "projects_update_plan_format_invalid",
+    "projects_add_milestone_sort_order_negative",
+    "projects_add_milestone_bad_date",
+    "projects_add_milestone_name_201",
+    "projects_add_milestone_validation_errors",
+    // ---- end Phase 3 task 9 ----
     "issues_get_invalid_identifier",
     "board_issue_invalid_identifier",
     "board_issues_query_too_long",

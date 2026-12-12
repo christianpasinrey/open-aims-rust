@@ -4801,3 +4801,322 @@ mod initiative_leaks {
     }
 }
 // ---- end Phase 3 task 7 ----
+
+// ---- Phase 3 task 9 ----
+// The project tools (`projects-list`, `projects-get`, `projects-create`, `projects-update`,
+// `projects-add-milestone`) on the PHP dump's dataset. B's values answer like values that name
+// nothing, B's names and numbers never appear in an answer to A (also through corrupt rows that
+// point from A's project at B's), and B's rows are the same afterwards.
+mod phase_3_task_9 {
+    use super::*;
+    use app::modules::initiatives::models::{Initiative, InitiativeProject};
+    use app::modules::projects::models::{ProjectActivity, ProjectMember, ProjectTeam};
+    use support::mcp::{call_tool, error_text, payload, text};
+    use support::php_dataset::{PhpDataset, php_dataset};
+
+    /// The dataset, with each project linked to its team (the dump's copy leaves it out), and B's
+    /// rows planted on A's project: a team link, a member, an initiative, an issue and the lead (a
+    /// corrupt database; the door must hide all of it from A).
+    async fn world(app: &Application) -> laravel::Result<PhpDataset> {
+        let data = php_dataset(app).await?;
+        let (ws_a, ws_b) = (data.a.door().await?, data.b.door().await?);
+        ws_a.pivot(ProjectTeam::project_id, data.a.project.id, ProjectTeam::team_id)
+            .attach(&[data.a.team.id])
+            .await?;
+        ws_b.pivot(ProjectTeam::project_id, data.b.project.id, ProjectTeam::team_id)
+            .attach(&[data.b.team.id])
+            .await?;
+        let (project_id, team_id) = (data.a.project.id, data.b.team.id);
+        laravel::db::query!("INSERT INTO project_teams (project_id, team_id) VALUES ({project_id}, {team_id})")
+            .update()
+            .await?;
+        create!(ProjectMember::factory() { project_id: data.a.project.id, user_id: data.b.user.id, role: "lead" })
+            .await?;
+        let initiative = Initiative::factory()
+            .create()
+            .workspace_id(data.b.workspace.id)
+            .name("Beta initiative")
+            .slug("beta-initiative")
+            .await?;
+        create!(InitiativeProject::factory() { initiative_id: initiative.id, project_id: data.a.project.id }).await?;
+        Issue::factory()
+            .in_team(&data.b.team, data.b.state("Todo"), &data.b.user)
+            .create()
+            .number(40_u64)
+            .title("Beta stray issue")
+            .project_id(data.a.project.id)
+            .await?;
+        let mut platform = data.a.project.clone();
+        laravel::model::update!(platform { lead_user_id: data.b.user.id }).await?;
+        Ok(data)
+    }
+
+    /// What these tools can change in B: its projects (trashed too), milestones, team links,
+    /// activity and plans.
+    async fn b_projects(data: &PhpDataset) -> laravel::Result<String> {
+        let ws_b = data.b.door().await?;
+        let projects = ws_b.query_with_trashed::<Project>().order_by(Project::id).get().await?;
+        let rows: Vec<_> = projects
+            .iter()
+            .map(|project| {
+                (
+                    project.id,
+                    project.name.clone(),
+                    project.state.clone(),
+                    project.description.clone(),
+                    project.lead_user_id,
+                    project.completed_at,
+                    project.deleted_at,
+                )
+            })
+            .collect();
+        Ok(format!(
+            "{rows:?} milestones={} teams={} activities={} plans={}",
+            ws_b.query_with_trashed::<ProjectMilestone>().count().await?,
+            ws_b.query::<ProjectTeam>().count().await?,
+            ws_b.query::<ProjectActivity>().count().await?,
+            ws_b.query::<Plan>().count().await?,
+        ))
+    }
+
+    async fn like_nothing(
+        app: &Application,
+        data: &PhpDataset,
+        tool: &str,
+        pairs: Vec<(serde_json::Value, serde_json::Value)>,
+        spellings: &[(&str, &str)],
+    ) -> laravel::Result<()> {
+        // B's three issues and the stray one planted on A's project.
+        assert_eq!(data.b.door().await?.query::<Issue>().get().await?.len(), 4, "B's issues exist");
+        let before = b_projects(data).await?;
+        assert_like_nothing(app, data, tool, pairs, spellings).await;
+        assert_eq!(b_projects(data).await?, before, "{tool} changed a row of B");
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_mcp_projects_list(app: Application) -> laravel::Result<()> {
+        let data = world(&app).await?;
+        let own = call_tool(&app, &data.a.user, "projects-list", json!({})).await;
+        let listed = payload(&own);
+        assert_eq!(listed["count"], 1);
+        assert_eq!(listed["projects"][0]["slug"], "platform");
+        // B's issue, team link and lead on A's project show nothing of B, and count for nothing.
+        assert_eq!(listed["projects"][0]["teams"], json!(["ENG"]));
+        assert_eq!(listed["projects"][0]["total_issues"], 1);
+        assert_eq!(listed["projects"][0]["lead"], serde_json::Value::Null);
+        assert_nothing_of_b(&data, text(&own));
+
+        like_nothing(
+            &app,
+            &data,
+            "projects-list",
+            vec![
+                (json!({ "team": "OPS" }), json!({ "team": "ZZZ" })),
+                (json!({ "team": "ops" }), json!({ "team": "zzz" })),
+                (
+                    json!({ "lead": data.b.user.email }),
+                    json!({ "lead": "nobody@example.test" }),
+                ),
+                (
+                    json!({ "lead": data.b.user.id.to_string() }),
+                    json!({ "lead": "999999" }),
+                ),
+                (
+                    json!({ "workspace_slug": "beta-works" }),
+                    json!({ "workspace_slug": "nowhere" }),
+                ),
+            ],
+            &[
+                ("OPS", "ZZZ"),
+                ("ops", "zzz"),
+                (&data.b.user.email, "nobody@example.test"),
+                (&data.b.user.id.to_string(), "999999"),
+                ("beta-works", "nowhere"),
+            ],
+        )
+        .await
+    }
+
+    #[laravel::test]
+    async fn leak_mcp_projects_get(app: Application) -> laravel::Result<()> {
+        let data = world(&app).await?;
+        let own = call_tool(&app, &data.a.user, "projects-get", json!({ "slug": "platform" })).await;
+        let got = payload(&own);
+        assert_eq!(got["name"], "Platform");
+        assert_eq!(got["milestones"][0]["name"], "Alpha");
+        assert_eq!(
+            (got["total_issues"].clone(), got["teams"].clone()),
+            (json!(1), json!(["ENG"]))
+        );
+        assert_eq!(got["members"], json!([]), "B's user is no member of A");
+        assert_eq!(got["initiative"], serde_json::Value::Null, "B's initiative is not A's");
+        assert_eq!(got["lead"], serde_json::Value::Null);
+        assert_nothing_of_b(&data, text(&own));
+        assert!(!text(&own).contains("Beta"), "{}", text(&own));
+
+        like_nothing(
+            &app,
+            &data,
+            "projects-get",
+            vec![
+                (json!({ "slug": "rollout" }), json!({ "slug": "nowhere" })),
+                (
+                    json!({ "slug": "rollout", "workspace_slug": "beta-works" }),
+                    json!({ "slug": "nowhere", "workspace_slug": "nowhere" }),
+                ),
+            ],
+            &[("rollout", "nowhere"), ("beta-works", "nowhere")],
+        )
+        .await?;
+        // A's own project, trashed, answers like a slug nothing has.
+        data.a.door().await?.trash(&data.a.project).await?;
+        let trashed = call_tool(&app, &data.a.user, "projects-get", json!({ "slug": "platform" })).await;
+        assert_eq!(error_text(&trashed), "Project 'platform' not found.");
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_mcp_projects_create(app: Application) -> laravel::Result<()> {
+        let data = world(&app).await?;
+        let own = call_tool(
+            &app,
+            &data.a.user,
+            "projects-create",
+            json!({ "name": "Mine", "team_keys": ["ENG", "OPS"], "skip_scrum": true, "skip_plan": true }),
+        )
+        .await;
+        let made = payload(&own);
+        assert_nothing_of_b(&data, text(&own));
+        let slug = made["slug"].as_str().unwrap();
+        let ws_a = data.a.door().await?;
+        let mine = ws_a
+            .query::<Project>()
+            .filter(Project::slug.eq(slug))
+            .first()
+            .await?
+            .unwrap();
+        let linked = ws_a
+            .query::<ProjectTeam>()
+            .filter(ProjectTeam::project_id.eq(mine.id))
+            .pluck(ProjectTeam::team_id)
+            .await?;
+        assert_eq!(linked, vec![data.a.team.id], "B's team key is dropped, A's kept");
+
+        let quiet = json!({ "skip_scrum": true, "skip_plan": true });
+        let with = |extra: serde_json::Value| {
+            let mut arguments = quiet.clone();
+            for (key, value) in extra.as_object().unwrap() {
+                arguments[key] = value.clone();
+            }
+            arguments
+        };
+        like_nothing(
+            &app,
+            &data,
+            "projects-create",
+            vec![
+                (
+                    with(json!({ "name": "X", "team_keys": ["OPS"] })),
+                    with(json!({ "name": "X", "team_keys": ["ZZZ"] })),
+                ),
+                (
+                    with(json!({ "name": "X", "team_keys": ["ENG"], "lead": data.b.user.email })),
+                    with(json!({ "name": "X", "team_keys": ["ENG"], "lead": "nobody@example.test" })),
+                ),
+                (
+                    with(json!({ "name": "X", "team_keys": ["ENG"], "lead": data.b.user.id.to_string() })),
+                    with(json!({ "name": "X", "team_keys": ["ENG"], "lead": "999999" })),
+                ),
+                (
+                    with(json!({ "name": "X", "team_keys": ["OPS"], "workspace_slug": "beta-works" })),
+                    with(json!({ "name": "X", "team_keys": ["OPS"], "workspace_slug": "nowhere" })),
+                ),
+            ],
+            &[
+                ("OPS", "ZZZ"),
+                (&data.b.user.email, "nobody@example.test"),
+                (&data.b.user.id.to_string(), "999999"),
+                ("beta-works", "nowhere"),
+            ],
+        )
+        .await
+    }
+
+    #[laravel::test]
+    async fn leak_mcp_projects_update(app: Application) -> laravel::Result<()> {
+        let data = world(&app).await?;
+        let own = call_tool(
+            &app,
+            &data.a.user,
+            "projects-update",
+            json!({ "slug": "platform", "name": "Platform renamed", "lead": "me", "plan_content": "plan" }),
+        )
+        .await;
+        assert_eq!(payload(&own)["updated_fields"], json!(["name", "lead_user_id"]));
+        assert_nothing_of_b(&data, text(&own));
+
+        like_nothing(
+            &app,
+            &data,
+            "projects-update",
+            vec![
+                (
+                    json!({ "slug": "rollout", "name": "Hijacked", "skip_plan": true }),
+                    json!({ "slug": "nowhere", "name": "Hijacked", "skip_plan": true }),
+                ),
+                (
+                    json!({ "slug": "rollout", "name": "Hijacked", "plan_content": "p" }),
+                    json!({ "slug": "nowhere", "name": "Hijacked", "plan_content": "p" }),
+                ),
+                (
+                    json!({ "slug": "platform", "lead": data.b.user.email, "skip_plan": true }),
+                    json!({ "slug": "platform", "lead": "nobody@example.test", "skip_plan": true }),
+                ),
+                (
+                    json!({ "slug": "rollout", "name": "H", "workspace_slug": "beta-works", "skip_plan": true }),
+                    json!({ "slug": "nowhere", "name": "H", "workspace_slug": "nowhere", "skip_plan": true }),
+                ),
+            ],
+            &[
+                ("rollout", "nowhere"),
+                (&data.b.user.email, "nobody@example.test"),
+                ("beta-works", "nowhere"),
+            ],
+        )
+        .await
+    }
+
+    #[laravel::test]
+    async fn leak_mcp_projects_add_milestone(app: Application) -> laravel::Result<()> {
+        let data = world(&app).await?;
+        let own = call_tool(
+            &app,
+            &data.a.user,
+            "projects-add-milestone",
+            json!({ "project_slug": "platform", "name": "Beta" }),
+        )
+        .await;
+        assert_eq!(payload(&own)["project_slug"], "platform");
+        assert_nothing_of_b(&data, text(&own));
+
+        like_nothing(
+            &app,
+            &data,
+            "projects-add-milestone",
+            vec![
+                (
+                    json!({ "project_slug": "rollout", "name": "Hijacked" }),
+                    json!({ "project_slug": "nowhere", "name": "Hijacked" }),
+                ),
+                (
+                    json!({ "project_slug": "rollout", "name": "H", "workspace_slug": "beta-works" }),
+                    json!({ "project_slug": "nowhere", "name": "H", "workspace_slug": "nowhere" }),
+                ),
+            ],
+            &[("rollout", "nowhere"), ("beta-works", "nowhere")],
+        )
+        .await
+    }
+}
+// ---- end Phase 3 task 9 ----
