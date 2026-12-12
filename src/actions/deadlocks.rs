@@ -1,0 +1,43 @@
+//! Re-running a whole root transaction after a deadlock, with a short random pause: the roots of
+//! team creation (`POST /teams`, `teams-create`, workspace onboarding; task 3.11), shared here
+//! rather than in the teams module, which only one of its two callers belongs to.
+
+use laravel::db;
+
+/// How many times a root of team creation runs before a deadlock is the answer.
+const TEAM_CREATE_ATTEMPTS: u32 = 5;
+
+/// Runs `attempt` (a whole root transaction that starts from the same input and reaches nothing
+/// outside the database) again after a deadlock, up to [`TEAM_CREATE_ATTEMPTS`] times, with a short
+/// random pause first. While a team creation waits for the workspace lock, later foreign-key locks
+/// on the workspace row queue behind it, which can close a cycle with a project create (holding the
+/// workspace row, waiting on a team row) and an issue create (holding that team row, waiting on the
+/// workspace row); InnoDB picks the team creation, which holds nothing yet, as the victim (review
+/// I1, measured in task 3.11). The framework's own retry (`transaction_with_attempts`) runs again at
+/// once and met the same cycle three times in a row in one of three probe runs; the pause lets the
+/// other two finish first.
+pub async fn retrying_deadlocks<T, F>(mut attempt: impl FnMut() -> F) -> laravel::Result<T>
+where
+    F: Future<Output = laravel::Result<T>>,
+{
+    let mut tries = 1;
+    loop {
+        // Boxed: the future of a whole team creation is deep, and a debug build would overflow the
+        // 2 MiB test-thread stack with it inline.
+        match Box::pin(attempt()).await {
+            Err(error) if tries < TEAM_CREATE_ATTEMPTS && is_deadlock(&error) => {
+                let jitter = u64::from(laravel::now().timestamp().subsec_nanosecond().unsigned_abs() % 40);
+                laravel::task::sleep(std::time::Duration::from_millis(10 + jitter + 20 * u64::from(tries))).await;
+                tries += 1;
+            }
+            result => return result,
+        }
+    }
+}
+
+fn is_deadlock(error: &laravel::Error) -> bool {
+    error
+        .downcast_ref::<db::DatabaseError>()
+        .and_then(db::DatabaseError::as_server_error)
+        .is_some_and(|server| server.kind == db::ErrorKind::Deadlock)
+}

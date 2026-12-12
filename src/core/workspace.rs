@@ -787,7 +787,7 @@ impl CurrentWorkspace {
     ///
     /// Callers: `teams::provisioner::create_team_with` (`POST /teams`, `teams-create`, and workspace
     /// onboarding after `create_workspace`), each root run again after a deadlock
-    /// (`teams::provisioner::retrying_deadlocks`). "First statement" is not checked here: the
+    /// (`actions::deadlocks::retrying_deadlocks`). "First statement" is not checked here: the
     /// statement-order test of those callers pins it.
     pub async fn lock_workspace(&self) -> laravel::Result<()> {
         let id = self.workspace.id;

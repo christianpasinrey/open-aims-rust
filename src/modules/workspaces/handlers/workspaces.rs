@@ -13,12 +13,13 @@ use laravel::validation::{
 };
 use serde_json::{Map, Value, json};
 
+use crate::actions::deadlocks::retrying_deadlocks;
 use crate::core::workspace::{CurrentWorkspace, SESSION_KEY, memberships_of};
 use crate::http::handlers::auth::intended_or;
 use crate::http::middleware::workspace_color;
 use crate::models::{User, php_date};
 use crate::modules::issues::handlers as issues;
-use crate::modules::teams::provisioner::{DEFAULT_STATES, DefaultState, NewTeam, create_team_with, retrying_deadlocks};
+use crate::modules::teams::provisioner::{DEFAULT_STATES, DefaultState, NewTeam, create_team_with};
 use crate::modules::workspaces::models::{Workspace, WorkspaceMember};
 
 /// `WorkspaceProvisioner::DEFAULT_JOIN_POLICY`.
