@@ -3714,17 +3714,39 @@ mod phase_3_cycles {
             .assignee_user_id(b.user.id)
             .await?;
 
+        // And A's issues pointing at B's state and B's label.
+        let b_label = create!(app::modules::teams::models::Label::factory() { team: &b.team, name: "Secret label of B" }).await?;
+        let corrupt = Issue::factory()
+            .in_team(&a.team, &a.states[4], &a.user)
+            .create()
+            .number(51)
+            .title("Mine, with a state of B")
+            .cycle_id(cycle.id)
+            .workflow_state_id(b.states[4].id)
+            .await?;
+        create!(app::modules::teams::models::IssueLabel::factory() { issue_id: corrupt.id, label_id: b_label.id }).await?;
+
         let show = app.get("/cycles/1?team=AAA").acting_as(&a.user).await;
         show.assert_ok();
-        let props = serde_json::to_string(&show.assert_inertia().page().props).unwrap();
-        assert!(props.contains("Mine"));
-        assert!(!props.contains("Secret title of B"), "B's issue is not on the page");
-        assert!(!props.contains(&b.user.email), "nor is B's user");
-        assert!(props.contains("\"total\":1"), "and it is not counted");
+        let page = show.assert_inertia();
+        let props = &page.page().props;
+        let text = serde_json::to_string(props).unwrap();
+        assert!(text.contains("Mine"));
+        assert!(!text.contains("Secret title of B"), "B's issue is not on the page");
+        assert!(!text.contains(&b.user.email), "nor is B's user");
+        assert!(!text.contains("Secret label of B"), "nor B's label");
+        assert_eq!(
+            props["progress"],
+            json!({ "total": 2, "completed": 1, "started": 0, "percent": 50, "scope_change_percent": null }),
+            "B's issue is not counted and an issue with a state of B is not completed"
+        );
+        let own = props["issues"].as_array().unwrap().iter().find(|issue| issue["number"] == 51).unwrap();
+        assert_eq!((&own["state"], &own["labels"]), (&Value::Null, &json!([])));
+        assert_eq!(props["labels_breakdown"], json!([]));
 
         let index = app.get("/cycles?team=AAA").acting_as(&a.user).await;
         let rows = index.assert_inertia().page().props["cycles"].clone();
-        assert_eq!(rows[0]["scope"], 1, "the index does not count it either");
+        assert_eq!(rows[0]["scope"], 2, "the index does not count B's issue either");
         Ok(())
     }
 

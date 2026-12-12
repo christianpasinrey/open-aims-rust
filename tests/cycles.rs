@@ -1315,32 +1315,64 @@ mod more {
         Ok(())
     }
 
-    /// PHP numbers by `max + 1` with no lock: two creates at once meet the unique key and one gets a
-    /// 500. The team row is locked first, so every create gets its own number. (The test harness does not
-    /// interleave these calls enough to fail without the lock: the race itself is task 3.12's probe
-    /// against a real server.)
+    /// Sequential creates on one door number consecutively. The race itself (PHP: two creates at once
+    /// meet the unique key and one gets a 500) cannot be shown in this harness, whose calls do not
+    /// interleave; it is task 3.12's probe against a real server.
     #[laravel::test]
-    async fn creates_at_the_same_time_get_distinct_numbers(app: Application) -> laravel::Result<()> {
+    async fn creates_on_one_door_get_consecutive_numbers(app: Application) -> laravel::Result<()> {
         let (a, _b) = two_workspaces(&app).await?;
         let ws = a.door().await?;
-        let (one, two, three, four) = tokio::join!(
-            create_cycle(&ws, &a.team, input(None)),
-            create_cycle(&ws, &a.team, input(None)),
-            create_cycle(&ws, &a.team, input(None)),
-            create_cycle(&ws, &a.team, input(None)),
-        );
-        let mut numbers: Vec<u32> = [one, two, three, four]
-            .into_iter()
-            .map(|created| created.expect("no database error").expect("no refusal").number)
-            .collect();
-        numbers.sort_unstable();
+        let mut numbers = Vec::new();
+        for _ in 0..4 {
+            numbers.push(create_cycle(&ws, &a.team, input(None)).await?.unwrap().number);
+        }
         assert_eq!(numbers, [1, 2, 3, 4]);
         Ok(())
     }
 
-    /// D46: a user is shown only while a member of the workspace; the issue still counts.
+    /// PHP's insert past the last number is a 500. The answer is a refusal on `team`, not on a
+    /// `number` the client never sent.
     #[laravel::test]
-    async fn an_assignee_who_left_is_not_named_but_still_counted(app: Application) -> laravel::Result<()> {
+    async fn a_team_with_the_last_number_has_none_left(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws = a.door().await?;
+        assert!(create_cycle(&ws, &a.team, input(Some(u32::MAX))).await?.is_ok());
+        assert_eq!(
+            create_cycle(&ws, &a.team, input(None)).await?.err(),
+            Some(NewCycleError::NoNumberLeft)
+        );
+        let response = app
+            .post("/cycles?team=AAA")
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .json(json!({ "starts_at": "2026-05-01", "ends_at": "2026-05-08" }))
+            .await;
+        assert_eq!(response.status().as_u16(), 422);
+        assert_eq!(
+            response.json()["errors"],
+            json!({ "team": ["No cycle number is left for this team."] })
+        );
+        Ok(())
+    }
+
+    /// An empty `view` or `sort` is not sent (Laravel turns it into null): `all` and `null`.
+    #[laravel::test]
+    async fn empty_view_and_sort_are_not_echoed(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let response = app.get("/cycles?team=AAA&view=&sort=").acting_as(&a.user).await;
+        let page = response.assert_inertia();
+        assert_eq!(
+            page.page().props["filters"],
+            json!({ "team": "AAA", "view": "all", "sort": null })
+        );
+        Ok(())
+    }
+
+    /// D46: a user is shown only while a member of the workspace; the issue still counts. The issues
+    /// of every leaver and the unassigned ones are one `user: null` bucket (the rule of the project
+    /// pages), not a row of "Unassigned" each.
+    #[laravel::test]
+    async fn assignees_who_left_join_the_unassigned_bucket(app: Application) -> laravel::Result<()> {
         let (a, _b) = two_workspaces(&app).await?;
         let now = laravel::now().timestamp();
         let cycle = create!(Cycle::factory() {
@@ -1350,27 +1382,42 @@ mod more {
             ends_at: now + laravel::time::ToSpan::hours(24),
         })
         .await?;
-        let leaver = create!(User::factory() {}).await?;
-        join(&a.workspace, &leaver, "member").await?;
+        let mut leavers = Vec::new();
+        for number in [60_u64, 61] {
+            let leaver = create!(User::factory() {}).await?;
+            join(&a.workspace, &leaver, "member").await?;
+            Issue::factory()
+                .in_team(&a.team, &a.states[4], &a.user)
+                .create()
+                .number(number)
+                .cycle_id(cycle.id)
+                .assignee_user_id(leaver.id)
+                .await?;
+            leavers.push(leaver);
+        }
         Issue::factory()
-            .in_team(&a.team, &a.states[4], &a.user)
+            .in_team(&a.team, &a.states[1], &a.user)
             .create()
-            .number(60)
+            .number(62)
             .cycle_id(cycle.id)
-            .assignee_user_id(leaver.id)
             .await?;
-        db::query!("DELETE FROM workspace_members WHERE user_id = {leaver.id}")
-            .statement()
-            .await?;
+        for leaver in &leavers {
+            db::query!("DELETE FROM workspace_members WHERE user_id = {leaver.id}")
+                .statement()
+                .await?;
+        }
 
         let response = app.get("/cycles/1?team=AAA").acting_as(&a.user).await;
         response.assert_ok();
         let page = response.assert_inertia();
         let props = &page.page().props;
-        assert_eq!(props["assignees"][0]["user"], serde_json::Value::Null);
-        assert_eq!(props["assignees"][0]["total"], 1);
-        assert_eq!(props["issues"][0]["assignee"], serde_json::Value::Null);
-        assert!(!serde_json::to_string(props).unwrap().contains(&leaver.email));
+        assert_eq!(
+            props["assignees"],
+            json!([{ "user": null, "completed": 2, "total": 3, "percent": 67 }])
+        );
+        assert!(props["issues"].as_array().unwrap().iter().all(|issue| issue["assignee"].is_null()));
+        let text = serde_json::to_string(props).unwrap();
+        assert!(leavers.iter().all(|leaver| !text.contains(&leaver.email)));
         Ok(())
     }
 

@@ -144,15 +144,16 @@ mod tests {
         assert_eq!(points[0]["date"], "0001-01-02", "the first days are kept");
     }
 
-    /// PHP's loop, as written, for comparison.
-    fn brute(entries: &[Entry<'_>], starts_at: Timestamp, ends_at: Timestamp, now: Timestamp) -> Value {
+    /// PHP's `burndownSeries`, loop for loop (days x issues), over at most `MAX_POINTS` days: the
+    /// oracle the counting by days is compared with. The ideal line is PHP's expression too.
+    fn php_series(entries: &[Entry<'_>], starts_at: Timestamp, ends_at: Timestamp, now: Timestamp) -> Value {
         let first = starts_at.as_second().div_euclid(DAY_SECONDS);
-        let last = ends_at.as_second().div_euclid(DAY_SECONDS);
+        let last = ends_at.as_second().div_euclid(DAY_SECONDS).min(first + MAX_POINTS as i64 - 1);
         let up_to = now.as_microsecond().min(ends_at.as_microsecond());
-        let mut points = Vec::new();
+        let mut points: Vec<(String, i64, i64, i64, bool)> = Vec::new();
         for day in first..=last {
             let cursor = (day * DAY_SECONDS + DAY_SECONDS - 1) * MICROS + (MICROS - 1);
-            let (mut scope, mut started, mut completed) = (0, 0, 0);
+            let (mut scope, mut started, mut completed) = (0_i64, 0_i64, 0_i64);
             for entry in entries {
                 let reached = |at: &Option<Timestamp>| at.as_ref().is_some_and(|at| at.as_microsecond() <= cursor);
                 if !reached(&entry.created_at) {
@@ -171,47 +172,92 @@ mod tests {
                     }
                 }
             }
-            points.push(json!({
-                "date": date_of(day), "scope": scope, "started": started, "completed": completed,
-                "projected": cursor > up_to,
-            }));
+            points.push((date_of(day), scope, started, completed, cursor > up_to));
         }
-        Value::Array(points)
+        let final_scope = points.iter().map(|point| point.1).max().unwrap_or(0);
+        let total_days = f64::from(u32::try_from(points.len().saturating_sub(1).max(1)).unwrap());
+        let ideal: Vec<Value> = points
+            .iter()
+            .enumerate()
+            .map(|(idx, point)| {
+                let value = (final_scope as f64 - final_scope as f64 * (idx as f64 / total_days)).max(0.0);
+                json!({ "date": point.0, "value": php_number(value) })
+            })
+            .collect();
+        let points: Vec<Value> = points
+            .iter()
+            .map(|(date, scope, started, completed, projected)| {
+                json!({ "date": date, "scope": scope, "started": started, "completed": completed, "projected": projected })
+            })
+            .collect();
+        json!({ "points": points, "ideal": ideal, "finalScope": final_scope })
+    }
+
+    /// A small deterministic generator (xorshift), so a failure names its seed.
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+
+        fn below(&mut self, bound: u64) -> u64 {
+            self.next() % bound
+        }
     }
 
     #[test]
-    fn the_counting_by_days_equals_the_loop_over_entries() {
-        let day = |n: i64, secs: i64| Some(Timestamp::from_second(1_772_000_000 + n * 86_400 + secs).unwrap());
+    fn the_counting_by_days_equals_the_loop_over_entries_on_generated_cycles() {
         let kinds = [None, Some("started"), Some("completed"), Some("backlog")];
-        let mut entries = Vec::new();
-        for i in 0..60_i64 {
-            entries.push(Entry {
-                created_at: if i % 11 == 0 {
-                    None
-                } else {
-                    day(i % 17 - 3, i * 977 % 86_400)
-                },
-                started_at: if i % 3 == 0 {
-                    day(i % 13 - 2, i * 31 % 86_400)
-                } else {
-                    None
-                },
-                completed_at: if i % 4 == 0 {
-                    day(i % 19 - 5, i * 53 % 86_400)
-                } else {
-                    None
-                },
-                state_kind: kinds[usize::try_from(i).unwrap() % 4],
-            });
+        for seed in 1..=600_u64 {
+            let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+            let start = 1_700_000_000 + i64::try_from(rng.below(86_400 * 400)).unwrap();
+            // Lengths in days: 0 means "ends the day before it starts", then 1, 2, a month, a year, more.
+            let length: i64 = match rng.below(8) {
+                0 => -1,
+                1 => 1,
+                2 => 2,
+                3 => 30,
+                4 => 365,
+                5 => 366,
+                6 => 420,
+                _ => i64::try_from(rng.below(366)).unwrap() + 1,
+            };
+            let (starts_at, ends_at) = (
+                Timestamp::from_second(start).unwrap(),
+                Timestamp::from_second(start + length * 86_400).unwrap(),
+            );
+            // A moment from five days before the start to five days after the end, whole seconds, with
+            // the edges of days over-represented.
+            let span = (length.max(1) + 10) * 86_400;
+            let moment = |rng: &mut Rng| {
+                let at = start - 5 * 86_400 + i64::try_from(rng.below(u64::try_from(span).unwrap())).unwrap();
+                let at = if rng.below(5) == 0 { at.div_euclid(86_400) * 86_400 + 86_399 } else { at };
+                if rng.below(4) == 0 { None } else { Some(Timestamp::from_second(at).unwrap()) }
+            };
+            let entries: Vec<Entry<'_>> = (0..rng.below(30))
+                .map(|_| Entry {
+                    created_at: moment(&mut rng),
+                    started_at: moment(&mut rng),
+                    completed_at: moment(&mut rng),
+                    state_kind: kinds[usize::try_from(rng.below(4)).unwrap()],
+                })
+                .collect();
+            let now = match rng.below(4) {
+                0 => start - 3 * 86_400,
+                1 => start + i64::try_from(rng.below(u64::try_from(length.max(1) * 86_400).unwrap())).unwrap(),
+                2 => start + length.max(1) * 86_400 + 4 * 86_400,
+                _ => start + (length.max(1) / 2) * 86_400 + 86_399,
+            };
+            let now = Timestamp::from_second(now).unwrap();
+            assert_eq!(
+                series(&entries, starts_at, ends_at, now),
+                php_series(&entries, starts_at, ends_at, now),
+                "seed {seed}, {length} days"
+            );
         }
-        let (from, to, now) = (
-            at("2026-02-23 00:00:00"),
-            at("2026-03-16 00:00:00"),
-            at("2026-03-04 12:00:00"),
-        );
-        assert_eq!(
-            series(&entries, from, to, now)["points"],
-            brute(&entries, from, to, now)
-        );
     }
 }
