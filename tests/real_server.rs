@@ -2689,10 +2689,12 @@ fn onboardings_at_once_never_fail() {
 }
 
 /// Task 3.11, the door's `lock_workspace`: held by the test on workspace A, it does not delay a team
-/// create in workspace B (no row lock wait, an answer well under the hold), and it holds exactly
-/// one record lock (no gap) on `workspaces.PRIMARY`. Outside a transaction it is an error. Seen red
-/// with the lock widened to `id >= ?` (B's row, created after A's, was locked too: the create in B
-/// waited for the hold).
+/// create in workspace B (no row lock wait on the server's counter; the time is printed, not
+/// asserted, so a slow shared runner cannot fail it: review m7), and it holds exactly one record
+/// lock (no gap) on `workspaces.PRIMARY`. Outside a transaction it is an error. Seen red with the
+/// lock widened to `id >= ?` (B's row, created after A's, was locked too: the create in B waited
+/// for the hold, 1 row lock wait). The wait counter is whole-server: another client's wait during
+/// the call would fail it on a shared server (exact on CI's own MySQL).
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn a_workspace_lock_holds_one_row_and_never_delays_another_workspace() {
@@ -2747,10 +2749,7 @@ fn a_workspace_lock_holds_one_row_and_never_delays_another_workspace() {
         held.expect("the side transaction");
         eprintln!("[real_server] workspace_lock: B's create took {took:?}, row lock waits {waits}");
         assert_eq!(answer.done()["key"], "ELS", "{answer:?}");
-        assert!(
-            waits == 0 && took < Duration::from_millis(1000),
-            "A's lock delayed B's create: {waits} waits, {took:?}"
-        );
+        assert_eq!(waits, 0, "A's lock delayed B's create ({took:?})");
     });
 }
 /// Task 3.11 (taken from task 3.12's list at the controller's request): twenty web `POST /projects`
@@ -2891,6 +2890,76 @@ fn team_creates_mixed_with_project_and_issue_creates_never_fail() {
             failures.len()
         );
         assert!(failures.is_empty(), "{} failed answers: {failures:#?}", failures.len());
+    });
+}
+/// Task 3.11 fix round 1 (review m6): the TYPED-key race. Two creates that type the same key at
+/// once: one gets the team, the other PHP's validation answer (web 422 "The key has already been
+/// taken.", `teams-create` "Team key '..' already exists in this workspace."), never a 500 and never
+/// a team stored under another key. Typed keys never take a suffix (only generated ones do).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn creates_that_type_the_same_key_give_one_team_and_one_refusal() {
+    real_test("typed_key_race", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        for round in 0..3 {
+            let key = format!("ALP{round}");
+            let calls: Vec<_> = (0..2)
+                .map(|n| {
+                    w.web_post(
+                        &web,
+                        "/teams",
+                        json!({ "name": format!("Alpha {round} {n}"), "key": key }),
+                    )
+                })
+                .collect();
+            let mut statuses: Vec<u16> = Vec::new();
+            for (status, body) in stream::iter(calls).buffered(2).collect::<Vec<_>>().await {
+                if status == 422 {
+                    assert!(
+                        body.contains("The key has already been taken."),
+                        "round {round}: {body}"
+                    );
+                }
+                statuses.push(status);
+            }
+            statuses.sort_unstable();
+            assert_eq!(statuses, [302, 422], "round {round}: web");
+
+            let key = format!("BET{round}");
+            let calls = (0..2)
+                .map(|n| {
+                    (
+                        &w.ada,
+                        "teams-create",
+                        json!({ "name": format!("Beta {round} {n}"), "key": key }),
+                    )
+                })
+                .collect();
+            let answers = w.all_at_once(calls).await;
+            let done = answers
+                .iter()
+                .filter(|answer| matches!(answer, Answer::Done(_)))
+                .count();
+            let refused = refused_with(&answers, &format!("Team key '{key}' already exists in this workspace."));
+            assert_eq!((done, refused.len()), (1, 1), "round {round}: {answers:?}");
+
+            for prefix in ["Alpha", "Beta"] {
+                let teams = w
+                    .count(sql(format!(
+                        "SELECT COUNT(*) FROM teams WHERE workspace_id = {} AND name LIKE '{prefix} {round} %'",
+                        w.workspace.id
+                    )))
+                    .await;
+                assert_eq!(teams, 1, "round {round}: one {prefix} team, under the typed key");
+            }
+            let typed = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM teams WHERE workspace_id = {} AND `key` IN ('ALP{round}', 'BET{round}')",
+                    w.workspace.id
+                )))
+                .await;
+            assert_eq!(typed, 2, "round {round}: the winners kept the typed keys");
+        }
     });
 }
 // ---- end Phase 3 task 11 ----
