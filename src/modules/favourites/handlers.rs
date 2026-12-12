@@ -103,10 +103,10 @@ pub async fn toggle(ws: CurrentWorkspace, request: Request) -> laravel::Result<R
             }
             return Ok(false);
         }
-        if let Some(id) = view_target {
-            if visible_view(&ws, Some(id)).await?.is_none() {
-                return Err(view_not_found());
-            }
+        if let Some(id) = view_target
+            && visible_view(&ws, Some(id)).await?.is_none()
+        {
+            return Err(view_not_found());
         }
         ws.create(NewFavourite {
             user_id,

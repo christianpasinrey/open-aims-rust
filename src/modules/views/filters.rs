@@ -261,10 +261,8 @@ fn numeric_string(text: &str) -> Option<Numeric> {
     if i != bytes.len() {
         return None;
     }
-    if !is_float {
-        if let Ok(int) = body.parse::<i64>() {
-            return Some(Numeric::Int(int));
-        }
+    if !is_float && let Ok(int) = body.parse::<i64>() {
+        return Some(Numeric::Int(int));
     }
     body.parse::<f64>().ok().map(Numeric::Float)
 }

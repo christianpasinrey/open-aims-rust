@@ -621,6 +621,7 @@ async fn snapshot(world: &World) -> laravel::Result<(Rows, Rows)> {
     }
 
     let mut favourites = Rows::new();
+    let view_href = Regex::new(r"^/views/(\d+)$").unwrap();
     let rows = UserFavourite::query()
         .filter(UserFavourite::workspace_id.is_in(workspace_key.keys().copied().collect::<Vec<_>>()))
         .order_by(UserFavourite::id)
@@ -633,7 +634,7 @@ async fn snapshot(world: &World) -> laravel::Result<(Rows, Rows)> {
             Some(name) if row.kind == "view" => json!(format!("@view.{name}")),
             _ => json!(id),
         });
-        let href = match Regex::new(r"^/views/(\d+)$").unwrap().captures(&row.href) {
+        let href = match view_href.captures(&row.href) {
             Some(caps) => match view_name.get(&caps[1].parse::<u64>().unwrap()) {
                 Some(name) => format!("/views/@view.{name}"),
                 None => row.href.clone(),
