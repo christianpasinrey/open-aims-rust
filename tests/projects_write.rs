@@ -1075,7 +1075,8 @@ async fn the_recorder_writes_every_kind_with_the_payload_php_wrote(app: Applicat
     activity::created(&ws, &project, actor).await?;
     let mut now = project.clone();
     let change = |now: &mut Project, edit: &dyn Fn(&mut Project)| edit(now);
-    let steps: Vec<Box<dyn Fn(&mut Project)>> = vec![
+    type Step = Box<dyn Fn(&mut Project)>;
+    let steps: Vec<Step> = vec![
         Box::new(|p| p.name = "Mobile app".to_owned()),
         Box::new(|p| p.description = Some("A body".to_owned())),
         Box::new(|p| p.state = "planned".to_owned()),
