@@ -70,8 +70,6 @@ OPTIONS /settings/github
 PATCH /cycles/{number}
 PATCH /favourites/{id}
 PATCH /initiatives/{slug}
-PATCH /projects/{slug}
-PATCH /projects/{slug}/milestones/{milestone}
 PATCH /settings
 PATCH /settings/github
 PATCH /settings/profile
@@ -85,10 +83,8 @@ POST /gh/webhook
 POST /github-links
 POST /initiatives
 POST /initiatives/{slug}/projects
-POST /projects
 POST /projects/{slug}/labels
 POST /projects/{slug}/members
-POST /projects/{slug}/milestones
 POST /projects/{slug}/resources
 POST /projects/{slug}/restore
 POST /settings
