@@ -214,7 +214,7 @@ async fn check_lead(ws: &CurrentWorkspace, lead: Option<u64>) -> laravel::Result
 /// PHP's `date` rule on `completed_at`: a timestamp, or the date and time PHP's `strtotime` reads in
 /// the common shapes (`Y-m-d`, `Y-m-d H:i:s`). The port narrows the rest (decision recorded in
 /// framework-notes).
-fn loose_timestamp(text: &str) -> Option<Timestamp> {
+pub(crate) fn loose_timestamp(text: &str) -> Option<Timestamp> {
     let text = text.trim();
     if let Ok(at) = text.parse::<Timestamp>() {
         return Some(at);
@@ -226,7 +226,7 @@ fn loose_timestamp(text: &str) -> Option<Timestamp> {
     text.parse::<Date>().ok().and_then(|day| at_utc(day.at(0, 0, 0, 0)))
 }
 
-struct LooseDate;
+pub(crate) struct LooseDate;
 
 impl ValidationRule for LooseDate {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {

@@ -14,7 +14,8 @@ mod support;
 
 use std::sync::Mutex;
 
-use app::modules::projects::models::{Project, ProjectMilestone};
+use app::modules::projects::models::{Project, ProjectMilestone, ProjectTeam};
+use app::modules::teams::models::Label;
 use laravel::db;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -55,6 +56,13 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
     let (a, _b) = support::two_workspaces(&app).await?;
     let project = create!(Project::factory() { workspace: &a.workspace, name: "Old" }).await?;
     let milestone = create!(ProjectMilestone::factory() { project: &project, name: "M1" }).await?;
+    // Task 3.3: the project carries the team of the label it attaches.
+    a.door()
+        .await?
+        .pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
+        .attach(&[a.team.id])
+        .await?;
+    let label = create!(Label::factory() { team: &a.team, name: "locked" }).await?;
     db::manager().before_executing(|query| {
         let sql = query.sql.to_lowercase();
         let entry = if sql.contains("for update") && sql.contains("from `project_milestones`") {
@@ -89,6 +97,31 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
             app.patch(format!("/projects/{slug}/milestones/{}", milestone.id)),
             json!({ "name": "Renamed", "completed": true }),
         ),
+        // Task 3.3.
+        (
+            "member add",
+            app.post(format!("/projects/{slug}/members")),
+            json!({ "user_id": a.user.id }),
+        ),
+        (
+            "member remove",
+            app.delete(format!("/projects/{slug}/members/{}", a.user.id)),
+            json!({}),
+        ),
+        (
+            "label attach",
+            app.post(format!("/projects/{slug}/labels")),
+            json!({ "label_id": label.id }),
+        ),
+        (
+            "label detach",
+            app.delete(format!("/projects/{slug}/labels/{}", label.id)),
+            json!({}),
+        ),
+        ("trash", app.delete(format!("/projects/{slug}")), json!({})),
+        ("restore", app.post(format!("/projects/{slug}/restore")), json!({})),
+        ("trash again", app.delete(format!("/projects/{slug}")), json!({})),
+        ("force delete", app.delete(format!("/projects/{slug}/force")), json!({})),
     ];
     for (what, request, body) in requests {
         STATEMENTS.lock().unwrap().clear();

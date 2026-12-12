@@ -11,6 +11,7 @@ use crate::http::handlers::{
 use crate::http::middleware::{require_password, resolve_workspace};
 use crate::modules::cycles::routes as cycles;
 use crate::modules::favourites::routes as favourites;
+use crate::modules::initiatives::routes as initiatives;
 use crate::modules::issues::routes as issues;
 use crate::modules::plans::routes as plans;
 use crate::modules::projects::read_routes::read_routes as project_read_routes;
@@ -73,6 +74,7 @@ pub fn routes(route: &mut Router) {
         plans::routes(route);
         project_read_routes(route);
         projects::routes(route);
+        initiatives::routes(route);
         labels::routes(route);
         teams::routes(route);
         workspaces::routes(route);

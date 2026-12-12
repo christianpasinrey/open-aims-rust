@@ -6,7 +6,9 @@
 //! through the door: a user who is not a member of the workspace has no name here (PHP's lookup is
 //! unscoped), so the payload carries `null` for it.
 //!
-//! The seam for PHP's `ProjectObserver` mails (Phase 5) is `log`: every row is written there.
+//! The seam for PHP's `ProjectObserver` mails and the Telegram observer (Phase 5) is the private
+//! `push`: every row is inserted there (`log` stamps now; `trashed` and the recorder's diff rows pass
+//! their own instant).
 
 use laravel::model::Fill;
 use laravel::time::Timestamp;
@@ -16,6 +18,7 @@ use serde_json::{Value, json};
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::issues::priority::priority_name;
 use crate::modules::projects::models::{Project, ProjectActivity, ProjectMilestone};
+use crate::modules::teams::models::Label;
 use crate::modules::workspaces::members::member_users;
 
 #[derive(Fill)]
@@ -88,6 +91,58 @@ pub async fn log(
 
 pub async fn created(ws: &CurrentWorkspace, project: &Project, actor: Option<u64>) -> laravel::Result<()> {
     log(ws, project, actor, "created", None).await.map(|_| ())
+}
+
+/// `trashed`, stamped with the instant the trash gave its issues, milestones and the project itself
+/// (PHP's `destroy`). Written while the project is still live: a row under a trashed project is
+/// refused by the door.
+pub async fn trashed(
+    ws: &CurrentWorkspace,
+    project: &Project,
+    actor: Option<u64>,
+    at: Timestamp,
+) -> laravel::Result<()> {
+    push(ws, project, actor, at, "trashed", None).await.map(|_| ())
+}
+
+/// `restored`, stamped now, once the project is live again.
+pub async fn restored(ws: &CurrentWorkspace, project: &Project, actor: Option<u64>) -> laravel::Result<()> {
+    log(ws, project, actor, "restored", None).await.map(|_| ())
+}
+
+/// `member_added` / `member_removed`: the user's id and name, the name read through the door (a user
+/// who is no longer a member of the workspace has none here; PHP's `User::find` is unscoped).
+pub async fn member_changed(
+    ws: &CurrentWorkspace,
+    project: &Project,
+    user_id: u64,
+    added: bool,
+    actor: Option<u64>,
+) -> laravel::Result<()> {
+    let users = member_users(ws, [user_id]).await?;
+    let payload = json!({ "user_id": user_id, "user_name": users.get(&user_id).map(|user| &user.name) });
+    let kind = if added { "member_added" } else { "member_removed" };
+    log(ws, project, actor, kind, Some(payload)).await.map(|_| ())
+}
+
+/// `label_added` / `label_removed`: the label's id, name and colour, the label read through the door
+/// (a corrupt link to another workspace's label records nulls, never its name; PHP's `Label::find`
+/// is unscoped).
+pub async fn label_changed(
+    ws: &CurrentWorkspace,
+    project: &Project,
+    label_id: u64,
+    added: bool,
+    actor: Option<u64>,
+) -> laravel::Result<()> {
+    let label = ws.query::<Label>().filter(Label::id.eq(label_id)).first().await?;
+    let payload = json!({
+        "label_id": label_id,
+        "label_name": label.as_ref().map(|label| &label.name),
+        "label_color": label.as_ref().map(|label| &label.color),
+    });
+    let kind = if added { "label_added" } else { "label_removed" };
+    log(ws, project, actor, kind, Some(payload)).await.map(|_| ())
 }
 
 pub async fn milestone_added(

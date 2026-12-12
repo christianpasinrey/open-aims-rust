@@ -1,0 +1,407 @@
+[
+    {
+        "name": "att",
+        "uri": "/initiatives/att",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Show",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "tab": "overview",
+                "initiative": {
+                    "id": "<id:initiative:1>",
+                    "name": "Att",
+                    "slug": "att",
+                    "description": null,
+                    "state": "planned",
+                    "color": "#6366f1",
+                    "icon": null,
+                    "start_date": null,
+                    "target_date": null,
+                    "completed_at": null,
+                    "owner": null,
+                    "parent": {
+                        "id": "<id:parent:1>",
+                        "name": "Everything",
+                        "slug": "upd"
+                    },
+                    "children": [
+                        {
+                            "id": "<id:children:1>",
+                            "name": "Everything",
+                            "slug": "upd",
+                            "state": "completed",
+                            "color": "#abcdef",
+                            "icon": "bolt"
+                        }
+                    ],
+                    "members": []
+                },
+                "projects": [
+                    {
+                        "id": "<id:project:1>",
+                        "name": "Alpha",
+                        "slug": "alpha",
+                        "state": "started",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "target_date": "2026-04-01",
+                        "lead": {
+                            "id": "<id:lead:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "total_issues": 3,
+                        "completed_issues": 2,
+                        "progress": 67
+                    },
+                    {
+                        "id": "<id:project:2>",
+                        "name": "Gamma",
+                        "slug": "gamma",
+                        "state": "backlog",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "target_date": null,
+                        "lead": null,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "progress": 0
+                    }
+                ],
+                "available_projects": [
+                    {
+                        "id": "<id:available_project:1>",
+                        "name": "Beta",
+                        "slug": "beta",
+                        "color": "#f97316",
+                        "icon": null,
+                        "state": "planned"
+                    },
+                    {
+                        "id": "<id:available_project:2>",
+                        "name": "Free",
+                        "slug": "free",
+                        "color": "#a855f7",
+                        "icon": "globe",
+                        "state": "backlog"
+                    },
+                    {
+                        "id": "<id:available_project:3>",
+                        "name": "Zeta",
+                        "slug": "zeta",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "state": "backlog"
+                    }
+                ],
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "progress": {
+                    "total_projects": 2,
+                    "total_issues": 3,
+                    "completed_issues": 2,
+                    "percent": 67
+                }
+            },
+            "url": "/initiatives/att"
+        }
+    },
+    {
+        "name": "growth",
+        "uri": "/initiatives/growth",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Show",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "tab": "overview",
+                "initiative": {
+                    "id": "<id:initiative:1>",
+                    "name": "Growth",
+                    "slug": "growth",
+                    "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. El final.",
+                    "state": "active",
+                    "color": "#0ea5e9",
+                    "icon": "rocket",
+                    "start_date": "2026-01-01",
+                    "target_date": "2026-12-31",
+                    "completed_at": null,
+                    "owner": {
+                        "id": "<id:owner:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    },
+                    "parent": {
+                        "id": "<id:parent:1>",
+                        "name": "Platform",
+                        "slug": "platform"
+                    },
+                    "children": [
+                        {
+                            "id": "<id:children:1>",
+                            "name": "Zed Kid",
+                            "slug": "zkid",
+                            "state": "planned",
+                            "color": "#ec4899",
+                            "icon": "star"
+                        },
+                        {
+                            "id": "<id:children:2>",
+                            "name": "Full",
+                            "slug": "full-<rand>",
+                            "state": "active",
+                            "color": "#112233",
+                            "icon": "bolt"
+                        },
+                        {
+                            "id": "<id:children:3>",
+                            "name": "Platform",
+                            "slug": "platform",
+                            "state": "planned",
+                            "color": "#6366f1",
+                            "icon": null
+                        }
+                    ],
+                    "members": [
+                        {
+                            "id": "<id:member:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test",
+                            "role": "lead"
+                        },
+                        {
+                            "id": "<id:member:2>",
+                            "name": "Leo Leaver",
+                            "email": "leo@init.test",
+                            "role": "member"
+                        },
+                        {
+                            "id": "<id:member:3>",
+                            "name": "Eve Elsewhere",
+                            "email": "eve@init.test",
+                            "role": "member"
+                        }
+                    ]
+                },
+                "projects": [
+                    {
+                        "id": "<id:project:1>",
+                        "name": "Alpha",
+                        "slug": "alpha",
+                        "state": "started",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "target_date": "2026-04-01",
+                        "lead": {
+                            "id": "<id:lead:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "total_issues": 3,
+                        "completed_issues": 2,
+                        "progress": 67
+                    },
+                    {
+                        "id": "<id:project:2>",
+                        "name": "Beta",
+                        "slug": "beta",
+                        "state": "planned",
+                        "color": "#f97316",
+                        "icon": null,
+                        "target_date": null,
+                        "lead": {
+                            "id": "<id:lead:2>",
+                            "name": "Leo Leaver",
+                            "email": "leo@init.test"
+                        },
+                        "total_issues": 3,
+                        "completed_issues": 1,
+                        "progress": 33
+                    },
+                    {
+                        "id": "<id:project:3>",
+                        "name": "Gamma",
+                        "slug": "gamma",
+                        "state": "backlog",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "target_date": null,
+                        "lead": null,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "progress": 0
+                    },
+                    {
+                        "id": "<id:project:4>",
+                        "name": "Zeta",
+                        "slug": "zeta",
+                        "state": "backlog",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "target_date": null,
+                        "lead": {
+                            "id": "<id:lead:3>",
+                            "name": "Ola Owner",
+                            "email": "ola@init.test"
+                        },
+                        "total_issues": 8,
+                        "completed_issues": 1,
+                        "progress": 13
+                    }
+                ],
+                "available_projects": [
+                    {
+                        "id": "<id:available_project:1>",
+                        "name": "Free",
+                        "slug": "free",
+                        "color": "#a855f7",
+                        "icon": "globe",
+                        "state": "backlog"
+                    }
+                ],
+                "members": [
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:6>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "progress": {
+                    "total_projects": 4,
+                    "total_issues": 14,
+                    "completed_issues": 4,
+                    "percent": 29
+                }
+            },
+            "url": "/initiatives/growth"
+        }
+    }
+]

@@ -1,0 +1,40 @@
+[
+    {
+        "name": "unknown",
+        "uri": "/initiatives/nope",
+        "status": 404,
+        "body": {
+            "message": "Initiative not found."
+        }
+    },
+    {
+        "name": "of_another_workspace",
+        "uri": "/initiatives/b-init",
+        "status": 404,
+        "body": {
+            "message": "Initiative not found."
+        }
+    },
+    {
+        "name": "upper_case_slug",
+        "uri": "/initiatives/GROWTH",
+        "status": 200,
+        "body": null
+    },
+    {
+        "name": "sub_path_is_not_a_route",
+        "uri": "/initiatives/growth/projects",
+        "status": 405,
+        "body": {
+            "message": "The GET method is not supported for route initiatives/growth/projects. Supported methods: POST."
+        }
+    },
+    {
+        "name": "own_slug_in_an_empty_workspace",
+        "uri": "/initiatives/growth",
+        "status": 404,
+        "body": {
+            "message": "Initiative not found."
+        }
+    }
+]
