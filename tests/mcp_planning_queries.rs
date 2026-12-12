@@ -276,7 +276,11 @@ async fn the_planning_tools_run_a_fixed_number_of_queries_lock_the_team_first_an
         )
         .await,
     );
-    assert_eq!(again["number"], highest + 1, "the number the failed call would have taken is free");
+    assert_eq!(
+        again["number"],
+        highest + 1,
+        "the number the failed call would have taken is free"
+    );
 
     INJECT.store(INITIATIVE_INSERT, Ordering::SeqCst);
     let refused = call(&app, &a.user, "initiatives-create", json!({ "name": "Refused" })).await;

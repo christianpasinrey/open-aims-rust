@@ -45,7 +45,11 @@ async fn cycles_get_returns_the_issues_in_the_cycle(app: Application) -> laravel
     )
     .await;
     assert_eq!(created["isError"], false, "{created}");
-    let cycle = Cycle::query().filter(Cycle::team_id.eq(a.team.id)).first().await?.unwrap();
+    let cycle = Cycle::query()
+        .filter(Cycle::team_id.eq(a.team.id))
+        .first()
+        .await?
+        .unwrap();
 
     Issue::factory()
         .in_team(&a.team, &a.states[3], &a.user)
@@ -117,7 +121,10 @@ async fn cycles_get_keeps_the_progress_keys_alongside_the_issues(app: Applicatio
             "url"
         ]
     );
-    assert_eq!(got["progress"], json!({ "total": 1, "started": 0, "completed": 1, "percent": 100 }));
+    assert_eq!(
+        got["progress"],
+        json!({ "total": 1, "started": 0, "completed": 1, "percent": 100 })
+    );
     Ok(())
 }
 
@@ -192,7 +199,10 @@ async fn board_overview_returns_the_workspace_the_caller_teams_states_projects_a
     );
     let team = &body["teams"][0];
     assert_eq!(body["teams"].as_array().unwrap().len(), 1);
-    assert_eq!(keys(team), ["id", "key", "name", "color", "icon", "states", "active_cycle"]);
+    assert_eq!(
+        keys(team),
+        ["id", "key", "name", "color", "icon", "states", "active_cycle"]
+    );
     assert_eq!(team["key"], "AAA");
     let names: Vec<&str> = team["states"]
         .as_array()
@@ -268,7 +278,10 @@ async fn board_overview_reports_a_null_active_cycle_when_none_spans_now(app: App
     .await?;
     assert!(closed.completed_at.is_some());
 
-    assert_eq!(overview(&app, &a.user, json!({})).await["teams"][0]["active_cycle"], Value::Null);
+    assert_eq!(
+        overview(&app, &a.user, json!({})).await["teams"][0]["active_cycle"],
+        Value::Null
+    );
     Ok(())
 }
 
@@ -278,7 +291,10 @@ async fn board_overview_the_latest_start_wins_between_two_active_cycles(app: App
     cycle_of(&a, 1, now() - 5.days(), now() + 5.days()).await?;
     cycle_of(&a, 2, now() - 1.days(), now() + 9.days()).await?;
     cycle_of(&a, 3, now() - 3.days(), now() + 2.days()).await?;
-    assert_eq!(overview(&app, &a.user, json!({})).await["teams"][0]["active_cycle"]["number"], 2);
+    assert_eq!(
+        overview(&app, &a.user, json!({})).await["teams"][0]["active_cycle"]["number"],
+        2
+    );
     Ok(())
 }
 
@@ -304,7 +320,12 @@ async fn board_overview_lists_the_callers_other_workspaces_and_returns_only_the_
     join(&b.workspace, &both, "member").await?;
 
     let body = overview(&app, &both, json!({ "workspace_slug": a.workspace.slug })).await;
-    let teams: Vec<&str> = body["teams"].as_array().unwrap().iter().map(|t| t["key"].as_str().unwrap()).collect();
+    let teams: Vec<&str> = body["teams"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["key"].as_str().unwrap())
+        .collect();
     assert_eq!(teams, ["AAA"]);
     assert_eq!(body["workspaces"].as_array().unwrap().len(), 2);
     assert_eq!(keys(&body["workspaces"][0]), ["slug", "name", "is_active"]);
@@ -328,7 +349,13 @@ async fn board_overview_errors_with_the_usable_slugs_for_a_workspace_the_caller_
     app: Application,
 ) -> laravel::Result<()> {
     let (a, b) = two_workspaces(&app).await?;
-    let answer = call_tool(&app, &a.user, "board-overview", json!({ "workspace_slug": b.workspace.slug })).await;
+    let answer = call_tool(
+        &app,
+        &a.user,
+        "board-overview",
+        json!({ "workspace_slug": b.workspace.slug }),
+    )
+    .await;
     let message = error_text(&answer);
     assert!(message.contains(&a.workspace.slug), "{message}");
     assert!(!message.contains("BBB"));
@@ -344,7 +371,10 @@ async fn every_planning_tool_reports_the_same_workspace_error(app: Application) 
         ("initiatives-list", json!({})),
         ("cycles-list", json!({ "team_key": "AAA" })),
         ("cycles-get", json!({ "team_key": "AAA", "number": 1 })),
-        ("cycles-create", json!({ "team_key": "AAA", "starts_at": "2026-08-03", "ends_at": "2026-08-14" })),
+        (
+            "cycles-create",
+            json!({ "team_key": "AAA", "starts_at": "2026-08-03", "ends_at": "2026-08-14" }),
+        ),
         ("initiatives-create", json!({ "name": "Nope" })),
         ("views-list", json!({})),
         ("board-overview", json!({})),
@@ -353,8 +383,14 @@ async fn every_planning_tool_reports_the_same_workspace_error(app: Application) 
         arguments["workspace_slug"] = json!(b.workspace.slug);
         let answer = call_tool(&app, &a.user, tool, arguments).await;
         let message = error_text(&answer);
-        assert!(message.contains("not found or you are not a member"), "{tool}: {message}");
-        assert!(message.contains(&format!("Available: {}", a.workspace.slug)), "{tool}: {message}");
+        assert!(
+            message.contains("not found or you are not a member"),
+            "{tool}: {message}"
+        );
+        assert!(
+            message.contains(&format!("Available: {}", a.workspace.slug)),
+            "{tool}: {message}"
+        );
     }
     assert_eq!(Cycle::query().count().await?, 0);
     assert_eq!(Initiative::query().count().await?, 0);
@@ -382,10 +418,24 @@ async fn a_caller_of_two_workspaces_reaches_only_the_selected_one(app: Applicati
         (&b.workspace, "BBB", "Beta", "Beta plan", "Mine in B"),
     ] {
         let slug = json!(workspace.slug);
-        let cycles = payload(&call_tool(&app, &both, "cycles-list", json!({ "team_key": key, "workspace_slug": slug })).await);
+        let cycles = payload(
+            &call_tool(
+                &app,
+                &both,
+                "cycles-list",
+                json!({ "team_key": key, "workspace_slug": slug }),
+            )
+            .await,
+        );
         assert_eq!(cycles["cycles"][0]["name"], cycle_name);
         let other_key = if key == "AAA" { "BBB" } else { "AAA" };
-        let answer = call_tool(&app, &both, "cycles-list", json!({ "team_key": other_key, "workspace_slug": slug })).await;
+        let answer = call_tool(
+            &app,
+            &both,
+            "cycles-list",
+            json!({ "team_key": other_key, "workspace_slug": slug }),
+        )
+        .await;
         assert_eq!(error_text(&answer), format!("Team '{other_key}' not found."));
         let initiatives = payload(&call_tool(&app, &both, "initiatives-list", json!({ "workspace_slug": slug })).await);
         assert_eq!(initiatives["count"], 1);
@@ -406,7 +456,11 @@ async fn a_caller_of_two_workspaces_reaches_only_the_selected_one(app: Applicati
     )
     .await;
     assert_eq!(made["isError"], false, "{made}");
-    assert_eq!(Cycle::query().filter(Cycle::team_id.eq(a.team.id)).count().await?, 1, "A is untouched");
+    assert_eq!(
+        Cycle::query().filter(Cycle::team_id.eq(a.team.id)).count().await?,
+        1,
+        "A is untouched"
+    );
     assert_eq!(Cycle::query().filter(Cycle::team_id.eq(b.team.id)).count().await?, 2);
     assert_eq!(in_a.number, 1);
     Ok(())
@@ -450,7 +504,10 @@ async fn every_role_reads_and_writes_the_planning_tools(app: Application) -> lar
             assert_eq!(read["isError"], false, "{role}: {tool}: {read}");
         }
     }
-    let owners = Initiative::query().order_by(Initiative::id).pluck(Initiative::owner_user_id).await?;
+    let owners = Initiative::query()
+        .order_by(Initiative::id)
+        .pluck(Initiative::owner_user_id)
+        .await?;
     assert_eq!(owners.iter().filter(|owner| owner.is_some()).count(), 3);
     Ok(())
 }
@@ -499,8 +556,15 @@ async fn an_initiative_made_by_the_tool_has_its_own_slug_and_never_a_completion_
         .await,
     );
     let slug = made["slug"].as_str().unwrap();
-    assert!(slug.starts_with("ship-it-") && slug.len() == "ship-it-".len() + 6, "{slug}");
-    let row = Initiative::query().filter(Initiative::slug.eq(slug)).first().await?.unwrap();
+    assert!(
+        slug.starts_with("ship-it-") && slug.len() == "ship-it-".len() + 6,
+        "{slug}"
+    );
+    let row = Initiative::query()
+        .filter(Initiative::slug.eq(slug))
+        .first()
+        .await?
+        .unwrap();
     assert_eq!((row.state.as_str(), row.completed_at.is_none()), ("completed", true));
     assert_eq!(row.color, "#6366f1");
     Ok(())
@@ -557,7 +621,8 @@ async fn views_list_and_board_overview_are_bounded(app: Application) -> laravel:
 
     let projects = app::modules::workspaces::mcp::MAX_PROJECTS;
     for n in 0..=projects {
-        create!(Project::factory() { workspace: &a.workspace, name: format!("P{n:04}"), slug: format!("p-{n:04}") }).await?;
+        create!(Project::factory() { workspace: &a.workspace, name: format!("P{n:04}"), slug: format!("p-{n:04}") })
+            .await?;
     }
     let body = overview(&app, &a.user, json!({})).await;
     assert_eq!(body["projects"].as_array().unwrap().len(), projects as usize);

@@ -160,8 +160,26 @@ pub async fn planning_world(app: &Application) -> laravel::Result<PlanningWorld>
             .await
         }
     };
-    let c2 = cycle(&a.team, 2, "Sprint Past", "2025-12-01", "2025-12-14", None, Some("Over without being closed.")).await?;
-    cycle(&a.team, 3, "Sprint Done", "2025-12-15", "2026-01-11", Some("2026-01-11 18:00:00"), None).await?;
+    let c2 = cycle(
+        &a.team,
+        2,
+        "Sprint Past",
+        "2025-12-01",
+        "2025-12-14",
+        None,
+        Some("Over without being closed."),
+    )
+    .await?;
+    cycle(
+        &a.team,
+        3,
+        "Sprint Done",
+        "2025-12-15",
+        "2026-01-11",
+        Some("2026-01-11 18:00:00"),
+        None,
+    )
+    .await?;
     let c4 = cycle(
         &a.team,
         4,
@@ -173,7 +191,16 @@ pub async fn planning_world(app: &Application) -> laravel::Result<PlanningWorld>
     )
     .await?;
     cycle(&a.team, 5, "Upcoming", "2026-02-02", "2026-02-15", None, None).await?;
-    cycle(&a.team, 6, "Closed early", "2026-01-10", "2026-01-30", Some("2026-01-13 09:00:00"), None).await?;
+    cycle(
+        &a.team,
+        6,
+        "Closed early",
+        "2026-01-10",
+        "2026-01-30",
+        Some("2026-01-13 09:00:00"),
+        None,
+    )
+    .await?;
     cycle(&des, 1, "Design Sprint", "2026-01-10", "2026-01-20", None, None).await?;
     cycle(&des, 2, "Design Next", "2026-03-01", "2026-03-14", None, None).await?;
 
@@ -182,7 +209,11 @@ pub async fn planning_world(app: &Application) -> laravel::Result<PlanningWorld>
         if team.id == a.team.id {
             a.state(name).clone()
         } else {
-            des_states.iter().find(|state| state.name == name).expect("a state of Design").clone()
+            des_states
+                .iter()
+                .find(|state| state.name == name)
+                .expect("a state of Design")
+                .clone()
         }
     };
     let issue = |team: &Team, number: u64, title: &str, state: &str| {
@@ -259,10 +290,12 @@ pub async fn planning_world(app: &Application) -> laravel::Result<PlanningWorld>
         .target_date(day("2026-12-31"))
         .await?;
     for (project, order) in [(a.project.id, 0_u32), (zeta.id, 1), (old.id, 2)] {
-        create!(InitiativeProject::factory() { initiative_id: roadmap.id, project_id: project, sort_order: order }).await?;
+        create!(InitiativeProject::factory() { initiative_id: roadmap.id, project_id: project, sort_order: order })
+            .await?;
     }
     let later = initiative("Later", "later", "planned").owner_user_id(eve.id).await?;
-    create!(InitiativeProject::factory() { initiative_id: later.id, project_id: a.project.id, sort_order: 0_u32 }).await?;
+    create!(InitiativeProject::factory() { initiative_id: later.id, project_id: a.project.id, sort_order: 0_u32 })
+        .await?;
     initiative("Ended", "ended", "completed").color("#ef4444").await?;
     Initiative::factory()
         .create()
@@ -288,7 +321,9 @@ pub async fn planning_world(app: &Application) -> laravel::Result<PlanningWorld>
         .description("What I own")
         .await?;
     view(a.workspace.id, cleo.id, "Cleo private", "personal").await?;
-    view(a.workspace.id, cleo.id, "Team board", "team").team_id(des.id).await?;
+    view(a.workspace.id, cleo.id, "Team board", "team")
+        .team_id(des.id)
+        .await?;
     view(a.workspace.id, eve.id, "All hands", "workspace")
         .is_favorite(true)
         .await?;
@@ -330,8 +365,16 @@ pub async fn replay_all(app: &Application, cases: &[Value]) -> laravel::Result<V
         let tool = case["tool"].as_str().unwrap();
         let mut arguments = case["arguments"].clone();
         // `@user-id:<email>`: the id the database gave that user.
-        for value in arguments.as_object_mut().into_iter().flat_map(|fields| fields.values_mut()) {
-            if let Some(email) = value.as_str().and_then(|text| text.strip_prefix("@user-id:")).map(str::to_owned) {
+        for value in arguments
+            .as_object_mut()
+            .into_iter()
+            .flat_map(|fields| fields.values_mut())
+        {
+            if let Some(email) = value
+                .as_str()
+                .and_then(|text| text.strip_prefix("@user-id:"))
+                .map(str::to_owned)
+            {
                 let id = User::query().filter(User::email.eq(email)).value(User::id).await?;
                 *value = Value::String(id.expect("a user of the world").to_string());
             }
@@ -339,7 +382,9 @@ pub async fn replay_all(app: &Application, cases: &[Value]) -> laravel::Result<V
         let user = world.user(case["as"].as_str().unwrap());
         let reply = Box::pin(call(app, user, tool, arguments.clone())).await;
 
-        let initiative = (tool == "initiatives-create").then(|| arguments["name"].as_str()).flatten();
+        let initiative = (tool == "initiatives-create")
+            .then(|| arguments["name"].as_str())
+            .flatten();
         if let Some(name) = initiative
             && reply["result"]["isError"] == false
         {
@@ -481,7 +526,10 @@ pub fn writes_nothing(case: &str) -> bool {
 
 /// PHP's text with the colour rule's limit changed (`max:32` is `max:9`, decision D30).
 pub fn colour_case(case: &str) -> bool {
-    matches!(case, "initiatives_create_color_33" | "initiatives_create_validation_errors")
+    matches!(
+        case,
+        "initiatives_create_color_33" | "initiatives_create_validation_errors"
+    )
 }
 
 /// Users are shown only while members of the workspace (decision D46): PHP names Eve, who left
@@ -543,7 +591,11 @@ fn normalized_payload(tool: &str, reply: &Value) -> Option<Value> {
         .filter(|value: &Value| value.is_object() || value.is_array())?;
     if tool == "views-list" {
         for view in parsed["views"].as_array_mut().into_iter().flatten() {
-            assert_eq!(view["url"], format!("/views/{}", view["id"]), "a view's url names its id");
+            assert_eq!(
+                view["url"],
+                format!("/views/{}", view["id"]),
+                "a view's url names its id"
+            );
         }
     }
     let mut normalized = super::mcp::normalize(&parsed, "root");
@@ -572,7 +624,10 @@ pub async fn assert_planning_case(app: &Application, cases: &[Value], name: &str
 
     if let Some(text) = deviation(name) {
         assert_eq!(reply["result"]["isError"], true, "{name}: {reply}");
-        assert_eq!(reply["result"]["content"][0]["text"], text, "{name}: the documented deviation");
+        assert_eq!(
+            reply["result"]["content"][0]["text"], text,
+            "{name}: the documented deviation"
+        );
     } else if let Some(error) = expected.get("error") {
         assert_eq!(reply.get("error"), Some(error), "{name}: {reply}");
     } else {

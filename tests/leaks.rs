@@ -5353,10 +5353,24 @@ mod phase_3_task_10 {
             assert!(!body.contains(private), "{private} in {body}");
         }
         let got = payload(&got);
-        assert_eq!(got["progress"], json!({ "total": 2, "started": 0, "completed": 0, "percent": 0 }));
-        assert_eq!(got["assignees"], json!([{ "name": "Unassigned", "total": 2, "completed": 0 }]));
-        let titles: Vec<&Value> = got["issues"].as_array().unwrap().iter().map(|issue| &issue["title"]).collect();
-        assert_eq!(titles, [&json!("Alpha assigned to B's user"), &json!("Alpha in B's state")]);
+        assert_eq!(
+            got["progress"],
+            json!({ "total": 2, "started": 0, "completed": 0, "percent": 0 })
+        );
+        assert_eq!(
+            got["assignees"],
+            json!([{ "name": "Unassigned", "total": 2, "completed": 0 }])
+        );
+        let titles: Vec<&Value> = got["issues"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|issue| &issue["title"])
+            .collect();
+        assert_eq!(
+            titles,
+            [&json!("Alpha assigned to B's user"), &json!("Alpha in B's state")]
+        );
         assert_eq!(got["issues"][1]["state"], Value::Null);
         assert_eq!(theirs.number, 1);
         Ok(())
@@ -5389,7 +5403,8 @@ mod phase_3_task_10 {
     #[laravel::test]
     async fn leak_mcp_initiatives_list(app: Application) -> laravel::Result<()> {
         let (a, b) = two_workspaces(&app).await?;
-        create!(Initiative::factory() { workspace_id: b.workspace.id, name: "Beta secret plan", slug: "beta-secret" }).await?;
+        create!(Initiative::factory() { workspace_id: b.workspace.id, name: "Beta secret plan", slug: "beta-secret" })
+            .await?;
         let mine = create!(Initiative::factory() {
             workspace_id: a.workspace.id, name: "Mine", slug: "mine", owner_user_id: b.user.id,
         })
@@ -5408,8 +5423,15 @@ mod phase_3_task_10 {
         }
         let listed = payload(&listed);
         assert_eq!(listed["count"], 1);
-        assert_eq!(listed["initiatives"][0]["project_count"], 1, "the live project of this workspace only");
-        assert_eq!(listed["initiatives"][0]["owner"], Value::Null, "an owner who is not a member is not named");
+        assert_eq!(
+            listed["initiatives"][0]["project_count"], 1,
+            "the live project of this workspace only"
+        );
+        assert_eq!(
+            listed["initiatives"][0]["owner"],
+            Value::Null,
+            "an owner who is not a member is not named"
+        );
         Ok(())
     }
 
@@ -5417,8 +5439,19 @@ mod phase_3_task_10 {
     async fn leak_mcp_initiatives_create(app: Application) -> laravel::Result<()> {
         let (a, b) = two_workspaces(&app).await?;
         let before = Initiative::query().count().await?;
-        for owner in [b.user.email.clone(), b.user.id.to_string(), "nobody@example.test".to_owned(), "999999".to_owned()] {
-            let answer = call_tool(&app, &a.user, "initiatives-create", json!({ "name": "Stolen", "owner": owner })).await;
+        for owner in [
+            b.user.email.clone(),
+            b.user.id.to_string(),
+            "nobody@example.test".to_owned(),
+            "999999".to_owned(),
+        ] {
+            let answer = call_tool(
+                &app,
+                &a.user,
+                "initiatives-create",
+                json!({ "name": "Stolen", "owner": owner }),
+            )
+            .await;
             assert_eq!(
                 error_text(&answer),
                 format!("Owner '{owner}' is not a member of workspace '{}'.", a.workspace.slug)
@@ -5443,9 +5476,7 @@ mod phase_3_task_10 {
         let (a, b) = two_workspaces(&app).await?;
         let other = create!(User::factory() {}).await?;
         support::join(&a.workspace, &other, "member").await?;
-        let view = |workspace_id: u64, owner: u64, name: &'static str, scope: &'static str| {
-            create!(IssueView::factory() { workspace_id: workspace_id, owner_user_id: owner, name: name, scope: scope })
-        };
+        let view = |workspace_id: u64, owner: u64, name: &'static str, scope: &'static str| create!(IssueView::factory() { workspace_id: workspace_id, owner_user_id: owner, name: name, scope: scope });
         view(a.workspace.id, a.user.id, "Mine", "personal").await?;
         view(a.workspace.id, other.id, "Someone else's private", "personal").await?;
         view(a.workspace.id, other.id, "Shared", "workspace").await?;
@@ -5513,7 +5544,13 @@ mod phase_3_task_10 {
 
         let got = call_tool(&app, &a.user, "board-overview", json!({})).await;
         let body = text(&got).to_owned();
-        for private in ["Beta", "BBB", b.workspace.slug.as_str(), b.user.email.as_str(), "Trashed project"] {
+        for private in [
+            "Beta",
+            "BBB",
+            b.workspace.slug.as_str(),
+            b.user.email.as_str(),
+            "Trashed project",
+        ] {
             assert!(!body.contains(private), "{private} in {body}");
         }
         let got = payload(&got);
@@ -5522,9 +5559,15 @@ mod phase_3_task_10 {
         assert_eq!(got["teams"][0]["active_cycle"], Value::Null);
         let projects = got["projects"].as_array().unwrap();
         assert_eq!(projects.len(), 1, "A's live project only");
-        let alpha = projects.iter().find(|project| project["name"] == "Alpha project").unwrap();
+        let alpha = projects
+            .iter()
+            .find(|project| project["name"] == "Alpha project")
+            .unwrap();
         assert_eq!(alpha["team_keys"], json!(["AAA"]));
-        assert_eq!((&alpha["total_issues"], &alpha["completed_issues"]), (&json!(1), &json!(1)));
+        assert_eq!(
+            (&alpha["total_issues"], &alpha["completed_issues"]),
+            (&json!(1), &json!(1))
+        );
         Ok(())
     }
 }

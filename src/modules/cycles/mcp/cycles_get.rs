@@ -32,7 +32,10 @@ const DESCRIPTION: &str = "Fetch a cycle (a sprint) with everything needed for s
      (team_key, number); list them with `cycles-list`. Move issues in or out with `issues-update` and its \
      `cycle_number` parameter.";
 
-const RULES: Rules = &[("team_key", "required|string|max:16"), ("number", "required|integer|min:1")];
+const RULES: Rules = &[
+    ("team_key", "required|string|max:16"),
+    ("number", "required|integer|min:1"),
+];
 
 pub struct CyclesGet;
 
