@@ -542,6 +542,19 @@ async fn a_cycle_made_by_the_tool_and_one_made_by_the_page_are_the_same_row(app:
 }
 
 #[laravel::test]
+async fn a_team_that_used_the_last_number_has_none_left(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let dates = json!({ "team_key": "AAA", "starts_at": "2026-08-03", "ends_at": "2026-08-14" });
+    let mut last = dates.clone();
+    last["number"] = json!(4_294_967_295_u64);
+    assert_eq!(call_tool(&app, &a.user, "cycles-create", last).await["isError"], false);
+    let answer = call_tool(&app, &a.user, "cycles-create", dates).await;
+    assert_eq!(error_text(&answer), "No cycle number is left for this team.");
+    assert_eq!(Cycle::query().filter(Cycle::team_id.eq(a.team.id)).count().await?, 1);
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_initiative_made_by_the_tool_has_its_own_slug_and_never_a_completion_stamp(
     app: Application,
 ) -> laravel::Result<()> {
