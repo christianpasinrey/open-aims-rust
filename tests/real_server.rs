@@ -3077,6 +3077,24 @@ impl World {
         }
     }
 
+    /// A same-origin form `POST` (`application/x-www-form-urlencoded`) from `web`'s browser.
+    async fn web_form(&self, web: &Web, path: &str, fields: &[(&str, &str)]) -> (u16, String) {
+        let response = self
+            .http
+            .post(format!("{}{path}", self.base))
+            .header("accept", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .header("cookie", &web.cookie)
+            .form(fields.to_vec())
+            .timeout(Duration::from_secs(240))
+            .send()
+            .await;
+        match response {
+            Ok(response) => (response.status().as_u16(), response.text().into_owned()),
+            Err(error) => (0, error.to_string()),
+        }
+    }
+
     /// A live project of the workspace named and slugged `slug`, created by Ada.
     async fn project(&self, slug: &str) -> Project {
         create!(Project::factory() {
@@ -3117,7 +3135,17 @@ async fn this_thread() -> u64 {
 /// names one connection, so other clients of the server cannot make this true: it replaces the
 /// sleeps of the older forced-order tests.
 async fn wait_for_a_waiter_on(thread: u64) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    assert!(
+        a_waiter_on(thread, Duration::from_secs(10)).await,
+        "nobody waited on thread {thread}'s locks within 10 s"
+    );
+}
+
+/// Whether some transaction waits for a lock the connection `thread` holds within `within` (see
+/// [`wait_for_a_waiter_on`]); `false` lets a forced-order probe report a request that never queued
+/// (it answered before reaching the lock) instead of panicking with its transaction open.
+async fn a_waiter_on(thread: u64, within: Duration) -> bool {
+    let deadline = Instant::now() + within;
     loop {
         let outside = db::default_connection().expect("a connection").outside_transaction();
         let waiting = db::query!(
@@ -3129,12 +3157,11 @@ async fn wait_for_a_waiter_on(thread: u64) {
         .expect("performance_schema.data_lock_waits")
         .unwrap_or(0);
         if waiting > 0 {
-            return;
+            return true;
         }
-        assert!(
-            Instant::now() < deadline,
-            "nobody waited on thread {thread}'s locks within 10 s"
-        );
+        if Instant::now() >= deadline {
+            return false;
+        }
         laravel::task::sleep(Duration::from_millis(20)).await;
     }
 }
@@ -3693,7 +3720,7 @@ fn a_project_trash_against_issue_updates() {
     real_test("trash_vs_updates", 53, async |w| {
         let web = w.web_session(&w.ada.user).await;
         let mut histogram = BTreeMap::new();
-        let (mut written, mut not_found) = (0, 0);
+        let (mut written, mut missing) = (0, 0);
         let mut failures: Vec<String> = Vec::new();
         for round in 0..5_u64 {
             let slug = format!("doomed-{round}");
@@ -3744,7 +3771,7 @@ fn a_project_trash_against_issue_updates() {
                         if *text == format!("Issue {} not found.", identifier(issue)) =>
                     {
                         assert_eq!(titled, 0, "round {round}: {} not found yet written", identifier(issue));
-                        not_found += 1;
+                        missing += 1;
                     }
                     other => failures.push(format!("round {round}: {}: {other:?}", identifier(issue))),
                 }
@@ -3763,7 +3790,7 @@ fn a_project_trash_against_issue_updates() {
             );
         }
         eprintln!(
-            "[real_server] trash_vs_updates: updates written {written}, not found {not_found}, failed {}",
+            "[real_server] trash_vs_updates: updates written {written}, not found {missing}, failed {}",
             failures.len()
         );
         print_histogram("trash_vs_updates", &histogram);
@@ -3771,69 +3798,313 @@ fn a_project_trash_against_issue_updates() {
         // The order forced, once per caller of the issue edit (`save_edit`).
         let door = w.door(&w.ada.user).await;
         for (number, path) in [(51, "issues-update"), (52, "issues-transition"), (53, "PATCH /issues")] {
-            let forced = w.project(&format!("doomed-forced-{number}")).await;
             let issue = w.issue(number);
-            db::query!("UPDATE issues SET project_id = {forced.id} WHERE id = {issue.id}")
-                .update()
-                .await
-                .expect("the issue in the project");
-            let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
-            let side = db::transaction(async |_| {
-                let thread = this_thread().await;
-                trash_project(&door, &forced).await?;
-                let _ = ready_tx.send(());
-                wait_for_a_waiter_on(thread).await;
-                Ok(())
-            });
-            let request = async {
-                ready_rx.await.expect("the side transaction trashed the project");
-                let typed = identifier(issue);
-                match path {
-                    "issues-update" => Outcome::Tool(
-                        w.tool(
-                            &w.ada,
-                            path,
-                            json!({ "identifier": typed, "title": "forced", "skip_plan": true }),
-                        )
-                        .await,
-                    ),
-                    "issues-transition" => {
-                        Outcome::Tool(w.tool(&w.ada, path, json!({ "identifier": typed, "to": "Done" })).await)
-                    }
-                    _ => {
-                        let (status, body) = w
-                            .web_patch(&web, &format!("/issues/{typed}"), json!({ "title": "forced" }))
-                            .await;
-                        Outcome::Web(status, body)
-                    }
-                }
+            let typed = identifier(issue);
+            let request = match path {
+                "issues-update" => call(
+                    w,
+                    &w.ada,
+                    path,
+                    json!({ "identifier": typed, "title": "forced", "skip_plan": true }),
+                ),
+                "issues-transition" => call(w, &w.ada, path, json!({ "identifier": typed, "to": "Done" })),
+                _ => Box::pin(async {
+                    let (status, body) = w
+                        .web_patch(&web, &format!("/issues/{typed}"), json!({ "title": "forced" }))
+                        .await;
+                    Outcome::Web(status, body)
+                }) as Call<'_>,
             };
-            let (side, answer) = tokio::join!(Box::pin(side), request);
-            side.expect("the side transaction");
+            let (answer, untouched) =
+                behind_an_uncommitted_trash(w, &door, &format!("doomed-forced-{number}"), issue, request).await;
             eprintln!("[real_server] trash_vs_updates: forced order, {path} answered {answer:?}");
-            let not_found = match &answer {
-                Outcome::Tool(Answer::Refused(text)) => *text == format!("Issue {} not found.", identifier(issue)),
-                Outcome::Web(404, body) => body.contains("Issue not found."),
-                _ => false,
-            };
-            if !not_found {
+            if !not_found(&answer, &format!("Issue {typed} not found."), "Issue not found.") {
                 failures.push(format!("forced, {path}: {answer:?}"));
             }
-            let row = w.issue_row(issue.id).await;
-            let state: u64 = row.try_get("workflow_state_id").expect("workflow_state_id");
-            let titled = w
-                .count(sql(format!(
-                    "SELECT COUNT(*) FROM issues WHERE id = {} AND title = 'forced'",
-                    issue.id
-                )))
-                .await;
-            assert_eq!(
-                (titled, state),
-                (0, w.state("Backlog").id),
-                "forced, {path}: nothing written"
-            );
+            assert!(untouched, "forced, {path}: something was written");
         }
         assert!(failures.is_empty(), "{} failed: {failures:#?}", failures.len());
+    });
+}
+
+/// What an issue write could leave behind, as one JSON text: the columns the writes change and how
+/// many comments, resources, relations, activity rows and label links the issue has.
+async fn issue_trace(id: u64) -> String {
+    db::query!(
+        "SELECT CAST(JSON_ARRAY(title, workflow_state_id, assignee_user_id, parent_issue_id, archived_at,
+                git_branch_name, started_at,
+                (SELECT COUNT(*) FROM comments WHERE issue_id = {id}),
+                (SELECT COUNT(*) FROM issue_resources WHERE issue_id = {id}),
+                (SELECT COUNT(*) FROM issue_relations WHERE source_issue_id = {id} OR target_issue_id = {id}),
+                (SELECT COUNT(*) FROM issue_activities WHERE issue_id = {id}),
+                (SELECT COUNT(*) FROM issue_labels WHERE issue_id = {id})) AS CHAR)
+         FROM issues WHERE id = {id}"
+    )
+    .scalar::<String>()
+    .await
+    .expect("the trace query")
+    .expect("the issue")
+}
+
+/// A forced order for one write about `issue`: a new project `slug` takes the issue, the test's own
+/// transaction trashes the project (`trash_project`, not committed) and so holds the issue's row,
+/// `request` reads the issue (still live) and queues on that row (seen in `data_lock_waits`), and
+/// the test commits. Returns the answer, and whether the request did queue on the lock and the issue
+/// was left exactly as it was, trashed at the project's instant (nothing written, no second trash).
+async fn behind_an_uncommitted_trash(
+    w: &World,
+    door: &CurrentWorkspace,
+    slug: &str,
+    issue: &Issue,
+    request: Call<'_>,
+) -> (Outcome, bool) {
+    let project = w.project(slug).await;
+    db::query!("UPDATE issues SET project_id = {project.id} WHERE id = {issue.id}")
+        .update()
+        .await
+        .expect("the issue in the project");
+    let before = issue_trace(issue.id).await;
+    let (answer, waited) = behind_a_held_trash(door, &project, request).await;
+    let trashed_with_it = w
+        .count(sql(format!(
+            "SELECT COUNT(*) FROM issues WHERE id = {} AND deleted_at = (SELECT deleted_at FROM projects WHERE id = {})",
+            issue.id, project.id
+        )))
+        .await;
+    if !waited {
+        eprintln!("[real_server] the request never queued on the trash's locks: {answer:?}");
+    }
+    let untouched = issue_trace(issue.id).await == before && trashed_with_it == 1;
+    (answer, waited && untouched)
+}
+
+/// `request` sent while the test's own transaction runs `trash_project` on `project` (not committed);
+/// the test commits once the request queues on one of its locks, or after 5 s if it never does.
+/// Returns the answer and whether it queued.
+async fn behind_a_held_trash(door: &CurrentWorkspace, project: &Project, request: Call<'_>) -> (Outcome, bool) {
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let side = db::transaction(async |_| {
+        let thread = this_thread().await;
+        trash_project(door, project).await?;
+        let _ = ready_tx.send(());
+        Ok(a_waiter_on(thread, Duration::from_secs(5)).await)
+    });
+    let request = async {
+        ready_rx.await.expect("the side transaction trashed the project");
+        request.await
+    };
+    let (waited, answer) = tokio::join!(Box::pin(side), request);
+    (answer, waited.expect("the side transaction"))
+}
+
+/// A tool's refusal with exactly `tool_text`, or a web `404` whose message is `web_text`.
+fn not_found(outcome: &Outcome, tool_text: &str, web_text: &str) -> bool {
+    match outcome {
+        Outcome::Tool(Answer::Refused(text)) => text == tool_text,
+        Outcome::Web(404, body) => body.contains(web_text),
+        _ => false,
+    }
+}
+
+/// Fix round 1 (review I1, m1): every other write about an issue, forced behind a project trash that
+/// takes the issue (see [`behind_an_uncommitted_trash`]). Each answers its own "not found" (the
+/// tool's lookup text; the page's `404 Issue not found.`) and writes nothing: `issues-update` with a
+/// `parent` (the pair lock's branch: the issue gone, the parent live), `issues-start`, `issues-link`,
+/// `issues-archive`, `POST /issues/{identifier}/archive`, `issues-delete`, `DELETE
+/// /issues/{identifier}`, `issues-comment` (the insert's foreign key waits on the issue row) and a
+/// link through `POST /issues/{identifier}/resources`. Red before the fix (`-32603`, web `403`), and
+/// for the parent case with the pair branch's issue check removed.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn issue_writes_behind_a_project_trash_answer_not_found() {
+    real_test("issue_writes_behind_trash", 10, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let door = w.door(&w.ada.user).await;
+        let partner = identifier(w.issue(10));
+        let mut failures: Vec<String> = Vec::new();
+        let paths = [
+            "issues-update parent",
+            "issues-start",
+            "issues-link",
+            "issues-archive",
+            "POST archive",
+            "issues-delete",
+            "DELETE issue",
+            "issues-comment",
+            "POST resources",
+        ];
+        for (n, path) in (1_u64..).zip(paths) {
+            let issue = w.issue(n);
+            let typed = identifier(issue);
+            let (request, tool_text) = match path {
+                "issues-update parent" => (
+                    call(
+                        w,
+                        &w.ada,
+                        "issues-update",
+                        json!({ "identifier": typed, "parent": partner, "skip_plan": true }),
+                    ),
+                    format!("Issue {typed} not found."),
+                ),
+                "issues-start" => (
+                    call(w, &w.ada, "issues-start", json!({ "identifier": typed })),
+                    format!("{typed} not found."),
+                ),
+                "issues-link" => (
+                    call(
+                        w,
+                        &w.ada,
+                        "issues-link",
+                        json!({ "from": typed, "to": partner, "type": "related" }),
+                    ),
+                    format!("{typed} not found."),
+                ),
+                "issues-archive" => (
+                    call(w, &w.ada, "issues-archive", json!({ "identifier": typed })),
+                    format!("Issue {typed} not found."),
+                ),
+                "issues-delete" => (
+                    call(
+                        w,
+                        &w.ada,
+                        "issues-delete",
+                        json!({ "identifier": typed, "confirm": true }),
+                    ),
+                    format!("Issue {typed} not found."),
+                ),
+                "issues-comment" => (
+                    call(
+                        w,
+                        &w.ada,
+                        "issues-comment",
+                        json!({ "identifier": typed, "body": "behind" }),
+                    ),
+                    format!("Issue {typed} not found."),
+                ),
+                "POST archive" => (
+                    post(w, &web, format!("/issues/{typed}/archive"), json!({})),
+                    String::new(),
+                ),
+                "DELETE issue" => (delete(w, &web, format!("/issues/{typed}")), String::new()),
+                _ => (
+                    Box::pin(async {
+                        let (status, body) = w
+                            .web_form(
+                                &web,
+                                &format!("/issues/{typed}/resources"),
+                                &[
+                                    ("type", "link"),
+                                    ("name", "Behind"),
+                                    ("url", "https://example.com/behind"),
+                                ],
+                            )
+                            .await;
+                        Outcome::Web(status, body)
+                    }) as Call<'_>,
+                    String::new(),
+                ),
+            };
+            let (answer, untouched) =
+                behind_an_uncommitted_trash(w, &door, &format!("behind-{n}"), issue, request).await;
+            eprintln!(
+                "[real_server] issue_writes_behind_trash: {path} answered {answer:?}, nothing written {untouched}"
+            );
+            if !not_found(&answer, &tool_text, "Issue not found.") || !untouched {
+                failures.push(format!("{path}: {answer:?}, nothing written {untouched}"));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} of {}: {failures:#?}",
+            failures.len(),
+            paths.len()
+        );
+    });
+}
+
+/// Fix round 1 (review I2): the project writes forced behind an uncommitted trash of the project
+/// (the test's transaction runs `trash_project` and holds the project row; the request reads the
+/// project live and queues on its lock; the test commits). The web edit (`PATCH /projects/{slug}`),
+/// the web milestone add and the web milestone edit answer `404 Project not found.` like the tools
+/// (`projects-update`, `projects-add-milestone`: "Project '{slug}' not found."), and nothing is
+/// written. Red before the fix: the three web routes answered `403 "The row is not in this
+/// workspace."` (their shared functions locked with `ws.lock`, not `lock_project`).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn project_writes_behind_a_trash_answer_not_found() {
+    real_test("project_writes_behind_trash", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let door = w.door(&w.ada.user).await;
+        let mut failures: Vec<String> = Vec::new();
+        let paths = [
+            "PATCH project",
+            "POST milestone",
+            "PATCH milestone",
+            "projects-update",
+            "projects-add-milestone",
+        ];
+        for (n, path) in paths.into_iter().enumerate() {
+            let slug = format!("behind-{n}");
+            let project = w.project(&slug).await;
+            let milestone = create!(ProjectMilestone::factory() { project: &project, name: "Kept", sort_order: 1_u32 })
+                .await
+                .expect("a milestone");
+            let request = match path {
+                "PATCH project" => Box::pin(async {
+                    let (status, body) = w
+                        .web_patch(&web, &format!("/projects/{slug}"), json!({ "name": "Renamed" }))
+                        .await;
+                    Outcome::Web(status, body)
+                }) as Call<'_>,
+                "POST milestone" => post(
+                    w,
+                    &web,
+                    format!("/projects/{slug}/milestones"),
+                    json!({ "name": "Added" }),
+                ),
+                "PATCH milestone" => Box::pin(async {
+                    let (status, body) = w
+                        .web_patch(
+                            &web,
+                            &format!("/projects/{slug}/milestones/{}", milestone.id),
+                            json!({ "name": "Renamed" }),
+                        )
+                        .await;
+                    Outcome::Web(status, body)
+                }),
+                "projects-update" => call(
+                    w,
+                    &w.ada,
+                    path,
+                    json!({ "slug": slug, "name": "Renamed", "skip_plan": true }),
+                ),
+                _ => call(w, &w.ada, path, json!({ "project_slug": slug, "name": "Added" })),
+            };
+            let before = w.lock_errors().await;
+            let (answer, waited) = behind_a_held_trash(&door, &project, request).await;
+            let seen = w.lock_errors().await - before;
+            let written = w
+                .count(sql(format!(
+                    "SELECT (SELECT COUNT(*) FROM projects WHERE id = {0} AND name <> '{slug}')
+                          + (SELECT COUNT(*) FROM project_milestones WHERE project_id = {0} AND name <> 'Kept')
+                          + (SELECT COUNT(*) FROM project_activities WHERE project_id = {0} AND kind <> 'trashed')",
+                    project.id
+                )))
+                .await;
+            eprintln!(
+                "[real_server] project_writes_behind_trash: {path} answered {answer:?}, queued {waited}, rows written {written}, {seen:?}"
+            );
+            let tool_text = format!("Project '{slug}' not found.");
+            if !not_found(&answer, &tool_text, "Project not found.") || written != 0 || !waited {
+                failures.push(format!("{path}: {answer:?}, queued {waited}, rows written {written}"));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} of {}: {failures:#?}",
+            failures.len(),
+            paths.len()
+        );
     });
 }
 
