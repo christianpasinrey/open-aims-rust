@@ -2436,3 +2436,95 @@ fn a_call_behind_a_held_lock_answers_within_a_bound() {
 
 /// See `a_call_behind_a_held_lock_answers_within_a_bound`.
 const BLOCKED_CALL_BOUND_SECONDS: u64 = 25;
+
+// ---- Phase 3 task 11 ----
+
+/// A server status counter (`SHOW GLOBAL STATUS`): whole server, like [`World::lock_errors`].
+async fn global_status(name: &str) -> u64 {
+    let row = db::query!("SHOW GLOBAL STATUS WHERE Variable_name = {name}")
+        .select_one()
+        .await
+        .expect("SHOW GLOBAL STATUS")
+        .expect("the status variable");
+    row.try_get::<String>("Value")
+        .expect("Value")
+        .parse()
+        .expect("a number")
+}
+
+/// Task 3.11, review M11, the order forced: `issues-update ENG-1 milestone=Alpha` reads ENG-1 in
+/// project Roadmap (Alpha's) while the test holds the issue's row and has moved it to project Other
+/// (not committed yet). The call resolves Alpha against Roadmap, then waits for the issue lock; when
+/// it gets it, the locked row is in Other, which has no Alpha. Before: `null` stored, and the answer
+/// listed `project_milestone_id` (and the title) as updated. Now: the tool's "not found" text for
+/// the project the issue is in, nothing written. That the call did wait for the lock is checked on
+/// InnoDB's row lock wait counter.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_milestone_resolved_before_a_concurrent_project_move_is_refused() {
+    real_test("milestone_vs_project_move", 1, async |w| {
+        let project = |name: &'static str, slug: &'static str| {
+            create!(Project::factory() {
+                workspace: &w.workspace,
+                name: name,
+                slug: slug,
+                creator_user_id: w.ada.user.id,
+            })
+        };
+        let roadmap = project("Roadmap", "roadmap").await.expect("roadmap");
+        let other = project("Other", "other").await.expect("other");
+        create!(ProjectMilestone::factory() { project: &roadmap, name: "Alpha", sort_order: 0_u32 })
+            .await
+            .expect("Alpha");
+        let issue = w.issue(1);
+        let (issue_id, roadmap_id, other_id) = (issue.id, roadmap.id, other.id);
+        db::query!("UPDATE issues SET project_id = {roadmap_id} WHERE id = {issue_id}")
+            .update()
+            .await
+            .expect("ENG-1 in Roadmap");
+
+        let door = w.door(&w.ada.user).await;
+        let waits_before = global_status("Innodb_row_lock_waits").await;
+        let (moved_tx, moved_rx) = tokio::sync::oneshot::channel();
+        let side = db::transaction(async |_| {
+            door.lock(issue).await?;
+            db::query!("UPDATE issues SET project_id = {other_id} WHERE id = {issue_id}")
+                .update()
+                .await?;
+            let _ = moved_tx.send(());
+            laravel::task::sleep(Duration::from_millis(1500)).await;
+            Ok(())
+        });
+        let call = async {
+            moved_rx.await.expect("the side transaction moved the issue");
+            w.tool(
+                &w.ada,
+                "issues-update",
+                json!({ "identifier": "ENG-1", "milestone": "Alpha", "title": "not saved", "skip_plan": true }),
+            )
+            .await
+        };
+        let (side, answer) = tokio::join!(Box::pin(side), call);
+        side.expect("the side transaction");
+        let waits = global_status("Innodb_row_lock_waits").await - waits_before;
+
+        let row = w.issue_row(issue_id).await;
+        let stored: (Option<u64>, Option<u64>) = (
+            row.try_get("project_id").expect("project_id"),
+            row.try_get("project_milestone_id").expect("project_milestone_id"),
+        );
+        let title = w
+            .count(sql(format!(
+                "SELECT COUNT(*) FROM issues WHERE id = {issue_id} AND title = 'not saved'"
+            )))
+            .await;
+        eprintln!("[real_server] milestone_vs_project_move: row lock waits {waits}, answer {answer:?}");
+        assert!(waits >= 1, "the call did not wait for the issue lock");
+        assert!(
+            matches!(&answer, Answer::Refused(text) if text.starts_with("Milestone 'Alpha' not found in project 'Other'")),
+            "{answer:?}"
+        );
+        assert_eq!((stored, title), ((Some(other_id), None), 0), "nothing written");
+    });
+}
+// ---- end Phase 3 task 11 ----

@@ -89,6 +89,21 @@ pub async fn project_milestone(
     })
 }
 
+/// The text [`project_milestone`] answers when `reference` names no milestone of `project_id`
+/// ("has no project" for none), whether or not one of that name exists there now: for a milestone
+/// resolved against another project than the one the issue turned out to have (review M11).
+pub async fn milestone_not_found(
+    ws: &CurrentWorkspace,
+    project_id: Option<u64>,
+    reference: &str,
+) -> laravel::Result<String> {
+    let Some(project_id) = project_id else {
+        return Ok(NO_PROJECT.to_owned());
+    };
+    let (project_name, milestones) = project_and_milestones(ws, project_id).await?;
+    Ok(not_found(php_trim(reference), &project_name, &milestones))
+}
+
 const NO_PROJECT: &str = "The issue has no project, so it cannot join a milestone. Pass project_slug in the \
                           same call or set the project first.";
 
