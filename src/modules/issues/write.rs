@@ -475,8 +475,17 @@ impl References<'_> {
                 "assignee user id".to_owned(),
             ));
         }
+        // One query for every id (PHP's `exists` rule runs one per element; same answers).
+        let known: Vec<u64> = if self.labels.is_empty() {
+            Vec::new()
+        } else {
+            ws.query::<Label>()
+                .filter(Label::id.is_in(self.labels.to_vec()))
+                .pluck(Label::id)
+                .await?
+        };
         for (index, id) in self.labels.iter().enumerate() {
-            if !ws.query::<Label>().filter(Label::id.eq(*id)).exists().await? {
+            if !known.contains(id) {
                 refused.push((5, format!("labels.{index}"), format!("labels.{index}")));
             }
         }
