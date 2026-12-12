@@ -307,11 +307,11 @@ async fn resource_rows(owner: Owner) -> laravel::Result<Vec<ResourceRow>> {
 }
 
 async fn media_rows(owner: Owner) -> laravel::Result<Vec<Media>> {
-    Ok(Media::query()
+    Media::query()
         .filter(Media::model_type.eq(owner.class()))
         .order_by(Media::id)
         .get()
-        .await?)
+        .await
 }
 
 async fn rows(owner: Owner) -> laravel::Result<Rows> {
