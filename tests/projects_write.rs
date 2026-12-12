@@ -13,6 +13,7 @@ use app::models::User;
 use app::modules::projects::models::{Project, ProjectActivity, ProjectMilestone, ProjectTeam};
 use app::modules::teams::models::Team;
 use app::modules::teams::provisioner::{NewTeam, create_team};
+use laravel::db;
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -474,5 +475,546 @@ async fn the_project_write_routes_answer_and_write_like_php(app: Application) ->
             }
         }
     }
+    Ok(())
+}
+
+// ---- Beyond PHP's fixture ----
+
+use app::modules::projects::activity;
+use app::modules::projects::milestones::{MilestoneOrder, NewMilestoneInput, add_milestone};
+use app::modules::projects::write::{
+    CompletionRule, NewProjectInput, ProjectEdit, SlugStyle, create_project, save_project_edit,
+};
+use laravel::validation::Sometimes;
+
+fn path(response: &TestResponse) -> String {
+    path_of(response.header("location").unwrap_or_default())
+}
+
+async fn member_of(ws: &support::WsFixture, role: &str) -> laravel::Result<User> {
+    let user = User::factory().create().await?;
+    join(&ws.workspace, &user, role).await?;
+    Ok(user)
+}
+
+async fn kinds_of(project: &Project) -> laravel::Result<Vec<String>> {
+    Ok(ProjectActivity::query()
+        .filter(ProjectActivity::project_id.eq(project.id))
+        .order_by(ProjectActivity::id)
+        .get()
+        .await?
+        .into_iter()
+        .map(|row| row.kind)
+        .collect())
+}
+
+fn new_input(name: &str, slug: SlugStyle) -> NewProjectInput {
+    NewProjectInput {
+        name: name.to_owned(),
+        description: None,
+        team_ids: vec![],
+        lead_user_id: None,
+        state: None,
+        color: None,
+        icon: None,
+        start_date: None,
+        target_date: None,
+        slug,
+    }
+}
+
+// ProjectWriteControllerTest.
+
+#[laravel::test]
+async fn store_creates_a_project_with_a_unique_slug_and_attaches_selected_teams(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let response = app
+        .post("/projects")
+        .acting_as(&a.user)
+        .json(json!({ "name": "My Project", "team_keys": ["AAA"] }))
+        .await;
+    assert_eq!(response.status().as_u16(), 302);
+    let project = Project::query()
+        .filter(Project::name.eq("My Project"))
+        .first()
+        .await?
+        .unwrap();
+    assert!(project.slug.starts_with("my-project-"));
+    assert_eq!(path(&response), unrandom(&format!("/projects/{}", project.slug)));
+    let links = ProjectTeam::query()
+        .filter(ProjectTeam::project_id.eq(project.id))
+        .get()
+        .await?;
+    assert_eq!(
+        links.iter().map(|link| link.team_id).collect::<Vec<_>>(),
+        vec![a.team.id]
+    );
+    assert_eq!(project.creator_user_id, Some(a.user.id));
+    assert_eq!(project.workspace_id, a.workspace.id);
+    Ok(())
+}
+
+#[laravel::test]
+async fn store_rejects_a_missing_name(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let response = app.post("/projects").acting_as(&a.user).json(json!({})).await;
+    assert_eq!(response.status().as_u16(), 422);
+    assert_eq!(
+        response.json()["errors"]["name"][0],
+        json!("The name field is required.")
+    );
+    assert_eq!(Project::query().count().await?, 0);
+    Ok(())
+}
+
+#[laravel::test]
+async fn store_stamps_completed_at_for_a_completed_project(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    app.post("/projects")
+        .acting_as(&a.user)
+        .json(json!({ "name": "Done Project", "state": "completed" }))
+        .await;
+    let project = Project::query()
+        .filter(Project::name.eq("Done Project"))
+        .first()
+        .await?
+        .unwrap();
+    assert!(project.completed_at.is_some());
+    Ok(())
+}
+
+async fn project_for(ws: &support::WsFixture, state: &str, stamped: bool) -> laravel::Result<Project> {
+    let mut project = create!(Project::factory() { workspace: &ws.workspace, name: "Old" }).await?;
+    update!(project {
+        state: state.to_owned()
+    })
+    .await?;
+    if stamped {
+        update!(project {
+            completed_at: laravel::now()
+        })
+        .await?;
+    }
+    Ok(project)
+}
+
+#[laravel::test]
+async fn update_partially_updates_fields_and_manages_completed_at(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let project = project_for(&a, "started", false).await?;
+    let patch = |body: Value| {
+        app.patch(format!("/projects/{}", project.slug))
+            .acting_as(&a.user)
+            .from(&format!("/projects/{}", project.slug))
+            .json(body)
+    };
+    let response = patch(json!({ "name": "New" })).await;
+    assert_eq!(response.status().as_u16(), 302);
+    assert_eq!(path(&response), format!("/projects/{}", project.slug), "back");
+    assert_eq!(Project::find_or_fail(project.id).await?.name, "New");
+
+    patch(json!({ "state": "completed" })).await;
+    assert!(Project::find_or_fail(project.id).await?.completed_at.is_some());
+    patch(json!({ "state": "started" })).await;
+    assert!(Project::find_or_fail(project.id).await?.completed_at.is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn milestone_store_creates_one_and_a_missing_slug_is_not_found(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let project = project_for(&a, "started", false).await?;
+    app.post(format!("/projects/{}/milestones", project.slug))
+        .acting_as(&a.user)
+        .json(json!({ "name": "M1" }))
+        .await;
+    assert!(
+        ProjectMilestone::query()
+            .filter(ProjectMilestone::project_id.eq(project.id) & ProjectMilestone::name.eq("M1"))
+            .exists()
+            .await?
+    );
+    let response = app
+        .post("/projects/nope/milestones")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .json(json!({ "name": "M1" }))
+        .await;
+    assert_eq!(response.status().as_u16(), 404);
+    Ok(())
+}
+
+// ProjectMilestoneUpdateTest, cases 1 to 5.
+
+async fn milestone_world(app: &Application) -> laravel::Result<(support::WsFixture, Project, ProjectMilestone)> {
+    let (a, _b) = support::two_workspaces(app).await?;
+    let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+    let milestone = create!(ProjectMilestone::factory() {
+        project: &project, name: "M1", description: "old", target_date: "2020-01-01".parse::<Date>().unwrap(), sort_order: 0_u32,
+    })
+    .await?;
+    Ok((a, project, milestone))
+}
+
+#[laravel::test]
+async fn a_milestone_update_changes_its_fields_and_records_them(app: Application) -> laravel::Result<()> {
+    let (a, project, milestone) = milestone_world(&app).await?;
+    let show = format!("/projects/{}/milestones/{}", project.slug, milestone.id);
+    let response = app
+        .patch(&show)
+        .acting_as(&a.user)
+        .from(&show)
+        .json(json!({ "name": "M1 · Harness", "description": "See **LAM-571**", "target_date": "2026-10-01" }))
+        .await;
+    assert_eq!(path(&response), show);
+    let fresh = ProjectMilestone::find_or_fail(milestone.id).await?;
+    assert_eq!(
+        (
+            fresh.name.as_str(),
+            fresh.description.as_deref(),
+            fresh.target_date.map(|d| d.to_string())
+        ),
+        ("M1 · Harness", Some("See **LAM-571**"), Some("2026-10-01".to_owned()))
+    );
+    assert!(fresh.completed_at.is_none());
+    let row = ProjectActivity::query()
+        .filter(ProjectActivity::project_id.eq(project.id) & ProjectActivity::kind.eq("milestone_updated"))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(row.payload.unwrap()["milestone_name"], json!("M1 · Harness"));
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_milestone_is_completed_and_reopened_and_both_are_recorded(app: Application) -> laravel::Result<()> {
+    let (a, project, milestone) = milestone_world(&app).await?;
+    let uri = format!("/projects/{}/milestones/{}", project.slug, milestone.id);
+    app.patch(&uri)
+        .acting_as(&a.user)
+        .json(json!({ "completed": true }))
+        .await;
+    assert!(
+        ProjectMilestone::find_or_fail(milestone.id)
+            .await?
+            .completed_at
+            .is_some()
+    );
+    assert_eq!(kinds_of(&project).await?, vec!["milestone_completed"]);
+    app.patch(&uri)
+        .acting_as(&a.user)
+        .json(json!({ "completed": false }))
+        .await;
+    assert!(
+        ProjectMilestone::find_or_fail(milestone.id)
+            .await?
+            .completed_at
+            .is_none()
+    );
+    assert_eq!(
+        kinds_of(&project).await?,
+        vec!["milestone_completed", "milestone_reopened"]
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn completing_again_keeps_the_original_date(app: Application) -> laravel::Result<()> {
+    let (a, project, mut milestone) = milestone_world(&app).await?;
+    update!(milestone {
+        completed_at: "2026-01-15T10:00:00Z".parse::<Timestamp>().unwrap()
+    })
+    .await?;
+    app.patch(format!("/projects/{}/milestones/{}", project.slug, milestone.id))
+        .acting_as(&a.user)
+        .json(json!({ "completed": true }))
+        .await;
+    let fresh = ProjectMilestone::find_or_fail(milestone.id).await?;
+    assert_eq!(fresh.completed_at.unwrap().to_string(), "2026-01-15T10:00:00Z");
+    assert!(kinds_of(&project).await?.is_empty());
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_empty_milestone_name_is_rejected_and_another_projects_milestone_is_not_found(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, project, milestone) = milestone_world(&app).await?;
+    let uri = format!("/projects/{}/milestones/{}", project.slug, milestone.id);
+    let response = app.patch(&uri).acting_as(&a.user).json(json!({ "name": "" })).await;
+    assert_eq!(response.status().as_u16(), 422);
+    let other = create!(Project::factory() { workspace: &a.workspace }).await?;
+    let response = app
+        .patch(format!("/projects/{}/milestones/{}", other.slug, milestone.id))
+        .acting_as(&a.user)
+        .json(json!({ "name": "hijacked" }))
+        .await;
+    assert_eq!(response.status().as_u16(), 404);
+    assert_eq!(ProjectMilestone::find_or_fail(milestone.id).await?.name, "M1");
+    Ok(())
+}
+
+// ActivityRecorderTest, the two project cases.
+
+#[laravel::test]
+async fn the_recorder_writes_created_and_state_changed(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let mut project = create!(Project::factory() { workspace: &a.workspace }).await?;
+    activity::created(&ws, &project, Some(a.user.id)).await?;
+    let before = activity::snapshot(&project);
+    update!(project {
+        state: "completed".to_owned()
+    })
+    .await?;
+    activity::record(&ws, &project, &before, Some(a.user.id)).await?;
+    let rows = ProjectActivity::query()
+        .filter(ProjectActivity::project_id.eq(project.id))
+        .order_by(ProjectActivity::id)
+        .get()
+        .await?;
+    assert_eq!(
+        rows.iter().map(|r| r.kind.as_str()).collect::<Vec<_>>(),
+        ["created", "state_changed"]
+    );
+    assert_eq!(rows[1].payload, Some(json!({ "from": "backlog", "to": "completed" })));
+    assert_eq!(rows[1].actor_user_id, Some(a.user.id));
+    Ok(())
+}
+
+/// Every kind the recorder writes, each with the exact payload PHP wrote for it in the dump (ids
+/// blinded), so the table cannot be a reading of the Rust code.
+#[laravel::test]
+async fn every_activity_kind_has_its_php_payload_in_the_fixture(_app: Application) -> laravel::Result<()> {
+    let expected: [(&str, Value); 13] = [
+        ("created", Value::Null),
+        ("name_changed", json!({ "from": "Mobile", "to": "Mobile app" })),
+        ("description_changed", Value::Null),
+        ("state_changed", json!({ "from": "backlog", "to": "planned" })),
+        (
+            "priority_changed",
+            json!({ "from": 0, "from_label": "No priority", "to": 2, "to_label": "High" }),
+        ),
+        ("lead_set", json!({ "user_id": "<id>", "user_name": "Cleo Example" })),
+        ("lead_unset", Value::Null),
+        ("start_date_changed", json!({ "from": null, "to": "2026-03-01" })),
+        ("target_date_changed", json!({ "from": null, "to": "2026-06-30" })),
+        (
+            "milestone_added",
+            json!({ "milestone_id": "<id>", "milestone_name": "Next" }),
+        ),
+        (
+            "milestone_updated",
+            json!({ "fields": ["name"], "milestone_id": "<id>", "milestone_name": "Beta renamed" }),
+        ),
+        (
+            "milestone_completed",
+            json!({ "milestone_id": "<id>", "milestone_name": "Beta renamed" }),
+        ),
+        (
+            "milestone_reopened",
+            json!({ "milestone_id": "<id>", "milestone_name": "Beta renamed" }),
+        ),
+    ];
+    let mut seen: Vec<(String, Value)> = Vec::new();
+    for case in fixture() {
+        for snapshot in case.get("snapshots").and_then(Value::as_array).into_iter().flatten() {
+            for row in snapshot["activities"].as_array().into_iter().flatten() {
+                seen.push((row["kind"].as_str().unwrap().to_owned(), row["payload"].clone()));
+            }
+        }
+    }
+    for (kind, payload) in expected {
+        assert!(
+            seen.iter().any(|(k, p)| k == kind && *p == payload),
+            "{kind}: {payload}"
+        );
+    }
+    Ok(())
+}
+
+// What the shared functions promise the tools of task 3.9.
+
+#[laravel::test]
+async fn the_mcp_slug_and_completion_rules(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let mut input = new_input("Hello World", SlugStyle::Mcp);
+    input.state = Some("completed".to_owned());
+    let mcp = db::transaction(async |_| create_project(&ws, input.clone()).await).await?;
+    let suffix = mcp.slug.strip_prefix("hello-world-").expect("the slug");
+    assert_eq!(suffix.len(), 6);
+    assert!(suffix.chars().all(|c| c.is_ascii_alphanumeric()));
+    assert!(mcp.completed_at.is_none(), "the tool never stamps a new project");
+    assert_eq!(kinds_of(&mcp).await?, vec!["created"]);
+
+    let mut web = new_input("!!!", SlugStyle::Web);
+    web.state = Some("canceled".to_owned());
+    let web = db::transaction(async |_| create_project(&ws, web.clone()).await).await?;
+    assert!(web.slug.starts_with("project-") && web.slug == web.slug.to_lowercase());
+    assert!(web.completed_at.is_some());
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_mcp_edit_rule_and_its_updated_fields(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let project = project_for(&a, "completed", true).await?;
+    let all = || ProjectEdit {
+        name: Sometimes::Present("N".to_owned()),
+        description: Sometimes::Present(None),
+        color: Sometimes::Present("#000".to_owned()),
+        icon: Sometimes::Present(None),
+        start_date: Sometimes::Present(None),
+        target_date: Sometimes::Present(None),
+        state: Sometimes::Present("started".to_owned()),
+        lead_user_id: Sometimes::Present(Some(a.user.id)),
+        ..ProjectEdit::default()
+    };
+    let (saved, fields) = save_project_edit(&ws, &project, all(), CompletionRule::Mcp).await?;
+    assert_eq!(
+        fields,
+        [
+            "name",
+            "description",
+            "color",
+            "icon",
+            "start_date",
+            "target_date",
+            "state",
+            "completed_at",
+            "lead_user_id"
+        ]
+    );
+    assert!(saved.completed_at.is_none(), "any other state clears the stamp");
+
+    let (_, fields) = save_project_edit(
+        &ws,
+        &saved,
+        ProjectEdit {
+            state: Sometimes::Present("paused".to_owned()),
+            ..ProjectEdit::default()
+        },
+        CompletionRule::Mcp,
+    )
+    .await?;
+    assert_eq!(fields, ["state"], "nothing to clear: no completed_at key");
+    let (done, fields) = save_project_edit(
+        &ws,
+        &saved,
+        ProjectEdit {
+            state: Sometimes::Present("completed".to_owned()),
+            ..ProjectEdit::default()
+        },
+        CompletionRule::Mcp,
+    )
+    .await?;
+    assert_eq!(fields, ["state", "completed_at"]);
+    assert!(done.completed_at.is_some());
+    Ok(())
+}
+
+#[laravel::test]
+async fn milestone_order_next_and_zero(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let project = project_for(&a, "started", false).await?;
+    let add = |order: MilestoneOrder, sort: Option<u32>| {
+        let (ws, project) = (&ws, &project);
+        async move {
+            db::transaction(async |_| {
+                add_milestone(
+                    ws,
+                    project,
+                    NewMilestoneInput {
+                        name: "m".to_owned(),
+                        description: None,
+                        target_date: None,
+                        sort_order: sort,
+                    },
+                    order,
+                )
+                .await
+            })
+            .await
+        }
+    };
+    assert_eq!(add(MilestoneOrder::Next, None).await?.sort_order, 1);
+    assert_eq!(add(MilestoneOrder::Next, Some(7)).await?.sort_order, 7);
+    assert_eq!(add(MilestoneOrder::Next, None).await?.sort_order, 8);
+    assert_eq!(add(MilestoneOrder::Zero, None).await?.sort_order, 0);
+    assert_eq!(add(MilestoneOrder::Zero, Some(3)).await?.sort_order, 3);
+    Ok(())
+}
+
+/// Decision D21: PHP checks no role on these routes, so every member writes, a guest too.
+#[laravel::test]
+async fn the_project_write_routes_by_role_follow_php(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let project = project_for(&a, "started", false).await?;
+    let first = milestone(&project, "M", 0).await?;
+    for role in ["owner", "admin", "member", "guest"] {
+        let user = if role == "owner" {
+            a.user.clone()
+        } else {
+            member_of(&a, role).await?
+        };
+        let created = app
+            .post("/projects")
+            .acting_as(&user)
+            .json(json!({ "name": format!("by {role}") }))
+            .await;
+        assert_eq!(created.status().as_u16(), 302, "{role}: store");
+        let edited = app
+            .patch(format!("/projects/{}", project.slug))
+            .acting_as(&user)
+            .json(json!({ "priority": 2 }))
+            .await;
+        assert_eq!(edited.status().as_u16(), 302, "{role}: update");
+        let added = app
+            .post(format!("/projects/{}/milestones", project.slug))
+            .acting_as(&user)
+            .json(json!({ "name": role }))
+            .await;
+        assert_eq!(added.status().as_u16(), 302, "{role}: milestone store");
+        let changed = app
+            .patch(format!("/projects/{}/milestones/{}", project.slug, first.id))
+            .acting_as(&user)
+            .json(json!({ "name": format!("m {role}") }))
+            .await;
+        assert_eq!(changed.status().as_u16(), 302, "{role}: milestone update");
+    }
+    Ok(())
+}
+
+/// D22: a lead must be a member of the workspace.
+#[laravel::test]
+async fn a_lead_who_is_not_a_member_is_refused_and_nothing_is_written(app: Application) -> laravel::Result<()> {
+    let (a, b) = support::two_workspaces(&app).await?;
+    let project = project_for(&a, "started", false).await?;
+    for lead in [b.user.id, 999_999] {
+        let created = app
+            .post("/projects")
+            .acting_as(&a.user)
+            .json(json!({ "name": "Led", "lead_user_id": lead }))
+            .await;
+        let edited = app
+            .patch(format!("/projects/{}", project.slug))
+            .acting_as(&a.user)
+            .json(json!({ "lead_user_id": lead }))
+            .await;
+        for response in [created, edited] {
+            assert_eq!(response.status().as_u16(), 422);
+            assert_eq!(
+                response.json()["errors"]["lead_user_id"][0],
+                json!("The selected lead user id is invalid.")
+            );
+        }
+    }
+    assert_eq!(Project::query().count().await?, 1);
+    assert_eq!(Project::find_or_fail(project.id).await?.lead_user_id, None);
     Ok(())
 }
