@@ -4194,6 +4194,226 @@ async fn leak_project_create_with_b_lead_and_b_team(app: Application) -> laravel
 }
 // ---- end Phase 3 task 2 ----
 
+// ---- Phase 3 task 3 ----
+
+/// Every row of workspace B the task 3.3 routes could reach, for a before/after comparison.
+async fn p33_b_rows(b: &support::WsFixture) -> laravel::Result<serde_json::Value> {
+    use app::modules::media::models::Media;
+    use app::modules::projects::models::{ProjectActivity, ProjectLabel, ProjectMember, ProjectResource};
+    let projects: Vec<u64> = Project::query()
+        .filter(Project::workspace_id.eq(b.workspace.id))
+        .pluck(Project::id)
+        .await?;
+    Ok(json!({
+        "projects": Project::query().filter(Project::workspace_id.eq(b.workspace.id)).order_by(Project::id).get().await?,
+        "issues": Issue::query().filter(Issue::workspace_id.eq(b.workspace.id)).order_by(Issue::id).get().await?,
+        "milestones": ProjectMilestone::query().filter(ProjectMilestone::project_id.is_in(projects.clone())).order_by(ProjectMilestone::id).get().await?,
+        "members": ProjectMember::query().filter(ProjectMember::project_id.is_in(projects.clone())).order_by(ProjectMember::id).get().await?,
+        "labels": ProjectLabel::query().filter(ProjectLabel::project_id.is_in(projects.clone())).order_by(ProjectLabel::id).get().await?,
+        "activities": ProjectActivity::query().filter(ProjectActivity::project_id.is_in(projects.clone())).count().await?,
+        "resources": ProjectResource::query().filter(ProjectResource::project_id.is_in(projects.clone())).count().await?,
+        "plans": Plan::query().filter(Plan::planable_type.eq(PROJECT_PLANABLE) & Plan::planable_id.is_in(projects)).count().await?,
+        "media": Media::query().count().await?,
+        "b_labels": Label::query().filter(Label::team_id.eq(b.team.id)).get().await?,
+    }))
+}
+
+/// B's projects (a live one and one in the trash, each with a milestone, a member, a label, a plan
+/// and a file) named by a user of A on every task 3.3 route: the answer is the one for a slug nobody
+/// has, and nothing of B changes.
+#[laravel::test]
+async fn leak_project_lifecycle_routes_with_another_workspaces_slugs(app: Application) -> laravel::Result<()> {
+    use app::modules::media::models::{Media, PROJECT_RESOURCE_MEDIA};
+    use app::modules::projects::models::{ProjectLabel, ProjectMember, ProjectResource, ProjectTeam};
+    let (a, b) = two_workspaces(&app).await?;
+    let b_door = b.door().await?;
+    let b_label = create!(Label::factory() { team: &b.team, name: "b-label" }).await?;
+    for (slug, trashed) in [("b-live", false), ("b-trashed", true)] {
+        let mut project = create!(Project::factory() { workspace: &b.workspace, slug: slug }).await?;
+        create!(ProjectMilestone::factory() { project: &project, name: "B milestone" }).await?;
+        create!(ProjectMember::factory() { project_id: project.id, user_id: b.user.id }).await?;
+        b_door
+            .pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
+            .attach(&[b.team.id])
+            .await?;
+        b_door
+            .pivot(ProjectLabel::project_id, project.id, ProjectLabel::label_id)
+            .attach(&[b_label.id])
+            .await?;
+        create!(Plan::factory() { planable_type: PROJECT_PLANABLE, planable_id: project.id, format: "md", content: "B" }).await?;
+        let file = create!(ProjectResource::factory() { project_id: project.id, kind: "file", name: "b.pdf", url: None::<String> }).await?;
+        create!(Media::factory() { model_type: PROJECT_RESOURCE_MEDIA, model_id: file.id }).await?;
+        if trashed {
+            laravel::model::update!(project {
+                deleted_at: laravel::now()
+            })
+            .await?;
+        }
+    }
+    let before = p33_b_rows(&b).await?;
+
+    let answer = |method: &'static str, uri: String, body: serde_json::Value| {
+        let app = &app;
+        let user = &a.user;
+        async move {
+            let request = match method {
+                "POST" => app.post(&uri),
+                _ => app.delete(&uri),
+            };
+            let response = request
+                .acting_as(user)
+                .header("accept", "application/json")
+                .json(body)
+                .await;
+            (response.status().as_u16(), response.json())
+        }
+    };
+    for slug in ["b-live", "b-trashed"] {
+        for (method, path, body) in [
+            ("DELETE", String::new(), json!({})),
+            ("POST", "/restore".to_owned(), json!({})),
+            ("DELETE", "/force".to_owned(), json!({})),
+            ("POST", "/members".to_owned(), json!({ "user_id": a.user.id })),
+            ("DELETE", format!("/members/{}", b.user.id), json!({})),
+            ("POST", "/labels".to_owned(), json!({ "label_id": b_label.id })),
+            ("DELETE", format!("/labels/{}", b_label.id), json!({})),
+        ] {
+            let foreign = answer(method, format!("/projects/{slug}{path}"), body.clone()).await;
+            let nobody = answer(method, format!("/projects/nope{path}"), body).await;
+            assert_eq!(foreign.0, 404, "{method} {slug}{path}");
+            assert_eq!(foreign, nobody, "{method} {slug}{path}: like a slug nobody has");
+        }
+    }
+    assert_eq!(p33_b_rows(&b).await?, before, "nothing of B changed");
+    Ok(())
+}
+
+/// B's user and B's label named in A's own project: the same answer as an id nobody has, byte for
+/// byte, and nothing written (decisions D22 and the ruling on D23).
+#[laravel::test]
+async fn leak_project_member_and_label_ids_of_another_workspace(app: Application) -> laravel::Result<()> {
+    use app::modules::projects::models::{ProjectActivity, ProjectLabel, ProjectMember, ProjectTeam};
+    let (a, b) = two_workspaces(&app).await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "mine" }).await?;
+    a.door()
+        .await?
+        .pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
+        .attach(&[a.team.id])
+        .await?;
+    let b_label = create!(Label::factory() { team: &b.team, name: "b-label" }).await?;
+    let b_project = create!(Project::factory() { workspace: &b.workspace, slug: "theirs" }).await?;
+    create!(ProjectMember::factory() { project_id: b_project.id, user_id: b.user.id }).await?;
+    let before = p33_b_rows(&b).await?;
+
+    let post = |uri: &'static str, body: serde_json::Value| {
+        let app = &app;
+        let user = &a.user;
+        async move {
+            let response = app
+                .post(uri)
+                .acting_as(user)
+                .header("accept", "application/json")
+                .json(body)
+                .await;
+            (response.status().as_u16(), response.text())
+        }
+    };
+    let foreign_user = post("/projects/mine/members", json!({ "user_id": b.user.id })).await;
+    let nobody = post("/projects/mine/members", json!({ "user_id": 999_999 })).await;
+    assert_eq!(foreign_user.0, 422);
+    assert_eq!(foreign_user, nobody, "B's user answers like nobody, byte for byte");
+    let foreign_label = post("/projects/mine/labels", json!({ "label_id": b_label.id })).await;
+    let no_label = post("/projects/mine/labels", json!({ "label_id": 999_999 })).await;
+    assert_eq!(foreign_label.0, 422);
+    assert_eq!(
+        foreign_label, no_label,
+        "B's label answers like no label, byte for byte"
+    );
+
+    for uri in [
+        format!("/projects/mine/members/{}", b.user.id),
+        "/projects/mine/members/999999".to_owned(),
+        format!("/projects/mine/labels/{}", b_label.id),
+        "/projects/mine/labels/999999".to_owned(),
+    ] {
+        let response = app.delete(&uri).acting_as(&a.user).from("/projects/mine").await;
+        assert_eq!(response.status().as_u16(), 302, "{uri}");
+    }
+    assert_eq!(
+        ProjectMember::query()
+            .filter(ProjectMember::project_id.eq(project.id))
+            .count()
+            .await?,
+        0
+    );
+    assert_eq!(
+        ProjectLabel::query()
+            .filter(ProjectLabel::project_id.eq(project.id))
+            .count()
+            .await?,
+        0
+    );
+    assert_eq!(
+        ProjectActivity::query()
+            .filter(ProjectActivity::project_id.eq(project.id))
+            .count()
+            .await?,
+        0
+    );
+    assert_eq!(p33_b_rows(&b).await?, before, "nothing of B changed");
+    Ok(())
+}
+
+/// An issue of B carrying the id of A's project (a corrupt row): trashing and restoring A's project
+/// never touches it (PHP's restore revives it: decision D24), and a force delete that would have to
+/// null its `project_id` is refused whole.
+#[laravel::test]
+async fn leak_project_cascades_never_reach_another_workspaces_issue(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "mine" }).await?;
+    let mut corrupt = b.issues[0].clone();
+    laravel::model::update!(corrupt { project_id: project.id }).await?;
+    let before = p33_b_rows(&b).await?;
+
+    let response = app.delete("/projects/mine").acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
+    assert_eq!(p33_b_rows(&b).await?, before, "the trash left B alone");
+
+    // Trashed by B in the same second as A's project: A's restore must leave it in B's trash.
+    let deleted_at = Project::query()
+        .filter(Project::id.eq(project.id))
+        .first()
+        .await?
+        .unwrap()
+        .deleted_at;
+    let mut corrupt = Issue::query().filter(Issue::id.eq(corrupt.id)).first().await?.unwrap();
+    laravel::model::update!(corrupt { deleted_at: deleted_at }).await?;
+    let before = p33_b_rows(&b).await?;
+    let response = app.post("/projects/mine/restore").acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
+    assert_eq!(p33_b_rows(&b).await?, before, "the restore left B alone");
+
+    let response = app.delete("/projects/mine").acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
+    let before = p33_b_rows(&b).await?;
+    let response = app
+        .delete("/projects/mine/force")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .await;
+    assert!(response.status().is_client_error(), "{}", response.status());
+    assert!(
+        Project::query()
+            .filter(Project::id.eq(project.id))
+            .first()
+            .await?
+            .is_some()
+    );
+    assert_eq!(p33_b_rows(&b).await?, before, "the force delete left B alone");
+    Ok(())
+}
+// ---- end Phase 3 task 3 ----
+
 // ---- Phase 3 task 7: initiatives ----
 mod initiative_leaks {
     use super::*;
