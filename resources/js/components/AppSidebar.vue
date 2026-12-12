@@ -656,7 +656,10 @@ function logout() {
                 <SidebarMenu v-show="favouritesOpen">
                     <SidebarMenuItem v-for="fav in favourites" :key="fav.id">
                         <SidebarMenuButton as-child :tooltip="fav.label">
-                            <Link :href="safeFavouriteHref(fav.href) ?? '#'">
+                            <component
+                                :is="safeFavouriteHref(fav.href) ? Link : 'span'"
+                                :href="safeFavouriteHref(fav.href)"
+                            >
                                 <span
                                     v-if="favouriteEmoji(fav)"
                                     class="text-[14px] leading-none"
@@ -674,7 +677,7 @@ function logout() {
                                     "
                                 />
                                 <span class="truncate">{{ fav.label }}</span>
-                            </Link>
+                            </component>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
                 </SidebarMenu>

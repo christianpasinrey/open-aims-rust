@@ -30,6 +30,8 @@ describe('safeFavouriteHref', () => {
         'file://server/share',
         'mailto:a@example.com',
         'inbox',
+        // The sidebar renders an unsafe favourite as plain text, never as a link to `#`.
+        '#',
         '',
         null,
         undefined,
