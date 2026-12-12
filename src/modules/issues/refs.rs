@@ -47,6 +47,16 @@ pub async fn find_issue_by_identifier(
     Ok(issue.ok_or_else(|| format!("{key}-{digits} not found.")))
 }
 
+/// What [`find_issue_by_identifier`] answers for a well-formed `identifier` whose team exists and
+/// whose issue does not: for a tool whose write found the issue gone since that lookup.
+pub fn issue_not_found_text(identifier: &str) -> String {
+    let identifier = php_trim(identifier);
+    match IDENTIFIER.captures(identifier) {
+        Some(parts) => format!("{}-{} not found.", parts[1].to_ascii_uppercase(), &parts[2]),
+        None => format!("{identifier} not found."),
+    }
+}
+
 /// PHP's `resolveProjectMilestone`: a milestone of one project, by id or case-insensitive name.
 pub async fn project_milestone(
     ws: &CurrentWorkspace,

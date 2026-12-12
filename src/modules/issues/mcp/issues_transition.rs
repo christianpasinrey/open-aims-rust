@@ -101,7 +101,10 @@ async fn issues_transition(ctx: &McpContext, arguments: &Value) -> Result<Value,
         workflow_state_id: Sometimes::Present(state.id),
         ..IssueEdit::default()
     };
-    save_update(&ws, &issue, edit, Some(&state), None).await?;
+    // Trashed since the lookup above (a project trash takes its issues): the lookup's answer.
+    save_update(&ws, &issue, edit, Some(&state), None)
+        .await
+        .map_err(|error| lookup::not_found_since_lookup(error, || format!("Issue {raw_identifier} not found.")))?;
 
     Ok(json!({
         "identifier": format!("{}-{}", team.key, issue.number),

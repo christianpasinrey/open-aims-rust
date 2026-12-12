@@ -8,12 +8,13 @@ use laravel::validation::Sometimes;
 use serde_json::{Value, json};
 
 use super::board::{Board, branch_name};
-use super::lookup::IDENTIFIER_RULE;
+use super::lookup::{self, IDENTIFIER_RULE};
 use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::validation::{Rules, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
+use crate::modules::issues::identifier::{self, IssueCall};
 use crate::modules::issues::models::Issue;
-use crate::modules::issues::refs::find_issue_by_identifier;
+use crate::modules::issues::refs::{find_issue_by_identifier, issue_not_found_text};
 use crate::modules::issues::{activity, transitions};
 use crate::modules::teams::models::{Team, WorkflowState};
 use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
@@ -109,7 +110,10 @@ async fn issues_start(ctx: &McpContext, arguments: &Value) -> Result<Value, Tool
         None
     };
 
-    let (issue, changed) = match write_start(&ws, &issue, started.as_ref(), &identifier, ctx.user.id).await? {
+    let written = write_start(&ws, &issue, started.as_ref(), &identifier, ctx.user.id)
+        .await
+        .map_err(|error| lookup::not_found_since_lookup(error, || issue_not_found_text(&typed)))?;
+    let (issue, changed) = match written {
         Start::Written { issue, changed } => (*issue, changed),
         Start::Archived => return Err(archived(&identifier)),
     };
@@ -179,7 +183,11 @@ pub async fn write_start(
     user_id: u64,
 ) -> laravel::Result<Start> {
     db::transaction(async |_| {
-        let issue = ws.lock(issue).await?;
+        // Read through this door by the caller: gone since then is the lookup's "not found".
+        let issue = ws
+            .lock(issue)
+            .await
+            .map_err(|error| identifier::gone_since_read(IssueCall::Row, error))?;
         // What the caller read before the lock may be gone: an archive or another start can have
         // committed since. Decide again on the locked row, so the loser of two starts does what a
         // second sequential call does (keeps state and assignee), and a start never reaches an

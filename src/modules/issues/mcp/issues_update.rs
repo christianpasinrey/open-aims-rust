@@ -361,15 +361,20 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     let label_ids = labels.as_ref().map(|labels| labels.ids.as_slice());
     let plan = match save_edit(&ws, &issue, edit, new_state.as_ref(), label_ids, plan).await {
         Ok(plan) => plan,
-        // The milestone was resolved against the project read above; the issue was moved before
-        // the lock (review M11). Answer as if it had been resolved against the project it is in.
         Err(error) => match (error.downcast_ref::<MilestoneNotInProject>(), &milestone_reference) {
+            // The milestone was resolved against the project read above; the issue was moved before
+            // the lock (review M11). Answer as if it had been resolved against the project it is in.
             (Some(refused), Some(reference)) => {
                 return Err(ToolError::Message(
                     milestone_not_found(&ws, refused.project_id, reference).await?,
                 ));
             }
-            _ => return Err(error.into()),
+            // Trashed since the lookup above (a project trash takes its issues): the lookup's answer.
+            _ => {
+                return Err(lookup::not_found_since_lookup(error, || {
+                    format!("Issue {raw_identifier} not found.")
+                }));
+            }
         },
     };
 

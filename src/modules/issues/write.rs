@@ -13,6 +13,7 @@ use laravel::validation::{InvalidInput, Sometimes};
 
 use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use crate::modules::cycles::models::Cycle;
+use crate::modules::issues::identifier::IssueCall;
 use crate::modules::issues::models::Issue;
 use crate::modules::issues::{activity, identifier, milestone, transitions};
 use crate::modules::plans::attach::{PlanDraft, attach_issue_plan};
@@ -359,12 +360,19 @@ pub async fn save_edit(
 /// and then asked for the parent could wait for a link that holds the parent and asks for the issue
 /// (MySQL kills one of the two with error 1213). `WHERE id IN (..) ORDER BY id FOR UPDATE` takes the
 /// rows in primary key order whichever of the two is the parent.
+///
+/// The issue was read through this door before the transaction, so when the lock no longer finds it
+/// it was trashed or deleted in between (a project trash takes its issues with it): that is
+/// [`identifier::IssueNotFound::Issue`] ([`identifier::gone_since_read`]), the `404` the lookup
+/// gives for an issue that is not there, and the tools answer their own "not found" text. The door's
+/// `OutsideWorkspace` would be a failure (`-32603`, a `403` on the web).
 async fn lock_for_edit(ws: &CurrentWorkspace, issue: &Issue, parent: Sometimes<Option<u64>>) -> laravel::Result<Issue> {
+    let gone = |error| identifier::gone_since_read(IssueCall::Row, error);
     let Sometimes::Present(Some(parent_id)) = parent else {
-        return ws.lock(issue).await;
+        return ws.lock(issue).await.map_err(gone);
     };
     if parent_id == issue.id {
-        return ws.lock(issue).await;
+        return ws.lock(issue).await.map_err(gone);
     }
     let rows = ws
         .query::<Issue>()
@@ -373,6 +381,9 @@ async fn lock_for_edit(ws: &CurrentWorkspace, issue: &Issue, parent: Sometimes<O
         .lock_for_update()
         .get()
         .await?;
+    if !rows.iter().any(|row| row.id == issue.id) {
+        return Err(identifier::IssueNotFound::Issue.into());
+    }
     // A parent the door cannot see (another workspace's, a trashed one) is refused by the update
     // itself; here the pair is missing one row.
     if rows.len() != 2 {
@@ -417,7 +428,8 @@ async fn set_archived(ws: &CurrentWorkspace, issue: &Issue, at: Option<Timestamp
 /// The write of an archive or an unarchive, shared with the `issues-archive` MCP tool (which records
 /// no activity, as PHP's does not): `archived_at` set or cleared. `ws.update` locks the row and
 /// writes in its own transaction, which joins the caller's (a savepoint inside it), so nothing more
-/// is needed here.
+/// is needed here. `issue` was read through this door (the fill changes no reference): gone since
+/// is [`identifier::IssueNotFound::Issue`].
 pub async fn write_archived(ws: &CurrentWorkspace, issue: &Issue, at: Option<Timestamp>) -> laravel::Result<Issue> {
     ws.update(
         issue,
@@ -426,6 +438,7 @@ pub async fn write_archived(ws: &CurrentWorkspace, issue: &Issue, at: Option<Tim
         },
     )
     .await
+    .map_err(|error| identifier::gone_since_read(IssueCall::Row, error))
 }
 
 /// `DELETE /issues/{identifier}`: a soft delete, with no activity (as PHP).
@@ -436,8 +449,12 @@ pub async fn destroy(ws: CurrentWorkspace, Params(identifier): Params<String>) -
 }
 
 /// The soft delete of an issue, shared with the `issues-delete` MCP tool. Neither records activity (as PHP).
+/// `issue` was read through this door: gone since (a project trash took it) is
+/// [`identifier::IssueNotFound::Issue`].
 pub async fn trash_issue(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Result<()> {
-    ws.trash(issue).await
+    ws.trash(issue)
+        .await
+        .map_err(|error| identifier::gone_since_read(IssueCall::Row, error))
 }
 
 /// The ids a request points at, which PHP checks with `exists:<table>,id` over the whole database

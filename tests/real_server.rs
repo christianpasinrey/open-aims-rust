@@ -22,7 +22,8 @@
 //! (which the app would honour beside `DATABASE_URL`) is set.
 //!
 //! **Clean-up.** [`Guard`] kills the server it started (by its own `Child`, never anything else) and
-//! drops the database when the test ends, whether it passed, failed or panicked.
+//! drops the database when the test ends, whether it passed, failed or panicked; connections still
+//! on that database (a test's own transaction left open by a panic) are ended first.
 //!
 //! **Lock errors.** Every test prints how many deadlocks and lock wait timeouts InnoDB counted
 //! during it (`LockErrors`, from `information_schema.INNODB_METRICS`), so a green run says how many
@@ -38,8 +39,12 @@ use std::time::{Duration, Instant};
 
 use app::core::workspace::CurrentWorkspace;
 use app::models::User;
+use app::modules::favourites::models::UserFavourite;
+use app::modules::initiatives::models::Initiative;
 use app::modules::issues::models::{Issue, IssueRelation};
 use app::modules::issues::write;
+use app::modules::plans::models::PROJECT_PLANABLE;
+use app::modules::projects::lifecycle::trash_project;
 use app::modules::projects::models::{Project, ProjectMilestone};
 use app::modules::teams::models::{Label, Team, WorkflowState};
 use app::modules::workspaces::models::{Workspace, WorkspaceMember};
@@ -262,6 +267,23 @@ async fn drop_database(env: &[(&'static str, String)]) -> laravel::Result<()> {
     assert_harness_database(&name);
     let app = test_application(env);
     app.scope(async || {
+        // A test that panicked inside one of its own transactions (a forced order) leaves that
+        // connection open with its locks, and the drop would wait on it: end every other
+        // connection still using this database first (review 3.12 m5). The name was checked above.
+        let others: Vec<u64> =
+            db::query!("SELECT ID FROM information_schema.PROCESSLIST WHERE DB = {name} AND ID <> CONNECTION_ID()")
+                .select()
+                .await?
+                .into_iter()
+                .filter_map(|row| row.try_get::<u64>("ID").ok())
+                .collect();
+        for id in others {
+            // Gone already is fine.
+            let _ = db::default_connection()?
+                .query(AssertSqlSafe(format!("KILL {id}")))
+                .unprepared()
+                .await;
+        }
         // One connection for both statements; never wait forever on a metadata lock that a dying
         // connection still holds.
         db::default_connection()?
@@ -675,6 +697,7 @@ impl World {
         LockErrors {
             deadlocks: metric("lock_deadlocks").await,
             timeouts: metric("lock_timeouts").await,
+            waits: global_status("Innodb_row_lock_waits").await,
         }
     }
 
@@ -725,6 +748,9 @@ struct Web {
 struct LockErrors {
     deadlocks: u64,
     timeouts: u64,
+    /// Row lock waits (`Innodb_row_lock_waits`): not an error, printed so a run shows how much the
+    /// locks serialised. Whole server, like the other two.
+    waits: u64,
 }
 
 impl std::ops::Sub for LockErrors {
@@ -734,6 +760,7 @@ impl std::ops::Sub for LockErrors {
         Self {
             deadlocks: self.deadlocks.saturating_sub(before.deadlocks),
             timeouts: self.timeouts.saturating_sub(before.timeouts),
+            waits: self.waits.saturating_sub(before.waits),
         }
     }
 }
@@ -792,10 +819,11 @@ fn real_test(name: &str, issues: u64, body: impl AsyncFnOnce(&World)) {
             let seen = world.lock_errors().await - before;
             // Reached only when every answer passed its checks: whatever happened was absorbed.
             eprintln!(
-                "[real_server] {name}: {:.1} s; InnoDB deadlocks {}, lock wait timeouts {}, every answer as expected",
+                "[real_server] {name}: {:.1} s; InnoDB deadlocks {}, lock wait timeouts {}, row lock waits {}, every answer as expected",
                 started.elapsed().as_secs_f64(),
                 seen.deadlocks,
                 seen.timeouts,
+                seen.waits,
             );
         })
         .await;
@@ -1036,6 +1064,7 @@ fn creates_with_labels_in_two_teams_never_fail() {
                 assert_eq!((issues, links, plans), (10, 20, 10), "round {round}, team {key}");
             }
         }
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
     });
 }
@@ -2064,6 +2093,7 @@ fn a_create_waits_for_a_pending_rename_and_answers_the_renamed_label() {
             let waits = global_status("Innodb_row_lock_waits").await - waits_before;
             let duplicates = errors_raised(DUPLICATE_ENTRY).await - duplicates_before;
             eprintln!("[real_server] round {round}: row lock waits {waits}, duplicate-key errors {duplicates}");
+            // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
             assert!(
                 waits >= 1 && duplicates == 0,
                 "round {round}: the create must wait on a lock ({waits} waits) and never reach the \
@@ -2553,6 +2583,7 @@ fn a_milestone_resolved_before_a_concurrent_project_move_is_refused() {
             )))
             .await;
         eprintln!("[real_server] milestone_vs_project_move: row lock waits {waits}, answer {answer:?}");
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert!(waits >= 1, "the call did not wait for the issue lock");
         assert!(
             matches!(&answer, Answer::Refused(text) if text.starts_with("Milestone 'Alpha' not found in project 'Other'")),
@@ -2647,6 +2678,7 @@ fn teams_created_at_once_without_a_key_take_the_next_suffix() {
             )))
             .await;
         assert_eq!(states, 14 * 6, "every team got its six states");
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
     });
 }
@@ -2684,6 +2716,7 @@ fn onboardings_at_once_never_fail() {
             )))
             .await;
         assert_eq!(teams, 10, "one ACM team per new workspace");
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
     });
 }
@@ -2749,6 +2782,7 @@ fn a_workspace_lock_holds_one_row_and_never_delays_another_workspace() {
         held.expect("the side transaction");
         eprintln!("[real_server] workspace_lock: B's create took {took:?}, row lock waits {waits}");
         assert_eq!(answer.done()["key"], "ELS", "{answer:?}");
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert_eq!(waits, 0, "A's lock delayed B's create ({took:?})");
     });
 }
@@ -2794,6 +2828,7 @@ fn project_creates_with_teams_never_deadlock() {
                 .await;
             assert_eq!(links, 30, "round {round}: ten projects with one team, ten with two");
         }
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
         assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
     });
 }
@@ -2963,3 +2998,1359 @@ fn creates_that_type_the_same_key_give_one_team_and_one_refusal() {
     });
 }
 // ---- end Phase 3 task 11 ----
+
+// ---- Phase 3 task 12 ----
+//
+// Phase 3's writes against the real server. Each probe prints its answers as a histogram (each run
+// of digits folded to one `#`) beside the harness's deadlock, lock-wait-timeout and row-lock-wait
+// deltas. Those three counters are whole-server: exact on CI's own MySQL, approximate on a shared
+// one; a probe asserts on one only where it says so (only `projects_create_with_teams_never_deadlocks`
+// does, deadlocks = 0). The forced orders wait on `performance_schema.data_lock_waits` filtered by
+// the holder's thread id, which no other client can satisfy, instead of sleeping.
+
+/// What one request of a mixed batch came back with.
+#[derive(Debug)]
+enum Outcome {
+    Web(u16, String),
+    Tool(Answer),
+}
+
+impl Outcome {
+    /// The histogram's key: the status (and, for a refusal, the start of its text).
+    fn label(&self) -> String {
+        let short = |text: &str| -> String {
+            let mut folded = String::new();
+            for c in text.chars().take(70) {
+                if !c.is_ascii_digit() {
+                    folded.push(c);
+                } else if !folded.ends_with('#') {
+                    folded.push('#');
+                }
+            }
+            folded
+        };
+        match self {
+            Outcome::Web(status, body) if *status >= 400 => format!("web {status} {}", short(body)),
+            Outcome::Web(status, _) => format!("web {status}"),
+            Outcome::Tool(Answer::Done(_)) => "tool done".to_owned(),
+            Outcome::Tool(Answer::Refused(text)) => format!("tool refused: {}", short(text)),
+            Outcome::Tool(Answer::Rpc(code, _)) => format!("tool rpc {code}"),
+            Outcome::Tool(Answer::Http(status, _)) => format!("tool http {status}"),
+        }
+    }
+
+    /// A web answer's JSON body.
+    fn json(&self) -> Value {
+        match self {
+            Outcome::Web(_, body) => serde_json::from_str(body).unwrap_or(Value::Null),
+            Outcome::Tool(answer) => answer.done().clone(),
+        }
+    }
+}
+
+type Call<'a> = std::pin::Pin<Box<dyn Future<Output = Outcome> + 'a>>;
+
+fn post<'a>(w: &'a World, web: &'a Web, path: String, body: Value) -> Call<'a> {
+    Box::pin(async move {
+        let (status, body) = w.web_post(web, &path, body).await;
+        Outcome::Web(status, body)
+    })
+}
+
+fn delete<'a>(w: &'a World, web: &'a Web, path: String) -> Call<'a> {
+    Box::pin(async move {
+        let (status, body) = w.web_delete(web, &path).await;
+        Outcome::Web(status, body)
+    })
+}
+
+fn call<'a>(w: &'a World, member: &'a Member, tool: &'a str, arguments: Value) -> Call<'a> {
+    Box::pin(async move { Outcome::Tool(w.tool(member, tool, arguments).await) })
+}
+
+/// `calls` at once, answers in the order given.
+async fn at_once(calls: Vec<Call<'_>>) -> Vec<Outcome> {
+    let count = calls.len();
+    stream::iter(calls).buffered(count.max(1)).collect().await
+}
+
+fn tally(histogram: &mut BTreeMap<String, usize>, outcomes: &[Outcome]) {
+    for outcome in outcomes {
+        *histogram.entry(outcome.label()).or_default() += 1;
+    }
+}
+
+fn print_histogram(name: &str, histogram: &BTreeMap<String, usize>) {
+    eprintln!("[real_server] {name}: statuses {histogram:?}");
+}
+
+impl World {
+    /// A same-origin `DELETE` from `web`'s browser; the status and the body.
+    async fn web_delete(&self, web: &Web, path: &str) -> (u16, String) {
+        let response = self
+            .http
+            .delete(format!("{}{path}", self.base))
+            .header("accept", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .header("cookie", &web.cookie)
+            .timeout(Duration::from_secs(240))
+            .send()
+            .await;
+        match response {
+            Ok(response) => (response.status().as_u16(), response.text().into_owned()),
+            Err(error) => (0, error.to_string()),
+        }
+    }
+
+    /// A same-origin form `POST` (`application/x-www-form-urlencoded`) from `web`'s browser.
+    async fn web_form(&self, web: &Web, path: &str, fields: &[(&str, &str)]) -> (u16, String) {
+        let response = self
+            .http
+            .post(format!("{}{path}", self.base))
+            .header("accept", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .header("cookie", &web.cookie)
+            .form(fields.to_vec())
+            .timeout(Duration::from_secs(240))
+            .send()
+            .await;
+        match response {
+            Ok(response) => (response.status().as_u16(), response.text().into_owned()),
+            Err(error) => (0, error.to_string()),
+        }
+    }
+
+    /// A live project of the workspace named and slugged `slug`, created by Ada.
+    async fn project(&self, slug: &str) -> Project {
+        create!(Project::factory() {
+            workspace: &self.workspace,
+            name: slug,
+            slug: slug,
+            creator_user_id: self.ada.user.id,
+        })
+        .await
+        .expect("a project")
+    }
+
+    /// The column `n` of every row, as numbers (`SELECT <column> AS n ..`).
+    async fn numbers(&self, sql: AssertSqlSafe<String>) -> Vec<u64> {
+        db::default_connection()
+            .expect("a connection")
+            .query(sql)
+            .select()
+            .await
+            .expect("the numbers")
+            .into_iter()
+            .map(|row| row.try_get::<u64>("n").expect("a number"))
+            .collect()
+    }
+}
+
+/// The connection's `performance_schema` thread id (inside a transaction: the transaction's).
+async fn this_thread() -> u64 {
+    db::query!("SELECT PS_CURRENT_THREAD_ID()")
+        .scalar::<u64>()
+        .await
+        .expect("PS_CURRENT_THREAD_ID")
+        .expect("a thread id")
+}
+
+/// Waits (10 s at most) until some transaction waits for a lock that the connection with thread id
+/// `thread` holds (`performance_schema.data_lock_waits`, read on another connection). A thread id
+/// names one connection, so other clients of the server cannot make this true: it replaces the
+/// sleeps of the older forced-order tests.
+async fn wait_for_a_waiter_on(thread: u64) {
+    assert!(
+        a_waiter_on(thread, Duration::from_secs(10)).await,
+        "nobody waited on thread {thread}'s locks within 10 s"
+    );
+}
+
+/// Whether some transaction waits for a lock the connection `thread` holds within `within` (see
+/// [`wait_for_a_waiter_on`]); `false` lets a forced-order probe report a request that never queued
+/// (it answered before reaching the lock) instead of panicking with its transaction open.
+async fn a_waiter_on(thread: u64, within: Duration) -> bool {
+    let deadline = Instant::now() + within;
+    loop {
+        let outside = db::default_connection().expect("a connection").outside_transaction();
+        let waiting = db::query!(
+            outside,
+            "SELECT COUNT(*) FROM performance_schema.data_lock_waits WHERE BLOCKING_THREAD_ID = {thread}"
+        )
+        .scalar::<i64>()
+        .await
+        .expect("performance_schema.data_lock_waits")
+        .unwrap_or(0);
+        if waiting > 0 {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        laravel::task::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+const STARTS: &str = "2026-01-05";
+const ENDS: &str = "2026-01-18";
+
+/// Brief 1 and task 3.6 (D33): twenty web `POST /cycles?team=ENG` and twenty `cycles-create` on one
+/// team at once, without a number, three rounds: every call succeeds and the team's numbers are
+/// 1..=40, then ..=80, then ..=120, without a gap or a duplicate. `create_cycle` locks the team row as
+/// its first statement and reads `max(number)` behind it. Red with `ws.lock(team)` removed: calls
+/// that read the same maximum meet the unique key and answer "The number has already been taken.".
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn cycle_creates_without_a_number_take_consecutive_numbers() {
+    real_test("cycle_numbers", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let mut histogram = BTreeMap::new();
+        for round in 1..=3_u64 {
+            let mut calls = Vec::new();
+            for n in 0..20 {
+                calls.push(post(
+                    w,
+                    &web,
+                    "/cycles?team=ENG".into(),
+                    json!({ "starts_at": STARTS, "ends_at": ENDS }),
+                ));
+                calls.push(call(
+                    w,
+                    either(w, n),
+                    "cycles-create",
+                    json!({ "team_key": "ENG", "starts_at": STARTS, "ends_at": ENDS }),
+                ));
+            }
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            let failed: Vec<&Outcome> = outcomes
+                .iter()
+                .filter(|outcome| !matches!(outcome, Outcome::Web(302, _) | Outcome::Tool(Answer::Done(_))))
+                .collect();
+            assert!(failed.is_empty(), "round {round}: {failed:#?}");
+            let numbers = w
+                .numbers(sql(format!(
+                    "SELECT number AS n FROM cycles WHERE team_id = {} ORDER BY number",
+                    w.team.id
+                )))
+                .await;
+            assert_eq!(numbers, (1..=40 * round).collect::<Vec<u64>>(), "round {round}");
+        }
+        print_histogram("cycle_numbers", &histogram);
+    });
+}
+
+/// Brief 1: ten creates with the same explicit number at once (five web, five `cycles-create`), three
+/// rounds: one cycle, and nine answers "The number has already been taken." (web `422` on `number`,
+/// the tool's refusal), never a `500` or `-32603` (PHP: the unique key's `500`, D33). The team lock
+/// makes the losers see the winner's row; the unique key is the backstop (`NumberTaken` on its
+/// refusal), so this stays green with the lock removed and goes red only with the backstop removed
+/// too (the losers' inserts fail with a duplicate key).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn cycle_creates_of_one_number_give_one_cycle_and_refusals() {
+    real_test("cycle_number_taken", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let mut histogram = BTreeMap::new();
+        for round in 0..3_u64 {
+            let number = 100 + round;
+            let mut calls = Vec::new();
+            for n in 0..5 {
+                calls.push(post(
+                    w,
+                    &web,
+                    "/cycles?team=ENG".into(),
+                    json!({ "starts_at": STARTS, "ends_at": ENDS, "number": number }),
+                ));
+                calls.push(call(
+                    w,
+                    either(w, n),
+                    "cycles-create",
+                    json!({ "team_key": "ENG", "starts_at": STARTS, "ends_at": ENDS, "number": number }),
+                ));
+            }
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            const TAKEN: &str = "The number has already been taken.";
+            let won = outcomes
+                .iter()
+                .filter(|outcome| matches!(outcome, Outcome::Web(302, _) | Outcome::Tool(Answer::Done(_))))
+                .count();
+            let refused = outcomes
+                .iter()
+                .filter(|outcome| match outcome {
+                    Outcome::Web(422, body) => body.contains(TAKEN),
+                    Outcome::Tool(Answer::Refused(text)) => text == TAKEN,
+                    _ => false,
+                })
+                .count();
+            assert_eq!((won, refused), (1, 9), "round {round}: {outcomes:#?}");
+            let stored = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM cycles WHERE team_id = {} AND number = {number}",
+                    w.team.id
+                )))
+                .await;
+            assert_eq!(stored, 1, "round {round}");
+        }
+        print_histogram("cycle_number_taken", &histogram);
+    });
+}
+
+/// `(version, is_current)` of a project's plans, by version.
+async fn project_plans(project: &Project) -> Vec<(u32, bool)> {
+    let planable = PROJECT_PLANABLE;
+    db::query!(
+        "SELECT version, is_current FROM plans WHERE planable_type = {planable} AND planable_id = {project.id}
+         ORDER BY version"
+    )
+    .select()
+    .await
+    .expect("plans")
+    .into_iter()
+    .map(|row| {
+        (
+            row.try_get("version").expect("version"),
+            row.try_get("is_current").expect("is_current"),
+        )
+    })
+    .collect()
+}
+
+/// Brief 2: twenty `projects-update` with a plan on one project at once, three projects: one current
+/// plan, versions 1..=20. The tool's transaction locks the project first (`lock_project`), so the
+/// plain read of the plans in `attach_plan` sees the previous call's commit. Red with a plain read of
+/// the project's plans placed before `lock_project` (the precondition broken: the snapshot predates
+/// the lock): duplicate versions and several current plans.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn project_plan_updates_on_one_project_leave_one_current_plan() {
+    real_test("project_plans_one", 0, async |w| {
+        let mut histogram = BTreeMap::new();
+        for round in 0..3 {
+            let slug = format!("planned-{round}");
+            let project = w.project(&slug).await;
+            let calls = (0..20)
+                .map(|n| {
+                    call(
+                        w,
+                        either(w, n),
+                        "projects-update",
+                        json!({ "slug": slug, "plan_content": format!("plan {n}"), "plan_format": "md" }),
+                    )
+                })
+                .collect();
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            assert!(
+                outcomes
+                    .iter()
+                    .all(|outcome| matches!(outcome, Outcome::Tool(Answer::Done(_)))),
+                "round {round}: {outcomes:#?}"
+            );
+            let plans = project_plans(&project).await;
+            let versions: Vec<u32> = plans.iter().map(|(version, _)| *version).collect();
+            let current = plans.iter().filter(|(_, current)| *current).count();
+            assert_eq!(versions, (1..=20).collect::<Vec<u32>>(), "round {round}: versions");
+            assert_eq!(current, 1, "round {round}: current plans");
+        }
+        print_histogram("project_plans_one", &histogram);
+    });
+}
+
+/// Brief 2: twenty projects without a plan each get one at once, three rounds: none fails, each has
+/// exactly plan version 1, current (the plain plan read of task 2.9 holds for `Planable::Project`).
+/// Red with the plan read made `FOR UPDATE` again: next-key locks up to the supremum of the plans
+/// index, deadlocks the retries do not always absorb.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn project_plan_updates_on_different_projects_never_fail() {
+    real_test("project_plans_many", 0, async |w| {
+        let mut histogram = BTreeMap::new();
+        for round in 0..3 {
+            let mut projects = Vec::new();
+            for n in 0..20 {
+                projects.push(w.project(&format!("many-{round}-{n}")).await);
+            }
+            let calls = projects
+                .iter()
+                .enumerate()
+                .map(|(n, project)| {
+                    call(
+                        w,
+                        either(w, n),
+                        "projects-update",
+                        json!({ "slug": project.slug, "plan_content": "plan", "plan_format": "md" }),
+                    )
+                })
+                .collect();
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            assert!(
+                outcomes
+                    .iter()
+                    .all(|outcome| matches!(outcome, Outcome::Tool(Answer::Done(_)))),
+                "round {round}: {outcomes:#?}"
+            );
+            for project in &projects {
+                assert_eq!(
+                    project_plans(project).await,
+                    [(1, true)],
+                    "round {round}: {}",
+                    project.slug
+                );
+            }
+        }
+        print_histogram("project_plans_many", &histogram);
+    });
+}
+
+/// `times` toggles of `body` by `web`'s user at once: every answer a `200`; how many starred and how
+/// many unstarred.
+async fn toggles(
+    w: &World,
+    web: &Web,
+    body: Value,
+    times: usize,
+    histogram: &mut BTreeMap<String, usize>,
+) -> (usize, usize) {
+    let calls = (0..times)
+        .map(|_| post(w, web, "/favourites/toggle".into(), body.clone()))
+        .collect();
+    let outcomes = at_once(calls).await;
+    tally(histogram, &outcomes);
+    assert!(
+        outcomes.iter().all(|outcome| matches!(outcome, Outcome::Web(200, _))),
+        "{outcomes:#?}"
+    );
+    let on = outcomes
+        .iter()
+        .filter(|outcome| outcome.json()["starred"] == true)
+        .count();
+    (on, times - on)
+}
+
+/// Brief 3 (D41): one user toggles one page favourite ten, nine and ten times at once. The toggles run
+/// one after the other behind the user's membership row lock, so the answers alternate (`starred`
+/// true for half, rounded up) and the row count at the end is the parity of the count, never two
+/// rows (PHP: no lock, and the unique key has a `NULL` for a page favourite, so two rows). Then ten
+/// toggles of one project favourite (a target, which the unique key covers): never a `500`, no row
+/// left. Red with the membership lock removed: in round 0 all ten answered `starred: true` and left
+/// ten page rows.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn favourite_toggles_of_one_user_never_double_a_row() {
+    real_test("favourite_toggles", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let mut histogram = BTreeMap::new();
+        for (round, times) in [10_usize, 9, 10].into_iter().enumerate() {
+            let href = format!("/page-{round}");
+            let (on, off) = toggles(
+                w,
+                &web,
+                json!({ "kind": "page", "href": href, "label": "Page" }),
+                times,
+                &mut histogram,
+            )
+            .await;
+            assert_eq!((on, off), (times.div_ceil(2), times / 2), "round {round}");
+            let rows = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM user_favourites WHERE user_id = {} AND href = '{href}'",
+                    w.ada.user.id
+                )))
+                .await;
+            assert_eq!(rows, i64::try_from(times % 2).expect("0 or 1"), "round {round}");
+        }
+
+        let project = w.project("starred").await;
+        let (on, off) = toggles(
+            w,
+            &web,
+            json!({
+                "kind": "project",
+                "target_type": "project",
+                "target_id": project.id,
+                "href": "/projects/starred",
+                "label": "Starred",
+            }),
+            10,
+            &mut histogram,
+        )
+        .await;
+        assert_eq!((on, off), (5, 5), "the project favourite");
+        let rows = w
+            .count(sql(format!(
+                "SELECT COUNT(*) FROM user_favourites WHERE user_id = {} AND target_id = {}",
+                w.ada.user.id, project.id
+            )))
+            .await;
+        assert_eq!(rows, 0, "the project favourite");
+        print_histogram("favourite_toggles", &histogram);
+    });
+}
+
+/// The id of Ada's favourite with `href`.
+async fn favourite_id(w: &World, href: &str) -> u64 {
+    let user = w.ada.user.id;
+    db::query!("SELECT id FROM user_favourites WHERE user_id = {user} AND href = {href}")
+        .scalar::<u64>()
+        .await
+        .expect("the favourite query")
+        .expect("the favourite")
+}
+
+/// Review 3.8 R1 (M8): `DELETE /favourites/{id}` reads the favourite, then waits for the membership
+/// lock while a toggle of the same user holds it and removes that favourite. Forced order: the test's
+/// transaction takes Ada's membership lock and deletes the row (what the toggle does), the request
+/// reads the row (still committed) and queues on the lock (seen in `data_lock_waits`), then the test
+/// commits. The request must answer `404 Favourite not found.` (the row read again under the lock),
+/// never a door error. Red with the re-read removed: the door refuses the vanished row (`403`).
+/// Then ten rounds of a real toggle and a `DELETE` of one favourite at once: either the toggle
+/// removed it first (the delete is a `404`, no row) or the delete went first (the toggle stars it
+/// again, one row); nothing else. The rounds may all fall one way (a final run had ten "toggle
+/// first"): they guard the outcomes, while the forced order above is what proves the re-read.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_favourite_delete_behind_a_removal_answers_not_found() {
+    real_test("favourite_delete_race", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let star = |href: &str| json!({ "kind": "page", "href": href, "label": "Race" });
+        let (status, body) = w.web_post(&web, "/favourites/toggle", star("/race")).await;
+        assert_eq!((status, body.as_str()), (200, r#"{"starred":true}"#));
+        let id = favourite_id(w, "/race").await;
+
+        let door = w.door(&w.ada.user).await;
+        let membership = door
+            .query::<WorkspaceMember>()
+            .filter(WorkspaceMember::user_id.eq(w.ada.user.id))
+            .first()
+            .await
+            .expect("the membership query")
+            .expect("Ada's membership");
+        let favourite = door
+            .query::<UserFavourite>()
+            .filter(UserFavourite::id.eq(id))
+            .first()
+            .await
+            .expect("the favourite query")
+            .expect("the favourite");
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+        let side = db::transaction(async |_| {
+            door.lock(&membership).await?;
+            let thread = this_thread().await;
+            door.force_delete(&favourite).await?;
+            let _ = ready_tx.send(());
+            wait_for_a_waiter_on(thread).await;
+            Ok(())
+        });
+        let request = async {
+            ready_rx.await.expect("the side transaction removed the favourite");
+            w.web_delete(&web, &format!("/favourites/{id}")).await
+        };
+        let (side, (status, body)) = tokio::join!(Box::pin(side), request);
+        side.expect("the side transaction");
+        eprintln!("[real_server] favourite_delete_race: forced order answered {status} {body}");
+        assert_eq!(status, 404, "{body}");
+        assert!(body.contains("Favourite not found."), "{body}");
+
+        let mut orders: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut histogram = BTreeMap::new();
+        for round in 0..10 {
+            let href = format!("/mixed-{round}");
+            let (status, _) = w.web_post(&web, "/favourites/toggle", star(&href)).await;
+            assert_eq!(status, 200);
+            let id = favourite_id(w, &href).await;
+            // Sent in either order (the delete has one more read before the lock than the toggle).
+            let mut outcomes = if round % 2 == 0 {
+                at_once(vec![
+                    post(w, &web, "/favourites/toggle".into(), star(&href)),
+                    delete(w, &web, format!("/favourites/{id}")),
+                ])
+                .await
+            } else {
+                at_once(vec![
+                    delete(w, &web, format!("/favourites/{id}")),
+                    post(w, &web, "/favourites/toggle".into(), star(&href)),
+                ])
+                .await
+            };
+            if round % 2 == 1 {
+                outcomes.swap(0, 1);
+            }
+            tally(&mut histogram, &outcomes);
+            let rows = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM user_favourites WHERE user_id = {} AND href = '{href}'",
+                    w.ada.user.id
+                )))
+                .await;
+            let order = match (&outcomes[0], &outcomes[1], rows) {
+                (Outcome::Web(200, toggle), Outcome::Web(404, _), 0) if toggle == r#"{"starred":false}"# => {
+                    "toggle first"
+                }
+                (Outcome::Web(200, toggle), Outcome::Web(302 | 303, _), 1) if toggle == r#"{"starred":true}"# => {
+                    "delete first"
+                }
+                _ => panic!("round {round}: rows {rows}, {outcomes:#?}"),
+            };
+            *orders.entry(order).or_default() += 1;
+        }
+        eprintln!("[real_server] favourite_delete_race: orders {orders:?}");
+        print_histogram("favourite_delete_race", &histogram);
+    });
+}
+
+/// Brief 4 (D42): ten `POST /initiatives/{slug}/projects` of one project at once keep one link (each
+/// later attach moves it last: `sort_order` ends at 10); ten of ten different projects make ten links
+/// with the places 1..=10. Three rounds. The initiative's row lock comes first. PHP: `max` read with
+/// no lock, then `syncWithoutDetaching` (duplicate places, and a duplicate-key `500` for one project).
+/// Red with the initiative lock removed.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn initiative_attaches_at_once_keep_one_link_and_distinct_places() {
+    real_test("initiative_attach", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let mut histogram = BTreeMap::new();
+        for round in 0..3 {
+            let one = format!("one-{round}");
+            let initiative = create!(Initiative::factory() { workspace_id: w.workspace.id, slug: one.as_str() })
+                .await
+                .expect("an initiative");
+            let solo = w.project(&format!("solo-{round}")).await;
+            let calls = (0..10)
+                .map(|_| {
+                    post(
+                        w,
+                        &web,
+                        format!("/initiatives/{one}/projects"),
+                        json!({ "project_id": solo.id }),
+                    )
+                })
+                .collect();
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            assert!(
+                outcomes.iter().all(|outcome| matches!(outcome, Outcome::Web(302, _))),
+                "round {round}: {outcomes:#?}"
+            );
+            let places = w
+                .numbers(sql(format!(
+                    "SELECT sort_order AS n FROM initiative_projects WHERE initiative_id = {} ORDER BY sort_order",
+                    initiative.id
+                )))
+                .await;
+            assert_eq!(places, [10], "round {round}: one link, moved last ten times");
+
+            let many = format!("many-{round}");
+            let initiative = create!(Initiative::factory() { workspace_id: w.workspace.id, slug: many.as_str() })
+                .await
+                .expect("an initiative");
+            let mut projects = Vec::new();
+            for n in 0..10 {
+                projects.push(w.project(&format!("linked-{round}-{n}")).await);
+            }
+            let calls = projects
+                .iter()
+                .map(|project| {
+                    post(
+                        w,
+                        &web,
+                        format!("/initiatives/{many}/projects"),
+                        json!({ "project_id": project.id }),
+                    )
+                })
+                .collect();
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            assert!(
+                outcomes.iter().all(|outcome| matches!(outcome, Outcome::Web(302, _))),
+                "round {round}: {outcomes:#?}"
+            );
+            let places = w
+                .numbers(sql(format!(
+                    "SELECT sort_order AS n FROM initiative_projects WHERE initiative_id = {} ORDER BY sort_order",
+                    initiative.id
+                )))
+                .await;
+            assert_eq!(places, (1..=10).collect::<Vec<u64>>(), "round {round}: ten places");
+        }
+        print_histogram("initiative_attach", &histogram);
+    });
+}
+
+/// Brief 5: ten `POST /projects/{slug}/members` of one user at once, three projects: all succeed, one
+/// row and one `member_added` activity. `add_member` locks the project first, then checks and
+/// inserts. PHP's `firstOrCreate` without a lock: the losers meet the unique key (`500`). Red with
+/// `lock_project` removed from `add_member`.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn member_adds_of_one_user_make_one_row_and_one_activity() {
+    real_test("member_adds", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let mut histogram = BTreeMap::new();
+        for round in 0..3 {
+            let slug = format!("crew-{round}");
+            let project = w.project(&slug).await;
+            let calls = (0..10)
+                .map(|_| {
+                    post(
+                        w,
+                        &web,
+                        format!("/projects/{slug}/members"),
+                        json!({ "user_id": w.ben.user.id, "role": "contributor" }),
+                    )
+                })
+                .collect();
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            assert!(
+                outcomes.iter().all(|outcome| matches!(outcome, Outcome::Web(302, _))),
+                "round {round}: {outcomes:#?}"
+            );
+            let rows = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM project_members WHERE project_id = {} AND user_id = {}",
+                    project.id, w.ben.user.id
+                )))
+                .await;
+            let added = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM project_activities WHERE project_id = {} AND kind = 'member_added'",
+                    project.id
+                )))
+                .await;
+            assert_eq!((rows, added), (1, 1), "round {round}");
+        }
+        print_histogram("member_adds", &histogram);
+    });
+}
+
+/// Brief 6: `DELETE /projects/{slug}` while ten `issues-update` calls edit its issues, five rounds.
+/// The trash locks the project, then stamps its issues with one `UPDATE` (taking their row locks in
+/// one statement); each update locks its issue first. So no cycle: whichever holds an issue first
+/// goes first. Every issue ends trashed at the project's instant; an update that ran before the trash
+/// is written (its title), one that came after is "Issue ENG-n not found.", nothing else. A "not
+/// found" here may come from the lookup (the trash committed first) as well as from the lock, so the
+/// rounds may never hit the narrow interleaving; the forced orders below are what prove it.
+///
+/// Then the order forced, for each caller of the issue edit (`issues-update`, `issues-transition`,
+/// web `PATCH /issues/{identifier}`): the test's transaction trashes the project (`trash_project`,
+/// uncommitted) and holds the issue rows; the call reads the issue (still live: the trash is not
+/// committed) and queues on its row lock (seen in `data_lock_waits`); the test commits. The call
+/// answers "not found" too (the tools' "Issue ENG-n not found.", the page's `404 Issue not found.`)
+/// and writes nothing. Red before the fix: the lock's `OutsideWorkspace` (`-32603`, a web `403` "The
+/// row is not in this workspace."), for 12 and 28 of the 50 racing updates in two runs and for all
+/// three forced calls.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_project_trash_against_issue_updates() {
+    real_test("trash_vs_updates", 53, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let mut histogram = BTreeMap::new();
+        let (mut written, mut missing) = (0, 0);
+        let mut failures: Vec<String> = Vec::new();
+        for round in 0..5_u64 {
+            let slug = format!("doomed-{round}");
+            let project = w.project(&slug).await;
+            let issues: Vec<&Issue> = (1..=10).map(|n| w.issue(round * 10 + n)).collect();
+            let ids: Vec<u64> = issues.iter().map(|issue| issue.id).collect();
+            db::query!("UPDATE issues SET project_id = {project.id} WHERE id IN ({...ids})")
+                .update()
+                .await
+                .expect("the issues in the project");
+
+            let mut calls: Vec<Call<'_>> = issues
+                .iter()
+                .enumerate()
+                .map(|(n, issue)| {
+                    call(
+                        w,
+                        either(w, n),
+                        "issues-update",
+                        json!({ "identifier": identifier(issue), "title": format!("updated {round}-{n}"), "skip_plan": true }),
+                    )
+                })
+                .collect();
+            let at = usize::try_from(round * 2).expect("small");
+            calls.insert(at, delete(w, &web, format!("/projects/{slug}")));
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            assert!(
+                matches!(outcomes[at], Outcome::Web(302, _)),
+                "round {round}: the trash: {:?}",
+                outcomes[at]
+            );
+            let updates = outcomes.iter().enumerate().filter(|(index, _)| *index != at);
+            for (n, (_, outcome)) in updates.enumerate() {
+                let issue = issues[n];
+                let titled = w
+                    .count(sql(format!(
+                        "SELECT COUNT(*) FROM issues WHERE id = {} AND title = 'updated {round}-{n}'",
+                        issue.id
+                    )))
+                    .await;
+                match outcome {
+                    Outcome::Tool(Answer::Done(_)) => {
+                        assert_eq!(titled, 1, "round {round}: {} answered done", identifier(issue));
+                        written += 1;
+                    }
+                    Outcome::Tool(Answer::Refused(text))
+                        if *text == format!("Issue {} not found.", identifier(issue)) =>
+                    {
+                        assert_eq!(titled, 0, "round {round}: {} not found yet written", identifier(issue));
+                        missing += 1;
+                    }
+                    other => failures.push(format!("round {round}: {}: {other:?}", identifier(issue))),
+                }
+            }
+            let trashed = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM issues WHERE id IN ({}) AND deleted_at = \
+                     (SELECT deleted_at FROM projects WHERE id = {})",
+                    ids.iter().map(u64::to_string).collect::<Vec<_>>().join(", "),
+                    project.id
+                )))
+                .await;
+            assert_eq!(
+                trashed, 10,
+                "round {round}: every issue trashed at the project's instant"
+            );
+        }
+        eprintln!(
+            "[real_server] trash_vs_updates: updates written {written}, not found {missing}, failed {}",
+            failures.len()
+        );
+        print_histogram("trash_vs_updates", &histogram);
+
+        // The order forced, once per caller of the issue edit (`save_edit`).
+        let door = w.door(&w.ada.user).await;
+        for (number, path) in [(51, "issues-update"), (52, "issues-transition"), (53, "PATCH /issues")] {
+            let issue = w.issue(number);
+            let typed = identifier(issue);
+            let request = match path {
+                "issues-update" => call(
+                    w,
+                    &w.ada,
+                    path,
+                    json!({ "identifier": typed, "title": "forced", "skip_plan": true }),
+                ),
+                "issues-transition" => call(w, &w.ada, path, json!({ "identifier": typed, "to": "Done" })),
+                _ => Box::pin(async {
+                    let (status, body) = w
+                        .web_patch(&web, &format!("/issues/{typed}"), json!({ "title": "forced" }))
+                        .await;
+                    Outcome::Web(status, body)
+                }) as Call<'_>,
+            };
+            let (answer, untouched) =
+                behind_an_uncommitted_trash(w, &door, &format!("doomed-forced-{number}"), issue, request).await;
+            eprintln!("[real_server] trash_vs_updates: forced order, {path} answered {answer:?}");
+            if !not_found(&answer, &format!("Issue {typed} not found."), "Issue not found.") {
+                failures.push(format!("forced, {path}: {answer:?}"));
+            }
+            assert!(untouched, "forced, {path}: something was written");
+        }
+        assert!(failures.is_empty(), "{} failed: {failures:#?}", failures.len());
+    });
+}
+
+/// What an issue write could leave behind, as one JSON text: the columns the writes change and how
+/// many comments, resources, relations, activity rows and label links the issue has.
+async fn issue_trace(id: u64) -> String {
+    db::query!(
+        "SELECT CAST(JSON_ARRAY(title, workflow_state_id, assignee_user_id, parent_issue_id, archived_at,
+                git_branch_name, started_at,
+                (SELECT COUNT(*) FROM comments WHERE issue_id = {id}),
+                (SELECT COUNT(*) FROM issue_resources WHERE issue_id = {id}),
+                (SELECT COUNT(*) FROM issue_relations WHERE source_issue_id = {id} OR target_issue_id = {id}),
+                (SELECT COUNT(*) FROM issue_activities WHERE issue_id = {id}),
+                (SELECT COUNT(*) FROM issue_labels WHERE issue_id = {id})) AS CHAR)
+         FROM issues WHERE id = {id}"
+    )
+    .scalar::<String>()
+    .await
+    .expect("the trace query")
+    .expect("the issue")
+}
+
+/// A forced order for one write about `issue`: a new project `slug` takes the issue, the test's own
+/// transaction trashes the project (`trash_project`, not committed) and so holds the issue's row,
+/// `request` reads the issue (still live) and queues on that row (seen in `data_lock_waits`), and
+/// the test commits. Returns the answer, and whether the request did queue on the lock and the issue
+/// was left exactly as it was, trashed at the project's instant (nothing written, no second trash).
+async fn behind_an_uncommitted_trash(
+    w: &World,
+    door: &CurrentWorkspace,
+    slug: &str,
+    issue: &Issue,
+    request: Call<'_>,
+) -> (Outcome, bool) {
+    let project = w.project(slug).await;
+    db::query!("UPDATE issues SET project_id = {project.id} WHERE id = {issue.id}")
+        .update()
+        .await
+        .expect("the issue in the project");
+    let before = issue_trace(issue.id).await;
+    let (answer, waited) = behind_a_held_trash(door, &project, request).await;
+    let trashed_with_it = w
+        .count(sql(format!(
+            "SELECT COUNT(*) FROM issues WHERE id = {} AND deleted_at = (SELECT deleted_at FROM projects WHERE id = {})",
+            issue.id, project.id
+        )))
+        .await;
+    if !waited {
+        eprintln!("[real_server] the request never queued on the trash's locks: {answer:?}");
+    }
+    let untouched = issue_trace(issue.id).await == before && trashed_with_it == 1;
+    (answer, waited && untouched)
+}
+
+/// `request` sent while the test's own transaction runs `trash_project` on `project` (not committed);
+/// the test commits once the request queues on one of its locks, or after 5 s if it never does.
+/// Returns the answer and whether it queued.
+async fn behind_a_held_trash(door: &CurrentWorkspace, project: &Project, request: Call<'_>) -> (Outcome, bool) {
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let side = db::transaction(async |_| {
+        let thread = this_thread().await;
+        trash_project(door, project).await?;
+        let _ = ready_tx.send(());
+        Ok(a_waiter_on(thread, Duration::from_secs(5)).await)
+    });
+    let request = async {
+        ready_rx.await.expect("the side transaction trashed the project");
+        request.await
+    };
+    let (waited, answer) = tokio::join!(Box::pin(side), request);
+    (answer, waited.expect("the side transaction"))
+}
+
+/// A tool's refusal with exactly `tool_text`, or a web `404` whose message is `web_text`.
+fn not_found(outcome: &Outcome, tool_text: &str, web_text: &str) -> bool {
+    match outcome {
+        Outcome::Tool(Answer::Refused(text)) => text == tool_text,
+        Outcome::Web(404, body) => body.contains(web_text),
+        _ => false,
+    }
+}
+
+/// Fix round 1 (review I1, m1): every other write about an issue, forced behind a project trash that
+/// takes the issue (see [`behind_an_uncommitted_trash`]). Each answers its own "not found" (the
+/// tool's lookup text; the page's `404 Issue not found.`) and writes nothing: `issues-update` with a
+/// `parent` (the pair lock's branch: the issue gone, the parent live), `issues-start`, `issues-link`,
+/// `issues-archive`, `POST /issues/{identifier}/archive`, `issues-delete`, `DELETE
+/// /issues/{identifier}`, `issues-comment` (the insert's foreign key waits on the issue row) and a
+/// link through `POST /issues/{identifier}/resources`. Red before the fix (`-32603`, web `403`), and
+/// for the parent case with the pair branch's issue check removed.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn issue_writes_behind_a_project_trash_answer_not_found() {
+    real_test("issue_writes_behind_trash", 10, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let door = w.door(&w.ada.user).await;
+        let partner = identifier(w.issue(10));
+        let mut failures: Vec<String> = Vec::new();
+        let paths = [
+            "issues-update parent",
+            "issues-start",
+            "issues-link",
+            "issues-archive",
+            "POST archive",
+            "issues-delete",
+            "DELETE issue",
+            "issues-comment",
+            "POST resources",
+        ];
+        for (n, path) in (1_u64..).zip(paths) {
+            let issue = w.issue(n);
+            let typed = identifier(issue);
+            let (request, tool_text) = match path {
+                "issues-update parent" => (
+                    call(
+                        w,
+                        &w.ada,
+                        "issues-update",
+                        json!({ "identifier": typed, "parent": partner, "skip_plan": true }),
+                    ),
+                    format!("Issue {typed} not found."),
+                ),
+                "issues-start" => (
+                    call(w, &w.ada, "issues-start", json!({ "identifier": typed })),
+                    format!("{typed} not found."),
+                ),
+                "issues-link" => (
+                    call(
+                        w,
+                        &w.ada,
+                        "issues-link",
+                        json!({ "from": typed, "to": partner, "type": "related" }),
+                    ),
+                    format!("{typed} not found."),
+                ),
+                "issues-archive" => (
+                    call(w, &w.ada, "issues-archive", json!({ "identifier": typed })),
+                    format!("Issue {typed} not found."),
+                ),
+                "issues-delete" => (
+                    call(
+                        w,
+                        &w.ada,
+                        "issues-delete",
+                        json!({ "identifier": typed, "confirm": true }),
+                    ),
+                    format!("Issue {typed} not found."),
+                ),
+                "issues-comment" => (
+                    call(
+                        w,
+                        &w.ada,
+                        "issues-comment",
+                        json!({ "identifier": typed, "body": "behind" }),
+                    ),
+                    format!("Issue {typed} not found."),
+                ),
+                "POST archive" => (
+                    post(w, &web, format!("/issues/{typed}/archive"), json!({})),
+                    String::new(),
+                ),
+                "DELETE issue" => (delete(w, &web, format!("/issues/{typed}")), String::new()),
+                _ => (
+                    Box::pin(async {
+                        let (status, body) = w
+                            .web_form(
+                                &web,
+                                &format!("/issues/{typed}/resources"),
+                                &[
+                                    ("type", "link"),
+                                    ("name", "Behind"),
+                                    ("url", "https://example.com/behind"),
+                                ],
+                            )
+                            .await;
+                        Outcome::Web(status, body)
+                    }) as Call<'_>,
+                    String::new(),
+                ),
+            };
+            let (answer, untouched) =
+                behind_an_uncommitted_trash(w, &door, &format!("behind-{n}"), issue, request).await;
+            eprintln!(
+                "[real_server] issue_writes_behind_trash: {path} answered {answer:?}, nothing written {untouched}"
+            );
+            if !not_found(&answer, &tool_text, "Issue not found.") || !untouched {
+                failures.push(format!("{path}: {answer:?}, nothing written {untouched}"));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} of {}: {failures:#?}",
+            failures.len(),
+            paths.len()
+        );
+    });
+}
+
+/// Fix round 1 (review I2): the project writes forced behind an uncommitted trash of the project
+/// (the test's transaction runs `trash_project` and holds the project row; the request reads the
+/// project live and queues on its lock; the test commits). The web edit (`PATCH /projects/{slug}`),
+/// the web milestone add and the web milestone edit answer `404 Project not found.` like the tools
+/// (`projects-update`, `projects-add-milestone`: "Project '{slug}' not found."), and nothing is
+/// written. Red before the fix: the three web routes answered `403 "The row is not in this
+/// workspace."` (their shared functions locked with `ws.lock`, not `lock_project`).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn project_writes_behind_a_trash_answer_not_found() {
+    real_test("project_writes_behind_trash", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let door = w.door(&w.ada.user).await;
+        let mut failures: Vec<String> = Vec::new();
+        let paths = [
+            "PATCH project",
+            "POST milestone",
+            "PATCH milestone",
+            "projects-update",
+            "projects-add-milestone",
+        ];
+        for (n, path) in paths.into_iter().enumerate() {
+            let slug = format!("behind-{n}");
+            let project = w.project(&slug).await;
+            let milestone = create!(ProjectMilestone::factory() { project: &project, name: "Kept", sort_order: 1_u32 })
+                .await
+                .expect("a milestone");
+            let request = match path {
+                "PATCH project" => Box::pin(async {
+                    let (status, body) = w
+                        .web_patch(&web, &format!("/projects/{slug}"), json!({ "name": "Renamed" }))
+                        .await;
+                    Outcome::Web(status, body)
+                }) as Call<'_>,
+                "POST milestone" => post(
+                    w,
+                    &web,
+                    format!("/projects/{slug}/milestones"),
+                    json!({ "name": "Added" }),
+                ),
+                "PATCH milestone" => Box::pin(async {
+                    let (status, body) = w
+                        .web_patch(
+                            &web,
+                            &format!("/projects/{slug}/milestones/{}", milestone.id),
+                            json!({ "name": "Renamed" }),
+                        )
+                        .await;
+                    Outcome::Web(status, body)
+                }),
+                "projects-update" => call(
+                    w,
+                    &w.ada,
+                    path,
+                    json!({ "slug": slug, "name": "Renamed", "skip_plan": true }),
+                ),
+                _ => call(w, &w.ada, path, json!({ "project_slug": slug, "name": "Added" })),
+            };
+            let before = w.lock_errors().await;
+            let (answer, waited) = behind_a_held_trash(&door, &project, request).await;
+            let seen = w.lock_errors().await - before;
+            let written = w
+                .count(sql(format!(
+                    "SELECT (SELECT COUNT(*) FROM projects WHERE id = {0} AND name <> '{slug}')
+                          + (SELECT COUNT(*) FROM project_milestones WHERE project_id = {0} AND name <> 'Kept')
+                          + (SELECT COUNT(*) FROM project_activities WHERE project_id = {0} AND kind <> 'trashed')",
+                    project.id
+                )))
+                .await;
+            eprintln!(
+                "[real_server] project_writes_behind_trash: {path} answered {answer:?}, queued {waited}, rows written {written}, {seen:?}"
+            );
+            let tool_text = format!("Project '{slug}' not found.");
+            if !not_found(&answer, &tool_text, "Project not found.") || written != 0 || !waited {
+                failures.push(format!("{path}: {answer:?}, queued {waited}, rows written {written}"));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} of {}: {failures:#?}",
+            failures.len(),
+            paths.len()
+        );
+    });
+}
+
+/// Controller's item from the 3.3 re-review: does `force_delete_project`'s retry fire? The order
+/// forced: the test's transaction (weighed down with forty row writes, so InnoDB rolls back the
+/// other one) edits a live issue that still carries the trashed project's id and holds its row;
+/// `DELETE /projects/{slug}/force` locks the project and its foreign-key walk queues for that issue
+/// (seen in `data_lock_waits`); the test then reads the project row with a shared lock, which the
+/// force delete holds: a deadlock. When InnoDB picks the force delete, its retry must take the
+/// project again (queued behind the test's shared lock, seen again), and succeed once the test
+/// commits: `302` to `/trash`, the project gone, the issue released. When InnoDB picks the test's
+/// transaction, the round is repeated on a new project. Red with one attempt: a `500` ("Deadlock
+/// found when trying to get lock" in the server log).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_force_delete_absorbs_a_deadlock_with_an_issue_edit() {
+    real_test("force_delete_deadlock", 49, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let heavy: Vec<u64> = (10..50).map(|n| w.issue(n).id).collect();
+        for round in 0..5_u64 {
+            let slug = format!("gone-{round}");
+            let project = w.project(&slug).await;
+            let issue = w.issue(1 + round);
+            let (project_id, issue_id) = (project.id, issue.id);
+            db::query!("UPDATE issues SET project_id = {project_id} WHERE id = {issue_id}")
+                .update()
+                .await
+                .expect("the issue in the project");
+            let (status, body) = w.web_delete(&web, &format!("/projects/{slug}")).await;
+            assert_eq!(status, 302, "the trash: {body}");
+            // A live issue that still carries the trashed project's id.
+            db::query!("UPDATE issues SET deleted_at = NULL WHERE id = {issue_id}")
+                .update()
+                .await
+                .expect("the issue back");
+
+            let before = w.lock_errors().await;
+            let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+            let side = async {
+                let mut transaction = db::begin().await.expect("a transaction");
+                db::query!(
+                    transaction,
+                    "UPDATE issues SET title = CONCAT(title, '.') WHERE id IN ({...heavy})"
+                )
+                .update()
+                .await
+                .expect("the heavy update");
+                db::query!(transaction, "SELECT id FROM issues WHERE id = {issue_id} FOR UPDATE")
+                    .select()
+                    .await
+                    .expect("the issue's row");
+                let thread = db::query!(transaction, "SELECT PS_CURRENT_THREAD_ID()")
+                    .scalar::<u64>()
+                    .await
+                    .expect("the thread id")
+                    .expect("a thread id");
+                let _ = ready_tx.send(());
+                // The force delete's walk waits for the issue. Every way out of here ends the
+                // transaction, so a failed round never leaves it open (review m5).
+                if !a_waiter_on(thread, Duration::from_secs(10)).await {
+                    let _ = transaction.rollback().await;
+                    return false;
+                }
+                let survived = db::query!(transaction, "SELECT id FROM projects WHERE id = {project_id} FOR SHARE")
+                    .select()
+                    .await
+                    .is_ok();
+                if survived {
+                    // The retried attempt waits for the project (with one attempt nothing comes,
+                    // and the request has answered its 500).
+                    let retried = a_waiter_on(thread, Duration::from_secs(5)).await;
+                    transaction.commit().await.expect("the commit");
+                    eprintln!("[real_server] force_delete_deadlock: the retry queued on the project: {retried}");
+                } else {
+                    let _ = transaction.rollback().await;
+                }
+                survived
+            };
+            let request = async {
+                ready_rx.await.expect("the side transaction holds the issue");
+                w.web_delete(&web, &format!("/projects/{slug}/force")).await
+            };
+            let (side_survived, (status, body)) = tokio::join!(side, request);
+            let seen = w.lock_errors().await - before;
+            eprintln!(
+                "[real_server] force_delete_deadlock round {round}: test transaction survived {side_survived}, {seen:?}, answered {status}"
+            );
+            assert_eq!(status, 302, "round {round}: the force delete failed: {body}");
+            let left = w
+                .count(sql(format!("SELECT COUNT(*) FROM projects WHERE id = {project_id}")))
+                .await;
+            let row = w.issue_row(issue_id).await;
+            let released: Option<u64> = row.try_get("project_id").expect("project_id");
+            assert_eq!((left, released), (0, None), "round {round}");
+            // The test's transaction survived its `FOR SHARE`, which closes a cycle with the force
+            // delete: only the force delete's rollback as the victim lets it through, so the `302`
+            // came from the retry. The deadlock counter (whole server) is printed, not relied on.
+            if side_survived {
+                let status = db::query!("SHOW ENGINE INNODB STATUS")
+                    .select_one()
+                    .await
+                    .expect("status")
+                    .expect("a row");
+                let text: String = status.try_get("Status").expect("the status text");
+                if let Some(section) = text.split("LATEST DETECTED DEADLOCK").nth(1) {
+                    let section = section.split("TRANSACTIONS\n------------").next().unwrap_or(section);
+                    eprintln!("[real_server] LATEST DETECTED DEADLOCK{section}");
+                }
+                return;
+            }
+        }
+        panic!("InnoDB never chose the force delete as the deadlock victim in 5 rounds");
+    });
+}
+
+/// Brief 7: ten `POST /projects/{slug}/milestones` without a `sort_order` at once, three projects.
+/// No failure, and the places are 1..=10 with ten `milestone_added` activities: `add_milestone` locks
+/// the project before it reads `max(sort_order)`. PHP reads the maximum without a lock and no unique
+/// index stops two writers, so PHP stores duplicate places under this race (the port does not: the
+/// project lock every project write takes first). Red with that lock removed: duplicate places.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn milestone_adds_at_once_take_distinct_places() {
+    real_test("milestone_adds", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let mut histogram = BTreeMap::new();
+        for round in 0..3 {
+            let slug = format!("staged-{round}");
+            let project = w.project(&slug).await;
+            let calls = (0..10)
+                .map(|n| {
+                    post(
+                        w,
+                        &web,
+                        format!("/projects/{slug}/milestones"),
+                        json!({ "name": format!("M{n}") }),
+                    )
+                })
+                .collect();
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            assert!(
+                outcomes.iter().all(|outcome| matches!(outcome, Outcome::Web(302, _))),
+                "round {round}: {outcomes:#?}"
+            );
+            let places = w
+                .numbers(sql(format!(
+                    "SELECT sort_order AS n FROM project_milestones WHERE project_id = {} ORDER BY sort_order",
+                    project.id
+                )))
+                .await;
+            let added = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM project_activities WHERE project_id = {} AND kind = 'milestone_added'",
+                    project.id
+                )))
+                .await;
+            assert_eq!(places, (1..=10).collect::<Vec<u64>>(), "round {round}: places");
+            assert_eq!(added, 10, "round {round}: activities");
+        }
+        print_histogram("milestone_adds", &histogram);
+    });
+}
+
+/// Review 3.2 M11, the MCP half (task 3.11 has the web one, `project_creates_with_teams_never_deadlock`):
+/// twenty `projects-create` with team keys at once, five rounds, half linking `ENG` and half `ENG`
+/// and `OPS`. None may fail and every project gets its links; InnoDB counts no deadlock (whole-server
+/// counter: exact on CI's own MySQL). Red with `attach` in place of `attach_new` in `create_project`.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn projects_create_with_teams_never_deadlocks() {
+    real_test("projects_create_tool", 0, async |w| {
+        let ops = create!(Team::factory() { workspace: &w.workspace, key: "OPS", name: "Operations" })
+            .await
+            .expect("a second team");
+        let before = w.lock_errors().await;
+        let mut histogram = BTreeMap::new();
+        for round in 0..5 {
+            let calls = (0..20)
+                .map(|n| {
+                    let keys = if n % 2 == 0 {
+                        json!(["ENG"])
+                    } else {
+                        json!(["ENG", "OPS"])
+                    };
+                    call(
+                        w,
+                        either(w, n),
+                        "projects-create",
+                        json!({
+                            "name": format!("Tool project {round}-{n}"),
+                            "team_keys": keys,
+                            "skip_scrum": true,
+                            "skip_plan": true,
+                        }),
+                    )
+                })
+                .collect();
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            assert!(
+                outcomes
+                    .iter()
+                    .all(|outcome| matches!(outcome, Outcome::Tool(Answer::Done(_)))),
+                "round {round}: {outcomes:#?}"
+            );
+            let links = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM project_teams JOIN projects ON projects.id = project_teams.project_id \
+                     WHERE projects.name LIKE 'Tool project {round}-%' AND project_teams.team_id IN ({}, {})",
+                    w.team.id, ops.id
+                )))
+                .await;
+            assert_eq!(links, 30, "round {round}: ten projects with one team, ten with two");
+        }
+        print_histogram("projects_create_tool", &histogram);
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
+        assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
+    });
+}
+// ---- end Phase 3 task 12 ----
