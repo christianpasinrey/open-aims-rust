@@ -10,6 +10,7 @@ use laravel::db;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 
+use crate::actions::deadlocks::{outermost, retrying_deadlocks};
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::projects::activity;
 use crate::modules::projects::lookup::{lock_project, project_by_slug};
@@ -35,9 +36,29 @@ pub enum LabelAttach {
 /// label must be this workspace's and belong to one of the project's teams: both are checked here,
 /// after the project's lock, so a concurrent edit of the project's teams cannot slip between the check
 /// and the attach, and every caller (the page, the tools) gets the same rule.
+///
+/// The OUTERMOST transaction, run again after a deadlock with a short random pause
+/// ([`retrying_deadlocks`]; each attempt starts from the project lock and writes nothing outside
+/// the database): the pivot's `FOR UPDATE` read of a project with no labels yet locks the gap after
+/// the last existing link, which every label-less project above the highest labelled one shares, so
+/// first attaches on different projects deadlock each other's inserts (final review I2; measured on
+/// twenty projects at once, five rounds: 75 of 100 answered `500` with no retry, 28 of 100 with the
+/// framework's three immediate attempts). A pivot attach that reads an existing owner's rows without
+/// a gap lock is a door change (carried to Phase 4).
 pub async fn attach_label(ws: &CurrentWorkspace, project: &Project, label_id: u64) -> laravel::Result<LabelAttach> {
     let actor = ws.user_id();
-    db::transaction(async |_| {
+    retrying_deadlocks(|| attach_once(ws, project, label_id, actor)).await
+}
+
+/// One attempt of [`attach_label`]: its own root transaction.
+async fn attach_once(
+    ws: &CurrentWorkspace,
+    project: &Project,
+    label_id: u64,
+    actor: u64,
+) -> laravel::Result<LabelAttach> {
+    db::transaction(async |transaction| {
+        outermost(transaction.level())?;
         let locked = lock_project(ws, project).await?;
         let Some(label) = ws.query::<Label>().filter(Label::id.eq(label_id)).first().await? else {
             return Ok(LabelAttach::UnknownLabel);

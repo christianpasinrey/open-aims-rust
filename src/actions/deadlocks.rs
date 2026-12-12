@@ -1,6 +1,6 @@
 //! Re-running a whole root transaction after a deadlock, with a short random pause: the roots of
-//! team creation (`POST /teams`, `teams-create`, workspace onboarding; task 3.11), shared here
-//! rather than in the teams module, which only one of its two callers belongs to.
+//! team creation (`POST /teams`, `teams-create`, workspace onboarding; task 3.11) and the project
+//! label attach (Phase 3 close-out, final review I2).
 
 use laravel::db;
 
