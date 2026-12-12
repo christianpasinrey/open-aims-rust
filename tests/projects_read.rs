@@ -1464,6 +1464,14 @@ async fn the_project_page_shows_every_activity_the_recorder_writes(app: Applicat
     let milestone = create!(ProjectMilestone::factory() { project: &project, name: "Recorded milestone" }).await?;
     activity::milestone_added(&ws, &project, &milestone, Some(a.user.id)).await?;
     activity::milestone_updated(&ws, &project, &milestone, &["name"], true, Some(a.user.id)).await?;
+    // Task 3.3's kinds: trash and restore, members, labels.
+    activity::trashed(&ws, &project, Some(a.user.id), laravel::now().into()).await?;
+    activity::restored(&ws, &project, Some(a.user.id)).await?;
+    activity::member_changed(&ws, &project, mate.id, true, Some(a.user.id)).await?;
+    activity::member_changed(&ws, &project, mate.id, false, Some(a.user.id)).await?;
+    let label = create!(Label::factory() { team: &a.team, name: "recorded-label", color: "#112233" }).await?;
+    activity::label_changed(&ws, &project, label.id, true, Some(a.user.id)).await?;
+    activity::label_changed(&ws, &project, label.id, false, Some(a.user.id)).await?;
 
     let page = raw_page(&app, &a.user, "/projects/recorded").await;
     let activities = page["props"]["activities"].as_array().unwrap();
@@ -1483,12 +1491,18 @@ async fn the_project_page_shows_every_activity_the_recorder_writes(app: Applicat
         "milestone_added",
         "milestone_updated",
         "milestone_reopened",
+        "trashed",
+        "restored",
+        "member_added",
+        "member_removed",
+        "label_added",
+        "label_removed",
     ] {
         assert!(kinds.contains(&kind), "{kind} not written: {kinds:?}");
     }
     for activity in activities {
         let kind = activity["kind"].as_str().unwrap();
-        if kind == "created" || kind == "description_changed" {
+        if matches!(kind, "created" | "description_changed" | "trashed" | "restored") {
             assert!(activity["payload"].is_null(), "{kind}");
         } else {
             let payload = activity["payload"].as_object().unwrap();
@@ -1504,6 +1518,15 @@ async fn the_project_page_shows_every_activity_the_recorder_writes(app: Applicat
         .find(|activity| activity["kind"] == "lead_set")
         .unwrap();
     assert_eq!(lead["payload"]["user_name"], "Mate Lead");
+    for kind in ["member_added", "member_removed"] {
+        let row = activities.iter().find(|activity| activity["kind"] == kind).unwrap();
+        assert_eq!(row["payload"]["user_name"], "Mate Lead", "{kind}");
+    }
+    for kind in ["label_added", "label_removed"] {
+        let row = activities.iter().find(|activity| activity["kind"] == kind).unwrap();
+        assert_eq!(row["payload"]["label_name"], "recorded-label", "{kind}");
+        assert_eq!(row["payload"]["label_color"], "#112233", "{kind}");
+    }
     Ok(())
 }
 
