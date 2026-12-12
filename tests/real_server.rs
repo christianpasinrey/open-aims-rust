@@ -962,14 +962,16 @@ fn numbering_from_web_and_mcp_has_no_gap_or_duplicate() {
 
 // ---- Phase 3 task 1 ----
 /// Review 3.1, I1: twenty `issues-create` with labels at once, alternating between two teams (so
-/// the team locks do not serialise them), five rounds. Each new issue's label links go through
-/// `ws.pivot(..).attach`, whose `FOR UPDATE` read of a brand-new `issue_id` takes the supremum gap
-/// of `issue_labels`: concurrent creates can deadlock on their inserts. None may fail, every issue
-/// gets its two links and its plan.
+/// the team locks do not serialise them), five rounds. None may fail, every issue gets its two
+/// links and its plan. Task 3.11: the label links go through `ws.pivot(..).attach_new`, with no
+/// `FOR UPDATE` read of the brand-new `issue_id` (which took the supremum gap of `issue_labels`
+/// that concurrent creates shared), so InnoDB counts no deadlock at all (before: 5 to 6 per run,
+/// absorbed by the retries; `transaction_with_attempts(3, ..)` stays as the backstop).
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn creates_with_labels_in_two_teams_never_fail() {
     real_test("creates_with_labels", 0, async |w| {
+        let before = w.lock_errors().await;
         for round in 0..5 {
             let mut keys = Vec::new();
             for side in ["A", "B"] {
@@ -1034,6 +1036,7 @@ fn creates_with_labels_in_two_teams_never_fail() {
                 assert_eq!((issues, links, plans), (10, 20, 10), "round {round}, team {key}");
             }
         }
+        assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
     });
 }
 // ---- end Phase 3 task 1 ----
