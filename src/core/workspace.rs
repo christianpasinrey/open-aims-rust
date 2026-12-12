@@ -764,6 +764,43 @@ impl CurrentWorkspace {
         self.locked::<M>(M::META.key.get(row).clone()).await
     }
 
+    /// Locks this door's own workspace row (`workspaces`, by primary key, `FOR UPDATE`: one record
+    /// lock, no gap) until the caller's transaction ends. Takes no argument, reads nothing back,
+    /// writes nothing.
+    ///
+    /// It serialises EVERY caller in the workspace, and every insert of a row with a foreign key to
+    /// `workspaces` waits for it, so it is only for rare, workspace-wide uniqueness decisions that
+    /// a plain read cannot make safely and a locking probe would make with gap locks: today, team
+    /// keys. Not for per-team, per-project or per-issue work (lock that row instead).
+    ///
+    /// Call it as the FIRST statement of the outermost transaction: its snapshot then opens after
+    /// the lock, so plain reads see what earlier holders committed; called after an insert whose
+    /// foreign-key check already took a shared lock on the row, two callers can deadlock upgrading
+    /// it. Right after [`create_workspace`](Self::create_workspace) in the same transaction it is
+    /// harmless: the row is this transaction's own insert. Outside a transaction it would lock
+    /// nothing, so it is an error there.
+    ///
+    /// Callers: `teams::provisioner::create_team_with` (`POST /teams`, `teams-create`, and workspace
+    /// onboarding after `create_workspace`).
+    pub async fn lock_workspace(&self) -> laravel::Result<()> {
+        let id = self.workspace.id;
+        db::transaction(async |transaction| {
+            if transaction.level() < 2 {
+                return Err(laravel::Error::msg(
+                    "lock_workspace outside a transaction locks nothing: call it inside db::transaction",
+                ));
+            }
+            Workspace::query()
+                .filter(Workspace::id.eq(id))
+                .lock_for_update()
+                .first()
+                .await?
+                .ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            Ok(())
+        })
+        .await
+    }
+
     /// The row with `key` as [`query`](Self::query) sees it, locked until the transaction ends.
     async fn locked<M: WorkspaceOwned>(&self, key: M::Key) -> laravel::Result<M> {
         self.query::<M>()
