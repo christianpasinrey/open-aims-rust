@@ -21,7 +21,7 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 use regex::Regex;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use support::join;
 use support::normalize::{differences_between, normalize};
 
@@ -939,8 +939,313 @@ async fn views_hooks(app: &Application, world: &mut World, case: &Value) -> lara
     Ok(())
 }
 
-// `Map` is used by tests added below.
-#[allow(dead_code)]
-fn object(value: Value) -> Map<String, Value> {
-    value.as_object().cloned().unwrap_or_default()
+// ---------------------------------------------------------------------------------------------
+// Leaks: a member of A, with B's ids, other members' private views and other users' favourites
+
+mod leaks {
+    use app::models::User;
+    use app::modules::favourites::models::UserFavourite;
+    use app::modules::views::models::IssueView;
+    use laravel::model::create;
+    use laravel::testing::prelude::*;
+    use serde_json::{Value, json};
+
+    use crate::support::{WsFixture, join, two_workspaces};
+
+    pub struct Rows {
+        pub a: WsFixture,
+        pub b: WsFixture,
+        /// Another member of A, with a personal view and a favourite of their own.
+        pub other: User,
+        pub other_personal: IssueView,
+        pub other_favourite: UserFavourite,
+        pub b_workspace_view: IssueView,
+        pub b_personal_view: IssueView,
+        pub b_favourite: UserFavourite,
+        pub a_workspace_view: IssueView,
+        pub a_favourite: UserFavourite,
+    }
+
+    pub async fn view(ws: &WsFixture, owner: &User, name: &str, scope: &str) -> laravel::Result<IssueView> {
+        create!(IssueView::factory() {
+            workspace_id: ws.workspace.id,
+            owner_user_id: owner.id,
+            name: name,
+            scope: scope,
+        })
+        .await
+    }
+
+    pub async fn favourite(
+        ws: &WsFixture,
+        user: &User,
+        label: &str,
+        view: Option<&IssueView>,
+    ) -> laravel::Result<UserFavourite> {
+        create!(UserFavourite::factory() {
+            workspace: &ws.workspace,
+            user: user,
+            label: label,
+            href: format!("/{label}"),
+            kind: if view.is_some() { "view" } else { "page" },
+            target_type: view.map(|_| "App\\Modules\\Views\\Models\\IssueView".to_owned()),
+            target_id: view.map(|view| view.id),
+        })
+        .await
+    }
+
+    pub async fn rows(app: &Application) -> laravel::Result<Rows> {
+        let (a, b) = two_workspaces(app).await?;
+        let other = create!(User::factory() {}).await?;
+        join(&a.workspace, &other, "member").await?;
+        let other_personal = view(&a, &other, "Other personal", "personal").await?;
+        let other_favourite = favourite(&a, &other, "other-page", None).await?;
+        let b_workspace_view = view(&b, &b.user, "B workspace", "workspace").await?;
+        let b_personal_view = view(&b, &b.user, "B personal", "personal").await?;
+        let b_favourite = favourite(&b, &b.user, "b-page", Some(&b_workspace_view)).await?;
+        let a_workspace_view = view(&a, &a.user, "A workspace", "workspace").await?;
+        let a_favourite = favourite(&a, &a.user, "a-page", None).await?;
+        Ok(Rows {
+            a,
+            b,
+            other,
+            other_personal,
+            other_favourite,
+            b_workspace_view,
+            b_personal_view,
+            b_favourite,
+            a_workspace_view,
+            a_favourite,
+        })
+    }
+
+    /// Everything of the views and favourites tables, to see that a refused request wrote nothing.
+    pub async fn everything() -> laravel::Result<Value> {
+        let views = IssueView::query().order_by(IssueView::id).get().await?;
+        let favourites = UserFavourite::query().order_by(UserFavourite::id).get().await?;
+        Ok(json!({ "views": views, "favourites": favourites }))
+    }
+
+    pub async fn answer(request: laravel::testing::TestRequest, user: &User, body: Value) -> (u16, Value) {
+        let response = request
+            .acting_as(user)
+            .header("accept", "application/json")
+            .json(body)
+            .await;
+        (response.status().as_u16(), serde_json::from_str(&response.text()).unwrap_or(Value::Null))
+    }
+
+    /// B's view, another member's personal view and a view nobody made, by one route: the same answer.
+    #[laravel::test]
+    async fn the_view_routes_answer_alike_for_b_another_members_and_missing_views(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let r = rows(&app).await?;
+        let before = everything().await?;
+        let ids = [
+            ("B's workspace view", r.b_workspace_view.id),
+            ("B's personal view", r.b_personal_view.id),
+            ("another member's personal view", r.other_personal.id),
+            ("a view nobody made", 987_654),
+        ];
+        for (route, method) in [
+            ("/views/{}", "GET"),
+            ("/views/{}", "PATCH"),
+            ("/views/{}", "DELETE"),
+            ("/views/{}/favorite", "POST"),
+        ] {
+            let mut answers = Vec::new();
+            for (what, id) in ids {
+                let uri = route.replace("{}", &id.to_string());
+                let request = match method {
+                    "GET" => app.get(uri),
+                    "PATCH" => app.patch(uri),
+                    "DELETE" => app.delete(uri),
+                    _ => app.post(uri),
+                };
+                // An invalid body must not tell a view that exists from one that does not.
+                answers.push((
+                    what,
+                    answer(request, &r.a.user, json!({ "name": "", "scope": "x" })).await,
+                ));
+            }
+            let (_, first) = &answers[0];
+            assert_eq!(first.0, 404, "{method} {route}");
+            assert_eq!(first.1["message"], "View not found.", "{method} {route}");
+            for (what, got) in &answers {
+                assert_eq!(got, first, "{method} {route}: {what} answers like the others");
+            }
+        }
+        assert_eq!(everything().await?, before, "nothing was written");
+        Ok(())
+    }
+
+    /// Starring a view the caller cannot see: B's, another member's personal one, a missing one.
+    #[laravel::test]
+    async fn the_favourites_toggle_answers_alike_for_views_the_caller_cannot_see(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let r = rows(&app).await?;
+        let before = everything().await?;
+        let mut answers = Vec::new();
+        for id in [r.b_workspace_view.id, r.b_personal_view.id, r.other_personal.id, 987_654] {
+            answers.push(
+                answer(
+                    app.post("/favourites/toggle"),
+                    &r.a.user,
+                    json!({ "kind": "view", "href": "/views/1", "label": "Nope", "target_id": id }),
+                )
+                .await,
+            );
+        }
+        assert_eq!(answers[0].0, 404);
+        assert_eq!(answers[0].1["message"], "View not found.");
+        assert!(answers.iter().all(|answer| answer == &answers[0]), "{answers:?}");
+        assert_eq!(everything().await?, before, "no favourite made, no flag flipped");
+
+        // The same toggle on a view the caller can see works.
+        let (status, body) = answer(
+            app.post("/favourites/toggle"),
+            &r.a.user,
+            json!({ "kind": "view", "href": "/views/1", "label": "Mine", "target_id": r.a_workspace_view.id }),
+        )
+        .await;
+        assert_eq!((status, &body["starred"]), (200, &json!(true)));
+        Ok(())
+    }
+
+    /// A user's favourites are theirs: another user's, another workspace's and a missing one answer alike.
+    #[laravel::test]
+    async fn the_favourite_routes_answer_alike_for_other_peoples_and_missing_favourites(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let r = rows(&app).await?;
+        let before = everything().await?;
+        for method in ["PATCH", "DELETE"] {
+            let mut answers = Vec::new();
+            for id in [r.b_favourite.id, r.other_favourite.id, 987_654] {
+                let request = if method == "PATCH" {
+                    app.patch(format!("/favourites/{id}"))
+                } else {
+                    app.delete(format!("/favourites/{id}"))
+                };
+                answers.push(answer(request, &r.a.user, json!({ "sort_order": 9 })).await);
+            }
+            assert_eq!(answers[0].0, 404, "{method}");
+            assert_eq!(answers[0].1["message"], "Favourite not found.", "{method}");
+            assert!(
+                answers.iter().all(|answer| answer == &answers[0]),
+                "{method}: {answers:?}"
+            );
+        }
+        assert_eq!(everything().await?, before, "nothing was written");
+
+        // Their owners can.
+        let (status, _) = answer(
+            app.patch(format!("/favourites/{}", r.a_favourite.id)),
+            &r.a.user,
+            json!({ "sort_order": 4 }),
+        )
+        .await;
+        assert_eq!(status, 302);
+        let (status, _) = answer(
+            app.delete(format!("/favourites/{}", r.other_favourite.id)),
+            &r.other,
+            json!({}),
+        )
+        .await;
+        assert_eq!(status, 302);
+        Ok(())
+    }
+
+    /// B's teams cannot be named from A: the key finds nothing, so the view has no team.
+    #[laravel::test]
+    async fn a_team_key_of_b_names_no_team_in_a(app: Application) -> laravel::Result<()> {
+        let r = rows(&app).await?;
+        let response = app
+            .post("/views")
+            .acting_as(&r.a.user)
+            .json(json!({ "name": "Foreign", "scope": "team", "team_key": r.b.team.key }))
+            .await;
+        assert_eq!(response.status().as_u16(), 302);
+        let made = IssueView::query()
+            .filter(IssueView::name.eq("Foreign"))
+            .first()
+            .await?
+            .unwrap();
+        assert_eq!((made.workspace_id, made.team_id), (r.a.workspace.id, None));
+
+        let response = app
+            .patch(format!("/views/{}", r.a_workspace_view.id))
+            .acting_as(&r.a.user)
+            .json(json!({ "team_key": r.b.team.key }))
+            .await;
+        assert_eq!(response.status().as_u16(), 302);
+        let edited = IssueView::query()
+            .filter(IssueView::id.eq(r.a_workspace_view.id))
+            .first()
+            .await?
+            .unwrap();
+        assert_eq!(edited.team_id, None);
+        Ok(())
+    }
+
+    /// The list and the sidebar show A's views and the caller's favourites, nothing of B or of other members.
+    #[laravel::test]
+    async fn the_views_page_shows_nothing_of_b_or_other_members(app: Application) -> laravel::Result<()> {
+        let r = rows(&app).await?;
+        let response = app.get("/views").acting_as(&r.a.user).await;
+        response.assert_ok();
+        let page = response.assert_inertia();
+        let props = Value::Object(page.page().props.clone());
+        let names: Vec<&str> = props["views"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|view| view["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, ["A workspace"], "A's own view only");
+        let text = props.to_string();
+        for secret in ["B workspace", "B personal", "Other personal", "b-page", "other-page"] {
+            assert!(!text.contains(secret), "{secret} is on the page");
+        }
+        let favourites: Vec<&str> = props["workspace"]["favourites"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|favourite| favourite["label"].as_str().unwrap())
+            .collect();
+        assert_eq!(favourites, ["a-page"], "the caller's own favourites only");
+        Ok(())
+    }
+
+    /// A view whose team belongs to B (a corrupt copy) shows no team and puts no B key in a redirect.
+    #[laravel::test]
+    async fn a_view_with_a_team_of_b_shows_no_team(app: Application) -> laravel::Result<()> {
+        let r = rows(&app).await?;
+        let corrupt = create!(IssueView::factory() {
+            workspace_id: r.a.workspace.id,
+            owner_user_id: r.a.user.id,
+            name: "Corrupt",
+            scope: "team",
+            team_id: Some(r.b.team.id),
+        })
+        .await?;
+        let response = app.get("/views").acting_as(&r.a.user).await;
+        let page = response.assert_inertia();
+        let props = Value::Object(page.page().props.clone());
+        let row = props["views"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|view| view["name"] == "Corrupt")
+            .unwrap();
+        assert_eq!(row["team"], Value::Null);
+        assert!(!props.to_string().contains(&r.b.team.key));
+
+        let response = app.get(format!("/views/{}", corrupt.id)).acting_as(&r.a.user).await;
+        let location = response.header("location").unwrap_or_default().to_owned();
+        assert!(location.ends_with("/issues"), "{location}");
+        Ok(())
+    }
 }
