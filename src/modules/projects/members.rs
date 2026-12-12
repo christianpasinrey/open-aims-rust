@@ -14,7 +14,7 @@ use laravel::validation::{InvalidInput, Sometimes};
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::projects::activity;
-use crate::modules::projects::lookup::project_by_slug;
+use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectMember};
 use crate::modules::workspaces::models::WorkspaceMember;
 
@@ -32,7 +32,7 @@ struct NewMember {
 pub async fn add_member(ws: &CurrentWorkspace, project: &Project, user_id: u64, role: &str) -> laravel::Result<bool> {
     let actor = ws.user_id();
     db::transaction(async |_| {
-        let locked = ws.lock(project).await?;
+        let locked = lock_project(ws, project).await?;
         let present = ws
             .query::<ProjectMember>()
             .filter(ProjectMember::project_id.eq(locked.id) & ProjectMember::user_id.eq(user_id))
@@ -58,7 +58,7 @@ pub async fn add_member(ws: &CurrentWorkspace, project: &Project, user_id: u64, 
 pub async fn remove_member(ws: &CurrentWorkspace, project: &Project, user_id: u64) -> laravel::Result<bool> {
     let actor = ws.user_id();
     db::transaction(async |_| {
-        let locked = ws.lock(project).await?;
+        let locked = lock_project(ws, project).await?;
         let removed = ws
             .pivot(ProjectMember::project_id, locked.id, ProjectMember::user_id)
             .detach(&[user_id])

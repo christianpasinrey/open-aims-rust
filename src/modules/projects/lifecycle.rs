@@ -17,7 +17,7 @@ use crate::modules::issues::models::Issue;
 use crate::modules::media::files::{delete_media_of, remove_files};
 use crate::modules::plans::models::{PROJECT_PLANABLE, Plan};
 use crate::modules::projects::activity;
-use crate::modules::projects::lookup::{project_by_slug, trashed_or_live_project_by_slug};
+use crate::modules::projects::lookup::{lock_project, project_by_slug, trashed_or_live_project_by_slug};
 use crate::modules::projects::models::{Project, ProjectMilestone, ProjectResource};
 
 const NOT_FOUND: &str = "Project not found.";
@@ -27,7 +27,7 @@ const NOT_FOUND: &str = "Project not found.";
 pub async fn trash_project(ws: &CurrentWorkspace, project: &Project) -> laravel::Result<()> {
     let actor = ws.user_id();
     db::transaction(async |_| {
-        let locked = ws.lock(project).await?;
+        let locked = lock_project(ws, project).await?;
         let now: Timestamp = laravel::now().into();
         // Children first: once the project is trashed the door no longer sees them.
         ws.trash_all::<Issue>(Issue::project_id.eq(locked.id), now).await?;
@@ -92,8 +92,20 @@ pub async fn restore_project(ws: &CurrentWorkspace, project: &Project) -> larave
 /// and the files stay public), then the project, whose foreign keys take its milestones, members,
 /// teams, labels, resources, activities and initiative links, and release its issues and their
 /// milestones. The files are removed once that commits.
+///
+/// It must be the outermost transaction (an error otherwise): the files go after its commit, and a
+/// rollback of an enclosing transaction would leave media rows whose files are gone. It runs under
+/// `transaction_with_attempts(3, ..)`: the foreign-key walk reads the project's issues with a shared
+/// lock and the delete then needs exclusive locks on them, so a concurrent write on one of those issues
+/// can make MySQL cancel this transaction as a deadlock; an attempt reads everything again and only the
+/// committed attempt's files are removed.
 pub async fn force_delete_project(ws: &CurrentWorkspace, project: &Project) -> laravel::Result<()> {
-    let media = db::transaction(async |_| {
+    let media = db::transaction_with_attempts(3, async |transaction| {
+        if transaction.level() != 1 {
+            return Err(laravel::Error::msg(
+                "force_delete_project must be the outermost transaction: its files are removed after the commit",
+            ));
+        }
         let locked = lock_with_trashed(ws, project).await?;
         if locked.deleted_at.is_none() {
             return Err(laravel::abort_with(404, NOT_FOUND));

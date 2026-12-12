@@ -6,7 +6,9 @@
 //! through the door: a user who is not a member of the workspace has no name here (PHP's lookup is
 //! unscoped), so the payload carries `null` for it.
 //!
-//! The seam for PHP's `ProjectObserver` mails (Phase 5) is `log`: every row is written there.
+//! The seam for PHP's `ProjectObserver` mails and the Telegram observer (Phase 5) is the private
+//! `push`: every row is inserted there (`log` stamps now; `trashed` and the recorder's diff rows pass
+//! their own instant).
 
 use laravel::model::Fill;
 use laravel::time::Timestamp;

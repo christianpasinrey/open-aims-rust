@@ -1351,3 +1351,107 @@ async fn detaching_a_corrupt_link_to_another_workspaces_label_records_no_name(ap
     assert!(Label::query().filter(Label::id.eq(foreign.id)).first().await?.is_some());
     Ok(())
 }
+
+// ---- Fix round 1 ----
+
+/// M3: the rule that a label must be on one of the project's teams (D51) is `attach_label`'s, checked
+/// under the project's lock, so the MCP tools get it too.
+#[laravel::test]
+async fn attach_label_refuses_a_label_off_the_projects_teams(app: Application) -> laravel::Result<()> {
+    use app::modules::projects::labels::{LabelAttach, attach_label};
+    let (a, b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "crew" }).await?;
+    let other_team = create!(Team::factory() { workspace: &a.workspace, key: "DES" }).await?;
+    let off = create!(Label::factory() { team: &other_team, name: "off" }).await?;
+    let refused = attach_label(&ws, &project, off.id).await;
+    assert_eq!(
+        ProjectLabel::query()
+            .filter(ProjectLabel::project_id.eq(project.id))
+            .count()
+            .await?,
+        0,
+        "a label off the project's teams is not attached: {}",
+        refused.is_ok()
+    );
+    assert_eq!(
+        ProjectActivity::query()
+            .filter(ProjectActivity::project_id.eq(project.id))
+            .count()
+            .await?,
+        0
+    );
+    assert_eq!(refused?, LabelAttach::NotOnProjectTeams);
+    // Another workspace's label is a label nobody has (D22).
+    let foreign = create!(Label::factory() { team: &b.team, name: "theirs" }).await?;
+    assert_eq!(attach_label(&ws, &project, foreign.id).await?, LabelAttach::UnknownLabel);
+    // On the project's team: attached once.
+    ws.pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
+        .attach(&[a.team.id])
+        .await?;
+    let on = create!(Label::factory() { team: &a.team, name: "on" }).await?;
+    assert_eq!(attach_label(&ws, &project, on.id).await?, LabelAttach::Attached);
+    assert_eq!(attach_label(&ws, &project, on.id).await?, LabelAttach::AlreadyAttached);
+    Ok(())
+}
+
+/// M2: a write that meets a project trashed since the handler read it answers like PHP's lookup
+/// (404 "Project not found."), not the door's 403.
+#[laravel::test]
+async fn a_write_on_a_project_trashed_meanwhile_is_not_found(app: Application) -> laravel::Result<()> {
+    use app::modules::projects::labels::detach_label;
+    use app::modules::projects::lifecycle::trash_project;
+    use app::modules::projects::members::{add_member, remove_member};
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "raced" }).await?;
+    // Read before the trash, like a handler that resolved the slug a moment earlier.
+    let stale = project.clone();
+    trash_project(&ws, &project).await?;
+
+    let status = |result: laravel::Result<()>| result.err().map(|error| error.status().as_u16());
+    assert_eq!(status(trash_project(&ws, &stale).await), Some(404), "trash again");
+    assert_eq!(status(add_member(&ws, &stale, a.user.id, "lead").await.map(|_| ())), Some(404), "member add");
+    assert_eq!(status(remove_member(&ws, &stale, a.user.id).await.map(|_| ())), Some(404), "member remove");
+    assert_eq!(status(detach_label(&ws, &stale, 1).await.map(|_| ())), Some(404), "label detach");
+    Ok(())
+}
+
+/// M5: the force delete removes files after its own commit, so it refuses to run inside another
+/// transaction (whose rollback would leave media rows without their files).
+#[laravel::test]
+async fn the_force_delete_refuses_to_run_inside_another_transaction(app: Application) -> laravel::Result<()> {
+    use app::modules::projects::lifecycle::force_delete_project;
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "nested" }).await?;
+    trash(&project, "2026-03-01T08:00:00Z").await?;
+    let nested = laravel::db::transaction(async |_| force_delete_project(&ws, &project).await).await;
+    assert!(nested.is_err(), "refused inside a transaction");
+    assert!(project_row(project.id).await?.is_some(), "nothing deleted");
+    force_delete_project(&ws, &project).await?;
+    assert!(project_row(project.id).await?.is_none(), "deleted as the outermost transaction");
+    Ok(())
+}
+
+/// The window's lower edge for milestones (the issues' is in the test above).
+#[laravel::test]
+async fn the_window_takes_milestones_one_second_before_and_not_two(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "lower" }).await?;
+    let minus_one = milestone(&project, "m-1", Some("2026-03-01T08:29:59Z")).await?;
+    let minus_two = milestone(&project, "m-2", Some("2026-03-01T08:29:58Z")).await?;
+    trash(&project, "2026-03-01T08:30:00Z").await?;
+    let response = app.post("/projects/lower/restore").acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
+    let deleted_at = |id: u64| async move {
+        ProjectMilestone::query()
+            .filter(ProjectMilestone::id.eq(id))
+            .first()
+            .await
+            .map(|row| row.unwrap().deleted_at)
+    };
+    assert_eq!(deleted_at(minus_one.id).await?, None);
+    assert_eq!(deleted_at(minus_two.id).await?, Some(at("2026-03-01T08:29:58Z")));
+    Ok(())
+}

@@ -49,6 +49,18 @@ pub async fn trashed_or_live_project_by_slug(ws: &CurrentWorkspace, slug: &str) 
         .ok_or_else(|| laravel::abort_with(404, PROJECT_NOT_FOUND))
 }
 
+/// The live project's row read again and locked (`FOR UPDATE`) until the caller's transaction ends:
+/// the first statement of a project write. A project trashed or deleted since the handler read it is
+/// PHP's "Project not found." (404), where `ws.lock` would refuse it as outside the workspace (403).
+pub async fn lock_project(ws: &CurrentWorkspace, project: &Project) -> laravel::Result<Project> {
+    ws.query::<Project>()
+        .filter(Project::id.eq(project.id))
+        .lock_for_update()
+        .first()
+        .await?
+        .ok_or_else(|| laravel::abort_with(404, PROJECT_NOT_FOUND))
+}
+
 pub fn user_json(user: &User) -> Value {
     json!({ "id": user.id, "name": user.name, "email": user.email })
 }
