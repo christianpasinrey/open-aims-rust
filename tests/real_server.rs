@@ -2753,4 +2753,49 @@ fn a_workspace_lock_holds_one_row_and_never_delays_another_workspace() {
         );
     });
 }
+/// Task 3.11 (taken from task 3.12's list at the controller's request): twenty web `POST /projects`
+/// with team keys at once, five rounds, half linking `ENG` and half `ENG` and `OPS`. Each new
+/// project's team links go through `attach_new`; with `attach`, the `FOR UPDATE` read of the
+/// brand-new `project_id` took the supremum gap of `project_teams` and the creates deadlocked. None
+/// may fail, each project gets its links, and InnoDB counts no deadlock.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn project_creates_with_teams_never_deadlock() {
+    real_test("project_creates", 0, async |w| {
+        let ops = create!(Team::factory() { workspace: &w.workspace, key: "OPS", name: "Operations" })
+            .await
+            .expect("a second team");
+        let before = w.lock_errors().await;
+        let web = w.web_session(&w.ada.user).await;
+        for round in 0..5 {
+            let calls: Vec<_> = (0..20)
+                .map(|n| {
+                    let keys = if n % 2 == 0 {
+                        json!(["ENG"])
+                    } else {
+                        json!(["ENG", "OPS"])
+                    };
+                    w.web_post(
+                        &web,
+                        "/projects",
+                        json!({ "name": format!("Project {round}-{n}"), "team_keys": keys }),
+                    )
+                })
+                .collect();
+            let answers = stream::iter(calls).buffered(20).collect::<Vec<_>>().await;
+            for (status, body) in &answers {
+                assert_eq!(*status, 302, "round {round}: {body}");
+            }
+            let links = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM project_teams JOIN projects ON projects.id = project_teams.project_id \
+                     WHERE projects.name LIKE 'Project {round}-%' AND project_teams.team_id IN ({}, {})",
+                    w.team.id, ops.id
+                )))
+                .await;
+            assert_eq!(links, 30, "round {round}: ten projects with one team, ten with two");
+        }
+        assert_eq!((w.lock_errors().await - before).deadlocks, 0, "no deadlock");
+    });
+}
 // ---- end Phase 3 task 11 ----
