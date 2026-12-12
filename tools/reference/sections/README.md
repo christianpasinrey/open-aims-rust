@@ -63,6 +63,11 @@ Adding a section therefore leaves every existing fixture byte-identical; after a
 `git diff --stat tests/fixtures/php` shows only your new files. After merging a branch that adds a
 section, run the dump again on the merged branch and check the same.
 
+A task that adds or reorders a section must re-run the full dump (twice, from a fresh reference
+database: the two runs must be byte-identical) and commit whatever fixtures move; the byte guard now
+stops a section that rewrites another section's file, so nothing moves silently. The script exits 1
+when a section or a checkpoint stops it.
+
 ## Adding a section, step by step
 
 1. `tools/reference/sections/p<phase>-<task>-<topic>.php` following the contract above.
