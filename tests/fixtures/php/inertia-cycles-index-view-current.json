@@ -1,0 +1,270 @@
+{
+    "component": "cycles/Index",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": {
+                "id": "<id:user:1>",
+                "name": "Sam Owner",
+                "email": "sam@cycles.test",
+                "telegram_username": null,
+                "email_verified_at": "2026-03-02T09:00:00.000000Z",
+                "github_id": null,
+                "github_login": null,
+                "github_avatar_url": null,
+                "two_factor_confirmed_at": null,
+                "created_at": "2026-03-02T09:00:00.000000Z",
+                "updated_at": "2026-03-02T09:00:00.000000Z"
+            }
+        },
+        "workspace": {
+            "id": "<id:workspace:1>",
+            "name": "Cycle Lab",
+            "slug": "cycle-lab",
+            "color": "#6366f1",
+            "logo_url": null,
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Core",
+                    "key": "CYC",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": 3,
+                    "upcoming_cycle_number": 4
+                },
+                {
+                    "id": "<id:team:2>",
+                    "name": "Design",
+                    "key": "DSG",
+                    "icon": null,
+                    "color": "#ec4899",
+                    "current_cycle_number": 1,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:3>",
+                    "name": "Empty",
+                    "key": "EMP",
+                    "icon": null,
+                    "color": "#14b8a6",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                }
+            ],
+            "favourites": []
+        },
+        "user_workspaces": [
+            {
+                "id": "<id:user_workspace:1>",
+                "name": "Cycle Lab",
+                "slug": "cycle-lab",
+                "color": "#6366f1",
+                "logo_url": null,
+                "role": "owner"
+            }
+        ],
+        "sidebarOpen": true,
+        "team": {
+            "id": "<id:team:1>",
+            "name": "Core",
+            "key": "CYC",
+            "color": "#6366f1"
+        },
+        "cycles": [
+            {
+                "id": "<id:cycle:1>",
+                "number": 3,
+                "name": "Sprint 3",
+                "description": "The current one\n\nWith **markdown**",
+                "starts_at": "2026-03-02",
+                "ends_at": "2026-03-16",
+                "completed_at": null,
+                "state": "current",
+                "scope": 8,
+                "started": 1,
+                "completed": 2,
+                "of_capacity": 27,
+                "burndown": {
+                    "points": [
+                        {
+                            "date": "2026-03-02",
+                            "scope": 2,
+                            "started": 1,
+                            "completed": 0,
+                            "projected": false
+                        },
+                        {
+                            "date": "2026-03-03",
+                            "scope": 5,
+                            "started": 1,
+                            "completed": 1,
+                            "projected": false
+                        },
+                        {
+                            "date": "2026-03-04",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        },
+                        {
+                            "date": "2026-03-05",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        },
+                        {
+                            "date": "2026-03-06",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        },
+                        {
+                            "date": "2026-03-07",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        },
+                        {
+                            "date": "2026-03-08",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        },
+                        {
+                            "date": "2026-03-09",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        },
+                        {
+                            "date": "2026-03-10",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        },
+                        {
+                            "date": "2026-03-11",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        },
+                        {
+                            "date": "2026-03-12",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        },
+                        {
+                            "date": "2026-03-13",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        },
+                        {
+                            "date": "2026-03-14",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        },
+                        {
+                            "date": "2026-03-15",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        },
+                        {
+                            "date": "2026-03-16",
+                            "scope": 8,
+                            "started": 1,
+                            "completed": 2,
+                            "projected": true
+                        }
+                    ],
+                    "ideal": [
+                        {
+                            "date": "2026-03-02",
+                            "value": 8
+                        },
+                        {
+                            "date": "2026-03-03",
+                            "value": 7.428571428571429
+                        },
+                        {
+                            "date": "2026-03-04",
+                            "value": 6.857142857142858
+                        },
+                        {
+                            "date": "2026-03-05",
+                            "value": 6.285714285714286
+                        },
+                        {
+                            "date": "2026-03-06",
+                            "value": 5.714285714285714
+                        },
+                        {
+                            "date": "2026-03-07",
+                            "value": 5.142857142857142
+                        },
+                        {
+                            "date": "2026-03-08",
+                            "value": 4.571428571428571
+                        },
+                        {
+                            "date": "2026-03-09",
+                            "value": 4
+                        },
+                        {
+                            "date": "2026-03-10",
+                            "value": 3.428571428571429
+                        },
+                        {
+                            "date": "2026-03-11",
+                            "value": 2.8571428571428568
+                        },
+                        {
+                            "date": "2026-03-12",
+                            "value": 2.2857142857142856
+                        },
+                        {
+                            "date": "2026-03-13",
+                            "value": 1.7142857142857144
+                        },
+                        {
+                            "date": "2026-03-14",
+                            "value": 1.1428571428571432
+                        },
+                        {
+                            "date": "2026-03-15",
+                            "value": 0.5714285714285712
+                        },
+                        {
+                            "date": "2026-03-16",
+                            "value": 0
+                        }
+                    ],
+                    "finalScope": 8
+                }
+            }
+        ],
+        "filters": {
+            "team": "CYC",
+            "view": "current",
+            "sort": null
+        }
+    },
+    "url": "/cycles?view=current"
+}
