@@ -164,7 +164,7 @@ $p310_alphaSlug = 'p310-alpha-lab';
 $p310_email = static fn (?int $id): ?string => $id === null ? null : DB::table('users')->where('id', $id)->value('email');
 $p310_iso = static fn ($date): ?string => $date === null ? null : Carbon::parse($date, 'UTC')->utc()->format('Y-m-d\TH:i:s\Z');
 $p310_workspaceIds = [$p310_a['workspace']->id, $p310_b['workspace']->id];
-$p310_snap = static function (?string $teamKey, ?string $initiativeName) use ($p310_email, $p310_iso, $p310_workspaceIds): array {
+$p310_snap = static function (?string $teamKey, ?string $initiativeName, ?string $identifier) use ($p310_email, $p310_iso, $p310_workspaceIds): array {
     $initiatives = DB::table('initiatives')->whereIn('workspace_id', $p310_workspaceIds);
     $teams = DB::table('teams')->whereIn('workspace_id', $p310_workspaceIds)->pluck('id');
     $team = $teamKey === null ? null : DB::table('teams')->whereIn('workspace_id', $p310_workspaceIds)->where('key', strtoupper($teamKey))->first();
@@ -179,6 +179,7 @@ $p310_snap = static function (?string $teamKey, ?string $initiativeName) use ($p
         'last_cycle' => $last === null ? null : [
             (int) $last->number, $last->name, $last->description, $p310_iso($last->starts_at), $p310_iso($last->ends_at), $p310_iso($last->completed_at),
         ],
+        'issue_due_date' => $identifier === null ? null : DB::table('issues')->where('workspace_id', $p310_workspaceIds[0])->where('team_id', DB::table('teams')->where('workspace_id', $p310_workspaceIds[0])->where('key', strtoupper(explode('-', $identifier)[0]))->value('id'))->where('number', (int) explode('-', $identifier)[1])->value('due_date'),
         'initiatives' => (clone $initiatives)->count(),
         'initiative' => $row === null ? null : [
             'workspace' => DB::table('workspaces')->where('id', $row->workspace_id)->value('slug'),
@@ -248,7 +249,7 @@ $p310_run = static function (array $cases) use (&$p310_entries, &$p310_slugs, $k
             'name' => $name, 'tool' => $tool, 'as' => $as,
             'arguments' => $arguments === [] ? new stdClass : $arguments,
             'response' => $response,
-            'effects' => $p310_snap(is_string($arguments['team_key'] ?? null) ? $arguments['team_key'] : null, $target),
+            'effects' => $p310_snap(is_string($arguments['team_key'] ?? null) ? $arguments['team_key'] : null, $target, $tool === 'issues-update' ? $arguments['identifier'] : null),
         ];
     }
 };
@@ -462,12 +463,55 @@ $p310_run([
     ['board_overview_blank_workspace_slug_is_the_first_membership', 'board-overview', 'user_e', ['workspace_slug' => '']],
 ]);
 
-// 8. Forms of a date that PHP's rule reads and this port's shared `date` rule does not (an ISO 8601 `T`
-// with a `Z` or an offset). Last, so that what they write in PHP shifts nothing of the cases above.
+// 8. The forms a date argument may take (task 3.10 fix round 1, I3): what PHP's `date` rule accepts and what it
+// STORES, on a timestamp column (cycles-create), a date column (initiatives-create) and a Phase 2 tool
+// (issues-update's due date), and `after_or_equal` with mixed forms. Last, so that what these write shifts nothing above.
 $p310_run([
-    ['cycles_create_with_t_and_z', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-05-06T08:00:00Z', 'ends_at' => '2026-05-07T17:45:00Z']],
-    ['cycles_create_with_an_offset', 'cycles-create', 'user_a', ['team_key' => 'ENG', 'starts_at' => '2026-05-08T10:00:00+02:00', 'ends_at' => '2026-05-09T10:00:00+02:00']],
-    ['initiatives_create_dates_with_t_and_z', 'initiatives-create', 'user_a', ['name' => 'Zulu', 'start_date' => '2026-02-01T08:00:00Z', 'target_date' => '2026-03-01T10:00:00+01:00']],
+    ['cycles_create_date_plain', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-03-01', 'ends_at' => '2026-03-02']],
+    ['cycles_create_date_t_and_z', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-03-01T08:00:00Z', 'ends_at' => '2026-03-01T17:45:00Z']],
+    ['cycles_create_date_offset_plus', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-03-01T01:00:00+02:00', 'ends_at' => '2026-03-02T01:00:00+02:00']],
+    ['cycles_create_date_offset_minus', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-03-04T23:30:00-05:00', 'ends_at' => '2026-03-05T23:30:00-05:00']],
+    ['cycles_create_date_offset_no_colon', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-03-06T10:00:00+0200', 'ends_at' => '2026-03-07T10:00:00+0200']],
+    ['cycles_create_date_fraction', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-03-08T10:00:00.123Z', 'ends_at' => '2026-03-09T10:00:00.456Z']],
+    ['cycles_create_date_space_no_seconds', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-03-10 10:00', 'ends_at' => '2026-03-11 10:00']],
+    ['cycles_create_date_lowercase_t', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-03-18t10:00:00z', 'ends_at' => '2026-03-19t10:00:00z']],
+    ['cycles_create_date_garbage', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => 'garbage', 'ends_at' => 'garbage']],
+    ['cycles_create_date_word_tomorrow', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => 'tomorrow', 'ends_at' => 'next monday']],
+    ['cycles_create_date_impossible_day', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-02-30', 'ends_at' => '2026-02-31']],
+    ['cycles_create_date_mixed_forms_in_order', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-03-20T10:00:00+02:00', 'ends_at' => '2026-03-20T09:00:00Z']],
+    ['cycles_create_date_mixed_forms_out_of_order', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-03-21T10:00:00+02:00', 'ends_at' => '2026-03-21T07:00:00Z']],
+    ['cycles_create_date_end_one_second_before', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '2026-03-22T10:00:00Z', 'ends_at' => '2026-03-22T09:59:59Z']],
+    ['initiatives_create_date_plain', 'initiatives-create', 'user_a', ['name' => 'Dated plain', 'start_date' => '2026-03-01', 'target_date' => '2026-03-02']],
+    ['initiatives_create_date_t_and_z', 'initiatives-create', 'user_a', ['name' => 'Dated t_and_z', 'start_date' => '2026-03-01T08:00:00Z', 'target_date' => '2026-03-01T17:45:00Z']],
+    ['initiatives_create_date_offset_plus', 'initiatives-create', 'user_a', ['name' => 'Dated offset_plus', 'start_date' => '2026-03-01T01:00:00+02:00', 'target_date' => '2026-03-02T01:00:00+02:00']],
+    ['initiatives_create_date_offset_minus', 'initiatives-create', 'user_a', ['name' => 'Dated offset_minus', 'start_date' => '2026-03-04T23:30:00-05:00', 'target_date' => '2026-03-05T23:30:00-05:00']],
+    ['initiatives_create_date_offset_no_colon', 'initiatives-create', 'user_a', ['name' => 'Dated offset_no_colon', 'start_date' => '2026-03-06T10:00:00+0200', 'target_date' => '2026-03-07T10:00:00+0200']],
+    ['initiatives_create_date_fraction', 'initiatives-create', 'user_a', ['name' => 'Dated fraction', 'start_date' => '2026-03-08T10:00:00.123Z', 'target_date' => '2026-03-09T10:00:00.456Z']],
+    ['initiatives_create_date_space_no_seconds', 'initiatives-create', 'user_a', ['name' => 'Dated space_no_seconds', 'start_date' => '2026-03-10 10:00', 'target_date' => '2026-03-11 10:00']],
+    ['initiatives_create_date_lowercase_t', 'initiatives-create', 'user_a', ['name' => 'Dated lowercase_t', 'start_date' => '2026-03-18t10:00:00z', 'target_date' => '2026-03-19t10:00:00z']],
+    ['initiatives_create_date_garbage', 'initiatives-create', 'user_a', ['name' => 'Dated garbage', 'start_date' => 'garbage', 'target_date' => 'garbage']],
+    ['initiatives_create_date_word_tomorrow', 'initiatives-create', 'user_a', ['name' => 'Dated word_tomorrow', 'start_date' => 'tomorrow', 'target_date' => 'next monday']],
+    ['initiatives_create_date_impossible_day', 'initiatives-create', 'user_a', ['name' => 'Dated impossible_day', 'start_date' => '2026-02-30', 'target_date' => '2026-02-31']],
+    ['issues_update_date_form_plain', 'issues-update', 'user_a', ['identifier' => 'ENG-2', 'skip_plan' => true, 'due_date' => '2026-03-01']],
+    ['issues_update_date_form_t_and_z', 'issues-update', 'user_a', ['identifier' => 'ENG-2', 'skip_plan' => true, 'due_date' => '2026-03-02T23:30:00Z']],
+    ['issues_update_date_form_offset_plus', 'issues-update', 'user_a', ['identifier' => 'ENG-2', 'skip_plan' => true, 'due_date' => '2026-03-03T01:00:00+02:00']],
+    ['issues_update_date_form_offset_minus', 'issues-update', 'user_a', ['identifier' => 'ENG-2', 'skip_plan' => true, 'due_date' => '2026-03-04T23:30:00-05:00']],
+    ['issues_update_date_form_space_time', 'issues-update', 'user_a', ['identifier' => 'ENG-2', 'skip_plan' => true, 'due_date' => '2026-03-06 10:00:00']],
+    ['issues_update_date_form_garbage', 'issues-update', 'user_a', ['identifier' => 'ENG-2', 'skip_plan' => true, 'due_date' => 'garbage']],
+    ['issues_update_date_form_null', 'issues-update', 'user_a', ['identifier' => 'ENG-2', 'skip_plan' => true, 'due_date' => null]],
+]);
+
+// 9. Forms PHP's rule reads and this port's does not (a bare number is a Unix time to PHP, which stores 1970; a US date
+// is read as month first): refused here, recorded as deviations. Last of all, so that what PHP writes shifts nothing above.
+$p310_run([
+    ['cycles_create_date_bare_number', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => 20260312, 'ends_at' => 20260313]],
+    ['cycles_create_date_numeric_string', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '20260314', 'ends_at' => '20260315']],
+    ['cycles_create_date_us_slashes', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => '03/16/2026', 'ends_at' => '03/17/2026']],
+    ['cycles_create_date_bare_number_with_a_date', 'cycles-create', 'user_a', ['team_key' => 'DES', 'starts_at' => 20260710, 'ends_at' => '2026-07-11']],
+    ['initiatives_create_date_bare_number', 'initiatives-create', 'user_a', ['name' => 'Dated bare_number', 'start_date' => 20260312, 'target_date' => 20260313]],
+    ['initiatives_create_date_numeric_string', 'initiatives-create', 'user_a', ['name' => 'Dated numeric_string', 'start_date' => '20260314', 'target_date' => '20260315']],
+    ['initiatives_create_date_us_slashes', 'initiatives-create', 'user_a', ['name' => 'Dated us_slashes', 'start_date' => '03/16/2026', 'target_date' => '03/17/2026']],
+    ['issues_update_date_form_bare_number', 'issues-update', 'user_a', ['identifier' => 'ENG-2', 'skip_plan' => true, 'due_date' => 20260305]],
 ]);
 
 // A created initiative's slug is random: write it as a placeholder, in answers and effects.

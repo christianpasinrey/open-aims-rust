@@ -392,7 +392,8 @@ pub async fn replay_all(app: &Application, cases: &[Value]) -> laravel::Result<V
             slugs.register(name, created["slug"].as_str().unwrap());
         }
         let team_key = arguments["team_key"].as_str();
-        let effects = slugs.swap(&Box::pin(snapshot(team_key, initiative)).await?);
+        let identifier = (tool == "issues-update").then(|| arguments["identifier"].as_str()).flatten();
+        let effects = slugs.swap(&Box::pin(snapshot(team_key, initiative, identifier)).await?);
 
         let mut reply = reply;
         if let Some(text) = reply["result"]["content"][0]["text"].as_str().map(str::to_owned) {
@@ -419,7 +420,25 @@ async fn email(id: Option<u64>) -> laravel::Result<Value> {
 }
 
 /// The section's `$p310_snap`.
-pub async fn snapshot(team_key: Option<&str>, initiative: Option<&str>) -> laravel::Result<Value> {
+pub async fn snapshot(
+    team_key: Option<&str>,
+    initiative: Option<&str>,
+    identifier: Option<&str>,
+) -> laravel::Result<Value> {
+    let due_date = match identifier.and_then(|text| text.split_once('-')) {
+        Some((key, number)) => {
+            let team = Team::query().filter(Team::key.eq(key.to_ascii_uppercase())).first().await?;
+            match (team, number.parse::<u64>()) {
+                (Some(team), Ok(number)) => Issue::query()
+                    .filter(Issue::team_id.eq(team.id) & Issue::number.eq(number))
+                    .first()
+                    .await?
+                    .map(|issue| issue.due_date.map(|day| day.to_string())),
+                _ => None,
+            }
+        }
+        None => None,
+    };
     let team = match team_key {
         Some(key) => {
             Team::query()
@@ -484,6 +503,7 @@ pub async fn snapshot(team_key: Option<&str>, initiative: Option<&str>) -> larav
         None => Value::Null,
     };
     Ok(json!({
+        "issue_due_date": due_date,
         "cycles": Cycle::query().count().await?,
         "cycle_numbers": numbers,
         "last_cycle": last.map(|cycle| json!([
@@ -504,24 +524,25 @@ pub fn deviation(case: &str) -> Option<&'static str> {
         "cycles_create_number_taken" => "The number has already been taken.",
         // PHP stores up to 32 characters in a column of 9 (decision D30): -32603 from 10 characters.
         "initiatives_create_color_10_is_a_failure_in_php" => "The color field must not be greater than 9 characters.",
-        // The shared `date` rule reads `Y-m-d` and `Y-m-d H:i:s`, not an ISO 8601 `T` with a `Z` or an offset
-        // (task 3.9's project dates have the same narrowing): PHP stores these, here they are refused.
-        "cycles_create_with_t_and_z" | "cycles_create_with_an_offset" => {
+        // PHP's `date` rule reads a bare number (stored as a Unix time: 1970) and a month-first US date; this
+        // port's does not (`is_valid_date`): these forms are refused here, PHP stores them.
+        "cycles_create_date_bare_number" | "cycles_create_date_numeric_string" | "cycles_create_date_us_slashes" => {
             "The starts at field must be a valid date. The ends at field must be a valid date."
         }
-        "initiatives_create_dates_with_t_and_z" => {
+        "cycles_create_date_bare_number_with_a_date" => "The starts at field must be a valid date.",
+        "initiatives_create_date_bare_number"
+        | "initiatives_create_date_numeric_string"
+        | "initiatives_create_date_us_slashes" => {
             "The target date field must be a valid date. The start date field must be a valid date."
         }
+        "issues_update_date_form_bare_number" => "The due date field must be a valid date.",
         _ => return None,
     })
 }
 
 /// The cases where PHP writes a row this port refuses (see [`deviation`]): nothing is written here.
 pub fn writes_nothing(case: &str) -> bool {
-    matches!(
-        case,
-        "cycles_create_with_t_and_z" | "cycles_create_with_an_offset" | "initiatives_create_dates_with_t_and_z"
-    )
+    deviation(case).is_some_and(|text| text.contains("valid date"))
 }
 
 /// PHP's text with the colour rule's limit changed (`max:32` is `max:9`, decision D30).

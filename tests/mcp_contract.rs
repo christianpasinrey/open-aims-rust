@@ -346,6 +346,10 @@ const LENIENT: &[(&str, &str)] = &[
         "initiatives_create_state_null_is_planned",
         "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
     ),
+    (
+        "issues_update_date_form_null",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
     // ---- end Phase 3 task 10 ----
     // ---- Task 2.8 ----
     (
@@ -434,9 +438,19 @@ const REFUSED_FOR_ITS_VALUE: &[&str] = &[
     "initiatives_create_icon_65",
     "initiatives_create_dates_not_dates",
     "initiatives_create_validation_errors",
-    "cycles_create_with_t_and_z",
-    "cycles_create_with_an_offset",
-    "initiatives_create_dates_with_t_and_z",
+    "cycles_create_date_garbage",
+    "cycles_create_date_word_tomorrow",
+    "cycles_create_date_impossible_day",
+    "cycles_create_date_mixed_forms_out_of_order",
+    "cycles_create_date_end_one_second_before",
+    "initiatives_create_date_garbage",
+    "initiatives_create_date_word_tomorrow",
+    "initiatives_create_date_impossible_day",
+    "issues_update_date_form_garbage",
+    "cycles_create_date_numeric_string",
+    "cycles_create_date_us_slashes",
+    "initiatives_create_date_numeric_string",
+    "initiatives_create_date_us_slashes",
     // ---- end Phase 3 task 10 ----
     "issues_get_invalid_identifier",
     "board_issue_invalid_identifier",
