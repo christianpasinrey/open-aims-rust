@@ -16,6 +16,13 @@ const TEAM_CREATE_ATTEMPTS: u32 = 5;
 /// I1, measured in task 3.11). The framework's own retry (`transaction_with_attempts`) runs again at
 /// once and met the same cycle three times in a row in one of three probe runs; the pause lets the
 /// other two finish first.
+///
+/// **Outermost only.** A deadlock rolls back the whole server-side transaction, so a retry inside a
+/// caller's transaction would run again on a connection whose work InnoDB already undid, its
+/// statements committing one by one (the framework caps a nested `transaction_with_attempts` at one
+/// attempt for this reason). The helper cannot see the depth itself (`laravel-rust-database` 0.3.0
+/// exposes it only on an open `Transaction`), so each attempt's transaction calls [`outermost`]
+/// first: nested, the root refuses to run at all.
 pub async fn retrying_deadlocks<T, F>(mut attempt: impl FnMut() -> F) -> laravel::Result<T>
 where
     F: Future<Output = laravel::Result<T>>,
@@ -40,4 +47,17 @@ fn is_deadlock(error: &laravel::Error) -> bool {
         .downcast_ref::<db::DatabaseError>()
         .and_then(db::DatabaseError::as_server_error)
         .is_some_and(|server| server.kind == db::ErrorKind::Deadlock)
+}
+
+/// The guard of a root that [`retrying_deadlocks`] runs: `level` is its transaction's
+/// (`Transaction::level()`, 1 for the outermost). A client-side check, no statement, so the
+/// root's lock stays its first statement.
+pub fn outermost(level: usize) -> laravel::Result<()> {
+    if level == 1 {
+        Ok(())
+    } else {
+        Err(laravel::Error::msg(
+            "a root that retries deadlocks must be the outermost transaction",
+        ))
+    }
 }

@@ -440,29 +440,33 @@ async fn a_failure_while_provisioning_rolls_the_team_back(app: Application) -> l
     Ok(())
 }
 
+/// `create_team` re-runs its whole transaction after a deadlock, which is only sound as the outermost
+/// transaction: nested, it refuses to run (final review m4; it used to join the caller's transaction,
+/// where a deadlock would have re-run it on a connection InnoDB had already rolled back).
 #[laravel::test]
-async fn create_team_rolls_back_with_an_outer_transaction_too(app: Application) -> laravel::Result<()> {
+async fn create_team_refuses_to_run_inside_another_transaction(app: Application) -> laravel::Result<()> {
     let world = World::new(&app).await?;
     let ws = world.a.door().await?;
+    let input = || NewTeam {
+        name: "Later".into(),
+        key: Some("LATER".into()),
+        color: None,
+        icon: None,
+    };
 
-    let result: laravel::Result<()> = db::transaction(async |_| {
-        create_team(
-            &ws,
-            NewTeam {
-                name: "Later".into(),
-                key: Some("LATER".into()),
-                color: None,
-                icon: None,
-            },
-        )
-        .await?;
-        Err(laravel::Error::msg("the caller fails after the team was made"))
+    let nested: laravel::Result<String> = db::transaction(async |_| match create_team(&ws, input()).await {
+        Ok(_) => Ok("made".to_owned()),
+        Err(error) => Ok(error.to_string()),
     })
     .await;
-
-    assert!(result.is_err());
+    assert_eq!(
+        nested?,
+        "a root that retries deadlocks must be the outermost transaction"
+    );
     assert_eq!(snapshot(&world, "a", "LATER").await?, Value::Null);
 
+    create_team(&ws, input()).await?;
+    assert_ne!(snapshot(&world, "a", "LATER").await?, Value::Null, "outermost, it runs");
     Ok(())
 }
 

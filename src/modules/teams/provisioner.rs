@@ -10,7 +10,7 @@ use laravel::db;
 use laravel::model::Fill;
 use laravel::validation::InvalidInput;
 
-use crate::actions::deadlocks::retrying_deadlocks;
+use crate::actions::deadlocks::{outermost, retrying_deadlocks};
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::teams::models::{Team, WorkflowState};
 
@@ -100,7 +100,13 @@ struct StateRow {
 pub async fn create_team(ws: &CurrentWorkspace, input: NewTeam) -> laravel::Result<Team> {
     retrying_deadlocks(|| {
         let input = input.clone();
-        async move { db::transaction(async |_| create_team_with(ws, input.clone(), &DEFAULT_STATES).await).await }
+        async move {
+            db::transaction(async |transaction| {
+                outermost(transaction.level())?;
+                create_team_with(ws, input.clone(), &DEFAULT_STATES).await
+            })
+            .await
+        }
     })
     .await
 }
