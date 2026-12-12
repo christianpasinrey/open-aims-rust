@@ -13,6 +13,8 @@ use laravel::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::modules::graphs::lifecycle::delete_graphs_of_owners;
+use crate::modules::graphs::models::{Graph, OWNER_MILESTONE, OWNER_PROJECT};
 use crate::modules::issues::models::Issue;
 use crate::modules::media::files::{delete_media_of, remove_files};
 use crate::modules::plans::models::{PROJECT_PLANABLE, Plan};
@@ -89,7 +91,9 @@ pub async fn restore_project(ws: &CurrentWorkspace, project: &Project) -> larave
 
 /// Deletes a trashed `project` for good (decision D26: only from the trash). In one transaction, after
 /// the project's lock: the media rows of its resources and its plans (decision D27: PHP leaves them,
-/// and the files stay public), then the project, whose foreign keys take its milestones, members,
+/// and the files stay public), the graphs of the project and of its milestones with their references
+/// and edges (decision D68: PHP leaves them; nodes and the graphs of its issues stay), then the
+/// project, whose foreign keys take its milestones, members,
 /// teams, labels, resources, activities and initiative links, and release its issues and their
 /// milestones. The files are removed once that commits.
 ///
@@ -129,6 +133,15 @@ pub async fn force_delete_project(ws: &CurrentWorkspace, project: &Project) -> l
         for plan in &plans {
             ws.force_delete(plan).await?;
         }
+        // Deviation D68: the graphs of the project and of its milestones go with them (their owner
+        // is gone; nodes stay). PHP's `forceDelete` leaves them with a dangling owner, still on the
+        // map. The project's issues are released, not deleted, so their graphs stay.
+        delete_graphs_of_owners(ws, OWNER_PROJECT, Graph::owner_id.eq(locked.id)).await?;
+        let milestones = ws
+            .query_with_trashed::<ProjectMilestone>()
+            .filter(ProjectMilestone::project_id.eq(locked.id))
+            .select_column(ProjectMilestone::id);
+        delete_graphs_of_owners(ws, OWNER_MILESTONE, Graph::owner_id.is_in(milestones)).await?;
         ws.force_delete(&locked).await?;
         Ok(media)
     })
