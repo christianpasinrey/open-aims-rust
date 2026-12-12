@@ -25,7 +25,7 @@ pub async fn show(ws: CurrentWorkspace, Params(slug): Params<String>) -> laravel
     } else {
         #[allow(clippy::cast_precision_loss)]
         let ratio = completed as f64 / total as f64;
-        (ratio * 100.0).round() / 100.0
+        php_round(ratio, 2)
     });
     let lead = member_users(&ws, project.lead_user_id).await?;
 
@@ -58,4 +58,56 @@ fn summary(body: Option<&str>, max: usize) -> Option<String> {
         return Some(plain);
     }
     Some(format!("{}…", plain.chars().take(max).collect::<String>()))
+}
+
+/// PHP's `round($value, $places)`: half away from zero on the decimal value, so `0.285` rounds to
+/// `0.29` although the double is a hair under it. The scaled value is first cut to 15 significant
+/// digits (what PHP's pre-rounding does), which turns `28.499999999999996` into `28.5`.
+fn php_round(value: f64, places: i32) -> f64 {
+    let factor = 10_f64.powi(places);
+    let scaled: f64 = format!("{:.14e}", value * factor).parse().unwrap_or(value * factor);
+    scaled.round() / factor
+}
+
+#[cfg(test)]
+mod tests {
+    use super::php_round;
+
+    /// `(completed, total, round(completed / total, 2))` where the naive `(x * 100).round() / 100`
+    /// differs, taken from PHP 8.4 (`round($c / $t, 2)`).
+    #[test]
+    fn rounds_decimal_halves_like_php() {
+        for (completed, total, expected) in [
+            (23.0, 40.0, 0.58),
+            (46.0, 80.0, 0.58),
+            (69.0, 120.0, 0.58),
+            (92.0, 160.0, 0.58),
+            (29.0, 200.0, 0.15),
+            (57.0, 200.0, 0.29),
+            (113.0, 200.0, 0.57),
+            (115.0, 200.0, 0.58),
+            (138.0, 240.0, 0.58),
+            (161.0, 280.0, 0.58),
+            (184.0, 320.0, 0.58),
+            (207.0, 360.0, 0.58),
+        ] {
+            assert_eq!(php_round(completed / total, 2), expected, "{completed}/{total}");
+        }
+        assert_eq!(php_round(0.285, 2), 0.29);
+        assert_eq!(php_round(0.145, 2), 0.15);
+        assert_eq!(php_round(1.005, 2), 1.01);
+    }
+
+    /// The exact answer is integer arithmetic: half up of `100 * c / t`.
+    #[test]
+    fn matches_exact_decimal_rounding_for_every_ratio_up_to_400() {
+        for total in 1_u64..=400 {
+            for completed in 0..=total {
+                let exact = ((200 * completed + total) / (2 * total)) as f64 / 100.0;
+                #[allow(clippy::cast_precision_loss)]
+                let ratio = completed as f64 / total as f64;
+                assert_eq!(php_round(ratio, 2), exact, "{completed}/{total}");
+            }
+        }
+    }
 }
