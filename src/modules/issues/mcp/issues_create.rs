@@ -204,6 +204,10 @@ struct NewIssue {
     estimate: Option<f64>,
 }
 
+/// The tool. Its write runs under `db::transaction_with_attempts(3, ..)`, which re-runs it after a
+/// deadlock only when it is the OUTERMOST transaction: the framework retries a root transaction,
+/// never a savepoint. Called inside another transaction (no caller does today), a deadlock would
+/// roll the caller back and fail at once, and the attempt count would mean nothing.
 async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
     let args = validate(&IssuesCreate, arguments)?;
