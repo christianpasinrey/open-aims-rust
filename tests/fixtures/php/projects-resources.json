@@ -1,0 +1,3581 @@
+[
+    {
+        "name": "link_valid",
+        "as": "ada",
+        "at": "2026-03-01T10:01:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "Design doc",
+            "url": "https://example.test/design"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "link",
+                "is_plan": false,
+                "name": "Design doc",
+                "url": "https://example.test/design",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:01:00Z",
+                "updated_at": "2026-03-01T10:01:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_url": "https://example.test/design",
+                    "resource_name": "Design doc",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:01:00Z"
+            }
+        ]
+    },
+    {
+        "name": "link_http_with_query_and_unicode_name",
+        "as": "ada",
+        "at": "2026-03-01T10:02:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "Informe ñ",
+            "url": "http://example.test/a/b?x=1&y=2#frag"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "link",
+                "is_plan": false,
+                "name": "Informe ñ",
+                "url": "http://example.test/a/b?x=1&y=2#frag",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:02:00Z",
+                "updated_at": "2026-03-01T10:02:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_url": "http://example.test/a/b?x=1&y=2#frag",
+                    "resource_name": "Informe ñ",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:02:00Z"
+            }
+        ]
+    },
+    {
+        "name": "link_as_guest",
+        "as": "gus",
+        "at": "2026-03-01T10:03:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "By a guest",
+            "url": "https://example.test/guest"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "link",
+                "is_plan": false,
+                "name": "By a guest",
+                "url": "https://example.test/guest",
+                "created_by": "p35-gus@example.test",
+                "created_at": "2026-03-01T10:03:00Z",
+                "updated_at": "2026-03-01T10:03:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_url": "https://example.test/guest",
+                    "resource_name": "By a guest",
+                    "resource_type": "link"
+                },
+                "actor": "p35-gus@example.test",
+                "occurred_at": "2026-03-01T10:03:00Z"
+            }
+        ]
+    },
+    {
+        "name": "link_on_another_owner",
+        "as": "ada",
+        "at": "2026-03-01T10:04:00Z",
+        "method": "POST",
+        "uri": "/projects/website/resources",
+        "referer": "/projects/website",
+        "fields": {
+            "type": "link",
+            "name": "On the second one",
+            "url": "https://example.test/two"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/website",
+        "resources_added": [
+            {
+                "owner": "website",
+                "type": "link",
+                "is_plan": false,
+                "name": "On the second one",
+                "url": "https://example.test/two",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:04:00Z",
+                "updated_at": "2026-03-01T10:04:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "website",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_url": "https://example.test/two",
+                    "resource_name": "On the second one",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:04:00Z"
+            }
+        ]
+    },
+    {
+        "name": "link_name_200_is_accepted",
+        "as": "ada",
+        "at": "2026-03-01T10:05:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+            "url": "https://example.test/n"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "link",
+                "is_plan": false,
+                "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+                "url": "https://example.test/n",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:05:00Z",
+                "updated_at": "2026-03-01T10:05:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_url": "https://example.test/n",
+                    "resource_name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:05:00Z"
+            }
+        ]
+    },
+    {
+        "name": "link_name_201",
+        "as": "ada",
+        "at": "2026-03-01T10:06:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+            "url": "https://example.test/n"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field must not be greater than 200 characters.",
+            "errors": {
+                "name": [
+                    "The name field must not be greater than 200 characters."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_missing_name",
+        "as": "ada",
+        "at": "2026-03-01T10:07:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_missing_url",
+        "as": "ada",
+        "at": "2026-03-01T10:08:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "No url"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field is required.",
+            "errors": {
+                "url": [
+                    "The url field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_missing_both",
+        "as": "ada",
+        "at": "2026-03-01T10:09:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field is required. (and 1 more error)",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ],
+                "url": [
+                    "The url field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_bad_url",
+        "as": "ada",
+        "at": "2026-03-01T10:10:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "Bad",
+            "url": "not a url"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must be a valid URL.",
+            "errors": {
+                "url": [
+                    "The url field must be a valid URL."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_url_without_scheme",
+        "as": "ada",
+        "at": "2026-03-01T10:11:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "Bad",
+            "url": "example.test/design"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must be a valid URL.",
+            "errors": {
+                "url": [
+                    "The url field must be a valid URL."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_url_1024_is_accepted",
+        "as": "ada",
+        "at": "2026-03-01T10:12:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "Long url",
+            "url": "https://example.test/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "link",
+                "is_plan": false,
+                "name": "Long url",
+                "url": "https://example.test/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:12:00Z",
+                "updated_at": "2026-03-01T10:12:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_url": "https://example.test/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "resource_name": "Long url",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:12:00Z"
+            }
+        ]
+    },
+    {
+        "name": "link_url_1025",
+        "as": "ada",
+        "at": "2026-03-01T10:13:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "Long url",
+            "url": "https://example.test/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must not be greater than 1024 characters.",
+            "errors": {
+                "url": [
+                    "The url field must not be greater than 1024 characters."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_url_javascript",
+        "as": "ada",
+        "at": "2026-03-01T10:14:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "Script",
+            "url": "javascript:alert(1)"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must be a valid URL.",
+            "errors": {
+                "url": [
+                    "The url field must be a valid URL."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_url_javascript_with_slashes",
+        "as": "ada",
+        "at": "2026-03-01T10:15:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "Script",
+            "url": "javascript://example.test/%0Aalert(1)"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must be a valid URL.",
+            "errors": {
+                "url": [
+                    "The url field must be a valid URL."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_url_data",
+        "as": "ada",
+        "at": "2026-03-01T10:16:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "Data",
+            "url": "data:text/html,<script>alert(1)</script>"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must be a valid URL.",
+            "errors": {
+                "url": [
+                    "The url field must be a valid URL."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_url_ftp",
+        "as": "ada",
+        "at": "2026-03-01T10:17:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "Ftp",
+            "url": "ftp://example.test/file"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "link",
+                "is_plan": false,
+                "name": "Ftp",
+                "url": "ftp://example.test/file",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:17:00Z",
+                "updated_at": "2026-03-01T10:17:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_url": "ftp://example.test/file",
+                    "resource_name": "Ftp",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:17:00Z"
+            }
+        ]
+    },
+    {
+        "name": "link_url_mailto",
+        "as": "ada",
+        "at": "2026-03-01T10:18:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "Mail",
+            "url": "mailto:someone@example.test"
+        },
+        "status": 422,
+        "response": {
+            "message": "The url field must be a valid URL.",
+            "errors": {
+                "url": [
+                    "The url field must be a valid URL."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_name_and_url_are_trimmed",
+        "as": "ada",
+        "at": "2026-03-01T10:19:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "  Padded name \t",
+            "url": "  https://example.test/padded  "
+        },
+        "status": 302,
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "link",
+                "is_plan": false,
+                "name": "Padded name",
+                "url": "https://example.test/padded",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:19:00Z",
+                "updated_at": "2026-03-01T10:19:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_url": "https://example.test/padded",
+                    "resource_name": "Padded name",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:19:00Z"
+            }
+        ]
+    },
+    {
+        "name": "link_empty_name",
+        "as": "ada",
+        "at": "2026-03-01T10:20:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_blank_name",
+        "as": "ada",
+        "at": "2026-03-01T10:21:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "   ",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field is required.",
+            "errors": {
+                "name": [
+                    "The name field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "link_name_not_a_string",
+        "as": "ada",
+        "at": "2026-03-01T10:22:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": [
+                "x"
+            ],
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "type_missing",
+        "as": "ada",
+        "at": "2026-03-01T10:23:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "Resource type must be \"file\" or \"link\"."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "type_other",
+        "as": "ada",
+        "at": "2026-03-01T10:24:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "other",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "Resource type must be \"file\" or \"link\"."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "type_uppercase",
+        "as": "ada",
+        "at": "2026-03-01T10:25:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "LINK",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "Resource type must be \"file\" or \"link\"."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "type_with_spaces_is_trimmed",
+        "as": "ada",
+        "at": "2026-03-01T10:26:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": " link ",
+            "name": "Trimmed type",
+            "url": "https://example.test/t"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "link",
+                "is_plan": false,
+                "name": "Trimmed type",
+                "url": "https://example.test/t",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:26:00Z",
+                "updated_at": "2026-03-01T10:26:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_url": "https://example.test/t",
+                    "resource_name": "Trimmed type",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:26:00Z"
+            }
+        ]
+    },
+    {
+        "name": "type_array",
+        "as": "ada",
+        "at": "2026-03-01T10:27:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": [
+                "link"
+            ],
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 422,
+        "response": {
+            "message": "Resource type must be \"file\" or \"link\"."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_pdf",
+        "as": "ada",
+        "at": "2026-03-01T10:28:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "report.pdf",
+            "content_b64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlcgo8PCAvUm9vdCAxIDAgUiA+PgolJUVPRgo="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "report.pdf",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:28:00Z",
+                "updated_at": "2026-03-01T10:28:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "report.pdf",
+                "file_name": "<hash>.pdf",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/pdf",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 77,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:28:00Z",
+                "updated_at": "2026-03-01T10:28:00Z",
+                "stored": true,
+                "stored_size": 77
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "report.pdf",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:28:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_png",
+        "as": "ada",
+        "at": "2026-03-01T10:29:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "photo.png",
+            "content_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "photo.png",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:29:00Z",
+                "updated_at": "2026-03-01T10:29:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "photo.png",
+                "file_name": "<hash>.png",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "image/png",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 70,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:29:00Z",
+                "updated_at": "2026-03-01T10:29:00Z",
+                "stored": true,
+                "stored_size": 70
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "photo.png",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:29:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_txt",
+        "as": "ada",
+        "at": "2026-03-01T10:30:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "notes.txt",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:30:00Z",
+                "updated_at": "2026-03-01T10:30:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "notes.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 24,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:30:00Z",
+                "updated_at": "2026-03-01T10:30:00Z",
+                "stored": true,
+                "stored_size": 24
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "notes.txt",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:30:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_csv",
+        "as": "ada",
+        "at": "2026-03-01T10:31:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "table.csv",
+            "content_b64": "aWQsbmFtZSx0b3RhbAoxLEFkYSwxMAoyLEJlbiwyMAozLENsZW8sMzAK"
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "table.csv",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:31:00Z",
+                "updated_at": "2026-03-01T10:31:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "table.csv",
+                "file_name": "<hash>.csv",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/csv",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 42,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:31:00Z",
+                "updated_at": "2026-03-01T10:31:00Z",
+                "stored": true,
+                "stored_size": 42
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "table.csv",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:31:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_html",
+        "as": "ada",
+        "at": "2026-03-01T10:32:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "plan.html",
+            "content_b64": "PCFkb2N0eXBlIGh0bWw+CjxodG1sPjxoZWFkPjx0aXRsZT5QbGFuPC90aXRsZT48L2hlYWQ+PGJvZHk+PHNjcmlwdD5hbGVydChkb2N1bWVudC5kb21haW4pPC9zY3JpcHQ+PC9ib2R5PjwvaHRtbD4K"
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "plan.html",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:32:00Z",
+                "updated_at": "2026-03-01T10:32:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "plan.html",
+                "file_name": "<hash>.html",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/html",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 114,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:32:00Z",
+                "updated_at": "2026-03-01T10:32:00Z",
+                "stored": true,
+                "stored_size": 114
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "plan.html",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:32:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_svg",
+        "as": "ada",
+        "at": "2026-03-01T10:33:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "logo.svg",
+            "content_b64": "PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0PjxyZWN0IHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCIvPjwvc3ZnPgo="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "logo.svg",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:33:00Z",
+                "updated_at": "2026-03-01T10:33:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "logo.svg",
+                "file_name": "<hash>.svg",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "image/svg+xml",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 164,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:33:00Z",
+                "updated_at": "2026-03-01T10:33:00Z",
+                "stored": true,
+                "stored_size": 164
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "logo.svg",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:33:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_svg_bare",
+        "as": "ada",
+        "at": "2026-03-01T10:34:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "bare.svg",
+            "content_b64": "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMCIgaGVpZ2h0PSIxMCI+PHJlY3Qgd2lkdGg9IjEwIiBoZWlnaHQ9IjEwIi8+PC9zdmc+Cg=="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "bare.svg",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:34:00Z",
+                "updated_at": "2026-03-01T10:34:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "bare.svg",
+                "file_name": "<hash>.svg",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "image/svg+xml",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 100,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:34:00Z",
+                "updated_at": "2026-03-01T10:34:00Z",
+                "stored": true,
+                "stored_size": 100
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "bare.svg",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:34:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_xml",
+        "as": "ada",
+        "at": "2026-03-01T10:35:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "data.xml",
+            "content_b64": "PD94bWwgdmVyc2lvbj0iMS4wIj8+Cjxyb290PjxpdGVtPjE8L2l0ZW0+PC9yb290Pgo="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "data.xml",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:35:00Z",
+                "updated_at": "2026-03-01T10:35:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "data.xml",
+                "file_name": "<hash>.xml",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/xml",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 50,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:35:00Z",
+                "updated_at": "2026-03-01T10:35:00Z",
+                "stored": true,
+                "stored_size": 50
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "data.xml",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:35:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_js",
+        "as": "ada",
+        "at": "2026-03-01T10:36:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "app.js",
+            "content_b64": "ZnVuY3Rpb24gcnVuKCkgeyByZXR1cm4gZG9jdW1lbnQuY29va2llOyB9CnJ1bigpOwo="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "app.js",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:36:00Z",
+                "updated_at": "2026-03-01T10:36:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "app.js",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 50,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:36:00Z",
+                "updated_at": "2026-03-01T10:36:00Z",
+                "stored": true,
+                "stored_size": 50
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "app.js",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:36:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_php_content",
+        "as": "ada",
+        "at": "2026-03-01T10:37:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "harmless.txt",
+            "content_b64": "PD9waHAgZWNobyAneCc7Cg=="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "harmless.txt",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:37:00Z",
+                "updated_at": "2026-03-01T10:37:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "harmless.txt",
+                "file_name": "<hash>",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/x-php",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 16,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:37:00Z",
+                "updated_at": "2026-03-01T10:37:00Z",
+                "stored": true,
+                "stored_size": 16
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "harmless.txt",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:37:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_binary",
+        "as": "ada",
+        "at": "2026-03-01T10:38:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "blob.dat",
+            "content_b64": "AAECA2JpbmFyef/+AA=="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "blob.dat",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:38:00Z",
+                "updated_at": "2026-03-01T10:38:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "blob.dat",
+                "file_name": "<hash>.bin",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/octet-stream",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 13,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:38:00Z",
+                "updated_at": "2026-03-01T10:38:00Z",
+                "stored": true,
+                "stored_size": 13
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "blob.dat",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:38:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_empty",
+        "as": "ada",
+        "at": "2026-03-01T10:39:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "empty.txt",
+            "content_b64": ""
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "empty.txt",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:39:00Z",
+                "updated_at": "2026-03-01T10:39:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "empty.txt",
+                "file_name": "<hash>",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/x-empty",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 0,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:39:00Z",
+                "updated_at": "2026-03-01T10:39:00Z",
+                "stored": true,
+                "stored_size": 0
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "empty.txt",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:39:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_with_a_display_name",
+        "as": "ada",
+        "at": "2026-03-01T10:40:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file",
+            "name": "Quarterly report"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "report.pdf",
+            "content_b64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlcgo8PCAvUm9vdCAxIDAgUiA+PgolJUVPRgo="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "Quarterly report",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:40:00Z",
+                "updated_at": "2026-03-01T10:40:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "report.pdf",
+                "file_name": "<hash>.pdf",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/pdf",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 77,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:40:00Z",
+                "updated_at": "2026-03-01T10:40:00Z",
+                "stored": true,
+                "stored_size": 77
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "Quarterly report",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:40:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_with_a_blank_display_name",
+        "as": "ada",
+        "at": "2026-03-01T10:41:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file",
+            "name": "   "
+        },
+        "status": 422,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "response": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_with_an_empty_display_name",
+        "as": "ada",
+        "at": "2026-03-01T10:42:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file",
+            "name": ""
+        },
+        "status": 422,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "response": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_with_a_padded_display_name",
+        "as": "ada",
+        "at": "2026-03-01T10:43:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file",
+            "name": "  Padded \t"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "Padded",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:43:00Z",
+                "updated_at": "2026-03-01T10:43:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "notes.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 24,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:43:00Z",
+                "updated_at": "2026-03-01T10:43:00Z",
+                "stored": true,
+                "stored_size": 24
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "Padded",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:43:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_display_name_200_is_accepted",
+        "as": "ada",
+        "at": "2026-03-01T10:44:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file",
+            "name": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:44:00Z",
+                "updated_at": "2026-03-01T10:44:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "notes.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 24,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:44:00Z",
+                "updated_at": "2026-03-01T10:44:00Z",
+                "stored": true,
+                "stored_size": 24
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:44:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_display_name_201",
+        "as": "ada",
+        "at": "2026-03-01T10:45:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file",
+            "name": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        },
+        "status": 422,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "response": {
+            "message": "The name field must not be greater than 200 characters.",
+            "errors": {
+                "name": [
+                    "The name field must not be greater than 200 characters."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_display_name_not_a_string",
+        "as": "ada",
+        "at": "2026-03-01T10:46:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file",
+            "name": [
+                "x"
+            ]
+        },
+        "status": 422,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "response": {
+            "message": "The name field must be a string.",
+            "errors": {
+                "name": [
+                    "The name field must be a string."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_as_guest",
+        "as": "gus",
+        "at": "2026-03-01T10:47:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "notes.txt",
+                "url": null,
+                "created_by": "p35-gus@example.test",
+                "created_at": "2026-03-01T10:47:00Z",
+                "updated_at": "2026-03-01T10:47:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "notes.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 24,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:47:00Z",
+                "updated_at": "2026-03-01T10:47:00Z",
+                "stored": true,
+                "stored_size": 24
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "notes.txt",
+                    "resource_type": "file"
+                },
+                "actor": "p35-gus@example.test",
+                "occurred_at": "2026-03-01T10:47:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_on_another_owner",
+        "as": "ada",
+        "at": "2026-03-01T10:48:00Z",
+        "method": "POST",
+        "uri": "/projects/website/resources",
+        "referer": "/projects/website",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "photo.png",
+            "content_b64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+        },
+        "location": "http://localhost/projects/website",
+        "resources_added": [
+            {
+                "owner": "website",
+                "type": "file",
+                "is_plan": false,
+                "name": "photo.png",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:48:00Z",
+                "updated_at": "2026-03-01T10:48:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "photo.png",
+                "file_name": "<hash>.png",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "image/png",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 70,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:48:00Z",
+                "updated_at": "2026-03-01T10:48:00Z",
+                "stored": true,
+                "stored_size": 70
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "website",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "photo.png",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:48:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_traversal_name",
+        "as": "ada",
+        "at": "2026-03-01T10:49:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "../../x.php",
+            "content_b64": "cGxhaW4gdGV4dAo="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "x.php",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:49:00Z",
+                "updated_at": "2026-03-01T10:49:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "x.php",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 11,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:49:00Z",
+                "updated_at": "2026-03-01T10:49:00Z",
+                "stored": true,
+                "stored_size": 11
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "x.php",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:49:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_windows_traversal_name",
+        "as": "ada",
+        "at": "2026-03-01T10:50:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "..\\..\\evil.txt",
+            "content_b64": "cGxhaW4gdGV4dAo="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "evil.txt",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:50:00Z",
+                "updated_at": "2026-03-01T10:50:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "evil.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 11,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:50:00Z",
+                "updated_at": "2026-03-01T10:50:00Z",
+                "stored": true,
+                "stored_size": 11
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "evil.txt",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:50:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_unicode_name",
+        "as": "ada",
+        "at": "2026-03-01T10:51:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "Informe final (v2) ñ.pdf",
+            "content_b64": "JVBERi0xLjQKJSVFT0YK"
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "Informe final (v2) ñ.pdf",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:51:00Z",
+                "updated_at": "2026-03-01T10:51:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "Informe final (v2) ñ.pdf",
+                "file_name": "<hash>.pdf",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/pdf",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 15,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:51:00Z",
+                "updated_at": "2026-03-01T10:51:00Z",
+                "stored": true,
+                "stored_size": 15
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "Informe final (v2) ñ.pdf",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:51:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_original_name_246_chars_without_a_display_name",
+        "as": "ada",
+        "at": "2026-03-01T10:52:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 500,
+        "file": {
+            "client_name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt",
+            "content_b64": "cGxhaW4gdGV4dAo="
+        },
+        "response": {
+            "message": "Server Error"
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_original_name_250_chars_with_a_display_name",
+        "as": "ada",
+        "at": "2026-03-01T10:53:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file",
+            "name": "Short"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt",
+            "content_b64": "cGxhaW4gdGV4dAo="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "Short",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:53:00Z",
+                "updated_at": "2026-03-01T10:53:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 11,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:53:00Z",
+                "updated_at": "2026-03-01T10:53:00Z",
+                "stored": true,
+                "stored_size": 11
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "Short",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:53:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_missing",
+        "as": "ada",
+        "at": "2026-03-01T10:54:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 422,
+        "response": {
+            "message": "The file field is required.",
+            "errors": {
+                "file": [
+                    "The file field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_field_is_text",
+        "as": "ada",
+        "at": "2026-03-01T10:55:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file",
+            "file": "not a file"
+        },
+        "status": 422,
+        "response": {
+            "message": "The file field must be a file.",
+            "errors": {
+                "file": [
+                    "The file field must be a file."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_9mb",
+        "as": "ada",
+        "at": "2026-03-01T10:56:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "nine.bin",
+            "zeros": 9000000
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "nine.bin",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:56:00Z",
+                "updated_at": "2026-03-01T10:56:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "nine.bin",
+                "file_name": "<hash>.bin",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/octet-stream",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 9000000,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T10:56:00Z",
+                "updated_at": "2026-03-01T10:56:00Z",
+                "stored": true,
+                "stored_size": 9000000
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "nine.bin",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T10:56:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_11mb",
+        "as": "ada",
+        "at": "2026-03-01T10:57:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 500,
+        "file": {
+            "client_name": "eleven.bin",
+            "zeros": 11000000
+        },
+        "response": {
+            "message": "Server Error"
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_exactly_25600_kb",
+        "as": "ada",
+        "at": "2026-03-01T10:58:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 500,
+        "file": {
+            "client_name": "twentyfive.bin",
+            "zeros": 26214400
+        },
+        "response": {
+            "message": "Server Error"
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_25601_kb",
+        "as": "ada",
+        "at": "2026-03-01T10:59:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 422,
+        "file": {
+            "client_name": "over.bin",
+            "zeros": 26215424
+        },
+        "response": {
+            "message": "The file field must not be greater than 25600 kilobytes.",
+            "errors": {
+                "file": [
+                    "The file field must not be greater than 25600 kilobytes."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_with_an_empty_client_name",
+        "as": "ada",
+        "at": "2026-03-01T11:00:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 422,
+        "file": {
+            "client_name": "",
+            "content_b64": "aGVsbG8K"
+        },
+        "response": {
+            "message": "The file field is required.",
+            "errors": {
+                "file": [
+                    "The file field is required."
+                ]
+            }
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "file_windows_1252_text",
+        "as": "ada",
+        "at": "2026-03-01T11:01:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "latin1.txt",
+            "content_b64": "Q2Fm6SBjcuhtZSBicvts6WUKc2Vjb25kIGxpbmUK"
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "latin1.txt",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:01:00Z",
+                "updated_at": "2026-03-01T11:01:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "latin1.txt",
+                "file_name": "<hash>.txt",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/plain",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 30,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T11:01:00Z",
+                "updated_at": "2026-03-01T11:01:00Z",
+                "stored": true,
+                "stored_size": 30
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "latin1.txt",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T11:01:00Z"
+            }
+        ]
+    },
+    {
+        "name": "file_windows_1252_csv",
+        "as": "ada",
+        "at": "2026-03-01T11:02:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "latin1.csv",
+            "content_b64": "aWQsbmFtZSxjaXR5CjEsSm9z6SxN4WxhZ2EKMixSZW7pZSxPcmzpYW5zCg=="
+        },
+        "location": "http://localhost/projects/platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "latin1.csv",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:02:00Z",
+                "updated_at": "2026-03-01T11:02:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "latin1.csv",
+                "file_name": "<hash>.csv",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "text/csv",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 43,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T11:02:00Z",
+                "updated_at": "2026-03-01T11:02:00Z",
+                "stored": true,
+                "stored_size": 43
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "latin1.csv",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T11:02:00Z"
+            }
+        ]
+    },
+    {
+        "name": "add_to_an_unknown_owner",
+        "as": "ada",
+        "at": "2026-03-01T11:03:00Z",
+        "method": "POST",
+        "uri": "/projects/nope/resources",
+        "referer": "/projects/nope",
+        "fields": {
+            "type": "link",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "add_to_an_unknown_owner_invalid_type",
+        "as": "ada",
+        "at": "2026-03-01T11:04:00Z",
+        "method": "POST",
+        "uri": "/projects/nope/resources",
+        "referer": "/projects/nope",
+        "fields": {
+            "type": "other"
+        },
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "add_to_an_owner_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T11:05:00Z",
+        "method": "POST",
+        "uri": "/projects/rollout/resources",
+        "referer": "/projects/rollout",
+        "fields": {
+            "type": "link",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "add_to_an_owner_of_another_workspace_invalid_type",
+        "as": "ada",
+        "at": "2026-03-01T11:06:00Z",
+        "method": "POST",
+        "uri": "/projects/rollout/resources",
+        "referer": "/projects/rollout",
+        "fields": {
+            "type": "other"
+        },
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "b_link",
+        "as": "ben",
+        "at": "2026-03-01T11:07:00Z",
+        "method": "POST",
+        "uri": "/projects/rollout/resources",
+        "referer": "/projects/rollout",
+        "fields": {
+            "type": "link",
+            "name": "B link",
+            "url": "https://example.test/b"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/rollout",
+        "resources_added": [
+            {
+                "owner": "rollout",
+                "type": "link",
+                "is_plan": false,
+                "name": "B link",
+                "url": "https://example.test/b",
+                "created_by": "p35-ben@example.test",
+                "created_at": "2026-03-01T11:07:00Z",
+                "updated_at": "2026-03-01T11:07:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "rollout",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_url": "https://example.test/b",
+                    "resource_name": "B link",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ben@example.test",
+                "occurred_at": "2026-03-01T11:07:00Z"
+            }
+        ]
+    },
+    {
+        "name": "b_file",
+        "as": "ben",
+        "at": "2026-03-01T11:08:00Z",
+        "method": "POST",
+        "uri": "/projects/rollout/resources",
+        "referer": "/projects/rollout",
+        "fields": {
+            "type": "file"
+        },
+        "status": 302,
+        "file": {
+            "client_name": "report.pdf",
+            "content_b64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlcgo8PCAvUm9vdCAxIDAgUiA+PgolJUVPRgo="
+        },
+        "location": "http://localhost/projects/rollout",
+        "resources_added": [
+            {
+                "owner": "rollout",
+                "type": "file",
+                "is_plan": false,
+                "name": "report.pdf",
+                "url": null,
+                "created_by": "p35-ben@example.test",
+                "created_at": "2026-03-01T11:08:00Z",
+                "updated_at": "2026-03-01T11:08:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [
+            {
+                "model_type": "App\\Modules\\Projects\\Models\\ProjectResource",
+                "uuid_is_v4": true,
+                "collection_name": "attachment",
+                "name": "report.pdf",
+                "file_name": "<hash>.pdf",
+                "file_name_hash_is_40_chars": true,
+                "mime_type": "application/pdf",
+                "disk": "public",
+                "conversions_disk": "public",
+                "size": 77,
+                "manipulations": "[]",
+                "custom_properties": "[]",
+                "generated_conversions": "[]",
+                "responsive_images": "[]",
+                "order_column": 1,
+                "created_at": "2026-03-01T11:08:00Z",
+                "updated_at": "2026-03-01T11:08:00Z",
+                "stored": true,
+                "stored_size": 77
+            }
+        ],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "rollout",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_name": "report.pdf",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ben@example.test",
+                "occurred_at": "2026-03-01T11:08:00Z"
+            }
+        ]
+    },
+    {
+        "name": "add_as_ben_to_an_owner_of_alpha",
+        "as": "ben",
+        "at": "2026-03-01T11:09:00Z",
+        "method": "POST",
+        "uri": "/projects/platform/resources",
+        "referer": "/projects/platform",
+        "fields": {
+            "type": "link",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "add_to_a_slug_in_another_case",
+        "as": "ada",
+        "at": "2026-03-01T11:10:00Z",
+        "method": "POST",
+        "uri": "/projects/Platform/resources",
+        "referer": "/projects/Platform",
+        "fields": {
+            "type": "link",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/Platform",
+        "resources_added": [
+            {
+                "owner": "platform",
+                "type": "link",
+                "is_plan": false,
+                "name": "x",
+                "url": "https://example.test/x",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:10:00Z",
+                "updated_at": "2026-03-01T11:10:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_url": "https://example.test/x",
+                    "resource_name": "x",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T11:10:00Z"
+            }
+        ]
+    },
+    {
+        "name": "old_project_link_while_live",
+        "as": "ada",
+        "at": "2026-03-01T11:11:00Z",
+        "method": "POST",
+        "uri": "/projects/old/resources",
+        "referer": "/projects/old",
+        "fields": {
+            "type": "link",
+            "name": "Before the trash",
+            "url": "https://example.test/old"
+        },
+        "status": 302,
+        "location": "http://localhost/projects/old",
+        "resources_added": [
+            {
+                "owner": "old",
+                "type": "link",
+                "is_plan": false,
+                "name": "Before the trash",
+                "url": "https://example.test/old",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T11:11:00Z",
+                "updated_at": "2026-03-01T11:11:00Z"
+            }
+        ],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "old",
+                "kind": "resource_added",
+                "payload": {
+                    "resource_id": "<id>",
+                    "resource_url": "https://example.test/old",
+                    "resource_name": "Before the trash",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T11:11:00Z"
+            }
+        ]
+    },
+    {
+        "name": "trash_old_project",
+        "action": "trash_project",
+        "target": "old",
+        "at": "2026-03-01T11:12:00Z"
+    },
+    {
+        "name": "add_a_link_to_a_trashed_project",
+        "as": "ada",
+        "at": "2026-03-01T11:13:00Z",
+        "method": "POST",
+        "uri": "/projects/old/resources",
+        "referer": "/projects/old",
+        "fields": {
+            "type": "link",
+            "name": "x",
+            "url": "https://example.test/x"
+        },
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "add_a_file_to_a_trashed_project",
+        "as": "ada",
+        "at": "2026-03-01T11:14:00Z",
+        "method": "POST",
+        "uri": "/projects/old/resources",
+        "referer": "/projects/old",
+        "fields": {
+            "type": "file"
+        },
+        "status": 404,
+        "file": {
+            "client_name": "notes.txt",
+            "content_b64": "aGVsbG8gd29ybGQKc2Vjb25kIGxpbmUK"
+        },
+        "response": {
+            "message": "Project not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "add_to_a_trashed_project_invalid_type",
+        "as": "ada",
+        "at": "2026-03-01T11:15:00Z",
+        "method": "POST",
+        "uri": "/projects/old/resources",
+        "referer": "/projects/old",
+        "fields": {
+            "type": "other"
+        },
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "delete_from_a_trashed_project",
+        "as": "ada",
+        "at": "2026-03-01T11:16:00Z",
+        "method": "DELETE",
+        "uri": "/projects/old/resources/{made:old_project_link_while_live}",
+        "referer": "/projects/old",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "delete_a_link",
+        "as": "ada",
+        "at": "2026-03-01T11:17:00Z",
+        "method": "DELETE",
+        "uri": "/projects/platform/resources/{made:link_valid}",
+        "referer": "/projects/platform",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/projects/platform",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "platform",
+                "type": "link",
+                "is_plan": false,
+                "name": "Design doc",
+                "url": "https://example.test/design",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:01:00Z",
+                "updated_at": "2026-03-01T10:01:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_removed",
+                "payload": {
+                    "resource_name": "Design doc",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T11:17:00Z"
+            }
+        ]
+    },
+    {
+        "name": "delete_a_link_twice_is_not_found",
+        "as": "ada",
+        "at": "2026-03-01T11:18:00Z",
+        "method": "DELETE",
+        "uri": "/projects/platform/resources/{made:link_valid}",
+        "referer": "/projects/platform",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Resource not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "delete_a_file",
+        "as": "ada",
+        "at": "2026-03-01T11:19:00Z",
+        "method": "DELETE",
+        "uri": "/projects/platform/resources/{made:file_pdf}",
+        "referer": "/projects/platform",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/projects/platform",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "report.pdf",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:28:00Z",
+                "updated_at": "2026-03-01T10:28:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": [
+            {
+                "name": "report.pdf",
+                "file_still_stored": false
+            }
+        ],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_removed",
+                "payload": {
+                    "resource_name": "report.pdf",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T11:19:00Z"
+            }
+        ]
+    },
+    {
+        "name": "delete_a_file_with_a_display_name",
+        "as": "ada",
+        "at": "2026-03-01T11:20:00Z",
+        "method": "DELETE",
+        "uri": "/projects/platform/resources/{made:file_with_a_display_name}",
+        "referer": "/projects/platform",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/projects/platform",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "platform",
+                "type": "file",
+                "is_plan": false,
+                "name": "Quarterly report",
+                "url": null,
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:40:00Z",
+                "updated_at": "2026-03-01T10:40:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": [
+            {
+                "name": "report.pdf",
+                "file_still_stored": false
+            }
+        ],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_removed",
+                "payload": {
+                    "resource_name": "Quarterly report",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T11:20:00Z"
+            }
+        ]
+    },
+    {
+        "name": "delete_as_guest",
+        "as": "gus",
+        "at": "2026-03-01T11:21:00Z",
+        "method": "DELETE",
+        "uri": "/projects/platform/resources/{made:link_as_guest}",
+        "referer": "/projects/platform",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/projects/platform",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "platform",
+                "type": "link",
+                "is_plan": false,
+                "name": "By a guest",
+                "url": "https://example.test/guest",
+                "created_by": "p35-gus@example.test",
+                "created_at": "2026-03-01T10:03:00Z",
+                "updated_at": "2026-03-01T10:03:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "platform",
+                "kind": "resource_removed",
+                "payload": {
+                    "resource_name": "By a guest",
+                    "resource_type": "link"
+                },
+                "actor": "p35-gus@example.test",
+                "occurred_at": "2026-03-01T11:21:00Z"
+            }
+        ]
+    },
+    {
+        "name": "delete_an_unknown_id",
+        "as": "ada",
+        "at": "2026-03-01T11:22:00Z",
+        "method": "DELETE",
+        "uri": "/projects/platform/resources/999999",
+        "referer": "/projects/platform",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Resource not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "delete_id_of_another_owner",
+        "as": "ada",
+        "at": "2026-03-01T11:23:00Z",
+        "method": "DELETE",
+        "uri": "/projects/platform/resources/{made:link_on_another_owner}",
+        "referer": "/projects/platform",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Resource not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "delete_through_the_right_owner",
+        "as": "ada",
+        "at": "2026-03-01T11:24:00Z",
+        "method": "DELETE",
+        "uri": "/projects/website/resources/{made:link_on_another_owner}",
+        "referer": "/projects/website",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/projects/website",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "website",
+                "type": "link",
+                "is_plan": false,
+                "name": "On the second one",
+                "url": "https://example.test/two",
+                "created_by": "p35-ada@example.test",
+                "created_at": "2026-03-01T10:04:00Z",
+                "updated_at": "2026-03-01T10:04:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": [
+            {
+                "owner": "website",
+                "kind": "resource_removed",
+                "payload": {
+                    "resource_name": "On the second one",
+                    "resource_type": "link"
+                },
+                "actor": "p35-ada@example.test",
+                "occurred_at": "2026-03-01T11:24:00Z"
+            }
+        ]
+    },
+    {
+        "name": "delete_id_of_another_workspace_link",
+        "as": "ada",
+        "at": "2026-03-01T11:25:00Z",
+        "method": "DELETE",
+        "uri": "/projects/platform/resources/{made:b_link}",
+        "referer": "/projects/platform",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Resource not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "delete_id_of_another_workspace_file",
+        "as": "ada",
+        "at": "2026-03-01T11:26:00Z",
+        "method": "DELETE",
+        "uri": "/projects/platform/resources/{made:b_file}",
+        "referer": "/projects/platform",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Resource not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "delete_through_an_owner_of_another_workspace",
+        "as": "ada",
+        "at": "2026-03-01T11:27:00Z",
+        "method": "DELETE",
+        "uri": "/projects/rollout/resources/{made:link_http_with_query_and_unicode_name}",
+        "referer": "/projects/rollout",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "delete_unknown_owner",
+        "as": "ada",
+        "at": "2026-03-01T11:28:00Z",
+        "method": "DELETE",
+        "uri": "/projects/nope/resources/1",
+        "referer": "/projects/nope",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "Project not found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "delete_non_numeric_id",
+        "as": "ada",
+        "at": "2026-03-01T11:29:00Z",
+        "method": "DELETE",
+        "uri": "/projects/platform/resources/abc",
+        "referer": "/projects/platform",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "The route projects/platform/resources/abc could not be found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "delete_id_with_a_plus_sign",
+        "as": "ada",
+        "at": "2026-03-01T11:30:00Z",
+        "method": "DELETE",
+        "uri": "/projects/platform/resources/+{made:link_name_200_is_accepted}",
+        "referer": "/projects/platform",
+        "fields": {},
+        "status": 404,
+        "response": {
+            "message": "The route projects/platform/resources/+5 could not be found."
+        },
+        "resources_added": [],
+        "resources_removed": [],
+        "media_added": [],
+        "media_removed": [],
+        "activities_added": []
+    },
+    {
+        "name": "delete_by_ben_his_own_file",
+        "as": "ben",
+        "at": "2026-03-01T11:31:00Z",
+        "method": "DELETE",
+        "uri": "/projects/rollout/resources/{made:b_file}",
+        "referer": "/projects/rollout",
+        "fields": {},
+        "status": 302,
+        "location": "http://localhost/projects/rollout",
+        "resources_added": [],
+        "resources_removed": [
+            {
+                "owner": "rollout",
+                "type": "file",
+                "is_plan": false,
+                "name": "report.pdf",
+                "url": null,
+                "created_by": "p35-ben@example.test",
+                "created_at": "2026-03-01T11:08:00Z",
+                "updated_at": "2026-03-01T11:08:00Z"
+            }
+        ],
+        "media_added": [],
+        "media_removed": [
+            {
+                "name": "report.pdf",
+                "file_still_stored": false
+            }
+        ],
+        "activities_added": [
+            {
+                "owner": "rollout",
+                "kind": "resource_removed",
+                "payload": {
+                    "resource_name": "report.pdf",
+                    "resource_type": "file"
+                },
+                "actor": "p35-ben@example.test",
+                "occurred_at": "2026-03-01T11:31:00Z"
+            }
+        ]
+    }
+]

@@ -17,9 +17,24 @@ use serde_json::{Value, json};
 use tokio::io::AsyncReadExt;
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::modules::cycles::models::CycleResource;
 use crate::modules::issues::models::IssueResource;
-use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, MEDIA_OWNERS, Media, PROJECT_RESOURCE_MEDIA};
+use crate::modules::media::models::{
+    CYCLE_RESOURCE_MEDIA, ISSUE_RESOURCE_MEDIA, MEDIA_OWNERS, Media, PROJECT_RESOURCE_MEDIA,
+};
 use crate::modules::projects::models::ProjectResource;
+
+// The limits of every route that takes an upload (issue, project and cycle resources), so they cannot drift.
+/// PHP accepts a file of 25 MB (`max:25600`); the framework's own limit for a form is 16 MB.
+pub const UPLOAD_LIMIT_MB: usize = 26;
+
+/// The framework's 30 s handler timeout also covers reading the body, which a client on a slow
+/// uplink needs minutes for (26 MB at 1 Mbit/s is about 3.5 minutes). Only the three resource upload
+/// routes (issue, project, cycle) get more. The framework offers no way to read a route's middleware
+/// back, so no test can see this line: `a_request_dropped_after_the_file_was_written_leaves_no_file`
+/// shows that a route's `Timeout` drops the handler, and the number is pinned by this comment and
+/// framework-notes.
+pub const UPLOAD_TIMEOUT_SECONDS: i64 = 300;
 
 pub const DISK: &str = "public";
 pub const ATTACHMENT: &str = "attachment";
@@ -52,6 +67,14 @@ impl Mediable for IssueResource {
 
 impl Mediable for ProjectResource {
     const MORPH_CLASS: &'static str = PROJECT_RESOURCE_MEDIA;
+
+    fn media_owner_id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Mediable for CycleResource {
+    const MORPH_CLASS: &'static str = CYCLE_RESOURCE_MEDIA;
 
     fn media_owner_id(&self) -> u64 {
         self.id
