@@ -5621,14 +5621,13 @@ mod phase_4_door {
         ws_a.trash(&a.issues[0]).await?;
         ws_a.trash(&mine.project).await?;
 
-        let mut expected = mine
-            .graphs
-            .iter()
-            .chain(&odd)
-            .map(|graph| graph.id)
-            .collect::<Vec<_>>();
+        let mut expected = mine.graphs.iter().chain(&odd).map(|graph| graph.id).collect::<Vec<_>>();
         expected.sort_unstable();
-        assert_eq!(graph_ids(&ws_a).await?, expected, "every graph stamped A, whatever its owner");
+        assert_eq!(
+            graph_ids(&ws_a).await?,
+            expected,
+            "every graph stamped A, whatever its owner"
+        );
         assert_eq!(
             ws_a.query::<GraphReference>().pluck(GraphReference::id).await?,
             [mine.reference.id],
@@ -5639,7 +5638,10 @@ mod phase_4_door {
         let b_sees = graph_ids(&ws_b).await?;
         assert!(expected.iter().all(|id| !b_sees.contains(id)), "B sees none of A's");
         assert!(theirs.graphs.iter().all(|graph| b_sees.contains(&graph.id)));
-        assert!(theirs.graphs.iter().all(|graph| !expected.contains(&graph.id)), "A none of B's");
+        assert!(
+            theirs.graphs.iter().all(|graph| !expected.contains(&graph.id)),
+            "A none of B's"
+        );
         Ok(())
     }
 
@@ -5655,7 +5657,10 @@ mod phase_4_door {
         ws_a.force_delete(&absent).await?;
         let left = graph_ids(&ws_a).await?;
         assert!(!left.contains(&mine.graphs[0].id) && !left.contains(&absent.id));
-        assert!(ws_a.query::<GraphReference>().get().await?.is_empty(), "its references went too");
+        assert!(
+            ws_a.query::<GraphReference>().get().await?.is_empty(),
+            "its references went too"
+        );
         assert_eq!(ws_a.query::<GraphNode>().count().await?, 2, "nodes stay");
         Ok(())
     }

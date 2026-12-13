@@ -15,12 +15,7 @@ use crate::modules::graphs::models::Graph;
 /// is never reached.
 pub async fn delete_graphs(ws: &CurrentWorkspace, graphs: Condition) -> laravel::Result<u64> {
     db::transaction(async |_| {
-        let found = ws
-            .query::<Graph>()
-            .filter(graphs)
-            .order_by(Graph::id)
-            .get()
-            .await?;
+        let found = ws.query::<Graph>().filter(graphs).order_by(Graph::id).get().await?;
         for graph in &found {
             ws.force_delete(graph).await?;
         }

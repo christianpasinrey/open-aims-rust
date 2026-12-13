@@ -333,9 +333,9 @@ fn ownership_is_checked<M: WorkspaceOwned>() -> bool {
     }
     directly_owned::<M>()
         || M::REFERENCES.iter().any(|reference| match reference.target {
-            Target::Parent { owns, .. } => PROBE_WORKSPACES.into_iter().all(|probe| {
-                same_sql::<M>(M::in_workspace(probe), owns(M::META.table, reference.column, probe))
-            }),
+            Target::Parent { owns, .. } => PROBE_WORKSPACES
+                .into_iter()
+                .all(|probe| same_sql::<M>(M::in_workspace(probe), owns(M::META.table, reference.column, probe))),
             Target::Member => false,
         })
 }
