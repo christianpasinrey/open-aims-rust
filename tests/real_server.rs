@@ -4908,6 +4908,17 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
             !queued.is_empty(),
             "B's first graph beside a held force delete did not queue on A (the accepted wait is gone?)"
         );
+        // Task 4.2 (review n1): the wait is the one the notes name, B's insert intention on the graph
+        // owner index behind A's shared next-key lock there (the polymorphic graph count), not merely
+        // some wait on `graphs`.
+        let owner_index = "graphs.graphs_owner_type_owner_id_title_unique";
+        assert!(
+            queued.iter().all(|wait| {
+                wait.starts_with(&format!("{owner_index} S <- {owner_index} "))
+                    && wait.ends_with("INSERT_INTENTION")
+            }),
+            "B queues with an insert intention on {owner_index} behind A's S lock: {queued:?}"
+        );
         assert!(
             created.is_ok(),
             "B's graph waits, then is created once A commits: {created:?}"
