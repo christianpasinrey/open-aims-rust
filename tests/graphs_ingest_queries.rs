@@ -15,7 +15,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use app::modules::graphs::models::{Graph, GraphEdge, GraphNode, GraphReference};
+use app::modules::projects::models::{Project, ProjectMilestone};
 use laravel::db;
+use laravel::model::create;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
 use support::mcp::{call, call_tool};
@@ -162,6 +164,56 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
             .all(|statement| !statement.contains("`graphs`") || !statement.contains("insert")),
         "nothing written before the transaction"
     );
+
+    // ---- lock order of the other owners (review 4.3 m3): a project's row first; for a milestone,
+    //      its project's row by key first (no subquery, so no read view opens before the wait ends,
+    //      I3), then the milestone (the order of every project write, I2) ----
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "locked" }).await?;
+    let milestone = create!(ProjectMilestone::factory() { project_id: project.id, name: "M" }).await?;
+    let locks_of = |statements: &[String]| -> Vec<String> {
+        let outermost = statements.iter().filter_map(level).min().expect("a transaction");
+        let begin = statements
+            .iter()
+            .position(|statement| level(statement) == Some(outermost))
+            .unwrap();
+        statements[begin + 1..]
+            .iter()
+            .filter(|statement| statement.starts_with("query: "))
+            .take(2)
+            .cloned()
+            .collect()
+    };
+    for (owner_type, owner, tables) in [
+        ("project", "locked".to_owned(), ["projects", "graphs"]),
+        (
+            "milestone",
+            milestone.id.to_string(),
+            ["projects", "project_milestones"],
+        ),
+    ] {
+        let mut arguments = graph("Owner", 1, "s");
+        arguments["owner_type"] = json!(owner_type);
+        arguments["owner"] = json!(owner);
+        take();
+        let answer = call_tool(&app, &a.user, "graphs-attach", arguments).await;
+        assert_eq!(answer["isError"], false, "{owner_type}: {answer}");
+        let first_two = locks_of(&take());
+        assert!(
+            first_two[0].contains(&format!("from `{}`", tables[0]))
+                && first_two[0].contains(&format!("`{}`.`id` = ?", tables[0]))
+                && first_two[0].ends_with("for update"),
+            "{owner_type}: the project lock by key opens the transaction: {first_two:#?}"
+        );
+        assert!(
+            first_two[1].contains(&format!("from `{}`", tables[1])),
+            "{owner_type}: then {}: {first_two:#?}",
+            tables[1]
+        );
+        if owner_type == "milestone" {
+            assert!(first_two[1].ends_with("for update"), "the milestone is locked second");
+        }
+    }
+    take();
 
     // ---- statements: 30 and 300 functions alike (both under one chunk of 500 per level) ----
     let second = call_tool(&app, &a.user, "graphs-attach", graph("Three hundred", 300, "s")).await;

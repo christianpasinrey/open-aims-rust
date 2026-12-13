@@ -23,7 +23,8 @@ const CHUNK: usize = 500;
 pub enum GraphOwner {
     Issue(Box<Issue>),
     Project(Project),
-    Milestone(ProjectMilestone),
+    /// The milestone and its project (locked first, see [`GraphOwner::lock`]).
+    Milestone(ProjectMilestone, Box<Project>),
 }
 
 /// The owner went away (trashed, or its project trashed) between the tool's lookup and its lock.
@@ -37,7 +38,7 @@ impl GraphOwner {
         match self {
             Self::Issue(_) => OWNER_ISSUE,
             Self::Project(_) => OWNER_PROJECT,
-            Self::Milestone(_) => OWNER_MILESTONE,
+            Self::Milestone(..) => OWNER_MILESTONE,
         }
     }
 
@@ -45,18 +46,28 @@ impl GraphOwner {
         match self {
             Self::Issue(issue) => issue.id,
             Self::Project(project) => project.id,
-            Self::Milestone(milestone) => milestone.id,
+            Self::Milestone(milestone, _) => milestone.id,
         }
     }
 
-    /// `ws.lock` of the owner row (`FOR UPDATE` by key), as read now. A row trashed since it was
+    /// `ws.lock` of the owner row (`FOR UPDATE` by key), as read now. For a milestone its project is
+    /// locked FIRST (Task 4.3 fix round 1, review I2/I3): every project write takes the project then
+    /// its milestones (`trash_project`), and the project's lock statement has no subquery, so a second
+    /// attach waits there before any read view opens (the milestone's scope has a plain subquery on
+    /// `projects`, which may open the view before its lock wait ends). A row trashed since it was
     /// resolved (or a milestone whose project was) is [`OwnerGone`], which the tool answers with its
     /// "not found" text; any other error is the failure it is.
     pub async fn lock(&self, ws: &CurrentWorkspace) -> laravel::Result<GraphOwner> {
         let locked = match self {
             Self::Issue(issue) => ws.lock(issue.as_ref()).await.map(|issue| Self::Issue(Box::new(issue))),
             Self::Project(project) => ws.lock(project).await.map(Self::Project),
-            Self::Milestone(milestone) => ws.lock(milestone).await.map(Self::Milestone),
+            Self::Milestone(milestone, project) => match ws.lock(project.as_ref()).await {
+                Ok(project) => ws
+                    .lock(milestone)
+                    .await
+                    .map(|milestone| Self::Milestone(milestone, Box::new(project))),
+                Err(error) => Err(error),
+            },
         };
         locked.map_err(|error| match error.downcast_ref::<WorkspaceViolation>() {
             Some(WorkspaceViolation::OutsideWorkspace) => OwnerGone.into(),
@@ -139,7 +150,7 @@ async fn resolve_milestone(
             return Ok(Err(not_found));
         };
         let milestone = milestones.filter(ProjectMilestone::id.eq(id)).first().await?;
-        return Ok(milestone.map(GraphOwner::Milestone).ok_or(not_found));
+        return with_project(ws, milestone, not_found).await;
     }
     let Some(slug) = project_slug else {
         return Ok(Err(
@@ -154,13 +165,34 @@ async fn resolve_milestone(
         .limit(2)
         .get()
         .await?;
-    Ok(match matches.len() {
-        1 => Ok(GraphOwner::Milestone(matches.remove(0))),
-        0 => Err(format!("Milestone '{reference}' not found in project '{slug}'.")),
-        _ => Err(format!(
+    let not_found = format!("Milestone '{reference}' not found in project '{slug}'.");
+    match matches.len() {
+        1 => with_project(ws, Some(matches.remove(0)), not_found).await,
+        0 => Ok(Err(not_found)),
+        _ => Ok(Err(format!(
             "Milestone name '{reference}' is ambiguous in project '{slug}'. Pass its id."
-        )),
-    })
+        ))),
+    }
+}
+
+/// The milestone with its project (the lock takes the project first); a project trashed since the
+/// milestone was read is `not_found`, as the milestone would be.
+async fn with_project(
+    ws: &CurrentWorkspace,
+    milestone: Option<ProjectMilestone>,
+    not_found: String,
+) -> laravel::Result<Result<GraphOwner, String>> {
+    let Some(milestone) = milestone else {
+        return Ok(Err(not_found));
+    };
+    let project = ws
+        .query::<Project>()
+        .filter(Project::id.eq(milestone.project_id))
+        .first()
+        .await?;
+    Ok(project
+        .map(|project| GraphOwner::Milestone(milestone, Box::new(project)))
+        .ok_or(not_found))
 }
 
 /// What [`resolve_owner`] answers for an owner that does not exist, for an owner that went away

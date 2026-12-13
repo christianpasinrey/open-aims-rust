@@ -5201,4 +5201,212 @@ fn a_graph_create_racing_a_project_force_delete_leaves_no_orphan() {
         assert_eq!(orphans[0].try_get::<i64>("n").expect("n"), 0, "no orphan graph");
     });
 }
+
+/// A graph payload of one reference (file `file`, class `class`) with one function, for the probes.
+fn probe_payload(title: &str, file: &str) -> app::modules::graphs::payload::GraphPayload {
+    app::modules::graphs::payload::validate(&json!({
+        "title": title, "summary": "s", "stage": "planned", "repo": "acme", "ref": "main",
+        "references": [{
+            "id": "r", "file": file, "context": "backend", "role": "model", "change": "added",
+            "namespace": "App", "class": "Shared", "class_type": "class",
+            "description": "d", "purpose": "p", "summary": "s",
+            "functions": [{ "name": "run", "signature": "run()", "visibility": "public", "summary": "s" }],
+        }],
+    }))
+    .expect("a valid payload")
+}
+
+/// Holds this workspace's row `FOR UPDATE` in its own transaction until `release` fires: every insert
+/// with a foreign key to `workspaces` (a graph, a node) waits behind it, so the probes can gate
+/// writers after their owner locks and their first plain reads.
+async fn hold_workspace_row(
+    workspace_id: u64,
+    held: tokio::sync::oneshot::Sender<()>,
+    release: tokio::sync::oneshot::Receiver<()>,
+) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        db::query!("SELECT id FROM workspaces WHERE id = {workspace_id} FOR UPDATE")
+            .select()
+            .await?;
+        let _ = held.send(());
+        let _ = release.await;
+        Ok(())
+    })
+    .await
+}
+
+/// Waits until `count` row lock waits on `table` are listed (or 10 s pass).
+async fn until_waiting_on(table: &str, count: usize) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while current_lock_waits()
+        .await
+        .iter()
+        .filter(|wait| wait.blocking_table == table)
+        .count()
+        < count
+    {
+        assert!(Instant::now() < deadline, "no {count} waits on {table}");
+        laravel::task::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// Task 4.3 fix round 1, review I1 (ruling D83): two attaches to two issues that name the same new
+/// node, forced to overlap (both open their read view, then both insert the node). Both succeed and
+/// share one node: the loser's duplicate key reruns its whole root with a fresh snapshot. Red on the
+/// first version: the loser's re-read could not see the winner's row (REPEATABLE READ) and failed.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn concurrent_first_attaches_of_one_new_node_both_succeed() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("graph_shared_node", 2, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        let side = hold_workspace_row(w.workspace.id, held_tx, release_rx);
+        let attach = async |number: u64, title: &str| {
+            let owner = GraphOwner::Issue(Box::new(w.issue(number).clone()));
+            ingest(&ws, &owner, &probe_payload(title, "src/Shared.php"), w.ada.user.id).await
+        };
+        let attaches = async {
+            held_rx.await.expect("the workspace row is held");
+            tokio::join!(attach(1, "one"), attach(2, "two"))
+        };
+        let control = async {
+            // Both wait on the workspace row (their graph inserts), their views already open.
+            until_waiting_on("workspaces", 2).await;
+            let _ = release_tx.send(());
+        };
+        let (side, (one, two), ()) = tokio::join!(Box::pin(side), attaches, control);
+        side.expect("the side transaction");
+        eprintln!(
+            "[real_server] graph_shared_node: {:?} / {:?}",
+            one.as_ref().map(|g| g.id),
+            two.as_ref().map(|g| g.id)
+        );
+        assert!(one.is_ok() && two.is_ok(), "both attaches succeed: {one:?} {two:?}");
+        let nodes = w
+            .count(sql(format!(
+                "SELECT COUNT(*) FROM graph_nodes WHERE workspace_id = {} AND `key` = 'acme:src/Shared.php'",
+                w.workspace.id
+            )))
+            .await;
+        assert_eq!(nodes, 1, "one shared node");
+    });
+}
+
+/// A milestone of `project` named `name`.
+async fn milestone_of(project: &Project, name: &str) -> ProjectMilestone {
+    create!(ProjectMilestone::factory() { project_id: project.id, name: name })
+        .await
+        .expect("a milestone")
+}
+
+/// Task 4.3 fix round 1, review I2: an attach to a milestone against a trash of its project. The
+/// attach holds its owner locks and waits (gated); the trash starts and waits; then both run. No
+/// deadlock, no failure: the attach locks the project first, like every project write. Red on the
+/// first version (milestone first, then the project at the graph's owner check): a deadlock.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_milestone_attach_and_its_projects_trash_never_deadlock() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("graph_milestone_trash", 0, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let project = w.project("trashed-while-attaching").await;
+        let milestone = milestone_of(&project, "M").await;
+        let before = w.lock_errors().await;
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        let (attach_waits_tx, attach_waits_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = hold_workspace_row(w.workspace.id, held_tx, release_rx);
+        let owner = GraphOwner::Milestone(milestone.clone(), Box::new(project.clone()));
+        let attach = async {
+            held_rx.await.expect("the workspace row is held");
+            ingest(&ws, &owner, &probe_payload("m", "src/M.php"), w.ada.user.id).await
+        };
+        let trash = async {
+            attach_waits_rx.await.expect("the attach holds its owner");
+            trash_project(&ws, &project).await
+        };
+        let control = async {
+            until_waiting_on("workspaces", 1).await;
+            let _ = attach_waits_tx.send(());
+            // The trash waits on the attach's locks (the project now, the milestone before).
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.requesting_table == "projects" || wait.requesting_table == "project_milestones")
+            {
+                assert!(Instant::now() < deadline, "the trash never waited on the attach");
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = release_tx.send(());
+        };
+        let (side, attached, trashed, ()) = tokio::join!(Box::pin(side), attach, trash, control);
+        side.expect("the side transaction");
+        let seen = w.lock_errors().await - before;
+        eprintln!(
+            "[real_server] graph_milestone_trash: attach {:?}, trash {trashed:?}, deadlocks {}",
+            attached.as_ref().map(|g| g.version),
+            seen.deadlocks
+        );
+        assert!(trashed.is_ok(), "the trash: {trashed:?}");
+        assert!(attached.is_ok(), "the attach (first in line): {attached:?}");
+        assert_eq!(seen.deadlocks, 0, "no deadlock");
+    });
+}
+
+/// Task 4.3 fix round 1, review I3: two attaches of one title to one milestone, the second started
+/// while the first holds its owner locks (gated). The second waits on the project row before any
+/// read view opens, then replaces: versions 1 and 2, never a failure. Red on the first version: the
+/// second opened its view in the milestone lock, missed the first graph and hit the unique title key.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn two_same_title_attaches_to_one_milestone_give_versions_one_and_two() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("graph_milestone_title", 0, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let project = w.project("one-milestone").await;
+        let milestone = milestone_of(&project, "M").await;
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        let (first_waits_tx, first_waits_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = hold_workspace_row(w.workspace.id, held_tx, release_rx);
+        let owner = GraphOwner::Milestone(milestone.clone(), Box::new(project.clone()));
+        let first = async {
+            held_rx.await.expect("the workspace row is held");
+            ingest(&ws, &owner, &probe_payload("same", "src/A.php"), w.ada.user.id).await
+        };
+        let second = async {
+            first_waits_rx.await.expect("the first holds its owner");
+            ingest(&ws, &owner, &probe_payload("same", "src/A.php"), w.ada.user.id).await
+        };
+        let control = async {
+            until_waiting_on("workspaces", 1).await;
+            let _ = first_waits_tx.send(());
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.requesting_table == "projects" || wait.requesting_table == "project_milestones")
+            {
+                assert!(Instant::now() < deadline, "the second never waited on the first");
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = release_tx.send(());
+        };
+        let (side, first, second, ()) = tokio::join!(Box::pin(side), first, second, control);
+        side.expect("the side transaction");
+        eprintln!(
+            "[real_server] graph_milestone_title: {:?} then {:?}",
+            first.as_ref().map(|g| g.version),
+            second.as_ref().map(|g| g.version)
+        );
+        assert_eq!(first.expect("the first attach").version, 1);
+        assert_eq!(second.expect("the second attach replaces").version, 2);
+    });
+}
 // ---- end Phase 4 task 3 ----
