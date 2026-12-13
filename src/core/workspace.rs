@@ -140,6 +140,9 @@ enum Target {
         owns: fn(&'static str, &'static str, u64) -> Condition,
         /// Whether the parent is owned by its own `workspace_id` alone ([`directly_owned`]).
         directly_owned: fn() -> bool,
+        /// The workspaces the parent row with this id may belong to ([`EventScope::for_row`]'s
+        /// candidates; `in_workspace` decides).
+        workspaces: fn(u64, usize) -> Candidates,
     },
     Member,
 }
@@ -168,6 +171,7 @@ impl<M> Reference<M> {
                 all_visible: parents_are_visible::<P>,
                 owns: parent_owns::<P>,
                 directly_owned: directly_owned::<P>,
+                workspaces: parent_workspaces::<P>,
             },
             model: PhantomData,
         }
@@ -1745,6 +1749,141 @@ impl CurrentWorkspace {
             role: membership.role,
         }))
     }
+}
+
+/// D105: the read-only door of an after-commit listener, opened from the row a door-dispatched
+/// `Created<M>` event carries (an issue or project activity, a comment). Model events carry no
+/// actor, and a write with no principal (a webhook's) has none to open [`CurrentWorkspace`] with.
+///
+/// [`for_row`](Self::for_row) takes the workspace from the row's own ownership chain only, never
+/// from a payload: the candidates come from the row's `workspace_id` or its typed parents (followed
+/// by key, at most [`EVENT_SCOPE_DEPTH`] levels), and the decision is `M::in_workspace` exactly as
+/// [`CurrentWorkspace::query`] applies it, re-reading the row by key in each candidate. A row that is
+/// gone, under a trashed parent, whose owners disagree, that has no typed parent to start from
+/// (polymorphic rows) or that two workspaces would claim opens nothing.
+///
+/// The scope only reads: [`query`](Self::query) gives a [`ReadQuery`], which has no write, delete or
+/// lock, and nothing turns a scope into a [`CurrentWorkspace`]. There is no user: whoever the event
+/// concerns is the listener's business, read through the scope (a recipient who is no longer a
+/// `WorkspaceMember` is not one). Only listener modules (`src/modules/*/notify.rs`) may name it
+/// (arch rule `event-scope`).
+#[derive(Debug)]
+pub struct EventScope {
+    workspace: Workspace,
+}
+
+/// How many parents [`EventScope::for_row`] follows to find a row's candidate workspaces (a pull
+/// request: its repository, then the installation).
+pub const EVENT_SCOPE_DEPTH: usize = 4;
+
+type Candidates = Pin<Box<dyn Future<Output = laravel::Result<BTreeSet<u64>>> + Send>>;
+
+impl EventScope {
+    /// The scope of the workspace `row` belongs to now, or `None` (see the type). Plain reads, no
+    /// lock: one per parent followed, one per candidate workspace (one for every row whose owners
+    /// agree), and the workspace row.
+    pub async fn for_row<M: WorkspaceOwned + Model<Key = u64>>(row: &M) -> laravel::Result<Option<Self>> {
+        let key = *M::META.key.get(row);
+        let mut owner = None;
+        for workspace_id in candidate_workspaces(row, 0).await? {
+            let owned = scoped(__query::<M>(), workspace_id)
+                .filter(M::META.key.eq(key))
+                .exists()
+                .await?;
+            if owned && owner.replace(workspace_id).is_some() {
+                return Ok(None);
+            }
+        }
+        let Some(workspace_id) = owner else {
+            return Ok(None);
+        };
+        Ok(Workspace::find(workspace_id).await?.map(|workspace| Self { workspace }))
+    }
+
+    pub fn workspace(&self) -> &Workspace {
+        &self.workspace
+    }
+
+    /// `M`'s rows in this workspace, as [`CurrentWorkspace::query`] sees them.
+    pub fn query<M: WorkspaceOwned>(&self) -> ReadQuery<M> {
+        ReadQuery(scoped(__query::<M>(), self.workspace.id))
+    }
+}
+
+/// A query of an [`EventScope`]: filters narrow it (`and`), and it can only be read.
+pub struct ReadQuery<M>(Builder<M>);
+
+impl<M: WorkspaceOwned> ReadQuery<M> {
+    pub fn filter(self, condition: impl db::IntoCondition) -> Self {
+        Self(self.0.filter(condition))
+    }
+
+    pub fn order_by(self, order: impl Into<db::Order>) -> Self {
+        Self(self.0.order_by(order))
+    }
+
+    pub fn limit(self, limit: u64) -> Self {
+        Self(self.0.limit(limit))
+    }
+
+    pub async fn get(&self) -> laravel::Result<Vec<M>> {
+        self.0.get().await
+    }
+
+    pub async fn first(&self) -> laravel::Result<Option<M>> {
+        self.0.first().await
+    }
+
+    pub async fn exists(&self) -> laravel::Result<bool> {
+        self.0.exists().await
+    }
+
+    pub async fn count(&self) -> laravel::Result<u64> {
+        self.0.count().await
+    }
+
+    pub async fn pluck<T: db::Decode + Send + 'static>(&self, column: Column<M, T>) -> laravel::Result<Vec<T>> {
+        self.0.pluck(column).await
+    }
+
+    pub async fn value<T: db::Decode + Send + 'static>(&self, column: Column<M, T>) -> laravel::Result<Option<T>> {
+        self.0.value(column).await
+    }
+}
+
+/// The workspaces `row` may belong to: its own `workspace_id`, or else what its typed parents may
+/// belong to (a parent of its own model aside: a reply's parent comment never decides, its issue
+/// does). Hints only; [`EventScope::for_row`] decides with `in_workspace`.
+async fn candidate_workspaces<M: WorkspaceOwned>(row: &M, depth: usize) -> laravel::Result<BTreeSet<u64>> {
+    if let Some(workspace_id) = M::WORKSPACE_ID {
+        return Ok(BTreeSet::from([*workspace_id.get(row)]));
+    }
+    let mut candidates = BTreeSet::new();
+    if depth >= EVENT_SCOPE_DEPTH {
+        return Ok(candidates);
+    }
+    for reference in M::REFERENCES {
+        let Target::Parent { model, workspaces, .. } = reference.target else {
+            continue;
+        };
+        if model == M::META.name {
+            continue;
+        }
+        if let Some(id) = reference.id(row)? {
+            candidates.extend(workspaces(id, depth + 1).await?);
+        }
+    }
+    Ok(candidates)
+}
+
+/// [`candidate_workspaces`] of the row of `P` with key `id` (none when it is gone), read by key.
+fn parent_workspaces<P: WorkspaceOwned + Model<Key = u64>>(id: u64, depth: usize) -> Candidates {
+    Box::pin(async move {
+        match __query::<P>().filter(P::META.key.eq(id)).first().await? {
+            Some(parent) => candidate_workspaces(&parent, depth).await,
+            None => Ok(BTreeSet::new()),
+        }
+    })
 }
 
 /// The join rows between one owner row and the rows of another column, from
