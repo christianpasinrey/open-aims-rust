@@ -5691,6 +5691,31 @@ mod phase_4_door {
                 .repo("r")
                 .ref_("main")
         };
+        // Task 4.1 (review m-b): `created_in` is the only guard of these owners since D81. An owner
+        // id that names no row, a trashed project, and a live milestone of a trashed project. They
+        // run first and every outcome is collected before the assertion, so a break of `created_in`
+        // shows each of them (fix round 1, review m1).
+        let gone = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let under_gone = create!(ProjectMilestone::factory() { project_id: gone.id }).await?;
+        ws_a.trash(&gone).await?;
+        let mut accepted = Vec::new();
+        for (what, owner_type, owner_id) in [
+            ("no such project", OWNER_PROJECT, 9_999_999),
+            ("no such issue", OWNER_ISSUE, 9_999_999),
+            ("a trashed project", OWNER_PROJECT, gone.id),
+            ("a milestone of a trashed project", OWNER_MILESTONE, under_gone.id),
+        ] {
+            match ws_a.create(graph(owner_type, owner_id)).await {
+                Ok(_) => accepted.push(what),
+                Err(error) => assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace, "{what}"),
+            }
+        }
+        assert!(accepted.is_empty(), "graphs of these owners were created: {accepted:?}");
+        assert_eq!(
+            Graph::query().filter(Graph::title.eq("t")).count().await?,
+            0,
+            "no refused graph was left"
+        );
         let cases = vec![
             (
                 refused(
@@ -5799,28 +5824,6 @@ mod phase_4_door {
             violation(&refused(&ws_a, graph(OWNER_ISSUE, a.issues[2].id)).await),
             &WorkspaceViolation::OutsideWorkspace
         );
-        // Task 4.1 (review m-b): `created_in` is the only guard of these owners since D81. An owner
-        // id that names no row, a trashed project, and a live milestone of a trashed project.
-        let gone = create!(Project::factory() { workspace: &a.workspace }).await?;
-        let under_gone = create!(ProjectMilestone::factory() { project_id: gone.id }).await?;
-        ws_a.trash(&gone).await?;
-        for (what, owner_type, owner_id) in [
-            ("no such project", OWNER_PROJECT, 9_999_999),
-            ("no such issue", OWNER_ISSUE, 9_999_999),
-            ("a trashed project", OWNER_PROJECT, gone.id),
-            ("a milestone of a trashed project", OWNER_MILESTONE, under_gone.id),
-        ] {
-            assert_eq!(
-                violation(&refused(&ws_a, graph(owner_type, owner_id)).await),
-                &WorkspaceViolation::OutsideWorkspace,
-                "{what}"
-            );
-        }
-        assert_eq!(
-            Graph::query().filter(Graph::title.eq("t")).count().await?,
-            0,
-            "no refused graph was left"
-        );
         // The workspace is stamped: a draft naming B's is overwritten.
         let made = ws_a
             .create(graph(OWNER_ISSUE, a.issues[1].id).workspace_id(b.workspace.id))
@@ -5834,6 +5837,11 @@ mod phase_4_door {
     /// owned model that narrows is listed (today `Graph` alone, on its owner), and each column its
     /// narrowing adds is `IMMUTABLE`; `the_graph_columns_php_never_changes_are_frozen` shows the update
     /// refused for those columns.
+    ///
+    /// Limits of the check (fix round 1, review m6): columns are read from the compiled SQL as
+    /// `` `table`.`column` ``, so an unqualified `col("x")` is not seen, and a column `in_workspace`
+    /// already names is not counted even if the narrowing adds a new predicate on it. Neither occurs
+    /// today; a new override must be read by hand against these.
     #[laravel::test]
     async fn created_in_narrows_only_on_immutable_columns(_app: Application) -> laravel::Result<()> {
         let narrowings = app::core::workspace::__created_in_narrowings();
@@ -5849,8 +5857,9 @@ mod phase_4_door {
                 "{narrowing:?}: names no column of its own"
             );
             for column in &narrowing.columns {
+                // The key never changes (`ws.update` refuses it), as the trait doc says.
                 assert!(
-                    narrowing.immutable.contains(&column.as_str()),
+                    column == "id" || narrowing.immutable.contains(&column.as_str()),
                     "{}.{column} narrows created_in but an update may change it",
                     narrowing.table
                 );
@@ -6772,6 +6781,102 @@ mod phase_4_door {
             [theirs.reference.id]
         );
         assert_eq!(ws_b.query::<GraphEdge>().pluck(GraphEdge::id).await?, [theirs.edge.id]);
+        Ok(())
+    }
+
+    /// Fix round 1 (review I1): the matching keys are read plainly; only the rows found are then locked,
+    /// by key with the scope and the filter again. An owner with no graph runs no locking statement at
+    /// all (a locking range read there would gap-lock the graph owner index, which is not scoped by
+    /// workspace).
+    #[laravel::test]
+    async fn force_delete_all_reads_plainly_then_locks_only_the_rows_found(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let nodes = [node_of(&a).await?, node_of(&a).await?];
+        dressed_graph(&a, a.issues[0].id, &nodes).await?;
+        dressed_graph(&a, a.issues[0].id, &nodes).await?;
+        let seen = record_statements();
+
+        take(&seen);
+        let none = lifecycle::delete_graphs_of_owners(&ws_a, OWNER_ISSUE, Graph::owner_id.eq(a.issues[1].id)).await?;
+        assert_eq!(none, 0);
+        let statements = take(&seen);
+        let locking: Vec<&String> = statements.iter().filter(|s| s.contains("for update")).collect();
+        assert!(locking.is_empty(), "no match, no lock: {statements:#?}");
+
+        take(&seen);
+        let two = lifecycle::delete_graphs_of_owners(&ws_a, OWNER_ISSUE, Graph::owner_id.eq(a.issues[0].id)).await?;
+        assert_eq!(two, 2);
+        let statements = take(&seen)
+            .into_iter()
+            .filter(|statement| !statement.starts_with("begin "))
+            .collect::<Vec<_>>();
+        let on_graphs = |statement: &String| statement.starts_with("select") && statement.contains("from `graphs`");
+        let first = statements.iter().position(on_graphs).expect("a read of graphs");
+        assert!(
+            !statements[first].contains("for update"),
+            "the keys are read plainly: {statements:#?}"
+        );
+        let lock = statements
+            .iter()
+            .position(|statement| on_graphs(statement) && statement.contains("for update"))
+            .expect("the rows found are locked");
+        assert!(first < lock);
+        assert!(
+            statements[lock].contains("`graphs`.`id` in (")
+                && statements[lock].contains("`graphs`.`workspace_id` = ?")
+                && statements[lock].contains("`graphs`.`owner_type` = ?"),
+            "locked by key, scope and filter again: {}",
+            statements[lock]
+        );
+        Ok(())
+    }
+
+    /// Fix round 1 (review I2): no statement binds more than 500 keys; 501 graphs of one owner all go,
+    /// and nothing else does (A's graph of another owner, B's graphs).
+    #[laravel::test]
+    async fn force_delete_all_binds_at_most_500_keys_per_statement(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let theirs = world(&b).await?;
+        let nodes = [node_of(&a).await?, node_of(&a).await?];
+        let kept = dressed_graph(&a, a.issues[1].id, &nodes).await?;
+        dressed_graph(&a, a.issues[0].id, &nodes).await?;
+        for _ in 1..501 {
+            graph_of(&a, OWNER_ISSUE, a.issues[0].id).await?;
+        }
+        let seen = record_statements();
+        take(&seen);
+        let deleted =
+            lifecycle::delete_graphs_of_owners(&ws_a, OWNER_ISSUE, Graph::owner_id.eq(a.issues[0].id)).await?;
+        assert_eq!(deleted, 501);
+        let statements = take(&seen);
+        // The longest `IN (?, ?, ..)` list of any statement.
+        let longest_list = |statement: &String| {
+            statement
+                .match_indices(" in (?")
+                .map(|(at, _)| {
+                    let list = &statement[at + 4..];
+                    list[..list.find(')').unwrap_or(list.len())].matches('?').count()
+                })
+                .max()
+                .unwrap_or(0)
+        };
+        let widest = statements.iter().map(longest_list).max().unwrap_or(0);
+        assert_eq!(widest, 500, "the longest key list of a statement");
+        assert_eq!(
+            graph_ids(&ws_a).await?,
+            [kept.id],
+            "only the other owner's graph is left"
+        );
+        assert_eq!(ws_a.query::<GraphReference>().count().await?, 1);
+        assert_eq!(ws_a.query::<GraphNode>().count().await?, 2, "nodes stay");
+        let ws_b = b.door().await?;
+        assert_eq!(graph_ids(&ws_b).await?.len(), 3, "B's graphs stay");
+        assert_eq!(
+            ws_b.query::<GraphReference>().pluck(GraphReference::id).await?,
+            [theirs.reference.id]
+        );
         Ok(())
     }
 
