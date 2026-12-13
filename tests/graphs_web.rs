@@ -734,7 +734,60 @@ async fn keeps_impact_inside_the_workspace(app: Application) -> laravel::Result<
 
 // ---- D69: the owner list's cap -----------------------------------------------------------
 
-/// At most 500 graphs (the oldest by id, then in PHP's order) and `truncated: true`, only when cut.
+/// At most 500 graphs and `truncated: true`, only when cut. The cut keeps a prefix of PHP's order
+/// as far as SQL can tell it (Task 4.7, review 4.6 m1): the owner's own graphs first, then by owner
+/// type (milestones before issues), the oldest by id inside a group. An owner with 500 graphs on its
+/// issues and one own graph created last lists its own graph first; the newest issue graph is cut.
+#[laravel::test]
+async fn an_owners_own_graph_survives_the_cut_and_is_listed_first(app: Application) -> laravel::Result<()> {
+    use app::modules::graphs::models::{Graph, OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT};
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let mine = project(&a, "mine").await?;
+    let milestone = create!(ProjectMilestone::factory() { project_id: mine.id, name: "M1" }).await?;
+    let issue = issue_in(&a, 10, Some(&mine), None).await?;
+    let make = async |owner_type: &str, owner: u64, range: std::ops::Range<usize>| -> laravel::Result<()> {
+        for i in range {
+            ws.create(
+                Graph::create()
+                    .owner_type(owner_type)
+                    .owner_id(owner)
+                    .title(format!("G{i:04}"))
+                    .summary("s")
+                    .stage("observed")
+                    .repo("acme")
+                    .ref_("main"),
+            )
+            .await?;
+        }
+        Ok(())
+    };
+    make(OWNER_ISSUE, issue.id, 0..499).await?;
+    make(OWNER_MILESTONE, milestone.id, 499..500).await?;
+    let full = get_json(&app, &a, &format!("/graphs/owners/project/{}", mine.id))
+        .await
+        .json();
+    assert_eq!(full["graphs"].as_array().unwrap().len(), 500);
+    assert!(full.get("truncated").is_none(), "500 graphs: no key");
+    make(OWNER_PROJECT, mine.id, 500..501).await?;
+    let cut = get_json(&app, &a, &format!("/graphs/owners/project/{}", mine.id))
+        .await
+        .json();
+    let listed = titles(&cut);
+    assert_eq!(listed.len(), 500);
+    assert_eq!(cut["truncated"], true);
+    assert_eq!(listed[0], "G0500", "the own graph, created last, is listed first");
+    assert_eq!(listed[1], "G0499", "then the milestone's graph");
+    assert!(
+        listed.iter().all(|title| title != "G0498"),
+        "the newest issue graph is the one cut: {:?}",
+        &listed[listed.len() - 3..]
+    );
+    Ok(())
+}
+
+/// At most 500 graphs (own first, then the oldest by id, then in PHP's order) and `truncated: true`,
+/// only when cut.
 #[laravel::test]
 async fn an_owner_lists_at_most_500_graphs_and_says_so(app: Application) -> laravel::Result<()> {
     use app::modules::graphs::models::{Graph, OWNER_ISSUE, OWNER_PROJECT};
@@ -773,8 +826,8 @@ async fn an_owner_lists_at_most_500_graphs_and_says_so(app: Application) -> lara
     assert_eq!(cut["graphs"].as_array().unwrap().len(), 500);
     assert_eq!(cut["truncated"], true);
     assert!(
-        titles(&cut).iter().all(|title| title != "G0500"),
-        "the newest graph is the one cut"
+        titles(&cut).iter().all(|title| title != "G0498"),
+        "the newest issue graph is the one cut; both own graphs stay"
     );
     Ok(())
 }

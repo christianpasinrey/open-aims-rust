@@ -259,7 +259,9 @@ async fn describe(ws: &CurrentWorkspace, owner: &Owner) -> laravel::Result<Value
 /// `GET /graphs/owners/{type}/{id}`: the graphs of an issue; of a project with those of its
 /// milestones and issues; of a milestone with those of its issues (`graph_scope`, D65: a trashed
 /// issue's graphs included, their owner `null`). Without nodes, in PHP's order (see [`sort_listing`]).
-/// At most [`MAX_OWNER_GRAPHS`] graphs, the oldest by id (D69), and then `truncated: true`.
+/// At most [`MAX_OWNER_GRAPHS`] graphs (D69), and then `truncated: true`: the owner's own graphs
+/// first, then milestones' before issues', the oldest by id inside each group (a trashed issue's
+/// graph, last in PHP's order, is cut with the issues' in SQL).
 pub async fn owner_graphs(
     ws: Result<CurrentWorkspace, laravel::Error>,
     Params((kind, id)): Params<(String, String)>,
@@ -287,13 +289,29 @@ pub async fn owner_graphs(
             .await?
             .map_err(|_| not_found())?,
     };
+    // The cut keeps a prefix of PHP's order as far as SQL can tell it (review 4.6 m1): the owner's
+    // own graphs first, then the rest by owner type (a project's scope holds no other project, so
+    // the rest are milestones then issues, which `owner_type` descending orders), each group by id.
+    let own = Graph::owner_type.eq(owner_type) & Graph::owner_id.eq(owner_id);
     let mut graphs = ws
         .query::<Graph>()
-        .filter(scope)
+        .filter(scope.clone() & own.clone())
         .order_by(Graph::id)
         .limit(MAX_OWNER_GRAPHS + 1)
         .get()
         .await?;
+    let room = (MAX_OWNER_GRAPHS + 1).saturating_sub(graphs.len() as u64);
+    if room > 0 && !matches!(owner, Owner::Issue(_)) {
+        graphs.extend(
+            ws.query::<Graph>()
+                .filter(scope & !own)
+                .order_by(Graph::owner_type.desc())
+                .order_by(Graph::id)
+                .limit(room)
+                .get()
+                .await?,
+        );
+    }
     let truncated = graphs.len() as u64 > MAX_OWNER_GRAPHS;
     graphs.truncate(MAX_OWNER_GRAPHS as usize);
 
