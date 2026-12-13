@@ -20,7 +20,7 @@ use crate::modules::issues::handlers::{labels_by_issue, project_json};
 use crate::modules::issues::models::Issue;
 use crate::modules::issues::priority::priority_name;
 use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, Media, url as media_url};
-use crate::modules::projects::lookup::bucket_by_assignee;
+use crate::modules::projects::lookup::{bucket_by_assignee, percent};
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{Label, Team, WorkflowState};
 use crate::modules::workspaces::members::member_users;
@@ -60,8 +60,8 @@ pub async fn show(
     let related = Related::load(&ws, &issues, &states).await?;
     let completed = |issue: &Issue| related.kind(issue) == Some("completed");
 
-    let total = issues.len();
-    let done = issues.iter().filter(|issue| completed(issue)).count();
+    let total = issues.len() as u64;
+    let done = issues.iter().filter(|issue| completed(issue)).count() as u64;
     let started = issues
         .iter()
         .filter(|issue| related.kind(issue) == Some("started"))
@@ -112,14 +112,6 @@ pub async fn show(
             issues => rows.issues_json(&team),
         },
     ))
-}
-
-/// `(int) round(part / whole * 100)`, `0` for an empty whole.
-fn percent(part: usize, whole: usize) -> i64 {
-    if whole == 0 {
-        return 0;
-    }
-    (part as f64 / whole as f64 * 100.0).round() as i64
 }
 
 fn status_of(cycle: &Cycle, now: Timestamp) -> &'static str {
@@ -246,8 +238,8 @@ fn user_json(user: &User) -> Value {
 /// Counts per group in order of first appearance, then stably sorted by `total`, largest first.
 struct Bucket<K> {
     key: K,
-    total: usize,
-    completed: usize,
+    total: u64,
+    completed: u64,
 }
 
 fn tally<K: PartialEq>(buckets: &mut Vec<Bucket<K>>, key: K, completed: bool) {
@@ -263,7 +255,7 @@ fn tally<K: PartialEq>(buckets: &mut Vec<Bucket<K>>, key: K, completed: bool) {
         }
     };
     buckets[at].total += 1;
-    buckets[at].completed += usize::from(completed);
+    buckets[at].completed += u64::from(completed);
 }
 
 impl Rows<'_> {
@@ -281,7 +273,7 @@ impl Rows<'_> {
                     "user": bucket.user.map(user_json),
                     "completed": bucket.completed,
                     "total": bucket.total,
-                    "percent": percent(bucket.completed as usize, bucket.total as usize),
+                    "percent": percent(bucket.completed, bucket.total),
                 })
             })
             .collect()
@@ -447,28 +439,34 @@ async fn resources_of(ws: &CurrentWorkspace, cycle: &Cycle) -> laravel::Result<V
 mod tests {
     use super::*;
 
-    /// Task 4.2 characterization: the page's `percent` and `projects::lookup::percent` give the same
-    /// number for every (done, total) pair the pages can meet, and PHP's `(int) round(..)` half-up
-    /// values on a few known points.
+    /// Task 4.2 characterization: the one `percent` (`projects::lookup::percent`) gives what the
+    /// page's own copy gave (`(part as f64 / whole as f64 * 100.0).round() as i64`, removed) for every
+    /// (done, total) pair the pages can meet, and PHP's `(int) round(..)` half-up values on a few
+    /// known points.
     #[test]
     fn both_percents_agree() {
-        for whole in 0..=300_usize {
+        let removed_copy = |part: u64, whole: u64| -> i64 {
+            if whole == 0 {
+                return 0;
+            }
+            (part as f64 / whole as f64 * 100.0).round() as i64
+        };
+        for whole in 0..=300_u64 {
             for part in 0..=whole {
-                let page = percent(part, whole);
-                let projects = crate::modules::projects::lookup::percent(part as u64, whole as u64);
-                assert_eq!(page, i64::try_from(projects).unwrap(), "{part}/{whole}");
+                assert_eq!(
+                    i64::try_from(percent(part, whole)).unwrap(),
+                    removed_copy(part, whole),
+                    "{part}/{whole}"
+                );
             }
         }
         for (part, whole) in [
-            (1_usize, 1_000_000_usize),
+            (1_u64, 1_000_000_u64),
             (499_999, 1_000_000),
             (5, 1_000_000),
             (123_456_789, 987_654_321),
         ] {
-            assert_eq!(
-                percent(part, whole),
-                i64::try_from(crate::modules::projects::lookup::percent(part as u64, whole as u64)).unwrap()
-            );
+            assert_eq!(i64::try_from(percent(part, whole)).unwrap(), removed_copy(part, whole));
         }
         let known = [
             (0, 0, 0),
