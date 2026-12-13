@@ -6415,7 +6415,14 @@ mod phase_4_task_5 {
             &app,
             &b.user,
             "graphs-attach",
-            graph("issue", &format!("{}-1", b.team.key), "Hidden", "read", "run(): void", None),
+            graph(
+                "issue",
+                &format!("{}-1", b.team.key),
+                "Hidden",
+                "read",
+                "run(): void",
+                None,
+            ),
         )
         .await;
         let node_of = async |workspace: u64, key: &str| -> laravel::Result<u64> {

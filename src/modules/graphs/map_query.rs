@@ -356,7 +356,10 @@ impl<'a> MapQuery<'a> {
         }
         // Only edges between nodes the door shows (a corrupt edge through another workspace's node is
         // not walked; fix round 1, review m7).
-        let mut ends: Vec<u64> = rows.values().flat_map(|(_, source, target, _)| [*source, *target]).collect();
+        let mut ends: Vec<u64> = rows
+            .values()
+            .flat_map(|(_, source, target, _)| [*source, *target])
+            .collect();
         ends.sort_unstable();
         ends.dedup();
         let shown = visible(self.ws, &ends).await?;

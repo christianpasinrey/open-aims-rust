@@ -776,7 +776,15 @@ async fn the_collision_cap_keeps_the_newest_graphs(app: Application) -> laravel:
     }
     let open = bulk::graph(&ws, a.issues[1].id, "Open work").await?;
     bulk::references(&ws, open.id, &seeds[..1], "modified").await?;
-    let result = payload(&call_tool(&app, &a.user, "graphs-impact", json!({ "graph_id": planned.id, "depth": 1 })).await);
+    let result = payload(
+        &call_tool(
+            &app,
+            &a.user,
+            "graphs-impact",
+            json!({ "graph_id": planned.id, "depth": 1 }),
+        )
+        .await,
+    );
     let collisions = result["collisions"].as_array().unwrap();
     assert_eq!(collisions.len(), 1, "{}", result["collisions"]);
     assert_eq!(collisions[0]["graph"], "Open work");
@@ -808,11 +816,25 @@ async fn a_path_found_after_the_edge_budget_ran_out_says_so(app: Application) ->
         })
         .collect();
     ws.insert_all(rows).await?;
-    let found = payload(&map(&app, &a, json!({ "mode": "path", "key": bulk::key("budget", 0), "to": bulk::key("budget", 1) })).await);
+    let found = payload(
+        &map(
+            &app,
+            &a,
+            json!({ "mode": "path", "key": bulk::key("budget", 0), "to": bulk::key("budget", 1) }),
+        )
+        .await,
+    );
     assert_eq!(found["length"], 1, "{found}");
     assert_eq!(found["truncated"], true, "{found}");
     // Within the budget: no key.
-    let near = payload(&map(&app, &a, json!({ "mode": "path", "key": bulk::key("budget", 1), "to": bulk::key("budget", 1) })).await);
+    let near = payload(
+        &map(
+            &app,
+            &a,
+            json!({ "mode": "path", "key": bulk::key("budget", 1), "to": bulk::key("budget", 1) }),
+        )
+        .await,
+    );
     assert!(near.get("truncated").is_none());
     Ok(())
 }

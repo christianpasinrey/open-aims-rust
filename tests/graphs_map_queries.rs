@@ -252,7 +252,13 @@ async fn every_mode_and_the_impact_send_a_fixed_number_of_statements(app: Applic
         reference(&ws, more, seed, "read", "old()").await?;
     }
     take();
-    let described = call_tool(&app, &big.user, "graphs-map", json!({ "mode": "node", "key": "acme:S" })).await;
+    let described = call_tool(
+        &app,
+        &big.user,
+        "graphs-map",
+        json!({ "mode": "node", "key": "acme:S" }),
+    )
+    .await;
     let statements = take();
     let body = payload(&described);
     assert_eq!(body["referenced_by"].as_array().unwrap().len(), 200);

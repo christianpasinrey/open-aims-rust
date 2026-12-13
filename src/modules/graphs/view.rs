@@ -221,8 +221,7 @@ pub async fn for_graph(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Result<
         .limit(MAX_MAP_ROWS + 1)
         .get()
         .await?;
-    let mut truncated =
-        graph_references.len() as u64 > MAX_MAP_ROWS || graph_edges.len() as u64 > MAX_MAP_ROWS;
+    let mut truncated = graph_references.len() as u64 > MAX_MAP_ROWS || graph_edges.len() as u64 > MAX_MAP_ROWS;
     graph_references.truncate(MAX_MAP_ROWS as usize);
     graph_edges.truncate(MAX_MAP_ROWS as usize);
     let mut nodes: BTreeMap<u64, GraphNode> = BTreeMap::new();
