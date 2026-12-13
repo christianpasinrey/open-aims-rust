@@ -462,7 +462,9 @@ struct Resolved {
 }
 
 impl Resolved {
-    /// Whether writing these values would change `node` (PHP's dirty check).
+    /// Whether these values change `node` beyond `last_referenced_at` (PHP's dirty check): such a node
+    /// is written with `ws.update`; one whose only change is `last_referenced_at` ([`Self::stale`]) is
+    /// stamped with the others in one `touch_all`.
     fn changes(&self, node: &GraphNode) -> bool {
         let values = &self.values;
         let differs = |new: &Option<String>, old: &Option<String>| new.is_some() && new != old;
@@ -485,7 +487,11 @@ impl Resolved {
             || differs(&values.purpose, &node.purpose)
             || differs(&values.summary, &node.summary)
             || (values.meta.is_some() && values.meta != node.meta)
-            || node.last_referenced_at != Some(self.at)
+    }
+
+    /// Whether `node`'s `last_referenced_at` is not this attach's instant.
+    fn stale(&self, node: &GraphNode) -> bool {
+        node.last_referenced_at != Some(self.at)
     }
 
     fn fill(&self) -> NodeChanges {
@@ -586,7 +592,10 @@ async fn write_nodes(
     drafts: &[NodeDraft],
     extra: &[String],
 ) -> laravel::Result<HashMap<String, u64>> {
-    let at: Timestamp = laravel::now().into();
+    // To the second, as the column stores it and PHP's dirty check compares datetimes.
+    let now: Timestamp = laravel::now().into();
+    let at = Timestamp::from_second(now.as_second()).unwrap_or(now);
+    let mut stale: Vec<u64> = Vec::new();
     let mut hashes: Vec<String> = drafts.iter().map(|draft| draft.hash.clone()).collect();
     hashes.extend(extra.iter().map(|key| keys::hash(key)));
     let mut existing = nodes_by_hash(ws, &hashes).await?;
@@ -604,6 +613,8 @@ async fn write_nodes(
                 Some(node) => {
                     if resolved.changes(node) {
                         ws.update(node, resolved.fill()).await?;
+                    } else if resolved.stale(node) {
+                        stale.push(node.id);
                     }
                 }
                 None => missing.push((draft, resolved)),
@@ -625,6 +636,12 @@ async fn write_nodes(
             ids.insert(node.key.clone(), node.id);
             existing.insert(node.key_hash.clone(), node);
         }
+    }
+    // The nodes whose only change is `last_referenced_at`: one `UPDATE` per 500 (PHP writes each).
+    if !stale.is_empty() {
+        stale.sort_unstable();
+        ws.touch_all::<GraphNode>(&stale, GraphNode::last_referenced_at, at)
+            .await?;
     }
     Ok(ids)
 }
@@ -701,24 +718,12 @@ async fn graph_for(
             .await
             .map_err(conflict_on_duplicate);
     };
-    // PHP deletes the graph's references and edges by query. The door deletes these rows one by one
-    // (`force_delete_all` takes only directly owned models): bounded by the payload caps.
-    let references = ws
-        .query::<GraphReference>()
-        .filter(GraphReference::graph_id.eq(graph.id))
-        .get()
+    // PHP's `$graph->references()->delete()` and `edges()->delete()`: a few statements per 500 rows
+    // (the graph and its owner are locked, and only an ingest under the owner's lock writes them).
+    ws.force_delete_owned_by::<GraphReference, Graph>(&graph, GraphReference::graph_id)
         .await?;
-    for reference in &references {
-        ws.force_delete(reference).await?;
-    }
-    let edges = ws
-        .query::<GraphEdge>()
-        .filter(GraphEdge::graph_id.eq(graph.id))
-        .get()
+    ws.force_delete_owned_by::<GraphEdge, Graph>(&graph, GraphEdge::graph_id)
         .await?;
-    for edge in &edges {
-        ws.force_delete(edge).await?;
-    }
     let version = graph
         .version
         .checked_add(1)

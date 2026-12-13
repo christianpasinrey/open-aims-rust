@@ -237,18 +237,75 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
     assert_eq!(touching(&three_hundred, "update", "graph_nodes"), 0);
 
     // ---- replacing: an identical attach at the same instant changes no node; one changed summary
-    //      updates that node only. The old references and edges go one by one (the door deletes
-    //      rows of a model owned through its graph by key): 3 references + 1 edge per 100 functions
-    //      at most here ----
+    //      updates that node only. The old references and edges go one DELETE per 500 rows
+    //      (`force_delete_owned_by`, review 4.3 I4) ----
     let same = call_tool(&app, &a.user, "graphs-attach", graph("Thirty", 30, "s")).await;
     assert_eq!(same["isError"], false, "{same}");
     let identical = take();
     assert_eq!(touching(&identical, "update", "graph_nodes"), 0, "{identical:#?}");
     assert_eq!(touching(&identical, "insert", "graph_nodes"), 0);
     assert_eq!(touching(&identical, "update", "graphs"), 1, "version + 1");
-    // 32 references (file, class, 30 functions) and 1 edge, one delete each.
-    assert_eq!(touching(&identical, "delete", "graph_references"), 32);
+    // 32 references (file, class, 30 functions) and 1 edge: one delete each table.
+    assert_eq!(touching(&identical, "delete", "graph_references"), 1);
     assert_eq!(touching(&identical, "delete", "graph_edges"), 1);
+
+    // ---- a moving clock (review 4.3 I4: the frozen clock hid one write per existing node). The
+    //      statements of a re-attach do not grow with the graph: per table a fixed handful plus one
+    //      per 500 rows (node reads, node touches, reference and edge deletes and inserts); a node is
+    //      written by itself only when one of its values changed ----
+    let mut moving = Vec::new();
+    for (minute, title, functions) in [(1, "Thirty", 30), (2, "Three hundred", 300)] {
+        app.travel_to(
+            format!("2026-01-15T12:{minute:02}:00Z")
+                .parse::<laravel::time::Timestamp>()
+                .unwrap(),
+        );
+        let again = call_tool(&app, &a.user, "graphs-attach", graph(title, functions, "s")).await;
+        assert_eq!(again["isError"], false, "{again}");
+        let statements = take();
+        assert_eq!(
+            touching(&statements, "update", "graph_nodes"),
+            1,
+            "{title}: one touch for every node: {statements:#?}"
+        );
+        assert_eq!(touching(&statements, "delete", "graph_references"), 1);
+        moving.push(statements);
+    }
+    for what in ["read", "insert", "update", "delete"] {
+        assert_eq!(
+            count(&moving[0], what),
+            count(&moving[1], what),
+            "{what}s of a re-attach under a moving clock: 30 and 300 functions"
+        );
+    }
+    let node = GraphNode::query()
+        .filter(GraphNode::key.eq("acme:src/R2.php#R2::f99"))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(node.last_referenced_at.unwrap().to_string(), "2026-01-15T12:02:00Z");
+
+    // ---- the worst case of functions at the D62 cap: 2,000 functions (20 references of 100) ----
+    app.travel_to("2026-01-15T12:03:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    let big = call_tool(&app, &a.user, "graphs-attach", graph("Cap", 2000, "s")).await;
+    assert_eq!(big["isError"], false, "{big}");
+    let big_create = take();
+    app.travel_to("2026-01-15T12:04:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    let big = call_tool(&app, &a.user, "graphs-attach", graph("Cap", 2000, "s")).await;
+    assert_eq!(big["isError"], false, "{big}");
+    let big_replace = take();
+    // 2,040 nodes: 5 chunks of reads and of touches; 2,040 references and 20 edges deleted in 5 + 1.
+    assert_eq!(touching(&big_replace, "update", "graph_nodes"), 5, "{big_replace:#?}");
+    assert_eq!(touching(&big_replace, "delete", "graph_references"), 5);
+    assert_eq!(touching(&big_replace, "delete", "graph_edges"), 1);
+    println!(
+        "moving clock: re-attach of 30 functions {} statements, of 300 {}; 2,000 functions: create {}, re-attach {}",
+        moving[0].len(),
+        moving[1].len(),
+        big_create.len(),
+        big_replace.len()
+    );
+    app.travel_to("2026-01-15T12:04:00Z".parse::<laravel::time::Timestamp>().unwrap());
 
     println!(
         "statements: create of 30 functions {} ({} reads), of 300 functions {} ({} reads); identical replace of 30 {}",
