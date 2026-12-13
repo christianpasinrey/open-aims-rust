@@ -64,8 +64,7 @@ impl WorkspaceOwned for Graph {
     fn in_workspace(workspace_id: u64) -> Condition {
         Graph::workspace_id.eq(workspace_id)
             & ((Graph::owner_type.eq(OWNER_ISSUE) & owned_through::<Self, Issue>(Graph::owner_id, workspace_id))
-                | (Graph::owner_type.eq(OWNER_PROJECT)
-                    & owned_through::<Self, Project>(Graph::owner_id, workspace_id))
+                | (Graph::owner_type.eq(OWNER_PROJECT) & owned_through::<Self, Project>(Graph::owner_id, workspace_id))
                 | (Graph::owner_type.eq(OWNER_MILESTONE)
                     & owned_through::<Self, ProjectMilestone>(Graph::owner_id, workspace_id)))
     }
@@ -127,8 +126,7 @@ pub struct GraphNode {
 
 impl WorkspaceOwned for GraphNode {
     const WORKSPACE_ID: Option<Column<Self, u64>> = Some(GraphNode::workspace_id);
-    const REFERENCES: &'static [Reference<Self>] =
-        &[Reference::parent::<GraphNode, _>(GraphNode::parent_node_id)];
+    const REFERENCES: &'static [Reference<Self>] = &[Reference::parent::<GraphNode, _>(GraphNode::parent_node_id)];
     // The canonical key is the node's identity: PHP finds a node by `key_hash` and never rewrites it.
     const IMMUTABLE: &'static [&'static str] = &[GraphNode::key.name(), GraphNode::key_hash.name()];
 
@@ -194,7 +192,10 @@ pub struct GraphReferenceFactory;
 
 impl GraphReferenceFactory {
     fn definition(_fake: &mut Faker) -> impl IntoCreate<GraphReference> {
-        create!(GraphReference { change: "unchanged", .. })
+        create!(GraphReference {
+            change: "unchanged",
+            ..
+        })
     }
 }
 

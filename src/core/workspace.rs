@@ -306,9 +306,8 @@ const PROBE_WORKSPACE: u64 = 1;
 /// by key runs no subquery (a subquery is a plain read, which would open the transaction's snapshot
 /// before the lock is granted; Phase 3 close-out, m7).
 fn directly_owned<M: WorkspaceOwned>() -> bool {
-    M::WORKSPACE_ID.is_some_and(|workspace_id| {
-        same_sql::<M>(M::in_workspace(PROBE_WORKSPACE), workspace_id.eq(PROBE_WORKSPACE))
-    })
+    M::WORKSPACE_ID
+        .is_some_and(|workspace_id| same_sql::<M>(M::in_workspace(PROBE_WORKSPACE), workspace_id.eq(PROBE_WORKSPACE)))
 }
 
 /// Whether a row of `M` is in the workspace exactly when [`CurrentWorkspace::insert_all`]'s checks
@@ -808,8 +807,9 @@ impl CurrentWorkspace {
                     let values = chunk
                         .iter()
                         .map(|row| {
-                            row.iter()
-                                .fold(db::Values::new(), |values, (column, value)| values.set(column, value.clone()))
+                            row.iter().fold(db::Values::new(), |values, (column, value)| {
+                                values.set(column, value.clone())
+                            })
                         })
                         .collect::<Vec<_>>();
                     inserted += db::table(M::META.table)

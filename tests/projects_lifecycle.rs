@@ -1239,7 +1239,8 @@ async fn a_force_delete_that_would_reach_another_workspace_is_refused_whole(app:
 /// A graph of `owner_type`/`owner_id` stamped in `workspace`, with one reference and one edge to
 /// `nodes`.
 async fn graph_with_rows(workspace: u64, owner_type: &str, owner_id: u64, nodes: [u64; 2]) -> laravel::Result<Graph> {
-    let graph = create!(Graph::factory() { workspace_id: workspace, owner_type: owner_type, owner_id: owner_id }).await?;
+    let graph =
+        create!(Graph::factory() { workspace_id: workspace, owner_type: owner_type, owner_id: owner_id }).await?;
     create!(GraphReference::factory() { graph_id: graph.id, graph_node_id: nodes[0] }).await?;
     create!(GraphEdge::factory() { graph_id: graph.id, source_node_id: nodes[0], target_node_id: nodes[1] }).await?;
     Ok(graph)
@@ -1251,7 +1252,10 @@ async fn graph_exists(id: u64) -> laravel::Result<bool> {
 
 async fn graph_rows(id: u64) -> laravel::Result<(u64, u64)> {
     Ok((
-        GraphReference::query().filter(GraphReference::graph_id.eq(id)).count().await?,
+        GraphReference::query()
+            .filter(GraphReference::graph_id.eq(id))
+            .count()
+            .await?,
         GraphEdge::query().filter(GraphEdge::graph_id.eq(id)).count().await?,
     ))
 }
@@ -1297,7 +1301,12 @@ async fn the_force_delete_takes_the_graphs_of_the_project_and_its_milestones(app
     assert!(project_row(world.project.id).await?.is_none(), "the project is gone");
 
     for graph in &gone {
-        assert!(!graph_exists(graph.id).await?, "{} {}", graph.owner_type, graph.owner_id);
+        assert!(
+            !graph_exists(graph.id).await?,
+            "{} {}",
+            graph.owner_type,
+            graph.owner_id
+        );
         assert_eq!(graph_rows(graph.id).await?, (0, 0), "its references and edges");
     }
     for graph in &kept {
