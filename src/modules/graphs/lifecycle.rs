@@ -6,9 +6,11 @@
 //! `IMMUTABLE` columns (Task 4.2, review M2 of Task 4.1; pinned by
 //! `graph_deletes_filter_by_the_key_and_immutable_columns_only`).
 
+use laravel::db;
 use laravel::db::Condition;
 
-use crate::core::workspace::CurrentWorkspace;
+use crate::actions::deadlocks::{outermost, retrying_deadlocks};
+use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use crate::modules::graphs::models::{Graph, OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT};
 use crate::modules::projects::models::ProjectMilestone;
 
@@ -65,6 +67,34 @@ pub async fn delete_graphs_of(ws: &CurrentWorkspace, owners: GraphOwners) -> lar
         }
     };
     delete_matching(ws, filter).await
+}
+
+/// PHP's `GraphsDelete` write: in ONE root transaction, `graph` locked `FOR UPDATE` by key FIRST,
+/// then [`delete_graphs`] (its references and edges with it; nodes stay). `false`, and nothing
+/// written, when the graph is gone since it was read (deleted by another call meanwhile): the tool
+/// answers its "not found" text. Rerun after a deadlock (the closure only re-reads). Must not run
+/// inside another transaction.
+pub async fn delete_graph(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Result<bool> {
+    retrying_deadlocks(|| async {
+        db::transaction(async |transaction| {
+            outermost(transaction.level())?;
+            match ws.lock(graph).await {
+                Ok(_) => {}
+                Err(error)
+                    if matches!(
+                        error.downcast_ref::<WorkspaceViolation>(),
+                        Some(WorkspaceViolation::OutsideWorkspace)
+                    ) =>
+                {
+                    return Ok(false);
+                }
+                Err(error) => return Err(error),
+            }
+            Ok(delete_graphs(ws, &[graph.id]).await? == 1)
+        })
+        .await
+    })
+    .await
 }
 
 /// The one call into the door; private so that no caller passes a filter on a mutable column.

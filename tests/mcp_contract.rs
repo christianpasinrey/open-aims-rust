@@ -418,6 +418,12 @@ const LENIENT: &[(&str, &str)] = &[
         "PHP iterates a JSON object of edges as an array",
     ),
     // ---- end Phase 4 task 3 ----
+    // ---- Phase 4 task 4 ----
+    (
+        "graphs_get_id_numeric_string",
+        "Laravel's `integer` rule accepts a numeric string id",
+    ),
+    // ---- end Phase 4 task 4 ----
 ];
 
 /// Cases Laravel's validation refused for a value rule (`regex`, `in`, `min`, `max`, a blank
@@ -551,6 +557,13 @@ const REFUSED_FOR_ITS_VALUE: &[&str] = &[
     "graphs_attach_owner_too_long",
     "graphs_attach_project_slug_too_long",
     // ---- end Phase 4 task 3 ----
+    // ---- Phase 4 task 4 ----
+    "graphs_list_owner_type_invalid",
+    "graphs_get_id_zero",
+    "graphs_get_id_negative",
+    "graphs_delete_id_zero",
+    "graphs_delete_id_negative",
+    // ---- end Phase 4 task 4 ----
 ];
 
 /// Checks one `mcp-calls.json` case against its tool's `inputSchema`: arguments PHP accepted fit

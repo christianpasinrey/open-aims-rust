@@ -6003,3 +6003,170 @@ mod phase_4_task_3 {
     }
 }
 // ---- end Phase 4 task 3 ----
+
+// ---- Phase 4 task 4 ----
+/// `graphs-list`, `graphs-get` and `graphs-delete` with what only workspace B has: B's graph id
+/// answers exactly what a missing id answers (and B's rows stay), B's owners answer what missing
+/// owners answer, and corrupt rows of A's graph that point at B's node render that node as `null`
+/// with no text of B anywhere in the answer.
+mod phase_4_task_4 {
+    use super::*;
+    use app::modules::graphs::models::{Graph, GraphEdge, GraphNode, GraphReference};
+    use serde_json::Value;
+    use support::mcp::{call_tool, error_text, payload as answer_payload};
+
+    fn graph_payload(owner_type: &str, owner: &str, file: &str, description: &str) -> Value {
+        json!({
+            "owner_type": owner_type,
+            "owner": owner,
+            "title": "Leak probe",
+            "summary": format!("{description} summary"),
+            "stage": "planned",
+            "repo": "acme",
+            "ref": "main",
+            "references": [{
+                "id": "a", "file": file, "context": "backend", "role": "model", "change": "read",
+                "description": description, "purpose": format!("{description} purpose"),
+                "summary": format!("{description} reference"), "functions": [],
+            }],
+        })
+    }
+
+    async fn rows_of(workspace_id: u64) -> laravel::Result<[u64; 4]> {
+        let graphs = Graph::query()
+            .filter(Graph::workspace_id.eq(workspace_id))
+            .pluck(Graph::id)
+            .await?;
+        Ok([
+            graphs.len() as u64,
+            GraphNode::query()
+                .filter(GraphNode::workspace_id.eq(workspace_id))
+                .count()
+                .await?,
+            GraphReference::query()
+                .filter(GraphReference::graph_id.is_in(graphs.clone()))
+                .count()
+                .await?,
+            GraphEdge::query()
+                .filter(GraphEdge::graph_id.is_in(graphs))
+                .count()
+                .await?,
+        ])
+    }
+
+    #[laravel::test]
+    async fn leak_graphs_read_and_delete_answer_bs_graphs_and_owners_like_missing_ones(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let b_project =
+            create!(Project::factory() { workspace: &b.workspace, name: "Secret project", slug: "b-secret" }).await?;
+        create!(ProjectMilestone::factory() { project: &b_project, name: "Secret" }).await?;
+        let made = call_tool(
+            &app,
+            &b.user,
+            "graphs-attach",
+            graph_payload("issue", &format!("{}-1", b.team.key), "src/OnlyInB.php", "Secret of B"),
+        )
+        .await;
+        let b_graph = answer_payload(&made)["id"].as_u64().unwrap();
+        let before = rows_of(b.workspace.id).await?;
+        let missing = b_graph + 1_000_000;
+        let text = async |tool: &str, arguments: Value| {
+            error_text(&call_tool(&app, &a.user, tool, arguments).await).to_owned()
+        };
+
+        // Graph ids.
+        for tool in ["graphs-get", "graphs-delete"] {
+            let foreign = text(tool, json!({ "id": b_graph, "confirm": true })).await;
+            let absent = text(tool, json!({ "id": missing, "confirm": true }))
+                .await
+                .replace(&missing.to_string(), &b_graph.to_string());
+            assert_eq!(foreign, absent, "{tool}");
+            assert_eq!(foreign, format!("Graph {b_graph} not found."));
+        }
+        // Owners.
+        let list = async |owner_type: &str, owner: &str, project_slug: Option<&str>| {
+            let mut arguments = json!({ "owner_type": owner_type, "owner": owner });
+            if let Some(slug) = project_slug {
+                arguments["project_slug"] = json!(slug);
+            }
+            text("graphs-list", arguments).await
+        };
+        assert_eq!(
+            list("issue", &format!("{}-1", b.team.key), None).await,
+            list("issue", "ZZZ-1", None).await.replace("ZZZ", &b.team.key)
+        );
+        assert_eq!(
+            list("project", "b-secret", None).await,
+            list("project", "nope", None).await.replace("nope", "b-secret")
+        );
+        assert_eq!(
+            list("milestone", "Secret", Some("b-secret")).await,
+            list("milestone", "Secret", Some("nope"))
+                .await
+                .replace("nope", "b-secret")
+        );
+        assert_eq!(rows_of(b.workspace.id).await?, before, "nothing of B changed");
+
+        // Corrupt rows: A's graph gets a reference and an edge pointing at B's node.
+        let mine = call_tool(
+            &app,
+            &a.user,
+            "graphs-attach",
+            graph_payload("issue", &format!("{}-1", a.team.key), "src/A.php", "Mine"),
+        )
+        .await;
+        let a_graph = answer_payload(&mine)["id"].as_u64().unwrap();
+        let b_node = GraphNode::query()
+            .filter(GraphNode::workspace_id.eq(b.workspace.id))
+            .first()
+            .await?
+            .unwrap();
+        let a_node = GraphNode::query()
+            .filter(GraphNode::workspace_id.eq(a.workspace.id))
+            .first()
+            .await?
+            .unwrap();
+        laravel::db::query!(
+            "INSERT INTO graph_references (graph_id, graph_node_id, `change`, created_at, updated_at) \
+             VALUES ({a_graph}, {b_node.id}, 'read', NOW(), NOW())"
+        )
+        .update()
+        .await?;
+        laravel::db::query!(
+            "INSERT INTO graph_edges (graph_id, source_node_id, target_node_id, relation, created_at, updated_at) \
+             VALUES ({a_graph}, {a_node.id}, {b_node.id}, 'uses', NOW(), NOW())"
+        )
+        .update()
+        .await?;
+        let got = call_tool(&app, &a.user, "graphs-get", json!({ "id": a_graph })).await;
+        let shown = answer_payload(&got);
+        let raw = shown.to_string();
+        for secret in [b_node.key.as_str(), "Secret of B", "OnlyInB"] {
+            assert!(!raw.contains(secret), "{secret} leaked: {raw}");
+        }
+        let corrupt = &shown["references"][0];
+        assert_eq!(corrupt["key"], Value::Null, "the invisible node sorts first: {shown}");
+        for field in [
+            "kind",
+            "file",
+            "namespace",
+            "class",
+            "function",
+            "signature",
+            "visibility",
+            "resource_type",
+            "resource_name",
+        ] {
+            assert_eq!(corrupt[field], Value::Null, "{field}");
+        }
+        assert_eq!(corrupt["change"], "read");
+        assert_eq!(
+            shown["edges"],
+            json!([{ "from": a_node.key, "to": null, "relation": "uses", "label": null }])
+        );
+        Ok(())
+    }
+}
+// ---- end Phase 4 task 4 ----

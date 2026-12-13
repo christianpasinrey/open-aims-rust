@@ -47,6 +47,11 @@ async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
         return support::graphs_world::assert_graphs_case(app, &cases, name).await;
     }
     // ---- end task 4.3 ----
+    // ---- Phase 4 task 4 ----
+    if file == support::graphs_world::GRAPHS_READ_FILE {
+        return support::graphs_world::assert_graphs_read_case(app, &cases, name).await;
+    }
+    // ---- end task 4.4 ----
     let mut data = if file == ISSUES_READ_FILE {
         issues_read_world(app).await?
     } else if file == ISSUES_ACTIONS_FILE {
@@ -1191,6 +1196,61 @@ fixture_cases![
     graphs_attach_2001_functions,
     graphs_attach_2001_functions_with_other_problems,
     // ---- end Phase 4 task 3 ----
+    // ---- Phase 4 task 4: mcp-calls-graphs-read.json ----
+    graphs_read_setup_alpha,
+    graphs_read_setup_beta,
+    graphs_read_setup_animo,
+    graphs_read_setup_zeta,
+    graphs_read_setup_milestone,
+    graphs_read_setup_b,
+    graphs_list_issue_with_three_graphs,
+    graphs_list_issue_lower_case_key,
+    graphs_list_issue_without_graphs,
+    graphs_list_project_with_one_graph,
+    graphs_list_milestone_by_name,
+    graphs_list_milestone_by_id,
+    graphs_list_milestone_name_without_project,
+    graphs_list_issue_trashed,
+    graphs_list_issue_of_another_workspace,
+    graphs_list_project_of_another_workspace,
+    graphs_list_milestone_of_another_workspace,
+    graphs_list_owner_type_invalid,
+    graphs_list_owner_missing,
+    graphs_list_as_a_guest,
+    graphs_list_in_workspace_b,
+    graphs_get_project_graph,
+    graphs_get_issue_graph,
+    graphs_get_milestone_graph,
+    graphs_get_as_a_guest,
+    graphs_get_of_another_workspace,
+    graphs_get_unknown_id,
+    graphs_get_id_zero,
+    graphs_get_id_negative,
+    graphs_get_id_not_a_number,
+    graphs_get_id_numeric_string,
+    graphs_get_id_past_php_int_max,
+    graphs_get_id_missing,
+    graphs_delete_without_confirm,
+    graphs_delete_confirm_false,
+    graphs_delete_confirm_null,
+    graphs_delete_confirm_one,
+    graphs_delete_confirm_string_one,
+    graphs_delete_confirm_string_true,
+    graphs_delete_of_another_workspace,
+    graphs_delete_unknown_id,
+    graphs_delete_id_zero,
+    graphs_delete_id_negative,
+    graphs_delete_id_not_a_number,
+    graphs_delete_id_past_php_int_max,
+    graphs_delete_confirm_true,
+    graphs_delete_again,
+    graphs_get_after_delete,
+    graphs_list_after_delete,
+    graphs_get_project_graph_after_delete,
+    graphs_delete_as_a_guest,
+    graphs_list_after_the_guests_delete,
+    graphs_list_b_after_the_deletes,
+    // ---- end Phase 4 task 4 ----
 ];
 
 /// Every fixture case of a tool in the production registry has its test above.
