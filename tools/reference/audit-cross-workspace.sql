@@ -17,8 +17,8 @@
 -- counts the rows whose owner row is missing or whose type names no owner PHP has (the door hides
 -- `media` and `plans`; a graph stays visible in its workspace, D81), and graphs whose owner is of
 -- another workspace. The graph tables' node references (`graph_references`, `graph_edges` against
--- their graph, `graph_nodes.parent_node_id` against the child) are part 1 lines. `github_links` is
--- not covered.
+-- their graph, `graph_nodes.parent_node_id` against the child) are part 1 lines. The GitHub tables
+-- (Phase 5) are part 5.
 
 SELECT 'attachments.comment_id -> comments' AS relation, COUNT(*) AS rows_checked,
        COALESCE(SUM((SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id) <> (SELECT p_iss.workspace_id FROM issues p_iss WHERE p_iss.id = p.issue_id)), 0) AS cross_workspace_rows
@@ -272,3 +272,52 @@ SELECT 'project_activities.payload.resource_url',
        COUNT(*)
   FROM (SELECT JSON_UNQUOTE(JSON_EXTRACT(payload, '$.resource_url')) AS u FROM project_activities
          WHERE JSON_TYPE(JSON_EXTRACT(payload, '$.resource_url')) = 'STRING') x GROUP BY 2;
+
+-- Part 5 (Phase 5, Task 5.0 fix round 1): the GitHub tables, counts only. The chain installation ->
+-- repository -> branch / pull request is each table's ownership path (a foreign key each), so a chain
+-- cannot cross workspaces by itself; what can is a pull request whose head branch is another
+-- workspace's (part 1, `github_pull_requests.head_branch_id`), a legacy pull request link whose two
+-- owners disagree (part 1, `github_linked_pull_requests.issue_id`, repeated here under its own name),
+-- and a `github_links` row, which has no foreign key at either end: an unknown type, a missing end, or
+-- two ends of different workspaces. The door never shows nor deletes such a link (D102). Deliveries
+-- with no installation belong to no workspace (informational).
+
+SELECT 'github_linked_pull_requests: issue and installation of different workspaces' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM((SELECT x.workspace_id FROM issues x WHERE x.id = c.issue_id) <> (SELECT i.workspace_id FROM github_installations i WHERE i.id = c.installation_id)), 0) AS finding_rows
+  FROM github_linked_pull_requests c
+UNION ALL
+SELECT 'github_links: unknown linkable_type or source_type', COUNT(*),
+       COALESCE(SUM(c.linkable_type NOT IN ('App\\Modules\\Issues\\Models\\Issue', 'App\\Modules\\Projects\\Models\\Project')
+                    OR c.source_type NOT IN ('branch', 'pull_request')), 0)
+  FROM github_links c
+UNION ALL
+SELECT 'github_links.linkable_id -> issues or projects (missing)', COUNT(*),
+       COALESCE(SUM(CASE c.linkable_type
+           WHEN 'App\\Modules\\Issues\\Models\\Issue' THEN NOT EXISTS (SELECT 1 FROM issues x WHERE x.id = c.linkable_id)
+           WHEN 'App\\Modules\\Projects\\Models\\Project' THEN NOT EXISTS (SELECT 1 FROM projects x WHERE x.id = c.linkable_id)
+           ELSE 0 END), 0)
+  FROM github_links c
+UNION ALL
+SELECT 'github_links.source_id -> branches or pull requests (missing)', COUNT(*),
+       COALESCE(SUM(CASE c.source_type
+           WHEN 'branch' THEN NOT EXISTS (SELECT 1 FROM github_branches x WHERE x.id = c.source_id)
+           WHEN 'pull_request' THEN NOT EXISTS (SELECT 1 FROM github_pull_requests x WHERE x.id = c.source_id)
+           ELSE 0 END), 0)
+  FROM github_links c
+UNION ALL
+SELECT 'github_links: linkable and source of different workspaces', COUNT(*),
+       COALESCE(SUM(
+           (CASE c.linkable_type
+               WHEN 'App\\Modules\\Issues\\Models\\Issue' THEN (SELECT x.workspace_id FROM issues x WHERE x.id = c.linkable_id)
+               WHEN 'App\\Modules\\Projects\\Models\\Project' THEN (SELECT x.workspace_id FROM projects x WHERE x.id = c.linkable_id)
+           END)
+           <>
+           (CASE c.source_type
+               WHEN 'branch' THEN (SELECT i.workspace_id FROM github_branches b JOIN github_repos r ON r.id = b.repo_id JOIN github_installations i ON i.id = r.installation_id WHERE b.id = c.source_id)
+               WHEN 'pull_request' THEN (SELECT i.workspace_id FROM github_pull_requests p JOIN github_repos r ON r.id = p.repo_id JOIN github_installations i ON i.id = r.installation_id WHERE p.id = c.source_id)
+           END)), 0)
+  FROM github_links c
+UNION ALL
+SELECT 'github_webhook_events with no installation (no workspace; informational)', COUNT(*),
+       COALESCE(SUM(c.installation_id IS NULL), 0)
+  FROM github_webhook_events c;

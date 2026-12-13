@@ -7795,6 +7795,77 @@ mod phase_5_models {
         .await?;
         assert!(sees::<GithubLink>(&ws_a, cased.id).await?);
         assert!(!sees::<GithubLink>(&ws_b, cased.id).await?);
+        // The collation is also PAD SPACE: a trailing space compares equal (a leading one does not,
+        // above), so a `branch ` link whose two ends are the workspace's is its row too (review m7;
+        // pinned, not a bug: both ends are still checked under the type that matched).
+        let padded = link(("branch ", ours.branch.id), (LINKABLE_PROJECT, ours.project.id)).await?;
+        assert!(sees::<GithubLink>(&ws_a, padded.id).await?);
+        assert!(!sees::<GithubLink>(&ws_b, padded.id).await?);
+        Ok(())
+    }
+
+    /// `ws.create` of a link checks both ends and the linker (review m4): a foreign source, a
+    /// foreign linkable and an unknown type are `OutsideWorkspace` (the read-back finds no row), a
+    /// linker who is not a member is `NotAMember`; nothing stays. A sound link is created.
+    #[laravel::test]
+    async fn the_door_creates_a_github_link_only_between_its_own_rows(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let (ours, theirs) = (github(&a).await?, github(&b).await?);
+        let draft = |source: (&str, u64), linkable: (&str, u64)| {
+            GithubLink::create()
+                .source_type(source.0)
+                .source_id(source.1)
+                .linkable_type(linkable.0)
+                .linkable_id(linkable.1)
+                .auto(false)
+        };
+
+        for (what, source, linkable) in [
+            (
+                "foreign source",
+                (SOURCE_BRANCH, theirs.branch.id),
+                (LINKABLE_ISSUE, a.issues[0].id),
+            ),
+            (
+                "foreign linkable",
+                (SOURCE_BRANCH, ours.branch.id),
+                (LINKABLE_PROJECT, theirs.project.id),
+            ),
+            (
+                "unknown source type",
+                ("commit", ours.branch.id),
+                (LINKABLE_ISSUE, a.issues[0].id),
+            ),
+            (
+                "unknown linkable type",
+                (SOURCE_PULL_REQUEST, ours.pull.id),
+                (r"App\Modules\Projects\Models\ProjectMilestone", 1),
+            ),
+        ] {
+            let error = ws_a.create(draft(source, linkable)).await.unwrap_err();
+            assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace, "{what}");
+        }
+        let error = ws_a
+            .create(
+                draft((SOURCE_BRANCH, ours.branch.id), (LINKABLE_ISSUE, a.issues[0].id)).linked_by_user_id(b.user.id),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            violation(&error),
+            &WorkspaceViolation::NotAMember {
+                column: "linked_by_user_id"
+            }
+        );
+        assert_eq!(laravel::db::table("github_links").count().await?, 0, "nothing stays");
+
+        let sound = ws_a
+            .create(
+                draft((SOURCE_BRANCH, ours.branch.id), (LINKABLE_ISSUE, a.issues[0].id)).linked_by_user_id(a.user.id),
+            )
+            .await?;
+        assert!(sees::<GithubLink>(&ws_a, sound.id).await?);
         Ok(())
     }
 

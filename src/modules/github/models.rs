@@ -233,7 +233,10 @@ impl WorkspaceOwned for GithubPullRequest {
         Reference::parent::<GithubRepo, _>(GithubPullRequest::repo_id),
         Reference::parent::<GithubBranch, _>(GithubPullRequest::head_branch_id),
     ];
-    // PHP finds a pull request by GitHub's id and never moves it to another repository.
+    // PHP finds a pull request by GitHub's id. Its upsert (`upsertPullRequestFromApi`) writes `repo_id`
+    // and `number` on every call, but with the values the row already has (a repository row is keyed
+    // by GitHub's id, a number never changes), and the door compares values, so those writes pass.
+    // Re-pointing a pull request to a rebuilt repository row is a ruling for Task 5.5, not done here.
     const IMMUTABLE: &'static [&'static str] = &[
         GithubPullRequest::repo_id.name(),
         GithubPullRequest::github_id.name(),
