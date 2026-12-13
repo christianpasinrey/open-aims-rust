@@ -240,20 +240,34 @@ struct Bucket<K> {
     completed: u64,
 }
 
-fn tally<K: PartialEq>(buckets: &mut Vec<Bucket<K>>, key: K, completed: bool) {
-    let at = match buckets.iter().position(|bucket| bucket.key == key) {
-        Some(at) => at,
-        None => {
+/// Groups in the order they first appear, each found through a map (security review M3: a page of
+/// 500 issues with many labels each stays linear in its label links).
+struct Tally<K> {
+    buckets: Vec<Bucket<K>>,
+    at: HashMap<K, usize>,
+}
+
+impl<K: Copy + Eq + std::hash::Hash> Tally<K> {
+    fn new() -> Self {
+        Self {
+            buckets: Vec::new(),
+            at: HashMap::new(),
+        }
+    }
+
+    fn add(&mut self, key: K, completed: bool) {
+        let buckets = &mut self.buckets;
+        let at = *self.at.entry(key).or_insert_with(|| {
             buckets.push(Bucket {
                 key,
                 total: 0,
                 completed: 0,
             });
             buckets.len() - 1
-        }
-    };
-    buckets[at].total += 1;
-    buckets[at].completed += u64::from(completed);
+        });
+        buckets[at].total += 1;
+        buckets[at].completed += u64::from(completed);
+    }
 }
 
 impl Rows<'_> {
@@ -278,14 +292,16 @@ impl Rows<'_> {
     }
 
     fn labels_breakdown(&self) -> Vec<Value> {
-        let mut buckets: Vec<Bucket<u64>> = Vec::new();
+        let mut tally = Tally::new();
         let mut known: HashMap<u64, &Label> = HashMap::new();
         for issue in self.issues {
+            let done = self.done(issue);
             for label in self.labels.get(&issue.id).into_iter().flatten() {
                 known.entry(label.id).or_insert(label);
-                tally(&mut buckets, label.id, self.done(issue));
+                tally.add(label.id, done);
             }
         }
+        let mut buckets = tally.buckets;
         buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
         buckets
             .iter()
@@ -302,10 +318,11 @@ impl Rows<'_> {
     }
 
     fn priority_breakdown(&self) -> Vec<Value> {
-        let mut buckets: Vec<Bucket<u8>> = Vec::new();
+        let mut tally = Tally::new();
         for issue in self.issues {
-            tally(&mut buckets, issue.priority, self.done(issue));
+            tally.add(issue.priority, self.done(issue));
         }
+        let mut buckets = tally.buckets;
         // Urgent, High, Medium, Low, then No priority.
         let rank = |priority: u8| match priority {
             0 => 4,
@@ -327,11 +344,12 @@ impl Rows<'_> {
     }
 
     fn projects_breakdown(&self) -> Vec<Value> {
-        let mut buckets: Vec<Bucket<Option<u64>>> = Vec::new();
+        let mut tally = Tally::new();
         for issue in self.issues {
             let live = issue.project_id.filter(|id| self.related.projects.contains_key(id));
-            tally(&mut buckets, live, self.done(issue));
+            tally.add(live, self.done(issue));
         }
+        let mut buckets = tally.buckets;
         buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
         buckets
             .iter()
