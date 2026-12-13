@@ -4710,8 +4710,8 @@ async fn sample_lock_waits(done: &std::cell::Cell<bool>) -> BTreeMap<String, usi
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_creates() {
-    use app::modules::graphs::lifecycle::delete_graphs_of_owners;
-    use app::modules::graphs::models::{Graph, OWNER_MILESTONE, OWNER_PROJECT};
+    use app::modules::graphs::lifecycle::{GraphOwners, delete_graphs_of};
+    use app::modules::graphs::models::{Graph, OWNER_PROJECT};
     use app::modules::projects::lifecycle::force_delete_project;
     /// A call of the mixed batch, with what it was.
     type Labelled<'a> = std::pin::Pin<Box<dyn Future<Output = (String, laravel::Result<()>)> + 'a>>;
@@ -4822,12 +4822,8 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         let held = db::transaction(async |_| {
             let thread = this_thread().await;
-            delete_graphs_of_owners(&ws_a, OWNER_PROJECT, Graph::owner_id.eq(lonely.id)).await?;
-            let milestones = ws_a
-                .query_with_trashed::<ProjectMilestone>()
-                .filter(ProjectMilestone::project_id.eq(lonely.id))
-                .select_column(ProjectMilestone::id);
-            delete_graphs_of_owners(&ws_a, OWNER_MILESTONE, Graph::owner_id.is_in(milestones)).await?;
+            delete_graphs_of(&ws_a, GraphOwners::Project(lonely.id)).await?;
+            delete_graphs_of(&ws_a, GraphOwners::MilestonesOfProject(lonely.id)).await?;
             let _ = ready_tx.send(());
             Ok(a_waiter_on(thread, Duration::from_secs(2)).await)
         });
@@ -4963,7 +4959,7 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
             Ok(())
         });
         let rolled_back: laravel::Result<()> = db::transaction(async |_| {
-            delete_graphs_of_owners(&ws_a, OWNER_PROJECT, Graph::owner_id.eq(pair.id)).await?;
+            delete_graphs_of(&ws_a, GraphOwners::Project(pair.id)).await?;
             Err(laravel::Error::msg("roll back"))
         })
         .await;
