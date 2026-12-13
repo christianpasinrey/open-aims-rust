@@ -5500,7 +5500,7 @@ mod phase_4_door {
     use app::modules::initiatives::models::{Initiative, InitiativeMember};
     use app::modules::issues::models::Issue;
     use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE};
-    use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone};
+    use app::modules::projects::models::{Project, ProjectActivity, ProjectLabel, ProjectMilestone};
     use app::modules::teams::models::{IssueLabel, Label};
     use laravel::db;
     use laravel::model::{Fill, create};
@@ -5594,12 +5594,13 @@ mod phase_4_door {
             [mine.reference.id]
         );
         assert_eq!(ws_a.query::<GraphEdge>().pluck(GraphEdge::id).await?, [mine.edge.id]);
-        assert!(ws_a
-            .query::<GraphReference>()
-            .filter(GraphReference::id.eq(theirs.reference.id))
-            .first()
-            .await?
-            .is_none());
+        assert!(
+            ws_a.query::<GraphReference>()
+                .filter(GraphReference::id.eq(theirs.reference.id))
+                .first()
+                .await?
+                .is_none()
+        );
         Ok(())
     }
 
@@ -5617,7 +5618,11 @@ mod phase_4_door {
         for hidden in [&unknown, &of_b] {
             assert!(!graph_ids(&ws_a).await?.contains(&hidden.id), "{}", hidden.owner_type);
             assert!(
-                !ws_a.query_with_trashed::<Graph>().pluck(Graph::id).await?.contains(&hidden.id),
+                !ws_a
+                    .query_with_trashed::<Graph>()
+                    .pluck(Graph::id)
+                    .await?
+                    .contains(&hidden.id),
                 "not even with trashed parents"
             );
         }
@@ -5627,7 +5632,11 @@ mod phase_4_door {
         assert!(ws_a.query::<GraphReference>().get().await?.is_empty(), "its references");
         assert!(ws_a.query::<GraphEdge>().get().await?.is_empty(), "its edges");
         ws_a.trash(&mine.project).await?;
-        assert_eq!(graph_ids(&ws_a).await?, Vec::<u64>::new(), "the project's and the milestone's");
+        assert_eq!(
+            graph_ids(&ws_a).await?,
+            Vec::<u64>::new(),
+            "the project's and the milestone's"
+        );
 
         let mut all = ws_a.query_with_trashed::<Graph>().pluck(Graph::id).await?;
         all.sort_unstable();
@@ -5665,7 +5674,11 @@ mod phase_4_door {
         };
         let cases = vec![
             (
-                refused(&ws_a, graph(OWNER_ISSUE, a.issues[1].id).created_by_user_id(outsider.id)).await,
+                refused(
+                    &ws_a,
+                    graph(OWNER_ISSUE, a.issues[1].id).created_by_user_id(outsider.id),
+                )
+                .await,
                 WorkspaceViolation::NotAMember {
                     column: "created_by_user_id",
                 },
@@ -5827,27 +5840,93 @@ mod phase_4_door {
                 },
                 "owner_type",
             ),
-            (MoveGraph { owner_id: Sometimes::Present(a.issues[1].id), ..Default::default() }, "owner_id"),
-            (MoveGraph { created_by_user_id: Sometimes::Present(Some(colleague.id)), ..Default::default() }, "created_by_user_id"),
+            (
+                MoveGraph {
+                    owner_id: Sometimes::Present(a.issues[1].id),
+                    ..Default::default()
+                },
+                "owner_id",
+            ),
+            (
+                MoveGraph {
+                    created_by_user_id: Sometimes::Present(Some(colleague.id)),
+                    ..Default::default()
+                },
+                "created_by_user_id",
+            ),
         ];
         for (changes, column) in moves {
             assert_frozen(&ws_a, graph, changes, column).await?;
         }
         let node = &mine.nodes[0];
-        assert_frozen(&ws_a, node, RekeyNode { key: Sometimes::Present("other".into()), ..Default::default() }, "key").await?;
-        assert_frozen(&ws_a, node, RekeyNode { key_hash: Sometimes::Present("other".into()), ..Default::default() }, "key_hash").await?;
+        assert_frozen(
+            &ws_a,
+            node,
+            RekeyNode {
+                key: Sometimes::Present("other".into()),
+                ..Default::default()
+            },
+            "key",
+        )
+        .await?;
+        assert_frozen(
+            &ws_a,
+            node,
+            RekeyNode {
+                key_hash: Sometimes::Present("other".into()),
+                ..Default::default()
+            },
+            "key_hash",
+        )
+        .await?;
         let reference = &mine.reference;
-        let to_graph = RepointReference { graph_id: Sometimes::Present(mine.graphs[1].id), ..Default::default() };
+        let to_graph = RepointReference {
+            graph_id: Sometimes::Present(mine.graphs[1].id),
+            ..Default::default()
+        };
         assert_frozen(&ws_a, reference, to_graph, "graph_id").await?;
-        let to_node = RepointReference { graph_node_id: Sometimes::Present(mine.nodes[1].id), ..Default::default() };
+        let to_node = RepointReference {
+            graph_node_id: Sometimes::Present(mine.nodes[1].id),
+            ..Default::default()
+        };
         assert_frozen(&ws_a, reference, to_node, "graph_node_id").await?;
         let edge = &mine.edge;
         let edges = [
-            (RepointEdge { graph_id: Sometimes::Present(mine.graphs[1].id), ..Default::default() }, "graph_id"),
-            (RepointEdge { source_node_id: Sometimes::Present(mine.nodes[1].id), ..Default::default() }, "source_node_id"),
-            (RepointEdge { target_node_id: Sometimes::Present(mine.nodes[0].id), ..Default::default() }, "target_node_id"),
-            (RepointEdge { relation: Sometimes::Present("extends".into()), ..Default::default() }, "relation"),
-            (RepointEdge { label: Sometimes::Present(Some("x".into())), ..Default::default() }, "label"),
+            (
+                RepointEdge {
+                    graph_id: Sometimes::Present(mine.graphs[1].id),
+                    ..Default::default()
+                },
+                "graph_id",
+            ),
+            (
+                RepointEdge {
+                    source_node_id: Sometimes::Present(mine.nodes[1].id),
+                    ..Default::default()
+                },
+                "source_node_id",
+            ),
+            (
+                RepointEdge {
+                    target_node_id: Sometimes::Present(mine.nodes[0].id),
+                    ..Default::default()
+                },
+                "target_node_id",
+            ),
+            (
+                RepointEdge {
+                    relation: Sometimes::Present("extends".into()),
+                    ..Default::default()
+                },
+                "relation",
+            ),
+            (
+                RepointEdge {
+                    label: Sometimes::Present(Some("x".into())),
+                    ..Default::default()
+                },
+                "label",
+            ),
         ];
         for (changes, column) in edges {
             assert_frozen(&ws_a, edge, changes, column).await?;
@@ -5930,9 +6009,13 @@ mod phase_4_door {
 
         let rows = ws_a.query::<GraphNode>().get().await?;
         assert_eq!(rows.len(), 1002);
-        assert!(rows.iter().all(|row| row.workspace_id == a.workspace.id), "stamped by the door");
         assert!(
-            rows.iter().all(|row| row.created_at.is_some() && row.updated_at.is_some()),
+            rows.iter().all(|row| row.workspace_id == a.workspace.id),
+            "stamped by the door"
+        );
+        assert!(
+            rows.iter()
+                .all(|row| row.created_at.is_some() && row.updated_at.is_some()),
             "timestamps"
         );
         // A row naming B's workspace is stamped with A's all the same.
@@ -6104,13 +6187,48 @@ mod phase_4_door {
 
         // The key is the database's.
         let row = || edge_row(mine.graphs[1].id, mine.nodes[0].id, mine.nodes[1].id, "calls");
-        let error = ws_a.insert_all(vec![row().set(GraphEdge::id, 999_999)]).await.unwrap_err();
+        let error = ws_a
+            .insert_all(vec![row().set(GraphEdge::id, 999_999)])
+            .await
+            .unwrap_err();
         assert!(error.to_string().contains("key"), "{error}");
 
         // Two rows the unique key refuses: the whole call rolls back.
         let error = ws_a.insert_all(vec![row(), row()]).await.unwrap_err();
         assert!(db::is_unique_violation(&error), "{error}");
         assert_eq!(ws_a.query::<GraphEdge>().count().await?, 1, "nothing of the batch");
+        Ok(())
+    }
+
+    /// A member reference is checked for the whole batch too (`project_activities.actor_user_id`, a
+    /// model owned through its project): one user who is not a member, in the last row, refuses all.
+    #[laravel::test]
+    async fn insert_all_checks_member_references_for_the_whole_batch(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let activity = |actor: u64| {
+            NewRow::new()
+                .set(ProjectActivity::project_id, project.id)
+                .set(ProjectActivity::actor_user_id, Some(actor))
+                .set(ProjectActivity::kind, "created".to_owned())
+                .set(ProjectActivity::occurred_at, laravel::now().timestamp())
+        };
+        let error = ws_a
+            .insert_all(vec![activity(a.user.id), activity(a.user.id), activity(b.user.id)])
+            .await
+            .unwrap_err();
+        assert_eq!(
+            violation(&error),
+            &WorkspaceViolation::NotAMember {
+                column: "actor_user_id"
+            }
+        );
+        assert_eq!(ws_a.query::<ProjectActivity>().count().await?, 0);
+        assert_eq!(
+            ws_a.insert_all(vec![activity(a.user.id), activity(a.user.id)]).await?,
+            2
+        );
         Ok(())
     }
 
@@ -6196,13 +6314,14 @@ mod phase_4_door {
         assert!(select.contains("count(distinct `graph_nodes`.`id`)"), "{select}");
         assert!(select.contains("group by `graph_nodes`.`parent_node_id`"), "{select}");
         assert!(
-            select.contains(
-                "order by count(distinct `graph_nodes`.`id`) desc, `graph_nodes`.`parent_node_id` asc"
-            ),
+            select.contains("order by count(distinct `graph_nodes`.`id`) desc, `graph_nodes`.`parent_node_id` asc"),
             "{select}"
         );
         assert!(select.contains(" limit "), "{select}");
-        assert!(select.contains("`graph_nodes`.`workspace_id` ="), "the door's scope: {select}");
+        assert!(
+            select.contains("`graph_nodes`.`workspace_id` ="),
+            "the door's scope: {select}"
+        );
         Ok(())
     }
 
