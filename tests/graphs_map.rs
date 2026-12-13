@@ -817,7 +817,29 @@ async fn a_path_found_after_the_edge_budget_ran_out_says_so(app: Application) ->
     Ok(())
 }
 
-/#[laravel::test]
+/// Fix round 1 (review m3): `for_graph` reads at most 20,000 references and 20,000 edges of the graph
+/// and draws at most 5,000 nodes (graphs written by PHP are not bound by the ingest's caps, D62);
+/// `truncated: true` only when cut.
+#[laravel::test]
+async fn a_drawn_graph_is_capped_like_the_map(app: Application) -> laravel::Result<()> {
+    use app::modules::graphs::view::for_graph;
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let wide = bulk::graph(&ws, a.issues[0].id, "Wide").await?;
+    let nodes = bulk::nodes(&ws, "drawn", 5_001, None).await?;
+    bulk::references(&ws, wide.id, &nodes, "read").await?;
+    let drawn = for_graph(&ws, &wide).await?;
+    assert_eq!(drawn["nodes"].as_array().unwrap().len(), 5_000);
+    assert_eq!(drawn["truncated"], true);
+    let small = bulk::graph(&ws, a.issues[1].id, "Small").await?;
+    bulk::references(&ws, small.id, &nodes[..2], "read").await?;
+    let drawn = for_graph(&ws, &small).await?;
+    assert_eq!(drawn["nodes"].as_array().unwrap().len(), 2);
+    assert!(drawn.get("truncated").is_none(), "{drawn}");
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_map_draws_at_most_5000_nodes_and_reads_at_most_20000_rows(app: Application) -> laravel::Result<()> {
     use app::modules::graphs::view::for_map;
     let (a, _b) = two_workspaces(&app).await?;

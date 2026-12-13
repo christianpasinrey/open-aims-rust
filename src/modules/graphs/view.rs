@@ -10,7 +10,6 @@ use laravel::db::Condition;
 use serde_json::{Map, Value, json};
 
 use super::models::{Graph, GraphEdge, GraphNode, GraphReference};
-use super::read::graph_parts;
 use crate::core::workspace::CurrentWorkspace;
 use crate::models::php_date::iso8601;
 
@@ -186,33 +185,49 @@ fn node_value(node: &GraphNode, reference: Option<&GraphReference>, graphs: u64)
 /// PHP's `GraphView::forGraph`: one graph as its owner sees it, `{nodes, links}`. Nodes: those its
 /// references and edges name, with their ancestors; texts, `context`, `role` and `change` from this
 /// graph's reference when there is one; `graphs` how many graphs reference the node. Links: its
-/// edges (`weight` 1) whose both ends the door shows, then the `contains` links. The rows are
-/// bounded by the ingest's caps (D62).
+/// edges (`weight` 1) whose both ends the door shows, then the `contains` links.
+///
+/// D69, as the map (fix round 1, review m3: a graph written by PHP is not bound by the ingest's
+/// caps, D62): at most [`MAX_MAP_ROWS`] references and as many edges are read (by id), at most
+/// [`MAX_MAP_NODES`] nodes drawn; when anything was cut, `truncated: true` (absent otherwise).
 pub async fn for_graph(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Result<Value> {
-    let parts = graph_parts(ws, graph).await?;
-    let mut nodes: BTreeMap<u64, GraphNode> = parts.nodes.into_iter().collect();
-    let wanted: Vec<u64> = parts
-        .references
+    let mut graph_references = ws
+        .query::<GraphReference>()
+        .filter(GraphReference::graph_id.eq(graph.id))
+        .order_by(GraphReference::id)
+        .limit(MAX_MAP_ROWS + 1)
+        .get()
+        .await?;
+    let mut graph_edges = ws
+        .query::<GraphEdge>()
+        .filter(GraphEdge::graph_id.eq(graph.id))
+        .order_by(GraphEdge::id)
+        .limit(MAX_MAP_ROWS + 1)
+        .get()
+        .await?;
+    let mut truncated =
+        graph_references.len() as u64 > MAX_MAP_ROWS || graph_edges.len() as u64 > MAX_MAP_ROWS;
+    graph_references.truncate(MAX_MAP_ROWS as usize);
+    graph_edges.truncate(MAX_MAP_ROWS as usize);
+    let mut nodes: BTreeMap<u64, GraphNode> = BTreeMap::new();
+    let wanted: Vec<u64> = graph_references
         .iter()
         .map(|reference| reference.graph_node_id)
         .chain(
-            parts
-                .edges
+            graph_edges
                 .iter()
                 .flat_map(|edge| [edge.source_node_id, edge.target_node_id]),
         )
         .collect();
-    with_ancestors(ws, &mut nodes, wanted, usize::MAX).await?;
+    truncated |= with_ancestors(ws, &mut nodes, wanted, MAX_MAP_NODES).await?;
     let ids: Vec<u64> = nodes.keys().copied().collect();
     let counts = graph_counts(ws, &ids).await?;
-    let references: HashMap<u64, &GraphReference> = parts
-        .references
+    let references: HashMap<u64, &GraphReference> = graph_references
         .iter()
         .map(|reference| (reference.graph_node_id, reference))
         .collect();
 
-    let mut edges: Vec<&GraphEdge> = parts
-        .edges
+    let mut edges: Vec<&GraphEdge> = graph_edges
         .iter()
         .filter(|edge| nodes.contains_key(&edge.source_node_id) && nodes.contains_key(&edge.target_node_id))
         .collect();
@@ -246,7 +261,11 @@ pub async fn for_graph(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Result<
             )
         })
         .collect();
-    Ok(json!({ "nodes": nodes, "links": links }))
+    let mut drawn = json!({ "nodes": nodes, "links": links });
+    if truncated {
+        drawn["truncated"] = json!(true);
+    }
+    Ok(drawn)
 }
 
 /// A merged link of the map: the oldest edge's id and label, and the graphs that draw it.
