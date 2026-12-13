@@ -275,6 +275,126 @@ async fn new_rows_get_their_join_rows_without_a_locking_read(app: Application) -
     Ok(())
 }
 
+/// Task 4.1 (D73): a label edit of an existing issue (web `PATCH /issues/{identifier}`, `issues-update`)
+/// locks the issue as the first statement of its outermost transaction, then reads the issue's links
+/// plainly under that lock (`sync_locked`): no `FOR UPDATE` on `issue_labels`, whose gap every
+/// label-less issue above the highest labelled one shares.
+#[laravel::test]
+async fn label_edits_read_the_links_plainly_under_the_issue_lock(app: Application) -> laravel::Result<()> {
+    let _serial = SERIAL.lock().await;
+    let (a, _b) = two_workspaces(&app).await?;
+    let bug = create!(Label::factory() { team: &a.team, name: "bug" }).await?;
+    install_hooks();
+
+    let mut runs = Vec::new();
+    take();
+    let response = app
+        .patch(format!("/issues/AAA-{}", a.issues[0].number))
+        .acting_as(&a.user)
+        .json(json!({ "labels": [bug.id] }))
+        .await;
+    assert_eq!(response.status().as_u16(), 302, "{}", response.text());
+    runs.push(("PATCH", take()));
+    let updated = call_tool(
+        &app,
+        &a.user,
+        "issues-update",
+        json!({ "identifier": format!("AAA-{}", a.issues[1].number), "labels": ["bug"], "skip_plan": true }),
+    )
+    .await;
+    assert_eq!(updated["isError"], false, "{updated}");
+    runs.push(("issues-update", take()));
+
+    for (what, statements) in runs {
+        // The outermost transaction that writes the link.
+        let insert = statements
+            .iter()
+            .position(|statement| statement.starts_with("insert into `issue_labels`"))
+            .unwrap_or_else(|| panic!("{what}: no link written: {statements:#?}"));
+        let begin = statements[..insert]
+            .iter()
+            .rposition(|statement| statement == "begin 0")
+            .unwrap_or_else(|| panic!("{what}: no transaction: {statements:#?}"));
+        let first = statements[begin + 1..]
+            .iter()
+            .find(|statement| !is_begin(statement))
+            .unwrap_or_else(|| panic!("{what}: an empty transaction"));
+        assert!(
+            first.contains("from `issues`") && first.contains("for update"),
+            "{what}: the issue lock comes first: {statements:#?}"
+        );
+        let locking: Vec<&String> = statements
+            .iter()
+            .filter(|statement| statement.contains("from `issue_labels`") && statement.contains("for update"))
+            .collect();
+        assert!(locking.is_empty(), "{what}: a locking read of the links: {locking:#?}");
+        assert!(
+            statements
+                .iter()
+                .any(|statement| statement.starts_with("insert into `issue_labels`")),
+            "{what}: the link is written: {statements:#?}"
+        );
+    }
+    Ok(())
+}
+
+/// Task 4.1 (D76): `DELETE /issues/{identifier}/resources/{id}` locks the issue as the first statement
+/// of its transaction, and reads the resource inside it, after the lock.
+#[laravel::test]
+async fn an_issue_resource_delete_locks_the_issue_first(app: Application) -> laravel::Result<()> {
+    let _serial = SERIAL.lock().await;
+    let (a, _b) = two_workspaces(&app).await?;
+    let issue = format!("AAA-{}", a.issues[0].number);
+    app.post(format!("/issues/{issue}/resources"))
+        .acting_as(&a.user)
+        .json(json!({ "type": "link", "name": "x", "url": "https://example.test/x" }))
+        .await
+        .assert_redirect();
+    let resource = a
+        .door()
+        .await?
+        .query::<app::modules::issues::models::IssueResource>()
+        .first()
+        .await?
+        .expect("the resource");
+    install_hooks();
+    take();
+    let response = app
+        .delete(format!("/issues/{issue}/resources/{}", resource.id))
+        .acting_as(&a.user)
+        .await;
+    assert_eq!(response.status().as_u16(), 302, "{}", response.text());
+    let statements = take();
+    let delete = statements
+        .iter()
+        .position(|statement| statement.starts_with("delete from `issue_resources`"))
+        .unwrap_or_else(|| panic!("no delete: {statements:#?}"));
+    let begin = statements[..delete]
+        .iter()
+        .rposition(|statement| statement == "begin 0")
+        .unwrap_or_else(|| panic!("the delete is outside a transaction: {statements:#?}"));
+    let inside = statements[begin + 1..delete]
+        .iter()
+        .filter(|statement| !is_begin(statement))
+        .collect::<Vec<_>>();
+    assert!(
+        inside.first().is_some_and(|first| first.contains("from `issues`") && first.contains("for update")),
+        "the issue lock comes first: {statements:#?}"
+    );
+    assert!(
+        inside
+            .iter()
+            .skip(1)
+            .any(|statement| {
+                statement.starts_with("select")
+                    && statement.contains("from `issue_resources`")
+                    && !statement.contains("for update")
+            }),
+        "the resource is read after the lock: {statements:#?}"
+    );
+    Ok(())
+}
+
 /// Task 3.11 fix round 1 (review m4): the key of a team created without one is chosen with ONE read
 /// of the workspace's keys that start with the base, under the workspace lock, however many suffixes
 /// are taken (PHP's sequence probes each candidate: up to 999 reads while the workspace waits).

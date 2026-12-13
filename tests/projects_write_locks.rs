@@ -67,11 +67,11 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
     let label = create!(Label::factory() { team: &a.team, name: "locked" }).await?;
     db::manager().before_executing(|query| {
         let sql = query.sql.to_lowercase();
-        let entry = if sql.contains("for update") && sql.contains("from `project_milestones`") {
+        let entry = if sql.contains("for update") && sql.starts_with("select `project_milestones`.") {
             "milestone lock".to_owned()
-        } else if sql.contains("for update") && sql.contains("from `projects`") {
+        } else if sql.contains("for update") && sql.starts_with("select `projects`.") {
             "project lock".to_owned()
-        } else if sql.contains("for update") && sql.contains("from `cycles`") {
+        } else if sql.contains("for update") && sql.starts_with("select `cycles`.") {
             "cycle lock".to_owned()
         } else {
             format!("query: {sql}")
@@ -129,7 +129,21 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
         let response = request.acting_as(&a.user).await;
         assert_eq!(response.status().as_u16(), 302, "{what}");
         let statements = STATEMENTS.lock().unwrap().clone();
-        first_in_the_transaction(&statements, what, lock);
+        let at = first_in_the_transaction(&statements, what, lock);
+        // Task 4.1 (3.13 m7): the cycle resource is found with a plain read under the locked cycle, and
+        // only the row found is then read `FOR UPDATE` (a current read, so a concurrent delete is seen):
+        // an id from the URL that names no resource of the cycle never reaches a locking read.
+        if what == "cycle resource remove" {
+            let on_resources = |locking: bool| {
+                statements[at..].iter().position(|statement| {
+                    statement.starts_with("query: select `cycle_resources`.")
+                        && statement.contains("for update") == locking
+                })
+            };
+            let plain = on_resources(false).unwrap_or_else(|| panic!("{what}: no plain read: {statements:#?}"));
+            let locking = on_resources(true).unwrap_or_else(|| panic!("{what}: no row lock: {statements:#?}"));
+            assert!(plain < locking, "{what}: the plain read, then the row lock: {statements:#?}");
+        }
     }
 
     let requests = [
@@ -180,6 +194,22 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
         assert_eq!(response.status().as_u16(), 302, "{what}");
         let statements = STATEMENTS.lock().unwrap().clone();
         let at = first_in_the_transaction(&statements, what, "project lock");
+        // Task 4.1 (D73): the label attach reads the project's links plainly under the project's lock
+        // (`attach_locked`): no `FOR UPDATE` on `project_labels`, whose gap every label-less project
+        // above the highest labelled one shares.
+        if what == "label attach" {
+            let locking: Vec<&String> = statements
+                .iter()
+                .filter(|statement| statement.contains("from `project_labels`") && statement.contains("for update"))
+                .collect();
+            assert!(locking.is_empty(), "{what}: a locking read of the links: {locking:#?}");
+            assert!(
+                statements
+                    .iter()
+                    .any(|statement| statement.starts_with("query: insert into `project_labels`")),
+                "{what}: the link is written: {statements:#?}"
+            );
+        }
         if what == "milestone edit" {
             let milestone_lock = statements
                 .iter()

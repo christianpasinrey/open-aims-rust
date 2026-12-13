@@ -664,6 +664,62 @@ async fn deleting_a_file_resource_removes_the_row_the_media_and_the_file(app: Ap
     Ok(())
 }
 
+/// Task 4.1 (D76): a second delete of the same resource answers `404 Resource not found.` and records
+/// no second `resource_removed`: the delete locks the issue first and reads the resource inside that
+/// transaction (the project and cycle pattern of task 3.5). The pair is sent overlapping (both
+/// requests in flight on the test's one connection, so the second's lookup can run before the first
+/// commits), then once more one after the other. Phase 2's M8 accepted two activities as PHP parity
+/// (PHP, with no lock, answers 302 twice when the requests overlap): changed, recorded as a deviation.
+#[laravel::test]
+async fn a_second_delete_of_the_same_resource_is_not_found_and_records_nothing(
+    app: Application,
+) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    let removed = || async {
+        let rows = rows().await?;
+        Ok::<_, laravel::Error>(
+            rows.activities
+                .iter()
+                .filter(|row| row.kind == "resource_removed")
+                .count(),
+        )
+    };
+    for overlapping in [true, false] {
+        app.post("/issues/ENG-1/resources")
+            .acting_as(&world.a.user)
+            .header("accept", "application/json")
+            .json(json!({ "type": "link", "name": "x", "url": "https://example.test/x" }))
+            .await
+            .assert_redirect();
+        let resource = IssueResource::query()
+            .order_by(IssueResource::id)
+            .get()
+            .await?
+            .pop()
+            .expect("the resource");
+        let before = removed().await?;
+        let uri = format!("/issues/ENG-1/resources/{}", resource.id);
+        let send = || {
+            app.delete(&uri)
+                .acting_as(&world.a.user)
+                .header("accept", "application/json")
+        };
+        let (first, second) = if overlapping {
+            tokio::join!(send(), send())
+        } else {
+            let first = send().await;
+            (first, send().await)
+        };
+        let mut statuses = [first.status().as_u16(), second.status().as_u16()];
+        statuses.sort_unstable();
+        assert_eq!(statuses, [302, 404], "overlapping: {overlapping}");
+        let refused = if first.status().as_u16() == 404 { &first } else { &second };
+        assert_eq!(refused.json()["message"], "Resource not found.");
+        assert_eq!(removed().await?, before + 1, "overlapping: {overlapping}: one activity row");
+    }
+    Ok(())
+}
+
 /// PHP's route has `whereNumber('id')`: only ASCII digits name a resource. The port read `{id}` as a
 /// `u64`, whose parse also takes `+5` (task 3.5 review M-2, aligned at the Phase 3 close-out with the
 /// project and cycle routes through `media::forms::route_id`). Digits past `u64` name nothing (D37).
