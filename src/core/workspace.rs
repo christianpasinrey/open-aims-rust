@@ -1074,6 +1074,120 @@ impl CurrentWorkspace {
         .await
     }
 
+    /// Hard-deletes every row of `C` owned through the one row `parent` (`column` pointing at it), a
+    /// few statements per [`KEY_CHUNK`] rows: PHP's `$graph->references()->delete()` and
+    /// `$graph->edges()->delete()` (Task 4.3 fix round 1, review I4). In one transaction that joins the
+    /// caller's, which must exist (an error outside one):
+    /// 1. `parent` locked `FOR UPDATE` through the door, by key (a record lock; already held by the
+    ///    caller, re-entrant): it is in this workspace and live, or `OutsideWorkspace`;
+    /// 2. the keys of `C` with `column = parent` read plainly (no range lock on `column`'s index,
+    ///    which other workspaces' parents share);
+    /// 3. per chunk of keys, the same foreign-key walk `force_delete` runs, then one `DELETE` by key
+    ///    alone; a chunk that deletes fewer rows than it read refuses the call.
+    ///
+    /// Refused before any statement (an error): `C` not `REMOVABLE`, and any `C` whose
+    /// `in_workspace` is not exactly [`owned_through`] `P` by `column` (compared as compiled SQL), so
+    /// the parent's lock proves every row's workspace. **Precondition (the caller's):** the caller
+    /// has held `parent` locked since before its read view opened, and every writer of `C` rows of
+    /// that parent locks it too (an insert's foreign-key check takes a shared lock on `parent`); the
+    /// plain read then sees every row there is. The graph ingest holds its owner, then the graph,
+    /// and only an ingest under that owner's lock writes a graph's references and edges. No hooks
+    /// and no events (PHP's query `delete()`). Returns how many rows were deleted.
+    pub async fn force_delete_owned_by<C, P>(&self, parent: &P, column: Column<C, u64>) -> laravel::Result<u64>
+    where
+        C: WorkspaceOwned + Model<Key = u64>,
+        P: WorkspaceOwned + Model<Key = u64>,
+    {
+        if !C::REMOVABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: C::META.name }.into());
+        }
+        let proven = PROBE_WORKSPACES
+            .into_iter()
+            .all(|probe| same_sql::<C>(C::in_workspace(probe), owned_through::<C, P>(column, probe)));
+        if !proven {
+            return Err(laravel::Error::msg(format!(
+                "force_delete_owned_by: `{}` is not owned through `{}` by `{}` alone",
+                C::META.name,
+                P::META.name,
+                column.name()
+            )));
+        }
+        let parent_id = *P::META.key.get(parent);
+        db::transaction(async |transaction| {
+            if transaction.level() < 2 {
+                return Err(laravel::Error::msg(
+                    "force_delete_owned_by outside a transaction: the caller must hold the parent locked",
+                ));
+            }
+            self.locked::<P>(parent_id).await?;
+            let keys = __query::<C>()
+                .filter(column.eq(parent_id))
+                .order_by(C::META.key)
+                .pluck(C::META.key)
+                .await?;
+            for chunk in keys.chunks(KEY_CHUNK) {
+                self.refuse_foreign_dependants(C::META.table, chunk.to_vec()).await?;
+                let gone = __query::<C>()
+                    .filter(C::META.key.is_in(chunk.to_vec()))
+                    .delete()
+                    .await?;
+                if gone != chunk.len() as u64 {
+                    return Err(laravel::Error::msg(format!(
+                        "force_delete_owned_by deleted {gone} `{}` rows of the {} it read",
+                        C::META.name,
+                        chunk.len()
+                    )));
+                }
+            }
+            Ok(keys.len() as u64)
+        })
+        .await
+    }
+
+    /// Sets `column` (a timestamp, such as a node's `last_referenced_at`) and `updated_at` to `at` on
+    /// the rows `keys` that [`query`](Self::query) sees, one `UPDATE` by key per [`KEY_CHUNK`] keys:
+    /// PHP's `fill(['last_referenced_at' => now()])->save()` for rows whose other values did not
+    /// change, without a read and a write per row (Task 4.3 fix round 1, review I4). A key of another
+    /// workspace or naming no row is skipped (the scope is in the statement). No hooks and no events.
+    /// Joins the caller's transaction. Refused (an error, before any statement): `M` not `UPDATABLE`,
+    /// and a `column` that is the key, `workspace_id`, `deleted_at`, `updated_at`, `created_at` or
+    /// `IMMUTABLE`. Returns how many rows changed.
+    pub async fn touch_all<M: WorkspaceOwned + Model<Key = u64>>(
+        &self,
+        keys: &[u64],
+        column: Column<M, Option<Timestamp>>,
+        at: Timestamp,
+    ) -> laravel::Result<u64> {
+        if !M::UPDATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        let name = column.name();
+        let frozen = name == M::META.key.name()
+            || M::WORKSPACE_ID.is_some_and(|workspace_id| workspace_id.name() == name)
+            || M::DELETED_AT.is_some_and(|deleted_at| deleted_at.name() == name)
+            || [UPDATED_AT, CREATED_AT].contains(&name)
+            || M::IMMUTABLE.contains(&name);
+        if frozen {
+            return Err(WorkspaceViolation::Immutable { column: name }.into());
+        }
+        db::transaction(async |_| {
+            let mut touched = 0;
+            for chunk in keys.chunks(KEY_CHUNK) {
+                let mut values = db::Values::new().set(name, at);
+                if M::META.columns.iter().any(|field| field.name == UPDATED_AT) {
+                    values = values.set(UPDATED_AT, at);
+                }
+                touched += self
+                    .query::<M>()
+                    .filter(M::META.key.is_in(chunk.to_vec()))
+                    .update_values(values)
+                    .await?;
+            }
+            Ok(touched)
+        })
+        .await
+    }
+
     /// Walks the foreign keys into `table` for the rows `keys`: a referencing row outside this
     /// workspace, or in a table no classified model owns, refuses the delete; the referencing rows
     /// of this workspace that `ON DELETE CASCADE` would delete are walked in turn.

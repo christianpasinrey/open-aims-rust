@@ -6903,6 +6903,116 @@ mod phase_4_door {
         Ok(())
     }
 
+    /// Task 4.3 fix round 1 (review I4): `force_delete_owned_by` deletes the rows of one locked
+    /// parent only, by key, at most 500 keys per statement, with the foreign-key walk once per chunk;
+    /// it refuses a model not owned through that parent, a call outside a transaction and a parent of
+    /// another workspace, and deletes nothing then.
+    #[laravel::test]
+    async fn force_delete_owned_by_deletes_one_parents_rows_in_chunks(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let theirs = world(&b).await?;
+        ws_a.insert_all((0..601).map(node_row).collect()).await?;
+        let nodes = ws_a
+            .query::<GraphNode>()
+            .order_by(GraphNode::id)
+            .pluck(GraphNode::id)
+            .await?;
+        let graph = graph_of(&a, OWNER_ISSUE, a.issues[0].id).await?;
+        let other = graph_of(&a, OWNER_ISSUE, a.issues[1].id).await?;
+        ws_a.insert_all(nodes.iter().map(|node| reference_row(graph.id, *node)).collect())
+            .await?;
+        ws_a.insert_all(vec![reference_row(other.id, nodes[0])]).await?;
+
+        // Refusals first: nothing is deleted.
+        let outside = ws_a
+            .force_delete_owned_by::<GraphReference, Graph>(&graph, GraphReference::graph_id)
+            .await;
+        assert!(outside.is_err(), "outside a transaction");
+        let not_through = db::transaction(async |_| {
+            ws_a.force_delete_owned_by::<GraphEdge, GraphNode>(
+                &ws_a.query::<GraphNode>().first().await?.unwrap(),
+                GraphEdge::source_node_id,
+            )
+            .await
+        })
+        .await;
+        assert!(
+            not_through.is_err(),
+            "an edge is owned through its graph, not through its source node"
+        );
+        let foreign = db::transaction(async |_| {
+            ws_a.force_delete_owned_by::<GraphReference, Graph>(&theirs.graphs[0], GraphReference::graph_id)
+                .await
+        })
+        .await;
+        assert_eq!(violation(&foreign.unwrap_err()), &WorkspaceViolation::OutsideWorkspace);
+        assert_eq!(ws_a.query::<GraphReference>().count().await?, 602);
+
+        let seen = record_statements();
+        take(&seen);
+        let deleted = db::transaction(async |_| {
+            ws_a.lock(&graph).await?;
+            ws_a.force_delete_owned_by::<GraphReference, Graph>(&graph, GraphReference::graph_id)
+                .await
+        })
+        .await?;
+        let statements = take(&seen);
+        assert_eq!(deleted, 601);
+        let deletes: Vec<&String> = statements
+            .iter()
+            .filter(|statement| statement.starts_with("delete from `graph_references`"))
+            .collect();
+        assert_eq!(deletes.len(), 2, "601 keys, two chunks: {deletes:#?}");
+        assert!(
+            deletes.iter().all(
+                |statement| statement.contains("`graph_references`.`id` in (") && !statement.contains("`graph_id`")
+            )
+        );
+        assert_eq!(
+            ws_a.query::<GraphReference>().pluck(GraphReference::graph_id).await?,
+            [other.id],
+            "the other graph's reference stays"
+        );
+        assert_eq!(ws_a.query::<GraphNode>().count().await?, 601, "nodes stay");
+        let ws_b = b.door().await?;
+        assert_eq!(
+            ws_b.query::<GraphReference>().pluck(GraphReference::id).await?,
+            [theirs.reference.id],
+            "B's reference stays"
+        );
+        Ok(())
+    }
+
+    /// Task 4.3 fix round 1 (review I4): `touch_all` stamps a timestamp column and `updated_at` on the
+    /// door's rows only, one statement per 500 keys, and refuses a frozen column.
+    #[laravel::test]
+    async fn touch_all_stamps_this_workspaces_rows_only(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = node_of(&a).await?;
+        let theirs = node_of(&b).await?;
+        let at: laravel::time::Timestamp = "2026-02-01T10:00:00Z".parse().unwrap();
+        let refused = ws_a.touch_all::<GraphNode>(&[mine.id], GraphNode::created_at, at).await;
+        assert_eq!(
+            violation(&refused.unwrap_err()),
+            &WorkspaceViolation::Immutable { column: "created_at" }
+        );
+        let touched = ws_a
+            .touch_all::<GraphNode>(&[mine.id, theirs.id, 9_999_999], GraphNode::last_referenced_at, at)
+            .await?;
+        assert_eq!(touched, 1);
+        let reread = |id| GraphNode::query().filter(GraphNode::id.eq(id)).first();
+        let mine = reread(mine.id).await?.unwrap();
+        assert_eq!((mine.last_referenced_at, mine.updated_at), (Some(at), Some(at)));
+        let theirs_after = reread(theirs.id).await?.unwrap();
+        assert_eq!(
+            theirs_after.last_referenced_at, theirs.last_referenced_at,
+            "B's node untouched"
+        );
+        Ok(())
+    }
+
     /// Fix round 1 (review I2): no statement binds more than 500 keys; 501 graphs of one owner all go,
     /// and nothing else does (A's graph of another owner, B's graphs).
     #[laravel::test]
