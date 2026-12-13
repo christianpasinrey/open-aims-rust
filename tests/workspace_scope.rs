@@ -6785,10 +6785,10 @@ mod phase_4_door {
     }
 
     /// Fix round 1 (review I1): the matching keys are read plainly; only the rows found are then locked,
-    /// by key and the scope only (fix round 2, N3: with the filter too, MySQL served the lock from the
-    /// owner index; the plan is pinned by EXPLAIN in the real-server suite). An owner with no graph runs no locking statement at
-    /// all (a locking range read there would gap-lock the graph owner index, which is not scoped by
-    /// workspace).
+    /// by key alone, and deleted by key alone (fix round 2, N3: with the filter MySQL served the lock
+    /// from the owner index, with the scope from the workspace index; the plans are pinned by EXPLAIN
+    /// in the real-server suite). An owner with no graph runs no locking statement at all (a locking
+    /// range read there would gap-lock the graph owner index, which is not scoped by workspace).
     #[laravel::test]
     async fn force_delete_all_reads_plainly_then_locks_only_the_rows_found(app: Application) -> laravel::Result<()> {
         let (a, _b) = two_workspaces(&app).await?;
@@ -6823,14 +6823,20 @@ mod phase_4_door {
             .position(|statement| on_graphs(statement) && statement.contains("for update"))
             .expect("the rows found are locked");
         assert!(first < lock);
-        assert!(
-            statements[lock].contains("`graphs`.`id` in (")
-                && statements[lock].contains("`graphs`.`workspace_id` = ?")
-                && !statements[lock].contains("`owner_type`")
-                && !statements[lock].contains("`owner_id`"),
-            "locked by key and scope only (the primary key serves it): {}",
-            statements[lock]
-        );
+        // Fix round 2 (N3): by key alone, so only the primary key can serve it (any other predicate let
+        // MySQL pick the owner index, then the workspace index); the delete likewise.
+        let by_key_alone = |statement: &String| {
+            statement.contains("`graphs`.`id` in (")
+                && !statement.contains("`workspace_id`")
+                && !statement.contains("`owner_type`")
+                && !statement.contains("`owner_id`")
+        };
+        assert!(by_key_alone(&statements[lock]), "the lock: {}", statements[lock]);
+        let delete = statements
+            .iter()
+            .find(|statement| statement.starts_with("delete from `graphs`"))
+            .expect("the delete");
+        assert!(by_key_alone(delete), "the delete: {delete}");
         Ok(())
     }
 
@@ -6910,49 +6916,56 @@ mod phase_4_door {
     }
 
     /// The walk is `force_delete`'s, over every matching key: one dependant of another workspace, or
-    /// one milestone still owning a graph, refuses the whole call and nothing is deleted.
+    /// one project still owning a graph, refuses the whole call and nothing is deleted. A model owned
+    /// through a parent is refused before any statement (fix round 2: the lock and the delete go by key
+    /// alone, which is sound only for a row whose own `workspace_id` the door freezes).
     #[laravel::test]
     async fn force_delete_all_refuses_what_force_delete_refuses_and_deletes_nothing(
         app: Application,
     ) -> laravel::Result<()> {
         let (a, b) = two_workspaces(&app).await?;
         let ws_a = a.door().await?;
+        let first = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let second = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let both = || Project::id.is_in(vec![first.id, second.id]);
+        let projects = || async { ws_a.query_with_trashed::<Project>().filter(both()).count().await };
+        let b_issue = b.issues[0].id;
+        db::query!("UPDATE issues SET project_id = {second.id} WHERE id = {b_issue}")
+            .statement()
+            .await?;
+        let error = ws_a.force_delete_all::<Project>(both()).await.unwrap_err();
+        assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+        assert_eq!(projects().await?, 2);
+        db::query!("UPDATE issues SET project_id = NULL WHERE id = {b_issue}")
+            .statement()
+            .await?;
+
+        let graph = graph_of(&a, OWNER_PROJECT, first.id).await?;
+        let error = ws_a.force_delete_all::<Project>(both()).await.unwrap_err();
+        assert_eq!(violation(&error), &graphs_left());
+        assert_eq!(projects().await?, 2);
+
+        lifecycle::delete_graphs(&ws_a, Graph::id.eq(graph.id)).await?;
+        let deleted = ws_a.force_delete_all::<Project>(both()).await?;
+        assert_eq!((deleted, projects().await?), (2, 0));
+
         let project = create!(Project::factory() { workspace: &a.workspace }).await?;
-        let first = create!(ProjectMilestone::factory() { project_id: project.id }).await?;
-        let second = create!(ProjectMilestone::factory() { project_id: project.id }).await?;
-        let milestones = || async {
+        create!(ProjectMilestone::factory() { project_id: project.id }).await?;
+        let error = ws_a
+            .force_delete_all::<ProjectMilestone>(ProjectMilestone::project_id.eq(project.id))
+            .await
+            .unwrap_err();
+        assert!(
+            error.to_string().contains("must be owned by its own workspace_id"),
+            "{error}"
+        );
+        assert_eq!(
             ws_a.query::<ProjectMilestone>()
                 .filter(ProjectMilestone::project_id.eq(project.id))
                 .count()
-                .await
-        };
-        let b_issue = b.issues[0].id;
-        db::query!("UPDATE issues SET project_milestone_id = {second.id} WHERE id = {b_issue}")
-            .statement()
-            .await?;
-        let error = ws_a
-            .force_delete_all::<ProjectMilestone>(ProjectMilestone::project_id.eq(project.id))
-            .await
-            .unwrap_err();
-        assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
-        assert_eq!(milestones().await?, 2);
-        db::query!("UPDATE issues SET project_milestone_id = NULL WHERE id = {b_issue}")
-            .statement()
-            .await?;
-
-        let graph = graph_of(&a, OWNER_MILESTONE, first.id).await?;
-        let error = ws_a
-            .force_delete_all::<ProjectMilestone>(ProjectMilestone::project_id.eq(project.id))
-            .await
-            .unwrap_err();
-        assert_eq!(violation(&error), &graphs_left());
-        assert_eq!(milestones().await?, 2);
-
-        lifecycle::delete_graphs(&ws_a, Graph::id.eq(graph.id)).await?;
-        let deleted = ws_a
-            .force_delete_all::<ProjectMilestone>(ProjectMilestone::project_id.eq(project.id))
-            .await?;
-        assert_eq!((deleted, milestones().await?), (2, 0));
+                .await?,
+            1
+        );
 
         let error = ws_a
             .force_delete_all::<app::modules::workspaces::models::WorkspaceMember>(

@@ -922,15 +922,19 @@ impl CurrentWorkspace {
     /// rows, never per row:
     /// 1. the matching keys, read plainly (no lock: a locking range read would gap-lock the index it
     ///    scans, which may not be scoped by workspace; when nothing matches, nothing is locked);
-    /// 2. per chunk of keys: those rows locked `FOR UPDATE` by key and the scope only (a current read
-    ///    served by the primary key: record locks on the rows found only; with `filter` too, MySQL
-    ///    served the graphs' lock from the owner index, which is not scoped by workspace, pinned by
-    ///    `EXPLAIN` in the real-server suite), the same walk of the foreign keys `force_delete` runs
-    ///    over the locked keys, and one `DELETE` of exactly them, scoped too.
+    /// 2. per chunk of keys: those rows locked `FOR UPDATE` by key alone (a current read served by the
+    ///    primary key: record locks on the rows found only), the same walk of the foreign keys
+    ///    `force_delete` runs over the locked keys, and one `DELETE` of exactly them, by key alone.
     ///
-    /// `filter` is checked by the plain read only: name only columns that never change (graphs:
-    /// `owner_type` and `owner_id` are `IMMUTABLE`), or a row changed between the read and the lock is
-    /// deleted all the same.
+    /// By key alone because any other predicate let MySQL pick another index and take next-key locks
+    /// on its range: with `filter`, the graphs' owner index (not scoped by workspace); with the scope
+    /// only, the workspace index, whose range borders other workspaces' entries. Both plans are pinned
+    /// by `EXPLAIN` in the real-server suite. That is sound only because a matched row cannot leave the
+    /// workspace between the read and the lock: `M` must be owned by its own `workspace_id`, which the
+    /// door never changes; any other model is refused (an error, before any statement). `filter` is
+    /// checked by the plain read only: name only columns that never change (graphs: `owner_type` and
+    /// `owner_id` are `IMMUTABLE`), or a row changed between the read and the lock is deleted all the
+    /// same.
     ///
     /// So it removes exactly what one `force_delete` per row removes, the schema's cascades included,
     /// and refuses where any of them would (a dependant of another workspace or of an unclassified
@@ -954,6 +958,12 @@ impl CurrentWorkspace {
         if !M::REMOVABLE {
             return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
         }
+        if !directly_owned::<M>() {
+            return Err(laravel::Error::msg(format!(
+                "force_delete_all locks and deletes by key alone: `{}` must be owned by its own workspace_id",
+                M::META.name
+            )));
+        }
         db::transaction(async |_| {
             let keys = self
                 .query_with_trashed::<M>()
@@ -963,8 +973,7 @@ impl CurrentWorkspace {
                 .await?;
             let mut deleted = 0;
             for chunk in keys.chunks(KEY_CHUNK) {
-                let locked = self
-                    .query_with_trashed::<M>()
+                let locked = __query::<M>()
                     .filter(M::META.key.is_in(chunk.to_vec()))
                     .order_by(M::META.key)
                     .lock_for_update()
@@ -975,11 +984,7 @@ impl CurrentWorkspace {
                 }
                 self.refuse_foreign_dependants(M::META.table, locked.clone()).await?;
                 let count = locked.len() as u64;
-                let gone = self
-                    .query_with_trashed::<M>()
-                    .filter(M::META.key.is_in(locked))
-                    .delete()
-                    .await?;
+                let gone = __query::<M>().filter(M::META.key.is_in(locked)).delete().await?;
                 if gone != count {
                     // The keys are locked: a row cannot go before the delete. Fail closed all the same.
                     return Err(laravel::Error::msg(format!(
