@@ -4,8 +4,10 @@
 //! * lock order (D63): the owner row `FOR UPDATE` is the first statement of the outermost
 //!   transaction, before any read of `graphs` or `graph_nodes`;
 //! * statements: an attach of 30 functions and one of 300 send the same statements (the nodes are
-//!   read and inserted in chunks of 500, per level); an identical second attach under a frozen clock
-//!   updates no node, one changed function updates exactly that node;
+//!   read and inserted in chunks of 500, per level), and so do re-attaches of both (the touches and
+//!   deletes one per 500 rows, kept on the primary key by their hint: Task 4.7 fix round 2); an
+//!   identical second attach under a frozen clock updates no node, one changed function updates
+//!   exactly that node;
 //! * atomicity: a failure forced right after the first node insert leaves nothing (no graph, node,
 //!   reference or edge).
 
@@ -60,7 +62,8 @@ fn graph(title: &str, functions: usize, summary: &str) -> Value {
 }
 
 fn kind(statement: &str) -> Option<&'static str> {
-    let statement = statement.strip_prefix("query: ")?;
+    // A statement of point locks is a `UNION ALL` of parenthesised selects (Task 4.7 fix round 1).
+    let statement = statement.strip_prefix("query: ")?.trim_start_matches('(');
     Some(if statement.starts_with("select") {
         "read"
     } else if statement.starts_with("insert") {
@@ -224,7 +227,7 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
     let sweeps = |statements: &[String]| {
         statements
             .iter()
-            .filter(|statement| statement.contains("from `graph_nodes`") && statement.ends_with("for update"))
+            .filter(|statement| statement.contains("from `graph_nodes`") && statement.contains("for update"))
             .count()
     };
     assert_eq!((sweeps(&thirty), sweeps(&three_hundred)), (0, 1), "{three_hundred:#?}");
@@ -261,8 +264,9 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
 
     // ---- a moving clock (review 4.3 I4: the frozen clock hid one write per existing node). The
     //      statements of a re-attach do not grow with the graph: per table a fixed handful plus one
-    //      per 500 rows (node reads, node touches, reference and edge deletes and inserts); a node is
-    //      written by itself only when one of its values changed ----
+    //      per 500 rows (node reads, point locks, node touches, reference and edge deletes and
+    //      inserts; Task 4.7 fix round 2); a node is written by itself only when one of its values
+    //      changed ----
     let mut moving = Vec::new();
     for (minute, title, functions) in [(1, "Thirty", 30), (2, "Three hundred", 300)] {
         app.travel_to(
@@ -279,6 +283,7 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
             "{title}: one touch for every node: {statements:#?}"
         );
         assert_eq!(touching(&statements, "delete", "graph_references"), 1);
+        assert_eq!(touching(&statements, "delete", "graph_edges"), 1);
         moving.push(statements);
     }
     for what in ["read", "insert", "update", "delete"] {
@@ -304,7 +309,8 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
     let big = call_tool(&app, &a.user, "graphs-attach", graph("Cap", 2000, "s")).await;
     assert_eq!(big["isError"], false, "{big}");
     let big_replace = take();
-    // 2,040 nodes: 5 chunks of reads and of touches; 2,040 references and 20 edges deleted in 5 + 1.
+    // 2,040 nodes: 5 chunks of reads, of point locks and of touches; 2,040 references and 20 edges
+    // deleted in 5 + 1.
     assert_eq!(touching(&big_replace, "update", "graph_nodes"), 5, "{big_replace:#?}");
     assert_eq!(touching(&big_replace, "delete", "graph_references"), 5);
     assert_eq!(touching(&big_replace, "delete", "graph_edges"), 1);
@@ -333,7 +339,7 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
     // two `UPDATE`s of `graph_nodes`, the sweep's naming that node alone; no other node is written.
     let updates: Vec<&String> = one_change
         .iter()
-        .filter(|statement| statement.starts_with("query: update `graph_nodes`"))
+        .filter(|statement| statement.starts_with("query: update") && statement.contains("`graph_nodes`"))
         .collect();
     assert_eq!(updates.len(), 2, "{one_change:#?}");
     assert!(
@@ -343,11 +349,11 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
     // The sweep (a lock by key ascending) comes before any node insert or per-node write.
     let sweep = one_change
         .iter()
-        .position(|statement| statement.contains("from `graph_nodes`") && statement.ends_with("for update"))
+        .position(|statement| statement.contains("from `graph_nodes`") && statement.contains("for update"))
         .expect("the sweep's lock");
     let first_update = one_change
         .iter()
-        .position(|statement| statement.starts_with("query: update `graph_nodes`"))
+        .position(|statement| statement.starts_with("query: update") && statement.contains("`graph_nodes`"))
         .unwrap();
     assert!(sweep < first_update);
     let node = GraphNode::query()
@@ -373,18 +379,15 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
     let locks: Vec<usize> = unwritten
         .iter()
         .enumerate()
-        .filter(|(_, statement)| statement.contains("from `graph_nodes`") && statement.ends_with("for update"))
+        .filter(|(_, statement)| statement.contains("from `graph_nodes`") && statement.contains("for update"))
         .map(|(at, _)| at)
         .collect();
     assert_eq!(locks.len(), 1, "one sweep: {unwritten:#?}");
     let sweep = &unwritten[locks[0]];
-    let predicate = sweep.split_once(" where ").unwrap().1;
-    assert!(
-        predicate.contains("`graph_nodes`.`id` in (") && !predicate.contains("`workspace_id`"),
-        "by key alone: {sweep}"
-    );
+    // One point lock per node, by key alone (Task 4.7 fix round 1, I3).
+    assert!(!sweep.contains("`workspace_id` ="), "by key alone: {sweep}");
     assert_eq!(
-        predicate.matches('?').count(),
+        sweep.matches("where `graph_nodes`.`id` = ? for update").count(),
         33,
         "32 planned nodes and the endpoint: {sweep}"
     );

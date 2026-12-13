@@ -643,6 +643,71 @@ async fn renders_the_map_page_with_its_filters_and_project_options_only(app: App
     Ok(())
 }
 
+/// Task 4.7 (review 4.6 m2): PHP's `parse_str` turns a name with an unclosed `[` into `_`
+/// (`milestone[` becomes `milestone_`), which no rule reads: the filter is absent and the request
+/// answers `200`. A closed bracket still makes an array, refused by the integer rule.
+#[laravel::test]
+async fn an_unclosed_bracket_is_not_an_array_filter(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let map = get_json(&app, &a, "/graphs/map?milestone[=5").await;
+    map.assert_ok();
+    let page = get(&app, &a.user, "inertia", "/map?milestone[=5&context[=backend").await;
+    page.assert_ok();
+    let props = page.assert_inertia().page().props.clone();
+    assert_eq!(props["filters"]["milestone"], Value::Null);
+    assert_eq!(props["filters"]["context"], Value::Null);
+    get_json(&app, &a, "/graphs/map?milestone[]=5").await.assert_status(422);
+    get_json(&app, &a, "/graphs/map?milestone[x]y=5")
+        .await
+        .assert_status(422);
+    Ok(())
+}
+
+/// Task 4.7 (review 4.6 m5): the picker lists at most 500 projects; when `?project=` names a live
+/// project of the workspace past the cap, that one project is appended so the picker can show it.
+/// Another workspace's slug, a trashed project and a project already listed add nothing.
+#[laravel::test]
+async fn the_picker_appends_the_selected_project_past_its_cap(app: Application) -> laravel::Result<()> {
+    use app::modules::graphs::handlers::MAX_MAP_PROJECTS;
+    let (a, b) = two_workspaces(&app).await?;
+    for n in 0..=MAX_MAP_PROJECTS {
+        create!(Project::factory() { workspace: &a.workspace, name: format!("P{n:04}"), slug: format!("p{n:04}") })
+            .await?;
+    }
+    create!(Project::factory() { workspace: &b.workspace, name: "Foreign", slug: "zz-foreign" }).await?;
+    let gone = create!(Project::factory() { workspace: &a.workspace, name: "ZZ gone", slug: "zz-gone" }).await?;
+    app::modules::projects::lifecycle::trash_project(&a.door().await?, &gone).await?;
+    let picker = async |uri: &str| -> Vec<String> {
+        let response = get(&app, &a.user, "inertia", uri).await;
+        response.assert_ok();
+        response.assert_inertia().page().props["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|project| project["slug"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let last = format!("p{MAX_MAP_PROJECTS:04}");
+    let selected = picker(&format!("/map?project={last}")).await;
+    assert_eq!(selected.len() as u64, MAX_MAP_PROJECTS + 1);
+    assert_eq!(
+        selected.last(),
+        Some(&last),
+        "the selected project past the cap is appended"
+    );
+    for uri in [
+        "/map",
+        "/map?project=p0001",
+        "/map?project=zz-foreign",
+        "/map?project=zz-gone",
+    ] {
+        let listed = picker(uri).await;
+        assert_eq!(listed.len() as u64, MAX_MAP_PROJECTS, "{uri}");
+        assert!(!listed.contains(&last), "{uri}");
+    }
+    Ok(())
+}
+
 #[laravel::test]
 async fn opens_the_graphs_tab_of_a_project(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
@@ -734,7 +799,60 @@ async fn keeps_impact_inside_the_workspace(app: Application) -> laravel::Result<
 
 // ---- D69: the owner list's cap -----------------------------------------------------------
 
-/// At most 500 graphs (the oldest by id, then in PHP's order) and `truncated: true`, only when cut.
+/// At most 500 graphs and `truncated: true`, only when cut. The cut keeps a prefix of PHP's order
+/// as far as SQL can tell it (Task 4.7, review 4.6 m1): the owner's own graphs first, then by owner
+/// type (milestones before issues), the oldest by id inside a group. An owner with 500 graphs on its
+/// issues and one own graph created last lists its own graph first; the newest issue graph is cut.
+#[laravel::test]
+async fn an_owners_own_graph_survives_the_cut_and_is_listed_first(app: Application) -> laravel::Result<()> {
+    use app::modules::graphs::models::{Graph, OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT};
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let mine = project(&a, "mine").await?;
+    let milestone = create!(ProjectMilestone::factory() { project_id: mine.id, name: "M1" }).await?;
+    let issue = issue_in(&a, 10, Some(&mine), None).await?;
+    let make = async |owner_type: &str, owner: u64, range: std::ops::Range<usize>| -> laravel::Result<()> {
+        for i in range {
+            ws.create(
+                Graph::create()
+                    .owner_type(owner_type)
+                    .owner_id(owner)
+                    .title(format!("G{i:04}"))
+                    .summary("s")
+                    .stage("observed")
+                    .repo("acme")
+                    .ref_("main"),
+            )
+            .await?;
+        }
+        Ok(())
+    };
+    make(OWNER_ISSUE, issue.id, 0..499).await?;
+    make(OWNER_MILESTONE, milestone.id, 499..500).await?;
+    let full = get_json(&app, &a, &format!("/graphs/owners/project/{}", mine.id))
+        .await
+        .json();
+    assert_eq!(full["graphs"].as_array().unwrap().len(), 500);
+    assert!(full.get("truncated").is_none(), "500 graphs: no key");
+    make(OWNER_PROJECT, mine.id, 500..501).await?;
+    let cut = get_json(&app, &a, &format!("/graphs/owners/project/{}", mine.id))
+        .await
+        .json();
+    let listed = titles(&cut);
+    assert_eq!(listed.len(), 500);
+    assert_eq!(cut["truncated"], true);
+    assert_eq!(listed[0], "G0500", "the own graph, created last, is listed first");
+    assert_eq!(listed[1], "G0499", "then the milestone's graph");
+    assert!(
+        listed.iter().all(|title| title != "G0498"),
+        "the newest issue graph is the one cut: {:?}",
+        &listed[listed.len() - 3..]
+    );
+    Ok(())
+}
+
+/// At most 500 graphs (own first, then the oldest by id, then in PHP's order) and `truncated: true`,
+/// only when cut.
 #[laravel::test]
 async fn an_owner_lists_at_most_500_graphs_and_says_so(app: Application) -> laravel::Result<()> {
     use app::modules::graphs::models::{Graph, OWNER_ISSUE, OWNER_PROJECT};
@@ -773,8 +891,8 @@ async fn an_owner_lists_at_most_500_graphs_and_says_so(app: Application) -> lara
     assert_eq!(cut["graphs"].as_array().unwrap().len(), 500);
     assert_eq!(cut["truncated"], true);
     assert!(
-        titles(&cut).iter().all(|title| title != "G0500"),
-        "the newest graph is the one cut"
+        titles(&cut).iter().all(|title| title != "G0498"),
+        "the newest issue graph is the one cut; both own graphs stay"
     );
     Ok(())
 }

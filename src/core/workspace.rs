@@ -16,7 +16,7 @@ use laravel::auth::{Auth, RememberToken};
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
 use laravel::console::Console;
-use laravel::db::{self, Builder, Condition, Value, col};
+use laravel::db::{self, AssertSqlSafe, Builder, Condition, Value, col};
 use laravel::errors::Status;
 use laravel::http::{Next, middleware};
 use laravel::model::{
@@ -416,6 +416,104 @@ const INSERT_CHUNK: usize = 500;
 /// Keys bound into one statement by the force-delete walk and [`CurrentWorkspace::force_delete_all`]
 /// (far below MySQL's 65,535 placeholders per statement).
 const KEY_CHUNK: usize = 500;
+
+/// The rows `chunk` (sorted, deduplicated keys, at most [`KEY_CHUNK`]) of `M` locked `FOR UPDATE` by
+/// key alone, each with the value of `column` (its owner, re-read by the locking read), in key
+/// order. One statement: a `UNION ALL` of point reads `(SELECT key, column FROM t WHERE key = ? FOR
+/// UPDATE)`, one per key in ascending order, so MySQL plans every branch `const` on the primary key
+/// and InnoDB takes a record lock (`REC_NOT_GAP`) on each row named and on nothing else, whatever
+/// share of the table the keys are. A single `WHERE key IN (…) FOR UPDATE` is planned as a full scan
+/// of the primary key when the keys are a large share of a small table, and that scan X-locks every
+/// row it reads with its gap, other workspaces' rows and the supremum included (Task 4.7, finding F1;
+/// fix round 1, I3). A key naming no row is skipped; its point read locks the gap where it would sit,
+/// so the callers pass keys they have just read from the table.
+async fn point_locks<M: Model<Key = u64>>(column: Column<M, u64>, chunk: &[u64]) -> laravel::Result<Vec<(u64, u64)>> {
+    if chunk.is_empty() {
+        return Ok(Vec::new());
+    }
+    let branches = chunk.iter().map(|key| {
+        __query::<M>()
+            .filter(M::META.key.eq(*key))
+            .lock_for_update()
+            .select_column(M::META.key)
+            .add_select([column.expr()])
+    });
+    let mut rows: Vec<(u64, u64)> = db::union_all(branches).get().await?;
+    rows.sort_unstable();
+    Ok(rows)
+}
+
+/// `` `name` ``: a table or column name from a model's constants, never from input.
+fn quoted(name: &str) -> String {
+    format!("`{}`", name.replace('`', "``"))
+}
+
+/// The optimizer hint that keeps a key-alone write on the primary key: `/*+ INDEX(`t` PRIMARY) */`.
+/// Without it MySQL plans `WHERE key IN (…)` over a large share of a small table as a scan (`EXPLAIN`
+/// `index` for an `UPDATE`, `ALL` for a `DELETE`), which locks every row it reads with its gap, other
+/// workspaces' rows and the supremum included (Task 4.7 fix round 1, I3); with it the plan is `range`
+/// on `PRIMARY` and the locks are record locks on the rows named (fix round 2, measured at 25 keys of
+/// 60 rows of two workspaces, on a 3-row table, and naming every row of the caller's among another
+/// workspace's). The query builder cannot emit a hint, so these two statements are written here by
+/// hand: names from the model's constants, every value bound.
+fn primary_key_hint(table: &str) -> String {
+    format!("/*+ INDEX({} PRIMARY) */", quoted(table))
+}
+
+/// `?, ?, …` for `count` values.
+fn placeholders(count: usize) -> String {
+    vec!["?"; count].join(", ")
+}
+
+/// Deletes the rows `keys` of `M` (locked by the caller; at most [`KEY_CHUNK`]) in one statement,
+/// `DELETE /*+ INDEX(t PRIMARY) */ FROM t WHERE key IN (…)` ([`primary_key_hint`]). Returns how many
+/// rows went.
+async fn hinted_delete<M: Model<Key = u64>>(keys: &[u64]) -> laravel::Result<u64> {
+    if keys.is_empty() {
+        return Ok(0);
+    }
+    let sql = format!(
+        "DELETE {} FROM {} WHERE {} IN ({})",
+        primary_key_hint(M::META.table),
+        quoted(M::META.table),
+        quoted(M::META.key.name()),
+        placeholders(keys.len())
+    );
+    let mut query = db::default_connection()?.query(AssertSqlSafe(sql));
+    for key in keys {
+        query = query.bind(*key);
+    }
+    query.update().await
+}
+
+/// Sets `column` (and `updated_at` when `M` has it) to `at` on the rows `keys` of `M` (locked by the
+/// caller; at most [`KEY_CHUNK`]) in one statement, `UPDATE /*+ INDEX(t PRIMARY) */ t SET … WHERE key
+/// IN (…)` ([`primary_key_hint`]). Returns how many rows changed.
+async fn hinted_touch<M: Model<Key = u64>>(column: &str, at: Timestamp, keys: &[u64]) -> laravel::Result<u64> {
+    if keys.is_empty() {
+        return Ok(0);
+    }
+    let stamps_updated_at = M::META.columns.iter().any(|field| field.name == UPDATED_AT);
+    let mut set = format!("{} = ?", quoted(column));
+    if stamps_updated_at {
+        set.push_str(&format!(", {} = ?", quoted(UPDATED_AT)));
+    }
+    let sql = format!(
+        "UPDATE {} {} SET {set} WHERE {} IN ({})",
+        primary_key_hint(M::META.table),
+        quoted(M::META.table),
+        quoted(M::META.key.name()),
+        placeholders(keys.len())
+    );
+    let mut query = db::default_connection()?.query(AssertSqlSafe(sql)).bind(at);
+    if stamps_updated_at {
+        query = query.bind(at);
+    }
+    for key in keys {
+        query = query.bind(*key);
+    }
+    query.update().await
+}
 
 /// Like [`parent_is_visible`], and locks the parent row until the transaction ends.
 fn parent_is_locked<P: WorkspaceOwned + Model<Key = u64>>(door: &CurrentWorkspace, id: u64) -> Check<'_> {
@@ -1058,17 +1156,10 @@ impl CurrentWorkspace {
                 .await?;
             let mut deleted = 0;
             for chunk in keys.chunks(KEY_CHUNK) {
-                // The predicate names the key alone (the plan stays on the primary key); the select
-                // list adds each row's current `workspace_id` (a locking read is a current read), so a
-                // row that left this workspace since the plain read refuses the whole call.
-                let rows: Vec<(u64, u64)> = __query::<M>()
-                    .filter(M::META.key.is_in(chunk.to_vec()))
-                    .order_by(M::META.key)
-                    .lock_for_update()
-                    .select_column(M::META.key)
-                    .add_select([workspace_id.expr()])
-                    .get()
-                    .await?;
+                // Point locks by key alone (see [`point_locks`]); each row's current `workspace_id` is
+                // selected with it (a locking read is a current read), so a row that left this
+                // workspace since the plain read refuses the whole call.
+                let rows = point_locks::<M>(workspace_id, chunk).await?;
                 if rows.iter().any(|(_, owner)| *owner != self.workspace.id) {
                     return Err(WorkspaceViolation::OutsideWorkspace.into());
                 }
@@ -1078,7 +1169,7 @@ impl CurrentWorkspace {
                 }
                 self.refuse_foreign_dependants(M::META.table, locked.clone()).await?;
                 let count = locked.len() as u64;
-                let gone = __query::<M>().filter(M::META.key.is_in(locked)).delete().await?;
+                let gone = hinted_delete::<M>(&locked).await?;
                 if gone != count {
                     // The keys are locked: a row cannot go before the delete. Fail closed all the same.
                     return Err(laravel::Error::msg(format!(
@@ -1145,26 +1236,16 @@ impl CurrentWorkspace {
                 .pluck(C::META.key)
                 .await?;
             for chunk in keys.chunks(KEY_CHUNK) {
-                // The rows locked by key alone (the plan stays on the primary key); the select list
-                // adds each row's current parent, so a row repointed since the plain read (a raw write:
+                // The rows locked by key alone (point locks, see [`point_locks`]); each row's current
+                // parent is selected with it, so a row repointed since the plain read (a raw write:
                 // the door keeps the column `IMMUTABLE`) refuses the whole call instead of being
                 // deleted where it now lives (review 4.3 fix 1 N2, as `force_delete_all` since 4.2 M1).
-                let rows: Vec<(u64, u64)> = __query::<C>()
-                    .filter(C::META.key.is_in(chunk.to_vec()))
-                    .order_by(C::META.key)
-                    .lock_for_update()
-                    .select_column(C::META.key)
-                    .add_select([column.expr()])
-                    .get()
-                    .await?;
+                let rows = point_locks::<C>(column, chunk).await?;
                 if rows.iter().any(|(_, owner)| *owner != parent_id) {
                     return Err(WorkspaceViolation::OutsideWorkspace.into());
                 }
                 self.refuse_foreign_dependants(C::META.table, chunk.to_vec()).await?;
-                let gone = __query::<C>()
-                    .filter(C::META.key.is_in(chunk.to_vec()))
-                    .delete()
-                    .await?;
+                let gone = hinted_delete::<C>(chunk).await?;
                 if gone != chunk.len() as u64 {
                     return Err(laravel::Error::msg(format!(
                         "force_delete_owned_by deleted {gone} `{}` rows of the {} it read",
@@ -1184,9 +1265,10 @@ impl CurrentWorkspace {
     /// 1, review I4). By key alone, as `force_delete_all` (review 4.3 fix 1 N1): the keys sorted
     /// ascending, then per [`KEY_CHUNK`] keys the rows locked `FOR UPDATE` by key alone (selecting
     /// each row's current `workspace_id`; a row of another workspace refuses the whole call,
-    /// `OutsideWorkspace`, fail closed as 4.2 M1) and one `UPDATE` of exactly them by key alone, so
-    /// both statements are served by the primary key (pinned by `EXPLAIN` in the real-server suite)
-    /// and lock only those rows, in ascending key order. A key naming no row is skipped. No hooks and
+    /// `OutsideWorkspace`, fail closed as 4.2 M1; [`point_locks`]) and one `UPDATE` of exactly them,
+    /// kept on the primary key by its hint ([`hinted_touch`]), so every statement is a point or range
+    /// access on the primary key (pinned by `EXPLAIN` and by `data_locks` in the real-server suite)
+    /// and locks only those rows, in ascending key order. A key naming no row is skipped. No hooks and
     /// no events. Joins the caller's transaction. Refused (an error, before any statement): `M` not
     /// `UPDATABLE`, not owned by its own `workspace_id`, soft-deleting (`DELETED_AT`: a key-alone
     /// statement cannot skip a trashed row; Task 4.4, review 4.3 fix 2 m2), and a `column` that is the key,
@@ -1221,14 +1303,8 @@ impl CurrentWorkspace {
                 if locked.is_empty() {
                     continue;
                 }
-                let mut values = db::Values::new().set(name, at);
-                if M::META.columns.iter().any(|field| field.name == UPDATED_AT) {
-                    values = values.set(UPDATED_AT, at);
-                }
-                touched += __query::<M>()
-                    .filter(M::META.key.is_in(locked))
-                    .update_values(values)
-                    .await?;
+                // One `UPDATE` per chunk, kept on the primary key by its hint ([`hinted_touch`]).
+                touched += hinted_touch::<M>(name, at, &locked).await?;
             }
             Ok(touched)
         })
@@ -1239,9 +1315,9 @@ impl CurrentWorkspace {
     /// [`touch_all`](Self::touch_all)'s lock without its `UPDATE` (Task 4.5, review 4.4 carried m1),
     /// for a caller that must hold rows it reads but does not write in the same ascending order as
     /// the rows it writes (the graph ingest's existing nodes). The keys sorted ascending and
-    /// deduplicated, then per [`KEY_CHUNK`] keys one `SELECT key, workspace_id … WHERE key IN (…)
-    /// ORDER BY key FOR UPDATE` by key alone (served by the primary key, record locks on the rows
-    /// named only; pinned by `EXPLAIN` in the real-server suite); a row of another workspace refuses
+    /// deduplicated, then per [`KEY_CHUNK`] keys one statement of point locks by key alone
+    /// ([`point_locks`]: record locks on the rows named only; pinned by `EXPLAIN` and `data_locks` in
+    /// the real-server suite); a row of another workspace refuses
     /// the whole call (`OutsideWorkspace`, fail closed as `touch_all`); a key naming no row is skipped.
     /// Refused with an error: `M` not owned by its own `workspace_id` and `M` soft-deleting
     /// (`DELETED_AT`: a key-alone lock cannot skip a trashed row), before any statement; outside a
@@ -1275,14 +1351,7 @@ impl CurrentWorkspace {
         workspace_id: Column<M, u64>,
         chunk: &[u64],
     ) -> laravel::Result<Vec<u64>> {
-        let rows: Vec<(u64, u64)> = __query::<M>()
-            .filter(M::META.key.is_in(chunk.to_vec()))
-            .order_by(M::META.key)
-            .lock_for_update()
-            .select_column(M::META.key)
-            .add_select([workspace_id.expr()])
-            .get()
-            .await?;
+        let rows = point_locks::<M>(workspace_id, chunk).await?;
         if rows.iter().any(|(_, owner)| *owner != self.workspace.id) {
             return Err(WorkspaceViolation::OutsideWorkspace.into());
         }

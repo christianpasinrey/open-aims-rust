@@ -24,8 +24,9 @@ use crate::modules::issues::models::Issue;
 use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::Team;
 
-/// The `/map` page lists at most this many projects in its picker (by name, then id). PHP lists
-/// every project; a recorded deviation (D69's rule: no list sized by stored data without a cap).
+/// The `/map` page lists at most this many projects in its picker (by name, then id), plus the
+/// selected one when the cap left it out. PHP lists every project; a recorded deviation (D69's rule:
+/// no list sized by stored data without a cap).
 pub const MAX_MAP_PROJECTS: u64 = 500;
 
 /// The map's filters, PHP's rules (`Rule::in(GraphVocabulary::CONTEXTS)` written out; a unit test
@@ -63,7 +64,7 @@ fn validated_query(request: &Request, rules: Rules) -> laravel::Result<Map<Strin
     for (name, text) in url::form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes()) {
         let Some((field, _)) = rules
             .iter()
-            .find(|(field, _)| name == *field || name.strip_prefix(*field).is_some_and(|rest| rest.starts_with('[')))
+            .find(|(field, _)| name == *field || name.strip_prefix(*field).is_some_and(is_bracketed))
         else {
             continue;
         };
@@ -106,6 +107,13 @@ fn validated_query(request: &Request, rules: Rules) -> laravel::Result<Map<Strin
     Err(invalid.into())
 }
 
+/// Whether what follows a field's name makes it an array for PHP's `parse_str`: a `[` with a `]`
+/// after it. An unclosed `[` becomes `_` there (`milestone[` is the variable `milestone_`), which no
+/// rule reads.
+fn is_bracketed(rest: &str) -> bool {
+    rest.starts_with('[') && rest.contains(']')
+}
+
 /// A query value after `TrimStrings` and `ConvertEmptyStringsToNull`.
 fn input_string(text: &str) -> Value {
     let trimmed = text.trim_matches(|c: char| c.is_whitespace() || matches!(c, '\u{feff}' | '\u{200b}' | '\u{200e}'));
@@ -142,13 +150,23 @@ fn map_filters(request: &Request) -> laravel::Result<MapFilters> {
 pub async fn map_page(ws: Result<CurrentWorkspace, laravel::Error>, request: Request) -> laravel::Result<Page> {
     let ws = workspace(ws)?;
     let filters = map_filters(&request)?;
-    let projects: Vec<Value> = ws
+    let mut projects = ws
         .query::<Project>()
         .order_by(Project::name)
         .order_by(Project::id)
         .limit(MAX_MAP_PROJECTS)
         .get()
-        .await?
+        .await?;
+    // A selected project past the cap is appended, so the picker can show it (review 4.6 m5). Only
+    // a full list can have left it out; compared by id, as the slug's collation decides the match.
+    if let Some(slug) = filters.project.as_deref()
+        && projects.len() as u64 == MAX_MAP_PROJECTS
+        && let Some(selected) = ws.query::<Project>().filter(Project::slug.eq(slug)).first().await?
+        && !projects.iter().any(|project| project.id == selected.id)
+    {
+        projects.push(selected);
+    }
+    let projects: Vec<Value> = projects
         .into_iter()
         .map(|project| json!({ "slug": project.slug, "name": project.name, "color": project.color, "icon": project.icon }))
         .collect();
@@ -259,7 +277,9 @@ async fn describe(ws: &CurrentWorkspace, owner: &Owner) -> laravel::Result<Value
 /// `GET /graphs/owners/{type}/{id}`: the graphs of an issue; of a project with those of its
 /// milestones and issues; of a milestone with those of its issues (`graph_scope`, D65: a trashed
 /// issue's graphs included, their owner `null`). Without nodes, in PHP's order (see [`sort_listing`]).
-/// At most [`MAX_OWNER_GRAPHS`] graphs, the oldest by id (D69), and then `truncated: true`.
+/// At most [`MAX_OWNER_GRAPHS`] graphs (D69), and then `truncated: true`: the owner's own graphs
+/// first, then milestones' before issues', the oldest by id inside each group (a trashed issue's
+/// graph, last in PHP's order, is cut with the issues' in SQL).
 pub async fn owner_graphs(
     ws: Result<CurrentWorkspace, laravel::Error>,
     Params((kind, id)): Params<(String, String)>,
@@ -287,13 +307,29 @@ pub async fn owner_graphs(
             .await?
             .map_err(|_| not_found())?,
     };
+    // The cut keeps a prefix of PHP's order as far as SQL can tell it (review 4.6 m1): the owner's
+    // own graphs first, then the rest by owner type (a project's scope holds no other project, so
+    // the rest are milestones then issues, which `owner_type` descending orders), each group by id.
+    let own = Graph::owner_type.eq(owner_type) & Graph::owner_id.eq(owner_id);
     let mut graphs = ws
         .query::<Graph>()
-        .filter(scope)
+        .filter(scope.clone() & own.clone())
         .order_by(Graph::id)
         .limit(MAX_OWNER_GRAPHS + 1)
         .get()
         .await?;
+    let room = (MAX_OWNER_GRAPHS + 1).saturating_sub(graphs.len() as u64);
+    if room > 0 && !matches!(owner, Owner::Issue(_)) {
+        graphs.extend(
+            ws.query::<Graph>()
+                .filter(scope & !own)
+                .order_by(Graph::owner_type.desc())
+                .order_by(Graph::id)
+                .limit(room)
+                .get()
+                .await?,
+        );
+    }
     let truncated = graphs.len() as u64 > MAX_OWNER_GRAPHS;
     graphs.truncate(MAX_OWNER_GRAPHS as usize);
 
@@ -338,13 +374,12 @@ pub fn sort_listing(listing: &mut [Value]) {
             _ => 9,
         }
     }
-    let text = |entry: &Value, field: &str| -> String {
-        let value = match field {
-            "identifier" => &entry["owner"]["identifier"],
-            _ => &entry[field],
-        };
-        value.as_str().unwrap_or_default().to_owned()
-    };
+    fn identifier(entry: &Value) -> &str {
+        entry["owner"]["identifier"].as_str().unwrap_or_default()
+    }
+    fn title(entry: &Value) -> &str {
+        entry["title"].as_str().unwrap_or_default()
+    }
     // Not `sort_by`: it may panic on a comparator that is not a total order (security scan,
     // Task 4.6); member data reaches `strnatcmp` here.
     insertion_sort_by(listing, |a, b| {
@@ -352,8 +387,8 @@ pub fn sort_listing(listing: &mut [Value]) {
         own(b)
             .cmp(&own(a))
             .then_with(|| rank(a).cmp(&rank(b)))
-            .then_with(|| strnatcmp(&text(a, "identifier"), &text(b, "identifier")))
-            .then_with(|| text(a, "title").as_bytes().cmp(text(b, "title").as_bytes()))
+            .then_with(|| strnatcmp(identifier(a), identifier(b)))
+            .then_with(|| title(a).as_bytes().cmp(title(b).as_bytes()))
     });
 }
 

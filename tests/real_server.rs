@@ -265,36 +265,46 @@ async fn drop_database(env: &[(&'static str, String)]) -> laravel::Result<()> {
         .expect("DATABASE_URL");
     let name = database_in(&url).expect("a database name").to_owned();
     assert_harness_database(&name);
-    let app = test_application(env);
-    app.scope(async || {
-        // A test that panicked inside one of its own transactions (a forced order) leaves that
-        // connection open with its locks, and the drop would wait on it: end every other
-        // connection still using this database first (review 3.12 m5). The name was checked above.
-        let others: Vec<u64> =
-            db::query!("SELECT ID FROM information_schema.PROCESSLIST WHERE DB = {name} AND ID <> CONNECTION_ID()")
-                .select()
-                .await?
-                .into_iter()
-                .filter_map(|row| row.try_get::<u64>("ID").ok())
-                .collect();
-        for id in others {
-            // Gone already is fine.
-            let _ = db::default_connection()?
-                .query(AssertSqlSafe(format!("KILL {id}")))
+    drop_application(env)
+        .scope(async || {
+            // A test that panicked inside one of its own transactions (a forced order) leaves that
+            // connection open with its locks, and the drop would wait on it: end every other
+            // connection still using this database first (review 3.12 m5). The name was checked above.
+            // The application's pool has one connection (review 3.12 r3), so `CONNECTION_ID()` below
+            // names the session that sends the `KILL`s and the `DROP`.
+            let others: Vec<u64> =
+                db::query!("SELECT ID FROM information_schema.PROCESSLIST WHERE DB = {name} AND ID <> CONNECTION_ID()")
+                    .select()
+                    .await?
+                    .into_iter()
+                    .filter_map(|row| row.try_get::<u64>("ID").ok())
+                    .collect();
+            for id in others {
+                // Gone already is fine.
+                let _ = db::default_connection()?
+                    .query(AssertSqlSafe(format!("KILL {id}")))
+                    .unprepared()
+                    .await;
+            }
+            // One connection for both statements; never wait forever on a metadata lock that a dying
+            // connection still holds.
+            db::default_connection()?
+                .query(AssertSqlSafe(format!(
+                    "SET SESSION lock_wait_timeout = 10; DROP DATABASE IF EXISTS `{name}`"
+                )))
                 .unprepared()
-                .await;
-        }
-        // One connection for both statements; never wait forever on a metadata lock that a dying
-        // connection still holds.
-        db::default_connection()?
-            .query(AssertSqlSafe(format!(
-                "SET SESSION lock_wait_timeout = 10; DROP DATABASE IF EXISTS `{name}`"
-            )))
-            .unprepared()
-            .await
-            .map(|_| ())
-    })
-    .await
+                .await
+                .map(|_| ())
+        })
+        .await
+}
+
+/// The drop guard's application: [`test_application`] with a pool of ONE connection
+/// (`DB_MAX_CONNECTIONS=1`), so every statement it sends runs in the same session.
+fn drop_application(env: &[(&'static str, String)]) -> Application {
+    let mut env = env.to_vec();
+    env.push(("DB_MAX_CONNECTIONS", "1".to_owned()));
+    test_application(&env)
 }
 
 fn free_port() -> u16 {
@@ -2145,33 +2155,23 @@ fn labels_ensure_waits_for_a_held_team_lock() {
 /// transaction is still open: `(table, index, lock mode, lock data)`.
 async fn locks_held_by(statement: impl AsyncFnOnce() -> laravel::Result<()>) -> Vec<(String, String, String, String)> {
     Box::pin(db::transaction(async |_| {
-        let thread = db::query!("SELECT PS_CURRENT_THREAD_ID()")
-            .scalar::<u64>()
-            .await?
-            .expect("a thread id");
+        let thread = this_thread().await;
         statement().await?;
-        let outside = db::default_connection()?.outside_transaction();
-        let rows = db::query!(
-            outside,
-            "SELECT OBJECT_NAME AS object, COALESCE(INDEX_NAME, '') AS index_name, LOCK_MODE AS mode,
-                    COALESCE(LOCK_DATA, '') AS data
-             FROM performance_schema.data_locks
-             WHERE THREAD_ID = {thread} AND LOCK_TYPE = 'RECORD'
-             ORDER BY OBJECT_NAME, INDEX_NAME, LOCK_DATA"
-        )
-        .select()
-        .await?;
-        Ok(rows
+        let mut rows: Vec<(String, String, String, String)> = locks_of_thread(thread)
+            .await
             .into_iter()
-            .map(|row| {
+            .filter(|lock| lock.kind == "RECORD")
+            .map(|lock| {
                 (
-                    row.try_get("object").expect("object"),
-                    row.try_get("index_name").expect("index"),
-                    row.try_get("mode").expect("mode"),
-                    row.try_get("data").expect("data"),
+                    lock.table,
+                    lock.index.unwrap_or_default(),
+                    lock.mode,
+                    lock.data.unwrap_or_default(),
                 )
             })
-            .collect())
+            .collect();
+        rows.sort();
+        Ok(rows)
     }))
     .await
     .expect("the probe transaction")
@@ -4631,18 +4631,23 @@ fn two_deletes_of_one_issue_resource_give_one_removal() {
         assert!(failures.is_empty(), "{failures:#?}");
     });
 }
-/// One row lock wait InnoDB lists now (`performance_schema.data_lock_waits`): the blocking lock's
-/// table, its `table.index mode` label, and the requesting lock's table. Index and mode only, no row
-/// data. Whole server.
+/// One row lock wait InnoDB lists now (`performance_schema.data_lock_waits`) on this test's own
+/// database: the blocking lock's table, its `table.index mode` label, and the requesting lock's
+/// table, and whether each lock is on a supremum pseudo-record (a gap to the end of an index or of
+/// its page). Index and mode only, no row data.
 struct LockWait {
     id: String,
     blocking_table: String,
     blocking: String,
     requesting_table: String,
     requesting: String,
+    blocking_supremum: bool,
+    requesting_supremum: bool,
 }
 
-/// The row lock waits InnoDB lists now, read on a connection outside any transaction.
+/// The row lock waits InnoDB lists now on the harness database (Task 4.7 fix round 1, m2: another
+/// database of the same server, the developer's own `graph_edges` included, is not counted), read on
+/// a connection outside any transaction.
 async fn current_lock_waits() -> Vec<LockWait> {
     let outside = db::default_connection().expect("a connection").outside_transaction();
     db::query!(
@@ -4651,10 +4656,13 @@ async fn current_lock_waits() -> Vec<LockWait> {
                 b.OBJECT_NAME AS blocking_table,
                 CONCAT(b.OBJECT_NAME, '.', COALESCE(b.INDEX_NAME, '-'), ' ', b.LOCK_MODE) AS blocking,
                 r.OBJECT_NAME AS requesting_table,
-                CONCAT(r.OBJECT_NAME, '.', COALESCE(r.INDEX_NAME, '-'), ' ', r.LOCK_MODE) AS requesting
+                CONCAT(r.OBJECT_NAME, '.', COALESCE(r.INDEX_NAME, '-'), ' ', r.LOCK_MODE) AS requesting,
+                CAST(COALESCE(b.LOCK_DATA = 'supremum pseudo-record', 0) AS SIGNED) AS blocking_supremum,
+                CAST(COALESCE(r.LOCK_DATA = 'supremum pseudo-record', 0) AS SIGNED) AS requesting_supremum
          FROM performance_schema.data_lock_waits w
          JOIN performance_schema.data_locks b ON b.ENGINE_LOCK_ID = w.BLOCKING_ENGINE_LOCK_ID
-         JOIN performance_schema.data_locks r ON r.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID"
+         JOIN performance_schema.data_locks r ON r.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
+         WHERE r.OBJECT_SCHEMA = DATABASE()"
     )
     .select()
     .await
@@ -4666,19 +4674,26 @@ async fn current_lock_waits() -> Vec<LockWait> {
         blocking: row.try_get("blocking").expect("blocking"),
         requesting_table: row.try_get("requesting_table").expect("requesting_table"),
         requesting: row.try_get("requesting").expect("requesting"),
+        blocking_supremum: row.try_get::<i64>("blocking_supremum").expect("blocking_supremum") != 0,
+        requesting_supremum: row.try_get::<i64>("requesting_supremum").expect("requesting_supremum") != 0,
     })
     .collect()
 }
 
 /// Every row lock wait listed while `done` is false, sampled every few milliseconds and counted once
-/// per requesting lock, as `blocking <- requesting`.
+/// per requesting lock, as `blocking <- requesting`, a lock on a supremum marked `(supremum)`.
 async fn sample_lock_waits(done: &std::cell::Cell<bool>) -> BTreeMap<String, usize> {
+    let mark = |supremum: bool| if supremum { " (supremum)" } else { "" };
     let mut waits: BTreeMap<String, String> = BTreeMap::new();
     while !done.get() {
         for wait in current_lock_waits().await {
-            waits
-                .entry(wait.id)
-                .or_insert(format!("{} <- {}", wait.blocking, wait.requesting));
+            waits.entry(wait.id).or_insert(format!(
+                "{}{} <- {}{}",
+                wait.blocking,
+                mark(wait.blocking_supremum),
+                wait.requesting,
+                mark(wait.requesting_supremum)
+            ));
         }
         laravel::task::sleep(Duration::from_millis(5)).await;
     }
@@ -4944,10 +4959,9 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
         let sink = std::sync::Arc::clone(&captured);
         db::manager().before_executing(move |query| {
             let sql = query.sql.to_lowercase();
-            let kind = if sql.starts_with("delete from `graphs`") {
+            let kind = if sql.starts_with("delete") && sql.contains("from `graphs`") {
                 Some("delete")
-            } else if sql.contains("from `graphs`") && sql.contains("for update") && sql.contains("`graphs`.`id` in (")
-            {
+            } else if sql.contains("from `graphs`") && sql.contains("for update") && sql.contains("`graphs`.`id` = ?") {
                 Some("lock")
             } else {
                 None
@@ -4964,6 +4978,7 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
         .await;
         assert!(rolled_back.is_err());
         let statements = captured.lock().unwrap().clone();
+        // One statement of point locks, then one hinted delete (Task 4.7 fix rounds 1 and 2).
         assert_eq!(
             statements.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(),
             ["lock", "delete"],
@@ -4971,40 +4986,20 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
         );
         for (kind, statement) in statements {
             let mut ids = pair_graphs.iter();
-            let mut inlined = String::new();
-            for (n, part) in statement.split('?').enumerate() {
-                if n > 0 {
-                    let before = inlined.to_lowercase();
-                    let value = if before.ends_with("`workspace_id` = ") {
-                        w.workspace.id.to_string()
-                    } else if before.ends_with("`owner_type` = ") {
-                        format!("'{}'", OWNER_PROJECT.replace('\\', "\\\\"))
-                    } else if before.ends_with("`owner_id` = ") {
-                        pair.id.to_string()
-                    } else {
-                        ids.next().expect("one id per key placeholder").to_string()
-                    };
-                    inlined.push_str(&value);
+            let plans = explained_plans(&statement, "graphs", |before| {
+                if before.ends_with("`workspace_id` = ") {
+                    w.workspace.id.to_string()
+                } else if before.ends_with("`owner_type` = ") {
+                    format!("'{}'", OWNER_PROJECT.replace('\\', "\\\\"))
+                } else if before.ends_with("`owner_id` = ") {
+                    pair.id.to_string()
+                } else {
+                    ids.next().expect("one id per key placeholder").to_string()
                 }
-                inlined.push_str(part);
-            }
-            let plan = db::default_connection()
-                .expect("a connection")
-                .query(sql(format!("EXPLAIN {inlined}")))
-                .select()
-                .await
-                .expect("EXPLAIN");
-            let keys: Vec<Option<String>> = plan
-                .iter()
-                .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some("graphs"))
-                .map(|row| row.try_get::<Option<String>>("key").expect("key"))
-                .collect();
-            eprintln!("[real_server] graph_force_deletes: the per-chunk {kind}'s plan uses {keys:?}");
-            assert_eq!(
-                keys,
-                [Some("PRIMARY".to_owned())],
-                "the {kind} is served by the primary key"
-            );
+            })
+            .await;
+            eprintln!("[real_server] graph_force_deletes: the per-chunk {kind}'s plan uses {plans:?}");
+            assert_keyed_plans(&plans, &format!("the per-chunk {kind}"));
         }
     });
 }
@@ -5455,11 +5450,11 @@ fn the_node_touch_and_the_owned_rows_delete_use_the_primary_key() {
         let sink = std::sync::Arc::clone(&captured);
         db::manager().before_executing(move |query| {
             let sql = query.sql.to_lowercase();
-            let kind = if sql.starts_with("update `graph_nodes`") {
+            let kind = if sql.starts_with("update") && sql.contains("`graph_nodes`") {
                 Some("touch update")
             } else if sql.contains("from `graph_nodes`") && sql.contains("for update") {
                 Some("touch lock")
-            } else if sql.starts_with("delete from `graph_references`") {
+            } else if sql.starts_with("delete") && sql.contains("from `graph_references`") {
                 Some("delete")
             } else if sql.contains("from `graph_references`") && sql.contains("for update") {
                 Some("delete lock")
@@ -5483,49 +5478,33 @@ fn the_node_touch_and_the_owned_rows_delete_use_the_primary_key() {
         .await;
         assert!(rolled_back.is_err());
         let statements = captured.lock().unwrap().clone();
+        // Point locks in one statement, then one hinted write (Task 4.7 fix rounds 1 and 2).
+        let mut kinds: Vec<&str> = statements.iter().map(|(kind, _)| kind.as_str()).collect();
+        kinds.dedup();
         assert_eq!(
-            statements.iter().map(|(kind, _)| kind.as_str()).collect::<Vec<_>>(),
+            kinds,
             ["touch lock", "touch update", "delete lock", "delete"],
             "{statements:#?}"
         );
+        assert_eq!(statements.len(), 4, "one write per chunk: {statements:#?}");
         for (kind, statement) in statements {
             let (table, mut ids) = if kind.starts_with("touch") {
                 ("graph_nodes", nodes.clone().into_iter())
             } else {
                 ("graph_references", references.clone().into_iter())
             };
-            let mut inlined = String::new();
-            for (n, part) in statement.split('?').enumerate() {
-                if n > 0 {
-                    let before = inlined.to_lowercase();
-                    let value = if before.ends_with("`workspace_id` = ") {
-                        w.workspace.id.to_string()
-                    } else if before.ends_with("` = ") && !before.contains(" where ") {
-                        "'2026-01-16 10:00:00'".to_owned()
-                    } else {
-                        ids.next().expect("one id per key placeholder").to_string()
-                    };
-                    inlined.push_str(&value);
+            let plans = explained_plans(&statement, table, |before| {
+                if before.ends_with("`workspace_id` = ") {
+                    w.workspace.id.to_string()
+                } else if before.ends_with("` = ") && !before.contains(" where ") {
+                    "'2026-01-16 10:00:00'".to_owned()
+                } else {
+                    ids.next().expect("one id per key placeholder").to_string()
                 }
-                inlined.push_str(part);
-            }
-            let plan = db::default_connection()
-                .expect("a connection")
-                .query(sql(format!("EXPLAIN {inlined}")))
-                .select()
-                .await
-                .expect("EXPLAIN");
-            let keys: Vec<Option<String>> = plan
-                .iter()
-                .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some(table))
-                .map(|row| row.try_get::<Option<String>>("key").expect("key"))
-                .collect();
-            eprintln!("[real_server] graph_touch_plans: the {kind}'s plan uses {keys:?}");
-            assert_eq!(
-                keys,
-                [Some("PRIMARY".to_owned())],
-                "the {kind} is served by the primary key"
-            );
+            })
+            .await;
+            eprintln!("[real_server] graph_touch_plans: the {kind}'s plan uses {plans:?}");
+            assert_keyed_plans(&plans, &format!("the {kind}"));
         }
     });
 }
@@ -5615,8 +5594,12 @@ fn a_reference_repointed_between_the_read_and_the_lock_is_never_deleted() {
 // ---- Phase 4 task 5 ----
 
 /// The statement `sql_text` with each `?` replaced by what `value` answers for the text before it,
-/// then `EXPLAIN`ed: the `key` of every plan row on `table`.
-async fn explained_keys(sql_text: &str, table: &str, mut value: impl FnMut(&str) -> String) -> Vec<Option<String>> {
+/// then `EXPLAIN`ed: `(key, access type)` of every plan row on `table`.
+async fn explained_plans(
+    sql_text: &str,
+    table: &str,
+    mut value: impl FnMut(&str) -> String,
+) -> Vec<(Option<String>, String)> {
     let mut inlined = String::new();
     for (n, part) in sql_text.split('?').enumerate() {
         if n > 0 {
@@ -5633,8 +5616,27 @@ async fn explained_keys(sql_text: &str, table: &str, mut value: impl FnMut(&str)
         .expect("EXPLAIN");
     plan.iter()
         .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some(table))
-        .map(|row| row.try_get::<Option<String>>("key").expect("key"))
+        .map(|row| {
+            (
+                row.try_get::<Option<String>>("key").expect("key"),
+                row.try_get::<Option<String>>("type").expect("type").unwrap_or_default(),
+            )
+        })
         .collect()
+}
+
+/// Panics unless `plans` is not empty and every row is served by the primary key with a point or
+/// range access (`const`, `eq_ref`, `range`). A full scan of the primary key (`index`) also names
+/// `PRIMARY` as its key, and InnoDB locks every row such a scan reads (Task 4.7 fix round 1, I3):
+/// the key alone cannot tell them apart.
+fn assert_keyed_plans(plans: &[(Option<String>, String)], what: &str) {
+    assert!(!plans.is_empty(), "{what}: no plan row");
+    for (key, access) in plans {
+        assert!(
+            key.as_deref() == Some("PRIMARY") && matches!(access.as_str(), "const" | "eq_ref" | "range"),
+            "{what}: planned with key {key:?}, access `{access}` ({plans:?})"
+        );
+    }
 }
 
 /// 300 nodes of the workspace `workspace_id` keyed `<prefix>:<n>`, written with raw SQL.
@@ -5690,7 +5692,7 @@ fn the_graph_detail_reads_its_nodes_by_primary_key() {
         let statements = std::mem::take(&mut *captured.lock().unwrap());
         assert!(!statements.is_empty());
         for statement in statements {
-            let keys = explained_keys(&statement, "graph_nodes", |before| {
+            let plans = explained_plans(&statement, "graph_nodes", |before| {
                 if before.ends_with("`workspace_id` = ") {
                     w.workspace.id.to_string()
                 } else if before.ends_with("`graph_id` = ") {
@@ -5700,12 +5702,8 @@ fn the_graph_detail_reads_its_nodes_by_primary_key() {
                 }
             })
             .await;
-            eprintln!("[real_server] graph_detail_plans: {keys:?} for {statement}");
-            assert_eq!(
-                keys,
-                [Some("PRIMARY".to_owned())],
-                "the node read is served by the primary key"
-            );
+            eprintln!("[real_server] graph_detail_plans: {plans:?} for {statement}");
+            assert_keyed_plans(&plans, "the node read");
         }
     });
 }
@@ -5759,7 +5757,7 @@ fn the_node_lock_sweep_uses_the_primary_key() {
         let statements = std::mem::take(&mut *captured.lock().unwrap());
         assert_eq!(statements.len(), 1, "{statements:#?}");
         let mut ids = nodes.iter();
-        let keys = explained_keys(&statements[0], "graph_nodes", |before| {
+        let plans = explained_plans(&statements[0], "graph_nodes", |before| {
             if before.ends_with("`workspace_id` = ") {
                 w.workspace.id.to_string()
             } else {
@@ -5767,12 +5765,8 @@ fn the_node_lock_sweep_uses_the_primary_key() {
             }
         })
         .await;
-        eprintln!("[real_server] graph_lock_plans: the sweep's plan uses {keys:?}");
-        assert_eq!(
-            keys,
-            [Some("PRIMARY".to_owned())],
-            "the sweep is served by the primary key"
-        );
+        eprintln!("[real_server] graph_lock_plans: the sweep's plan uses {plans:?}");
+        assert_keyed_plans(&plans, "the sweep");
     });
 }
 
@@ -5832,3 +5826,1585 @@ fn a_graph_delete_queued_behind_a_committing_delete_answers_not_found() {
     });
 }
 // ---- end Phase 4 task 5 ----
+
+// ---- Phase 4 task 7 ----
+//
+// Graph writes against the real server (brief 4.7). Each probe prints its statuses histogram, the
+// whole-server InnoDB deadlock, lock-wait-timeout and row-lock-wait deltas and, where it says so,
+// the row lock waits sampled from `performance_schema.data_lock_waits` (`blocking <- requesting`,
+// index and mode only). The counters cover the whole MySQL server: exact on CI's own service,
+// approximate on a shared one; the probes print them and assert on rows and answers.
+
+impl World {
+    /// A same-origin `GET` asking for JSON from `web`'s browser; the status and the body.
+    async fn web_get(&self, web: &Web, path: &str) -> (u16, String) {
+        let response = self
+            .http
+            .get(format!("{}{path}", self.base))
+            .header("accept", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .header("cookie", &web.cookie)
+            .timeout(Duration::from_secs(240))
+            .send()
+            .await;
+        match response {
+            Ok(response) => (response.status().as_u16(), response.text().into_owned()),
+            Err(error) => (0, error.to_string()),
+        }
+    }
+}
+
+fn get<'a>(w: &'a World, web: &'a Web, path: String) -> Call<'a> {
+    Box::pin(async move {
+        let (status, body) = w.web_get(web, &path).await;
+        Outcome::Web(status, body)
+    })
+}
+
+/// A web answer of `500` or none at all, or a tool's `-32603` (or any transport failure).
+fn failed(outcome: &Outcome) -> bool {
+    match outcome {
+        Outcome::Web(status, _) => *status == 0 || *status >= 500,
+        Outcome::Tool(answer) => answer.is_failure(),
+    }
+}
+
+/// A reference of the probes' payloads: a class with one function when `class` is given, else a
+/// bare file.
+fn probe_reference(id: &str, file: &str, class: Option<&str>) -> Value {
+    let mut reference = json!({
+        "id": id, "file": file, "context": "backend", "role": "service", "change": "added",
+        "description": "d", "purpose": "p", "summary": "s", "functions": [],
+    });
+    if let Some(class) = class {
+        reference["namespace"] = json!("App");
+        reference["class"] = json!(class);
+        reference["class_type"] = json!("class");
+        reference["functions"] =
+            json!([{ "name": "run", "signature": "run()", "visibility": "public", "summary": "s" }]);
+    }
+    reference
+}
+
+/// `graphs-attach` arguments: `owner` of `owner_type`, titled `title`, with these references and edges.
+fn attach_arguments(owner_type: &str, owner: &str, title: &str, references: Vec<Value>, edges: Vec<Value>) -> Value {
+    json!({
+        "owner_type": owner_type, "owner": owner, "title": title, "summary": "s", "stage": "planned",
+        "repo": "acme", "ref": "main", "references": references, "edges": edges,
+    })
+}
+
+/// The `graph_references` and `graph_edges` rows whose `graph_id` names no graph (whole database).
+async fn orphan_rows(w: &World) -> (i64, i64) {
+    let references = w
+        .count(sql(
+            "SELECT COUNT(*) FROM graph_references r WHERE NOT EXISTS (SELECT 1 FROM graphs g WHERE g.id = r.graph_id)"
+                .to_owned(),
+        ))
+        .await;
+    let edges = w
+        .count(sql(
+            "SELECT COUNT(*) FROM graph_edges e WHERE NOT EXISTS (SELECT 1 FROM graphs g WHERE g.id = e.graph_id)"
+                .to_owned(),
+        ))
+        .await;
+    (references, edges)
+}
+
+/// The node keys a graph references, in byte order.
+async fn referenced_keys(graph_id: u64) -> Vec<String> {
+    let mut keys: Vec<String> = db::query!(
+        "SELECT n.`key` AS k FROM graph_references r JOIN graph_nodes n ON n.id = r.graph_node_id
+         WHERE r.graph_id = {graph_id}"
+    )
+    .select()
+    .await
+    .expect("the referenced keys")
+    .into_iter()
+    .map(|row| row.try_get::<String>("k").expect("k"))
+    .collect();
+    keys.sort();
+    keys
+}
+
+/// `(id, version)` of every graph of an owner titled `title`.
+async fn graphs_titled(owner_type: &str, owner_id: u64, title: &str) -> Vec<(u64, u64)> {
+    db::query!(
+        "SELECT id, version FROM graphs WHERE owner_type = {owner_type} AND owner_id = {owner_id} AND title = {title}"
+    )
+    .select()
+    .await
+    .expect("the graphs")
+    .into_iter()
+    .map(|row| {
+        (
+            row.try_get::<u64>("id").expect("id"),
+            u64::from(row.try_get::<u32>("version").expect("version")),
+        )
+    })
+    .collect()
+}
+
+/// `(id, version)` of a successful `graphs-attach`.
+fn attached(outcome: &Outcome) -> Option<(u64, u64)> {
+    match outcome {
+        Outcome::Tool(Answer::Done(value)) => Some((value["id"].as_u64()?, value["version"].as_u64()?)),
+        _ => None,
+    }
+}
+
+/// `call`, counting its answer in `answered` once it arrives.
+fn counted<'a>(answered: &'a std::cell::Cell<u64>, call: Call<'a>) -> Call<'a> {
+    Box::pin(async move {
+        let outcome = call.await;
+        answered.set(answered.get() + 1);
+        outcome
+    })
+}
+
+/// Returns once `answered` reaches `count`: a racing write sent after that many attaches answered
+/// meets the queue at another point each round.
+async fn after_answers(answered: &std::cell::Cell<u64>, count: u64) {
+    while answered.get() < count {
+        laravel::task::sleep(Duration::from_millis(2)).await;
+    }
+}
+
+const SHARED_KEYS: usize = 50;
+const SHARING_ATTACHES: u64 = 20;
+const SHARING_ROUNDS: u64 = 3;
+
+/// The payload of attach `n` of `round`: its own class `Own{n}` (file, class, function) and the same
+/// fifty new files `src/r{round}/Shared{k}.php` every attach of the round names, with an edge from
+/// its function to each: 53 references and 50 edges.
+fn sharing_arguments(issue: &Issue, round: u64, n: u64) -> Value {
+    let mut references = vec![probe_reference(
+        "own",
+        &format!("src/r{round}/Own{n}.php"),
+        Some(&format!("Own{n}")),
+    )];
+    let mut edges = Vec::new();
+    for k in 0..SHARED_KEYS {
+        references.push(probe_reference(
+            &format!("s{k}"),
+            &format!("src/r{round}/Shared{k}.php"),
+            None,
+        ));
+        edges.push(json!({ "from": "own#run", "to": format!("s{k}"), "relation": "calls" }));
+    }
+    attach_arguments(
+        "issue",
+        &identifier(issue),
+        &format!("sharing {round}"),
+        references,
+        edges,
+    )
+}
+
+/// Brief items 1 and 5. Twenty `graphs-attach` at once on twenty issues, each naming the same fifty
+/// NEW canonical keys plus its own class; three rounds, each with fresh keys. Every call succeeds;
+/// each shared key has exactly one `graph_nodes` row; each graph has its 53 references and 50 edges.
+/// The first insert of a shared key is raced by all twenty: a loser's duplicate key is an
+/// `IngestConflict` and its whole root runs again with a fresh view (D83, `retrying_conflicts`), as
+/// after a deadlock. Red with the conflict rerun disabled (scratch run): duplicate-key `-32603`s.
+/// Alongside every round (item 5) a reader loop sends, five at a time until the round ends,
+/// `GET /graphs/map`, `GET /graphs/{id}`, `graphs-map` `neighbors` (a shared key of this round) and
+/// `hotspots`, and `graphs-impact` (a graph of the previous round): never a `500` or `-32603`.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn attaches_sharing_fifty_new_nodes_never_fail_and_reads_alongside_never_fail() {
+    real_test("graph_sharing", SHARING_ROUNDS * SHARING_ATTACHES + 1, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let seed_issue = w.issue(SHARING_ROUNDS * SHARING_ATTACHES + 1);
+        let seed = w
+            .tool(
+                &w.ada,
+                "graphs-attach",
+                attach_arguments(
+                    "issue",
+                    &identifier(seed_issue),
+                    "seed",
+                    vec![probe_reference("seed", "src/seed/Seed.php", Some("Seed"))],
+                    vec![],
+                ),
+            )
+            .await;
+        let mut read_graph = seed.done()["id"].as_u64().expect("the seed graph");
+        let before = w.lock_errors().await;
+        let duplicates_before = errors_raised(DUPLICATE_ENTRY).await;
+        let mut histogram = BTreeMap::new();
+        let mut reads_histogram = BTreeMap::new();
+        let mut sampled: BTreeMap<String, usize> = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        let mut round_times = Vec::new();
+        for round in 0..SHARING_ROUNDS {
+            let issues: Vec<&Issue> = (1..=SHARING_ATTACHES)
+                .map(|n| w.issue(round * SHARING_ATTACHES + n))
+                .collect();
+            let calls: Vec<Call<'_>> = issues
+                .iter()
+                .zip(0..)
+                .map(|(issue, n)| call(w, &w.ada, "graphs-attach", sharing_arguments(issue, round, n)))
+                .collect();
+            let neighbour = format!("acme:src/r{round}/Shared0.php");
+            let done = std::cell::Cell::new(false);
+            let started = Instant::now();
+            let batch = async {
+                let outcomes = at_once(calls).await;
+                done.set(true);
+                outcomes
+            };
+            let reads = async {
+                let mut outcomes = Vec::new();
+                while !done.get() {
+                    outcomes.extend(
+                        at_once(vec![
+                            get(w, &web, "/graphs/map".to_owned()),
+                            get(w, &web, format!("/graphs/{read_graph}")),
+                            call(
+                                w,
+                                &w.ada,
+                                "graphs-map",
+                                json!({ "mode": "neighbors", "key": neighbour, "depth": 2 }),
+                            ),
+                            call(w, &w.ada, "graphs-map", json!({ "mode": "hotspots" })),
+                            call(
+                                w,
+                                &w.ada,
+                                "graphs-impact",
+                                json!({ "graph_id": read_graph, "depth": 3 }),
+                            ),
+                        ])
+                        .await,
+                    );
+                }
+                outcomes
+            };
+            let (outcomes, reads, waits) = tokio::join!(batch, reads, sample_lock_waits(&done));
+            round_times.push(started.elapsed().as_secs_f64());
+            tally(&mut histogram, &outcomes);
+            tally(&mut reads_histogram, &reads);
+            for (label, n) in waits {
+                *sampled.entry(label).or_default() += n;
+            }
+            failures.extend(
+                reads
+                    .iter()
+                    .filter(|outcome| failed(outcome))
+                    .map(|outcome| format!("round {round}, a read: {outcome:?}")),
+            );
+            let mut graphs = Vec::new();
+            for (outcome, issue) in outcomes.iter().zip(&issues) {
+                match attached(outcome) {
+                    Some((id, 1)) => graphs.push(id),
+                    _ => failures.push(format!("round {round}, {}: {outcome:?}", identifier(issue))),
+                }
+            }
+            let pattern = format!("acme:src/r{round}/Shared%");
+            let shared = db::query!(
+                "SELECT COUNT(*) AS n, COUNT(DISTINCT `key`) AS d FROM graph_nodes
+                 WHERE workspace_id = {w.workspace.id} AND `key` LIKE {pattern}"
+            )
+            .select_one()
+            .await
+            .expect("the shared nodes")
+            .expect("a row");
+            let (rows, distinct) = (
+                shared.try_get::<i64>("n").expect("n"),
+                shared.try_get::<i64>("d").expect("d"),
+            );
+            if (rows, distinct) != (SHARED_KEYS as i64, SHARED_KEYS as i64) {
+                failures.push(format!(
+                    "round {round}: {rows} shared node rows, {distinct} distinct keys"
+                ));
+            }
+            for id in &graphs {
+                let references = w
+                    .count(sql(format!(
+                        "SELECT COUNT(*) FROM graph_references WHERE graph_id = {id}"
+                    )))
+                    .await;
+                let edges = w
+                    .count(sql(format!("SELECT COUNT(*) FROM graph_edges WHERE graph_id = {id}")))
+                    .await;
+                if (references, edges) != (SHARED_KEYS as i64 + 3, SHARED_KEYS as i64) {
+                    failures.push(format!(
+                        "round {round}, graph {id}: {references} references, {edges} edges"
+                    ));
+                }
+            }
+            if let Some(first) = graphs.first() {
+                read_graph = *first;
+            }
+        }
+        let seen = w.lock_errors().await - before;
+        let duplicates = errors_raised(DUPLICATE_ENTRY).await - duplicates_before;
+        print_histogram("graph_sharing (attaches)", &histogram);
+        print_histogram("graph_sharing (reads)", &reads_histogram);
+        eprintln!(
+            "[real_server] graph_sharing: {} failed; rounds {round_times:.2?} s; whole-server: deadlocks {}, \
+             lock wait timeouts {}, row lock waits {}, duplicate-key errors raised {duplicates}",
+            failures.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        eprintln!("[real_server] graph_sharing: sampled waits (blocking <- requesting): {sampled:#?}");
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+const SAME_TITLE_ATTACHES: u64 = 10;
+
+/// Brief item 2. Ten `graphs-attach` at once of one title to one owner, each payload naming its own
+/// file (`src/t{round}/T{k}.php`: three references); one round per owner type (an issue, a project, a
+/// milestone). One `graphs` row with `version` 10; the ten answers carry versions 1..=10; the graph's
+/// references are exactly those of the payload whose answer is version 10 (the last committed); no
+/// failure. The owner row, locked first in the ingest root, queues the ten. Red with that lock
+/// removed (scratch run).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn same_title_attaches_to_one_owner_keep_one_graph_at_version_ten() {
+    use app::modules::graphs::models::{OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT};
+    real_test("graph_same_title", 1, async |w| {
+        let project = w.project("same-title").await;
+        let milestone = milestone_of(&project, "M").await;
+        let owners = [
+            ("issue", identifier(w.issue(1)), None, OWNER_ISSUE, w.issue(1).id),
+            ("project", project.slug.clone(), None, OWNER_PROJECT, project.id),
+            (
+                "milestone",
+                milestone.id.to_string(),
+                Some(project.slug.clone()),
+                OWNER_MILESTONE,
+                milestone.id,
+            ),
+        ];
+        let before = w.lock_errors().await;
+        let duplicates_before = errors_raised(DUPLICATE_ENTRY).await;
+        let mut histogram = BTreeMap::new();
+        let mut sampled: BTreeMap<String, usize> = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        for (round, (kind, owner, slug, owner_type, owner_id)) in owners.iter().enumerate() {
+            let title = format!("same {round}");
+            let calls: Vec<Call<'_>> = (0..SAME_TITLE_ATTACHES)
+                .map(|k| {
+                    let mut arguments = attach_arguments(
+                        kind,
+                        owner,
+                        &title,
+                        vec![probe_reference(
+                            "t",
+                            &format!("src/t{round}/T{k}.php"),
+                            Some(&format!("T{k}")),
+                        )],
+                        vec![],
+                    );
+                    if let Some(slug) = slug {
+                        arguments["project_slug"] = json!(slug);
+                    }
+                    call(w, &w.ada, "graphs-attach", arguments)
+                })
+                .collect();
+            let done = std::cell::Cell::new(false);
+            let batch = async {
+                let outcomes = at_once(calls).await;
+                done.set(true);
+                outcomes
+            };
+            let (outcomes, waits) = tokio::join!(batch, sample_lock_waits(&done));
+            tally(&mut histogram, &outcomes);
+            for (label, n) in waits {
+                *sampled.entry(label).or_default() += n;
+            }
+            let answers: Vec<Option<(u64, u64)>> = outcomes.iter().map(attached).collect();
+            if answers.iter().any(Option::is_none) {
+                failures.push(format!("{kind}: {outcomes:?}"));
+                continue;
+            }
+            let mut versions: Vec<u64> = answers.iter().flatten().map(|(_, version)| *version).collect();
+            versions.sort_unstable();
+            if versions != (1..=SAME_TITLE_ATTACHES).collect::<Vec<_>>() {
+                failures.push(format!("{kind}: versions answered {versions:?}"));
+            }
+            let rows = graphs_titled(owner_type, *owner_id, &title).await;
+            let last = answers
+                .iter()
+                .position(|answer| answer.is_some_and(|(_, version)| version == SAME_TITLE_ATTACHES));
+            match (rows.as_slice(), last) {
+                ([(id, version)], Some(k)) if *version == SAME_TITLE_ATTACHES => {
+                    let keys = referenced_keys(*id).await;
+                    let expected = vec![
+                        format!("acme:src/t{round}/T{k}.php"),
+                        format!("acme:src/t{round}/T{k}.php#T{k}"),
+                        format!("acme:src/t{round}/T{k}.php#T{k}::run"),
+                    ];
+                    if keys != expected {
+                        failures.push(format!(
+                            "{kind}: the graph references {keys:?}, the last payload was {k}"
+                        ));
+                    }
+                }
+                _ => failures.push(format!("{kind}: graphs {rows:?}, version 10 answered by {last:?}")),
+            }
+        }
+        let seen = w.lock_errors().await - before;
+        let duplicates = errors_raised(DUPLICATE_ENTRY).await - duplicates_before;
+        print_histogram("graph_same_title", &histogram);
+        eprintln!(
+            "[real_server] graph_same_title: {} failed; whole-server: deadlocks {}, lock wait timeouts {}, \
+             row lock waits {}, duplicate-key errors raised {duplicates}",
+            failures.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        eprintln!("[real_server] graph_same_title: sampled waits (blocking <- requesting): {sampled:#?}");
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+const CONTESTED_ROUNDS: u64 = 5;
+
+/// Brief item 3. `graphs-delete` (`confirm: true`) racing ten re-attaches of the same graph (one
+/// issue, one title; each payload its own class plus a shared `src/Common.php`, joined by an edge),
+/// five rounds, the delete sent once `round` attaches have answered (so it meets the queue at a
+/// different point each round, behind an attach holding the graph included). Never a `-32603`: the
+/// delete answers (or finds the graph gone) and every attach answers. At the end there is no graph or one, consistent with the answers: the attaches that
+/// answered the old id carry versions 2..=k+1, those that answered a new id 1..=n, the survivor is
+/// that new graph at version n with the references and the edge of the payload answered n; and no
+/// `graph_references` or `graph_edges` row of the whole database points at a missing graph. Red with
+/// a graph deleted between the attach's plain read and its lock answered as an error instead of
+/// created again (scratch run: `-32603`).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_graph_delete_racing_re_attaches_leaves_a_consistent_graph_or_none() {
+    use app::modules::graphs::models::OWNER_ISSUE;
+    real_test("graph_delete_race", 1, async |w| {
+        let issue = w.issue(1);
+        let payload = |title: &str, k: u64| {
+            attach_arguments(
+                "issue",
+                &identifier(issue),
+                title,
+                vec![
+                    probe_reference("own", &format!("src/c/C{k}.php"), Some(&format!("C{k}"))),
+                    probe_reference("common", "src/Common.php", None),
+                ],
+                vec![json!({ "from": "own#run", "to": "common", "relation": "calls" })],
+            )
+        };
+        let before = w.lock_errors().await;
+        let mut histogram = BTreeMap::new();
+        let mut sampled: BTreeMap<String, usize> = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        let mut ends: BTreeMap<String, usize> = BTreeMap::new();
+        for round in 0..CONTESTED_ROUNDS {
+            let title = format!("contested {round}");
+            let first = attached(&Outcome::Tool(
+                w.tool(&w.ada, "graphs-attach", payload(&title, 99)).await,
+            ))
+            .expect("the first attach")
+            .0;
+            // Round r sends the delete once r attaches have answered (round 0: with them), so the
+            // delete meets the queue at different points: before every attach, and behind one that
+            // holds the graph.
+            let answered = std::cell::Cell::new(0_u64);
+            let answered = &answered;
+            let mut calls: Vec<Call<'_>> = (0..10)
+                .map(|k| counted(answered, call(w, &w.ada, "graphs-attach", payload(&title, k))))
+                .collect();
+            calls.insert(
+                5,
+                Box::pin(async move {
+                    after_answers(answered, round).await;
+                    Outcome::Tool(
+                        w.tool(&w.ada, "graphs-delete", json!({ "id": first, "confirm": true }))
+                            .await,
+                    )
+                }),
+            );
+            let done = std::cell::Cell::new(false);
+            let batch = async {
+                let outcomes = at_once(calls).await;
+                done.set(true);
+                outcomes
+            };
+            let (mut outcomes, waits) = tokio::join!(batch, sample_lock_waits(&done));
+            tally(&mut histogram, &outcomes);
+            for (label, n) in waits {
+                *sampled.entry(label).or_default() += n;
+            }
+            let delete = outcomes.remove(5);
+            let deleted = matches!(delete, Outcome::Tool(Answer::Done(_)));
+            match &delete {
+                Outcome::Tool(Answer::Done(_)) => {}
+                Outcome::Tool(Answer::Refused(text)) if *text == format!("Graph {first} not found.") => {}
+                other => failures.push(format!("round {round}, the delete: {other:?}")),
+            }
+            let answers: Vec<Option<(u64, u64)>> = outcomes.iter().map(attached).collect();
+            if answers.iter().any(Option::is_none) {
+                failures.push(format!("round {round}: {outcomes:?}"));
+                continue;
+            }
+            // Graph id → (version, payload) of every attach that answered it.
+            let mut by_id: BTreeMap<u64, Vec<(u64, u64)>> = BTreeMap::new();
+            for ((id, version), k) in answers.iter().flatten().zip(0..) {
+                by_id.entry(*id).or_default().push((*version, k));
+            }
+            let sorted_versions = |answered: &[(u64, u64)]| {
+                let mut versions: Vec<u64> = answered.iter().map(|(version, _)| *version).collect();
+                versions.sort_unstable();
+                versions
+            };
+            let old = by_id
+                .get(&first)
+                .map_or_else(Vec::new, |answered| sorted_versions(answered));
+            let old_count = old.len() as u64;
+            if old != (2..=old_count + 1).collect::<Vec<_>>() {
+                failures.push(format!("round {round}: the old graph's versions {old:?}"));
+            }
+            let new: Vec<(&u64, &Vec<(u64, u64)>)> = by_id.iter().filter(|(id, _)| **id != first).collect();
+            let rows = graphs_titled(OWNER_ISSUE, issue.id, &title).await;
+            match (new.as_slice(), rows.as_slice()) {
+                ([], []) if deleted => {
+                    *ends
+                        .entry("no graph: the delete committed last".to_owned())
+                        .or_default() += 1;
+                }
+                ([(new_id, answered)], [(id, version)]) if *new_id == id && deleted => {
+                    let versions = sorted_versions(answered);
+                    let n = versions.len() as u64;
+                    let k = answered.iter().find(|(version, _)| *version == n).map(|(_, k)| *k);
+                    match k {
+                        Some(k) if versions == (1..=n).collect::<Vec<_>>() && *version == n => {
+                            let keys = referenced_keys(*id).await;
+                            let expected = vec![
+                                "acme:src/Common.php".to_owned(),
+                                format!("acme:src/c/C{k}.php"),
+                                format!("acme:src/c/C{k}.php#C{k}"),
+                                format!("acme:src/c/C{k}.php#C{k}::run"),
+                            ];
+                            let edges = w
+                                .count(sql(format!("SELECT COUNT(*) FROM graph_edges WHERE graph_id = {id}")))
+                                .await;
+                            if keys != expected || edges != 1 {
+                                failures.push(format!(
+                                    "round {round}: references {keys:?}, edges {edges}, last payload {k}"
+                                ));
+                            }
+                            *ends
+                                .entry(format!("recreated: {old_count} before the delete, {n} after"))
+                                .or_default() += 1;
+                        }
+                        _ => failures.push(format!(
+                            "round {round}: the new graph at {version}, answers {versions:?}"
+                        )),
+                    }
+                }
+                other => failures.push(format!("round {round}: answers {by_id:?}, graphs {other:?}")),
+            }
+            let orphans = orphan_rows(w).await;
+            if orphans != (0, 0) {
+                failures.push(format!("round {round}: orphan references and edges {orphans:?}"));
+            }
+        }
+        let seen = w.lock_errors().await - before;
+        print_histogram("graph_delete_race", &histogram);
+        eprintln!(
+            "[real_server] graph_delete_race: {} failed; ends {ends:?}; whole-server: deadlocks {}, \
+             lock wait timeouts {}, row lock waits {}",
+            failures.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        eprintln!("[real_server] graph_delete_race: sampled waits (blocking <- requesting): {sampled:#?}");
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Graphs whose milestone or project owner row no longer exists (whole database).
+async fn graphs_without_their_owner() -> i64 {
+    use app::modules::graphs::models::{OWNER_MILESTONE, OWNER_PROJECT};
+    db::query!(
+        "SELECT COUNT(*) FROM graphs g WHERE
+             (g.owner_type = {OWNER_MILESTONE} AND NOT EXISTS (SELECT 1 FROM project_milestones m WHERE m.id = g.owner_id))
+          OR (g.owner_type = {OWNER_PROJECT} AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = g.owner_id))"
+    )
+    .scalar::<i64>()
+    .await
+    .expect("the owner check")
+    .unwrap_or(0)
+}
+
+const OWNER_END_ROUNDS: u64 = 3;
+
+/// Attaches queued before and after the owner's trash. Four, not the five the review named: the
+/// queued requests each hold one of the server's pooled connections (ten by default), and four, the
+/// trash and four more leave one for the requests' other statements.
+const QUEUED: u64 = 4;
+
+/// Waits (10 s at most) until `count` transactions wait for a lock the connection with thread id
+/// `thread` holds.
+async fn until_waiters_on(thread: u64, count: i64) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let outside = db::default_connection().expect("a connection").outside_transaction();
+        let waiting = db::query!(
+            outside,
+            "SELECT COUNT(DISTINCT REQUESTING_ENGINE_TRANSACTION_ID) FROM performance_schema.data_lock_waits
+             WHERE BLOCKING_THREAD_ID = {thread}"
+        )
+        .scalar::<i64>()
+        .await
+        .expect("performance_schema.data_lock_waits")
+        .unwrap_or(0);
+        if waiting >= count {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{waiting} of {count} waiters on thread {thread} after 10 s"
+        );
+        laravel::task::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// Brief item 4's forced interleave (fix round 1, I1). A side transaction holds the owner row
+/// (`hold`, a `SELECT … FOR UPDATE` by key); `early` is sent and every call queues on that row;
+/// then `end` (the owner's trash), which queues behind them; then `late`, which resolved the owner
+/// while it was live and queues behind the trash; then the side commits. InnoDB grants the row in
+/// arrival order, so the early calls commit first, then the trash, then the late ones meet a trashed
+/// owner. `after_end` runs as soon as `end` answers, before the late calls are let go any further
+/// than their queue (it reads what the trash left). Returns the answers of the three groups.
+async fn owner_end_interleave<'a, T>(
+    hold: AssertSqlSafe<String>,
+    early: Vec<Call<'a>>,
+    end: Call<'a>,
+    after_end: impl AsyncFnOnce() -> T,
+    late: Vec<Call<'a>>,
+) -> (Vec<Outcome>, (Outcome, T), Vec<Outcome>) {
+    let (early_count, late_count) = (early.len() as i64, late.len() as i64);
+    let stage = std::cell::Cell::new(0_u8);
+    let (thread_tx, thread_rx) = tokio::sync::oneshot::channel::<u64>();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+    let side = db::transaction(async |_| {
+        let thread = this_thread().await;
+        db::default_connection()?.query(hold).select().await?;
+        let _ = thread_tx.send(thread);
+        let _ = release_rx.await;
+        Ok(())
+    });
+    let at = |wanted: u8| {
+        let stage = &stage;
+        async move {
+            while stage.get() < wanted {
+                laravel::task::sleep(Duration::from_millis(2)).await;
+            }
+        }
+    };
+    let control = async {
+        let thread = thread_rx.await.expect("the side holds the owner");
+        stage.set(1);
+        until_waiters_on(thread, early_count).await;
+        stage.set(2);
+        until_waiters_on(thread, early_count + 1).await;
+        stage.set(3);
+        until_waiters_on(thread, early_count + 1 + late_count).await;
+        let _ = release_tx.send(());
+    };
+    let early = async {
+        at(1).await;
+        at_once(early).await
+    };
+    let end = async {
+        at(2).await;
+        let outcome = end.await;
+        (outcome, after_end().await)
+    };
+    let late = async {
+        at(3).await;
+        at_once(late).await
+    };
+    let (side, (), early, end, late) = tokio::join!(Box::pin(side), control, early, end, late);
+    side.expect("the side transaction");
+    (early, end, late)
+}
+
+/// Brief item 4, first half (D68; fix round 1, I1 and I2). Per round a project with a milestone; the
+/// project's row held by a side transaction; four (`QUEUED`) `graphs-attach` of one title to the milestone queue
+/// on it, then the web trash of the project (`DELETE /projects/{slug}`), then four more attaches that
+/// resolved the milestone while it was live; the side commits. The early attaches answer
+/// versions 1..=4; the trash answers `302`, and the graph's version read right after it is 4; the
+/// late attaches answer `Milestone {id} not found.` (never a `done` above that version: a late
+/// write). Then the force delete (`DELETE /projects/{slug}/force`) answers `302` and takes the
+/// milestone's graph: none is left, and no graph of the database has its milestone or project gone.
+/// Red with the owner lock removed from the ingest root (scratch run): see the Task 4.7 notes.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn milestone_attaches_queued_around_a_project_trash_then_force_delete_leave_no_orphan() {
+    use app::modules::graphs::models::OWNER_MILESTONE;
+    real_test("graph_force_delete_race", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let before = w.lock_errors().await;
+        let mut histogram = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        for round in 0..OWNER_END_ROUNDS {
+            let project = w.project(&format!("ending-{round}")).await;
+            let milestone = milestone_of(&project, "M").await;
+            let attach = |k: u64| {
+                call(
+                    w,
+                    &w.ada,
+                    "graphs-attach",
+                    attach_arguments(
+                        "milestone",
+                        &milestone.id.to_string(),
+                        "ending",
+                        vec![probe_reference("m", &format!("src/m{round}/M{k}.php"), Some("M"))],
+                        vec![],
+                    ),
+                )
+            };
+            let slug = project.slug.clone();
+            let (early, (trashed, version_at_trash), late) = owner_end_interleave(
+                sql(format!("SELECT id FROM projects WHERE id = {} FOR UPDATE", project.id)),
+                (0..QUEUED).map(attach).collect(),
+                delete(w, &web, format!("/projects/{slug}")),
+                async || {
+                    graphs_titled(OWNER_MILESTONE, milestone.id, "ending")
+                        .await
+                        .first()
+                        .map_or(0, |(_, version)| *version)
+                },
+                (QUEUED..2 * QUEUED).map(attach).collect(),
+            )
+            .await;
+            tally(&mut histogram, &early);
+            tally(&mut histogram, std::slice::from_ref(&trashed));
+            tally(&mut histogram, &late);
+            let mut versions: Vec<u64> = early.iter().filter_map(attached).map(|(_, version)| version).collect();
+            versions.sort_unstable();
+            if versions != (1..=QUEUED).collect::<Vec<_>>() {
+                failures.push(format!("round {round}: the early attaches answered {early:?}"));
+            }
+            if !matches!(trashed, Outcome::Web(302, _)) || version_at_trash != QUEUED {
+                failures.push(format!(
+                    "round {round}: the trash {trashed:?}, version then {version_at_trash}"
+                ));
+            }
+            let gone = format!("Milestone {} not found.", milestone.id);
+            for outcome in &late {
+                match (outcome, attached(outcome)) {
+                    (Outcome::Tool(Answer::Refused(text)), None) if *text == gone => {}
+                    (_, Some((_, version))) => failures.push(format!(
+                        "round {round}: a late write after the trash, version {version} > {version_at_trash}"
+                    )),
+                    (other, None) => failures.push(format!("round {round}, a late attach: {other:?}")),
+                }
+            }
+            let (forced, body) = w.web_delete(&web, &format!("/projects/{slug}/force")).await;
+            tally(&mut histogram, &[Outcome::Web(forced, body.clone())]);
+            if forced != 302 {
+                failures.push(format!("round {round}, the force delete: {forced} {body}"));
+            }
+            let left = graphs_titled(OWNER_MILESTONE, milestone.id, "ending").await;
+            if !left.is_empty() {
+                failures.push(format!("round {round}: graphs of the deleted milestone {left:?}"));
+            }
+            let orphans = graphs_without_their_owner().await;
+            if orphans != 0 {
+                failures.push(format!("round {round}: {orphans} graphs whose owner is gone"));
+            }
+        }
+        let seen = w.lock_errors().await - before;
+        print_histogram("graph_force_delete_race", &histogram);
+        eprintln!(
+            "[real_server] graph_force_delete_race: {} failed; whole-server: deadlocks {}, lock wait timeouts {}, \
+             row lock waits {}",
+            failures.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Brief item 4, second half (fix round 1, I1 and I2). Per round an issue whose row a side
+/// transaction holds; four `graphs-attach` of one title queue on it, then the web trash of the issue
+/// (`DELETE /issues/{identifier}`), then four more attaches that resolved the issue while it was
+/// live; the side commits. The early ones answer versions 1..=4; the trash answers `302` and the
+/// graph's version read right after it is 4; the late ones answer `ENG-n not found.`: a `done` among
+/// them, or a final version above 4, is a write after the trash (an ordering check, not a clock one:
+/// the timestamps hold whole seconds). The graph of the trashed issue stays (D65).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn issue_attaches_queued_around_its_trash_commit_first_or_answer_not_found() {
+    use app::modules::graphs::models::OWNER_ISSUE;
+    real_test("graph_issue_trash_race", OWNER_END_ROUNDS, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let before = w.lock_errors().await;
+        let mut histogram = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        for round in 1..=OWNER_END_ROUNDS {
+            let issue = w.issue(round);
+            let attach = |k: u64| {
+                call(
+                    w,
+                    &w.ada,
+                    "graphs-attach",
+                    attach_arguments(
+                        "issue",
+                        &identifier(issue),
+                        "trashed",
+                        vec![probe_reference("i", &format!("src/i{round}/I{k}.php"), Some("I"))],
+                        vec![],
+                    ),
+                )
+            };
+            let (early, (trashed, version_at_trash), late) = owner_end_interleave(
+                sql(format!("SELECT id FROM issues WHERE id = {} FOR UPDATE", issue.id)),
+                (0..QUEUED).map(attach).collect(),
+                delete(w, &web, format!("/issues/{}", identifier(issue))),
+                async || {
+                    graphs_titled(OWNER_ISSUE, issue.id, "trashed")
+                        .await
+                        .first()
+                        .map_or(0, |(_, version)| *version)
+                },
+                (QUEUED..2 * QUEUED).map(attach).collect(),
+            )
+            .await;
+            tally(&mut histogram, &early);
+            tally(&mut histogram, std::slice::from_ref(&trashed));
+            tally(&mut histogram, &late);
+            let mut versions: Vec<u64> = early.iter().filter_map(attached).map(|(_, version)| version).collect();
+            versions.sort_unstable();
+            if versions != (1..=QUEUED).collect::<Vec<_>>() {
+                failures.push(format!("round {round}: the early attaches answered {early:?}"));
+            }
+            if !matches!(trashed, Outcome::Web(302, _)) || version_at_trash != QUEUED {
+                failures.push(format!(
+                    "round {round}: the trash {trashed:?}, version then {version_at_trash}"
+                ));
+            }
+            let gone = format!("{} not found.", identifier(issue));
+            for outcome in &late {
+                match (outcome, attached(outcome)) {
+                    (Outcome::Tool(Answer::Refused(text)), None) if *text == gone => {}
+                    (_, Some((_, version))) => failures.push(format!(
+                        "round {round}: a late write after the trash, version {version} > {version_at_trash}"
+                    )),
+                    (other, None) => failures.push(format!("round {round}, a late attach: {other:?}")),
+                }
+            }
+            let rows = graphs_titled(OWNER_ISSUE, issue.id, "trashed").await;
+            if rows.iter().any(|(_, version)| *version > version_at_trash) || rows.len() != 1 {
+                failures.push(format!(
+                    "round {round}: graphs at the end {rows:?}, {version_at_trash} at the trash"
+                ));
+            }
+        }
+        let seen = w.lock_errors().await - before;
+        print_histogram("graph_issue_trash_race", &histogram);
+        eprintln!(
+            "[real_server] graph_issue_trash_race: {} failed; whole-server: deadlocks {}, lock wait timeouts {}, \
+             row lock waits {}",
+            failures.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// One lock a connection holds or waits for (`performance_schema.data_locks`). `data` is InnoDB's
+/// `LOCK_DATA` (the index entry's key values): read by the probe to tell whose row it is, never
+/// printed.
+struct HeldLock {
+    table: String,
+    index: Option<String>,
+    kind: String,
+    mode: String,
+    status: String,
+    data: Option<String>,
+}
+
+/// Every lock the connection with thread id `thread` holds or waits for.
+async fn locks_of_thread(thread: u64) -> Vec<HeldLock> {
+    let outside = db::default_connection().expect("a connection").outside_transaction();
+    db::query!(
+        outside,
+        "SELECT OBJECT_NAME AS t, INDEX_NAME AS i, LOCK_TYPE AS k, LOCK_MODE AS m, LOCK_STATUS AS s, LOCK_DATA AS d
+         FROM performance_schema.data_locks WHERE THREAD_ID = {thread}"
+    )
+    .select()
+    .await
+    .expect("performance_schema.data_locks")
+    .into_iter()
+    .map(|row| HeldLock {
+        table: row.try_get("t").expect("t"),
+        index: row.try_get("i").expect("i"),
+        kind: row.try_get("k").expect("k"),
+        mode: row.try_get("m").expect("m"),
+        status: row.try_get("s").expect("s"),
+        data: row.try_get("d").expect("d"),
+    })
+    .collect()
+}
+
+/// The id at the end of a `LOCK_DATA` (the primary key: alone for `PRIMARY`, last for a secondary
+/// index entry); `None` for the supremum pseudo-record.
+fn locked_id(data: &str) -> Option<u64> {
+    data.rsplit(',').next()?.trim().parse().ok()
+}
+
+/// Brief item 6. While one attach in workspace A holds its transaction (paused at its last statement,
+/// the edges insert, by a side transaction that holds the supremum of `graph_edges`), no lock it holds
+/// on `graphs` or `graph_nodes` is a row of another workspace or a gap (every record lock there is
+/// `REC_NOT_GAP` on a row of A), and B's first attach for the issue whose id follows A's issue (B's
+/// payload has no edges, so the side does not stop it) completes without waiting: no
+/// `data_lock_waits` entry on this test's database other than A's own wait is seen during B's call
+/// (the whole-server row lock wait counter is printed beside it, not asserted). Red with the ingest's
+/// graph read made a locking read (scratch run: A gap-locks the owner index, B waits 5 s and fails).
+/// The one lock allowed beyond A's rows is an `S` on a `PRIMARY` page's supremum taken by InnoDB's
+/// foreign-key check (printed): the gap between two pages of an auto-increment key.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_held_attach_locks_nothing_of_another_workspace() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::owner::GraphOwner;
+    use app::modules::graphs::payload::validate;
+    real_test("graph_lock_footprint", 0, async |w| {
+        let ws_a = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        create!(WorkspaceMember::factory() { workspace: &workspace_b, user: &w.ben.user, role: "owner" })
+            .await
+            .expect("Ben owns B");
+        let team_b = create!(Team::factory() { workspace: &workspace_b, key: "BBB", name: "B team" })
+            .await
+            .expect("B's team");
+        let state_b =
+            create!(WorkflowState::factory() { team: &team_b, name: "Backlog", kind: "backlog", position: 0_u16 })
+                .await
+                .expect("B's state");
+        // A's issue, then B's at the next id: their first graphs neighbour on the owner index.
+        let issue_a = Issue::factory()
+            .in_team(&w.team, &w.states[1], &w.ada.user)
+            .create()
+            .number(1)
+            .title("A")
+            .await
+            .expect("A's issue");
+        let issue_b = Issue::factory()
+            .in_team(&team_b, &state_b, &w.ben.user)
+            .create()
+            .number(1)
+            .title("B")
+            .await
+            .expect("B's issue");
+        assert_eq!(issue_b.id, issue_a.id + 1, "adjacent owner ids");
+        // A also has existing nodes on both sides of B's keys in `(workspace_id, key_hash)`.
+        many_nodes(w.workspace.id, "a").await;
+        let mut references = vec![probe_reference("own", "src/Held.php", Some("Held"))];
+        let mut edges = Vec::new();
+        for k in 0..20 {
+            references.push(probe_reference(&format!("n{k}"), &format!("src/held/N{k}.php"), None));
+            edges.push(json!({ "from": "own#run", "to": format!("n{k}"), "relation": "calls" }));
+        }
+        // Ten of A's existing nodes as edge endpoints: the attach locks them in its sweep.
+        for k in 0..10 {
+            edges.push(json!({ "from": "own#run", "to": format!("a:{k}"), "relation": "uses" }));
+        }
+        let payload_a = validate(&attach_arguments("issue", "ENG-1", "held", references, edges)).expect("A's payload");
+
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel::<u64>();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = db::transaction(async |_| {
+            let thread = this_thread().await;
+            db::query!("SELECT id FROM graph_edges WHERE id > 0 FOR UPDATE")
+                .select()
+                .await?;
+            let _ = held_tx.send(thread);
+            let _ = release_rx.await;
+            Ok(())
+        });
+        let owner = GraphOwner::Issue(Box::new(issue_a.clone()));
+        let attach_a = async {
+            let side_thread = held_rx.await.expect("the side holds graph_edges");
+            (side_thread, ingest(&ws_a, &owner, &payload_a, w.ada.user.id).await)
+        };
+        let control = async {
+            // A waits on the side: everything before its edges insert is done and held.
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let a_thread = loop {
+                let waits = db::query!(
+                    db::default_connection().expect("a connection").outside_transaction(),
+                    "SELECT w.REQUESTING_THREAD_ID AS r FROM performance_schema.data_lock_waits w
+                     JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
+                     WHERE l.OBJECT_SCHEMA = DATABASE() AND l.OBJECT_NAME = 'graph_edges'"
+                )
+                .select()
+                .await
+                .expect("data_lock_waits");
+                if let Some(row) = waits.first() {
+                    break row.try_get::<u64>("r").expect("r");
+                }
+                assert!(Instant::now() < deadline, "A never reached its edges insert");
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            };
+            let held = locks_of_thread(a_thread).await;
+            let mut footprint: BTreeMap<String, usize> = BTreeMap::new();
+            let mut foreign: Vec<String> = Vec::new();
+            let mut own_inserts = 0;
+            let mut page_gaps: Vec<String> = Vec::new();
+            for lock in &held {
+                *footprint
+                    .entry(format!(
+                        "{}.{} {} {} {}",
+                        lock.table,
+                        lock.index.as_deref().unwrap_or("-"),
+                        lock.kind,
+                        lock.mode,
+                        lock.status
+                    ))
+                    .or_default() += 1;
+                if lock.kind != "RECORD" || !matches!(lock.table.as_str(), "graphs" | "graph_nodes") {
+                    continue;
+                }
+                let label = format!("{}.{} {}", lock.table, lock.index.as_deref().unwrap_or("-"), lock.mode);
+                if lock.data.as_deref() == Some("supremum pseudo-record") && lock.index.as_deref() == Some("PRIMARY") {
+                    // InnoDB's foreign-key check of a parent that is the first row of a leaf page
+                    // lands on the previous page's supremum first and S-locks it: the gap between
+                    // two pages of the auto-increment key, where no insert can land (new ids go to
+                    // the end). Printed, not refused; B's inserts below are the check that it holds
+                    // nothing back.
+                    page_gaps.push(label);
+                    continue;
+                }
+                if lock.data.as_deref() == Some("supremum pseudo-record") {
+                    foreign.push(format!(
+                        "{label}: the supremum of a secondary index (a gap other workspaces share)"
+                    ));
+                    continue;
+                }
+                if !lock.mode.contains("REC_NOT_GAP") {
+                    foreign.push(format!("{label}: a next-key or gap lock (the gap before a row)"));
+                    continue;
+                }
+                let Some(id) = lock.data.as_deref().and_then(locked_id) else {
+                    foreign.push(format!("{label}: not a row"));
+                    continue;
+                };
+                // A row this snapshot cannot see is an insert A has not committed (A is the only open
+                // writer of these tables while it is held): its own.
+                let owner_workspace = w
+                    .numbers(sql(format!(
+                        "SELECT workspace_id AS n FROM {} WHERE id = {id}",
+                        lock.table
+                    )))
+                    .await;
+                match owner_workspace.as_slice() {
+                    [] => own_inserts += 1,
+                    [workspace] if *workspace == w.workspace.id => {}
+                    other => foreign.push(format!("{label}: a row of workspace {other:?}")),
+                }
+            }
+            eprintln!(
+                "[real_server] graph_lock_footprint: A's locks while held ({own_inserts} on rows A inserted; \
+                 page-boundary supremum locks {page_gaps:?}): {footprint:#?}"
+            );
+            // B's first attach, through the server, while A holds everything.
+            let waits_before = global_status("Innodb_row_lock_waits").await;
+            let b_done = std::cell::Cell::new(false);
+            let b_call = async {
+                let answer = w
+                    .tool(&w.ben, "graphs-attach", {
+                        let mut arguments = attach_arguments(
+                            "issue",
+                            "BBB-1",
+                            "first",
+                            vec![probe_reference("own", "src/Held.php", Some("Held"))],
+                            vec![],
+                        );
+                        arguments["workspace_slug"] = json!(workspace_b.slug);
+                        arguments
+                    })
+                    .await;
+                b_done.set(true);
+                answer
+            };
+            let b_watch = async {
+                let mut others: BTreeMap<String, usize> = BTreeMap::new();
+                while !b_done.get() {
+                    for wait in current_lock_waits().await {
+                        if wait.requesting_table != "graph_edges" {
+                            *others
+                                .entry(format!("{} <- {}", wait.blocking, wait.requesting))
+                                .or_default() += 1;
+                        }
+                    }
+                    laravel::task::sleep(Duration::from_millis(5)).await;
+                }
+                others
+            };
+            let started = Instant::now();
+            let (b_answer, b_waits) = tokio::join!(b_call, b_watch);
+            let b_time = started.elapsed().as_secs_f64();
+            let counted = global_status("Innodb_row_lock_waits").await - waits_before;
+            let _ = release_tx.send(());
+            (foreign, b_answer, b_waits, counted, b_time)
+        };
+        let (side, (_, attached_a), (foreign, b_answer, b_waits, counted, b_time)) =
+            tokio::join!(Box::pin(side), attach_a, control);
+        side.expect("the side transaction");
+        eprintln!(
+            "[real_server] graph_lock_footprint: B's first attach answered in {b_time:.2} s: {:?}; \
+             waits seen during it {b_waits:?}; row lock waits counted (whole-server) {counted}",
+            attached(&Outcome::Tool(b_answer.clone()))
+        );
+        assert!(attached_a.is_ok(), "A's attach, once released: {attached_a:?}");
+        assert!(
+            attached(&Outcome::Tool(b_answer.clone())).is_some(),
+            "B's first attach: {b_answer:?}"
+        );
+        assert!(foreign.is_empty(), "A holds locks beyond its own rows: {foreign:#?}");
+        // The waits sampled on this test's own database are the assertion (fix round 1, m2, m5);
+        // `counted` (InnoDB's whole-server counter) is printed only: another database of a shared
+        // server can move it.
+        assert!(b_waits.is_empty(), "B waited while A was held: {b_waits:#?}");
+    });
+}
+
+/// Drops the database its `DATABASE_URL` names (a harness database, checked) when it goes out of
+/// scope, through [`drop_database`] on a thread of its own, as [`Guard`] does.
+struct SiblingDatabase {
+    env: Vec<(&'static str, String)>,
+}
+
+impl Drop for SiblingDatabase {
+    fn drop(&mut self) {
+        let env = self.env.clone();
+        let dropped = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime");
+            runtime.block_on(drop_database(&env))
+        })
+        .join();
+        if !matches!(dropped, Ok(Ok(()))) {
+            eprintln!("could not drop the sibling database: {dropped:?}");
+        }
+    }
+}
+
+/// Brief item 7 (review 3.12 r3). The drop guard's application has a pool of ONE connection, so the
+/// `CONNECTION_ID()` it excludes and the `KILL`s it sends are the same session: two statements
+/// started at once on it run on one connection (red with the default pool: two connections). Then
+/// the guard's whole drop, against a sibling database that another connection holds open inside a
+/// transaction (as a test that panicked mid-transaction would): the holder is ended and the database
+/// is gone.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_drop_guard_kills_from_the_one_connection_it_reads_with() {
+    real_test("drop_guard", 0, async |w| {
+        let url = w
+            .guard
+            .env
+            .iter()
+            .find(|(key, _)| *key == "DATABASE_URL")
+            .map(|(_, value)| value.clone())
+            .expect("DATABASE_URL");
+        let sibling_url = format!("{url}_drop");
+        let sibling = database_in(&sibling_url).expect("a name").to_owned();
+        assert_harness_database(&sibling);
+        let mut sibling_env = w.guard.env.clone();
+        for (key, value) in &mut sibling_env {
+            if *key == "DATABASE_URL" {
+                value.clone_from(&sibling_url);
+            }
+        }
+        // The pool of the guard's application (on the harness database, so a failure here leaves
+        // nothing behind): one connection for every statement.
+        let ids = std::thread::spawn({
+            let env = w.guard.env.clone();
+            move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("a runtime");
+                runtime.block_on(async {
+                    drop_application(&env)
+                        .scope(async || {
+                            let id = async || {
+                                db::query!("SELECT CONNECTION_ID() AS id, SLEEP(0.2) AS s")
+                                    .select_one()
+                                    .await
+                                    .expect("the connection id")
+                                    .expect("a row")
+                                    .try_get::<u64>("id")
+                                    .expect("id")
+                            };
+                            let (one, two) = tokio::join!(id(), id());
+                            (one, two)
+                        })
+                        .await
+                })
+            }
+        })
+        .join()
+        .expect("the pool probe");
+        eprintln!("[real_server] drop_guard: two statements at once ran on connections {ids:?}");
+        assert_eq!(ids.0, ids.1, "the guard's pool has one connection");
+        // Dropped by `_sibling` on every way out from here, a failed assertion included (fix round 1,
+        // m4); `DROP … IF EXISTS` first, should an earlier run have left it.
+        let _sibling = SiblingDatabase {
+            env: sibling_env.clone(),
+        };
+        db::default_connection()
+            .expect("a connection")
+            .query(sql(format!(
+                "DROP DATABASE IF EXISTS `{sibling}`; CREATE DATABASE `{sibling}`"
+            )))
+            .unprepared()
+            .await
+            .expect("the sibling database");
+
+        // A holder: a transaction on the sibling database with a table lock the drop would wait for.
+        let holder_app = test_application(&sibling_env);
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel::<()>();
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
+        let holder = holder_app.scope(async || -> laravel::Result<bool> {
+            db::default_connection()?
+                .query(sql("CREATE TABLE held (id INT PRIMARY KEY)".to_owned()))
+                .unprepared()
+                .await?;
+            let result = db::transaction(async |_| {
+                db::query!("SELECT COUNT(*) FROM held FOR UPDATE").select().await?;
+                let _ = held_tx.send(());
+                let _ = done_rx.await;
+                Ok(())
+            })
+            .await;
+            Ok(result.is_err())
+        });
+        let dropper = async {
+            held_rx.await.expect("the holder holds the sibling");
+            let env = sibling_env.clone();
+            let dropped = tokio::task::spawn_blocking(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("a runtime");
+                runtime.block_on(drop_database(&env))
+            })
+            .await
+            .expect("the drop thread");
+            let _ = done_tx.send(());
+            dropped
+        };
+        let (held, dropped) = tokio::join!(Box::pin(holder), dropper);
+        eprintln!("[real_server] drop_guard: drop {dropped:?}, the holder's transaction failed: {held:?}");
+        assert!(dropped.is_ok(), "the drop: {dropped:?}");
+        let left = w
+            .count(sql(format!(
+                "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '{sibling}'"
+            )))
+            .await;
+        assert_eq!(left, 0, "the sibling database is gone");
+    });
+}
+/// The door's key-alone statements (`lock_all`, `touch_all`, `force_delete_all`,
+/// `force_delete_owned_by`) on tables of `a_rows` rows of workspace A interleaved with `b_rows` of
+/// workspace B (ids A, B, A, B, …), `named` of A's rows named:
+/// - `lock_all` and `touch_all` on `graph_nodes` (A's first `named` nodes),
+/// - `force_delete_all` on `graphs` (A's `named` graphs of one project; A's others belong to another),
+/// - `force_delete_owned_by` on `graph_references` (graph G's `named` references; A's others belong
+///   to another graph of A).
+///
+/// Each runs in a transaction rolled back afterwards. Its statements on that table, captured as the
+/// door sends them, are `EXPLAIN`ed: the primary key with a point or range access, never a scan
+/// (`index`, `ALL`), which locks every row it reads; the writes (`UPDATE`, `DELETE`) are one
+/// statement per chunk of 500 keys (Task 4.7 fix round 2). Its locks are read from
+/// `performance_schema.data_locks` before the rollback: on that table only record locks
+/// (`REC_NOT_GAP`) on rows it named, no other row of either workspace and no supremum. Returns the
+/// report and the failures.
+async fn key_alone_footprint(
+    w: &World,
+    a_rows: usize,
+    b_rows: usize,
+    named: usize,
+) -> (BTreeMap<String, String>, Vec<String>) {
+    use app::modules::graphs::models::{Graph, GraphNode, GraphReference, OWNER_PROJECT};
+    let ws = w.door(&w.ada.user).await;
+    let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+        .await
+        .expect("workspace B");
+    let (a, b) = (w.workspace.id, workspace_b.id);
+    let owner = w.project("named").await;
+    let other = w.project("unnamed").await;
+    let rows = a_rows.max(b_rows);
+    let (mut nodes_a, mut nodes_b) = (Vec::new(), Vec::new());
+    for n in 0..rows {
+        for (workspace, prefix, count) in [(a, "a", a_rows), (b, "b", b_rows)] {
+            if n >= count {
+                continue;
+            }
+            let key = format!("{prefix}:{n}");
+            let hash = hex::encode(Sha256::digest(key.as_bytes()));
+            db::query!(
+                "INSERT INTO graph_nodes (workspace_id, `key`, key_hash, kind, repo, created_at, updated_at) \
+                 VALUES ({workspace}, {key}, {hash}, 'file', 'x', NOW(), NOW())"
+            )
+            .update()
+            .await
+            .expect("a node");
+            let id = w
+                .numbers(sql(format!(
+                    "SELECT MAX(id) AS n FROM graph_nodes WHERE workspace_id = {workspace}"
+                )))
+                .await[0];
+            if workspace == a {
+                nodes_a.push(id)
+            } else {
+                nodes_b.push(id)
+            }
+        }
+    }
+    // Graphs: A's first `named` of project `named`, the rest of `unnamed`; B's, interleaved.
+    let (mut graphs_a, mut graphs_b) = (Vec::new(), Vec::new());
+    for n in 0..rows {
+        let title = format!("t{n}");
+        for (workspace, count) in [(a, a_rows), (b, b_rows)] {
+            if n >= count {
+                continue;
+            }
+            let owner_id = if workspace == b {
+                999_999
+            } else if n < named {
+                owner.id
+            } else {
+                other.id
+            };
+            db::query!(
+                "INSERT INTO graphs (workspace_id, owner_type, owner_id, title, summary, stage, repo, `ref`, version, created_at, updated_at) \
+                 VALUES ({workspace}, {OWNER_PROJECT}, {owner_id}, {title}, 's', 'planned', 'x', 'main', 1, NOW(), NOW())"
+            )
+            .update()
+            .await
+            .expect("a graph");
+            let id = w
+                .numbers(sql(format!(
+                    "SELECT MAX(id) AS n FROM graphs WHERE workspace_id = {workspace}"
+                )))
+                .await[0];
+            if workspace == a {
+                graphs_a.push(id)
+            } else {
+                graphs_b.push(id)
+            }
+        }
+    }
+    // References: graph G (A's first) gets `named`, A's last graph the rest of A's, B's first B's.
+    let holder = graphs_a[0];
+    let mut references_g = Vec::new();
+    for n in 0..rows {
+        let mut inserts = Vec::new();
+        if n < a_rows {
+            inserts.push((
+                if n < named { holder } else { graphs_a[a_rows - 1] },
+                nodes_a[n],
+                n < named,
+            ));
+        }
+        if n < b_rows {
+            inserts.push((graphs_b[0], nodes_b[n], false));
+        }
+        for (graph, node, mine) in inserts {
+            db::query!(
+                "INSERT INTO graph_references (graph_id, graph_node_id, `change`, created_at, updated_at) \
+                 VALUES ({graph}, {node}, 'added', NOW(), NOW())"
+            )
+            .update()
+            .await
+            .expect("a reference");
+            if mine {
+                references_g.push(
+                    w.numbers(sql("SELECT MAX(id) AS n FROM graph_references".to_owned()))
+                        .await[0],
+                );
+            }
+        }
+    }
+    db::query!("ANALYZE TABLE graph_nodes, graphs, graph_references")
+        .select()
+        .await
+        .expect("statistics");
+    let holder_graph = ws
+        .query::<Graph>()
+        .filter(Graph::id.eq(holder))
+        .first()
+        .await
+        .expect("a read")
+        .expect("graph G");
+    let named_nodes: Vec<u64> = nodes_a[..named].to_vec();
+    let named_graphs: Vec<u64> = graphs_a[..named].to_vec();
+
+    let mut failures: Vec<String> = Vec::new();
+    let mut report: BTreeMap<String, String> = BTreeMap::new();
+    for operation in ["lock_all", "touch_all", "force_delete_all", "force_delete_owned_by"] {
+        let (table, keys): (&str, Vec<u64>) = match operation {
+            "lock_all" | "touch_all" => ("graph_nodes", named_nodes.clone()),
+            "force_delete_all" => ("graphs", named_graphs.clone()),
+            _ => ("graph_references", references_g.clone()),
+        };
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let sink = std::sync::Arc::clone(&captured);
+        let from = format!("`{table}`");
+        db::manager().before_executing(move |query| {
+            let text = query.sql.to_lowercase();
+            let write = (text.starts_with("delete") || text.starts_with("update")) && text.contains(&from);
+            let lock = text.contains(&format!("from {from}")) && text.contains("for update");
+            if write || lock {
+                sink.lock().unwrap().push(query.sql.clone());
+            }
+            Ok(())
+        });
+        let (tx, rx) = tokio::sync::oneshot::channel::<Vec<HeldLock>>();
+        let at: laravel::time::Timestamp = "2026-01-16T10:00:00Z".parse().unwrap();
+        let ran: laravel::Result<()> = db::transaction(async |_| {
+            match operation {
+                "lock_all" => {
+                    ws.lock_all::<GraphNode>(&keys).await?;
+                }
+                "touch_all" => {
+                    ws.touch_all::<GraphNode>(&keys, GraphNode::last_referenced_at, at)
+                        .await?;
+                }
+                "force_delete_all" => {
+                    ws.force_delete_all::<Graph>(Graph::owner_type.eq(OWNER_PROJECT) & Graph::owner_id.eq(owner.id))
+                        .await?;
+                }
+                _ => {
+                    let graph = ws.lock(&holder_graph).await?;
+                    ws.force_delete_owned_by::<GraphReference, Graph>(&graph, GraphReference::graph_id)
+                        .await?;
+                }
+            }
+            let _ = tx.send(locks_of_thread(this_thread().await).await);
+            Err(laravel::Error::msg("roll back"))
+        })
+        .await;
+        let locks = rx.await.unwrap_or_else(|_| panic!("{operation} ran: {ran:?}"));
+        // Plans, and one write per chunk.
+        let statements = std::mem::take(&mut *captured.lock().unwrap());
+        let writes = statements
+            .iter()
+            .filter(|statement| {
+                let text = statement.to_lowercase();
+                text.starts_with("update") || text.starts_with("delete")
+            })
+            .count();
+        if operation != "lock_all" && writes != 1 {
+            failures.push(format!("{operation}: {writes} write statements for one chunk"));
+        }
+        let mut accesses: Vec<String> = Vec::new();
+        for statement in &statements {
+            let mut ids = keys.iter();
+            let plans = explained_plans(statement, table, |before| {
+                if before.ends_with("`workspace_id` = ") {
+                    a.to_string()
+                } else if before.ends_with("` = ") && !before.contains(" where ") {
+                    "'2026-01-16 10:00:00'".to_owned()
+                } else {
+                    ids.next().expect("one id per key placeholder").to_string()
+                }
+            })
+            .await;
+            for (key, access) in &plans {
+                accesses.push(format!("{access}/{}", key.as_deref().unwrap_or("-")));
+                if key.as_deref() != Some("PRIMARY") || !matches!(access.as_str(), "const" | "eq_ref" | "range") {
+                    failures.push(format!("{operation}: a statement planned {access} on {key:?}"));
+                }
+            }
+        }
+        accesses.sort();
+        accesses.dedup();
+        // Locks on the table.
+        let mut modes: BTreeMap<String, usize> = BTreeMap::new();
+        for lock in locks.iter().filter(|lock| lock.table == table && lock.kind == "RECORD") {
+            let id = lock.data.as_deref().and_then(locked_id);
+            let whose = match id {
+                Some(id) if keys.contains(&id) => "a named row",
+                Some(_) => "a row not named",
+                None => "the supremum",
+            };
+            *modes.entry(format!("{} on {whose}", lock.mode)).or_default() += 1;
+            if whose != "a named row" || !lock.mode.contains("REC_NOT_GAP") {
+                failures.push(format!("{operation}: {} on {whose}", lock.mode));
+            }
+        }
+        report.insert(
+            operation.to_owned(),
+            format!(
+                "{} statements ({writes} writes), plans {accesses:?}; locks on {table}: {modes:?}",
+                statements.len()
+            ),
+        );
+    }
+    (report, failures)
+}
+
+/// Prints the report and asserts no failure, the failures grouped.
+fn assert_key_alone_footprint(name: &str, report: &BTreeMap<String, String>, failures: &[String]) {
+    eprintln!("[real_server] {name}: {report:#?}");
+    let mut grouped: BTreeMap<&String, usize> = BTreeMap::new();
+    for failure in failures {
+        *grouped.entry(failure).or_default() += 1;
+    }
+    assert!(
+        failures.is_empty(),
+        "locks, plans or writes beyond the rows named: {grouped:#?}"
+    );
+}
+
+/// Task 4.7 fix rounds 1 (I3) and 2: the door's key-alone statements with 25 keys among 60 rows of
+/// two workspaces (see [`key_alone_footprint`]). Red before fix round 1's point locks: the 25-key
+/// statements planned `index` (the `DELETE`s `ALL`) and X-locked all 60 rows and the supremum. Red in
+/// fix round 2 with the writes' index hint removed: the one-per-chunk writes scan again.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_doors_key_alone_statements_lock_only_the_rows_they_name() {
+    real_test("door_key_alone_locks", 0, async |w| {
+        let (report, failures) = key_alone_footprint(w, 30, 30, 25).await;
+        assert_key_alone_footprint("door_key_alone_locks", &report, &failures);
+    });
+}
+
+/// Fix round 2: the same on tables of three rows, all of them named (no other workspace's row).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_doors_key_alone_statements_on_a_three_row_table() {
+    real_test("door_key_alone_tiny", 0, async |w| {
+        let (report, failures) = key_alone_footprint(w, 3, 0, 3).await;
+        assert_key_alone_footprint("door_key_alone_tiny", &report, &failures);
+    });
+}
+
+/// Fix round 2: the same with every row of the caller's named while another workspace's 30 rows sit
+/// between them.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_doors_key_alone_statements_naming_all_the_callers_rows() {
+    real_test("door_key_alone_whole", 0, async |w| {
+        let (report, failures) = key_alone_footprint(w, 30, 30, 30).await;
+        assert_key_alone_footprint("door_key_alone_whole", &report, &failures);
+    });
+}
+// ---- end Phase 4 task 7 ----

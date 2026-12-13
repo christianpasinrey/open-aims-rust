@@ -69,7 +69,8 @@ async fn graphs_read_tools_send_a_fixed_number_of_statements_and_delete_atomical
                 EDGES_SEEN.store(true, Ordering::SeqCst);
             }
             // The graph's own DELETE, the last statement, after the walk of its edges and references.
-            if EDGES_SEEN.load(Ordering::SeqCst) && sql.starts_with("delete from `graphs`") {
+            // (Task 4.7 fix round 2: the door's DELETE carries a primary-key hint after the verb.)
+            if EDGES_SEEN.load(Ordering::SeqCst) && sql.starts_with("delete") && sql.contains("from `graphs`") {
                 FAIL_AFTER_EDGES.store(false, Ordering::SeqCst);
                 EDGES_SEEN.store(false, Ordering::SeqCst);
                 return Err(laravel::Error::msg("injected failure after the edges"));
