@@ -98,7 +98,7 @@ impl Tool for GraphsMap {
 
 /// PHP's `json_encode($value, JSON_UNESCAPED_SLASHES)` of a string: `"` and `\` escaped, control
 /// characters as `\b \f \n \r \t` or `\u00XX`, every non-ASCII character as `\uXXXX` (UTF-16 code
-/// units), `/` as is.
+/// units), `/` and DEL (0x7f) as they are.
 fn php_json_string(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
@@ -111,7 +111,7 @@ fn php_json_string(text: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            ' '..='~' => out.push(character),
+            ' '..='\u{7f}' => out.push(character),
             other => {
                 let mut units = [0_u16; 2];
                 for unit in other.encode_utf16(&mut units) {
@@ -269,6 +269,8 @@ mod tests {
         assert_eq!(php_json_string("\u{c1}nimo"), r#""\u00c1nimo""#);
         assert_eq!(php_json_string("\u{1f600}"), r#""\ud83d\ude00""#);
         assert_eq!(php_json_string("a\nb\u{1}"), r#""a\nb\u0001""#);
+        // DEL is left as is, as PHP's `json_encode` leaves it (review m2).
+        assert_eq!(php_json_string("a\u{7f}b"), "\"a\u{7f}b\"");
     }
 
     #[test]
