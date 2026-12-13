@@ -459,7 +459,7 @@ fn instant(value: &Value) -> Option<i64> {
 }
 
 /// Laravel's `validateRequired`: not null, not blank text, not an empty list.
-fn is_filled(value: &Value) -> bool {
+pub(crate) fn is_filled(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::String(text) => !php_trim(text).is_empty(),
@@ -488,7 +488,7 @@ fn number(text: &str) -> f64 {
 }
 
 /// Whether `text` matches the PHP pattern; each pattern is compiled once.
-fn pcre_matches(pattern: &'static str, text: &str) -> bool {
+pub(crate) fn pcre_matches(pattern: &'static str, text: &str) -> bool {
     static COMPILED: LazyLock<Mutex<HashMap<&'static str, Regex>>> = LazyLock::new(Mutex::default);
 
     let mut compiled = COMPILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -627,7 +627,7 @@ pub fn php_is_numeric(value: &Value) -> bool {
 
 /// A PHP 8 numeric string: optional surrounding whitespace, a sign, digits with an optional
 /// fraction, and an optional exponent.
-fn php_numeric_str(text: &str) -> bool {
+pub(crate) fn php_numeric_str(text: &str) -> bool {
     let text = text.trim_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     let (mantissa, exponent) = match digits.find(['e', 'E']) {
@@ -645,7 +645,7 @@ fn php_numeric_str(text: &str) -> bool {
 }
 
 /// PHP's `filter_var($value, FILTER_VALIDATE_INT) !== false`, which Laravel's `integer` rule uses.
-fn is_php_int(value: &Value) -> bool {
+pub(crate) fn is_php_int(value: &Value) -> bool {
     match value {
         Value::Bool(flag) => *flag,
         Value::Number(number) if number.is_f64() => number

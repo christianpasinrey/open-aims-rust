@@ -1,0 +1,334 @@
+//! The entity a graph belongs to (PHP: `ResolvesGraphOwner` and `GraphOwnerDescriber`). Every read
+//! goes through the door: another workspace's issue, project or milestone answers like one that
+//! does not exist.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
+
+use regex::Regex;
+use serde_json::{Value, json};
+
+use super::models::{OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT};
+use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
+use crate::mcp::validation::php_trim;
+use crate::modules::issues::models::Issue;
+use crate::modules::projects::models::{Project, ProjectMilestone};
+use crate::modules::teams::models::{Team, WorkflowState};
+
+/// Ids bound into one owner read.
+const CHUNK: usize = 500;
+
+/// A graph owner, as the door loaded it.
+#[derive(Debug, Clone)]
+pub enum GraphOwner {
+    Issue(Issue),
+    Project(Project),
+    Milestone(ProjectMilestone),
+}
+
+/// The owner went away (trashed, or its project trashed) between the tool's lookup and its lock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the graph owner is gone")]
+pub struct OwnerGone;
+
+impl GraphOwner {
+    /// The `owner_type` PHP stores (the class name; see [`super::models::GRAPH_OWNERS`]).
+    pub fn owner_type(&self) -> &'static str {
+        match self {
+            Self::Issue(_) => OWNER_ISSUE,
+            Self::Project(_) => OWNER_PROJECT,
+            Self::Milestone(_) => OWNER_MILESTONE,
+        }
+    }
+
+    pub fn owner_id(&self) -> u64 {
+        match self {
+            Self::Issue(issue) => issue.id,
+            Self::Project(project) => project.id,
+            Self::Milestone(milestone) => milestone.id,
+        }
+    }
+
+    /// `ws.lock` of the owner row (`FOR UPDATE` by key), as read now. A row trashed since it was
+    /// resolved (or a milestone whose project was) is [`OwnerGone`], which the tool answers with its
+    /// "not found" text; any other error is the failure it is.
+    pub async fn lock(&self, ws: &CurrentWorkspace) -> laravel::Result<GraphOwner> {
+        let locked = match self {
+            Self::Issue(issue) => ws.lock(issue).await.map(Self::Issue),
+            Self::Project(project) => ws.lock(project).await.map(Self::Project),
+            Self::Milestone(milestone) => ws.lock(milestone).await.map(Self::Milestone),
+        };
+        locked.map_err(|error| match error.downcast_ref::<WorkspaceViolation>() {
+            Some(WorkspaceViolation::OutsideWorkspace) => OwnerGone.into(),
+            _ => error,
+        })
+    }
+}
+
+/// `/^([A-Za-z]+)-(\d+)$/` (PCRE's `$` also before a final newline; the owner is trimmed first, so
+/// none is left).
+static ISSUE_IDENTIFIER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^([A-Za-z]+)-([0-9]+)\n?$").expect("a valid pattern"));
+
+/// PHP's `resolveOwner`: the owner `owner_type` and `owner` name in the workspace, or the tool's
+/// error text (`Ok(Err(text))`).
+pub async fn resolve_owner(
+    ws: &CurrentWorkspace,
+    owner_type: &str,
+    owner: &str,
+    project_slug: Option<&str>,
+) -> laravel::Result<Result<GraphOwner, String>> {
+    let owner = php_trim(owner);
+    let project_slug = project_slug.map(php_trim).filter(|slug| !slug.is_empty());
+    match owner_type {
+        "issue" => resolve_issue(ws, owner).await,
+        "project" => Ok(ws
+            .query::<Project>()
+            .filter(Project::slug.eq(owner))
+            .first()
+            .await?
+            .map(GraphOwner::Project)
+            .ok_or_else(|| format!("Project '{owner}' not found."))),
+        "milestone" => resolve_milestone(ws, owner, project_slug).await,
+        other => Ok(Err(format!(
+            "Unknown owner_type '{other}'. Use issue, project or milestone."
+        ))),
+    }
+}
+
+async fn resolve_issue(ws: &CurrentWorkspace, identifier: &str) -> laravel::Result<Result<GraphOwner, String>> {
+    let Some(parts) = ISSUE_IDENTIFIER.captures(identifier) else {
+        return Ok(Err(format!(
+            "Invalid issue identifier '{identifier}'. Expected TEAMKEY-N (e.g. \"DER-69\")."
+        )));
+    };
+    let key = parts[1].to_ascii_uppercase();
+    let digits = &parts[2];
+    let not_found = format!("{key}-{digits} not found.");
+    let Some(team) = ws.query::<Team>().filter(Team::key.eq(&key)).first().await? else {
+        return Ok(Err(not_found));
+    };
+    // `(int)` saturates; a number past `u64` names no issue either.
+    let Ok(number) = digits.parse::<u64>() else {
+        return Ok(Err(not_found));
+    };
+    let issue = ws
+        .query::<Issue>()
+        .filter(Issue::team_id.eq(team.id) & Issue::number.eq(number))
+        .first()
+        .await?;
+    Ok(issue.map(GraphOwner::Issue).ok_or(not_found))
+}
+
+async fn resolve_milestone(
+    ws: &CurrentWorkspace,
+    reference: &str,
+    project_slug: Option<&str>,
+) -> laravel::Result<Result<GraphOwner, String>> {
+    // The door's milestones are those of the workspace's live projects (PHP plucks those ids).
+    let mut milestones = ws.query::<ProjectMilestone>();
+    if let Some(slug) = project_slug {
+        let Some(project) = ws.query::<Project>().filter(Project::slug.eq(slug)).first().await? else {
+            return Ok(Err(format!("Project '{slug}' not found.")));
+        };
+        milestones = milestones.filter(ProjectMilestone::project_id.eq(project.id));
+    }
+    if !reference.is_empty() && reference.bytes().all(|byte| byte.is_ascii_digit()) {
+        let not_found = format!("Milestone {reference} not found.");
+        let Ok(id) = reference.parse::<u64>() else {
+            return Ok(Err(not_found));
+        };
+        let milestone = milestones.filter(ProjectMilestone::id.eq(id)).first().await?;
+        return Ok(milestone.map(GraphOwner::Milestone).ok_or(not_found));
+    }
+    let Some(slug) = project_slug else {
+        return Ok(Err(
+            "A milestone name needs project_slug. Pass the milestone id otherwise.".to_owned(),
+        ));
+    };
+    // PHP: `LOWER(name) = mb_strtolower($reference)`; the column's collation already ignores case.
+    // Two rows are enough to tell one from many.
+    let mut matches = milestones
+        .filter(ProjectMilestone::name.eq(reference))
+        .order_by(ProjectMilestone::id)
+        .limit(2)
+        .get()
+        .await?;
+    Ok(match matches.len() {
+        1 => Ok(GraphOwner::Milestone(matches.remove(0))),
+        0 => Err(format!("Milestone '{reference}' not found in project '{slug}'.")),
+        _ => Err(format!(
+            "Milestone name '{reference}' is ambiguous in project '{slug}'. Pass its id."
+        )),
+    })
+}
+
+/// What [`resolve_owner`] answers for an owner that does not exist, for an owner that went away
+/// after it was resolved (`owner` and `project_slug` as the tool received them).
+pub fn gone_text(owner_type: &str, owner: &str, project_slug: Option<&str>) -> String {
+    let owner = php_trim(owner);
+    let project_slug = project_slug.map(php_trim).filter(|slug| !slug.is_empty());
+    match owner_type {
+        "issue" => match ISSUE_IDENTIFIER.captures(owner) {
+            Some(parts) => format!("{}-{} not found.", parts[1].to_ascii_uppercase(), &parts[2]),
+            None => format!("{owner} not found."),
+        },
+        "project" => format!("Project '{owner}' not found."),
+        _ if !owner.is_empty() && owner.bytes().all(|byte| byte.is_ascii_digit()) => {
+            format!("Milestone {owner} not found.")
+        }
+        _ => format!(
+            "Milestone '{owner}' not found in project '{}'.",
+            project_slug.unwrap_or_default()
+        ),
+    }
+}
+
+fn ids_of<'o>(owners: &'o [(String, u64)], owner_type: &'o str) -> Vec<u64> {
+    let mut ids: Vec<u64> = owners
+        .iter()
+        .filter(|(kind, _)| kind == owner_type)
+        .map(|(_, id)| *id)
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+/// PHP's `GraphOwnerDescriber::describe` for many owners at once: per owner type one read per 500
+/// owners, and one for their teams or projects. An owner the door does not show (trashed, of a
+/// trashed project, of another workspace, of an unknown type) is absent from the map: PHP renders it
+/// `null` (D67: PHP describes a milestone without the workspace scope).
+pub async fn describe_owners(
+    ws: &CurrentWorkspace,
+    owners: &[(String, u64)],
+) -> laravel::Result<HashMap<(String, u64), Value>> {
+    let mut described = HashMap::new();
+    for chunk in ids_of(owners, OWNER_ISSUE).chunks(CHUNK) {
+        let issues = ws
+            .query::<Issue>()
+            .filter(Issue::id.is_in(chunk.to_vec()))
+            .get()
+            .await?;
+        let team_ids: Vec<u64> = issues.iter().map(|issue| issue.team_id).collect();
+        let keys: HashMap<u64, String> = ws
+            .query::<Team>()
+            .filter(Team::id.is_in(team_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|team| (team.id, team.key))
+            .collect();
+        for issue in issues {
+            let key = keys.get(&issue.team_id).map_or("?", String::as_str);
+            let identifier = format!("{key}-{}", issue.number);
+            described.insert(
+                (OWNER_ISSUE.to_owned(), issue.id),
+                json!({ "type": "issue", "identifier": identifier, "name": issue.title, "url": format!("/issues/{identifier}") }),
+            );
+        }
+    }
+    for chunk in ids_of(owners, OWNER_PROJECT).chunks(CHUNK) {
+        for project in ws
+            .query::<Project>()
+            .filter(Project::id.is_in(chunk.to_vec()))
+            .get()
+            .await?
+        {
+            described.insert(
+                (OWNER_PROJECT.to_owned(), project.id),
+                json!({
+                    "type": "project",
+                    "identifier": project.slug,
+                    "name": project.name,
+                    "url": format!("/projects/{}", project.slug),
+                }),
+            );
+        }
+    }
+    for chunk in ids_of(owners, OWNER_MILESTONE).chunks(CHUNK) {
+        let milestones = ws
+            .query::<ProjectMilestone>()
+            .filter(ProjectMilestone::id.is_in(chunk.to_vec()))
+            .get()
+            .await?;
+        let project_ids: Vec<u64> = milestones.iter().map(|milestone| milestone.project_id).collect();
+        let slugs: HashMap<u64, String> = ws
+            .query::<Project>()
+            .filter(Project::id.is_in(project_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|project| (project.id, project.slug))
+            .collect();
+        for milestone in milestones {
+            let slug = slugs.get(&milestone.project_id).cloned().unwrap_or_default();
+            described.insert(
+                (OWNER_MILESTONE.to_owned(), milestone.id),
+                json!({
+                    "type": "milestone",
+                    "identifier": milestone.id.to_string(),
+                    "name": milestone.name,
+                    "project_slug": slug,
+                    "url": format!("/projects/{slug}/milestones/{}", milestone.id),
+                }),
+            );
+        }
+    }
+    Ok(described)
+}
+
+/// PHP's `GraphOwnerDescriber::isOpen` for many owners: an issue not archived whose state is not
+/// `completed` or `canceled`; a project whose state is not `completed` or `canceled`; a milestone
+/// without `completed_at`. Owners the door does not show are not open.
+pub async fn open_owners(ws: &CurrentWorkspace, owners: &[(String, u64)]) -> laravel::Result<HashSet<(String, u64)>> {
+    const CLOSED: [&str; 2] = ["completed", "canceled"];
+    let mut open = HashSet::new();
+    for chunk in ids_of(owners, OWNER_ISSUE).chunks(CHUNK) {
+        let issues = ws
+            .query::<Issue>()
+            .filter(Issue::id.is_in(chunk.to_vec()) & Issue::archived_at.is_null())
+            .get()
+            .await?;
+        let state_ids: Vec<u64> = issues.iter().map(|issue| issue.workflow_state_id).collect();
+        let kinds: HashMap<u64, String> = ws
+            .query::<WorkflowState>()
+            .filter(WorkflowState::id.is_in(state_ids))
+            .get()
+            .await?
+            .into_iter()
+            .map(|state| (state.id, state.kind))
+            .collect();
+        for issue in issues {
+            if !kinds
+                .get(&issue.workflow_state_id)
+                .is_some_and(|kind| CLOSED.contains(&kind.as_str()))
+            {
+                open.insert((OWNER_ISSUE.to_owned(), issue.id));
+            }
+        }
+    }
+    for chunk in ids_of(owners, OWNER_PROJECT).chunks(CHUNK) {
+        for project in ws
+            .query::<Project>()
+            .filter(Project::id.is_in(chunk.to_vec()))
+            .get()
+            .await?
+        {
+            if !CLOSED.contains(&project.state.as_str()) {
+                open.insert((OWNER_PROJECT.to_owned(), project.id));
+            }
+        }
+    }
+    for chunk in ids_of(owners, OWNER_MILESTONE).chunks(CHUNK) {
+        let milestones = ws
+            .query::<ProjectMilestone>()
+            .filter(ProjectMilestone::id.is_in(chunk.to_vec()) & ProjectMilestone::completed_at.is_null())
+            .get()
+            .await?;
+        for milestone in milestones {
+            open.insert((OWNER_MILESTONE.to_owned(), milestone.id));
+        }
+    }
+    Ok(open)
+}
