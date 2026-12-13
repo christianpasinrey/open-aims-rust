@@ -3004,12 +3004,25 @@ async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Re
         ),
     ];
     if let Some((_, kind, id, value)) = linked.into_iter().find(|(linked, ..)| *linked == table) {
-        let links = __query::<GithubLink>()
-            .filter(kind.eq(value) & id.is_in(keys.to_vec()))
-            .shared_lock()
-            .count()
-            .await?;
-        if links > 0 {
+        // One statement of point reads, `(SELECT id, id FROM github_links WHERE type = ? AND id = ?
+        // LIMIT 1 FOR SHARE) UNION ALL …`, one per key in ascending order: each is a `ref` lookup on the
+        // `(type, id)` index that locks that key's entries or its gap and nothing else. A single
+        // `type = ? AND id IN (…)` over a full chunk was planned as a scan of that index (`index`),
+        // which S-locked every link of every workspace (Task 5.0 fix round 1, I1; as Task 4.7 found for
+        // the key-alone locks). `LIMIT 1`: one link found is enough to refuse.
+        let mut sorted = keys.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        let branches = sorted.into_iter().map(|key| {
+            __query::<GithubLink>()
+                .filter(kind.eq(value) & id.eq(key))
+                .shared_lock()
+                .select_column(GithubLink::id)
+                .add_select([id.expr()])
+                .limit(1)
+        });
+        let found: Vec<(u64, u64)> = db::union_all(branches).get().await?;
+        if !found.is_empty() {
             return refuse(GithubLink::META.table);
         }
     }
