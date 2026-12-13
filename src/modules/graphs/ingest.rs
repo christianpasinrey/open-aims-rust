@@ -572,14 +572,22 @@ async fn nodes_by_hash(ws: &CurrentWorkspace, hashes: &[String]) -> laravel::Res
 
 /// A first insert of a node key or of an owner's graph title that another attach committed after
 /// this root's read view opened (decision D83): the root runs again with a fresh view, which sees the
-/// other row and updates or replaces it. PHP answers `-32603` here.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a concurrent attach wrote the same node key or graph title first")]
-pub struct IngestConflict;
+/// other row and updates or replaces it. PHP answers `-32603` here. It keeps the database's own
+/// error (review 4.3 fix 1 N4): when the retries run out (a duplicate no fresh view can see, such as
+/// a corrupt graph of another workspace holding this owner's title) the failure logged names the key.
+#[derive(Debug, thiserror::Error)]
+#[error("a concurrent attach wrote the same node key or graph title first: {cause}")]
+pub struct IngestConflict {
+    /// The duplicate-key error as the database reported it.
+    pub cause: String,
+}
 
 fn conflict_on_duplicate(error: laravel::Error) -> laravel::Error {
     if db::is_unique_violation(&error) {
-        IngestConflict.into()
+        IngestConflict {
+            cause: format!("{error:#}"),
+        }
+        .into()
     } else {
         error
     }
@@ -595,11 +603,32 @@ async fn write_nodes(
     // To the second, as the column stores it and PHP's dirty check compares datetimes.
     let now: Timestamp = laravel::now().into();
     let at = Timestamp::from_second(now.as_second()).unwrap_or(now);
-    let mut stale: Vec<u64> = Vec::new();
     let mut hashes: Vec<String> = drafts.iter().map(|draft| draft.hash.clone()).collect();
     hashes.extend(extra.iter().map(|key| keys::hash(key)));
     let mut existing = nodes_by_hash(ws, &hashes).await?;
     let mut ids: HashMap<String, u64> = existing.values().map(|node| (node.key.clone(), node.id)).collect();
+
+    // Every existing node this attach writes (a value, its parent or only `last_referenced_at`),
+    // locked and stamped in ONE sweep by ascending id before anything else (review 4.3 fix 1 N3): two
+    // attaches then take existing-node locks in one order; the `ws.update` of a changed node below
+    // re-enters a lock it holds. A node whose parent is new gets that parent's id: it is written.
+    let written: Vec<u64> = drafts
+        .iter()
+        .filter_map(|draft| {
+            let node = existing.get(&draft.hash)?;
+            let parent_known = draft.values.parent_key.as_ref().is_none_or(|key| ids.contains_key(key));
+            let resolved = Resolved {
+                parent_node_id: draft.values.parent_key.as_ref().and_then(|key| ids.get(key).copied()),
+                values: draft.values.clone(),
+                at,
+            };
+            (!parent_known || resolved.changes(node) || resolved.stale(node)).then_some(node.id)
+        })
+        .collect();
+    if !written.is_empty() {
+        ws.touch_all::<GraphNode>(&written, GraphNode::last_referenced_at, at)
+            .await?;
+    }
 
     for level in 0..=2_u8 {
         let mut missing: Vec<(&NodeDraft, Resolved)> = Vec::new();
@@ -613,8 +642,6 @@ async fn write_nodes(
                 Some(node) => {
                     if resolved.changes(node) {
                         ws.update(node, resolved.fill()).await?;
-                    } else if resolved.stale(node) {
-                        stale.push(node.id);
                     }
                 }
                 None => missing.push((draft, resolved)),
@@ -636,12 +663,6 @@ async fn write_nodes(
             ids.insert(node.key.clone(), node.id);
             existing.insert(node.key_hash.clone(), node);
         }
-    }
-    // The nodes whose only change is `last_referenced_at`: one `UPDATE` per 500 (PHP writes each).
-    if !stale.is_empty() {
-        stale.sort_unstable();
-        ws.touch_all::<GraphNode>(&stale, GraphNode::last_referenced_at, at)
-            .await?;
     }
     Ok(ids)
 }

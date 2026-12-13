@@ -843,3 +843,48 @@ async fn the_mcp_body_is_capped_at_two_mebibytes(app: Application) -> laravel::R
     assert_eq!(Graph::query().count().await?, 0);
     Ok(())
 }
+
+/// Review 4.3 fix 1 N4: a duplicate on the graph title key that no fresh view can see (a corrupt
+/// graph of another workspace holding this owner's type, id and title: `ws.query` reads graphs by
+/// `workspace_id` only, D81) reaches the root through the transaction's error chain as
+/// `IngestConflict`, is retried, and the last error keeps the database's own message (the key). The
+/// tool answers `-32603` as PHP would and writes nothing.
+#[laravel::test]
+async fn a_title_duplicate_no_view_can_see_ends_with_the_databases_error(app: Application) -> laravel::Result<()> {
+    use app::modules::graphs::ingest::IngestConflict;
+    let (a, b) = two_workspaces(&app).await?;
+    let issue = a.issues[0].clone();
+    laravel::db::query!(
+        "INSERT INTO graphs (workspace_id, owner_type, owner_id, title, summary, stage, repo, `ref`, version, created_at, updated_at) \
+         VALUES ({b.workspace.id}, {OWNER_ISSUE}, {issue.id}, 'Milestones', 's', 'planned', 'r', 'main', 1, NOW(), NOW())"
+    )
+    .update()
+    .await?;
+    let ws = a.door().await?;
+    let graph = validate(&graph_payload(json!({}))).unwrap();
+    let error = ingest(&ws, &GraphOwner::Issue(Box::new(issue.clone())), &graph, a.user.id)
+        .await
+        .expect_err("the corrupt copy holds the title key");
+    let conflict = error
+        .downcast_ref::<IngestConflict>()
+        .unwrap_or_else(|| panic!("the conflict survives the transaction's error chain: {error:#}"));
+    assert!(
+        conflict.cause.contains("graphs_owner_type_owner_id_title_unique"),
+        "the database's error is kept: {}",
+        conflict.cause
+    );
+    let mut arguments = graph_payload(json!({}));
+    arguments["owner_type"] = json!("issue");
+    arguments["owner"] = json!(format!("{}-{}", a.team.key, issue.number));
+    let answer = support::mcp::call(&app, &a.user, "graphs-attach", arguments).await;
+    assert_eq!(answer["error"]["code"], -32603, "{answer}");
+    assert_eq!(
+        Graph::query()
+            .filter(Graph::workspace_id.eq(a.workspace.id))
+            .count()
+            .await?,
+        0
+    );
+    assert_eq!(GraphNode::query().count().await?, 0, "nothing written");
+    Ok(())
+}

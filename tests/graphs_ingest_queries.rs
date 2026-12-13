@@ -319,7 +319,27 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
     let changed = call_tool(&app, &a.user, "graphs-attach", graph("Thirty", 30, "changed")).await;
     assert_eq!(changed["isError"], false, "{changed}");
     let one_change = take();
-    assert_eq!(touching(&one_change, "update", "graph_nodes"), 1, "{one_change:#?}");
+    // The changed node is locked and stamped in the one sweep (review 4.3 fix 1 N3), then written:
+    // two `UPDATE`s of `graph_nodes`, the sweep's naming that node alone; no other node is written.
+    let updates: Vec<&String> = one_change
+        .iter()
+        .filter(|statement| statement.starts_with("query: update `graph_nodes`"))
+        .collect();
+    assert_eq!(updates.len(), 2, "{one_change:#?}");
+    assert!(
+        updates.iter().all(|statement| !statement.contains("in (?, ?")),
+        "one node only: {updates:#?}"
+    );
+    // The sweep (a lock by key ascending) comes before any node insert or per-node write.
+    let sweep = one_change
+        .iter()
+        .position(|statement| statement.contains("from `graph_nodes`") && statement.ends_with("for update"))
+        .expect("the sweep's lock");
+    let first_update = one_change
+        .iter()
+        .position(|statement| statement.starts_with("query: update `graph_nodes`"))
+        .unwrap();
+    assert!(sweep < first_update);
     let node = GraphNode::query()
         .filter(GraphNode::key.eq("acme:src/R0.php#R0::f0"))
         .first()
