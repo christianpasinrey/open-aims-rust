@@ -107,6 +107,7 @@ const SCAN_RULES: &[&str] = &[
     "console-module",
     "testing-facade",
     "command-runner",
+    "event-scope",
 ];
 
 /// What the framework's `laravel::testing` exports that runs a command in-process or hands out a
@@ -125,6 +126,22 @@ const CRATE_ROOTS: &[&str] = &["src/lib.rs", "src/main.rs"];
 /// The door's console-only functions: a cross-tenant read and a membership write with no
 /// `CurrentWorkspace` behind them. Only `src/console/**` may name them.
 const OPERATOR_FUNCTIONS: &[&str] = &["list_workspaces_for_operator", "add_member_as_operator"];
+
+/// The door's read-only scope for after-commit listeners (D105) and its query type: only listener
+/// modules may name them.
+const EVENT_SCOPE_NAMES: &[&str] = &["EventScope", "ReadQuery"];
+
+/// What an `EventScope` may do: open from an event's row, name its workspace, read.
+const EVENT_SCOPE_METHODS: &[&str] = &["for_row", "workspace", "query"];
+const READ_QUERY_METHODS: &[&str] = &["filter", "order_by", "limit", "get", "first", "exists", "count", "pluck", "value"];
+
+/// Whether `path` is a listener module, the only files that may hold an `EventScope`:
+/// `src/modules/<module>/notify.rs`.
+fn is_listener_module(path: &str) -> bool {
+    path.strip_prefix("src/modules/")
+        .and_then(|rest| rest.strip_suffix("/notify.rs"))
+        .is_some_and(|module| !module.is_empty() && !module.contains('/'))
+}
 
 /// The rules of `unowned_models`.
 const MODEL_RULES: &[&str] = &["unowned-model", "unknown-table", "unowned-relation", "unowned-pivot"];
@@ -1395,6 +1412,92 @@ async fn run() -> laravel::Result<()> {
     ] {
         assert_flags(source, &[("operator-only", "operator")]);
     }
+}
+
+/// D105: only listener modules name the door's `EventScope` (or its `ReadQuery`), and nothing else
+/// reaches into a listener module.
+#[test]
+fn only_listener_modules_open_an_event_scope() {
+    let listener = "use crate::core::workspace::{EventScope, ReadQuery};
+use crate::modules::issues::models::IssueActivity;
+async fn mail(activity: &IssueActivity) -> laravel::Result<()> {
+    let Some(scope) = EventScope::for_row(activity).await? else { return Ok(()) };
+    let _ = scope.query::<IssueActivity>().count().await?;
+    Ok(())
+}
+";
+    assert_eq!(rules_hit_in("src/modules/issues/notify.rs", listener), []);
+    for path in [
+        "src/modules/issues/handlers.rs",
+        "src/modules/issues/notify/mod.rs",
+        "src/modules/notify.rs",
+        "src/http/handlers/notify.rs",
+        "src/modules/issues/mcp/notify.rs",
+    ] {
+        let hits = rules_hit_in(path, listener)
+            .into_iter()
+            .filter(|(rule, _)| *rule == "event-scope")
+            .count();
+        assert!(hits >= 2, "{path}: the use and the call, got {hits}");
+    }
+    for source in [
+        "let scope = crate::core::workspace::EventScope::for_row(&row).await?;",
+        "use crate::core::workspace::EventScope as Scope;",
+        "fn take(query: ReadQuery<Issue>) {}",
+        "my_macro!(EventScope::for_row(&row));",
+        "crate::modules::issues::notify::scope_of(&row).await?;",
+        "use crate::modules::issues::notify::{self};",
+        "use crate::modules::issues::notify as n;",
+        "use super::notify::*;",
+    ] {
+        assert_flags(source, &[("event-scope", "")]);
+    }
+    // `notify` as a plain name is not a module path.
+    assert_quiet("for admin in notify { let _ = admin; }");
+}
+
+/// D105: the scope and its query expose reads only and keep their insides private: nothing turns
+/// a scope into a door, or a query into a builder that writes or locks.
+#[test]
+fn an_event_scope_can_only_read() {
+    let source = std::fs::read_to_string(root().join(DOOR)).expect("the door");
+    let file = syn::parse_file(&source).expect("the door parses");
+    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for item in &file.items {
+        match item {
+            syn::Item::Struct(item) if EVENT_SCOPE_NAMES.contains(&item.ident.to_string().as_str()) => {
+                assert!(
+                    item.fields.iter().all(|field| matches!(field.vis, syn::Visibility::Inherited)),
+                    "`{}` has a public field",
+                    item.ident
+                );
+            }
+            syn::Item::Impl(item) => {
+                let syn::Type::Path(self_type) = &*item.self_ty else { continue };
+                let Some(name) = last_ident(&self_type.path) else { continue };
+                if !EVENT_SCOPE_NAMES.contains(&name.as_str()) {
+                    continue;
+                }
+                assert!(item.trait_.is_none(), "`{name}` implements a trait");
+                for member in &item.items {
+                    if let syn::ImplItem::Fn(function) = member {
+                        found.entry(name.clone()).or_default().push(function.sig.ident.to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let sorted = |list: &[&str]| {
+        let mut list = list.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+        list.sort();
+        list
+    };
+    for list in found.values_mut() {
+        list.sort();
+    }
+    assert_eq!(found.get("EventScope"), Some(&sorted(EVENT_SCOPE_METHODS)));
+    assert_eq!(found.get("ReadQuery"), Some(&sorted(READ_QUERY_METHODS)));
 }
 
 #[test]
@@ -3093,6 +3196,22 @@ impl Scanner<'_> {
         if OPERATOR_FUNCTIONS.contains(&name) && !self.path.starts_with("src/console/") {
             self.flag(line, "operator-only", name);
         }
+        if EVENT_SCOPE_NAMES.contains(&name) && !is_listener_module(self.path) {
+            self.flag(line, "event-scope", name);
+        }
+    }
+
+    /// A path through a listener module (`notify::x`, `use ..::notify::{..}`, `use ..::notify as n`)
+    /// outside one: whatever a listener module exposes stays in listener modules. `in_use` counts
+    /// the last segment of a `use` too (a rename or a re-export of the module itself).
+    fn check_listener_module_path(&mut self, line: usize, segments: &[String], in_use: bool) {
+        if is_listener_module(self.path) {
+            return;
+        }
+        let modules = if in_use { segments.len() } else { segments.len().saturating_sub(1) };
+        if segments[..modules].iter().any(|segment| segment == "notify") {
+            self.flag(line, "event-scope", "notify");
+        }
     }
 
     fn flag(&mut self, line: usize, rule: &'static str, subject: &str) {
@@ -3938,6 +4057,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_path(&mut self, path: &'ast syn::Path) {
         let segments = idents(path);
         let line = path.span().start().line;
+        self.check_listener_module_path(line, &segments, false);
         self.check_console_path(line, &segments);
         self.check_testing_facade(line, &segments);
         self.check_schedule_path(line, &segments);
@@ -3997,6 +4117,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
             self.flag(line, "testing-facade", "laravel as");
         }
         for path in found {
+            self.check_listener_module_path(line, &path, true);
             self.check_console_path(line, &path);
             self.check_testing_facade(line, &path);
             self.check_schedule_path(line, &path);

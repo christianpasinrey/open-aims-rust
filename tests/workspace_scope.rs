@@ -7999,3 +7999,119 @@ mod phase_5_models {
         Ok(())
     }
 }
+
+/// D105: `EventScope`, the read-only door an after-commit listener opens from the row of a
+/// `Created<M>` event. The workspace comes from the row's own ownership chain, never from a payload.
+mod phase_5_event_scope {
+    use app::core::workspace::{EventScope, WorkspaceOwned};
+    use app::modules::github::models::{GithubLink, GithubPullRequest, GithubRepo, LINKABLE_ISSUE};
+    use app::modules::issues::models::{Comment, Issue, IssueActivity};
+    use app::modules::projects::models::{Project, ProjectActivity};
+    use app::modules::workspaces::models::WorkspaceMember;
+    use laravel::model::{Model, create};
+    use laravel::testing::prelude::*;
+
+    use super::support::{WsFixture, two_workspaces};
+    use super::{installation, linked_pull_request};
+
+    /// The scope the row opens reads `owner`'s rows and none of `other`'s.
+    async fn reads_only<M>(row: &M, owner: &WsFixture, other: &WsFixture) -> laravel::Result<()>
+    where
+        M: WorkspaceOwned + Model<Key = u64>,
+    {
+        let scope = EventScope::for_row(row)
+            .await?
+            .unwrap_or_else(|| panic!("{} of its workspace opens a scope", M::META.name));
+        assert_eq!(scope.workspace().id, owner.workspace.id, "{}", M::META.name);
+        assert_eq!(scope.query::<Issue>().count().await?, owner.issues.len() as u64);
+        assert!(!scope.query::<Issue>().filter(Issue::id.is_in(other.issue_ids())).exists().await?);
+        let member = |user_id: u64| scope.query::<WorkspaceMember>().filter(WorkspaceMember::user_id.eq(user_id));
+        assert!(member(owner.user.id).exists().await?);
+        assert!(!member(other.user.id).exists().await?);
+        Ok(())
+    }
+
+    async fn activities(fixture: &WsFixture) -> laravel::Result<(IssueActivity, ProjectActivity, Comment)> {
+        let issue_activity = create!(IssueActivity::factory() { issue_id: fixture.issues[0].id }).await?;
+        let project = create!(Project::factory() { workspace: &fixture.workspace }).await?;
+        let project_activity = create!(ProjectActivity::factory() { project_id: project.id }).await?;
+        let comment = create!(Comment::factory() {
+            issue_id: fixture.issues[0].id,
+            user_id: fixture.user.id,
+        })
+        .await?;
+        Ok((issue_activity, project_activity, comment))
+    }
+
+    #[laravel::test]
+    async fn an_event_row_opens_a_read_scope_of_its_own_workspace_only(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        for (owner, other) in [(&a, &b), (&b, &a)] {
+            let (issue_activity, project_activity, comment) = activities(owner).await?;
+            reads_only(&issue_activity, owner, other).await?;
+            reads_only(&project_activity, owner, other).await?;
+            reads_only(&comment, owner, other).await?;
+            reads_only(&owner.issues[0], owner, other).await?;
+        }
+        // Two levels of parents: a pull request, through its repository and installation.
+        let repo = create!(GithubRepo::factory() { installation_id: installation(b.workspace.id).await?.id }).await?;
+        let pull = create!(GithubPullRequest::factory() { repo_id: repo.id }).await?;
+        reads_only(&pull, &b, &a).await?;
+        Ok(())
+    }
+
+    /// A reference that does not decide ownership never picks the workspace: a reply whose parent
+    /// comment is another workspace's (a corrupt copy) is its issue's.
+    #[laravel::test]
+    async fn only_the_ownership_chain_decides(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let theirs = create!(Comment::factory() { issue_id: b.issues[0].id, user_id: b.user.id }).await?;
+        let reply = create!(Comment::factory() {
+            issue_id: a.issues[0].id,
+            user_id: a.user.id,
+            parent_comment_id: theirs.id,
+        })
+        .await?;
+        reads_only(&reply, &a, &b).await
+    }
+
+    #[laravel::test]
+    async fn a_row_whose_owners_disagree_or_cannot_be_judged_opens_nothing(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let healthy = linked_pull_request(a.issues[0].id, installation(a.workspace.id).await?.id).await?;
+        reads_only(&healthy, &a, &b).await?;
+
+        // The issue is A's, the installation B's (the Task 5.0 corrupt shape).
+        let corrupt = linked_pull_request(a.issues[0].id, installation(b.workspace.id).await?.id).await?;
+        assert!(EventScope::for_row(&corrupt).await?.is_none());
+
+        // A polymorphic row has no typed parent to start from: never judged, so nothing.
+        let link = create!(GithubLink::factory() {
+            source_type: "branch",
+            source_id: 1,
+            linkable_type: LINKABLE_ISSUE,
+            linkable_id: a.issues[0].id,
+        })
+        .await?;
+        assert!(EventScope::for_row(&link).await?.is_none());
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn a_deleted_row_or_one_under_a_trashed_parent_opens_nothing(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let door = a.door().await?;
+        let (issue_activity, project_activity, comment) = activities(&a).await?;
+        door.force_delete(&issue_activity).await?;
+        door.force_delete(&project_activity).await?;
+        door.force_delete(&comment).await?;
+        assert!(EventScope::for_row(&issue_activity).await?.is_none());
+        assert!(EventScope::for_row(&project_activity).await?.is_none());
+        assert!(EventScope::for_row(&comment).await?.is_none());
+
+        let under_trashed = create!(IssueActivity::factory() { issue_id: a.issues[1].id }).await?;
+        door.trash(&a.issues[1]).await?;
+        assert!(EventScope::for_row(&under_trashed).await?.is_none());
+        Ok(())
+    }
+}
