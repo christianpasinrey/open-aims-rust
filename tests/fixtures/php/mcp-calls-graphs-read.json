@@ -1,0 +1,2110 @@
+[
+    {
+        "name": "graphs_read_setup_alpha",
+        "tool": "graphs-attach",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "ENG-1",
+            "title": "alpha",
+            "summary": "Link issues to milestones.",
+            "stage": "planned",
+            "repo": "open-aims",
+            "ref": "feat/issue-milestones",
+            "references": [
+                {
+                    "id": "update",
+                    "file": "app/Modules/Issues/Mcp/Tools/IssuesUpdate.php",
+                    "context": "backend",
+                    "role": "mcp_tool",
+                    "change": "modified",
+                    "namespace": "App\\Modules\\Issues\\Mcp\\Tools",
+                    "class": "IssuesUpdate",
+                    "class_type": "class",
+                    "description": "MCP tool that partially updates an issue.",
+                    "purpose": "Entry point for Claude to change an issue.",
+                    "summary": "Resolves and stores the milestone.",
+                    "functions": [
+                        {
+                            "name": "handle",
+                            "signature": "handle(Request $request): Response",
+                            "visibility": "public",
+                            "summary": "Applies the partial update."
+                        }
+                    ]
+                }
+            ],
+            "resources": [
+                {
+                    "id": "column",
+                    "type": "column",
+                    "name": "issues.project_milestone_id",
+                    "description": "Milestone an issue belongs to.",
+                    "change": "added"
+                }
+            ],
+            "edges": [
+                {
+                    "from": "update#handle",
+                    "to": "column",
+                    "relation": "writes",
+                    "label": "stores"
+                }
+            ]
+        },
+        "at": "2026-01-15T12:00:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"title\":\"alpha\",\"stage\":\"planned\",\"version\":1,\"references\":4,\"edges\":1}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 1,
+                    "graph_nodes": 4,
+                    "graph_references": 4,
+                    "graph_edges": 1
+                },
+                "B": {
+                    "graphs": 0,
+                    "graph_nodes": 0,
+                    "graph_references": 0,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_read_setup_beta",
+        "tool": "graphs-attach",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "ENG-1",
+            "title": "Beta",
+            "summary": "Two contexts.",
+            "stage": "planned",
+            "repo": "open-aims",
+            "ref": "feat/issue-milestones",
+            "references": [
+                {
+                    "id": "page",
+                    "file": "resources/js/pages/Graphs.vue",
+                    "context": "frontend",
+                    "role": "page",
+                    "change": "modified",
+                    "namespace": null,
+                    "class": null,
+                    "class_type": null,
+                    "description": "MCP tool that partially updates an issue.",
+                    "purpose": "Entry point for Claude to change an issue.",
+                    "summary": "Resolves and stores the milestone.",
+                    "functions": []
+                },
+                {
+                    "id": "test",
+                    "file": "tests/Feature/GraphsTest.php",
+                    "context": "tests",
+                    "role": "test",
+                    "change": "modified",
+                    "namespace": null,
+                    "class": null,
+                    "class_type": null,
+                    "description": "MCP tool that partially updates an issue.",
+                    "purpose": "Entry point for Claude to change an issue.",
+                    "summary": "Resolves and stores the milestone.",
+                    "functions": []
+                },
+                {
+                    "id": "update",
+                    "file": "app/Modules/Issues/Mcp/Tools/IssuesUpdate.php",
+                    "context": "backend",
+                    "role": "mcp_tool",
+                    "change": "modified",
+                    "namespace": "App\\Modules\\Issues\\Mcp\\Tools",
+                    "class": "IssuesUpdate",
+                    "class_type": "class",
+                    "description": "MCP tool that partially updates an issue.",
+                    "purpose": "Entry point for Claude to change an issue.",
+                    "summary": "Resolves and stores the milestone.",
+                    "functions": [
+                        {
+                            "name": "handle",
+                            "signature": "handle(Request $request): Response",
+                            "visibility": "public",
+                            "summary": "Applies the partial update."
+                        }
+                    ]
+                }
+            ],
+            "resources": [],
+            "edges": [
+                {
+                    "from": "test",
+                    "to": "page",
+                    "relation": "tests"
+                }
+            ]
+        },
+        "at": "2026-01-15T12:01:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"title\":\"Beta\",\"stage\":\"planned\",\"version\":1,\"references\":5,\"edges\":1}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 2,
+                    "graph_nodes": 6,
+                    "graph_references": 9,
+                    "graph_edges": 2
+                },
+                "B": {
+                    "graphs": 0,
+                    "graph_nodes": 0,
+                    "graph_references": 0,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_read_setup_animo",
+        "tool": "graphs-attach",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "ENG-1",
+            "title": "Ánimo",
+            "summary": "Link issues to milestones.",
+            "stage": "implemented",
+            "repo": "open-aims",
+            "ref": "feat/issue-milestones",
+            "references": [
+                {
+                    "id": "update",
+                    "file": "app/Modules/Issues/Mcp/Tools/IssuesUpdate.php",
+                    "context": "backend",
+                    "role": "mcp_tool",
+                    "change": "modified",
+                    "namespace": "App\\Modules\\Issues\\Mcp\\Tools",
+                    "class": "IssuesUpdate",
+                    "class_type": "class",
+                    "description": "MCP tool that partially updates an issue.",
+                    "purpose": "Entry point for Claude to change an issue.",
+                    "summary": "Resolves and stores the milestone.",
+                    "functions": [
+                        {
+                            "name": "handle",
+                            "signature": "handle(Request $request): Response",
+                            "visibility": "public",
+                            "summary": "Applies the partial update."
+                        }
+                    ]
+                }
+            ],
+            "resources": [],
+            "edges": []
+        },
+        "at": "2026-01-15T12:02:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"title\":\"Ánimo\",\"stage\":\"implemented\",\"version\":1,\"references\":3,\"edges\":0}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 3,
+                    "graph_nodes": 6,
+                    "graph_references": 12,
+                    "graph_edges": 2
+                },
+                "B": {
+                    "graphs": 0,
+                    "graph_nodes": 0,
+                    "graph_references": 0,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_read_setup_zeta",
+        "tool": "graphs-attach",
+        "as": "user_c",
+        "arguments": {
+            "owner_type": "project",
+            "owner": "zeta",
+            "title": "Zeta graph",
+            "summary": "Link issues to milestones.",
+            "stage": "observed",
+            "repo": "open-aims",
+            "ref": "main",
+            "references": [
+                {
+                    "id": "resolver",
+                    "file": "app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php",
+                    "context": "backend",
+                    "role": "mcp_tool",
+                    "change": "modified",
+                    "namespace": "App\\Modules\\Issues\\Mcp\\Tools",
+                    "class": "ResolvesIssueRefs",
+                    "class_type": "trait",
+                    "description": "MCP tool that partially updates an issue.",
+                    "purpose": "Entry point for Claude to change an issue.",
+                    "summary": "Resolves and stores the milestone.",
+                    "functions": [
+                        {
+                            "name": "resolveProjectMilestone",
+                            "signature": "resolveProjectMilestone(?int $projectId, string $reference): array",
+                            "visibility": "private",
+                            "summary": "Applies the partial update.",
+                            "lines": [
+                                10,
+                                42
+                            ],
+                            "side_effects": [
+                                "db_read"
+                            ],
+                            "throws": [
+                                "ModelNotFoundException"
+                            ],
+                            "change": "added"
+                        }
+                    ],
+                    "extends": "BaseResolver",
+                    "implements": [
+                        "Resolver"
+                    ]
+                }
+            ],
+            "resources": [
+                {
+                    "id": "table",
+                    "type": "table",
+                    "name": "project_milestones",
+                    "description": "Milestones of a project.",
+                    "change": "read"
+                }
+            ],
+            "edges": [
+                {
+                    "from": "open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php#IssuesUpdate::handle",
+                    "to": "resolver#resolveProjectMilestone",
+                    "relation": "calls"
+                },
+                {
+                    "from": "resolver#resolveProjectMilestone",
+                    "to": "table",
+                    "relation": "reads"
+                },
+                {
+                    "from": "open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php",
+                    "to": "open-aims:resources/js/pages/Graphs.vue",
+                    "relation": "renders",
+                    "label": "page"
+                }
+            ]
+        },
+        "at": "2026-01-15T12:03:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"project\",\"identifier\":\"zeta\",\"name\":\"Zeta\",\"url\":\"/projects/zeta\"},\"title\":\"Zeta graph\",\"stage\":\"observed\",\"version\":1,\"references\":4,\"edges\":3}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 4,
+                    "graph_nodes": 10,
+                    "graph_references": 16,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 0,
+                    "graph_nodes": 0,
+                    "graph_references": 0,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_read_setup_milestone",
+        "tool": "graphs-attach",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "milestone",
+            "owner": "Gamma",
+            "project_slug": "zeta",
+            "title": "Milestone graph",
+            "summary": "Link issues to milestones.",
+            "stage": "planned",
+            "repo": "open-aims",
+            "ref": "feat/issue-milestones",
+            "references": [
+                {
+                    "id": "update",
+                    "file": "app/Modules/Issues/Mcp/Tools/IssuesUpdate.php",
+                    "context": "backend",
+                    "role": "mcp_tool",
+                    "change": "modified",
+                    "namespace": "App\\Modules\\Issues\\Mcp\\Tools",
+                    "class": "IssuesUpdate",
+                    "class_type": "class",
+                    "description": "MCP tool that partially updates an issue.",
+                    "purpose": "Entry point for Claude to change an issue.",
+                    "summary": "Resolves and stores the milestone.",
+                    "functions": [
+                        {
+                            "name": "handle",
+                            "signature": "handle(Request $request): Response",
+                            "visibility": "public",
+                            "summary": "Applies the partial update."
+                        }
+                    ]
+                }
+            ],
+            "resources": [],
+            "edges": []
+        },
+        "at": "2026-01-15T12:04:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"milestone\",\"identifier\":\"<milestone:zeta/Gamma>\",\"name\":\"Gamma\",\"project_slug\":\"zeta\",\"url\":\"/projects/zeta/milestones/<milestone:zeta/Gamma>\"},\"title\":\"Milestone graph\",\"stage\":\"planned\",\"version\":1,\"references\":3,\"edges\":0}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 0,
+                    "graph_nodes": 0,
+                    "graph_references": 0,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_read_setup_b",
+        "tool": "graphs-attach",
+        "as": "user_b",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "OPS-1",
+            "title": "B graph",
+            "summary": "Link issues to milestones.",
+            "stage": "planned",
+            "repo": "open-aims",
+            "ref": "feat/issue-milestones",
+            "references": [
+                {
+                    "id": "update",
+                    "file": "app/Modules/Issues/Mcp/Tools/IssuesUpdate.php",
+                    "context": "backend",
+                    "role": "mcp_tool",
+                    "change": "modified",
+                    "namespace": "App\\Modules\\Issues\\Mcp\\Tools",
+                    "class": "IssuesUpdate",
+                    "class_type": "class",
+                    "description": "MCP tool that partially updates an issue.",
+                    "purpose": "Entry point for Claude to change an issue.",
+                    "summary": "Resolves and stores the milestone.",
+                    "functions": [
+                        {
+                            "name": "handle",
+                            "signature": "handle(Request $request): Response",
+                            "visibility": "public",
+                            "summary": "Applies the partial update."
+                        }
+                    ]
+                }
+            ],
+            "resources": [],
+            "edges": []
+        },
+        "at": "2026-01-15T12:04:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"issue\",\"identifier\":\"OPS-1\",\"name\":\"Provision staging cluster\",\"url\":\"/issues/OPS-1\"},\"title\":\"B graph\",\"stage\":\"planned\",\"version\":1,\"references\":3,\"edges\":0}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_issue_with_three_graphs",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "ENG-1"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"count\":3,\"graphs\":[{\"id\":\"<id:graph:1>\",\"title\":\"alpha\",\"stage\":\"planned\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":4,\"edges\":1,\"updated_at\":\"2026-01-15T12:00:00+00:00\"},{\"id\":\"<id:graph:2>\",\"title\":\"Ánimo\",\"stage\":\"implemented\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":3,\"edges\":0,\"updated_at\":\"2026-01-15T12:02:00+00:00\"},{\"id\":\"<id:graph:3>\",\"title\":\"Beta\",\"stage\":\"planned\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Two contexts.\",\"contexts\":[\"backend\",\"frontend\",\"tests\"],\"references\":5,\"edges\":1,\"updated_at\":\"2026-01-15T12:01:00+00:00\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_issue_lower_case_key",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": " eng-1 "
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"count\":3,\"graphs\":[{\"id\":\"<id:graph:1>\",\"title\":\"alpha\",\"stage\":\"planned\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":4,\"edges\":1,\"updated_at\":\"2026-01-15T12:00:00+00:00\"},{\"id\":\"<id:graph:2>\",\"title\":\"Ánimo\",\"stage\":\"implemented\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":3,\"edges\":0,\"updated_at\":\"2026-01-15T12:02:00+00:00\"},{\"id\":\"<id:graph:3>\",\"title\":\"Beta\",\"stage\":\"planned\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Two contexts.\",\"contexts\":[\"backend\",\"frontend\",\"tests\"],\"references\":5,\"edges\":1,\"updated_at\":\"2026-01-15T12:01:00+00:00\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_issue_without_graphs",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "ENG-2"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-2\",\"name\":\"Write onboarding guide\",\"url\":\"/issues/ENG-2\"},\"count\":0,\"graphs\":[]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_project_with_one_graph",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "project",
+            "owner": "zeta"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"owner\":{\"type\":\"project\",\"identifier\":\"zeta\",\"name\":\"Zeta\",\"url\":\"/projects/zeta\"},\"count\":1,\"graphs\":[{\"id\":\"<id:graph:1>\",\"title\":\"Zeta graph\",\"stage\":\"observed\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"main\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":4,\"edges\":3,\"updated_at\":\"2026-01-15T12:03:00+00:00\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_milestone_by_name",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "milestone",
+            "owner": "gamma",
+            "project_slug": "zeta"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"owner\":{\"type\":\"milestone\",\"identifier\":\"<milestone:zeta/Gamma>\",\"name\":\"Gamma\",\"project_slug\":\"zeta\",\"url\":\"/projects/zeta/milestones/<milestone:zeta/Gamma>\"},\"count\":1,\"graphs\":[{\"id\":\"<id:graph:1>\",\"title\":\"Milestone graph\",\"stage\":\"planned\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":3,\"edges\":0,\"updated_at\":\"2026-01-15T12:04:00+00:00\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_milestone_by_id",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "milestone",
+            "owner": "@milestone:zeta/Gamma"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"owner\":{\"type\":\"milestone\",\"identifier\":\"<milestone:zeta/Gamma>\",\"name\":\"Gamma\",\"project_slug\":\"zeta\",\"url\":\"/projects/zeta/milestones/<milestone:zeta/Gamma>\"},\"count\":1,\"graphs\":[{\"id\":\"<id:graph:1>\",\"title\":\"Milestone graph\",\"stage\":\"planned\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":3,\"edges\":0,\"updated_at\":\"2026-01-15T12:04:00+00:00\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_milestone_name_without_project",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "milestone",
+            "owner": "Gamma"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "A milestone name needs project_slug. Pass the milestone id otherwise."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_issue_trashed",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "ENG-4"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "ENG-4 not found."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_issue_of_another_workspace",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "OPS-1"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "OPS-1 not found."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_project_of_another_workspace",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "project",
+            "owner": "rollout"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Project 'rollout' not found."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_milestone_of_another_workspace",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "milestone",
+            "owner": "@milestone:B:rollout/Alpha"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Milestone <milestone:B:rollout/Alpha> not found."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_owner_type_invalid",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "cycle",
+            "owner": "ENG-1"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The selected owner type is invalid."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_owner_missing",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "issue"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The owner field is required."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_as_a_guest",
+        "tool": "graphs-list",
+        "as": "user_d",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "ENG-1"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"count\":3,\"graphs\":[{\"id\":\"<id:graph:1>\",\"title\":\"alpha\",\"stage\":\"planned\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":4,\"edges\":1,\"updated_at\":\"2026-01-15T12:00:00+00:00\"},{\"id\":\"<id:graph:2>\",\"title\":\"Ánimo\",\"stage\":\"implemented\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":3,\"edges\":0,\"updated_at\":\"2026-01-15T12:02:00+00:00\"},{\"id\":\"<id:graph:3>\",\"title\":\"Beta\",\"stage\":\"planned\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Two contexts.\",\"contexts\":[\"backend\",\"frontend\",\"tests\"],\"references\":5,\"edges\":1,\"updated_at\":\"2026-01-15T12:01:00+00:00\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_in_workspace_b",
+        "tool": "graphs-list",
+        "as": "user_b",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "OPS-1"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"owner\":{\"type\":\"issue\",\"identifier\":\"OPS-1\",\"name\":\"Provision staging cluster\",\"url\":\"/issues/OPS-1\"},\"count\":1,\"graphs\":[{\"id\":\"<id:graph:1>\",\"title\":\"B graph\",\"stage\":\"planned\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":3,\"edges\":0,\"updated_at\":\"2026-01-15T12:04:00+00:00\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_project_graph",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:Zeta graph"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"project\",\"identifier\":\"zeta\",\"name\":\"Zeta\",\"url\":\"/projects/zeta\"},\"title\":\"Zeta graph\",\"summary\":\"Link issues to milestones.\",\"stage\":\"observed\",\"repo\":\"open-aims\",\"ref\":\"main\",\"version\":1,\"updated_at\":\"2026-01-15T12:03:00+00:00\",\"references\":[{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php\",\"kind\":\"file\",\"file\":\"app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php\",\"namespace\":null,\"class\":null,\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":\"MCP tool that partially updates an issue.\",\"purpose\":\"Entry point for Claude to change an issue.\",\"summary\":\"Resolves and stores the milestone.\",\"meta\":null},{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php#ResolvesIssueRefs\",\"kind\":\"class\",\"file\":\"app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php\",\"namespace\":\"App\\\\Modules\\\\Issues\\\\Mcp\\\\Tools\",\"class\":\"ResolvesIssueRefs\",\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":\"MCP tool that partially updates an issue.\",\"purpose\":\"Entry point for Claude to change an issue.\",\"summary\":\"Resolves and stores the milestone.\",\"meta\":{\"extends\":\"BaseResolver\",\"implements\":[\"Resolver\"]}},{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php#ResolvesIssueRefs::resolveProjectMilestone\",\"kind\":\"function\",\"file\":\"app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php\",\"namespace\":\"App\\\\Modules\\\\Issues\\\\Mcp\\\\Tools\",\"class\":\"ResolvesIssueRefs\",\"function\":\"resolveProjectMilestone\",\"signature\":\"resolveProjectMilestone(?int $projectId, string $reference): array\",\"visibility\":\"private\",\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"added\",\"description\":null,\"purpose\":null,\"summary\":\"Applies the partial update.\",\"meta\":{\"lines\":[10,42],\"throws\":[\"ModelNotFoundException\"],\"signature\":\"resolveProjectMilestone(?int $projectId, string $reference): array\",\"visibility\":\"private\",\"side_effects\":[\"db_read\"]}},{\"key\":\"open-aims:resource:table:project_milestones\",\"kind\":\"resource\",\"file\":null,\"namespace\":null,\"class\":null,\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":\"table\",\"resource_name\":\"project_milestones\",\"context\":null,\"role\":null,\"change\":\"read\",\"description\":\"Milestones of a project.\",\"purpose\":null,\"summary\":null,\"meta\":null}],\"edges\":[{\"from\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php#IssuesUpdate::handle\",\"to\":\"open-aims:app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php#ResolvesIssueRefs::resolveProjectMilestone\",\"relation\":\"calls\",\"label\":null},{\"from\":\"open-aims:app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php#ResolvesIssueRefs::resolveProjectMilestone\",\"to\":\"open-aims:resource:table:project_milestones\",\"relation\":\"reads\",\"label\":null},{\"from\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"to\":\"open-aims:resources/js/pages/Graphs.vue\",\"relation\":\"renders\",\"label\":\"page\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_issue_graph",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:Beta"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"title\":\"Beta\",\"summary\":\"Two contexts.\",\"stage\":\"planned\",\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"version\":1,\"updated_at\":\"2026-01-15T12:01:00+00:00\",\"references\":[{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"kind\":\"file\",\"file\":\"app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"namespace\":null,\"class\":null,\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":\"MCP tool that partially updates an issue.\",\"purpose\":\"Entry point for Claude to change an issue.\",\"summary\":\"Resolves and stores the milestone.\",\"meta\":null},{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php#IssuesUpdate\",\"kind\":\"class\",\"file\":\"app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"namespace\":\"App\\\\Modules\\\\Issues\\\\Mcp\\\\Tools\",\"class\":\"IssuesUpdate\",\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":\"MCP tool that partially updates an issue.\",\"purpose\":\"Entry point for Claude to change an issue.\",\"summary\":\"Resolves and stores the milestone.\",\"meta\":null},{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php#IssuesUpdate::handle\",\"kind\":\"function\",\"file\":\"app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"namespace\":\"App\\\\Modules\\\\Issues\\\\Mcp\\\\Tools\",\"class\":\"IssuesUpdate\",\"function\":\"handle\",\"signature\":\"handle(Request $request): Response\",\"visibility\":\"public\",\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":null,\"purpose\":null,\"summary\":\"Applies the partial update.\",\"meta\":{\"signature\":\"handle(Request $request): Response\",\"visibility\":\"public\"}},{\"key\":\"open-aims:resources/js/pages/Graphs.vue\",\"kind\":\"file\",\"file\":\"resources/js/pages/Graphs.vue\",\"namespace\":null,\"class\":null,\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"frontend\",\"role\":\"page\",\"change\":\"modified\",\"description\":\"MCP tool that partially updates an issue.\",\"purpose\":\"Entry point for Claude to change an issue.\",\"summary\":\"Resolves and stores the milestone.\",\"meta\":null},{\"key\":\"open-aims:tests/Feature/GraphsTest.php\",\"kind\":\"file\",\"file\":\"tests/Feature/GraphsTest.php\",\"namespace\":null,\"class\":null,\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"tests\",\"role\":\"test\",\"change\":\"modified\",\"description\":\"MCP tool that partially updates an issue.\",\"purpose\":\"Entry point for Claude to change an issue.\",\"summary\":\"Resolves and stores the milestone.\",\"meta\":null}],\"edges\":[{\"from\":\"open-aims:tests/Feature/GraphsTest.php\",\"to\":\"open-aims:resources/js/pages/Graphs.vue\",\"relation\":\"tests\",\"label\":null}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_milestone_graph",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:Milestone graph"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"milestone\",\"identifier\":\"<milestone:zeta/Gamma>\",\"name\":\"Gamma\",\"project_slug\":\"zeta\",\"url\":\"/projects/zeta/milestones/<milestone:zeta/Gamma>\"},\"title\":\"Milestone graph\",\"summary\":\"Link issues to milestones.\",\"stage\":\"planned\",\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"version\":1,\"updated_at\":\"2026-01-15T12:04:00+00:00\",\"references\":[{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"kind\":\"file\",\"file\":\"app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"namespace\":null,\"class\":null,\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":\"MCP tool that partially updates an issue.\",\"purpose\":\"Entry point for Claude to change an issue.\",\"summary\":\"Resolves and stores the milestone.\",\"meta\":null},{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php#IssuesUpdate\",\"kind\":\"class\",\"file\":\"app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"namespace\":\"App\\\\Modules\\\\Issues\\\\Mcp\\\\Tools\",\"class\":\"IssuesUpdate\",\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":\"MCP tool that partially updates an issue.\",\"purpose\":\"Entry point for Claude to change an issue.\",\"summary\":\"Resolves and stores the milestone.\",\"meta\":null},{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php#IssuesUpdate::handle\",\"kind\":\"function\",\"file\":\"app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"namespace\":\"App\\\\Modules\\\\Issues\\\\Mcp\\\\Tools\",\"class\":\"IssuesUpdate\",\"function\":\"handle\",\"signature\":\"handle(Request $request): Response\",\"visibility\":\"public\",\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":null,\"purpose\":null,\"summary\":\"Applies the partial update.\",\"meta\":{\"signature\":\"handle(Request $request): Response\",\"visibility\":\"public\"}}],\"edges\":[]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_as_a_guest",
+        "tool": "graphs-get",
+        "as": "user_d",
+        "arguments": {
+            "id": "@graph:alpha"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"title\":\"alpha\",\"summary\":\"Link issues to milestones.\",\"stage\":\"planned\",\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"version\":1,\"updated_at\":\"2026-01-15T12:00:00+00:00\",\"references\":[{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"kind\":\"file\",\"file\":\"app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"namespace\":null,\"class\":null,\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":\"MCP tool that partially updates an issue.\",\"purpose\":\"Entry point for Claude to change an issue.\",\"summary\":\"Resolves and stores the milestone.\",\"meta\":null},{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php#IssuesUpdate\",\"kind\":\"class\",\"file\":\"app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"namespace\":\"App\\\\Modules\\\\Issues\\\\Mcp\\\\Tools\",\"class\":\"IssuesUpdate\",\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":\"MCP tool that partially updates an issue.\",\"purpose\":\"Entry point for Claude to change an issue.\",\"summary\":\"Resolves and stores the milestone.\",\"meta\":null},{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php#IssuesUpdate::handle\",\"kind\":\"function\",\"file\":\"app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"namespace\":\"App\\\\Modules\\\\Issues\\\\Mcp\\\\Tools\",\"class\":\"IssuesUpdate\",\"function\":\"handle\",\"signature\":\"handle(Request $request): Response\",\"visibility\":\"public\",\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":null,\"purpose\":null,\"summary\":\"Applies the partial update.\",\"meta\":{\"signature\":\"handle(Request $request): Response\",\"visibility\":\"public\"}},{\"key\":\"open-aims:resource:column:issues.project_milestone_id\",\"kind\":\"resource\",\"file\":null,\"namespace\":null,\"class\":null,\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":\"column\",\"resource_name\":\"issues.project_milestone_id\",\"context\":null,\"role\":null,\"change\":\"added\",\"description\":\"Milestone an issue belongs to.\",\"purpose\":null,\"summary\":null,\"meta\":null}],\"edges\":[{\"from\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php#IssuesUpdate::handle\",\"to\":\"open-aims:resource:column:issues.project_milestone_id\",\"relation\":\"writes\",\"label\":\"stores\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_of_another_workspace",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:B graph"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Graph <graph:B graph> not found."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_unknown_id",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": 99999999
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Graph 99999999 not found."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_id_zero",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": 0
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The id field must be at least 1."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_id_negative",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": -1
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The id field must be at least 1."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_id_not_a_number",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": "abc"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The id field must be an integer."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_id_numeric_string",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": "99999999"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Graph 99999999 not found."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_id_past_php_int_max",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": "9223372036854775808"
+        },
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The id field must be an integer."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_id_missing",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {},
+        "at": "2026-01-15T12:10:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The id field is required."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_without_confirm",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:alpha"
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Pass confirm=true to delete graph <graph:alpha> ('alpha')."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_confirm_false",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:alpha",
+            "confirm": false
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Pass confirm=true to delete graph <graph:alpha> ('alpha')."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_confirm_null",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:alpha",
+            "confirm": null
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Pass confirm=true to delete graph <graph:alpha> ('alpha')."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_confirm_one",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:alpha",
+            "confirm": 1
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Pass confirm=true to delete graph <graph:alpha> ('alpha')."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_confirm_string_one",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:alpha",
+            "confirm": "1"
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Pass confirm=true to delete graph <graph:alpha> ('alpha')."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_confirm_string_true",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:alpha",
+            "confirm": "true"
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The confirm field must be true or false."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_of_another_workspace",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:B graph",
+            "confirm": true
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Graph <graph:B graph> not found."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_unknown_id",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": 99999999,
+            "confirm": true
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Graph 99999999 not found."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_id_zero",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": 0,
+            "confirm": true
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The id field must be at least 1."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_id_negative",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": -1,
+            "confirm": true
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The id field must be at least 1."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_id_not_a_number",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": "abc",
+            "confirm": true
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The id field must be an integer."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_id_past_php_int_max",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": "9223372036854775808",
+            "confirm": true
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "The id field must be an integer."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 5,
+                    "graph_nodes": 10,
+                    "graph_references": 19,
+                    "graph_edges": 5
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_confirm_true",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:alpha",
+            "confirm": true
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"deleted\":true,\"id\":\"<id:graph:1>\",\"title\":\"alpha\"}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 4,
+                    "graph_nodes": 10,
+                    "graph_references": 15,
+                    "graph_edges": 4
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_again",
+        "tool": "graphs-delete",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:alpha",
+            "confirm": true
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Graph <graph:alpha> not found."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 4,
+                    "graph_nodes": 10,
+                    "graph_references": 15,
+                    "graph_edges": 4
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_after_delete",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:alpha"
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Graph <graph:alpha> not found."
+                }
+            ],
+            "isError": true
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 4,
+                    "graph_nodes": 10,
+                    "graph_references": 15,
+                    "graph_edges": 4
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_after_delete",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "ENG-1"
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"count\":2,\"graphs\":[{\"id\":\"<id:graph:1>\",\"title\":\"Ánimo\",\"stage\":\"implemented\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":3,\"edges\":0,\"updated_at\":\"2026-01-15T12:02:00+00:00\"},{\"id\":\"<id:graph:2>\",\"title\":\"Beta\",\"stage\":\"planned\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Two contexts.\",\"contexts\":[\"backend\",\"frontend\",\"tests\"],\"references\":5,\"edges\":1,\"updated_at\":\"2026-01-15T12:01:00+00:00\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 4,
+                    "graph_nodes": 10,
+                    "graph_references": 15,
+                    "graph_edges": 4
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_project_graph_after_delete",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:Zeta graph"
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"project\",\"identifier\":\"zeta\",\"name\":\"Zeta\",\"url\":\"/projects/zeta\"},\"title\":\"Zeta graph\",\"summary\":\"Link issues to milestones.\",\"stage\":\"observed\",\"repo\":\"open-aims\",\"ref\":\"main\",\"version\":1,\"updated_at\":\"2026-01-15T12:03:00+00:00\",\"references\":[{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php\",\"kind\":\"file\",\"file\":\"app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php\",\"namespace\":null,\"class\":null,\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":\"MCP tool that partially updates an issue.\",\"purpose\":\"Entry point for Claude to change an issue.\",\"summary\":\"Resolves and stores the milestone.\",\"meta\":null},{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php#ResolvesIssueRefs\",\"kind\":\"class\",\"file\":\"app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php\",\"namespace\":\"App\\\\Modules\\\\Issues\\\\Mcp\\\\Tools\",\"class\":\"ResolvesIssueRefs\",\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"modified\",\"description\":\"MCP tool that partially updates an issue.\",\"purpose\":\"Entry point for Claude to change an issue.\",\"summary\":\"Resolves and stores the milestone.\",\"meta\":{\"extends\":\"BaseResolver\",\"implements\":[\"Resolver\"]}},{\"key\":\"open-aims:app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php#ResolvesIssueRefs::resolveProjectMilestone\",\"kind\":\"function\",\"file\":\"app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php\",\"namespace\":\"App\\\\Modules\\\\Issues\\\\Mcp\\\\Tools\",\"class\":\"ResolvesIssueRefs\",\"function\":\"resolveProjectMilestone\",\"signature\":\"resolveProjectMilestone(?int $projectId, string $reference): array\",\"visibility\":\"private\",\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"mcp_tool\",\"change\":\"added\",\"description\":null,\"purpose\":null,\"summary\":\"Applies the partial update.\",\"meta\":{\"lines\":[10,42],\"throws\":[\"ModelNotFoundException\"],\"signature\":\"resolveProjectMilestone(?int $projectId, string $reference): array\",\"visibility\":\"private\",\"side_effects\":[\"db_read\"]}},{\"key\":\"open-aims:resource:table:project_milestones\",\"kind\":\"resource\",\"file\":null,\"namespace\":null,\"class\":null,\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":\"table\",\"resource_name\":\"project_milestones\",\"context\":null,\"role\":null,\"change\":\"read\",\"description\":\"Milestones of a project.\",\"purpose\":null,\"summary\":null,\"meta\":null}],\"edges\":[{\"from\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php#IssuesUpdate::handle\",\"to\":\"open-aims:app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php#ResolvesIssueRefs::resolveProjectMilestone\",\"relation\":\"calls\",\"label\":null},{\"from\":\"open-aims:app/Modules/Issues/Mcp/Tools/ResolvesIssueRefs.php#ResolvesIssueRefs::resolveProjectMilestone\",\"to\":\"open-aims:resource:table:project_milestones\",\"relation\":\"reads\",\"label\":null},{\"from\":\"open-aims:app/Modules/Issues/Mcp/Tools/IssuesUpdate.php\",\"to\":\"open-aims:resources/js/pages/Graphs.vue\",\"relation\":\"renders\",\"label\":\"page\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 4,
+                    "graph_nodes": 10,
+                    "graph_references": 15,
+                    "graph_edges": 4
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_delete_as_a_guest",
+        "tool": "graphs-delete",
+        "as": "user_d",
+        "arguments": {
+            "id": "@graph:Beta",
+            "confirm": true
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"deleted\":true,\"id\":\"<id:graph:1>\",\"title\":\"Beta\"}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 3,
+                    "graph_nodes": 10,
+                    "graph_references": 10,
+                    "graph_edges": 3
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_after_the_guests_delete",
+        "tool": "graphs-list",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "ENG-1"
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"count\":1,\"graphs\":[{\"id\":\"<id:graph:1>\",\"title\":\"Ánimo\",\"stage\":\"implemented\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":3,\"edges\":0,\"updated_at\":\"2026-01-15T12:02:00+00:00\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 3,
+                    "graph_nodes": 10,
+                    "graph_references": 10,
+                    "graph_edges": 3
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_list_b_after_the_deletes",
+        "tool": "graphs-list",
+        "as": "user_b",
+        "arguments": {
+            "owner_type": "issue",
+            "owner": "OPS-1"
+        },
+        "at": "2026-01-15T12:20:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"owner\":{\"type\":\"issue\",\"identifier\":\"OPS-1\",\"name\":\"Provision staging cluster\",\"url\":\"/issues/OPS-1\"},\"count\":1,\"graphs\":[{\"id\":\"<id:graph:1>\",\"title\":\"B graph\",\"stage\":\"planned\",\"version\":1,\"repo\":\"open-aims\",\"ref\":\"feat/issue-milestones\",\"summary\":\"Link issues to milestones.\",\"contexts\":[\"backend\"],\"references\":3,\"edges\":0,\"updated_at\":\"2026-01-15T12:04:00+00:00\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 3,
+                    "graph_nodes": 10,
+                    "graph_references": 10,
+                    "graph_edges": 3
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 3,
+                    "graph_references": 3,
+                    "graph_edges": 0
+                }
+            }
+        }
+    }
+]
