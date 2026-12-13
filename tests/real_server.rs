@@ -2155,33 +2155,23 @@ fn labels_ensure_waits_for_a_held_team_lock() {
 /// transaction is still open: `(table, index, lock mode, lock data)`.
 async fn locks_held_by(statement: impl AsyncFnOnce() -> laravel::Result<()>) -> Vec<(String, String, String, String)> {
     Box::pin(db::transaction(async |_| {
-        let thread = db::query!("SELECT PS_CURRENT_THREAD_ID()")
-            .scalar::<u64>()
-            .await?
-            .expect("a thread id");
+        let thread = this_thread().await;
         statement().await?;
-        let outside = db::default_connection()?.outside_transaction();
-        let rows = db::query!(
-            outside,
-            "SELECT OBJECT_NAME AS object, COALESCE(INDEX_NAME, '') AS index_name, LOCK_MODE AS mode,
-                    COALESCE(LOCK_DATA, '') AS data
-             FROM performance_schema.data_locks
-             WHERE THREAD_ID = {thread} AND LOCK_TYPE = 'RECORD'
-             ORDER BY OBJECT_NAME, INDEX_NAME, LOCK_DATA"
-        )
-        .select()
-        .await?;
-        Ok(rows
+        let mut rows: Vec<(String, String, String, String)> = locks_of_thread(thread)
+            .await
             .into_iter()
-            .map(|row| {
+            .filter(|lock| lock.kind == "RECORD")
+            .map(|lock| {
                 (
-                    row.try_get("object").expect("object"),
-                    row.try_get("index_name").expect("index"),
-                    row.try_get("mode").expect("mode"),
-                    row.try_get("data").expect("data"),
+                    lock.table,
+                    lock.index.unwrap_or_default(),
+                    lock.mode,
+                    lock.data.unwrap_or_default(),
                 )
             })
-            .collect())
+            .collect();
+        rows.sort();
+        Ok(rows)
     }))
     .await
     .expect("the probe transaction")
@@ -4641,18 +4631,23 @@ fn two_deletes_of_one_issue_resource_give_one_removal() {
         assert!(failures.is_empty(), "{failures:#?}");
     });
 }
-/// One row lock wait InnoDB lists now (`performance_schema.data_lock_waits`): the blocking lock's
-/// table, its `table.index mode` label, and the requesting lock's table. Index and mode only, no row
-/// data. Whole server.
+/// One row lock wait InnoDB lists now (`performance_schema.data_lock_waits`) on this test's own
+/// database: the blocking lock's table, its `table.index mode` label, and the requesting lock's
+/// table, and whether each lock is on a supremum pseudo-record (a gap to the end of an index or of
+/// its page). Index and mode only, no row data.
 struct LockWait {
     id: String,
     blocking_table: String,
     blocking: String,
     requesting_table: String,
     requesting: String,
+    blocking_supremum: bool,
+    requesting_supremum: bool,
 }
 
-/// The row lock waits InnoDB lists now, read on a connection outside any transaction.
+/// The row lock waits InnoDB lists now on the harness database (Task 4.7 fix round 1, m2: another
+/// database of the same server, the developer's own `graph_edges` included, is not counted), read on
+/// a connection outside any transaction.
 async fn current_lock_waits() -> Vec<LockWait> {
     let outside = db::default_connection().expect("a connection").outside_transaction();
     db::query!(
@@ -4661,10 +4656,13 @@ async fn current_lock_waits() -> Vec<LockWait> {
                 b.OBJECT_NAME AS blocking_table,
                 CONCAT(b.OBJECT_NAME, '.', COALESCE(b.INDEX_NAME, '-'), ' ', b.LOCK_MODE) AS blocking,
                 r.OBJECT_NAME AS requesting_table,
-                CONCAT(r.OBJECT_NAME, '.', COALESCE(r.INDEX_NAME, '-'), ' ', r.LOCK_MODE) AS requesting
+                CONCAT(r.OBJECT_NAME, '.', COALESCE(r.INDEX_NAME, '-'), ' ', r.LOCK_MODE) AS requesting,
+                CAST(COALESCE(b.LOCK_DATA = 'supremum pseudo-record', 0) AS SIGNED) AS blocking_supremum,
+                CAST(COALESCE(r.LOCK_DATA = 'supremum pseudo-record', 0) AS SIGNED) AS requesting_supremum
          FROM performance_schema.data_lock_waits w
          JOIN performance_schema.data_locks b ON b.ENGINE_LOCK_ID = w.BLOCKING_ENGINE_LOCK_ID
-         JOIN performance_schema.data_locks r ON r.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID"
+         JOIN performance_schema.data_locks r ON r.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
+         WHERE r.OBJECT_SCHEMA = DATABASE()"
     )
     .select()
     .await
@@ -4676,19 +4674,26 @@ async fn current_lock_waits() -> Vec<LockWait> {
         blocking: row.try_get("blocking").expect("blocking"),
         requesting_table: row.try_get("requesting_table").expect("requesting_table"),
         requesting: row.try_get("requesting").expect("requesting"),
+        blocking_supremum: row.try_get::<i64>("blocking_supremum").expect("blocking_supremum") != 0,
+        requesting_supremum: row.try_get::<i64>("requesting_supremum").expect("requesting_supremum") != 0,
     })
     .collect()
 }
 
 /// Every row lock wait listed while `done` is false, sampled every few milliseconds and counted once
-/// per requesting lock, as `blocking <- requesting`.
+/// per requesting lock, as `blocking <- requesting`, a lock on a supremum marked `(supremum)`.
 async fn sample_lock_waits(done: &std::cell::Cell<bool>) -> BTreeMap<String, usize> {
+    let mark = |supremum: bool| if supremum { " (supremum)" } else { "" };
     let mut waits: BTreeMap<String, String> = BTreeMap::new();
     while !done.get() {
         for wait in current_lock_waits().await {
-            waits
-                .entry(wait.id)
-                .or_insert(format!("{} <- {}", wait.blocking, wait.requesting));
+            waits.entry(wait.id).or_insert(format!(
+                "{}{} <- {}{}",
+                wait.blocking,
+                mark(wait.blocking_supremum),
+                wait.requesting,
+                mark(wait.requesting_supremum)
+            ));
         }
         laravel::task::sleep(Duration::from_millis(5)).await;
     }
@@ -5834,42 +5839,6 @@ fn a_graph_delete_queued_behind_a_committing_delete_answers_not_found() {
 // index and mode only). The counters cover the whole MySQL server: exact on CI's own service,
 // approximate on a shared one; the probes print them and assert on rows and answers.
 
-/// [`sample_lock_waits`] with each lock on the supremum pseudo-record marked `(supremum)`: such a lock
-/// covers the gap to the end of the index (or of its page), so an insert of any workspace at the end
-/// of that index waits behind it. Index, mode and that mark only; no key values are printed.
-async fn sample_lock_waits_marked(done: &std::cell::Cell<bool>) -> BTreeMap<String, usize> {
-    let mut waits: BTreeMap<String, String> = BTreeMap::new();
-    while !done.get() {
-        let outside = db::default_connection().expect("a connection").outside_transaction();
-        let rows = db::query!(
-            outside,
-            "SELECT w.REQUESTING_ENGINE_LOCK_ID AS id,
-                    CONCAT(b.OBJECT_NAME, '.', COALESCE(b.INDEX_NAME, '-'), ' ', b.LOCK_MODE,
-                           IF(b.LOCK_DATA = 'supremum pseudo-record', ' (supremum)', '')) AS blocking,
-                    CONCAT(r.OBJECT_NAME, '.', COALESCE(r.INDEX_NAME, '-'), ' ', r.LOCK_MODE,
-                           IF(r.LOCK_DATA = 'supremum pseudo-record', ' (supremum)', '')) AS requesting
-             FROM performance_schema.data_lock_waits w
-             JOIN performance_schema.data_locks b ON b.ENGINE_LOCK_ID = w.BLOCKING_ENGINE_LOCK_ID
-             JOIN performance_schema.data_locks r ON r.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID"
-        )
-        .select()
-        .await
-        .expect("performance_schema.data_lock_waits");
-        for row in rows {
-            let id: String = row.try_get("id").expect("id");
-            let blocking: String = row.try_get("blocking").expect("blocking");
-            let requesting: String = row.try_get("requesting").expect("requesting");
-            waits.entry(id).or_insert(format!("{blocking} <- {requesting}"));
-        }
-        laravel::task::sleep(Duration::from_millis(5)).await;
-    }
-    let mut histogram = BTreeMap::new();
-    for label in waits.into_values() {
-        *histogram.entry(label).or_default() += 1;
-    }
-    histogram
-}
-
 impl World {
     /// A same-origin `GET` asking for JSON from `web`'s browser; the status and the body.
     async fn web_get(&self, web: &Web, path: &str) -> (u16, String) {
@@ -6115,7 +6084,7 @@ fn attaches_sharing_fifty_new_nodes_never_fail_and_reads_alongside_never_fail() 
                 }
                 outcomes
             };
-            let (outcomes, reads, waits) = tokio::join!(batch, reads, sample_lock_waits_marked(&done));
+            let (outcomes, reads, waits) = tokio::join!(batch, reads, sample_lock_waits(&done));
             round_times.push(started.elapsed().as_secs_f64());
             tally(&mut histogram, &outcomes);
             tally(&mut reads_histogram, &reads);
@@ -6247,7 +6216,7 @@ fn same_title_attaches_to_one_owner_keep_one_graph_at_version_ten() {
                 done.set(true);
                 outcomes
             };
-            let (outcomes, waits) = tokio::join!(batch, sample_lock_waits_marked(&done));
+            let (outcomes, waits) = tokio::join!(batch, sample_lock_waits(&done));
             tally(&mut histogram, &outcomes);
             for (label, n) in waits {
                 *sampled.entry(label).or_default() += n;
@@ -6365,7 +6334,7 @@ fn a_graph_delete_racing_re_attaches_leaves_a_consistent_graph_or_none() {
                 done.set(true);
                 outcomes
             };
-            let (mut outcomes, waits) = tokio::join!(batch, sample_lock_waits_marked(&done));
+            let (mut outcomes, waits) = tokio::join!(batch, sample_lock_waits(&done));
             tally(&mut histogram, &outcomes);
             for (label, n) in waits {
                 *sampled.entry(label).or_default() += n;
@@ -6802,8 +6771,8 @@ fn locked_id(data: &str) -> Option<u64> {
 /// on `graphs` or `graph_nodes` is a row of another workspace or a gap (every record lock there is
 /// `REC_NOT_GAP` on a row of A), and B's first attach for the issue whose id follows A's issue (B's
 /// payload has no edges, so the side does not stop it) completes without waiting: no
-/// `data_lock_waits` entry other than A's own wait is seen during B's call, and the whole-server row
-/// lock wait counter does not move (A's wait was counted before B started). Red with the ingest's
+/// `data_lock_waits` entry on this test's database other than A's own wait is seen during B's call
+/// (the whole-server row lock wait counter is printed beside it, not asserted). Red with the ingest's
 /// graph read made a locking read (scratch run: A gap-locks the owner index, B waits 5 s and fails).
 /// The one lock allowed beyond A's rows is an `S` on a `PRIMARY` page's supremum taken by InnoDB's
 /// foreign-key check (printed): the gap between two pages of an auto-increment key.
@@ -6882,7 +6851,7 @@ fn a_held_attach_locks_nothing_of_another_workspace() {
                     db::default_connection().expect("a connection").outside_transaction(),
                     "SELECT w.REQUESTING_THREAD_ID AS r FROM performance_schema.data_lock_waits w
                      JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
-                     WHERE l.OBJECT_NAME = 'graph_edges'"
+                     WHERE l.OBJECT_SCHEMA = DATABASE() AND l.OBJECT_NAME = 'graph_edges'"
                 )
                 .select()
                 .await
@@ -7009,10 +6978,34 @@ fn a_held_attach_locks_nothing_of_another_workspace() {
             "B's first attach: {b_answer:?}"
         );
         assert!(foreign.is_empty(), "A holds locks beyond its own rows: {foreign:#?}");
+        // The waits sampled on this test's own database are the assertion (fix round 1, m2, m5);
+        // `counted` (InnoDB's whole-server counter) is printed only: another database of a shared
+        // server can move it.
         assert!(b_waits.is_empty(), "B waited while A was held: {b_waits:#?}");
-        // Whole-server counter: another client of a shared MySQL could move it (exact on CI's own).
-        assert_eq!(counted, 0, "no row lock wait while B ran");
     });
+}
+
+/// Drops the database its `DATABASE_URL` names (a harness database, checked) when it goes out of
+/// scope, through [`drop_database`] on a thread of its own, as [`Guard`] does.
+struct SiblingDatabase {
+    env: Vec<(&'static str, String)>,
+}
+
+impl Drop for SiblingDatabase {
+    fn drop(&mut self) {
+        let env = self.env.clone();
+        let dropped = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("a runtime");
+            runtime.block_on(drop_database(&env))
+        })
+        .join();
+        if !matches!(dropped, Ok(Ok(()))) {
+            eprintln!("could not drop the sibling database: {dropped:?}");
+        }
+    }
 }
 
 /// Brief item 7 (review 3.12 r3). The drop guard's application has a pool of ONE connection, so the
@@ -7073,9 +7066,16 @@ fn the_drop_guard_kills_from_the_one_connection_it_reads_with() {
         .expect("the pool probe");
         eprintln!("[real_server] drop_guard: two statements at once ran on connections {ids:?}");
         assert_eq!(ids.0, ids.1, "the guard's pool has one connection");
+        // Dropped by `_sibling` on every way out from here, a failed assertion included (fix round 1,
+        // m4); `DROP … IF EXISTS` first, should an earlier run have left it.
+        let _sibling = SiblingDatabase {
+            env: sibling_env.clone(),
+        };
         db::default_connection()
             .expect("a connection")
-            .query(sql(format!("CREATE DATABASE IF NOT EXISTS `{sibling}`")))
+            .query(sql(format!(
+                "DROP DATABASE IF EXISTS `{sibling}`; CREATE DATABASE `{sibling}`"
+            )))
             .unprepared()
             .await
             .expect("the sibling database");
