@@ -1292,6 +1292,9 @@ async fn the_force_delete_takes_the_graphs_of_the_project_and_its_milestones(app
         graph_with_rows(ws_id, OWNER_ISSUE, world.earlier.id, nodes).await?,
         graph_with_rows(ws_id, OWNER_PROJECT, world.other.id, nodes).await?,
         graph_with_rows(b.workspace.id, OWNER_ISSUE, world.project.id, b_nodes).await?,
+        // Review m4: A's graph of an issue whose id is the project's (ids of different tables may
+        // coincide): only `owner_type` tells it from the project's graph.
+        graph_with_rows(ws_id, OWNER_ISSUE, world.project.id, nodes).await?,
     ];
 
     let response = app.delete("/projects/mobile").acting_as(&a.user).await;
