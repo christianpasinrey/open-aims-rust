@@ -1634,6 +1634,49 @@ async fn the_shared_project_writes_answer_not_found_for_a_project_trashed_since_
     Ok(())
 }
 
+/// Task 4.1 (3.13 carried): a milestone trashed on its own after the route read it, its project live,
+/// is the route's `404 Milestone not found.` (the door's refusal of the milestone lock, mapped as task
+/// 3.12's `gone_since_read`), not the door's `403`; nothing is written and no activity is recorded.
+#[laravel::test]
+async fn a_milestone_edit_answers_not_found_for_a_milestone_trashed_since_read(
+    app: Application,
+) -> laravel::Result<()> {
+    use app::modules::projects::milestones::{MilestoneEdit, save_milestone_edit};
+    use laravel::validation::Sometimes;
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, slug: "raced-milestone" }).await?;
+    let found = milestone(&project, "m1", None).await?;
+    ws.trash(&found).await?;
+    let activities = || async {
+        ProjectActivity::query()
+            .filter(ProjectActivity::project_id.eq(project.id))
+            .count()
+            .await
+    };
+    let before = activities().await?;
+
+    let edit = MilestoneEdit {
+        name: Sometimes::Present("late".into()),
+        ..MilestoneEdit::default()
+    };
+    let error = save_milestone_edit(&ws, &project, &found, edit)
+        .await
+        .expect_err("refused");
+    assert_eq!(
+        (error.status().as_u16(), error.to_string()),
+        (404, "Milestone not found.".to_owned())
+    );
+    let row = ProjectMilestone::query()
+        .filter(ProjectMilestone::id.eq(found.id))
+        .first()
+        .await?
+        .expect("the milestone");
+    assert_eq!(row.name, "m1", "nothing written");
+    assert_eq!(activities().await?, before, "no activity");
+    Ok(())
+}
+
 /// Task 3.12 review r2: the shared issue writes map the door's refusal on the issue's own row, for an
 /// issue read before a project trash took it, to `IssueNotFound::Issue` (the page's `404 Issue not
 /// found.`, each tool's lookup text), writing nothing. The race itself is the real-server probe

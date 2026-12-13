@@ -138,20 +138,28 @@ pub async fn destroy(
 
     let removed = db::transaction(async |_| {
         let locked = ws.lock(&cycle).await?;
-        // A current read (`FOR UPDATE`), not a plain one: the cycle's lock statement carries the
-        // door's scope as a subquery on `teams`, a consistent read that may open this transaction's
-        // snapshot before the lock wait ends, and a plain read in that snapshot would still see a
-        // resource a concurrent delete removed while this one waited (final review m7). The
-        // project's lock has no subquery (`projects.workspace_id` is its own column).
-        let Some(resource) = ws
+        // The id comes from the URL: it is looked up with a plain read under the locked cycle, so an id
+        // that names no resource of the cycle (another workspace's, or none) never reaches a locking
+        // read (no record or gap lock on rows it does not own; task 4.1, 3.13 m7). Then the row found
+        // is read again `FOR UPDATE`, a current read: the cycle's lock statement carries the door's
+        // scope as a subquery on `teams`, a consistent read that may open this transaction's snapshot
+        // before the lock wait ends, so the plain read may still see a resource a concurrent delete
+        // removed while this one waited; the current read does not, and that delete is a 404 (final
+        // review m7). The project's lock has no subquery (`projects.workspace_id` is its own column).
+        let not_found = || laravel::abort_with(404, "Resource not found.");
+        let found = ws
             .query::<CycleResource>()
             .filter(CycleResource::cycle_id.eq(locked.id) & CycleResource::id.eq(id.unwrap_or(0)))
+            .first()
+            .await?
+            .ok_or_else(not_found)?;
+        let resource = ws
+            .query::<CycleResource>()
+            .filter(CycleResource::cycle_id.eq(locked.id) & CycleResource::id.eq(found.id))
             .lock_for_update()
             .first()
             .await?
-        else {
-            return Err(laravel::abort_with(404, "Resource not found."));
-        };
+            .ok_or_else(not_found)?;
         let media = files::delete_media_of(&ws, &resource).await?;
         ws.force_delete(&resource).await?;
         Ok(media)

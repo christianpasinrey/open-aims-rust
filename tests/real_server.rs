@@ -3731,9 +3731,11 @@ fn member_adds_of_one_user_make_one_row_and_one_activity() {
 /// `ws.pivot(..).attach` reads `project_labels WHERE project_id = ? FOR UPDATE`: for a project with
 /// no links that read locks the gap after the last existing entry, which every label-less project
 /// above the highest labelled one shares, and each insert then waits for the others' gap locks: a
-/// deadlock, a `500` for the victim. The root now runs under `transaction_with_attempts(3, ..)`
-/// (re-runnable: nothing leaves the database). No answer may fail; every project gets its label.
-/// Prints the deadlocks InnoDB counted (absorbed by the retry).
+/// deadlock, a `500` for the victim. The root runs under `actions::deadlocks::retrying_deadlocks`
+/// (five whole-root attempts with a short random pause; re-runnable: nothing leaves the database).
+/// Since task 4.1 (D73) the attach reads the links with `Pivot::attach_locked`, plainly under the
+/// project's lock, so there is no gap lock left to deadlock on; the retry stays as a backstop. No
+/// answer may fail; every project gets its label. Prints the deadlocks InnoDB counted.
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn first_label_attaches_on_different_projects_never_fail() {
@@ -4497,3 +4499,507 @@ fn first_attaches_through_the_door_never_deadlock() {
     });
 }
 // ---- end Phase 4 task 0 ----
+
+// ---- Phase 4 task 1 ----
+
+/// Task 4.1 (D73): the first label of a hundred label-less issues at once, each request on a different
+/// issue, three rounds through the web `PATCH /issues/{identifier}` and three through `issues-update`.
+/// `issues::write::save_edit` locks the issue first, then syncs its labels with `Pivot::sync_locked`
+/// (the links read plainly under that lock). With `sync`'s `FOR UPDATE` read, an issue with no links
+/// locks the gap after the highest labelled issue, which every one of these issues shares, and the
+/// inserts deadlock; `transaction_with_attempts(3, ..)` stays as a backstop. No answer may fail; every
+/// issue gets its one link. Prints the deadlocks InnoDB counted (whole-server counter).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn first_label_edits_on_many_label_less_issues_never_fail() {
+    const ROUNDS: u64 = 3;
+    const AT_ONCE: u64 = 100;
+    real_test("first_label_edits", 2 * ROUNDS * AT_ONCE, async |w| {
+        let label = &w.labels[0];
+        let before = w.lock_errors().await;
+        let web = w.web_session(&w.ada.user).await;
+        let mut histogram = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        for round in 0..2 * ROUNDS {
+            let through_tool = round >= ROUNDS;
+            let issues: Vec<&Issue> = (1..=AT_ONCE).map(|n| w.issue(round * AT_ONCE + n)).collect();
+            let calls: Vec<Call<'_>> = issues
+                .iter()
+                .map(|issue| {
+                    if through_tool {
+                        call(
+                            w,
+                            &w.ada,
+                            "issues-update",
+                            json!({ "identifier": identifier(issue), "labels": [label.name], "skip_plan": true }),
+                        )
+                    } else {
+                        let web = &web;
+                        let path = format!("/issues/{}", identifier(issue));
+                        let call: Call<'_> = Box::pin(async move {
+                            let (status, body) = w.web_patch(web, &path, json!({ "labels": [label.id] })).await;
+                            Outcome::Web(status, body)
+                        });
+                        call
+                    }
+                })
+                .collect();
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            failures.extend(
+                outcomes
+                    .iter()
+                    .filter(|outcome| !matches!(outcome, Outcome::Web(302, _) | Outcome::Tool(Answer::Done(_))))
+                    .map(|outcome| format!("round {round}: {outcome:?}")),
+            );
+            let (first, last) = (issues[0].id, issues[issues.len() - 1].id);
+            let links = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM issue_labels WHERE issue_id BETWEEN {first} AND {last} AND label_id = {}",
+                    label.id
+                )))
+                .await;
+            if failures.is_empty() {
+                assert_eq!(links, AT_ONCE as i64, "round {round}: one link per issue");
+            }
+        }
+        print_histogram("first_label_edits", &histogram);
+        let deadlocks = (w.lock_errors().await - before).deadlocks;
+        eprintln!(
+            "[real_server] first_label_edits: {} failed of {}, deadlocks {deadlocks}",
+            failures.len(),
+            2 * ROUNDS * AT_ONCE,
+        );
+        assert!(failures.is_empty(), "{failures:#?}");
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
+        // Asserted because the retries would hide a return of the gap lock (review m8).
+        assert_eq!(deadlocks, 0, "no deadlock");
+    });
+}
+
+/// Task 4.1 (D76): two `DELETE /issues/{identifier}/resources/{id}` of one resource at once, twenty
+/// rounds. The delete locks the issue first and reads the resource inside that transaction, so one
+/// answers `302` and the other `404 Resource not found.`, and one `resource_removed` is recorded.
+/// Before, the resource was read before the transaction with no lock: both requests could pass the
+/// lookup, and the loser's `force_delete` then met a row already gone.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn two_deletes_of_one_issue_resource_give_one_removal() {
+    real_test("issue_resource_deletes", 1, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let issue = w.issue(1);
+        let mut histogram = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        for round in 0..20 {
+            let (status, body) = w
+                .web_post(
+                    &web,
+                    &format!("/issues/{}/resources", identifier(issue)),
+                    json!({ "type": "link", "name": format!("r{round}"), "url": "https://example.test/r" }),
+                )
+                .await;
+            assert_eq!(status, 302, "round {round}: the resource: {body}");
+            let id = w
+                .numbers(sql(format!(
+                    "SELECT MAX(id) AS n FROM issue_resources WHERE issue_id = {}",
+                    issue.id
+                )))
+                .await[0];
+            let removed = || {
+                sql(format!(
+                    "SELECT COUNT(*) FROM issue_activities WHERE issue_id = {} AND kind = 'resource_removed'",
+                    issue.id
+                ))
+            };
+            let before = w.count(removed()).await;
+            let path = format!("/issues/{}/resources/{id}", identifier(issue));
+            let outcomes = at_once(vec![delete(w, &web, path.clone()), delete(w, &web, path)]).await;
+            tally(&mut histogram, &outcomes);
+            let mut statuses: Vec<String> = outcomes.iter().map(Outcome::label).collect();
+            statuses.sort();
+            if statuses.first().map(String::as_str) != Some("web 302")
+                || !statuses.get(1).is_some_and(|other| other.starts_with("web 404"))
+            {
+                failures.push(format!("round {round}: {statuses:?}"));
+            }
+            let added = w.count(removed()).await - before;
+            if added != 1 {
+                failures.push(format!("round {round}: {added} resource_removed rows"));
+            }
+        }
+        print_histogram("issue_resource_deletes", &histogram);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+/// One row lock wait InnoDB lists now (`performance_schema.data_lock_waits`): the blocking lock's
+/// table, its `table.index mode` label, and the requesting lock's table. Index and mode only, no row
+/// data. Whole server.
+struct LockWait {
+    id: String,
+    blocking_table: String,
+    blocking: String,
+    requesting_table: String,
+    requesting: String,
+}
+
+/// The row lock waits InnoDB lists now, read on a connection outside any transaction.
+async fn current_lock_waits() -> Vec<LockWait> {
+    let outside = db::default_connection().expect("a connection").outside_transaction();
+    db::query!(
+        outside,
+        "SELECT w.REQUESTING_ENGINE_LOCK_ID AS id,
+                b.OBJECT_NAME AS blocking_table,
+                CONCAT(b.OBJECT_NAME, '.', COALESCE(b.INDEX_NAME, '-'), ' ', b.LOCK_MODE) AS blocking,
+                r.OBJECT_NAME AS requesting_table,
+                CONCAT(r.OBJECT_NAME, '.', COALESCE(r.INDEX_NAME, '-'), ' ', r.LOCK_MODE) AS requesting
+         FROM performance_schema.data_lock_waits w
+         JOIN performance_schema.data_locks b ON b.ENGINE_LOCK_ID = w.BLOCKING_ENGINE_LOCK_ID
+         JOIN performance_schema.data_locks r ON r.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID"
+    )
+    .select()
+    .await
+    .expect("performance_schema.data_lock_waits")
+    .into_iter()
+    .map(|row| LockWait {
+        id: row.try_get("id").expect("id"),
+        blocking_table: row.try_get("blocking_table").expect("blocking_table"),
+        blocking: row.try_get("blocking").expect("blocking"),
+        requesting_table: row.try_get("requesting_table").expect("requesting_table"),
+        requesting: row.try_get("requesting").expect("requesting"),
+    })
+    .collect()
+}
+
+/// Every row lock wait listed while `done` is false, sampled every few milliseconds and counted once
+/// per requesting lock, as `blocking <- requesting`.
+async fn sample_lock_waits(done: &std::cell::Cell<bool>) -> BTreeMap<String, usize> {
+    let mut waits: BTreeMap<String, String> = BTreeMap::new();
+    while !done.get() {
+        for wait in current_lock_waits().await {
+            waits
+                .entry(wait.id)
+                .or_insert(format!("{} <- {}", wait.blocking, wait.requesting));
+        }
+        laravel::task::sleep(Duration::from_millis(5)).await;
+    }
+    let mut histogram = BTreeMap::new();
+    for label in waits.into_values() {
+        *histogram.entry(label).or_default() += 1;
+    }
+    histogram
+}
+
+/// Task 4.1 fix rounds 1 and 2 (reviews I1, N1, N3). The graph owner index (`owner_type`, `owner_id`,
+/// `title`) is not scoped by workspace.
+///
+/// - `delete_graphs` never holds another workspace's graph create: `force_delete_all` reads the
+///   matching keys plainly and locks only the rows found, so an owner with no graph locks nothing on
+///   that index. Forced: A's two graph deletes of a graph-less project held open in a transaction; B's
+///   first graph for the next owner id must not queue on A's locks. Red with the locking range read.
+/// - A whole `force_delete_project` does delay that create until it commits (ruled accepted, N1/O1):
+///   `force_delete(project)`'s polymorphic graph count is `FOR SHARE` and, finding no row, gap-locks
+///   the index. Forced: A's force delete held after its checks (a side transaction keeps one of the
+///   project's `project_teams` rows `FOR SHARE`, so A's cascade waits there); B's first graph for the
+///   next owner id queues behind A on `graphs`; once the side and then A commit, B's create succeeds.
+/// - Concurrently, five rounds of twenty force deletes of graph-less projects in A against twenty first
+///   graphs in B with interleaved owner ids: every call succeeds; deadlocks and lock wait timeouts
+///   asserted 0 (whole-server counters); the row lock waits are sampled and printed by index and mode.
+/// - The plans of `force_delete_all`'s per-chunk lock and delete (the statements the door sends, values
+///   inlined) use the primary key (`EXPLAIN`), so they take record locks only. Red with the lock
+///   carrying the filter (the owner index) and with it carrying the scope (the workspace index).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_creates() {
+    use app::modules::graphs::lifecycle::delete_graphs_of_owners;
+    use app::modules::graphs::models::{Graph, OWNER_MILESTONE, OWNER_PROJECT};
+    use app::modules::projects::lifecycle::force_delete_project;
+    /// A call of the mixed batch, with what it was.
+    type Labelled<'a> = std::pin::Pin<Box<dyn Future<Output = (String, laravel::Result<()>)> + 'a>>;
+    real_test("graph_force_deletes", 0, async |w| {
+        let ws_a = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        create!(WorkspaceMember::factory() { workspace: &workspace_b, user: &w.ben.user, role: "owner" })
+            .await
+            .expect("Ben owns B");
+        let ws_b = CurrentWorkspace::for_member(workspace_b.clone(), w.ben.user.id)
+            .await
+            .expect("the door")
+            .expect("Ben is a member of B");
+        let project_of_b = async |slug: String| {
+            create!(Project::factory() {
+                workspace: &workspace_b,
+                name: slug.clone(),
+                slug: slug,
+                creator_user_id: w.ben.user.id,
+            })
+            .await
+            .expect("a project of B")
+        };
+        let first_graph_of = async |owner_id: u64| {
+            db::transaction(async |_| {
+                ws_b.create(
+                    Graph::create()
+                        .owner_type(OWNER_PROJECT)
+                        .owner_id(owner_id)
+                        .title("first")
+                        .summary("s")
+                        .stage("planned")
+                        .repo("acme/app")
+                        .ref_("main"),
+                )
+                .await
+            })
+            .await
+            .map(|_| ())
+        };
+        let before = w.lock_errors().await;
+        let mut failures: Vec<String> = Vec::new();
+        let mut sampled: BTreeMap<String, usize> = BTreeMap::new();
+        for round in 0..5 {
+            let (mut mine, mut theirs) = (Vec::new(), Vec::new());
+            for n in 0..20 {
+                mine.push(w.project(&format!("gone-{round}-{n}")).await);
+                theirs.push(project_of_b(format!("b-{round}-{n}")).await);
+            }
+            for project in &mine {
+                trash_project(&ws_a, project).await.expect("trashed");
+            }
+            let mut calls: Vec<Labelled<'_>> = Vec::new();
+            for (project, owner) in mine.iter().zip(&theirs) {
+                let ws_a = &ws_a;
+                calls.push(Box::pin(async move {
+                    (
+                        format!("force delete {}", project.slug),
+                        force_delete_project(ws_a, project).await,
+                    )
+                }));
+                let first_graph_of = &first_graph_of;
+                calls.push(Box::pin(async move {
+                    (format!("graph of {}", owner.slug), first_graph_of(owner.id).await)
+                }));
+            }
+            let count = calls.len();
+            let done = std::cell::Cell::new(false);
+            let batch = async {
+                let outcomes: Vec<(String, laravel::Result<()>)> = stream::iter(calls).buffered(count).collect().await;
+                done.set(true);
+                outcomes
+            };
+            let (outcomes, waits) = tokio::join!(batch, sample_lock_waits(&done));
+            for (label, n) in waits {
+                *sampled.entry(label).or_default() += n;
+            }
+            failures.extend(
+                outcomes
+                    .into_iter()
+                    .filter_map(|(what, outcome)| outcome.err().map(|error| format!("round {round}: {what}: {error}"))),
+            );
+        }
+        let seen = w.lock_errors().await - before;
+        eprintln!(
+            "[real_server] graph_force_deletes: {} failed of 200, deadlocks {}, lock wait timeouts {}, row lock waits {}",
+            failures.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        eprintln!("[real_server] graph_force_deletes: sampled waits (blocking <- requesting): {sampled:#?}");
+        assert!(failures.is_empty(), "{failures:#?}");
+        // Whole-server counters: another client of a shared MySQL could disturb them.
+        assert_eq!(
+            (seen.deadlocks, seen.timeouts),
+            (0, 0),
+            "no deadlock, no lock wait timeout"
+        );
+
+        // The order forced, `delete_graphs` alone: A's two graph deletes of a graph-less project run in a
+        // transaction the test holds open; B creates the first graph of the project made right after
+        // A's (the next owner id). B must not queue on A's locks.
+        let lonely = w.project("lonely").await;
+        let next = project_of_b("next".to_owned()).await;
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+        let held = db::transaction(async |_| {
+            let thread = this_thread().await;
+            delete_graphs_of_owners(&ws_a, OWNER_PROJECT, Graph::owner_id.eq(lonely.id)).await?;
+            let milestones = ws_a
+                .query_with_trashed::<ProjectMilestone>()
+                .filter(ProjectMilestone::project_id.eq(lonely.id))
+                .select_column(ProjectMilestone::id);
+            delete_graphs_of_owners(&ws_a, OWNER_MILESTONE, Graph::owner_id.is_in(milestones)).await?;
+            let _ = ready_tx.send(());
+            Ok(a_waiter_on(thread, Duration::from_secs(2)).await)
+        });
+        let create = async {
+            ready_rx.await.expect("A's deletes ran");
+            first_graph_of(next.id).await
+        };
+        let (waited, created) = tokio::join!(Box::pin(held), create);
+        let waited = waited.expect("A's transaction");
+        eprintln!("[real_server] graph_force_deletes: delete_graphs held, B queued on A's locks: {waited}");
+        assert!(created.is_ok(), "B's graph: {created:?}");
+        assert!(
+            !waited,
+            "B's first graph waited for A's graph deletes of a graph-less project"
+        );
+
+        // The order forced, the whole force delete: A's `force_delete_project` held after its checks
+        // (its cascade into `project_teams` waits for the side transaction's `FOR SHARE`), B's first graph
+        // of the next owner id queues behind A on `graphs`, the side commits, A commits, B's create
+        // succeeds.
+        let held_project = w.project("held").await;
+        db::query!(
+            "INSERT INTO project_teams (project_id, team_id, created_at, updated_at) \
+             VALUES ({held_project.id}, {w.team.id}, NOW(), NOW())"
+        )
+        .update()
+        .await
+        .expect("the project on the team");
+        let neighbour = project_of_b("neighbour".to_owned()).await;
+        trash_project(&ws_a, &held_project).await.expect("trashed");
+        let (side_tx, side_rx) = tokio::sync::oneshot::channel::<()>();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = db::transaction(async |_| {
+            db::query!("SELECT id FROM project_teams WHERE project_id = {held_project.id} FOR SHARE")
+                .select()
+                .await?;
+            let _ = side_tx.send(());
+            let _ = release_rx.await;
+            Ok(())
+        });
+        let force_delete = async {
+            side_rx.await.expect("the side transaction holds the link");
+            force_delete_project(&ws_a, &held_project).await
+        };
+        let control = async {
+            // A queues on the side's `project_teams` lock: its walk and polymorphic checks are done.
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.blocking_table == "project_teams")
+            {
+                assert!(Instant::now() < deadline, "A never reached its cascade");
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let watch = async {
+                let deadline = Instant::now() + Duration::from_secs(3);
+                let mut queued: Vec<String> = Vec::new();
+                while queued.is_empty() && Instant::now() < deadline {
+                    queued = current_lock_waits()
+                        .await
+                        .into_iter()
+                        .filter(|wait| wait.requesting_table == "graphs")
+                        .map(|wait| format!("{} <- {}", wait.blocking, wait.requesting))
+                        .collect();
+                    laravel::task::sleep(Duration::from_millis(10)).await;
+                }
+                let _ = release_tx.send(());
+                queued
+            };
+            tokio::join!(watch, first_graph_of(neighbour.id))
+        };
+        let (side, deleted, (queued, created)) = tokio::join!(Box::pin(side), force_delete, control);
+        side.expect("the side transaction");
+        eprintln!("[real_server] graph_force_deletes: force delete held, B queued on: {queued:?}");
+        assert!(deleted.is_ok(), "A's force delete: {deleted:?}");
+        assert!(
+            !queued.is_empty(),
+            "B's first graph beside a held force delete did not queue on A (the accepted wait is gone?)"
+        );
+        assert!(
+            created.is_ok(),
+            "B's graph waits, then is created once A commits: {created:?}"
+        );
+
+        // N3: the plan of the per-chunk lock. Capture the statement the door sends for an owner with two
+        // graphs (in a transaction rolled back), inline its values, and EXPLAIN it.
+        let pair = w.project("pair").await;
+        let mut pair_graphs = Vec::new();
+        for title in ["one", "two"] {
+            let graph = ws_a
+                .create(
+                    Graph::create()
+                        .owner_type(OWNER_PROJECT)
+                        .owner_id(pair.id)
+                        .title(title)
+                        .summary("s")
+                        .stage("planned")
+                        .repo("acme/app")
+                        .ref_("main"),
+                )
+                .await
+                .expect("a graph of the pair");
+            pair_graphs.push(graph.id);
+        }
+        // The lock and the delete of the chunk, as the door sends them.
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(&'static str, String)>::new()));
+        let sink = std::sync::Arc::clone(&captured);
+        db::manager().before_executing(move |query| {
+            let sql = query.sql.to_lowercase();
+            let kind = if sql.starts_with("delete from `graphs`") {
+                Some("delete")
+            } else if sql.contains("from `graphs`") && sql.contains("for update") && sql.contains("`graphs`.`id` in (")
+            {
+                Some("lock")
+            } else {
+                None
+            };
+            if let Some(kind) = kind {
+                sink.lock().unwrap().push((kind, query.sql.clone()));
+            }
+            Ok(())
+        });
+        let rolled_back: laravel::Result<()> = db::transaction(async |_| {
+            delete_graphs_of_owners(&ws_a, OWNER_PROJECT, Graph::owner_id.eq(pair.id)).await?;
+            Err(laravel::Error::msg("roll back"))
+        })
+        .await;
+        assert!(rolled_back.is_err());
+        let statements = captured.lock().unwrap().clone();
+        assert_eq!(
+            statements.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(),
+            ["lock", "delete"],
+            "{statements:#?}"
+        );
+        for (kind, statement) in statements {
+            let mut ids = pair_graphs.iter();
+            let mut inlined = String::new();
+            for (n, part) in statement.split('?').enumerate() {
+                if n > 0 {
+                    let before = inlined.to_lowercase();
+                    let value = if before.ends_with("`workspace_id` = ") {
+                        w.workspace.id.to_string()
+                    } else if before.ends_with("`owner_type` = ") {
+                        format!("'{}'", OWNER_PROJECT.replace('\\', "\\\\"))
+                    } else if before.ends_with("`owner_id` = ") {
+                        pair.id.to_string()
+                    } else {
+                        ids.next().expect("one id per key placeholder").to_string()
+                    };
+                    inlined.push_str(&value);
+                }
+                inlined.push_str(part);
+            }
+            let plan = db::default_connection()
+                .expect("a connection")
+                .query(sql(format!("EXPLAIN {inlined}")))
+                .select()
+                .await
+                .expect("EXPLAIN");
+            let keys: Vec<Option<String>> = plan
+                .iter()
+                .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some("graphs"))
+                .map(|row| row.try_get::<Option<String>>("key").expect("key"))
+                .collect();
+            eprintln!("[real_server] graph_force_deletes: the per-chunk {kind}'s plan uses {keys:?}");
+            assert_eq!(
+                keys,
+                [Some("PRIMARY".to_owned())],
+                "the {kind} is served by the primary key"
+            );
+        }
+    });
+}
+// ---- end Phase 4 task 1 ----
