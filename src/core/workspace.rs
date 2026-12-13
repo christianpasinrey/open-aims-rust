@@ -306,31 +306,36 @@ fn parent_owns<P: WorkspaceOwned + Model<Key = u64>>(
     col(format!("{table}.{column}")).is_in(parents.select_column(P::META.key))
 }
 
-/// The workspace id the ownership comparisons below render their conditions with.
-const PROBE_WORKSPACE: u64 = 1;
+/// The workspace ids the ownership comparisons below render their conditions with: two, so a scope
+/// that ignores its argument cannot compare equal by chance.
+const PROBE_WORKSPACES: [u64; 2] = [1, 2];
 
 /// Whether `M`'s scope is its own `workspace_id` column alone, so a locking read of one of its rows
 /// by key runs no subquery (a subquery is a plain read, which would open the transaction's snapshot
 /// before the lock is granted; Phase 3 close-out, m7).
 fn directly_owned<M: WorkspaceOwned>() -> bool {
-    M::WORKSPACE_ID
-        .is_some_and(|workspace_id| same_sql::<M>(M::in_workspace(PROBE_WORKSPACE), workspace_id.eq(PROBE_WORKSPACE)))
+    M::WORKSPACE_ID.is_some_and(|workspace_id| {
+        PROBE_WORKSPACES
+            .into_iter()
+            .all(|probe| same_sql::<M>(M::in_workspace(probe), workspace_id.eq(probe)))
+    })
 }
 
 /// Whether a row of `M` is in the workspace exactly when [`CurrentWorkspace::insert_all`]'s checks
 /// pass: `M` is owned by the `workspace_id` the door stamps, or through one declared parent reference
 /// that the batch check reads. Compared as compiled SQL, so any other scope fails closed.
 fn ownership_is_checked<M: WorkspaceOwned>() -> bool {
-    let narrowed = !same_sql::<M>(M::created_in(PROBE_WORKSPACE), M::in_workspace(PROBE_WORKSPACE));
+    let narrowed = !PROBE_WORKSPACES
+        .into_iter()
+        .all(|probe| same_sql::<M>(M::created_in(probe), M::in_workspace(probe)));
     if narrowed {
         return false;
     }
     directly_owned::<M>()
         || M::REFERENCES.iter().any(|reference| match reference.target {
-            Target::Parent { owns, .. } => same_sql::<M>(
-                M::in_workspace(PROBE_WORKSPACE),
-                owns(M::META.table, reference.column, PROBE_WORKSPACE),
-            ),
+            Target::Parent { owns, .. } => PROBE_WORKSPACES.into_iter().all(|probe| {
+                same_sql::<M>(M::in_workspace(probe), owns(M::META.table, reference.column, probe))
+            }),
             Target::Member => false,
         })
 }
@@ -1285,9 +1290,12 @@ impl<P: JoinRow> Pivot<'_, P> {
     /// at its first non-locking read; the plain read of the join rows is correct only when that view
     /// opens after the owner lock was granted, so it sees every pair another writer of this owner
     /// committed before releasing the owner (every writer of an owner's join rows locks the owner
-    /// first). A plain read earlier in the transaction would pin an older view; such a misuse can at
-    /// worst try to insert a pair that exists, which the unique key refuses and the locking re-read
-    /// reports as already joined, never a duplicate row nor a row of another workspace.
+    /// first). A plain read earlier in the transaction would pin an older view, and then the call
+    /// can LOSE A WRITE: a pair removed meanwhile still looks joined, so `attach_locked` skips it and
+    /// answers as if it were there, and `sync_locked` can miss a pair added meanwhile that it should
+    /// detach. It can also try to insert a pair that exists, which the unique key refuses and the
+    /// locking re-read reports as already joined. Never a duplicate row nor a row of another
+    /// workspace.
     ///
     /// Enforced here: it runs only inside a transaction (an error outside one, before any
     /// statement), and only for an owner whose lock statement runs no subquery: a model owned by its
