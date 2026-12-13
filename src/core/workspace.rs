@@ -1002,14 +1002,11 @@ impl CurrentWorkspace {
     /// another workspace and one that names no row are alike). A row that matches only after the plain
     /// read is not deleted. For the project force delete (D68): the project is trashed first, so
     /// `Graph::created_in` refuses a new graph of it or of its milestones. A creator whose snapshot
-    /// predates the trash (a handler that reads the owner, then creates, in one transaction; `ws.create`
-    /// alone inserts before it reads, so its first read comes after) is caught only when its insert
-    /// precedes `force_delete(project)`'s polymorphic graph count, a current read that then refuses the
-    /// whole delete; an insert after the count waits for the delete (the accepted N1 wait) and then
-    /// commits a graph whose owner is gone, since `admit`'s plain read still sees the live project in
-    /// the old snapshot: an orphan in the same workspace, never another's (ids are not reused). Task
-    /// 4.3 closes it by reading the owner `FOR SHARE` when a graph is created. Locking the owner does
-    /// not hold a graph create (`admit` reads the owner plainly).
+    /// predates the trash (a handler that reads the owner, then creates, in one transaction) is caught
+    /// when its insert precedes `force_delete(project)`'s polymorphic graph count, a current read that
+    /// then refuses the whole delete; an insert after the count waits for the delete (the accepted N1
+    /// wait) and then reads its owner `FOR SHARE` by key (`share_graph_owner`, Task 4.3), a current
+    /// read that finds the project gone, so the create is refused: no orphan graph is committed.
     ///
     /// Unlike `force_delete`, no `deleting` hook runs and no `Deleted` event is dispatched (PHP's
     /// query `delete()`): only for models whose delete has neither (no owned model has a `deleting`

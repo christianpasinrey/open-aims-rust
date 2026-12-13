@@ -307,8 +307,8 @@ Contract fixtures: `tests/fixtures/php/mcp-tools-list.json` (40 tools), `mcp-res
 | 1 | `cycles-list` | `app/Modules/Cycles/Mcp/Tools/CyclesList.php` | Cycles | no | Cycle, Team | `src/modules/cycles/mcp/cycles_list.rs` | done | Fixture cases `cycles_list_*` (28), `leak_mcp_cycles_list`, `tests/mcp_planning_queries.rs` (5 queries at 1 and 21 rows). Filters in SQL as PHP; the list is cut at 500 cycles (`truncated`; `count` exact). |
 | 2 | `cycles-get` | `app/Modules/Cycles/Mcp/Tools/CyclesGet.php` | Cycles | no | Cycle, Issue, Team | `src/modules/cycles/mcp/cycles_get.rs` | done | Fixture cases `cycles_get_*` (27), `leak_mcp_cycles_get`, `tests/mcp_planning.rs`; 15 queries at any size. A member who left is not named and joins the single "Unassigned" group (D46); the list is cut at 500 issues (`issues_truncated`), the totals are exact. |
 | 3 | `cycles-create` | `app/Modules/Cycles/Mcp/Tools/CyclesCreate.php` | Cycles | yes | Cycle, Team | `src/modules/cycles/mcp/cycles_create.rs` | done | Fixture cases `cycles_create_*` (54) with effects, `leak_mcp_cycles_create`, lock order and atomicity in `tests/mcp_planning_queries.rs`. Calls `create_cycle` (team lock first). A number already taken is "The number has already been taken." where PHP answers -32603; `T`/`Z`/offset dates are refused by the shared `date` rule. |
-| 4 | `graphs-schema` | `app/Modules/Graphs/Mcp/Tools/GraphsSchema.php` | Graphs | no |  | none (registry empty) | todo |  |
-| 5 | `graphs-attach` | `app/Modules/Graphs/Mcp/Tools/GraphsAttach.php` | Graphs | yes |  | none (registry empty) | todo | Runs `IngestGraph` (transactional, `lockForUpdate`, several `withoutGlobalScopes` reads keyed by workspace_id). |
+| 4 | `graphs-schema` | `app/Modules/Graphs/Mcp/Tools/GraphsSchema.php` | Graphs | no |  | `src/modules/graphs/mcp/graphs_schema.rs` | done | Fixture cases `graphs_schema_*` (17), `tests/graphs_ingest.rs` (GraphsSchemaTest). No workspace; `limits` are PHP's (the D62 caps are not listed). |
+| 5 | `graphs-attach` | `app/Modules/Graphs/Mcp/Tools/GraphsAttach.php` | Graphs | yes | Graph, GraphNode, GraphReference, GraphEdge | `src/modules/graphs/mcp/graphs_attach.rs` | done | Fixture cases `graphs_attach_*` (116) with effects, `tests/graphs_ingest.rs`, `tests/graphs_ingest_queries.rs` (owner lock first, statements, atomicity), `leaks.rs` `phase_4_task_3`. Validator D60, D61 (PHP's 500s are problems), D62 (2,000 functions, 100 per list), D63 lock order; no role check (D75). |
 | 6 | `graphs-list` | `app/Modules/Graphs/Mcp/Tools/GraphsList.php` | Graphs | no | Graph, GraphReference | none (registry empty) | todo |  |
 | 7 | `graphs-get` | `app/Modules/Graphs/Mcp/Tools/GraphsGet.php` | Graphs | no | Graph, GraphEdge, GraphReference | none (registry empty) | todo |  |
 | 8 | `graphs-delete` | `app/Modules/Graphs/Mcp/Tools/GraphsDelete.php` | Graphs | yes | Graph | none (registry empty) | todo |  |
@@ -618,10 +618,10 @@ The Rust port has no global scope. Each site below is a deliberate unscoped read
 
 | # | Site | What it reads/writes | Filter in PHP | Cross-workspace? | Suggested Rust decision |
 |---|---|---|---|---|---|
-| 1 | `app/Modules/Graphs/Actions/IngestGraph.php:69` | `project()` of a graph owner, to learn `workspace_id` | none (owner relation) | no, reads the owner's own workspace id | Derive from the owner loaded through the door. |
-| 2 | `.../IngestGraph.php:262` | `GraphNode` by `key_hash` (`existingNodeId`) | `workspace_id` explicit | no | `ws.query::<GraphNode>()`. |
-| 3 | `.../IngestGraph.php:402` | `Graph` by owner type/id + title, `lockForUpdate` | owner type/id only, no `workspace_id` | ⚠ only if owner ids collide across types; owner is already workspace-checked | Door query plus `workspace_id`; keep the row lock. |
-| 4 | `.../IngestGraph.php:441` | `GraphNode` by `key_hash` (upsert) | `workspace_id` explicit | no | Door. |
+| 1 | `app/Modules/Graphs/Actions/IngestGraph.php:69` | `project()` of a graph owner, to learn `workspace_id` | none (owner relation) | no, reads the owner's own workspace id | Derive from the owner loaded through the door. Done (Task 4.3): the owner is a `GraphOwner` the door loaded; `ws.create` stamps the workspace. |
+| 2 | `.../IngestGraph.php:262` | `GraphNode` by `key_hash` (`existingNodeId`) | `workspace_id` explicit | no | `ws.query::<GraphNode>()`. Done (Task 4.3): `ingest::unknown_endpoints`, one `key_hash IN` read per 500 keys (D82). |
+| 3 | `.../IngestGraph.php:402` | `Graph` by owner type/id + title, `lockForUpdate` | owner type/id only, no `workspace_id` | ⚠ only if owner ids collide across types; owner is already workspace-checked | Door query plus `workspace_id`; keep the row lock. Done (Task 4.3), differently: the owner locked first, then a plain door read of the graph and `ws.lock` of the row found (no locking read of a graph that may not exist, D63). |
+| 4 | `.../IngestGraph.php:441` | `GraphNode` by `key_hash` (upsert) | `workspace_id` explicit | no | Door. Done (Task 4.3): read in chunks of 500, written by level and `key_hash` through `ws.update` / `insert_all` (D63). |
 | 5 | `app/Modules/Graphs/Support/GraphImpact.php:53` | Nodes by id list | `workspace_id` explicit | no | Door. |
 | 6 | `app/Modules/Graphs/Support/GraphMapQuery.php:275` | Base node query for the map | `workspace_id` explicit | no | Door; raw `selectRaw COUNT(DISTINCT)` queries at lines 218/290 also join `graph_references`/`graph_edges`, which the Rust arch test rejects as raw SQL on workspace tables. |
 | 7 | `app/Modules/Graphs/Support/GraphScope.php:29` | `Graph` ids in a workspace | `workspace_id` explicit | no | Door. |
@@ -675,15 +675,15 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Github/LinkPullRequestActionTest.php` | 5 | GitHub | - | todo |
 | `tests/Feature/Graphs/GraphApiTest.php` | 9 | Graphs | - | todo |
 | `tests/Feature/Graphs/GraphImpactTest.php` | 8 | Graphs | - | todo |
-| `tests/Feature/Graphs/IngestGraphTest.php` | 12 | Graphs | - | todo |
+| `tests/Feature/Graphs/IngestGraphTest.php` | 12 | Graphs | `tests/graphs_ingest.rs` (the 12 cases, the datasets as loops) | done |
 | `tests/Feature/Graphs/MapPageTest.php` | 2 | Graphs | - | todo |
 | `tests/Feature/Issues/InboxControllerTest.php` | 5 | Issues | - | done |
 | `tests/Feature/Issues/IssueDetailControllerTest.php` | 7 | Issues | `tests/issues_show.rs` | partial | 6 ported; the `->todo()` children test is now real (D6); "includes linked PR rows" waits for Phase 5 (D8). |
 | `tests/Feature/Issues/IssueListControllerTest.php` | 13 | Issues | `tests/issues_index.rs` - 12 cases in `issues_index_honours_each_filter` (list, assignee me/unassigned/id, state, priority, project, one and two labels, group, defaults, sort=updated); the onboarding redirect (a user without workspace goes to `/onboarding`, as PHP) and the 403 for a session that points at a workspace the user left are in `issues_index_requires_membership`. The earlier 403 deviation for a workspace-less user was removed by Task 1.4. All 13 cases mapped (checked in the Phase 2 close-out). | done |
 | `tests/Feature/Issues/IssueWriteControllerTest.php` | 11 | Issues | `tests/issues_write.rs` (the 11 cases are fixture cases: store_minimal, store_missing_title, store_unknown_team, update_title, update_priority, update_state_started/completed/canceled_stamps, update_labels_replace, update_state_of_another_team_aborts) | done |
 | `tests/Feature/Mcp/Graphs/GraphsMapTest.php` | 7 | Graphs | - | todo |
-| `tests/Feature/Mcp/Graphs/GraphsSchemaTest.php` | 5 | Graphs | - | todo |
-| `tests/Feature/Mcp/Graphs/GraphsToolsTest.php` | 9 | Graphs | - | todo |
+| `tests/Feature/Mcp/Graphs/GraphsSchemaTest.php` | 5 | Graphs | `tests/graphs_ingest.rs` (`graphs_schema_*`; the vocabulary pin also a unit test) | done |
+| `tests/Feature/Mcp/Graphs/GraphsToolsTest.php` | 9 | Graphs | `tests/graphs_ingest.rs` (`graphs_attach_*`: issue, project by slug, milestone by name, ingest problems, missing owner) | partial | 5 of 9; list, get, delete and the other-workspace case come with Task 4.4. |
 | `tests/Feature/Mcp/Issues/BoardIssuePresentationTest.php` | 6 | MCP | `src/modules/issues/mcp/board.rs` unit tests (branch names, slug, priority labels) and the `board_*` fixture cases (row, nulls, state row, stored branch) | done |
 | `tests/Feature/Mcp/Issues/BoardIssuesTest.php` | 16 | MCP | `tests/mcp_tools.rs` `board_issues_*` and `board_issue_*` fixture cases (view, query with `%` `_` `!` accents and identifiers, filters, limit bounds, other workspace, malformed identifier), `tests/leaks.rs` | done |
 | `tests/Feature/Mcp/Issues/IssueGraphTest.php` | 2 | MCP | `tests/mcp_tools.rs` `issues_get_rich`, `issues_get_plain` (blocks, blocked_by, related, duplicate_of, empty lists) | done |
