@@ -4564,14 +4564,16 @@ fn first_label_edits_on_many_label_less_issues_never_fail() {
             }
         }
         print_histogram("first_label_edits", &histogram);
-        // Whole-server counter, printed only: another client of a shared MySQL could add to it.
+        let deadlocks = (w.lock_errors().await - before).deadlocks;
         eprintln!(
-            "[real_server] first_label_edits: {} failed of {}, deadlocks {}",
+            "[real_server] first_label_edits: {} failed of {}, deadlocks {deadlocks}",
             failures.len(),
             2 * ROUNDS * AT_ONCE,
-            (w.lock_errors().await - before).deadlocks
         );
         assert!(failures.is_empty(), "{failures:#?}");
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
+        // Asserted because the retries would hide a return of the gap lock (review m8).
+        assert_eq!(deadlocks, 0, "no deadlock");
     });
 }
 
@@ -4627,6 +4629,159 @@ fn two_deletes_of_one_issue_resource_give_one_removal() {
         }
         print_histogram("issue_resource_deletes", &histogram);
         assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+/// Task 4.1 fix round 1 (review I1): workspace A force-deletes twenty trashed projects that own no
+/// graph (D68 runs `delete_graphs` for the project and for its milestones) while workspace B creates
+/// the first graph of twenty projects whose ids sit between A's, all at once, five rounds. The graph
+/// owner index (`owner_type`, `owner_id`, `title`) is not scoped by workspace: a locking range read of
+/// an owner with no graph would gap-lock between B's owners and hold B's inserts until A commits.
+/// `force_delete_all` reads the matching keys plainly and locks only the rows found, so an owner with
+/// no graph locks nothing there. Every call must succeed; deadlocks and lock wait timeouts asserted 0
+/// (whole-server counters); row lock waits printed (the force deletes also wait on each other's
+/// rows, so that count is not the graphs' alone). Then the order forced: A's two graph deletes held
+/// open in a transaction, B's first graph for the next owner id must not queue on A's locks
+/// (`performance_schema.data_lock_waits` on A's thread). Red with the locking range read: B queued.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn graph_less_force_deletes_never_hold_another_workspaces_graph_creates() {
+    use app::modules::graphs::lifecycle::delete_graphs_of_owners;
+    use app::modules::graphs::models::{Graph, OWNER_MILESTONE, OWNER_PROJECT};
+    use app::modules::projects::lifecycle::force_delete_project;
+    real_test("graph_less_force_deletes", 0, async |w| {
+        let ws_a = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        create!(WorkspaceMember::factory() { workspace: &workspace_b, user: &w.ben.user, role: "owner" })
+            .await
+            .expect("Ben owns B");
+        let ws_b = CurrentWorkspace::for_member(workspace_b.clone(), w.ben.user.id)
+            .await
+            .expect("the door")
+            .expect("Ben is a member of B");
+        let before = w.lock_errors().await;
+        let mut failures: Vec<String> = Vec::new();
+        for round in 0..5 {
+            let (mut mine, mut theirs) = (Vec::new(), Vec::new());
+            for n in 0..20 {
+                mine.push(w.project(&format!("gone-{round}-{n}")).await);
+                theirs.push(
+                    create!(Project::factory() {
+                        workspace: &workspace_b,
+                        name: format!("b-{round}-{n}"),
+                        slug: format!("b-{round}-{n}"),
+                        creator_user_id: w.ben.user.id,
+                    })
+                    .await
+                    .expect("a project of B"),
+                );
+            }
+            for project in &mine {
+                trash_project(&ws_a, project).await.expect("trashed");
+            }
+            let mut calls: Vec<std::pin::Pin<Box<dyn Future<Output = (String, laravel::Result<()>)> + '_>>> =
+                Vec::new();
+            for (project, owner) in mine.iter().zip(&theirs) {
+                let ws_a = &ws_a;
+                calls.push(Box::pin(async move {
+                    (
+                        format!("force delete {}", project.slug),
+                        force_delete_project(ws_a, project).await,
+                    )
+                }));
+                let ws_b = &ws_b;
+                calls.push(Box::pin(async move {
+                    let created = db::transaction(async |_| {
+                        ws_b.create(
+                            Graph::create()
+                                .owner_type(OWNER_PROJECT)
+                                .owner_id(owner.id)
+                                .title("first")
+                                .summary("s")
+                                .stage("planned")
+                                .repo("acme/app")
+                                .ref_("main"),
+                        )
+                        .await
+                    })
+                    .await;
+                    (format!("graph of {}", owner.slug), created.map(|_| ()))
+                }));
+            }
+            let count = calls.len();
+            let outcomes: Vec<(String, laravel::Result<()>)> = stream::iter(calls).buffered(count).collect().await;
+            failures.extend(
+                outcomes
+                    .into_iter()
+                    .filter_map(|(what, outcome)| outcome.err().map(|error| format!("round {round}: {what}: {error}"))),
+            );
+        }
+        // The order forced: A's two graph deletes of a graph-less project (its own graphs, then its
+        // milestones') run in a transaction the test holds open, then B creates the first graph of
+        // the project made right after A's (the next owner id). B must not queue on A's locks.
+        let lonely = w.project("lonely").await;
+        let next = create!(Project::factory() {
+            workspace: &workspace_b,
+            name: "next",
+            slug: "next",
+            creator_user_id: w.ben.user.id,
+        })
+        .await
+        .expect("a project of B");
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+        let held = db::transaction(async |_| {
+            let thread = this_thread().await;
+            delete_graphs_of_owners(&ws_a, OWNER_PROJECT, Graph::owner_id.eq(lonely.id)).await?;
+            let milestones = ws_a
+                .query_with_trashed::<ProjectMilestone>()
+                .filter(ProjectMilestone::project_id.eq(lonely.id))
+                .select_column(ProjectMilestone::id);
+            delete_graphs_of_owners(&ws_a, OWNER_MILESTONE, Graph::owner_id.is_in(milestones)).await?;
+            let _ = ready_tx.send(());
+            Ok(a_waiter_on(thread, Duration::from_secs(2)).await)
+        });
+        let create = async {
+            ready_rx.await.expect("A's deletes ran");
+            db::transaction(async |_| {
+                ws_b.create(
+                    Graph::create()
+                        .owner_type(OWNER_PROJECT)
+                        .owner_id(next.id)
+                        .title("first")
+                        .summary("s")
+                        .stage("planned")
+                        .repo("acme/app")
+                        .ref_("main"),
+                )
+                .await
+            })
+            .await
+        };
+        let (waited, created) = tokio::join!(Box::pin(held), create);
+        let waited = waited.expect("A's transaction");
+        eprintln!("[real_server] graph_less_force_deletes: forced order, B queued on A's locks: {waited}");
+        assert!(created.is_ok(), "B's graph: {created:?}");
+        assert!(
+            !waited,
+            "B's first graph waited for A's graph delete of a graph-less project"
+        );
+
+        let seen = w.lock_errors().await - before;
+        eprintln!(
+            "[real_server] graph_less_force_deletes: {} failed of 200, deadlocks {}, lock wait timeouts {}, row lock waits {}",
+            failures.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        assert!(failures.is_empty(), "{failures:#?}");
+        // Whole-server counters: another client of a shared MySQL could disturb them.
+        assert_eq!(
+            (seen.deadlocks, seen.timeouts),
+            (0, 0),
+            "no deadlock, no lock wait timeout"
+        );
     });
 }
 // ---- end Phase 4 task 1 ----
