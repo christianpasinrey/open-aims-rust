@@ -6391,7 +6391,7 @@ mod phase_4_task_5 {
     }
 
     /// Fix round 1 (review m7): corrupt edges of an A graph through a node of B (A's X → B's Y → A's
-    /// Z) are not walked: `path` X→Z is "No path" as without them, `neighbors` of X lists nothing, and
+    /// Z, in a graph other than the analysed one) are not walked: `path` X→Z is "No path" as without them, `neighbors` of X lists nothing, and
     /// an impact seeded on Z reaches nothing, so no reply shows that a hidden node exists.
     #[laravel::test]
     async fn leak_walks_never_pass_through_another_workspaces_node(app: Application) -> laravel::Result<()> {
@@ -6411,6 +6411,22 @@ mod phase_4_task_5 {
         )
         .await;
         let ends = answer_payload(&made)["id"].as_u64().unwrap();
+        // The corrupt edges live in a second A graph: the impact walks only the edges of graphs other
+        // than the one analysed (4.5 re-review n1: in `ends` itself they proved nothing).
+        let made = call_tool(
+            &app,
+            &a.user,
+            "graphs-attach",
+            json!({
+                "owner_type": "issue", "owner": format!("{}-2", a.team.key), "title": "Elsewhere", "summary": "s",
+                "stage": "observed", "repo": "acme", "ref": "main", "edges": [],
+                "references": [
+                    { "id": "w", "file": "src/W.php", "context": "backend", "role": "model", "change": "read", "description": "d", "purpose": "p", "summary": "s", "functions": [] },
+                ],
+            }),
+        )
+        .await;
+        let elsewhere = answer_payload(&made)["id"].as_u64().unwrap();
         call_tool(
             &app,
             &b.user,
@@ -6438,7 +6454,7 @@ mod phase_4_task_5 {
         for (source, target) in [(x, y), (y, z)] {
             laravel::db::query!(
                 "INSERT INTO graph_edges (graph_id, source_node_id, target_node_id, relation, created_at, updated_at) \
-                 VALUES ({ends}, {source}, {target}, 'calls', NOW(), NOW())"
+                 VALUES ({elsewhere}, {source}, {target}, 'calls', NOW(), NOW())"
             )
             .update()
             .await?;
