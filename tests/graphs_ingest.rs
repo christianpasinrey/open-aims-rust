@@ -777,3 +777,38 @@ async fn an_archived_issue_takes_a_graph_and_a_trashed_one_does_not(app: Applica
     assert_eq!(error_text(&gone), format!("{key}-11 not found."));
     Ok(())
 }
+
+/// The cost arguments of D62 and D77 rely on it: `/mcp` reads at most the framework's default body
+/// (`LimitBody`, 2 MiB; the route sets no other). A larger graph payload is refused before any tool
+/// runs, and nothing is written.
+#[laravel::test]
+async fn the_mcp_body_is_capped_at_two_mebibytes(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let mut arguments = tool_payload("issue", &format!("{}-1", a.team.key));
+    let post = async |arguments: &Value| {
+        let body = json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": "graphs-attach", "arguments": arguments },
+        })
+        .to_string();
+        let size = body.len();
+        let response = app
+            .post("/mcp")
+            .acting_as(&a.user)
+            .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream")
+            .body(body)
+            .await;
+        (size, response.status().as_u16())
+    };
+    arguments["summary"] = json!("s".repeat(2 * 1024 * 1024 - 1_500));
+    let (size, status) = post(&arguments).await;
+    assert!(size <= 2 * 1024 * 1024, "{size}");
+    assert_eq!(status, 200, "a body just under the cap is read");
+    arguments["summary"] = json!("s".repeat(2 * 1024 * 1024));
+    let (size, status) = post(&arguments).await;
+    assert!(size > 2 * 1024 * 1024, "{size}");
+    assert_eq!(status, 413, "a body past the cap is refused");
+    assert_eq!(Graph::query().count().await?, 0);
+    Ok(())
+}
