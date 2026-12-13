@@ -589,7 +589,10 @@ impl CurrentWorkspace {
 
     /// Creates a row of `M` in this workspace.
     ///
-    /// `workspace_id` always comes from the door: a value the draft sets is overwritten. The insert
+    /// `workspace_id` always comes from the door: a value the draft sets is overwritten. A key the
+    /// draft sets is kept: the door cannot see which columns a draft sets (the framework keeps a
+    /// create builder's values private, hence `insert_all`'s `NewRow`); no caller sets one (Task 4.2,
+    /// review n2, pinned by `create_honours_a_drafted_key_pin`). The insert
     /// runs in a transaction that rolls back with a [`WorkspaceViolation`] (a `403`) when the row
     /// is not in this workspace or [`verify_references`](Self::verify_references) refuses it.
     #[track_caller]

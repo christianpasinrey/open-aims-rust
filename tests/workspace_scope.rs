@@ -6976,6 +6976,34 @@ mod phase_4_door {
         Ok(())
     }
 
+    /// Task 4.2 (review n2), a PIN, not a guarantee: `ws.create` cannot tell which columns a draft sets
+    /// (the framework keeps a create builder's values private; `insert_all` takes `NewRow` for that
+    /// reason), so a drafted key is honoured. No caller in `src/` drafts one (checked in Task 4.2). A key
+    /// naming another workspace's row is still refused by the primary key itself, and
+    /// `force_delete_all` no longer depends on keys never being reused (review M1).
+    #[laravel::test]
+    async fn create_honours_a_drafted_key_pin(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+        let theirs = world(&b).await?;
+        let draft = |id: u64| {
+            Graph::create()
+                .id(id)
+                .owner_type(OWNER_ISSUE)
+                .owner_id(a.issues[0].id)
+                .title(format!("drafted {id}"))
+                .summary("s")
+                .stage("planned")
+                .repo("acme/app")
+                .ref_("main")
+        };
+        let chosen = ws_a.create(draft(8_000_000)).await?;
+        assert_eq!(chosen.id, 8_000_000, "the drafted key is kept");
+        assert!(ws_a.create(draft(theirs.graphs[0].id)).await.is_err(), "B's key is taken");
+        assert_eq!(graph_ids(&ws_b).await?.len(), 3, "B's graphs stay");
+        Ok(())
+    }
+
     /// A never deletes B's rows: a filter naming B's graph answers like one naming no graph (0, nothing
     /// written), and a filter matching every graph of the database deletes A's alone.
     #[laravel::test]
