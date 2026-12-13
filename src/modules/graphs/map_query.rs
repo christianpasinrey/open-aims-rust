@@ -439,7 +439,7 @@ impl<'a> MapQuery<'a> {
 
     /// PHP's `path`: the shortest undirected path from `from` to `to`, `{length, steps}`, or `None`
     /// when there is none within [`MAX_PATH`] steps, [`MAX_PATH_VISITED`] visited nodes or the
-    /// walk's edge rows.
+    /// walk's edge rows. A path found after the edge rows ran out ends with `truncated: true`.
     pub async fn path(&self, from: &GraphNode, to: &GraphNode) -> laravel::Result<Option<Value>> {
         if from.id == to.id {
             return Ok(Some(json!({ "length": 0, "steps": [] })));
@@ -482,10 +482,16 @@ impl<'a> MapQuery<'a> {
         ids.sort_unstable();
         ids.dedup();
         let nodes = self.nodes_keyed(&ids).await?;
-        Ok(Some(json!({
+        let mut found = json!({
             "length": chain.len(),
             "steps": edge_payload(&chain, &nodes),
-        })))
+        });
+        // A path found after the edge budget ran out may not be the shortest and its weights count
+        // only the rows read (fix round 1, review m1): say so.
+        if budget.exhausted {
+            found["truncated"] = json!(true);
+        }
+        Ok(Some(found))
     }
 
     /// PHP's `hotspots`: the nodes referenced by the most graphs of the workspace (with `context`

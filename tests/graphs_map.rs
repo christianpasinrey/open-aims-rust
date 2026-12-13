@@ -785,7 +785,39 @@ async fn the_collision_cap_keeps_the_newest_graphs(app: Application) -> laravel:
     Ok(())
 }
 
-//#[laravel::test]
+/// Fix round 1 (review m1): a path found after the walk's edge budget ran out may not be the
+/// shortest, so the answer says it was cut. The start's only real neighbour is the target, and
+/// 20,001 more edges (one graph, distinct relations) to a decoy exhaust the 20,000 rows.
+#[laravel::test]
+async fn a_path_found_after_the_edge_budget_ran_out_says_so(app: Application) -> laravel::Result<()> {
+    use app::core::workspace::NewRow;
+    use app::modules::graphs::models::GraphEdge;
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let graph = bulk::graph(&ws, a.issues[0].id, "Budget").await?;
+    let ends = bulk::nodes(&ws, "budget", 3, None).await?;
+    let (start, target, decoy) = (ends[0], ends[1], ends[2]);
+    bulk::edges(&ws, graph.id, &[(start, target)], "calls").await?;
+    let rows: Vec<NewRow<GraphEdge>> = (0..20_001)
+        .map(|n| {
+            NewRow::new()
+                .set(GraphEdge::graph_id, graph.id)
+                .set(GraphEdge::source_node_id, start)
+                .set(GraphEdge::target_node_id, decoy)
+                .set(GraphEdge::relation, format!("r{n:05}"))
+        })
+        .collect();
+    ws.insert_all(rows).await?;
+    let found = payload(&map(&app, &a, json!({ "mode": "path", "key": bulk::key("budget", 0), "to": bulk::key("budget", 1) })).await);
+    assert_eq!(found["length"], 1, "{found}");
+    assert_eq!(found["truncated"], true, "{found}");
+    // Within the budget: no key.
+    let near = payload(&map(&app, &a, json!({ "mode": "path", "key": bulk::key("budget", 1), "to": bulk::key("budget", 1) })).await);
+    assert!(near.get("truncated").is_none());
+    Ok(())
+}
+
+/#[laravel::test]
 async fn the_map_draws_at_most_5000_nodes_and_reads_at_most_20000_rows(app: Application) -> laravel::Result<()> {
     use app::modules::graphs::view::for_map;
     let (a, _b) = two_workspaces(&app).await?;
