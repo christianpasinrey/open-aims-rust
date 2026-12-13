@@ -6439,7 +6439,8 @@ mod phase_4_door {
         }
         let outsider = User::factory().create().await?;
         let mut outcomes = Vec::new();
-        for (mode, user) in [(Mode::Locking, &a.user), (Mode::Locked, &User::factory().create().await?)] {
+        let users = [User::factory().create().await?, User::factory().create().await?];
+        for (mode, user) in [(Mode::Locking, &users[0]), (Mode::Locked, &users[1])] {
             super::support::join(&a.workspace, user, "member").await?;
             let teams_of = |user: u64| ws_a.pivot(TeamMember::user_id, user, TeamMember::team_id);
             let attach = async |ids: &[u64]| match mode {
