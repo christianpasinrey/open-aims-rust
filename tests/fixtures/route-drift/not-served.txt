@@ -6,11 +6,6 @@ DELETE /settings/github
 DELETE /settings/profile
 GET /gh/install
 GET /gh/install/callback
-GET /graphs/map
-GET /graphs/owners/{type}/{id}
-GET /graphs/{graph}
-GET /graphs/{graph}/impact
-GET /map
 GET /settings
 GET /settings/appearance
 GET /settings/developer
@@ -22,11 +17,6 @@ GET /trash
 GET /workspace/github
 HEAD /gh/install
 HEAD /gh/install/callback
-HEAD /graphs/map
-HEAD /graphs/owners/{type}/{id}
-HEAD /graphs/{graph}
-HEAD /graphs/{graph}/impact
-HEAD /map
 HEAD /settings
 HEAD /settings/appearance
 HEAD /settings/developer

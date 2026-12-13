@@ -161,6 +161,29 @@ fn validate_rules(arguments: &Value, rules: Rules) -> Result<Validated<'_>, Tool
     }
 }
 
+/// The messages of each failing field of `rules` (plain fields only, no `.*` wildcards), in the
+/// rules' order: Laravel's `$validator->errors()` for a web request, where each field keeps its own
+/// list (a `422` body or the flashed bag). Same rules and messages as [`validate`].
+///
+/// # Panics
+///
+/// When `rules` holds a wildcard or a rule [`check_rules`] refuses: rules are literals of the caller,
+/// so the first test that reaches them fails.
+pub fn field_errors(arguments: &Value, rules: Rules) -> Vec<(&'static str, Vec<String>)> {
+    check_rules(rules).expect("ported rules");
+    let mut errors = Vec::new();
+    for &(field, field_rules) in rules {
+        assert!(!field.contains('*'), "`{field}`: wildcards are not supported here");
+        let parsed = field_rules.split('|').map(parse_rule).collect();
+        let mut messages = Vec::new();
+        Field::new(arguments.get(field), field.replace('_', " "), parsed).check(arguments, &mut messages);
+        if !messages.is_empty() {
+            errors.push((field, messages));
+        }
+    }
+    errors
+}
+
 /// The arguments of a call that passed validation, read only through the fields its rules name.
 pub struct Validated<'a> {
     arguments: &'a Value,

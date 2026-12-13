@@ -826,16 +826,20 @@ async fn a_path_found_after_the_edge_budget_ran_out_says_so(app: Application) ->
     );
     assert_eq!(found["length"], 1, "{found}");
     assert_eq!(found["truncated"], true, "{found}");
-    // Within the budget: no key.
+    // Within the budget: no key (a real one-step path in a fresh graph; 4.5 re-review n2).
+    let small = bulk::graph(&ws, a.issues[0].id, "Near").await?;
+    let near = bulk::nodes(&ws, "near", 2, None).await?;
+    bulk::edges(&ws, small.id, &[(near[0], near[1])], "calls").await?;
     let near = payload(
         &map(
             &app,
             &a,
-            json!({ "mode": "path", "key": bulk::key("budget", 1), "to": bulk::key("budget", 1) }),
+            json!({ "mode": "path", "key": bulk::key("near", 0), "to": bulk::key("near", 1) }),
         )
         .await,
     );
-    assert!(near.get("truncated").is_none());
+    assert_eq!(near["length"], 1, "{near}");
+    assert!(near.get("truncated").is_none(), "{near}");
     Ok(())
 }
 

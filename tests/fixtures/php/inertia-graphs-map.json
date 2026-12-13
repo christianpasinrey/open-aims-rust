@@ -1,0 +1,784 @@
+[
+    {
+        "name": "plain",
+        "as": "user_a",
+        "uri": "/map",
+        "status": 200,
+        "page": {
+            "component": "graphs/Map",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ada Example",
+                        "email": "p43-ada@example.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-01-15T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-01-15T09:01:00.000000Z",
+                        "updated_at": "2026-01-15T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Alpha Lab",
+                    "slug": "p43-alpha-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Engineering",
+                            "key": "ENG",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": 1,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Alpha Lab",
+                        "slug": "p43-alpha-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "filters": {
+                    "project": null,
+                    "milestone": null,
+                    "context": null
+                },
+                "projects": [
+                    {
+                        "slug": "lone",
+                        "name": "Lone",
+                        "color": "#a855f7",
+                        "icon": null
+                    },
+                    {
+                        "slug": "platform",
+                        "name": "Platform",
+                        "color": "#0ea5e9",
+                        "icon": "rocket"
+                    },
+                    {
+                        "slug": "web",
+                        "name": "Web",
+                        "color": "#0ea5e9",
+                        "icon": null
+                    },
+                    {
+                        "slug": "zeta",
+                        "name": "Zeta",
+                        "color": "#a855f7",
+                        "icon": null
+                    }
+                ],
+                "contexts": [
+                    "backend",
+                    "frontend",
+                    "tests",
+                    "database",
+                    "infra",
+                    "config",
+                    "docs",
+                    "other"
+                ]
+            },
+            "url": "/map"
+        }
+    },
+    {
+        "name": "filters",
+        "as": "user_a",
+        "uri": "/map?project=platform&context=backend",
+        "status": 200,
+        "page": {
+            "component": "graphs/Map",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ada Example",
+                        "email": "p43-ada@example.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-01-15T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-01-15T09:01:00.000000Z",
+                        "updated_at": "2026-01-15T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Alpha Lab",
+                    "slug": "p43-alpha-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Engineering",
+                            "key": "ENG",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": 1,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Alpha Lab",
+                        "slug": "p43-alpha-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "filters": {
+                    "project": "platform",
+                    "milestone": null,
+                    "context": "backend"
+                },
+                "projects": [
+                    {
+                        "slug": "lone",
+                        "name": "Lone",
+                        "color": "#a855f7",
+                        "icon": null
+                    },
+                    {
+                        "slug": "platform",
+                        "name": "Platform",
+                        "color": "#0ea5e9",
+                        "icon": "rocket"
+                    },
+                    {
+                        "slug": "web",
+                        "name": "Web",
+                        "color": "#0ea5e9",
+                        "icon": null
+                    },
+                    {
+                        "slug": "zeta",
+                        "name": "Zeta",
+                        "color": "#a855f7",
+                        "icon": null
+                    }
+                ],
+                "contexts": [
+                    "backend",
+                    "frontend",
+                    "tests",
+                    "database",
+                    "infra",
+                    "config",
+                    "docs",
+                    "other"
+                ]
+            },
+            "url": "/map?context=backend&project=platform"
+        }
+    },
+    {
+        "name": "milestone",
+        "as": "user_a",
+        "uri": "/map?milestone=@milestone:platform/Alpha",
+        "status": 200,
+        "page": {
+            "component": "graphs/Map",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ada Example",
+                        "email": "p43-ada@example.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-01-15T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-01-15T09:01:00.000000Z",
+                        "updated_at": "2026-01-15T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Alpha Lab",
+                    "slug": "p43-alpha-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Engineering",
+                            "key": "ENG",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": 1,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Alpha Lab",
+                        "slug": "p43-alpha-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "filters": {
+                    "project": null,
+                    "milestone": "<milestone:platform/Alpha>",
+                    "context": null
+                },
+                "projects": [
+                    {
+                        "slug": "lone",
+                        "name": "Lone",
+                        "color": "#a855f7",
+                        "icon": null
+                    },
+                    {
+                        "slug": "platform",
+                        "name": "Platform",
+                        "color": "#0ea5e9",
+                        "icon": "rocket"
+                    },
+                    {
+                        "slug": "web",
+                        "name": "Web",
+                        "color": "#0ea5e9",
+                        "icon": null
+                    },
+                    {
+                        "slug": "zeta",
+                        "name": "Zeta",
+                        "color": "#a855f7",
+                        "icon": null
+                    }
+                ],
+                "contexts": [
+                    "backend",
+                    "frontend",
+                    "tests",
+                    "database",
+                    "infra",
+                    "config",
+                    "docs",
+                    "other"
+                ]
+            },
+            "url": "/map?milestone=<milestone:platform/Alpha>"
+        }
+    },
+    {
+        "name": "milestone_with_a_plus",
+        "as": "user_a",
+        "uri": "/map?milestone=%2B@milestone:web/M1",
+        "status": 200,
+        "page": {
+            "component": "graphs/Map",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ada Example",
+                        "email": "p43-ada@example.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-01-15T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-01-15T09:01:00.000000Z",
+                        "updated_at": "2026-01-15T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Alpha Lab",
+                    "slug": "p43-alpha-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Engineering",
+                            "key": "ENG",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": 1,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Alpha Lab",
+                        "slug": "p43-alpha-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "filters": {
+                    "project": null,
+                    "milestone": "<milestone:web/M1>",
+                    "context": null
+                },
+                "projects": [
+                    {
+                        "slug": "lone",
+                        "name": "Lone",
+                        "color": "#a855f7",
+                        "icon": null
+                    },
+                    {
+                        "slug": "platform",
+                        "name": "Platform",
+                        "color": "#0ea5e9",
+                        "icon": "rocket"
+                    },
+                    {
+                        "slug": "web",
+                        "name": "Web",
+                        "color": "#0ea5e9",
+                        "icon": null
+                    },
+                    {
+                        "slug": "zeta",
+                        "name": "Zeta",
+                        "color": "#a855f7",
+                        "icon": null
+                    }
+                ],
+                "contexts": [
+                    "backend",
+                    "frontend",
+                    "tests",
+                    "database",
+                    "infra",
+                    "config",
+                    "docs",
+                    "other"
+                ]
+            },
+            "url": "/map?milestone=%2B<milestone:web/M1>"
+        }
+    },
+    {
+        "name": "unknown_project",
+        "as": "user_a",
+        "uri": "/map?project=nope",
+        "status": 200,
+        "page": {
+            "component": "graphs/Map",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ada Example",
+                        "email": "p43-ada@example.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-01-15T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-01-15T09:01:00.000000Z",
+                        "updated_at": "2026-01-15T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Alpha Lab",
+                    "slug": "p43-alpha-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Engineering",
+                            "key": "ENG",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": 1,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Alpha Lab",
+                        "slug": "p43-alpha-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "filters": {
+                    "project": "nope",
+                    "milestone": null,
+                    "context": null
+                },
+                "projects": [
+                    {
+                        "slug": "lone",
+                        "name": "Lone",
+                        "color": "#a855f7",
+                        "icon": null
+                    },
+                    {
+                        "slug": "platform",
+                        "name": "Platform",
+                        "color": "#0ea5e9",
+                        "icon": "rocket"
+                    },
+                    {
+                        "slug": "web",
+                        "name": "Web",
+                        "color": "#0ea5e9",
+                        "icon": null
+                    },
+                    {
+                        "slug": "zeta",
+                        "name": "Zeta",
+                        "color": "#a855f7",
+                        "icon": null
+                    }
+                ],
+                "contexts": [
+                    "backend",
+                    "frontend",
+                    "tests",
+                    "database",
+                    "infra",
+                    "config",
+                    "docs",
+                    "other"
+                ]
+            },
+            "url": "/map?project=nope"
+        }
+    },
+    {
+        "name": "padded_and_empty",
+        "as": "user_a",
+        "uri": "/map?project=%20web%20&milestone=&context=",
+        "status": 200,
+        "page": {
+            "component": "graphs/Map",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ada Example",
+                        "email": "p43-ada@example.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-01-15T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-01-15T09:01:00.000000Z",
+                        "updated_at": "2026-01-15T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Alpha Lab",
+                    "slug": "p43-alpha-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Engineering",
+                            "key": "ENG",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": 1,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Alpha Lab",
+                        "slug": "p43-alpha-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "filters": {
+                    "project": "web",
+                    "milestone": null,
+                    "context": null
+                },
+                "projects": [
+                    {
+                        "slug": "lone",
+                        "name": "Lone",
+                        "color": "#a855f7",
+                        "icon": null
+                    },
+                    {
+                        "slug": "platform",
+                        "name": "Platform",
+                        "color": "#0ea5e9",
+                        "icon": "rocket"
+                    },
+                    {
+                        "slug": "web",
+                        "name": "Web",
+                        "color": "#0ea5e9",
+                        "icon": null
+                    },
+                    {
+                        "slug": "zeta",
+                        "name": "Zeta",
+                        "color": "#a855f7",
+                        "icon": null
+                    }
+                ],
+                "contexts": [
+                    "backend",
+                    "frontend",
+                    "tests",
+                    "database",
+                    "infra",
+                    "config",
+                    "docs",
+                    "other"
+                ]
+            },
+            "url": "/map?context=&milestone=&project=%20web%20"
+        }
+    },
+    {
+        "name": "in_b",
+        "as": "user_b",
+        "uri": "/map",
+        "status": 200,
+        "page": {
+            "component": "graphs/Map",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ben Example",
+                        "email": "p43-ben@example.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-01-15T09:05:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-01-15T09:05:00.000000Z",
+                        "updated_at": "2026-01-15T09:05:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Beta Works",
+                    "slug": "p43-beta-works",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Operations",
+                            "key": "OPS",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": 1,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Beta Works",
+                        "slug": "p43-beta-works",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "filters": {
+                    "project": null,
+                    "milestone": null,
+                    "context": null
+                },
+                "projects": [
+                    {
+                        "slug": "rollout",
+                        "name": "Rollout",
+                        "color": "#0ea5e9",
+                        "icon": "rocket"
+                    }
+                ],
+                "contexts": [
+                    "backend",
+                    "frontend",
+                    "tests",
+                    "database",
+                    "infra",
+                    "config",
+                    "docs",
+                    "other"
+                ]
+            },
+            "url": "/map"
+        }
+    },
+    {
+        "name": "as_guest",
+        "as": "user_d",
+        "uri": "/map?context=frontend",
+        "status": 200,
+        "page": {
+            "component": "graphs/Map",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Dan Example",
+                        "email": "p43-dan@example.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-01-15T10:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-01-15T10:01:00.000000Z",
+                        "updated_at": "2026-01-15T10:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Alpha Lab",
+                    "slug": "p43-alpha-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Engineering",
+                            "key": "ENG",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": 1,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Alpha Lab",
+                        "slug": "p43-alpha-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "guest"
+                    }
+                ],
+                "sidebarOpen": true,
+                "filters": {
+                    "project": null,
+                    "milestone": null,
+                    "context": "frontend"
+                },
+                "projects": [
+                    {
+                        "slug": "lone",
+                        "name": "Lone",
+                        "color": "#a855f7",
+                        "icon": null
+                    },
+                    {
+                        "slug": "platform",
+                        "name": "Platform",
+                        "color": "#0ea5e9",
+                        "icon": "rocket"
+                    },
+                    {
+                        "slug": "web",
+                        "name": "Web",
+                        "color": "#0ea5e9",
+                        "icon": null
+                    },
+                    {
+                        "slug": "zeta",
+                        "name": "Zeta",
+                        "color": "#a855f7",
+                        "icon": null
+                    }
+                ],
+                "contexts": [
+                    "backend",
+                    "frontend",
+                    "tests",
+                    "database",
+                    "infra",
+                    "config",
+                    "docs",
+                    "other"
+                ]
+            },
+            "url": "/map?context=frontend"
+        }
+    }
+]

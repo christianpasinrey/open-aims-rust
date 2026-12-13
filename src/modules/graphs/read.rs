@@ -144,7 +144,10 @@ pub struct GraphParts {
 
 /// PHP's `Graph::with(['references.node', 'edges.source', 'edges.target'])` for `graph`: five
 /// statements whatever the graph holds (the references, the edges, and the nodes they name in three
-/// reads through the door, one per subquery). The rows are bounded by the ingest's caps (D62).
+/// reads through the door, one per subquery). Uncapped, for parity with PHP (controller ruling): a
+/// graph this port wrote is bounded by the ingest's caps (D62, 2,000 functions); one PHP wrote only
+/// by PHP's `IngestGraph` limits (about 31,000 reference rows and 2,000 edges), which "Before
+/// production" item 31 checks in the data before cutover.
 pub async fn graph_parts(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Result<GraphParts> {
     let references = ws
         .query::<GraphReference>()
