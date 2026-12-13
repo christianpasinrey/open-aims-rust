@@ -20,12 +20,10 @@ use crate::modules::issues::handlers::{labels_by_issue, project_json};
 use crate::modules::issues::models::Issue;
 use crate::modules::issues::priority::priority_name;
 use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, Media, url as media_url};
-use crate::modules::projects::lookup::{bucket_by_assignee, percent};
+use crate::modules::projects::lookup::{ISSUE_LIMIT, bucket_by_assignee, percent};
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{Label, Team, WorkflowState};
 use crate::modules::workspaces::members::member_users;
-
-const LIMIT: u64 = 500;
 
 #[laravel::query]
 pub struct CycleShowQuery {
@@ -46,7 +44,7 @@ pub async fn show(
         // `CASE WHEN priority = 0 THEN 5 ELSE priority END`: urgent first, "no priority" last.
         .in_order_of(Issue::priority, [1_u8, 2, 3, 4, 0])
         .order_by(Issue::updated_at.desc())
-        .limit(LIMIT)
+        .limit(ISSUE_LIMIT)
         .get()
         .await?;
     let states = ws

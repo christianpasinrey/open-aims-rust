@@ -23,7 +23,8 @@ pub enum NotFound {
     Milestone,
 }
 
-/// The issues a project or milestone page lists: PHP's cap.
+/// The issues a project, milestone or cycle page and `cycles-get` list: PHP's cap (the one 500-issue
+/// constant; `cycles::mcp::MAX_ISSUES` is this one).
 pub const ISSUE_LIMIT: u64 = 500;
 
 const PROJECT_NOT_FOUND: &str = "Project not found.";
