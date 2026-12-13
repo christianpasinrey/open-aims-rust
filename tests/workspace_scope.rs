@@ -6998,10 +6998,46 @@ mod phase_4_door {
             violation(&refused.unwrap_err()),
             &WorkspaceViolation::Immutable { column: "created_at" }
         );
+        // A row of another workspace refuses the whole call (fail closed, review 4.3 fix 1 N1); a key
+        // naming no row is skipped.
+        let foreign = db::transaction(async |_| {
+            ws_a.touch_all::<GraphNode>(&[mine.id, theirs.id], GraphNode::last_referenced_at, at)
+                .await
+        })
+        .await;
+        assert_eq!(violation(&foreign.unwrap_err()), &WorkspaceViolation::OutsideWorkspace);
+        assert_ne!(
+            GraphNode::query()
+                .filter(GraphNode::id.eq(mine.id))
+                .first()
+                .await?
+                .unwrap()
+                .last_referenced_at,
+            Some(at),
+            "nothing touched on a refusal"
+        );
+        let seen = record_statements();
+        take(&seen);
         let touched = ws_a
-            .touch_all::<GraphNode>(&[mine.id, theirs.id, 9_999_999], GraphNode::last_referenced_at, at)
+            .touch_all::<GraphNode>(&[9_999_999, mine.id], GraphNode::last_referenced_at, at)
             .await?;
         assert_eq!(touched, 1);
+        // By key alone: the lock and the update name the key and no scope column.
+        let statements: Vec<String> = take(&seen)
+            .into_iter()
+            .filter(|statement| statement.contains("`graph_nodes`"))
+            .collect();
+        let predicate = |statement: &String| statement.split_once(" where ").map_or("", |(_, p)| p).to_owned();
+        assert_eq!(statements.len(), 2, "{statements:#?}");
+        assert!(statements[0].starts_with("select") && statements[0].contains("for update"));
+        assert!(statements[1].starts_with("update"));
+        for statement in &statements {
+            let predicate = predicate(statement);
+            assert!(
+                predicate.contains("`graph_nodes`.`id` in (") && !predicate.contains("`workspace_id`"),
+                "by key alone: {statement}"
+            );
+        }
         let reread = |id| GraphNode::query().filter(GraphNode::id.eq(id)).first();
         let mine = reread(mine.id).await?.unwrap();
         assert_eq!((mine.last_referenced_at, mine.updated_at), (Some(at), Some(at)));

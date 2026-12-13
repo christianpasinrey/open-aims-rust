@@ -1126,6 +1126,21 @@ impl CurrentWorkspace {
                 .pluck(C::META.key)
                 .await?;
             for chunk in keys.chunks(KEY_CHUNK) {
+                // The rows locked by key alone (the plan stays on the primary key); the select list
+                // adds each row's current parent, so a row repointed since the plain read (a raw write:
+                // the door keeps the column `IMMUTABLE`) refuses the whole call instead of being
+                // deleted where it now lives (review 4.3 fix 1 N2, as `force_delete_all` since 4.2 M1).
+                let rows: Vec<(u64, u64)> = __query::<C>()
+                    .filter(C::META.key.is_in(chunk.to_vec()))
+                    .order_by(C::META.key)
+                    .lock_for_update()
+                    .select_column(C::META.key)
+                    .add_select([column.expr()])
+                    .get()
+                    .await?;
+                if rows.iter().any(|(_, owner)| *owner != parent_id) {
+                    return Err(WorkspaceViolation::OutsideWorkspace.into());
+                }
                 self.refuse_foreign_dependants(C::META.table, chunk.to_vec()).await?;
                 let gone = __query::<C>()
                     .filter(C::META.key.is_in(chunk.to_vec()))
@@ -1145,13 +1160,18 @@ impl CurrentWorkspace {
     }
 
     /// Sets `column` (a timestamp, such as a node's `last_referenced_at`) and `updated_at` to `at` on
-    /// the rows `keys` that [`query`](Self::query) sees, one `UPDATE` by key per [`KEY_CHUNK`] keys:
-    /// PHP's `fill(['last_referenced_at' => now()])->save()` for rows whose other values did not
-    /// change, without a read and a write per row (Task 4.3 fix round 1, review I4). A key of another
-    /// workspace or naming no row is skipped (the scope is in the statement). No hooks and no events.
-    /// Joins the caller's transaction. Refused (an error, before any statement): `M` not `UPDATABLE`,
-    /// and a `column` that is the key, `workspace_id`, `deleted_at`, `updated_at`, `created_at` or
-    /// `IMMUTABLE`. Returns how many rows changed.
+    /// the rows `keys` of this workspace, PHP's `fill(['last_referenced_at' => now()])->save()` for
+    /// rows whose other values did not change, without a read and a write per row (Task 4.3 fix round
+    /// 1, review I4). By key alone, as `force_delete_all` (review 4.3 fix 1 N1): the keys sorted
+    /// ascending, then per [`KEY_CHUNK`] keys the rows locked `FOR UPDATE` by key alone (selecting
+    /// each row's current `workspace_id`; a row of another workspace refuses the whole call,
+    /// `OutsideWorkspace`, fail closed as 4.2 M1) and one `UPDATE` of exactly them by key alone, so
+    /// both statements are served by the primary key (pinned by `EXPLAIN` in the real-server suite)
+    /// and lock only those rows, in ascending key order. A key naming no row is skipped. No hooks and
+    /// no events. Joins the caller's transaction. Refused (an error, before any statement): `M` not
+    /// `UPDATABLE`, not owned by its own `workspace_id`, and a `column` that is the key,
+    /// `workspace_id`, `deleted_at`, `updated_at`, `created_at` or `IMMUTABLE`. Returns how many rows
+    /// changed.
     pub async fn touch_all<M: WorkspaceOwned + Model<Key = u64>>(
         &self,
         keys: &[u64],
@@ -1170,16 +1190,39 @@ impl CurrentWorkspace {
         if frozen {
             return Err(WorkspaceViolation::Immutable { column: name }.into());
         }
+        let Some(workspace_id) = M::WORKSPACE_ID.filter(|_| directly_owned::<M>()) else {
+            return Err(laravel::Error::msg(format!(
+                "touch_all locks and writes by key alone: `{}` must be owned by its own workspace_id",
+                M::META.name
+            )));
+        };
+        let mut keys = keys.to_vec();
+        keys.sort_unstable();
+        keys.dedup();
         db::transaction(async |_| {
             let mut touched = 0;
             for chunk in keys.chunks(KEY_CHUNK) {
+                let rows: Vec<(u64, u64)> = __query::<M>()
+                    .filter(M::META.key.is_in(chunk.to_vec()))
+                    .order_by(M::META.key)
+                    .lock_for_update()
+                    .select_column(M::META.key)
+                    .add_select([workspace_id.expr()])
+                    .get()
+                    .await?;
+                if rows.iter().any(|(_, owner)| *owner != self.workspace.id) {
+                    return Err(WorkspaceViolation::OutsideWorkspace.into());
+                }
+                let locked: Vec<u64> = rows.into_iter().map(|(key, _)| key).collect();
+                if locked.is_empty() {
+                    continue;
+                }
                 let mut values = db::Values::new().set(name, at);
                 if M::META.columns.iter().any(|field| field.name == UPDATED_AT) {
                     values = values.set(UPDATED_AT, at);
                 }
-                touched += self
-                    .query::<M>()
-                    .filter(M::META.key.is_in(chunk.to_vec()))
+                touched += __query::<M>()
+                    .filter(M::META.key.is_in(locked))
                     .update_values(values)
                     .await?;
             }

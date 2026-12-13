@@ -5409,4 +5409,205 @@ fn two_same_title_attaches_to_one_milestone_give_versions_one_and_two() {
         assert_eq!(second.expect("the second attach replaces").version, 2);
     });
 }
+
+/// Task 4.3 fix round 2 (review N1, N2): the lock and the write of `touch_all` and of
+/// `force_delete_owned_by`, as the door sends them, are served by the primary key (`EXPLAIN`), for a
+/// small workspace inside a larger `graph_nodes` (another workspace holds 300 nodes): they take record
+/// locks on the rows named only. Red with the old scoped `UPDATE … WHERE workspace_id = ? AND id IN`.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_node_touch_and_the_owned_rows_delete_use_the_primary_key() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::models::{Graph, GraphNode, GraphReference};
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("graph_touch_plans", 1, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        for n in 0..300 {
+            let (key, hash) = (format!("b:{n}"), format!("{n:064}"));
+            db::query!(
+                "INSERT INTO graph_nodes (workspace_id, `key`, key_hash, kind, repo, created_at, updated_at) \
+                 VALUES ({workspace_b.id}, {key}, {hash}, 'file', 'b', NOW(), NOW())"
+            )
+            .update()
+            .await
+            .expect("a node of B");
+        }
+        let owner = GraphOwner::Issue(Box::new(w.issue(1).clone()));
+        let graph = ingest(&ws, &owner, &probe_payload("plans", "src/P.php"), w.ada.user.id)
+            .await
+            .expect("A's graph");
+        let nodes: Vec<u64> = GraphNode::query()
+            .filter(GraphNode::workspace_id.eq(w.workspace.id))
+            .order_by(GraphNode::id)
+            .pluck(GraphNode::id)
+            .await
+            .expect("A's nodes");
+        let references: Vec<u64> = GraphReference::query()
+            .filter(GraphReference::graph_id.eq(graph.id))
+            .order_by(GraphReference::id)
+            .pluck(GraphReference::id)
+            .await
+            .expect("A's references");
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(String, String)>::new()));
+        let sink = std::sync::Arc::clone(&captured);
+        db::manager().before_executing(move |query| {
+            let sql = query.sql.to_lowercase();
+            let kind = if sql.starts_with("update `graph_nodes`") {
+                Some("touch update")
+            } else if sql.contains("from `graph_nodes`") && sql.contains("for update") {
+                Some("touch lock")
+            } else if sql.starts_with("delete from `graph_references`") {
+                Some("delete")
+            } else if sql.contains("from `graph_references`") && sql.contains("for update") {
+                Some("delete lock")
+            } else {
+                None
+            };
+            if let Some(kind) = kind {
+                sink.lock().unwrap().push((kind.to_owned(), query.sql.clone()));
+            }
+            Ok(())
+        });
+        let at: laravel::time::Timestamp = "2026-01-16T10:00:00Z".parse().unwrap();
+        let rolled_back: laravel::Result<()> = db::transaction(async |_| {
+            ws.touch_all::<GraphNode>(&nodes, GraphNode::last_referenced_at, at)
+                .await?;
+            let graph = ws.lock(&graph).await?;
+            ws.force_delete_owned_by::<GraphReference, Graph>(&graph, GraphReference::graph_id)
+                .await?;
+            Err(laravel::Error::msg("roll back"))
+        })
+        .await;
+        assert!(rolled_back.is_err());
+        let statements = captured.lock().unwrap().clone();
+        assert_eq!(
+            statements.iter().map(|(kind, _)| kind.as_str()).collect::<Vec<_>>(),
+            ["touch lock", "touch update", "delete lock", "delete"],
+            "{statements:#?}"
+        );
+        for (kind, statement) in statements {
+            let (table, mut ids) = if kind.starts_with("touch") {
+                ("graph_nodes", nodes.clone().into_iter())
+            } else {
+                ("graph_references", references.clone().into_iter())
+            };
+            let mut inlined = String::new();
+            for (n, part) in statement.split('?').enumerate() {
+                if n > 0 {
+                    let before = inlined.to_lowercase();
+                    let value = if before.ends_with("`workspace_id` = ") {
+                        w.workspace.id.to_string()
+                    } else if before.ends_with("` = ") && !before.contains(" where ") {
+                        "'2026-01-16 10:00:00'".to_owned()
+                    } else {
+                        ids.next().expect("one id per key placeholder").to_string()
+                    };
+                    inlined.push_str(&value);
+                }
+                inlined.push_str(part);
+            }
+            let plan = db::default_connection()
+                .expect("a connection")
+                .query(sql(format!("EXPLAIN {inlined}")))
+                .select()
+                .await
+                .expect("EXPLAIN");
+            let keys: Vec<Option<String>> = plan
+                .iter()
+                .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some(table))
+                .map(|row| row.try_get::<Option<String>>("key").expect("key"))
+                .collect();
+            eprintln!("[real_server] graph_touch_plans: the {kind}'s plan uses {keys:?}");
+            assert_eq!(
+                keys,
+                [Some("PRIMARY".to_owned())],
+                "the {kind} is served by the primary key"
+            );
+        }
+    });
+}
+
+/// Task 4.3 fix round 2 (review N2): `force_delete_owned_by` re-reads each row's parent with its lock
+/// by key and refuses a row repointed since its plain read. Forced: a side transaction repoints one of
+/// graph G's references to graph H with raw SQL and holds the row; the delete of G's references reads
+/// the keys plainly (the snapshot still says G), queues on the row lock, the side commits, the locking
+/// read sees H: refused, H's reference kept. Red with the delete by key and no re-check (H's row gone).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_reference_repointed_between_the_read_and_the_lock_is_never_deleted() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::models::{Graph, GraphReference};
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("repointed_reference", 2, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let attach = async |number: u64, title: &str, file: &str| {
+            let owner = GraphOwner::Issue(Box::new(w.issue(number).clone()));
+            ingest(&ws, &owner, &probe_payload(title, file), w.ada.user.id)
+                .await
+                .expect("a graph")
+        };
+        let g = attach(1, "g", "src/G.php").await;
+        let h = attach(2, "h", "src/H.php").await;
+        let moved = GraphReference::query()
+            .filter(GraphReference::graph_id.eq(g.id))
+            .order_by(GraphReference::id)
+            .first()
+            .await
+            .expect("a read")
+            .expect("a reference of G");
+        let (moved_tx, moved_rx) = tokio::sync::oneshot::channel::<()>();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = db::transaction(async |_| {
+            db::query!("UPDATE graph_references SET graph_id = {h.id} WHERE id = {moved.id}")
+                .update()
+                .await?;
+            let _ = moved_tx.send(());
+            let _ = release_rx.await;
+            Ok(())
+        });
+        let delete = async {
+            moved_rx.await.expect("the side repointed the reference");
+            db::transaction(async |_| {
+                let g = ws.lock(&g).await?;
+                ws.force_delete_owned_by::<GraphReference, Graph>(&g, GraphReference::graph_id)
+                    .await
+            })
+            .await
+        };
+        let control = async {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.requesting_table == "graph_references")
+            {
+                assert!(
+                    Instant::now() < deadline,
+                    "the delete never queued on the repointed row"
+                );
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = release_tx.send(());
+        };
+        let (side, deleted, ()) = tokio::join!(Box::pin(side), delete, control);
+        side.expect("the side transaction");
+        eprintln!("[real_server] repointed_reference: the delete after the repoint: {deleted:?}");
+        let error = deleted.expect_err("a row now under H is refused, not deleted");
+        assert_eq!(
+            error.downcast_ref::<app::core::workspace::WorkspaceViolation>(),
+            Some(&app::core::workspace::WorkspaceViolation::OutsideWorkspace),
+            "{error}"
+        );
+        let kept = w
+            .count(sql(format!(
+                "SELECT COUNT(*) FROM graph_references WHERE id = {}",
+                moved.id
+            )))
+            .await;
+        assert_eq!(kept, 1, "H's reference stays");
+    });
+}
 // ---- end Phase 4 task 3 ----
