@@ -197,7 +197,7 @@ pub async fn graph_detail(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Resu
         edges,
         nodes,
     } = graph_parts(ws, graph).await?;
-    let key =|id: u64, nodes: &HashMap<u64, GraphNode>| nodes.get(&id).map(|node| node.key.clone());
+    let key = |id: u64, nodes: &HashMap<u64, GraphNode>| nodes.get(&id).map(|node| node.key.clone());
     let edges = edges
         .into_iter()
         .map(|edge| DrawnEdge {

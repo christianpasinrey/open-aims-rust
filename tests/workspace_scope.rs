@@ -7086,7 +7086,9 @@ mod phase_4_door {
     /// of another workspace refuses the whole call (fail closed); a key naming no row is skipped; no
     /// `UPDATE`, nothing written. Returns how many rows it locked.
     #[laravel::test]
-    async fn lock_all_locks_this_workspaces_rows_by_key_alone_and_writes_nothing(app: Application) -> laravel::Result<()> {
+    async fn lock_all_locks_this_workspaces_rows_by_key_alone_and_writes_nothing(
+        app: Application,
+    ) -> laravel::Result<()> {
         let (a, b) = two_workspaces(&app).await?;
         let ws_a = a.door().await?;
         let theirs = node_of(&b).await?;
@@ -7122,8 +7124,14 @@ mod phase_4_door {
         ascending.push(9_999_999);
         for (statement, chunk) in statements.iter().zip(ascending.chunks(500)) {
             let (select, predicate) = statement.split_once(" where ").unwrap();
-            assert!(statement.starts_with("select") && statement.ends_with("for update"), "{statement}");
-            assert!(select.contains("`workspace_id`"), "selects the row's workspace: {statement}");
+            assert!(
+                statement.starts_with("select") && statement.ends_with("for update"),
+                "{statement}"
+            );
+            assert!(
+                select.contains("`workspace_id`"),
+                "selects the row's workspace: {statement}"
+            );
             assert!(
                 predicate.contains("`graph_nodes`.`id` in (") && !predicate.contains("`workspace_id`"),
                 "by key alone: {statement}"
@@ -7133,7 +7141,11 @@ mod phase_4_door {
         // The first statement binds the 500 smallest keys (ascending order across the sweep).
         assert!(statements[1].split_once(" where ").unwrap().1.matches('?').count() == 2);
         for node in &mine[..3] {
-            let row = GraphNode::query().filter(GraphNode::id.eq(node.id)).first().await?.unwrap();
+            let row = GraphNode::query()
+                .filter(GraphNode::id.eq(node.id))
+                .first()
+                .await?
+                .unwrap();
             assert_eq!(
                 (row.last_referenced_at, row.updated_at),
                 (node.last_referenced_at, node.updated_at),

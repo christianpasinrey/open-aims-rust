@@ -383,11 +383,18 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
         predicate.contains("`graph_nodes`.`id` in (") && !predicate.contains("`workspace_id`"),
         "by key alone: {sweep}"
     );
-    assert_eq!(predicate.matches('?').count(), 33, "32 planned nodes and the endpoint: {sweep}");
+    assert_eq!(
+        predicate.matches('?').count(),
+        33,
+        "32 planned nodes and the endpoint: {sweep}"
+    );
     let references = unwritten
         .iter()
         .position(|statement| statement.starts_with("query: insert into `graph_references`"))
         .unwrap();
-    assert!(locks[0] < references, "the sweep comes before the references are written");
+    assert!(
+        locks[0] < references,
+        "the sweep comes before the references are written"
+    );
     Ok(())
 }
