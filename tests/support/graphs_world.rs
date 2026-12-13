@@ -640,3 +640,189 @@ pub async fn assert_graphs_read_case(app: &Application, cases: &[Value], name: &
     assert_eq!(outcome.effects, case["effects"], "{name}: the database effects");
     Ok(())
 }
+
+// ---- Task 4.5: `mcp-calls-graphs-map.json` (section `p4-5-map-impact.php`) ------------------
+
+/// The fixture file of `graphs-map` and `graphs-impact`.
+pub const GRAPHS_MAP_FILE: &str = "mcp-calls-graphs-map.json";
+
+/// [`graphs_world`] plus what `p4-5-map-impact.php` adds at 10:05: a completed milestone
+/// `zeta/Shipped` and ENG-6 `Platform extra` (Todo) in project `platform`, milestone `Alpha`.
+pub async fn map_world(app: &Application) -> laravel::Result<GraphsWorld> {
+    let mut world = Box::pin(graphs_world(app)).await?;
+    let a = &world.data.a;
+    at(app, "10:05:00");
+    let project = async |slug: &str| -> laravel::Result<Project> {
+        Ok(Project::query()
+            .filter(Project::workspace_id.eq(a.workspace.id) & Project::slug.eq(slug))
+            .first()
+            .await?
+            .expect("a project of the world"))
+    };
+    let zeta = project("zeta").await?;
+    let shipped = create!(ProjectMilestone::factory() {
+        project: &zeta,
+        name: "Shipped",
+        sort_order: 3_u32,
+        completed_at: laravel::now(),
+    })
+    .await?;
+    let platform = project("platform").await?;
+    let alpha = ProjectMilestone::query()
+        .filter(ProjectMilestone::project_id.eq(platform.id) & ProjectMilestone::name.eq("Alpha"))
+        .first()
+        .await?
+        .expect("platform's milestone Alpha");
+    Issue::factory()
+        .in_team(&a.team, a.state("Todo"), &a.user)
+        .create()
+        .number(6)
+        .title("Platform extra")
+        .project_id(platform.id)
+        .project_milestone_id(alpha.id)
+        .await?;
+    let mut team: Team = Team::query()
+        .filter(Team::id.eq(a.team.id))
+        .first()
+        .await?
+        .expect("the team");
+    update!(team { issue_counter: 6_u64 }).await?;
+    at(app, "12:00:00");
+    world.milestones.push(("zeta/Shipped".to_owned(), shipped.id));
+    Ok(world)
+}
+
+/// This port's answer where it differs from PHP's on purpose: D66, a milestone of a trashed project
+/// is not found (PHP's `GraphScope` finds it and answers an empty subgraph).
+pub fn map_deviation(case: &str) -> Option<&'static str> {
+    match case {
+        "graphs_map_subgraph_milestone_of_a_trashed_project" => Some("Milestone <milestone:old/Ancient> not found."),
+        _ => None,
+    }
+}
+
+/// Replays every case of the map file once, in file order, on one fresh [`map_world`].
+pub async fn replay_map(app: &Application, cases: &[Value]) -> laravel::Result<Vec<Outcome>> {
+    let world = Box::pin(map_world(app)).await?;
+    let mut graphs: Vec<(String, u64)> = Vec::new();
+    let mut outcomes = Vec::with_capacity(cases.len());
+    for case in cases {
+        app.travel_to(case["at"].as_str().unwrap().parse::<Timestamp>().unwrap());
+        let tool = case["tool"].as_str().unwrap();
+        let arguments = resolve_graphs(&graphs, &resolve(&world, &case["arguments"]));
+        let user = world.user(case["as"].as_str().unwrap());
+        let mut reply = Box::pin(call(app, user, tool, arguments)).await;
+        let effects = json!({ "counts": counts(world.workspaces()).await? });
+        if let Some(text) = reply["result"]["content"][0]["text"].as_str().map(str::to_owned) {
+            if tool == "graphs-attach" && reply["result"]["isError"] == false {
+                let id = serde_json::from_str::<Value>(&text).unwrap()["id"].as_u64().unwrap();
+                graphs.push((case["arguments"]["title"].as_str().unwrap().to_owned(), id));
+            }
+            let mut text = swap_text(&world, &text);
+            for (title, id) in &graphs {
+                text = text.replace(
+                    &format!("Graph {id} not found"),
+                    &format!("Graph <graph:{title}> not found"),
+                );
+            }
+            reply["result"]["content"][0]["text"] = Value::String(text);
+        }
+        outcomes.push(Outcome { reply, effects });
+    }
+    Ok(outcomes)
+}
+
+/// The section's key orders (D83), applied to the port's answer: node ids are not comparable with
+/// PHP's (the ingest inserts one attach's new nodes level by level, PHP in payload order), so the
+/// collections the port orders by node id are compared by key: neighbours by distance then key,
+/// edges by from, to, relation, subgraph nodes by key, equal hotspot counts by key.
+pub fn by_keys(mut payload: Value) -> Value {
+    fn text(value: &Value, field: &str) -> String {
+        value[field].as_str().unwrap_or_default().to_owned()
+    }
+    fn sort(list: &mut Value, key: impl Fn(&Value) -> (i64, String, String, String)) {
+        if let Some(items) = list.as_array_mut() {
+            items.sort_by_key(|item| key(item));
+        }
+    }
+    let edge = |edge: &Value| (0, text(edge, "from"), text(edge, "to"), text(edge, "relation"));
+    if payload.get("neighbors").is_some() {
+        sort(&mut payload["neighbors"], |node| {
+            (
+                node["distance"].as_i64().unwrap_or_default(),
+                text(node, "key"),
+                String::new(),
+                String::new(),
+            )
+        });
+        sort(&mut payload["edges"], edge);
+    }
+    if payload.get("stats").is_some() {
+        sort(&mut payload["nodes"], |node| {
+            (0, text(node, "key"), String::new(), String::new())
+        });
+        sort(&mut payload["edges"], edge);
+    }
+    if payload.get("hotspots").is_some() {
+        sort(&mut payload["hotspots"], |node| {
+            (
+                -node["graphs"].as_i64().unwrap_or_default(),
+                text(node, "key"),
+                String::new(),
+                String::new(),
+            )
+        });
+    }
+    payload
+}
+
+static MAP_OUTCOMES: tokio::sync::OnceCell<Vec<Outcome>> = tokio::sync::OnceCell::const_new();
+
+/// Runs fixture case `name` of `mcp-calls-graphs-map.json` (all cases replay once, in order, on one
+/// world) and compares the answer, its key order and the row counts with PHP's.
+pub async fn assert_graphs_map_case(app: &Application, cases: &[Value], name: &str) -> laravel::Result<()> {
+    let position = cases
+        .iter()
+        .position(|case| case["name"] == name)
+        .expect("a case of the file");
+    let case = &cases[position];
+    let outcomes = MAP_OUTCOMES
+        .get_or_try_init(|| Box::pin(replay_map(app, cases)))
+        .await?;
+    let outcome = &outcomes[position];
+    let (reply, expected) = (&outcome.reply, &case["response"]);
+    assert_eq!(reply["jsonrpc"], "2.0", "{name}");
+    if let Some(text) = map_deviation(name) {
+        assert_eq!(reply["result"]["isError"], true, "{name}: {reply}");
+        assert_eq!(
+            reply["result"]["content"][0]["text"], text,
+            "{name}: the documented deviation"
+        );
+    } else if let Some(error) = expected.get("error") {
+        assert_eq!(reply.get("error"), Some(error), "{name}: {reply}");
+    } else {
+        assert!(reply.get("error").is_none(), "{name}: {reply}");
+        let actual = &reply["result"];
+        assert_eq!(actual["isError"], expected["isError"], "{name}: {actual}");
+        let expected_text = expected["content"][0]["text"].as_str().unwrap();
+        match serde_json::from_str::<Value>(expected_text) {
+            Ok(expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
+                let text = actual["content"][0]["text"].as_str().unwrap();
+                let mut payload: Value = serde_json::from_str(text).unwrap();
+                if case["tool"] == "graphs-map" {
+                    payload = by_keys(payload);
+                }
+                let payload = normalize(&payload, "graph");
+                assert_eq!(payload, expected_payload, "{name}");
+                assert_eq!(
+                    super::mcp::keys(&payload),
+                    super::mcp::keys(&expected_payload),
+                    "{name}: key order"
+                );
+            }
+            _ => assert_eq!(actual["content"][0]["text"], expected_text, "{name}"),
+        }
+    }
+    assert_eq!(outcome.effects, case["effects"], "{name}: the database effects");
+    Ok(())
+}

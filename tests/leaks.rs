@@ -6170,3 +6170,224 @@ mod phase_4_task_4 {
     }
 }
 // ---- end Phase 4 task 4 ----
+
+// ---- Phase 4 task 5 ----
+
+/// `graphs-map` and `graphs-impact` with B's keys, files, slugs, milestone and graph id answer like
+/// missing ones; collisions and signature changes never name B's graphs or owners although B has a
+/// graph on the same key texts; a corrupt A graph owned by B's milestone is described `null` (D67).
+mod phase_4_task_5 {
+    use super::*;
+    use app::modules::graphs::models::{Graph, GraphNode, GraphReference, OWNER_MILESTONE};
+    use serde_json::Value;
+    use support::mcp::{call_tool, error_text, payload as answer_payload};
+
+    fn graph(
+        owner_type: &str,
+        owner: &str,
+        title: &str,
+        change: &str,
+        signature: &str,
+        extra_file: Option<&str>,
+    ) -> Value {
+        let mut references = vec![json!({
+            "id": "svc", "file": "src/Shared.php", "context": "backend", "role": "service", "change": change,
+            "namespace": "App", "class": "Shared", "class_type": "class",
+            "description": format!("{title} description"), "purpose": format!("{title} purpose"), "summary": format!("{title} summary"),
+            "functions": [{ "name": "run", "signature": signature, "visibility": "public", "summary": format!("{title} run") }],
+        })];
+        if let Some(file) = extra_file {
+            references.push(json!({
+                "id": "extra", "file": file, "context": "backend", "role": "service", "change": "read",
+                "description": "d", "purpose": "p", "summary": "s", "functions": [],
+            }));
+        }
+        let edges = match extra_file {
+            Some(_) => json!([{ "from": "extra", "to": "svc#run", "relation": "calls" }]),
+            None => json!([]),
+        };
+        json!({
+            "owner_type": owner_type, "owner": owner, "title": title, "summary": "s", "stage": "planned",
+            "repo": "acme", "ref": "main", "references": references, "edges": edges,
+        })
+    }
+
+    #[laravel::test]
+    async fn leak_graphs_map_and_impact_answer_bs_keys_slugs_and_graphs_like_missing_ones(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let b_project =
+            create!(Project::factory() { workspace: &b.workspace, name: "Secret project", slug: "b-secret" }).await?;
+        let b_milestone =
+            create!(ProjectMilestone::factory() { project: &b_project, name: "Secret milestone" }).await?;
+        // B: a graph on the same key texts as A's, with an older signature, a caller only B has, and an
+        // open owner (BBB-1, Backlog).
+        let made = call_tool(
+            &app,
+            &b.user,
+            "graphs-attach",
+            graph(
+                "issue",
+                &format!("{}-1", b.team.key),
+                "Secret B work",
+                "read",
+                "run(SecretOfB $b): void",
+                Some("src/OnlyInB.php"),
+            ),
+        )
+        .await;
+        let b_graph = answer_payload(&made)["id"].as_u64().unwrap();
+        // A: a planned change of the same function, and nothing else.
+        let planned = call_tool(
+            &app,
+            &a.user,
+            "graphs-attach",
+            graph(
+                "issue",
+                &format!("{}-1", a.team.key),
+                "Planned",
+                "modified",
+                "run(): void",
+                None,
+            ),
+        )
+        .await;
+        let planned = answer_payload(&planned)["id"].as_u64().unwrap();
+        let rows_before = Graph::query()
+            .filter(Graph::workspace_id.eq(b.workspace.id))
+            .count()
+            .await?;
+
+        let map = async |arguments: Value| call_tool(&app, &a.user, "graphs-map", arguments).await;
+        let same = async |b_arguments: Value, missing_arguments: Value, what: &str| {
+            let of_b = map(b_arguments).await;
+            let missing = map(missing_arguments).await;
+            let (of_b, missing) = (error_text(&of_b).to_owned(), error_text(&missing).to_owned());
+            (of_b, missing, what.to_owned())
+        };
+        for (of_b, missing, what) in [
+            same(
+                json!({ "mode": "node", "key": "acme:src/OnlyInB.php" }),
+                json!({ "mode": "node", "key": "acme:src/Nowhere.php" }),
+                "key",
+            )
+            .await,
+            same(
+                json!({ "mode": "node", "file": "src/OnlyInB.php" }),
+                json!({ "mode": "node", "file": "src/Nowhere.php" }),
+                "file",
+            )
+            .await,
+            same(
+                json!({ "mode": "path", "key": "acme:src/Shared.php#Shared::run", "to": "acme:src/OnlyInB.php" }),
+                json!({ "mode": "path", "key": "acme:src/Shared.php#Shared::run", "to": "acme:src/Nowhere.php" }),
+                "to",
+            )
+            .await,
+            same(
+                json!({ "mode": "subgraph", "project_slug": "b-secret" }),
+                json!({ "mode": "subgraph", "project_slug": "a-nowhere" }),
+                "project_slug",
+            )
+            .await,
+            same(
+                json!({ "mode": "subgraph", "milestone": b_milestone.id }),
+                json!({ "mode": "subgraph", "milestone": 99_999_999 }),
+                "milestone",
+            )
+            .await,
+        ] {
+            assert_eq!(
+                of_b.replace("OnlyInB", "Nowhere")
+                    .replace("b-secret", "a-nowhere")
+                    .replace(&b_milestone.id.to_string(), "99999999"),
+                missing,
+                "{what}: B's answers like a missing one"
+            );
+        }
+        let impact_of_b = call_tool(&app, &a.user, "graphs-impact", json!({ "graph_id": b_graph })).await;
+        let impact_missing = call_tool(&app, &a.user, "graphs-impact", json!({ "graph_id": 99_999_999 })).await;
+        assert_eq!(
+            error_text(&impact_of_b).replace(&b_graph.to_string(), "N"),
+            error_text(&impact_missing).replace("99999999", "N"),
+            "graphs-impact: B's graph like a missing one"
+        );
+
+        // The planned change in A: its only collisions and signatures would be B's.
+        let impact = call_tool(
+            &app,
+            &a.user,
+            "graphs-impact",
+            json!({ "graph_id": planned, "depth": 3 }),
+        )
+        .await;
+        let text = support::mcp::text(&impact).to_owned();
+        let body = answer_payload(&impact);
+        assert_eq!(body["collisions"], json!([]), "{text}");
+        assert_eq!(body["signature_changes"], json!([]), "{text}");
+        assert_eq!(body["affected"], json!([]), "B's caller is not A's: {text}");
+        for secret in ["Secret B work", "SecretOfB", "OnlyInB", &format!("{}-1", b.team.key)] {
+            assert!(!text.contains(secret), "{secret} in {text}");
+        }
+        let hotspots = call_tool(&app, &a.user, "graphs-map", json!({ "mode": "hotspots", "limit": 100 })).await;
+        assert!(!support::mcp::text(&hotspots).contains("OnlyInB"), "{hotspots}");
+        assert_eq!(
+            Graph::query()
+                .filter(Graph::workspace_id.eq(b.workspace.id))
+                .count()
+                .await?,
+            rows_before,
+            "B's graphs unchanged"
+        );
+
+        // D67: a corrupt A graph owned by B's milestone references A's node: described `null`.
+        let node = GraphNode::query()
+            .filter(GraphNode::workspace_id.eq(a.workspace.id) & GraphNode::key.eq("acme:src/Shared.php#Shared"))
+            .first()
+            .await?
+            .unwrap();
+        laravel::db::query!(
+            "INSERT INTO graphs (workspace_id, owner_type, owner_id, title, summary, stage, repo, `ref`, version, created_at, updated_at) \
+             VALUES ({a.workspace.id}, {OWNER_MILESTONE}, {b_milestone.id}, 'Corrupt', 's', 'planned', 'acme', 'main', 1, NOW(), NOW())"
+        )
+        .update()
+        .await?;
+        let corrupt = Graph::query()
+            .filter(Graph::title.eq("Corrupt"))
+            .first()
+            .await?
+            .unwrap();
+        laravel::db::query!(
+            "INSERT INTO graph_references (graph_id, graph_node_id, `change`, created_at, updated_at) \
+             VALUES ({corrupt.id}, {node.id}, 'read', NOW(), NOW())"
+        )
+        .update()
+        .await?;
+        let described = map(json!({ "mode": "node", "key": "acme:src/Shared.php#Shared" })).await;
+        let text = support::mcp::text(&described).to_owned();
+        let referenced_by = answer_payload(&described)["referenced_by"].clone();
+        let corrupt_entry = referenced_by
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["graph"] == "Corrupt")
+            .unwrap_or_else(|| panic!("the corrupt graph is A's row (D81): {text}"))
+            .clone();
+        assert_eq!(corrupt_entry["owner"], Value::Null, "D67: {text}");
+        assert!(
+            !text.contains("Secret milestone") && !text.contains("b-secret"),
+            "{text}"
+        );
+        assert_eq!(
+            GraphReference::query()
+                .filter(GraphReference::graph_id.eq(b_graph))
+                .count()
+                .await?,
+            4,
+            "B's references unchanged"
+        );
+        Ok(())
+    }
+}
+// ---- end Phase 4 task 5 ----
