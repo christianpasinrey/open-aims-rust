@@ -5,6 +5,7 @@ pub mod lifecycle;
 pub mod map_query;
 pub mod mcp;
 pub mod models;
+pub mod natural;
 pub mod owner;
 pub mod payload;
 pub mod read;
