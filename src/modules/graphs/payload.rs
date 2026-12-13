@@ -29,7 +29,7 @@
 //! [`MAX_FUNCTIONS_IN_ALL`] functions and `implements`, `throws` and `side_effects` at [`MAX_LIST`]
 //! elements each (D62).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use serde_json::Value;
@@ -670,19 +670,17 @@ fn problems(payload: &Value) -> Vec<String> {
     let mut problems = checker.messages;
 
     // PHP: a resource whose `id` is strictly one of the references' ids. A missing or array `id` made
-    // PHP fail on the message itself (D61); Laravel's messages above already name it.
-    let reference_ids: Vec<&Value> = payload
-        .get("references")
-        .and_then(entries)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(_, reference)| reference.get("id").filter(|_| is_array(reference)))
+    // PHP fail on the message itself (D61); Laravel's messages above already name it. One set of the
+    // references' ids, so each resource is one lookup (final security review M1: it was a scan).
+    let reference_ids: HashSet<StrictKey> = element_values(payload.get("references"))
+        .filter_map(|reference| reference.get("id").filter(|_| is_array(reference)))
+        .filter_map(StrictKey::of)
         .collect();
-    for (_, resource) in payload.get("resources").and_then(entries).unwrap_or_default() {
+    for resource in element_values(payload.get("resources")) {
         let Some(id) = resource.get("id").filter(|_| is_array(resource)) else {
             continue;
         };
-        if !is_array(id) && reference_ids.iter().any(|reference| strictly_equal(reference, id)) {
+        if StrictKey::of(id).is_some_and(|key| reference_ids.contains(&key)) {
             problems.push(format!(
                 "resources[{}].id: already used by a reference.",
                 php_string(id)
@@ -691,13 +689,9 @@ fn problems(payload: &Value) -> Vec<String> {
     }
 
     // D62: functions of the whole graph.
-    let functions: usize = payload
-        .get("references")
-        .and_then(entries)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(_, reference)| reference.get("functions").filter(|_| is_array(reference)))
-        .filter_map(|functions| entries(functions).map(|items| items.len()))
+    let functions: usize = element_values(payload.get("references"))
+        .filter_map(|reference| reference.get("functions").filter(|_| is_array(reference)))
+        .filter_map(element_count)
         .sum();
     if functions > MAX_FUNCTIONS_IN_ALL {
         problems.push(format!("functions: at most {MAX_FUNCTIONS_IN_ALL} functions in all."));
@@ -705,15 +699,56 @@ fn problems(payload: &Value) -> Vec<String> {
     problems
 }
 
-/// PHP's `===` for the scalars `in_array(.., true)` compares here.
-fn strictly_equal(one: &Value, other: &Value) -> bool {
-    match (one, other) {
-        (Value::Number(one), Value::Number(other)) => match (one.as_i64(), other.as_i64()) {
-            (Some(one), Some(other)) => one == other,
-            (None, None) => one.is_f64() == other.is_f64() && one.as_f64() == other.as_f64(),
-            _ => false,
-        },
-        _ => one == other,
+/// A scalar as PHP's `===` compares it (`in_array(.., true)`): two values are strictly equal exactly
+/// when their keys are equal. Integers by value; other numbers (floats, integers past `i64`) by
+/// whether they are floats and by their value (`-0.0` is `0.0`); strings, booleans and null as
+/// themselves. An array or object compares with no scalar and has no key.
+#[derive(PartialEq, Eq, Hash)]
+enum StrictKey {
+    Int(i64),
+    Number { float: bool, bits: u64 },
+    Text(String),
+    Bool(bool),
+    Null,
+}
+
+impl StrictKey {
+    fn of(value: &Value) -> Option<Self> {
+        Some(match value {
+            Value::Number(number) => match number.as_i64() {
+                Some(int) => Self::Int(int),
+                None => {
+                    let value = number.as_f64().unwrap_or(0.0);
+                    let value = if value == 0.0 { 0.0 } else { value };
+                    Self::Number {
+                        float: number.is_f64(),
+                        bits: value.to_bits(),
+                    }
+                }
+            },
+            Value::String(text) => Self::Text(text.clone()),
+            Value::Bool(flag) => Self::Bool(*flag),
+            Value::Null => Self::Null,
+            Value::Array(_) | Value::Object(_) => return None,
+        })
+    }
+}
+
+/// The elements of a PHP array (a JSON list or object), without their keys.
+fn element_values(value: Option<&Value>) -> Box<dyn Iterator<Item = &Value> + '_> {
+    match value {
+        Some(Value::Array(items)) => Box::new(items.iter()),
+        Some(Value::Object(fields)) => Box::new(fields.values()),
+        _ => Box::new(std::iter::empty()),
+    }
+}
+
+/// How many elements a PHP array has; `None` for a scalar.
+fn element_count(value: &Value) -> Option<usize> {
+    match value {
+        Value::Array(items) => Some(items.len()),
+        Value::Object(fields) => Some(fields.len()),
+        _ => None,
     }
 }
 
