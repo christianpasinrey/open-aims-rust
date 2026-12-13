@@ -177,8 +177,11 @@ pub const RELATIONS: [(&str, &str); 12] = [
     ("migrates", "from is a migration that changes the table or column to."),
 ];
 
+/// One vocabulary's values with their meanings.
+pub type Definitions = &'static [(&'static str, &'static str)];
+
 /// Every vocabulary's definitions next to its closed list (pinned: same values, same order).
-pub fn definitions() -> [(&'static [(&'static str, &'static str)], &'static [&'static str]); 9] {
+pub fn definitions() -> [(Definitions, &'static [&'static str]); 9] {
     [
         (&STAGES, &vocabulary::STAGES),
         (&CONTEXTS, &vocabulary::CONTEXTS),

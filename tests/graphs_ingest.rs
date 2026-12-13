@@ -146,7 +146,7 @@ async fn creates_canonical_file_class_and_function_nodes_with_their_hierarchy(ap
     let issue = a.issues[0].clone();
     let graph = attach(
         &ws,
-        &GraphOwner::Issue(issue.clone()),
+        &GraphOwner::Issue(Box::new(issue.clone())),
         &graph_payload(json!({})),
         a.user.id,
     )
@@ -189,7 +189,7 @@ async fn shares_nodes_between_graphs_and_keeps_the_texts_of_each_graph(app: Appl
     let project = project_of(&a).await?;
     let first = attach(
         &ws,
-        &GraphOwner::Issue(a.issues[0].clone()),
+        &GraphOwner::Issue(Box::new(a.issues[0].clone())),
         &graph_payload(json!({})),
         a.user.id,
     )
@@ -237,7 +237,7 @@ async fn replaces_references_and_edges_when_a_graph_is_sent_again_with_the_same_
 ) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
     let ws = a.door().await?;
-    let owner = GraphOwner::Issue(a.issues[0].clone());
+    let owner = GraphOwner::Issue(Box::new(a.issues[0].clone()));
     attach(
         &ws,
         &owner,
@@ -281,7 +281,7 @@ async fn stores_resources_and_links_edges_to_references_resources_and_existing_c
     let project = project_of(&a).await?;
     attach(
         &ws,
-        &GraphOwner::Issue(a.issues[0].clone()),
+        &GraphOwner::Issue(Box::new(a.issues[0].clone())),
         &graph_payload(json!({
             "resources": [{
                 "id": "column", "type": "column", "name": "issues.project_milestone_id",
@@ -339,7 +339,13 @@ async fn refused(app: &Application, payload: Value, expected: &str) -> laravel::
     let _ = app;
     let (a, _b) = two_workspaces(app).await?;
     let ws = a.door().await?;
-    let answer = attach(&ws, &GraphOwner::Issue(a.issues[0].clone()), &payload, a.user.id).await?;
+    let answer = attach(
+        &ws,
+        &GraphOwner::Issue(Box::new(a.issues[0].clone())),
+        &payload,
+        a.user.id,
+    )
+    .await?;
     let message = answer.expect_err("refused");
     assert!(message.contains(expected), "{expected} in {message}");
     assert_eq!(Graph::query().count().await?, 0);
@@ -362,9 +368,14 @@ async fn rejects_a_reference_missing_a_required_field_and_names_it(app: Applicat
         let (a, _b) = two_workspaces(&app).await?;
         let ws = a.door().await?;
         let payload = graph_payload(json!({ "references": [without(reference(json!({})), field)] }));
-        let message = attach(&ws, &GraphOwner::Issue(a.issues[0].clone()), &payload, a.user.id)
-            .await?
-            .expect_err("refused");
+        let message = attach(
+            &ws,
+            &GraphOwner::Issue(Box::new(a.issues[0].clone())),
+            &payload,
+            a.user.id,
+        )
+        .await?
+        .expect_err("refused");
         assert!(
             message.contains(&format!("references[update].{field}")),
             "{field}: {message}"
@@ -383,9 +394,14 @@ async fn rejects_a_function_missing_name_signature_visibility_or_summary(app: Ap
         let payload = graph_payload(json!({
             "references": [reference(json!({ "functions": [without(function(json!({})), field)] }))],
         }));
-        let message = attach(&ws, &GraphOwner::Issue(a.issues[0].clone()), &payload, a.user.id)
-            .await?
-            .expect_err("refused");
+        let message = attach(
+            &ws,
+            &GraphOwner::Issue(Box::new(a.issues[0].clone())),
+            &payload,
+            a.user.id,
+        )
+        .await?
+        .expect_err("refused");
         assert!(
             message.contains(&format!("references[update].functions.0.{field}")),
             "{field}: {message}"
@@ -400,9 +416,14 @@ async fn requires_namespace_and_class_type_when_a_class_is_given(app: Applicatio
     let ws = a.door().await?;
     for field in ["namespace", "class_type"] {
         let payload = graph_payload(json!({ "references": [without(reference(json!({})), field)] }));
-        let message = attach(&ws, &GraphOwner::Issue(a.issues[0].clone()), &payload, a.user.id)
-            .await?
-            .expect_err("refused");
+        let message = attach(
+            &ws,
+            &GraphOwner::Issue(Box::new(a.issues[0].clone())),
+            &payload,
+            a.user.id,
+        )
+        .await?
+        .expect_err("refused");
         assert!(
             message.contains(&format!("references[update].{field}")),
             "{field}: {message}"
@@ -423,9 +444,14 @@ async fn rejects_unsafe_file_paths(app: Application) -> laravel::Result<()> {
         "app/Models/Issue.php#Issue",
     ] {
         let payload = graph_payload(json!({ "references": [reference(json!({ "file": path }))] }));
-        let message = attach(&ws, &GraphOwner::Issue(a.issues[0].clone()), &payload, a.user.id)
-            .await?
-            .expect_err("refused");
+        let message = attach(
+            &ws,
+            &GraphOwner::Issue(Box::new(a.issues[0].clone())),
+            &payload,
+            a.user.id,
+        )
+        .await?
+        .expect_err("refused");
         assert!(message.contains("references[update].file"), "{path}: {message}");
     }
     Ok(())
@@ -468,7 +494,7 @@ async fn rejects_values_outside_the_vocabulary(app: Application) -> laravel::Res
     for (overrides, path) in cases {
         let message = attach(
             &ws,
-            &GraphOwner::Issue(a.issues[0].clone()),
+            &GraphOwner::Issue(Box::new(a.issues[0].clone())),
             &graph_payload(overrides),
             a.user.id,
         )
@@ -496,7 +522,7 @@ async fn keeps_the_nodes_of_each_workspace_apart(app: Application) -> laravel::R
         let ws = fix.door().await?;
         attach(
             &ws,
-            &GraphOwner::Issue(fix.issues[0].clone()),
+            &GraphOwner::Issue(Box::new(fix.issues[0].clone())),
             &graph_payload(json!({})),
             fix.user.id,
         )
@@ -571,9 +597,14 @@ async fn graphs_schema_ships_an_example_that_ingests_as_is(app: Application) -> 
     let (a, _b) = two_workspaces(&app).await?;
     let ws = a.door().await?;
     let issue = a.issues[0].clone();
-    let graph = attach(&ws, &GraphOwner::Issue(issue.clone()), &schema::example(), a.user.id)
-        .await?
-        .unwrap();
+    let graph = attach(
+        &ws,
+        &GraphOwner::Issue(Box::new(issue.clone())),
+        &schema::example(),
+        a.user.id,
+    )
+    .await?
+    .unwrap();
     assert_eq!(graph.version, 1);
     assert_eq!(
         GraphEdge::query()

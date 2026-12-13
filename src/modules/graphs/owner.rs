@@ -21,7 +21,7 @@ const CHUNK: usize = 500;
 /// A graph owner, as the door loaded it.
 #[derive(Debug, Clone)]
 pub enum GraphOwner {
-    Issue(Issue),
+    Issue(Box<Issue>),
     Project(Project),
     Milestone(ProjectMilestone),
 }
@@ -54,7 +54,7 @@ impl GraphOwner {
     /// "not found" text; any other error is the failure it is.
     pub async fn lock(&self, ws: &CurrentWorkspace) -> laravel::Result<GraphOwner> {
         let locked = match self {
-            Self::Issue(issue) => ws.lock(issue).await.map(Self::Issue),
+            Self::Issue(issue) => ws.lock(issue.as_ref()).await.map(|issue| Self::Issue(Box::new(issue))),
             Self::Project(project) => ws.lock(project).await.map(Self::Project),
             Self::Milestone(milestone) => ws.lock(milestone).await.map(Self::Milestone),
         };
@@ -117,7 +117,7 @@ async fn resolve_issue(ws: &CurrentWorkspace, identifier: &str) -> laravel::Resu
         .filter(Issue::team_id.eq(team.id) & Issue::number.eq(number))
         .first()
         .await?;
-    Ok(issue.map(GraphOwner::Issue).ok_or(not_found))
+    Ok(issue.map(|issue| GraphOwner::Issue(Box::new(issue))).ok_or(not_found))
 }
 
 async fn resolve_milestone(
