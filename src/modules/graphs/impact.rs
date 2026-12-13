@@ -41,7 +41,7 @@ pub const HANDS_OFF: [&str; 2] = ["writes", "dispatches"];
 const SEED_CHANGES: [&str; 2] = ["modified", "removed"];
 pub const MAX_AFFECTED: usize = 2_000;
 pub const MAX_EDGE_ROWS: u64 = 20_000;
-pub const MAX_COLLISION_ROWS: u64 = 2_000;
+pub const MAX_COLLISION_ROWS: u64 = 20_000;
 pub const MAX_SIGNATURE_ROWS: u64 = 20_000;
 /// Ids bound into one read.
 const CHUNK: usize = 500;
@@ -302,7 +302,8 @@ pub async fn analyse(ws: &CurrentWorkspace, graph: &Graph, depth: u8) -> laravel
 
 /// PHP's `collisions`: the other graphs of the workspace that reference a seed, grouped by graph (by
 /// id), kept when their owner's work is open, each with its owner described and the seeds it shares
-/// (by reference id). One read of the references, one of their graphs, and the owners in batches.
+/// (by reference id). One read of the references (newest graphs first, at most [`MAX_COLLISION_ROWS`]),
+/// one of their graphs, and the owners in batches.
 async fn collisions(
     ws: &CurrentWorkspace,
     graph: &Graph,
@@ -317,10 +318,12 @@ async fn collisions(
         .query::<GraphReference>()
         .filter(GraphReference::graph_id.eq(graph.id) & GraphReference::change.is_in(SEED_CHANGES.to_vec()))
         .select_column(GraphReference::graph_node_id);
+    // Newest graphs first, so the cap keeps recent (likely open) work rather than old finished
+    // graphs (fix round 1, review I2); the groups come out by graph id ascending (the BTreeMap).
     let mut rows = ws
         .query::<GraphReference>()
         .filter(GraphReference::graph_node_id.is_in(seed_nodes) & GraphReference::graph_id.ne(graph.id))
-        .order_by(GraphReference::graph_id)
+        .order_by(GraphReference::graph_id.expr().desc())
         .order_by(GraphReference::id)
         .limit(MAX_COLLISION_ROWS + 1)
         .get()
