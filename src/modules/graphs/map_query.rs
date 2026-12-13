@@ -258,19 +258,17 @@ impl<'a> MapQuery<'a> {
             .await?;
         let referenced_cut = references.len() as u64 > MAX_REFERENCED_BY;
         references.truncate(MAX_REFERENCED_BY as usize);
-        let graphs: HashMap<u64, Graph> = if references.is_empty() {
+        // Only the graphs listed (at most MAX_REFERENCED_BY ids), so the read and the owners described
+        // stay within the cap however many graphs reference the node (fix round 1, review I1).
+        let mut listed: Vec<u64> = references.iter().map(|reference| reference.graph_id).collect();
+        listed.sort_unstable();
+        listed.dedup();
+        let graphs: HashMap<u64, Graph> = if listed.is_empty() {
             HashMap::new()
         } else {
             self.ws
                 .query::<Graph>()
-                .filter(
-                    Graph::id.is_in(
-                        self.ws
-                            .query::<GraphReference>()
-                            .filter(GraphReference::graph_node_id.eq(node.id))
-                            .select_column(GraphReference::graph_id),
-                    ),
-                )
+                .filter(Graph::id.is_in(listed))
                 .get()
                 .await?
                 .into_iter()

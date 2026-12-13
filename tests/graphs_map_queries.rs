@@ -236,6 +236,45 @@ async fn every_mode_and_the_impact_send_a_fixed_number_of_statements(app: Applic
         );
         report.push(format!("{what} {}", counted[0]));
     }
+
+    // Fix round 1 (review I1): past the `referenced_by` cap (250 more graphs reference the seed in
+    // the big world: 281 in all), `describe` still sends its fixed statements, and its graph read
+    // names the at most 200 graphs listed (an id list), never every graph that references the node.
+    let ws = big.door().await?;
+    let seed = ws
+        .query::<GraphNode>()
+        .filter(GraphNode::key.eq("acme:S"))
+        .value(GraphNode::id)
+        .await?
+        .unwrap();
+    for i in 0..250 {
+        let more = graph(&ws, OWNER_ISSUE, big.issues[2].id, &format!("More {i:03}")).await?;
+        reference(&ws, more, seed, "read", "old()").await?;
+    }
+    take();
+    let described = call_tool(&app, &big.user, "graphs-map", json!({ "mode": "node", "key": "acme:S" })).await;
+    let statements = take();
+    let body = payload(&described);
+    assert_eq!(body["referenced_by"].as_array().unwrap().len(), 200);
+    assert_eq!(body["referenced_by_truncated"], true);
+    let describe_small = report[0].rsplit(' ').next().unwrap().parse::<usize>().unwrap();
+    assert_eq!(queries(&statements), describe_small, "{statements:#?}");
+    let graph_reads: Vec<&String> = statements
+        .iter()
+        .filter(|statement| statement.starts_with("select `graphs`."))
+        .collect();
+    assert_eq!(graph_reads.len(), 1, "{statements:#?}");
+    let predicate = graph_reads[0].split_once(" where ").unwrap().1;
+    assert!(
+        !predicate.contains("graph_references"),
+        "the graphs listed, not every graph referencing the node: {}",
+        graph_reads[0]
+    );
+    assert!(
+        predicate.matches('?').count() <= 201,
+        "at most the 200 graphs listed: {}",
+        graph_reads[0]
+    );
     println!("statements: {}", report.join("; "));
     Ok(())
 }
