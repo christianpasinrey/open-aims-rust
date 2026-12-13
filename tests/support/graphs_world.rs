@@ -713,7 +713,10 @@ async fn trash_project_alone(world: &GraphsWorld, slug: &str) -> laravel::Result
         .first()
         .await?
         .expect("a project of the world");
-    update!(project { deleted_at: Some(laravel::now()) }).await?;
+    update!(project {
+        deleted_at: Some(laravel::now())
+    })
+    .await?;
     Ok(())
 }
 

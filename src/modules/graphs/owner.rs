@@ -241,9 +241,12 @@ async fn live_milestones(
 ) -> laravel::Result<Vec<ProjectMilestone>> {
     let mut condition = ProjectMilestone::id.is_in(ids.to_vec()) & ProjectMilestone::deleted_at.is_null();
     if let Some(filter) = filter {
-        condition = condition & filter;
+        condition &= filter;
     }
-    ws.query_with_trashed::<ProjectMilestone>().filter(condition).get().await
+    ws.query_with_trashed::<ProjectMilestone>()
+        .filter(condition)
+        .get()
+        .await
 }
 
 /// PHP's `GraphOwnerDescriber::describe` for many owners at once: per owner type one read per 500

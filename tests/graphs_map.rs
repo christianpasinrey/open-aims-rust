@@ -623,12 +623,24 @@ async fn neighbors_list_the_edges_of_one_level_before_the_next(app: Application)
     // ids[0] = b, ids[1] = a, ids[2] = s: s → a at level 1, b → a reached at level 2.
     let ids = bulk::nodes(&ws, "lvl", 3, None).await?;
     bulk::edges(&ws, graph.id, &[(ids[2], ids[1]), (ids[0], ids[1])], "calls").await?;
-    let walked = payload(&map(&app, &a, json!({ "mode": "neighbors", "key": bulk::key("lvl", 2), "depth": 2 })).await);
+    let walked = payload(
+        &map(
+            &app,
+            &a,
+            json!({ "mode": "neighbors", "key": bulk::key("lvl", 2), "depth": 2 }),
+        )
+        .await,
+    );
     let edges: Vec<(String, String)> = walked["edges"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|edge| (edge["from"].as_str().unwrap().to_owned(), edge["to"].as_str().unwrap().to_owned()))
+        .map(|edge| {
+            (
+                edge["from"].as_str().unwrap().to_owned(),
+                edge["to"].as_str().unwrap().to_owned(),
+            )
+        })
         .collect();
     assert_eq!(
         edges,

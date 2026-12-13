@@ -1007,7 +1007,10 @@ mod tests {
             "references: The references field must not have more than 300 items."
         );
         assert_eq!(problems[6], "references.0.id: The references.0.id field is required.");
-        assert_eq!(problems[24], "references.18.id: The references.18.id field is required.");
+        assert_eq!(
+            problems[24],
+            "references.18.id: The references.18.id field is required."
+        );
         assert!(held <= 64, "{held} paths held at once");
     }
 
