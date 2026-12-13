@@ -265,36 +265,46 @@ async fn drop_database(env: &[(&'static str, String)]) -> laravel::Result<()> {
         .expect("DATABASE_URL");
     let name = database_in(&url).expect("a database name").to_owned();
     assert_harness_database(&name);
-    let app = test_application(env);
-    app.scope(async || {
-        // A test that panicked inside one of its own transactions (a forced order) leaves that
-        // connection open with its locks, and the drop would wait on it: end every other
-        // connection still using this database first (review 3.12 m5). The name was checked above.
-        let others: Vec<u64> =
-            db::query!("SELECT ID FROM information_schema.PROCESSLIST WHERE DB = {name} AND ID <> CONNECTION_ID()")
-                .select()
-                .await?
-                .into_iter()
-                .filter_map(|row| row.try_get::<u64>("ID").ok())
-                .collect();
-        for id in others {
-            // Gone already is fine.
-            let _ = db::default_connection()?
-                .query(AssertSqlSafe(format!("KILL {id}")))
+    drop_application(env)
+        .scope(async || {
+            // A test that panicked inside one of its own transactions (a forced order) leaves that
+            // connection open with its locks, and the drop would wait on it: end every other
+            // connection still using this database first (review 3.12 m5). The name was checked above.
+            // The application's pool has one connection (review 3.12 r3), so `CONNECTION_ID()` below
+            // names the session that sends the `KILL`s and the `DROP`.
+            let others: Vec<u64> =
+                db::query!("SELECT ID FROM information_schema.PROCESSLIST WHERE DB = {name} AND ID <> CONNECTION_ID()")
+                    .select()
+                    .await?
+                    .into_iter()
+                    .filter_map(|row| row.try_get::<u64>("ID").ok())
+                    .collect();
+            for id in others {
+                // Gone already is fine.
+                let _ = db::default_connection()?
+                    .query(AssertSqlSafe(format!("KILL {id}")))
+                    .unprepared()
+                    .await;
+            }
+            // One connection for both statements; never wait forever on a metadata lock that a dying
+            // connection still holds.
+            db::default_connection()?
+                .query(AssertSqlSafe(format!(
+                    "SET SESSION lock_wait_timeout = 10; DROP DATABASE IF EXISTS `{name}`"
+                )))
                 .unprepared()
-                .await;
-        }
-        // One connection for both statements; never wait forever on a metadata lock that a dying
-        // connection still holds.
-        db::default_connection()?
-            .query(AssertSqlSafe(format!(
-                "SET SESSION lock_wait_timeout = 10; DROP DATABASE IF EXISTS `{name}`"
-            )))
-            .unprepared()
-            .await
-            .map(|_| ())
-    })
-    .await
+                .await
+                .map(|_| ())
+        })
+        .await
+}
+
+/// The drop guard's application: [`test_application`] with a pool of ONE connection
+/// (`DB_MAX_CONNECTIONS=1`), so every statement it sends runs in the same session.
+fn drop_application(env: &[(&'static str, String)]) -> Application {
+    let mut env = env.to_vec();
+    env.push(("DB_MAX_CONNECTIONS", "1".to_owned()));
+    test_application(&env)
 }
 
 fn free_port() -> u16 {
@@ -5832,3 +5842,121 @@ fn a_graph_delete_queued_behind_a_committing_delete_answers_not_found() {
     });
 }
 // ---- end Phase 4 task 5 ----
+
+// ---- Phase 4 task 7 ----
+//
+// Graph writes against the real server (brief 4.7). Each probe prints its statuses histogram, the
+// whole-server InnoDB deadlock, lock-wait-timeout and row-lock-wait deltas and, where it says so,
+// the row lock waits sampled from `performance_schema.data_lock_waits` (`blocking <- requesting`,
+// index and mode only). The counters cover the whole MySQL server: exact on CI's own service,
+// approximate on a shared one; the probes print them and assert on rows and answers.
+
+/// Brief item 7 (review 3.12 r3). The drop guard's application has a pool of ONE connection, so the
+/// `CONNECTION_ID()` it excludes and the `KILL`s it sends are the same session: two statements
+/// started at once on it run on one connection (red with the default pool: two connections). Then
+/// the guard's whole drop, against a sibling database that another connection holds open inside a
+/// transaction (as a test that panicked mid-transaction would): the holder is ended and the database
+/// is gone.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_drop_guard_kills_from_the_one_connection_it_reads_with() {
+    real_test("drop_guard", 0, async |w| {
+        let url = w
+            .guard
+            .env
+            .iter()
+            .find(|(key, _)| *key == "DATABASE_URL")
+            .map(|(_, value)| value.clone())
+            .expect("DATABASE_URL");
+        let sibling_url = format!("{url}_drop");
+        let sibling = database_in(&sibling_url).expect("a name").to_owned();
+        assert_harness_database(&sibling);
+        db::default_connection()
+            .expect("a connection")
+            .query(sql(format!("CREATE DATABASE IF NOT EXISTS `{sibling}`")))
+            .unprepared()
+            .await
+            .expect("the sibling database");
+        let mut sibling_env = w.guard.env.clone();
+        for (key, value) in &mut sibling_env {
+            if *key == "DATABASE_URL" {
+                value.clone_from(&sibling_url);
+            }
+        }
+        // The pool of the guard's application: one connection for every statement.
+        let ids = std::thread::spawn({
+            let env = sibling_env.clone();
+            move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("a runtime");
+                runtime.block_on(async {
+                    drop_application(&env)
+                        .scope(async || {
+                            let id = async || {
+                                db::query!("SELECT CONNECTION_ID() AS id, SLEEP(0.2) AS s")
+                                    .select_one()
+                                    .await
+                                    .expect("the connection id")
+                                    .expect("a row")
+                                    .try_get::<u64>("id")
+                                    .expect("id")
+                            };
+                            let (one, two) = tokio::join!(id(), id());
+                            (one, two)
+                        })
+                        .await
+                })
+            }
+        })
+        .join()
+        .expect("the pool probe");
+        eprintln!("[real_server] drop_guard: two statements at once ran on connections {ids:?}");
+        assert_eq!(ids.0, ids.1, "the guard's pool has one connection");
+
+        // A holder: a transaction on the sibling database with a table lock the drop would wait for.
+        let holder_app = test_application(&sibling_env);
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel::<()>();
+        let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
+        let holder = holder_app.scope(async || -> laravel::Result<bool> {
+            db::default_connection()?
+                .query(sql("CREATE TABLE held (id INT PRIMARY KEY)".to_owned()))
+                .unprepared()
+                .await?;
+            let result = db::transaction(async |_| {
+                db::query!("SELECT COUNT(*) FROM held FOR UPDATE").select().await?;
+                let _ = held_tx.send(());
+                let _ = done_rx.await;
+                Ok(())
+            })
+            .await;
+            Ok(result.is_err())
+        });
+        let dropper = async {
+            held_rx.await.expect("the holder holds the sibling");
+            let env = sibling_env.clone();
+            let dropped = tokio::task::spawn_blocking(move || {
+                let runtime = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .expect("a runtime");
+                runtime.block_on(drop_database(&env))
+            })
+            .await
+            .expect("the drop thread");
+            let _ = done_tx.send(());
+            dropped
+        };
+        let (held, dropped) = tokio::join!(Box::pin(holder), dropper);
+        eprintln!("[real_server] drop_guard: drop {dropped:?}, the holder's transaction failed: {held:?}");
+        assert!(dropped.is_ok(), "the drop: {dropped:?}");
+        let left = w
+            .count(sql(format!(
+                "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME = '{sibling}'"
+            )))
+            .await;
+        assert_eq!(left, 0, "the sibling database is gone");
+    });
+}
+// ---- end Phase 4 task 7 ----
