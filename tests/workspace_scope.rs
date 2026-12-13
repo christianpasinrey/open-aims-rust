@@ -1895,45 +1895,44 @@ async fn force_delete_refuses_when_a_cascade_would_reach_another_workspace(app: 
     Ok(())
 }
 
-/// A row of a table no model owns yet (`github_linked_pull_requests`, Phase 5) cannot be judged, so
-/// it refuses.
+/// `github_linked_pull_requests` has two owners with a foreign key each, the issue and the
+/// installation (Phase 5). Classified, its rows are judged on an issue's force delete: the
+/// workspace's own rows go with the issue, and a row whose installation is another workspace's
+/// refuses the delete, as any foreign dependant. (Until Task 5.0 the table had no model and every
+/// such row answered `Unjudged`; no unclassified table points at a workspace table any more.)
 #[laravel::test]
-async fn force_delete_refuses_when_an_unclassified_table_points_at_the_row(app: Application) -> laravel::Result<()> {
-    let (a, _b) = two_workspaces(&app).await?;
+async fn force_delete_judges_github_linked_pull_requests_by_both_owners(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
     let ws_a = a.door().await?;
-    let (workspace_id, issue_id) = (a.workspace.id, a.issues[0].id);
-    laravel::db::query!(
-        "INSERT INTO github_installations (workspace_id, installation_id, account_login) \
-         VALUES ({workspace_id}, '1', 'acme')"
+    let own = installation(a.workspace.id).await?;
+    let foreign = installation(b.workspace.id).await?;
+    let kept = linked_pull_request(a.issues[0].id, own.id).await?;
+    let corrupt = linked_pull_request(a.issues[1].id, foreign.id).await?;
+
+    ws_a.force_delete(&a.issues[0]).await?;
+    app.assert_database_missing("issues", json!({ "id": a.issues[0].id }))
+        .await;
+    app.assert_database_missing("github_linked_pull_requests", json!({ "id": kept.id }))
+        .await;
+
+    let error = ws_a.force_delete(&a.issues[1]).await.unwrap_err();
+    assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+    app.assert_database_has("issues", json!({ "id": a.issues[1].id })).await;
+    app.assert_database_has(
+        "github_linked_pull_requests",
+        json!({ "id": corrupt.id, "issue_id": a.issues[1].id, "installation_id": foreign.id }),
     )
-    .statement()
-    .await?;
-    laravel::db::query!(
-        "INSERT INTO github_linked_pull_requests (issue_id, installation_id, pr_number, pr_title, pr_url, branch_name) \
-         SELECT {issue_id}, id, 1, 'PR', 'https://example.com/pr/1', 'main' FROM github_installations"
-    )
-    .statement()
-    .await?;
+    .await;
 
-    let error = ws_a.force_delete(&a.issues[0]).await.unwrap_err();
-
-    assert_eq!(
-        violation(&error),
-        &WorkspaceViolation::Unjudged {
-            column: "github_linked_pull_requests.issue_id".into()
-        }
-    );
-    app.assert_database_has("issues", json!({ "id": a.issues[0].id })).await;
-
-    // An issue's own children (here a subscription, now a declared model) are judged and go with it.
-    let (issue_id, user_id) = (a.issues[1].id, a.user.id);
+    // An issue's own children (here a subscription) are judged and go with it.
+    let (issue_id, user_id) = (a.issues[2].id, a.user.id);
     laravel::db::query!("INSERT INTO issue_subscriptions (issue_id, user_id) VALUES ({issue_id}, {user_id})")
         .statement()
         .await?;
-    ws_a.force_delete(&a.issues[1]).await?;
-    app.assert_database_missing("issues", json!({ "id": a.issues[1].id }))
+    ws_a.force_delete(&a.issues[2]).await?;
+    app.assert_database_missing("issues", json!({ "id": a.issues[2].id }))
         .await;
-    app.assert_database_missing("issue_subscriptions", json!({ "issue_id": a.issues[1].id }))
+    app.assert_database_missing("issue_subscriptions", json!({ "issue_id": a.issues[2].id }))
         .await;
 
     Ok(())
@@ -7508,6 +7507,424 @@ mod phase_4_door {
             matches!(violation(&error), WorkspaceViolation::NamedPathsOnly { .. }),
             "{error}"
         );
+        Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 5, task 0: the GitHub and Telegram models. Rows are written with factories or raw SQL (the
+// corrupted ones), outside the door, as a bug or a bad import would leave them.
+
+/// An installation of `workspace_id`.
+async fn installation(workspace_id: u64) -> laravel::Result<app::modules::github::models::GithubInstallation> {
+    use app::modules::github::models::GithubInstallation;
+    create!(GithubInstallation::factory() { workspace_id: workspace_id }).await
+}
+
+/// A legacy pull request link of `issue_id` under `installation_id`, whatever their workspaces.
+async fn linked_pull_request(
+    issue_id: u64,
+    installation_id: u64,
+) -> laravel::Result<app::modules::github::models::GithubLinkedPullRequest> {
+    use app::modules::github::models::GithubLinkedPullRequest;
+    create!(GithubLinkedPullRequest::factory() {
+        issue_id: issue_id,
+        installation_id: installation_id,
+    })
+    .await
+}
+
+mod phase_5_models {
+    use app::core::workspace::{CurrentWorkspace, NewRow, WorkspaceOwned, WorkspaceViolation};
+    use app::modules::github::models::{
+        GithubBranch, GithubInstallation, GithubLink, GithubLinkedPullRequest, GithubPullRequest, GithubRepo,
+        GithubWebhookEvent, LINKABLE_ISSUE, LINKABLE_PROJECT, SOURCE_BRANCH, SOURCE_PULL_REQUEST,
+    };
+    use app::modules::projects::models::Project;
+    use app::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
+    use laravel::model::{Model, create};
+    use laravel::testing::prelude::*;
+
+    use super::support::{WsFixture, two_workspaces};
+    use super::{installation, linked_pull_request, violation};
+
+    /// One workspace's GitHub rows: an installation, a repository, a branch, a pull request of that
+    /// branch, a legacy link of its first issue, a delivery, and a project.
+    struct Github {
+        installation: GithubInstallation,
+        repo: GithubRepo,
+        branch: GithubBranch,
+        pull: GithubPullRequest,
+        linked: GithubLinkedPullRequest,
+        event: GithubWebhookEvent,
+        project: Project,
+    }
+
+    async fn github(fixture: &WsFixture) -> laravel::Result<Github> {
+        let installation = installation(fixture.workspace.id).await?;
+        let repo = create!(GithubRepo::factory() { installation_id: installation.id }).await?;
+        let branch = create!(GithubBranch::factory() { repo_id: repo.id }).await?;
+        let pull = create!(GithubPullRequest::factory() {
+            repo_id: repo.id,
+            head_branch_id: branch.id,
+        })
+        .await?;
+        let linked = linked_pull_request(fixture.issues[0].id, installation.id).await?;
+        let event = create!(GithubWebhookEvent::factory() { installation_id: installation.id }).await?;
+        let project = create!(Project::factory() { workspace: &fixture.workspace }).await?;
+        Ok(Github {
+            installation,
+            repo,
+            branch,
+            pull,
+            linked,
+            event,
+            project,
+        })
+    }
+
+    /// A link written as given, whatever its ends.
+    async fn link(source: (&str, u64), linkable: (&str, u64)) -> laravel::Result<GithubLink> {
+        create!(GithubLink::factory() {
+            source_type: source.0,
+            source_id: source.1,
+            linkable_type: linkable.0,
+            linkable_id: linkable.1,
+        })
+        .await
+    }
+
+    /// Whether the door sees the row `id` of `M`.
+    async fn sees<M: WorkspaceOwned + Model<Key = u64>>(door: &CurrentWorkspace, id: u64) -> laravel::Result<bool> {
+        door.query::<M>().filter(M::META.key.eq(id)).exists().await
+    }
+
+    /// The row is invisible to both doors (with trashed rows too), as a key that names no row, and a
+    /// force delete of it through either refuses as one of a missing row does (`OutsideWorkspace`:
+    /// the door's locking read finds nothing either way); the row stays.
+    async fn unreachable<M>(doors: [&CurrentWorkspace; 2], row: &M) -> laravel::Result<()>
+    where
+        M: WorkspaceOwned + Model<Key = u64>,
+    {
+        let id = *M::META.key.get(row);
+        for door in doors {
+            assert!(!sees::<M>(door, u64::MAX).await?);
+            assert!(!sees::<M>(door, id).await?, "{} #{id} is visible", M::META.name);
+            assert!(
+                !door
+                    .query_with_trashed::<M>()
+                    .filter(M::META.key.eq(id))
+                    .exists()
+                    .await?,
+                "{} #{id} is visible with trashed rows",
+                M::META.name
+            );
+            let corrupt = door.force_delete(row).await.unwrap_err();
+            assert_eq!(violation(&corrupt), &WorkspaceViolation::OutsideWorkspace);
+        }
+        assert!(
+            laravel::db::table(M::META.table)
+                .filter(M::META.key.eq(id))
+                .exists()
+                .await?,
+            "{} #{id} was deleted",
+            M::META.name
+        );
+        Ok(())
+    }
+
+    /// Each GitHub row is in the workspace of its installation: B's chain is B's alone.
+    #[laravel::test]
+    async fn github_rows_belong_to_their_installations_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+        let theirs = github(&b).await?;
+
+        assert!(sees::<GithubInstallation>(&ws_b, theirs.installation.id).await?);
+        assert!(sees::<GithubRepo>(&ws_b, theirs.repo.id).await?);
+        assert!(sees::<GithubBranch>(&ws_b, theirs.branch.id).await?);
+        assert!(sees::<GithubPullRequest>(&ws_b, theirs.pull.id).await?);
+        assert!(sees::<GithubLinkedPullRequest>(&ws_b, theirs.linked.id).await?);
+        assert!(sees::<GithubWebhookEvent>(&ws_b, theirs.event.id).await?);
+
+        unreachable([&ws_a, &ws_a], &theirs.installation).await?;
+        unreachable([&ws_a, &ws_a], &theirs.repo).await?;
+        unreachable([&ws_a, &ws_a], &theirs.branch).await?;
+        unreachable([&ws_a, &ws_a], &theirs.pull).await?;
+        unreachable([&ws_a, &ws_a], &theirs.linked).await?;
+        unreachable([&ws_a, &ws_a], &theirs.event).await?;
+
+        // A trashed branch is hidden like any soft-deleted row.
+        ws_b.trash(&theirs.branch).await?;
+        assert!(!sees::<GithubBranch>(&ws_b, theirs.branch.id).await?);
+        Ok(())
+    }
+
+    /// The door writes GitHub and Telegram rows only under parents of its own workspace.
+    #[laravel::test]
+    async fn the_door_creates_github_rows_only_under_its_own_parents(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let theirs = github(&b).await?;
+        let batch = create!(TelegramBatch::factory() { workspace_id: b.workspace.id }).await?;
+        let foreign_installation = WorkspaceViolation::ForeignParent {
+            column: "installation_id",
+            model: "GithubInstallation",
+        };
+
+        let repo = ws_a
+            .create(
+                GithubRepo::create()
+                    .installation_id(theirs.installation.id)
+                    .github_id(1_u64)
+                    .full_name("acme/stolen"),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(violation(&repo), &foreign_installation);
+        let linked = ws_a
+            .create(
+                GithubLinkedPullRequest::create()
+                    .issue_id(a.issues[0].id)
+                    .installation_id(theirs.installation.id)
+                    .pr_number(1_u32)
+                    .pr_title("Stolen")
+                    .pr_url("https://github.com/acme/app/pull/1")
+                    .branch_name("main"),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(violation(&linked), &foreign_installation);
+        let pending = ws_a
+            .create(TelegramPendingEvent::create().telegram_batch_id(batch.id).html("x"))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            violation(&pending),
+            &WorkspaceViolation::ForeignParent {
+                column: "telegram_batch_id",
+                model: "TelegramBatch"
+            }
+        );
+        app.assert_database_missing("github_repos", json!({ "full_name": "acme/stolen" }))
+            .await;
+        app.assert_database_missing("github_linked_pull_requests", json!({ "pr_title": "Stolen" }))
+            .await;
+
+        // Under its own parents it writes, and the workspace comes from the door.
+        let own = ws_a
+            .create(GithubInstallation::create().installation_id("42").account_login("acme"))
+            .await?;
+        assert_eq!(own.workspace_id, a.workspace.id);
+        let linked = ws_a
+            .create(
+                GithubLinkedPullRequest::create()
+                    .issue_id(a.issues[0].id)
+                    .installation_id(own.id)
+                    .pr_number(1_u32)
+                    .pr_title("Ours")
+                    .pr_url("https://github.com/acme/app/pull/1")
+                    .branch_name("main"),
+            )
+            .await?;
+        assert!(sees::<GithubLinkedPullRequest>(&ws_a, linked.id).await?);
+        Ok(())
+    }
+
+    /// Isolation rule 12: a legacy link whose issue and installation are in different workspaces
+    /// is neither workspace's row.
+    #[laravel::test]
+    async fn a_linked_pull_request_whose_owners_disagree_is_unreachable(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+        let theirs = github(&b).await?;
+
+        let corrupt = linked_pull_request(a.issues[1].id, theirs.installation.id).await?;
+
+        unreachable([&ws_a, &ws_b], &corrupt).await
+    }
+
+    /// Isolation rule 12 for `github_links`: both ends must be in the workspace, and of a type the
+    /// door knows. Every corrupt link is unreachable; the sound ones are visible to their workspace.
+    #[laravel::test]
+    async fn a_github_link_is_the_workspaces_only_when_both_ends_are(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+        let (ours, theirs) = (github(&a).await?, github(&b).await?);
+
+        let issue_branch = link((SOURCE_BRANCH, ours.branch.id), (LINKABLE_ISSUE, a.issues[0].id)).await?;
+        let project_pull = link((SOURCE_PULL_REQUEST, ours.pull.id), (LINKABLE_PROJECT, ours.project.id)).await?;
+        assert!(sees::<GithubLink>(&ws_a, issue_branch.id).await?);
+        assert!(sees::<GithubLink>(&ws_a, project_pull.id).await?);
+        assert!(!sees::<GithubLink>(&ws_b, issue_branch.id).await?);
+
+        let corrupt = [
+            // The linkable is another workspace's.
+            link((SOURCE_BRANCH, ours.branch.id), (LINKABLE_ISSUE, b.issues[0].id)).await?,
+            link((SOURCE_BRANCH, ours.branch.id), (LINKABLE_PROJECT, theirs.project.id)).await?,
+            // The source is another workspace's.
+            link((SOURCE_BRANCH, theirs.branch.id), (LINKABLE_ISSUE, a.issues[1].id)).await?,
+            link(
+                (SOURCE_PULL_REQUEST, theirs.pull.id),
+                (LINKABLE_PROJECT, ours.project.id),
+            )
+            .await?,
+            // A type the door does not know, at either end (a milestone, a commit, a padded name).
+            link(
+                (SOURCE_BRANCH, ours.branch.id),
+                (r"App\Modules\Projects\Models\ProjectMilestone", 1),
+            )
+            .await?,
+            link(("commit", ours.branch.id), (LINKABLE_ISSUE, a.issues[2].id)).await?,
+            link((" branch", ours.branch.id), (LINKABLE_PROJECT, ours.project.id)).await?,
+            // A known type in another case with a foreign end is still foreign.
+            link(("Branch", theirs.branch.id), (LINKABLE_PROJECT, ours.project.id)).await?,
+        ];
+        for row in &corrupt {
+            unreachable([&ws_a, &ws_b], row).await?;
+        }
+
+        // Types compare by the column's collation (case-insensitive), as PHP's queries compare them
+        // and as for graphs, plans and media: a cased variant whose two ends are both the
+        // workspace's is its row (PHP's `morphTo` loads the class, whose names PHP compares without
+        // case; its `source()` `match` would not find a `Branch` source).
+        let cased = link(
+            ("Branch", ours.branch.id),
+            (r"app\modules\issues\models\issue", a.issues[2].id),
+        )
+        .await?;
+        assert!(sees::<GithubLink>(&ws_a, cased.id).await?);
+        assert!(!sees::<GithubLink>(&ws_b, cased.id).await?);
+        Ok(())
+    }
+
+    /// A delivery of an installation no workspace has belongs to no workspace: never read, never
+    /// written, never deleted through the door, and `insert_all` refuses the model outright.
+    #[laravel::test]
+    async fn a_webhook_delivery_without_installation_belongs_to_no_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+        github(&a).await?;
+
+        let orphan = create!(GithubWebhookEvent::factory() {}).await?;
+        assert_eq!(orphan.installation_id, None);
+        unreachable([&ws_a, &ws_b], &orphan).await?;
+
+        let error = ws_a
+            .create(
+                GithubWebhookEvent::create()
+                    .delivery_id("forged")
+                    .event_type("ping")
+                    .payload(json!({}))
+                    .received_at(laravel::now()),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+        app.assert_database_missing("github_webhook_events", json!({ "delivery_id": "forged" }))
+            .await;
+
+        let refused = ws_a
+            .insert_all(vec![
+                NewRow::<GithubWebhookEvent>::new()
+                    .set(GithubWebhookEvent::delivery_id, "batched".to_owned())
+                    .set(GithubWebhookEvent::event_type, "ping".to_owned())
+                    .set(GithubWebhookEvent::payload, json!({}))
+                    .set(GithubWebhookEvent::received_at, laravel::now().timestamp()),
+            ])
+            .await
+            .unwrap_err();
+        assert!(refused.to_string().contains("insert_all cannot prove"), "{refused}");
+        app.assert_database_missing("github_webhook_events", json!({ "delivery_id": "batched" }))
+            .await;
+        Ok(())
+    }
+
+    /// `github_links` has no foreign key, so no `ON DELETE` reaches it: the door does not ignore it
+    /// but refuses to force delete an issue, a project, a branch or a pull request that a link still
+    /// names, of any workspace (as for plans, media and graphs). Deleting the links first is the
+    /// caller's job (Task 5.10); until then these deletes fail closed.
+    #[laravel::test]
+    async fn force_delete_refuses_while_github_links_name_the_row(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let (ours, theirs) = (github(&a).await?, github(&b).await?);
+        let refused = WorkspaceViolation::PolymorphicDependants { table: "github_links" };
+
+        link((SOURCE_BRANCH, ours.branch.id), (LINKABLE_ISSUE, a.issues[1].id)).await?;
+        let error = ws_a.force_delete(&a.issues[1]).await.unwrap_err();
+        assert_eq!(violation(&error), &refused);
+        let error = ws_a.force_delete(&ours.branch).await.unwrap_err();
+        assert_eq!(violation(&error), &refused);
+
+        link((SOURCE_PULL_REQUEST, ours.pull.id), (LINKABLE_PROJECT, ours.project.id)).await?;
+        let error = ws_a.force_delete(&ours.project).await.unwrap_err();
+        assert_eq!(violation(&error), &refused);
+        let error = ws_a.force_delete(&ours.pull).await.unwrap_err();
+        assert_eq!(violation(&error), &refused);
+
+        // A corrupt link of another workspace's branch naming A's issue refuses too.
+        link((SOURCE_BRANCH, theirs.branch.id), (LINKABLE_ISSUE, a.issues[2].id)).await?;
+        let error = ws_a.force_delete(&a.issues[2]).await.unwrap_err();
+        assert_eq!(violation(&error), &refused);
+
+        app.assert_database_has("issues", json!({ "id": a.issues[1].id })).await;
+        app.assert_database_has("projects", json!({ "id": ours.project.id }))
+            .await;
+        app.assert_database_has("github_pull_requests", json!({ "id": ours.pull.id }))
+            .await;
+        Ok(())
+    }
+
+    /// An installation's force delete cascades through its repositories, branches, pull requests
+    /// and legacy links, and nulls its deliveries, all judged as the workspace's own.
+    #[laravel::test]
+    async fn force_delete_of_an_installation_follows_the_schema_inside_the_workspace(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let ours = github(&a).await?;
+
+        ws_a.force_delete(&ours.installation).await?;
+
+        app.assert_database_missing("github_repos", json!({ "id": ours.repo.id }))
+            .await;
+        app.assert_database_missing("github_branches", json!({ "id": ours.branch.id }))
+            .await;
+        app.assert_database_missing("github_pull_requests", json!({ "id": ours.pull.id }))
+            .await;
+        app.assert_database_missing("github_linked_pull_requests", json!({ "id": ours.linked.id }))
+            .await;
+        app.assert_database_has(
+            "github_webhook_events",
+            json!({ "id": ours.event.id, "installation_id": null }),
+        )
+        .await;
+        Ok(())
+    }
+
+    /// A batch's pending events are its workspace's; another workspace's batch and events are
+    /// unreachable, and a batch's force delete takes its events.
+    #[laravel::test]
+    async fn telegram_rows_belong_to_their_batchs_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+        let ours = create!(TelegramBatch::factory() { workspace_id: a.workspace.id }).await?;
+        let theirs = create!(TelegramBatch::factory() { workspace_id: b.workspace.id }).await?;
+        let our_event = create!(TelegramPendingEvent::factory() { telegram_batch_id: ours.id }).await?;
+        let their_event = create!(TelegramPendingEvent::factory() { telegram_batch_id: theirs.id }).await?;
+
+        assert!(sees::<TelegramPendingEvent>(&ws_a, our_event.id).await?);
+        assert!(sees::<TelegramPendingEvent>(&ws_b, their_event.id).await?);
+        unreachable([&ws_a, &ws_a], &theirs).await?;
+        unreachable([&ws_a, &ws_a], &their_event).await?;
+
+        ws_a.force_delete(&ours).await?;
+        app.assert_database_missing("telegram_pending_events", json!({ "id": our_event.id }))
+            .await;
+        app.assert_database_has("telegram_pending_events", json!({ "id": their_event.id }))
+            .await;
         Ok(())
     }
 }

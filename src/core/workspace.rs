@@ -29,6 +29,10 @@ use crate::core::text::slug;
 use crate::models::User;
 use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::favourites::models::UserFavourite;
+use crate::modules::github::models::{
+    GithubBranch, GithubInstallation, GithubLink, GithubLinkedPullRequest, GithubPullRequest, GithubRepo,
+    GithubWebhookEvent, LINKABLE_ISSUE, LINKABLE_PROJECT, SOURCE_BRANCH, SOURCE_PULL_REQUEST,
+};
 use crate::modules::graphs::models::{
     Graph, GraphEdge, GraphNode, GraphReference, OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT,
 };
@@ -42,6 +46,7 @@ use crate::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
 };
 use crate::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
+use crate::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
 use crate::modules::views::models::IssueView;
 use crate::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 
@@ -656,6 +661,25 @@ where
         _ => parents,
     };
     foreign_key.is_in(parents.select_column(P::META.key))
+}
+
+/// [`owned_through`] a parent named by a NULLABLE column (a GitHub webhook delivery's installation):
+/// a row whose column is NULL belongs to no workspace, so it is never read, written nor deleted
+/// through the door. The explicit `IS NOT NULL` (redundant for reads: `NULL IN (…)` is not true)
+/// also keeps this scope from compiling like the reference's own, so
+/// [`CurrentWorkspace::insert_all`] (whose batch check skips NULL ids) and
+/// [`CurrentWorkspace::force_delete_owned_by`] refuse the model: its rows go through `create`,
+/// whose read-back refuses a NULL owner.
+pub fn owned_through_nullable<M, P>(foreign_key: Column<M, Option<u64>>, workspace_id: u64) -> Condition
+where
+    P: WorkspaceOwned + Model<Key = u64>,
+{
+    let parents = __query::<P>().filter(P::in_workspace(workspace_id));
+    let parents = match P::DELETED_AT {
+        Some(deleted_at) if !TRASHED_PARENTS.with(Cell::get) => parents.filter(deleted_at.is_null()),
+        _ => parents,
+    };
+    foreign_key.is_not_null() & foreign_key.is_in(parents.select_column(P::META.key))
 }
 
 thread_local! {
@@ -2894,9 +2918,9 @@ async fn inbound_foreign_keys(table: &str) -> laravel::Result<Vec<Inbound>> {
         .collect())
 }
 
-/// `force_delete` would leave rows of a polymorphic table behind: `media`, `plans` and `graphs` have
-/// no foreign key to their owner, so no `ON DELETE` reaches them. A row (or a row the delete
-/// cascades into) that still owns media, plans or graphs refuses the delete, so the caller deletes
+/// `force_delete` would leave rows of a polymorphic table behind: `media`, `plans`, `graphs` and
+/// `github_links` have no foreign key to their owner, so no `ON DELETE` reaches them. A row (or a row
+/// the delete cascades into) that still owns media, plans, graphs or links refuses the delete, so the caller deletes
 /// those, and the media files, first (PHP's medialibrary deletes them with the model; PHP never
 /// hard-deletes an issue; PHP's project force delete leaves its graphs with a dangling owner, D68).
 async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Result<()> {
@@ -2949,6 +2973,44 @@ async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Re
             .await?;
         if graphs > 0 {
             return refuse(Graph::META.table);
+        }
+    }
+    // `github_links` names its linkable and its source polymorphically, with no foreign key: any
+    // workspace's link naming the row refuses (Phase 5; the callers delete their links first).
+    let linked = [
+        (
+            Issue::META.table,
+            GithubLink::linkable_type,
+            GithubLink::linkable_id,
+            LINKABLE_ISSUE,
+        ),
+        (
+            Project::META.table,
+            GithubLink::linkable_type,
+            GithubLink::linkable_id,
+            LINKABLE_PROJECT,
+        ),
+        (
+            GithubBranch::META.table,
+            GithubLink::source_type,
+            GithubLink::source_id,
+            SOURCE_BRANCH,
+        ),
+        (
+            GithubPullRequest::META.table,
+            GithubLink::source_type,
+            GithubLink::source_id,
+            SOURCE_PULL_REQUEST,
+        ),
+    ];
+    if let Some((_, kind, id, value)) = linked.into_iter().find(|(linked, ..)| *linked == table) {
+        let links = __query::<GithubLink>()
+            .filter(kind.eq(value) & id.is_in(keys.to_vec()))
+            .shared_lock()
+            .count()
+            .await?;
+        if links > 0 {
+            return refuse(GithubLink::META.table);
         }
     }
     Ok(())
@@ -3108,6 +3170,15 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<GraphNode>(),
     owned_table::<GraphReference>(),
     owned_table::<GraphEdge>(),
+    owned_table::<GithubInstallation>(),
+    owned_table::<GithubRepo>(),
+    owned_table::<GithubBranch>(),
+    owned_table::<GithubPullRequest>(),
+    owned_table::<GithubLinkedPullRequest>(),
+    owned_table::<GithubLink>(),
+    owned_table::<GithubWebhookEvent>(),
+    owned_table::<TelegramBatch>(),
+    owned_table::<TelegramPendingEvent>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.
