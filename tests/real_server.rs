@@ -4981,40 +4981,20 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
         );
         for (kind, statement) in statements {
             let mut ids = pair_graphs.iter();
-            let mut inlined = String::new();
-            for (n, part) in statement.split('?').enumerate() {
-                if n > 0 {
-                    let before = inlined.to_lowercase();
-                    let value = if before.ends_with("`workspace_id` = ") {
-                        w.workspace.id.to_string()
-                    } else if before.ends_with("`owner_type` = ") {
-                        format!("'{}'", OWNER_PROJECT.replace('\\', "\\\\"))
-                    } else if before.ends_with("`owner_id` = ") {
-                        pair.id.to_string()
-                    } else {
-                        ids.next().expect("one id per key placeholder").to_string()
-                    };
-                    inlined.push_str(&value);
+            let plans = explained_plans(&statement, "graphs", |before| {
+                if before.ends_with("`workspace_id` = ") {
+                    w.workspace.id.to_string()
+                } else if before.ends_with("`owner_type` = ") {
+                    format!("'{}'", OWNER_PROJECT.replace('\\', "\\\\"))
+                } else if before.ends_with("`owner_id` = ") {
+                    pair.id.to_string()
+                } else {
+                    ids.next().expect("one id per key placeholder").to_string()
                 }
-                inlined.push_str(part);
-            }
-            let plan = db::default_connection()
-                .expect("a connection")
-                .query(sql(format!("EXPLAIN {inlined}")))
-                .select()
-                .await
-                .expect("EXPLAIN");
-            let keys: Vec<Option<String>> = plan
-                .iter()
-                .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some("graphs"))
-                .map(|row| row.try_get::<Option<String>>("key").expect("key"))
-                .collect();
-            eprintln!("[real_server] graph_force_deletes: the per-chunk {kind}'s plan uses {keys:?}");
-            assert_eq!(
-                keys,
-                [Some("PRIMARY".to_owned())],
-                "the {kind} is served by the primary key"
-            );
+            })
+            .await;
+            eprintln!("[real_server] graph_force_deletes: the per-chunk {kind}'s plan uses {plans:?}");
+            assert_keyed_plans(&plans, &format!("the per-chunk {kind}"));
         }
     });
 }
@@ -5504,38 +5484,18 @@ fn the_node_touch_and_the_owned_rows_delete_use_the_primary_key() {
             } else {
                 ("graph_references", references.clone().into_iter())
             };
-            let mut inlined = String::new();
-            for (n, part) in statement.split('?').enumerate() {
-                if n > 0 {
-                    let before = inlined.to_lowercase();
-                    let value = if before.ends_with("`workspace_id` = ") {
-                        w.workspace.id.to_string()
-                    } else if before.ends_with("` = ") && !before.contains(" where ") {
-                        "'2026-01-16 10:00:00'".to_owned()
-                    } else {
-                        ids.next().expect("one id per key placeholder").to_string()
-                    };
-                    inlined.push_str(&value);
+            let plans = explained_plans(&statement, table, |before| {
+                if before.ends_with("`workspace_id` = ") {
+                    w.workspace.id.to_string()
+                } else if before.ends_with("` = ") && !before.contains(" where ") {
+                    "'2026-01-16 10:00:00'".to_owned()
+                } else {
+                    ids.next().expect("one id per key placeholder").to_string()
                 }
-                inlined.push_str(part);
-            }
-            let plan = db::default_connection()
-                .expect("a connection")
-                .query(sql(format!("EXPLAIN {inlined}")))
-                .select()
-                .await
-                .expect("EXPLAIN");
-            let keys: Vec<Option<String>> = plan
-                .iter()
-                .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some(table))
-                .map(|row| row.try_get::<Option<String>>("key").expect("key"))
-                .collect();
-            eprintln!("[real_server] graph_touch_plans: the {kind}'s plan uses {keys:?}");
-            assert_eq!(
-                keys,
-                [Some("PRIMARY".to_owned())],
-                "the {kind} is served by the primary key"
-            );
+            })
+            .await;
+            eprintln!("[real_server] graph_touch_plans: the {kind}'s plan uses {plans:?}");
+            assert_keyed_plans(&plans, &format!("the {kind}"));
         }
     });
 }
@@ -5625,8 +5585,12 @@ fn a_reference_repointed_between_the_read_and_the_lock_is_never_deleted() {
 // ---- Phase 4 task 5 ----
 
 /// The statement `sql_text` with each `?` replaced by what `value` answers for the text before it,
-/// then `EXPLAIN`ed: the `key` of every plan row on `table`.
-async fn explained_keys(sql_text: &str, table: &str, mut value: impl FnMut(&str) -> String) -> Vec<Option<String>> {
+/// then `EXPLAIN`ed: `(key, access type)` of every plan row on `table`.
+async fn explained_plans(
+    sql_text: &str,
+    table: &str,
+    mut value: impl FnMut(&str) -> String,
+) -> Vec<(Option<String>, String)> {
     let mut inlined = String::new();
     for (n, part) in sql_text.split('?').enumerate() {
         if n > 0 {
@@ -5643,8 +5607,27 @@ async fn explained_keys(sql_text: &str, table: &str, mut value: impl FnMut(&str)
         .expect("EXPLAIN");
     plan.iter()
         .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some(table))
-        .map(|row| row.try_get::<Option<String>>("key").expect("key"))
+        .map(|row| {
+            (
+                row.try_get::<Option<String>>("key").expect("key"),
+                row.try_get::<Option<String>>("type").expect("type").unwrap_or_default(),
+            )
+        })
         .collect()
+}
+
+/// Panics unless `plans` is not empty and every row is served by the primary key with a point or
+/// range access (`const`, `eq_ref`, `range`). A full scan of the primary key (`index`) also names
+/// `PRIMARY` as its key, and InnoDB locks every row such a scan reads (Task 4.7 fix round 1, I3):
+/// the key alone cannot tell them apart.
+fn assert_keyed_plans(plans: &[(Option<String>, String)], what: &str) {
+    assert!(!plans.is_empty(), "{what}: no plan row");
+    for (key, access) in plans {
+        assert!(
+            key.as_deref() == Some("PRIMARY") && matches!(access.as_str(), "const" | "eq_ref" | "range"),
+            "{what}: planned with key {key:?}, access `{access}` ({plans:?})"
+        );
+    }
 }
 
 /// 300 nodes of the workspace `workspace_id` keyed `<prefix>:<n>`, written with raw SQL.
@@ -5700,7 +5683,7 @@ fn the_graph_detail_reads_its_nodes_by_primary_key() {
         let statements = std::mem::take(&mut *captured.lock().unwrap());
         assert!(!statements.is_empty());
         for statement in statements {
-            let keys = explained_keys(&statement, "graph_nodes", |before| {
+            let plans = explained_plans(&statement, "graph_nodes", |before| {
                 if before.ends_with("`workspace_id` = ") {
                     w.workspace.id.to_string()
                 } else if before.ends_with("`graph_id` = ") {
@@ -5710,12 +5693,8 @@ fn the_graph_detail_reads_its_nodes_by_primary_key() {
                 }
             })
             .await;
-            eprintln!("[real_server] graph_detail_plans: {keys:?} for {statement}");
-            assert_eq!(
-                keys,
-                [Some("PRIMARY".to_owned())],
-                "the node read is served by the primary key"
-            );
+            eprintln!("[real_server] graph_detail_plans: {plans:?} for {statement}");
+            assert_keyed_plans(&plans, "the node read");
         }
     });
 }
@@ -5769,7 +5748,7 @@ fn the_node_lock_sweep_uses_the_primary_key() {
         let statements = std::mem::take(&mut *captured.lock().unwrap());
         assert_eq!(statements.len(), 1, "{statements:#?}");
         let mut ids = nodes.iter();
-        let keys = explained_keys(&statements[0], "graph_nodes", |before| {
+        let plans = explained_plans(&statements[0], "graph_nodes", |before| {
             if before.ends_with("`workspace_id` = ") {
                 w.workspace.id.to_string()
             } else {
@@ -5777,12 +5756,8 @@ fn the_node_lock_sweep_uses_the_primary_key() {
             }
         })
         .await;
-        eprintln!("[real_server] graph_lock_plans: the sweep's plan uses {keys:?}");
-        assert_eq!(
-            keys,
-            [Some("PRIMARY".to_owned())],
-            "the sweep is served by the primary key"
-        );
+        eprintln!("[real_server] graph_lock_plans: the sweep's plan uses {plans:?}");
+        assert_keyed_plans(&plans, "the sweep");
     });
 }
 
@@ -7081,23 +7056,35 @@ fn the_drop_guard_kills_from_the_one_connection_it_reads_with() {
         assert_eq!(left, 0, "the sibling database is gone");
     });
 }
-/// Brief item 6, the node sweep alone. `lock_all` (the ingest's `FOR UPDATE` of every existing node an
-/// attach names, by key alone) over most of a workspace's nodes, in a table where another
-/// workspace's nodes sit between them (ids interleaved A, B, A, B, …): the statement as the door sends
-/// it is `EXPLAIN`ed (type and key printed), and the locks it holds are read from
-/// `performance_schema.data_locks` before the rollback. Every lock must be a record lock on a row it
-/// named (`REC_NOT_GAP` on A's ids); a lock on B's rows or a gap is the finding this probe exists for.
+/// Task 4.7 fix round 1, I3 (the 4.7 report's F1). The door's key-alone statements, each run on a
+/// table where its keys are a large share of the rows and another workspace's rows sit between them
+/// (ids interleaved A, B, A, B, …; 25 of A's 30 rows named among 60):
+/// - `lock_all` and `touch_all` on `graph_nodes` (25 of A's 30 nodes),
+/// - `force_delete_all` on `graphs` (A's 25 graphs of one project, 5 of another, B's 30),
+/// - `force_delete_owned_by` on `graph_references` (graph G's 25 references, 5 of A's other graph,
+///   B's 30).
+///
+/// Each runs in a transaction rolled back afterwards. Its statements on that table, captured as the
+/// door sends them, are `EXPLAIN`ed: the primary key with a point or range access, never a scan
+/// (`index`, `ALL`), which locks every row it reads. Its locks are read from
+/// `performance_schema.data_locks` before the rollback: on that table only record locks
+/// (`REC_NOT_GAP`) on rows it named, no other row of either workspace and no supremum. Red before the
+/// door's point locks: the 25-key statements planned `index` and X-locked every row read.
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
-fn the_node_sweep_locks_only_the_rows_it_names() {
-    use app::modules::graphs::models::GraphNode;
-    real_test("graph_sweep_footprint", 0, async |w| {
+fn the_doors_key_alone_statements_lock_only_the_rows_they_name() {
+    use app::modules::graphs::models::{Graph, GraphNode, GraphReference, OWNER_PROJECT};
+    real_test("door_key_alone_locks", 0, async |w| {
         let ws = w.door(&w.ada.user).await;
         let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
             .await
             .expect("workspace B");
+        let (a, b) = (w.workspace.id, workspace_b.id);
+        let owner = w.project("named").await;
+        let other = w.project("unnamed").await;
+        let mut nodes_a = Vec::new();
         for n in 0..30 {
-            for (workspace, prefix) in [(w.workspace.id, "a"), (workspace_b.id, "b")] {
+            for (workspace, prefix) in [(a, "a"), (b, "b")] {
                 let key = format!("{prefix}:{n}");
                 let hash = hex::encode(Sha256::digest(key.as_bytes()));
                 db::query!(
@@ -7108,108 +7095,181 @@ fn the_node_sweep_locks_only_the_rows_it_names() {
                 .await
                 .expect("a node");
             }
+            nodes_a.push(
+                w.numbers(sql(format!(
+                    "SELECT MAX(id) AS n FROM graph_nodes WHERE workspace_id = {a}"
+                )))
+                .await[0],
+            );
         }
-        db::query!("ANALYZE TABLE graph_nodes")
+        // Graphs: A's 25 of `named`, then 5 of `unnamed`, B's 30, interleaved.
+        let mut graphs_a = Vec::new();
+        for n in 0..30_u64 {
+            let title = format!("t{n}");
+            for (workspace, owner_id) in [(a, if n < 25 { owner.id } else { other.id }), (b, 999_999)] {
+                db::query!(
+                    "INSERT INTO graphs (workspace_id, owner_type, owner_id, title, summary, stage, repo, `ref`, version, created_at, updated_at) \
+                     VALUES ({workspace}, {OWNER_PROJECT}, {owner_id}, {title}, 's', 'planned', 'x', 'main', 1, NOW(), NOW())"
+                )
+                .update()
+                .await
+                .expect("a graph");
+            }
+            graphs_a.push(
+                w.numbers(sql(format!("SELECT MAX(id) AS n FROM graphs WHERE workspace_id = {a}")))
+                    .await[0],
+            );
+        }
+        let (holder, holder_b) = (graphs_a[0], {
+            w.numbers(sql(format!("SELECT MIN(id) AS n FROM graphs WHERE workspace_id = {b}")))
+                .await[0]
+        });
+        // References: graph `holder` (A) 25, A's `graphs_a[29]` 5, B's `holder_b` 30, interleaved.
+        let nodes_b = w
+            .numbers(sql(format!(
+                "SELECT id AS n FROM graph_nodes WHERE workspace_id = {b} ORDER BY id"
+            )))
+            .await;
+        let mut references_g = Vec::new();
+        for n in 0..30 {
+            for (graph, node) in [
+                (if n < 25 { holder } else { graphs_a[29] }, nodes_a[n]),
+                (holder_b, nodes_b[n]),
+            ] {
+                db::query!(
+                    "INSERT INTO graph_references (graph_id, graph_node_id, `change`, created_at, updated_at) \
+                     VALUES ({graph}, {node}, 'added', NOW(), NOW())"
+                )
+                .update()
+                .await
+                .expect("a reference");
+            }
+            if n < 25 {
+                references_g.push(
+                    w.numbers(sql(format!(
+                        "SELECT id AS n FROM graph_references WHERE graph_id = {holder} ORDER BY id DESC LIMIT 1"
+                    )))
+                    .await[0],
+                );
+            }
+        }
+        db::query!("ANALYZE TABLE graph_nodes, graphs, graph_references")
             .select()
             .await
             .expect("statistics");
-        let mine: Vec<u64> = GraphNode::query()
-            .filter(GraphNode::workspace_id.eq(w.workspace.id))
-            .order_by(GraphNode::id)
-            .pluck(GraphNode::id)
+        let holder_graph = ws
+            .query::<Graph>()
+            .filter(Graph::id.eq(holder))
+            .first()
             .await
-            .expect("A's nodes");
-        let theirs: BTreeSet<u64> = GraphNode::query()
-            .filter(GraphNode::workspace_id.eq(workspace_b.id))
-            .pluck(GraphNode::id)
-            .await
-            .expect("B's nodes")
-            .into_iter()
-            .collect();
+            .expect("a read")
+            .expect("graph G");
+        let named_nodes: Vec<u64> = nodes_a[..25].to_vec();
+        let named_graphs: Vec<u64> = graphs_a[..25].to_vec();
+
+        let mut failures: Vec<String> = Vec::new();
         let mut report: BTreeMap<String, String> = BTreeMap::new();
-        let mut findings: Vec<String> = Vec::new();
-        // 3 of A's 30 nodes (the existing pin's size), then 25 (an attach that names most of them).
-        for named in [3_usize, 25] {
-            let keys: Vec<u64> = mine[..named].to_vec();
+        for operation in ["lock_all", "touch_all", "force_delete_all", "force_delete_owned_by"] {
+            let (table, named): (&str, Vec<u64>) = match operation {
+                "lock_all" | "touch_all" => ("graph_nodes", named_nodes.clone()),
+                "force_delete_all" => ("graphs", named_graphs.clone()),
+                _ => ("graph_references", references_g.clone()),
+            };
             let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
             let sink = std::sync::Arc::clone(&captured);
+            let from = format!("`{table}`");
             db::manager().before_executing(move |query| {
-                let sql = query.sql.to_lowercase();
-                if sql.contains("from `graph_nodes`") && sql.contains("for update") {
+                let text = query.sql.to_lowercase();
+                let on_table = text.starts_with(&format!("delete from {from}"))
+                    || text.starts_with(&format!("update {from}"))
+                    || (text.contains(&format!("from {from}")) && text.contains("for update"));
+                if on_table {
                     sink.lock().unwrap().push(query.sql.clone());
                 }
                 Ok(())
             });
-            let locks: Vec<HeldLock> = {
-                let (tx, rx) = tokio::sync::oneshot::channel::<Vec<HeldLock>>();
-                let _: laravel::Result<()> = db::transaction(async |_| {
-                    ws.lock_all::<GraphNode>(&keys).await?;
-                    let _ = tx.send(locks_of_thread(this_thread().await).await);
-                    Err(laravel::Error::msg("roll back"))
+            let (tx, rx) = tokio::sync::oneshot::channel::<Vec<HeldLock>>();
+            let at: laravel::time::Timestamp = "2026-01-16T10:00:00Z".parse().unwrap();
+            let ran: laravel::Result<()> = db::transaction(async |_| {
+                match operation {
+                    "lock_all" => {
+                        ws.lock_all::<GraphNode>(&named).await?;
+                    }
+                    "touch_all" => {
+                        ws.touch_all::<GraphNode>(&named, GraphNode::last_referenced_at, at)
+                            .await?;
+                    }
+                    "force_delete_all" => {
+                        ws.force_delete_all::<Graph>(
+                            Graph::owner_type.eq(OWNER_PROJECT) & Graph::owner_id.eq(owner.id),
+                        )
+                        .await?;
+                    }
+                    _ => {
+                        let graph = ws.lock(&holder_graph).await?;
+                        ws.force_delete_owned_by::<GraphReference, Graph>(&graph, GraphReference::graph_id)
+                            .await?;
+                    }
+                }
+                let _ = tx.send(locks_of_thread(this_thread().await).await);
+                Err(laravel::Error::msg("roll back"))
+            })
+            .await;
+            let locks = rx.await.unwrap_or_else(|_| panic!("{operation} ran: {ran:?}"));
+            // Plans.
+            let statements = std::mem::take(&mut *captured.lock().unwrap());
+            let mut accesses: Vec<String> = Vec::new();
+            for statement in &statements {
+                let mut ids = named.iter();
+                let plans = explained_plans(statement, table, |before| {
+                    if before.ends_with("`workspace_id` = ") {
+                        a.to_string()
+                    } else if before.ends_with("` = ") && !before.contains(" where ") {
+                        "'2026-01-16 10:00:00'".to_owned()
+                    } else {
+                        ids.next().expect("one id per key placeholder").to_string()
+                    }
                 })
                 .await;
-                rx.await.expect("the locks")
-            };
-            let statement = captured
-                .lock()
-                .unwrap()
-                .first()
-                .cloned()
-                .expect("the sweep's statement");
-            let mut ids = keys.iter();
-            let mut inlined = String::new();
-            for (n, part) in statement.split('?').enumerate() {
-                if n > 0 {
-                    inlined.push_str(&ids.next().expect("one id per placeholder").to_string());
+                for (key, access) in &plans {
+                    accesses.push(format!("{access}/{}", key.as_deref().unwrap_or("-")));
+                    if key.as_deref() != Some("PRIMARY") || !matches!(access.as_str(), "const" | "eq_ref" | "range") {
+                        failures.push(format!("{operation}: a statement planned {access} on {key:?}"));
+                    }
                 }
-                inlined.push_str(part);
             }
-            let plan = db::default_connection()
-                .expect("a connection")
-                .query(sql(format!("EXPLAIN {inlined}")))
-                .select_one()
-                .await
-                .expect("EXPLAIN")
-                .expect("a plan row");
-            let access: String = plan.try_get("type").unwrap_or_default();
-            let key: Option<String> = plan.try_get("key").unwrap_or_default();
+            accesses.sort();
+            accesses.dedup();
+            // Locks on the table.
             let mut modes: BTreeMap<String, usize> = BTreeMap::new();
-            for lock in locks
-                .iter()
-                .filter(|lock| lock.table == "graph_nodes" && lock.kind == "RECORD")
-            {
+            for lock in locks.iter().filter(|lock| lock.table == table && lock.kind == "RECORD") {
                 let id = lock.data.as_deref().and_then(locked_id);
                 let whose = match id {
-                    Some(id) if keys.contains(&id) => "a named row of A",
-                    Some(id) if theirs.contains(&id) => "a row of B",
-                    Some(_) => "an unnamed row of A",
+                    Some(id) if named.contains(&id) => "a named row",
+                    Some(_) => "a row not named",
                     None => "the supremum",
                 };
                 *modes.entry(format!("{} on {whose}", lock.mode)).or_default() += 1;
-                if whose != "a named row of A" || lock.mode != "X,REC_NOT_GAP" {
-                    findings.push(format!("{named} named, plan {access}: {} on {whose}", lock.mode));
+                if whose != "a named row" || !lock.mode.contains("REC_NOT_GAP") {
+                    failures.push(format!("{operation}: {} on {whose}", lock.mode));
                 }
             }
             report.insert(
-                format!("{named} of A's 30 named"),
-                format!("plan type {access}, key {key:?}; locks {modes:?}"),
+                operation.to_owned(),
+                format!(
+                    "{} statements, plans {accesses:?}; locks on {table}: {modes:?}",
+                    statements.len()
+                ),
             );
         }
-        eprintln!("[real_server] graph_sweep_footprint: {report:#?}");
+        eprintln!("[real_server] door_key_alone_locks: {report:#?}");
         let mut grouped: BTreeMap<&String, usize> = BTreeMap::new();
-        for finding in &findings {
-            *grouped.entry(finding).or_default() += 1;
+        for failure in &failures {
+            *grouped.entry(failure).or_default() += 1;
         }
-        eprintln!("[real_server] graph_sweep_footprint: locks beyond the rows named: {grouped:#?}");
-        // FINDING (Task 4.7, reported to the controller, not fixed here: the statement is the door's
-        // `lock_by_key_alone`, `src/core`): when the keys cover most of a small `graph_nodes`, MySQL
-        // plans the `id IN (..) ORDER BY id FOR UPDATE` as a full scan of the primary key (`type
-        // index`), and InnoDB X-locks every row it reads with its gap, another workspace's rows and
-        // the supremum included, until the attach commits. Only the small case is asserted; turn
-        // the large one into an assertion once the door keeps the range plan there.
         assert!(
-            findings.iter().all(|finding| !finding.starts_with("3 named")),
-            "a three-key sweep locks beyond its rows: {grouped:#?}"
+            failures.is_empty(),
+            "locks or plans beyond the rows named: {grouped:#?}"
         );
     });
 }
