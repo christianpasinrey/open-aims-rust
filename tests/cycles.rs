@@ -1456,4 +1456,181 @@ mod more {
         assert_eq!(page.page().props["issues"][0]["identifier"], "ZZZ-3");
         Ok(())
     }
+
+    /// Task 4.2: the D46 leaver rule is one rule. One dataset (issues in one project and one cycle:
+    /// a member's, the caller's, a leaver's and unassigned ones, some completed) gives the same
+    /// groups on the project page, the cycle page and `cycles-get`: the leaver is not named and their
+    /// issues join the single unassigned group. The pages order the groups biggest first, the tool by
+    /// first appearance (PHP's `groupBy`), so the groups are compared as sets, and each order is
+    /// pinned on its own.
+    #[laravel::test]
+    async fn the_leaver_rule_groups_alike_on_the_project_page_the_cycle_page_and_cycles_get(
+        app: Application,
+    ) -> laravel::Result<()> {
+        use app::modules::projects::models::Project;
+
+        use crate::support::mcp::{call_tool, payload};
+
+        let (a, _b) = two_workspaces(&app).await?;
+        let member = create!(User::factory() { name: "Mia Member" }).await?;
+        join(&a.workspace, &member, "member").await?;
+        let leaver = create!(User::factory() { name: "Leo Leaver" }).await?;
+        join(&a.workspace, &leaver, "member").await?;
+        let project = create!(Project::factory() { workspace: &a.workspace, slug: "leavers" }).await?;
+        let now = laravel::now().timestamp();
+        let cycle = create!(Cycle::factory() {
+            team: &a.team,
+            number: 7_u32,
+            starts_at: now - laravel::time::ToSpan::hours(24),
+            ends_at: now + laravel::time::ToSpan::hours(24),
+        })
+        .await?;
+        let (todo, done) = (&a.states[2], &a.states[4]);
+        // In list order (sort_order, number): who, completed.
+        let rows: [(Option<u64>, bool); 9] = [
+            (Some(member.id), false),
+            (None, true),
+            (Some(leaver.id), true),
+            (Some(a.user.id), false),
+            (Some(member.id), true),
+            (Some(a.user.id), true),
+            (Some(leaver.id), false),
+            (Some(a.user.id), false),
+            (None, false),
+        ];
+        for (n, (assignee, completed)) in rows.into_iter().enumerate() {
+            let state = if completed { done } else { todo };
+            let issue = Issue::factory()
+                .in_team(&a.team, state, &a.user)
+                .create()
+                .number(100 + n as u64)
+                .sort_order(n as u64)
+                .cycle_id(cycle.id)
+                .project_id(project.id);
+            match assignee {
+                Some(id) => issue.assignee_user_id(id).await?,
+                None => issue.await?,
+            };
+        }
+        db::query!("DELETE FROM workspace_members WHERE workspace_id = {a.workspace.id} AND user_id = {leaver.id}")
+            .statement()
+            .await?;
+
+        let groups_of = |list: &serde_json::Value, name: &dyn Fn(&serde_json::Value) -> String| {
+            list.as_array()
+                .unwrap()
+                .iter()
+                .map(|group| {
+                    (
+                        name(group),
+                        group["total"].as_u64().unwrap(),
+                        group["completed"].as_u64().unwrap(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let user_name = |group: &serde_json::Value| group["user"]["name"].as_str().unwrap_or("Unassigned").to_owned();
+        let project_page = app.get("/projects/leavers").acting_as(&a.user).await;
+        let project_groups = groups_of(&project_page.assert_inertia().page().props["assignees"], &user_name);
+        let cycle_page = app.get("/cycles/7?team=AAA").acting_as(&a.user).await;
+        let cycle_groups = groups_of(&cycle_page.assert_inertia().page().props["assignees"], &user_name);
+        let tool = payload(&call_tool(&app, &a.user, "cycles-get", json!({ "team_key": "AAA", "number": 7 })).await);
+        let tool_groups = groups_of(&tool["assignees"], &|group| group["name"].as_str().unwrap().to_owned());
+
+        let me = a.user.name.clone();
+        assert_eq!(
+            tool_groups,
+            [
+                ("Mia Member".to_owned(), 2, 1),
+                ("Unassigned".to_owned(), 4, 2),
+                (me.clone(), 3, 1),
+            ],
+            "cycles-get: first appearance"
+        );
+        let biggest_first = [
+            ("Unassigned".to_owned(), 4, 2),
+            (me, 3, 1),
+            ("Mia Member".to_owned(), 2, 1),
+        ];
+        assert_eq!(project_groups, biggest_first, "the project page");
+        assert_eq!(cycle_groups, biggest_first, "the cycle page");
+        let sorted = |mut groups: Vec<(String, u64, u64)>| {
+            groups.sort();
+            groups
+        };
+        assert_eq!(sorted(tool_groups), sorted(project_groups), "one rule");
+        Ok(())
+    }
+
+    /// Task 4.2 (security review M3): the cycle page's label breakdown, pinned on a page whose
+    /// issues carry several labels each, before its tally moved from a linear search to a map: the
+    /// groups, their counts and their order (biggest first, ties in order of first appearance) stay.
+    #[laravel::test]
+    async fn the_label_breakdown_of_a_cycle_with_many_labels_per_issue(app: Application) -> laravel::Result<()> {
+        use app::modules::teams::models::{IssueLabel, Label};
+
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws = a.door().await?;
+        let now = laravel::now().timestamp();
+        let cycle = create!(Cycle::factory() {
+            team: &a.team,
+            number: 9_u32,
+            starts_at: now - laravel::time::ToSpan::hours(24),
+            ends_at: now + laravel::time::ToSpan::hours(24),
+        })
+        .await?;
+        let mut labels = Vec::new();
+        for name in ["l0", "l1", "l2", "l3", "l4", "l5"] {
+            labels.push(create!(Label::factory() { team: &a.team, name: name }).await?);
+        }
+        let (todo, done) = (&a.states[2], &a.states[4]);
+        // (labels by index, completed), in the list's order.
+        let rows: [(&[usize], bool); 5] = [
+            (&[0, 1, 2], true),
+            (&[1, 2, 3], false),
+            (&[2, 5], true),
+            (&[5, 0, 4], false),
+            (&[4, 5, 1, 2], true),
+        ];
+        for (n, (on, completed)) in rows.into_iter().enumerate() {
+            let issue = Issue::factory()
+                .in_team(&a.team, if completed { done } else { todo }, &a.user)
+                .create()
+                .number(200 + n as u64)
+                .sort_order(n as u64)
+                .cycle_id(cycle.id)
+                .await?;
+            let ids: Vec<u64> = on.iter().map(|index| labels[*index].id).collect();
+            ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
+                .attach(&ids)
+                .await?;
+        }
+        let page = app.get("/cycles/9?team=AAA").acting_as(&a.user).await;
+        let breakdown: Vec<(String, u64, u64, u64)> = page.assert_inertia().page().props["labels_breakdown"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|group| {
+                (
+                    group["label"]["name"].as_str().unwrap().to_owned(),
+                    group["total"].as_u64().unwrap(),
+                    group["completed"].as_u64().unwrap(),
+                    group["percent"].as_u64().unwrap(),
+                )
+            })
+            .collect();
+        let expected: Vec<(String, u64, u64, u64)> = [
+            ("l2", 4, 3, 75),
+            ("l1", 3, 2, 67),
+            ("l5", 3, 2, 67),
+            ("l0", 2, 1, 50),
+            ("l4", 2, 1, 50),
+            ("l3", 1, 0, 0),
+        ]
+        .into_iter()
+        .map(|(name, total, completed, percent)| (name.to_owned(), total, completed, percent))
+        .collect();
+        assert_eq!(breakdown, expected);
+        Ok(())
+    }
 }

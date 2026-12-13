@@ -451,6 +451,30 @@ async fn resources_of(ws: &CurrentWorkspace, cycle: &Cycle) -> laravel::Result<V
 mod tests {
     use super::*;
 
+    /// Task 4.2 characterization: the page's `percent` and `projects::lookup::percent` give the same
+    /// number for every (done, total) pair the pages can meet, and PHP's `(int) round(..)` half-up
+    /// values on a few known points.
+    #[test]
+    fn both_percents_agree() {
+        for whole in 0..=300_usize {
+            for part in 0..=whole {
+                let page = percent(part, whole);
+                let projects = crate::modules::projects::lookup::percent(part as u64, whole as u64);
+                assert_eq!(page, i64::try_from(projects).unwrap(), "{part}/{whole}");
+            }
+        }
+        for (part, whole) in [(1_usize, 1_000_000_usize), (499_999, 1_000_000), (5, 1_000_000), (123_456_789, 987_654_321)] {
+            assert_eq!(
+                percent(part, whole),
+                i64::try_from(crate::modules::projects::lookup::percent(part as u64, whole as u64)).unwrap()
+            );
+        }
+        let known = [(0, 0, 0), (1, 2, 50), (1, 3, 33), (2, 3, 67), (1, 8, 13), (3, 8, 38), (5, 8, 63), (1, 200, 1), (7, 7, 100)];
+        for (part, whole, expected) in known {
+            assert_eq!(percent(part, whole), expected, "{part}/{whole}");
+        }
+    }
+
     #[test]
     fn the_weekdays_equal_a_count_day_by_day() {
         for start in 0..14_i64 {
