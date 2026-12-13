@@ -895,6 +895,10 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 - **Issue and project mails are rendered when queued, from the activity row** (Task 5.1, D90): PHP re-fetches the issue or project in the worker and renders then, so a title changed in between, or a row trashed or deleted before the listener reads it, differs (the port sends nothing for a row its listener no longer sees). The mails hang on the activity rows every write path writes: a model saved with no activity row (PHP's "direct save" case) mails nothing.
 - **Issue and project mail subjects lose control characters** (Task 5.1, `one_line`): a title or name with a line break gives a one-line subject; PHP hands it to Symfony as is.
 - **A force delete of an issue, a project, a branch or a pull request that a `github_links` row still names is refused** (Task 5.0, `PolymorphicDependants { table: "github_links" }`, any workspace's link): fail closed until Task 5.10 deletes the links first. PHP leaves the links dangling (it never hard-deletes an issue; its project force delete keeps them).
+- **No global Telegram channel** (Task 5.2, D92, `telegram::chat::chat_id`): a workspace that enabled the feed without a `chat_id` of its own has no chat. PHP falls back to `services.telegram.channel` (`TELEGRAM_AIMS_CHAT_ID`), one chat for every such workspace, which shows one tenant's titles to another's readers.
+- **A Telegram message longer than 4096 code points is cut at 4096** (Task 5.2, D98, `telegram::batch_message::build`): only one event longer than the limit can cause it. PHP sends it whole and Telegram refuses it on every attempt. The cut can fall inside a tag, which Telegram also refuses; Task 5.3 treats that answer as permanent.
+- **A payload value that is an array or an object reads as missing in a Telegram message** (Task 5.2, `telegram::php_text::string_of`): `—` where PHP's `(string)` cast raises "Array to string conversion" (and a non-string where PHP's typed `transition()` raises a `TypeError`), which in PHP fails the write that logged the activity.
+- **A stored `telegram_username` that is not a handle pings nobody** (Task 5.2, `telegram::mentions::handle`): PHP's cast throws inside the observer and fails the write.
 
 ## Teams (Task 1.6)
 
@@ -1969,6 +1973,16 @@ Concurrency of the graph writes against the real server (branch `feat/phase-4-ta
 - O1 (the force-delete walk's `FOR SHARE` reads) gained one line under "Before production" 28: same scan risk, not measured.
 
 ## GitHub, mail and Telegram (Phase 5)
+
+### Telegram: the pure core (Task 5.2)
+
+`src/modules/telegram/` holds PHP's formatters, mention rules, chat resolution and batch message builder as pure functions (`format`, `mentions`, `chat`, `batch_message`), over PHP's string helpers ported to the character (`php_text`: `htmlspecialchars` with `&#039;`, `strip_tags`'s state machine, `Str::limit` by `mb_strwidth` display width, the formatters' `num()`). Nothing here reads the database or the configuration: Task 5.3's listeners read the rows through `EventScope` and call these.
+
+- **Fixture:** `tests/fixtures/php/telegram-format.json` (section `p5-2-telegram-format.php`) carries every case's inputs beside PHP's output: 50 issue activities, 34 project activities, 39 comments (tags, quotes, comments, CJK, emoji, combining marks, the 280 boundary) and 16 batches (the 4096 boundary with and without wide characters). `tests/telegram_format.rs` compares byte for byte.
+- **`php_width.rs` is generated:** the code points whose `mb_strwidth` is 2 in PHP 8.4.16, read from PHP itself (every code point asked). A PHP upgrade that changes mbstring's table changes where a long CJK or emoji comment is cut; regenerate it then.
+- **`strip_tags` covers the states comments meet** (text, tag with quotes and nested `<`, `<!-- -->`, `<!…>`, `<?…?>`). PHP's handling of quotes and parentheses inside `<?…?>` and of NUL bytes is not ported: a comment with a PHP block that holds `?>` in a string would be cut differently.
+- **`num()` rounds the shortest decimal form of the float half away from zero**, on the digits, which is what PHP 8.4's `number_format` answers for the cases checked (`0.125`, `1.005`, `1000.005`, `2.675`, `9.995`, `-0.004`).
+- **Seen red once:** with wide characters counted as one column and a quote of the other kind closing a quoted attribute, `comments_read_like_phps` fails; with the blank line left out of the packing sum, `batches_are_packed_like_phps` fails (the first fixture did not catch that one: the boundary cases were added for it).
 
 ### Task 5.0
 
