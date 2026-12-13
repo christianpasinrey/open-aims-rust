@@ -53,7 +53,7 @@ const RULES: Rules = &[
     ("estimate", "sometimes|nullable|numeric|min:0"),
     ("parent", r"sometimes|nullable|string|regex:/^[A-Za-z]+-\d+$/"),
     ("due_date", "sometimes|nullable|date"),
-    ("labels", "sometimes|array"),
+    ("labels", "sometimes|array|max:100"),
     ("labels.*", "string|max:64"),
     ("plan_content", "sometimes|nullable|string"),
     ("plan_format", "sometimes|nullable|string|in:md,html"),

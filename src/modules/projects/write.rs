@@ -9,14 +9,15 @@
 use std::collections::HashSet;
 
 use laravel::db;
-use laravel::model::Fill;
+use laravel::model::{Column, Fill};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::{self, Date};
 use laravel::validation::{Field, InputValue, InvalidInput, RuleError, Sometimes, ValidationRule};
 
 use crate::core::text::slug;
-use crate::core::workspace::CurrentWorkspace;
+use crate::core::workspace::{CurrentWorkspace, WorkspaceOwned};
+use crate::mcp::validation::wall_clock_timestamp;
 use crate::modules::projects::activity;
 use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectTeam};
@@ -114,7 +115,7 @@ struct NewProject {
 pub async fn create_project(ws: &CurrentWorkspace, input: NewProjectInput) -> laravel::Result<Project> {
     let style = input.slug;
     let slug = match style {
-        SlugStyle::Web => unique_slug(ws, &input.name).await?,
+        SlugStyle::Web => unique_slug(ws, Project::slug, &input.name, "project").await?,
         SlugStyle::Mcp => format!("{}-{}", slug(&input.name), laravel::str::random(6)),
     };
     let state = input.state.unwrap_or_else(|| "backlog".to_owned());
@@ -147,18 +148,26 @@ pub async fn create_project(ws: &CurrentWorkspace, input: NewProjectInput) -> la
     Ok(project)
 }
 
-/// PHP's `uniqueSlug`.
-async fn unique_slug(ws: &CurrentWorkspace, name: &str) -> laravel::Result<String> {
+/// PHP's `uniqueSlug` of projects and initiatives: `Str::slug(name)` (or `fallback` when that is
+/// empty), `-` and six random lower-case characters, probed up to five times against `column`, then
+/// the base with the current time.
+pub(crate) async fn unique_slug<M: WorkspaceOwned>(
+    ws: &CurrentWorkspace,
+    column: Column<M, String>,
+    name: &str,
+    fallback: &str,
+) -> laravel::Result<String> {
     let mut base = slug(name);
     if base.is_empty() {
-        base = "project".to_owned();
+        base = fallback.to_owned();
     }
     for _ in 0..5 {
         let candidate = format!("{base}-{}", laravel::str::random(6).to_lowercase());
-        // A trashed project still holds its slug in the unique index, so it counts.
+        // A trashed row still holds its slug in the unique index, so it counts (initiatives have no
+        // soft deletes: for them this is `ws.query`).
         let taken = ws
-            .query_with_trashed::<Project>()
-            .filter(Project::slug.eq(&candidate))
+            .query_with_trashed::<M>()
+            .filter(column.eq(&candidate))
             .exists()
             .await?;
         if !taken {
@@ -257,17 +266,20 @@ async fn check_lead(ws: &CurrentWorkspace, lead: Option<u64>) -> laravel::Result
 
 /// PHP's `date` rule on `completed_at`: a timestamp, or the date and time PHP's `strtotime` reads in
 /// the common shapes (`Y-m-d`, `Y-m-d H:i:s`). The port narrows the rest (decision recorded in
-/// framework-notes).
+/// framework-notes). What is stored is what PHP's datetime cast stores (D78, Task 4.2): the wall
+/// clock written, the offset dropped (`2026-03-01T10:00:00+05:00` is 10:00), through the MCP rule's
+/// one conversion, `wall_clock_timestamp`; a shape that conversion does not read keeps its instant.
 pub(crate) fn loose_timestamp(text: &str) -> Option<Timestamp> {
     let text = text.trim();
-    if let Ok(at) = text.parse::<Timestamp>() {
-        return Some(at);
-    }
     let at_utc = |time: civil::DateTime| time.in_tz("UTC").ok().map(|zoned| zoned.timestamp());
-    if let Ok(time) = text.parse::<civil::DateTime>() {
-        return at_utc(time);
-    }
-    text.parse::<Date>().ok().and_then(|day| at_utc(day.at(0, 0, 0, 0)))
+    let at = if let Ok(at) = text.parse::<Timestamp>() {
+        Some(at)
+    } else if let Ok(time) = text.parse::<civil::DateTime>() {
+        at_utc(time)
+    } else {
+        text.parse::<Date>().ok().and_then(|day| at_utc(day.at(0, 0, 0, 0)))
+    };
+    at.map(|at| wall_clock_timestamp(text).unwrap_or(at))
 }
 
 pub(crate) struct LooseDate;

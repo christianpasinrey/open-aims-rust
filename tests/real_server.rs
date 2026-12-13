@@ -4710,8 +4710,8 @@ async fn sample_lock_waits(done: &std::cell::Cell<bool>) -> BTreeMap<String, usi
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_creates() {
-    use app::modules::graphs::lifecycle::delete_graphs_of_owners;
-    use app::modules::graphs::models::{Graph, OWNER_MILESTONE, OWNER_PROJECT};
+    use app::modules::graphs::lifecycle::{GraphOwners, delete_graphs_of};
+    use app::modules::graphs::models::{Graph, OWNER_PROJECT};
     use app::modules::projects::lifecycle::force_delete_project;
     /// A call of the mixed batch, with what it was.
     type Labelled<'a> = std::pin::Pin<Box<dyn Future<Output = (String, laravel::Result<()>)> + 'a>>;
@@ -4822,12 +4822,8 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         let held = db::transaction(async |_| {
             let thread = this_thread().await;
-            delete_graphs_of_owners(&ws_a, OWNER_PROJECT, Graph::owner_id.eq(lonely.id)).await?;
-            let milestones = ws_a
-                .query_with_trashed::<ProjectMilestone>()
-                .filter(ProjectMilestone::project_id.eq(lonely.id))
-                .select_column(ProjectMilestone::id);
-            delete_graphs_of_owners(&ws_a, OWNER_MILESTONE, Graph::owner_id.is_in(milestones)).await?;
+            delete_graphs_of(&ws_a, GraphOwners::Project(lonely.id)).await?;
+            delete_graphs_of(&ws_a, GraphOwners::MilestonesOfProject(lonely.id)).await?;
             let _ = ready_tx.send(());
             Ok(a_waiter_on(thread, Duration::from_secs(2)).await)
         });
@@ -4908,6 +4904,16 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
             !queued.is_empty(),
             "B's first graph beside a held force delete did not queue on A (the accepted wait is gone?)"
         );
+        // Task 4.2 (review n1): the wait is the one the notes name, B's insert intention on the graph
+        // owner index behind A's shared next-key lock there (the polymorphic graph count), not merely
+        // some wait on `graphs`.
+        let owner_index = "graphs.graphs_owner_type_owner_id_title_unique";
+        assert!(
+            queued.iter().all(|wait| {
+                wait.starts_with(&format!("{owner_index} S <- {owner_index} ")) && wait.ends_with("INSERT_INTENTION")
+            }),
+            "B queues with an insert intention on {owner_index} behind A's S lock: {queued:?}"
+        );
         assert!(
             created.is_ok(),
             "B's graph waits, then is created once A commits: {created:?}"
@@ -4952,7 +4958,7 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
             Ok(())
         });
         let rolled_back: laravel::Result<()> = db::transaction(async |_| {
-            delete_graphs_of_owners(&ws_a, OWNER_PROJECT, Graph::owner_id.eq(pair.id)).await?;
+            delete_graphs_of(&ws_a, GraphOwners::Project(pair.id)).await?;
             Err(laravel::Error::msg("roll back"))
         })
         .await;
@@ -5003,3 +5009,84 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
     });
 }
 // ---- end Phase 4 task 1 ----
+
+// ---- Phase 4 task 2 ----
+
+/// Task 4.2 (review M1 of Task 4.1). `force_delete_all` locks and deletes by key alone; the locking
+/// statement also selects each row's current `workspace_id` and refuses the whole call when any row
+/// is no longer in the door's workspace. Forced: a side transaction moves A's graph to B with raw SQL
+/// (`UPDATE graphs SET workspace_id`, no door path does this) and holds the row; A's force delete reads
+/// the key plainly (the snapshot still says A), then queues on the row lock; the side commits; A's
+/// locking read now sees B's `workspace_id`. A must fail and B's graph must stay. Red with the lock
+/// selecting the key alone: A deleted B's row.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_row_moved_to_another_workspace_between_the_read_and_the_lock_is_never_deleted() {
+    use app::modules::graphs::models::{Graph, OWNER_PROJECT};
+    real_test("moved_graph", 0, async |w| {
+        let ws_a = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        let owner = w.project("owner").await;
+        let graph = ws_a
+            .create(
+                Graph::create()
+                    .owner_type(OWNER_PROJECT)
+                    .owner_id(owner.id)
+                    .title("moved")
+                    .summary("s")
+                    .stage("planned")
+                    .repo("acme/app")
+                    .ref_("main"),
+            )
+            .await
+            .expect("A's graph");
+        let (moved_tx, moved_rx) = tokio::sync::oneshot::channel::<()>();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = db::transaction(async |_| {
+            db::query!("UPDATE graphs SET workspace_id = {workspace_b.id} WHERE id = {graph.id}")
+                .update()
+                .await?;
+            let _ = moved_tx.send(());
+            let _ = release_rx.await;
+            Ok(())
+        });
+        let delete = async {
+            moved_rx.await.expect("the side moved the graph");
+            ws_a.force_delete_all::<Graph>(Graph::owner_type.eq(OWNER_PROJECT) & Graph::owner_id.eq(owner.id))
+                .await
+        };
+        let control = async {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.requesting_table == "graphs")
+            {
+                assert!(Instant::now() < deadline, "A never queued on the moved row");
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = release_tx.send(());
+        };
+        let (side, deleted, ()) = tokio::join!(Box::pin(side), delete, control);
+        side.expect("the side transaction");
+        eprintln!("[real_server] moved_graph: A's force delete after the move: {deleted:?}");
+        let error = deleted.expect_err("a row now in B is refused, not deleted");
+        assert_eq!(
+            error.downcast_ref::<app::core::workspace::WorkspaceViolation>(),
+            Some(&app::core::workspace::WorkspaceViolation::OutsideWorkspace),
+            "{error}"
+        );
+        let left = db::query!("SELECT workspace_id FROM graphs WHERE id = {graph.id}")
+            .select()
+            .await
+            .expect("the graph's row");
+        assert_eq!(left.len(), 1, "B's graph stays");
+        assert_eq!(
+            left[0].try_get::<u64>("workspace_id").expect("workspace_id"),
+            workspace_b.id
+        );
+    });
+}
+// ---- end Phase 4 task 2 ----

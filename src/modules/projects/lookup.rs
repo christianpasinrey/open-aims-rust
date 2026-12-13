@@ -23,7 +23,8 @@ pub enum NotFound {
     Milestone,
 }
 
-/// The issues a project or milestone page lists: PHP's cap.
+/// The issues a project, milestone or cycle page and `cycles-get` list: PHP's cap (the one 500-issue
+/// constant; `cycles::mcp::MAX_ISSUES` is this one).
 pub const ISSUE_LIMIT: u64 = 500;
 
 const PROJECT_NOT_FOUND: &str = "Project not found.";
@@ -199,68 +200,71 @@ impl IssueRows {
     }
 }
 
-/// One group of [`bucket_by_assignee`].
+/// One group of [`assignee_groups`].
 pub struct AssigneeBucket<'a> {
     pub user: Option<&'a User>,
     pub total: u64,
     pub completed: u64,
 }
 
-/// The issues grouped by assignee in the order the groups first appear; [`bucket_by_assignee`] is the
-/// same grouping, biggest group first (its only caller). `cycles-get` groups assignee ids itself
-/// (`assignee_groups`, task 3.10 I2) with the same leaver rule.
-/// `assignee` is the user to name for an issue, `None` when it has none or the user is no longer a
-/// member of the workspace (D46): those issues count together in the single bucket whose `user` is
-/// `None`, where PHP gives such a user a bucket of their own, with their name. The project pages and
-/// the cycle page use this one rule.
-pub fn group_by_assignee<'a>(
-    issues: &[Issue],
-    assignee: impl Fn(&Issue) -> Option<&'a User>,
-    completed: impl Fn(&Issue) -> bool,
+/// The D46 leaver rule, the one place it is written (the project and milestone pages, the cycle page
+/// and `cycles-get`): issues grouped by assignee, in the order the groups first appear in `all`.
+/// `all` and `done` are `(assignee, issues)` pairs, of every issue and of the completed ones (one pair
+/// per issue, or counted rows). An assignee is named only while a member (`members`, from
+/// `member_users`); an issue of nobody or of someone who left counts in the single group whose `user`
+/// is `None` ("Unassigned"), where PHP gives a leaver a group of their own, with their name.
+pub fn assignee_groups<'a>(
+    all: impl IntoIterator<Item = (Option<u64>, u64)>,
+    done: impl IntoIterator<Item = (Option<u64>, u64)>,
+    members: &'a HashMap<u64, User>,
 ) -> Vec<AssigneeBucket<'a>> {
-    let mut keys: Vec<u64> = Vec::new();
-    let mut buckets: Vec<AssigneeBucket<'a>> = Vec::new();
-    for issue in issues {
-        let user = assignee(issue);
-        let key = user.map_or(0, |user| user.id);
-        let index = match keys.iter().position(|seen| *seen == key) {
-            Some(index) => index,
-            None => {
-                keys.push(key);
-                buckets.push(AssigneeBucket {
-                    user,
-                    total: 0,
-                    completed: 0,
-                });
-                buckets.len() - 1
-            }
-        };
-        buckets[index].total += 1;
-        if completed(issue) {
-            buckets[index].completed += 1;
+    let named = |assignee: Option<u64>| assignee.filter(|id| members.contains_key(id));
+    let mut at: HashMap<Option<u64>, usize> = HashMap::new();
+    let mut groups: Vec<AssigneeBucket<'a>> = Vec::new();
+    for (assignee, issues) in all {
+        let key = named(assignee);
+        let index = *at.entry(key).or_insert_with(|| {
+            groups.push(AssigneeBucket {
+                user: key.and_then(|id| members.get(&id)),
+                total: 0,
+                completed: 0,
+            });
+            groups.len() - 1
+        });
+        groups[index].total += issues;
+    }
+    for (assignee, issues) in done {
+        if let Some(index) = at.get(&named(assignee)) {
+            groups[*index].completed += issues;
         }
     }
-    buckets
+    groups
 }
 
-/// [`group_by_assignee`], biggest group first (ties keep the order the groups appeared).
+/// [`assignee_groups`] of `issues`, biggest group first (ties keep the order the groups appeared):
+/// the pages' order.
 pub fn bucket_by_assignee<'a>(
     issues: &[Issue],
-    assignee: impl Fn(&Issue) -> Option<&'a User>,
+    members: &'a HashMap<u64, User>,
     completed: impl Fn(&Issue) -> bool,
 ) -> Vec<AssigneeBucket<'a>> {
-    let mut buckets = group_by_assignee(issues, assignee, completed);
+    let mut buckets = assignee_groups(
+        issues.iter().map(|issue| (issue.assignee_user_id, 1)),
+        issues
+            .iter()
+            .filter(|issue| completed(issue))
+            .map(|issue| (issue.assignee_user_id, 1)),
+        members,
+    );
     buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
     buckets
 }
 
 /// [`bucket_by_assignee`] as the project pages render it.
 pub fn assignee_buckets(issues: &[Issue], rows: &IssueRows) -> Vec<Value> {
-    bucket_by_assignee(
-        issues,
-        |issue| rows.assignee(issue),
-        |issue| rows.state(issue).is_some_and(|state| state.kind == "completed"),
-    )
+    bucket_by_assignee(issues, &rows.assignees, |issue| {
+        rows.state(issue).is_some_and(|state| state.kind == "completed")
+    })
     .into_iter()
     .map(|bucket| {
         json!({

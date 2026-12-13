@@ -20,12 +20,10 @@ use crate::modules::issues::handlers::{labels_by_issue, project_json};
 use crate::modules::issues::models::Issue;
 use crate::modules::issues::priority::priority_name;
 use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, Media, url as media_url};
-use crate::modules::projects::lookup::bucket_by_assignee;
+use crate::modules::projects::lookup::{ISSUE_LIMIT, bucket_by_assignee, percent};
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{Label, Team, WorkflowState};
 use crate::modules::workspaces::members::member_users;
-
-const LIMIT: u64 = 500;
 
 #[laravel::query]
 pub struct CycleShowQuery {
@@ -46,7 +44,7 @@ pub async fn show(
         // `CASE WHEN priority = 0 THEN 5 ELSE priority END`: urgent first, "no priority" last.
         .in_order_of(Issue::priority, [1_u8, 2, 3, 4, 0])
         .order_by(Issue::updated_at.desc())
-        .limit(LIMIT)
+        .limit(ISSUE_LIMIT)
         .get()
         .await?;
     let states = ws
@@ -60,8 +58,8 @@ pub async fn show(
     let related = Related::load(&ws, &issues, &states).await?;
     let completed = |issue: &Issue| related.kind(issue) == Some("completed");
 
-    let total = issues.len();
-    let done = issues.iter().filter(|issue| completed(issue)).count();
+    let total = issues.len() as u64;
+    let done = issues.iter().filter(|issue| completed(issue)).count() as u64;
     let started = issues
         .iter()
         .filter(|issue| related.kind(issue) == Some("started"))
@@ -112,14 +110,6 @@ pub async fn show(
             issues => rows.issues_json(&team),
         },
     ))
-}
-
-/// `(int) round(part / whole * 100)`, `0` for an empty whole.
-fn percent(part: usize, whole: usize) -> i64 {
-    if whole == 0 {
-        return 0;
-    }
-    (part as f64 / whole as f64 * 100.0).round() as i64
 }
 
 fn status_of(cycle: &Cycle, now: Timestamp) -> &'static str {
@@ -246,24 +236,38 @@ fn user_json(user: &User) -> Value {
 /// Counts per group in order of first appearance, then stably sorted by `total`, largest first.
 struct Bucket<K> {
     key: K,
-    total: usize,
-    completed: usize,
+    total: u64,
+    completed: u64,
 }
 
-fn tally<K: PartialEq>(buckets: &mut Vec<Bucket<K>>, key: K, completed: bool) {
-    let at = match buckets.iter().position(|bucket| bucket.key == key) {
-        Some(at) => at,
-        None => {
+/// Groups in the order they first appear, each found through a map (security review M3: a page of
+/// 500 issues with many labels each stays linear in its label links).
+struct Tally<K> {
+    buckets: Vec<Bucket<K>>,
+    at: HashMap<K, usize>,
+}
+
+impl<K: Copy + Eq + std::hash::Hash> Tally<K> {
+    fn new() -> Self {
+        Self {
+            buckets: Vec::new(),
+            at: HashMap::new(),
+        }
+    }
+
+    fn add(&mut self, key: K, completed: bool) {
+        let buckets = &mut self.buckets;
+        let at = *self.at.entry(key).or_insert_with(|| {
             buckets.push(Bucket {
                 key,
                 total: 0,
                 completed: 0,
             });
             buckets.len() - 1
-        }
-    };
-    buckets[at].total += 1;
-    buckets[at].completed += usize::from(completed);
+        });
+        buckets[at].total += 1;
+        buckets[at].completed += u64::from(completed);
+    }
 }
 
 impl Rows<'_> {
@@ -274,32 +278,30 @@ impl Rows<'_> {
     /// The rule of the project pages (`projects::lookup::bucket_by_assignee`): an assignee who is
     /// no longer a member is not named and counts with the unassigned issues (D46).
     fn assignees(&self) -> Vec<Value> {
-        bucket_by_assignee(
-            self.issues,
-            |issue| issue.assignee_user_id.and_then(|id| self.related.users.get(&id)),
-            |issue| self.done(issue),
-        )
-        .into_iter()
-        .map(|bucket| {
-            json!({
-                "user": bucket.user.map(user_json),
-                "completed": bucket.completed,
-                "total": bucket.total,
-                "percent": percent(bucket.completed as usize, bucket.total as usize),
+        bucket_by_assignee(self.issues, &self.related.users, |issue| self.done(issue))
+            .into_iter()
+            .map(|bucket| {
+                json!({
+                    "user": bucket.user.map(user_json),
+                    "completed": bucket.completed,
+                    "total": bucket.total,
+                    "percent": percent(bucket.completed, bucket.total),
+                })
             })
-        })
-        .collect()
+            .collect()
     }
 
     fn labels_breakdown(&self) -> Vec<Value> {
-        let mut buckets: Vec<Bucket<u64>> = Vec::new();
+        let mut tally = Tally::new();
         let mut known: HashMap<u64, &Label> = HashMap::new();
         for issue in self.issues {
+            let done = self.done(issue);
             for label in self.labels.get(&issue.id).into_iter().flatten() {
                 known.entry(label.id).or_insert(label);
-                tally(&mut buckets, label.id, self.done(issue));
+                tally.add(label.id, done);
             }
         }
+        let mut buckets = tally.buckets;
         buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
         buckets
             .iter()
@@ -316,10 +318,11 @@ impl Rows<'_> {
     }
 
     fn priority_breakdown(&self) -> Vec<Value> {
-        let mut buckets: Vec<Bucket<u8>> = Vec::new();
+        let mut tally = Tally::new();
         for issue in self.issues {
-            tally(&mut buckets, issue.priority, self.done(issue));
+            tally.add(issue.priority, self.done(issue));
         }
+        let mut buckets = tally.buckets;
         // Urgent, High, Medium, Low, then No priority.
         let rank = |priority: u8| match priority {
             0 => 4,
@@ -341,11 +344,12 @@ impl Rows<'_> {
     }
 
     fn projects_breakdown(&self) -> Vec<Value> {
-        let mut buckets: Vec<Bucket<Option<u64>>> = Vec::new();
+        let mut tally = Tally::new();
         for issue in self.issues {
             let live = issue.project_id.filter(|id| self.related.projects.contains_key(id));
-            tally(&mut buckets, live, self.done(issue));
+            tally.add(live, self.done(issue));
         }
+        let mut buckets = tally.buckets;
         buckets.sort_by_key(|bucket| std::cmp::Reverse(bucket.total));
         buckets
             .iter()
@@ -450,6 +454,51 @@ async fn resources_of(ws: &CurrentWorkspace, cycle: &Cycle) -> laravel::Result<V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Task 4.2 characterization: the one `percent` (`projects::lookup::percent`) gives what the
+    /// page's own copy gave (`(part as f64 / whole as f64 * 100.0).round() as i64`, removed) for every
+    /// (done, total) pair the pages can meet, and PHP's `(int) round(..)` half-up values on a few
+    /// known points.
+    #[test]
+    fn both_percents_agree() {
+        let removed_copy = |part: u64, whole: u64| -> i64 {
+            if whole == 0 {
+                return 0;
+            }
+            (part as f64 / whole as f64 * 100.0).round() as i64
+        };
+        for whole in 0..=300_u64 {
+            for part in 0..=whole {
+                assert_eq!(
+                    i64::try_from(percent(part, whole)).unwrap(),
+                    removed_copy(part, whole),
+                    "{part}/{whole}"
+                );
+            }
+        }
+        for (part, whole) in [
+            (1_u64, 1_000_000_u64),
+            (499_999, 1_000_000),
+            (5, 1_000_000),
+            (123_456_789, 987_654_321),
+        ] {
+            assert_eq!(i64::try_from(percent(part, whole)).unwrap(), removed_copy(part, whole));
+        }
+        let known = [
+            (0, 0, 0),
+            (1, 2, 50),
+            (1, 3, 33),
+            (2, 3, 67),
+            (1, 8, 13),
+            (3, 8, 38),
+            (5, 8, 63),
+            (1, 200, 1),
+            (7, 7, 100),
+        ];
+        for (part, whole, expected) in known {
+            assert_eq!(percent(part, whole), expected, "{part}/{whole}");
+        }
+    }
 
     #[test]
     fn the_weekdays_equal_a_count_day_by_day() {

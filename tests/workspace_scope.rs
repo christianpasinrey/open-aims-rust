@@ -5491,9 +5491,9 @@ mod phase_3_task_11 {
 mod phase_4_door {
     use std::sync::{Arc, Mutex};
 
-    use app::core::workspace::{CurrentWorkspace, NewRow, Synced, WorkspaceViolation};
+    use app::core::workspace::{CurrentWorkspace, NewRow, Synced, WorkspaceOwned, WorkspaceViolation};
     use app::models::User;
-    use app::modules::graphs::lifecycle;
+    use app::modules::graphs::lifecycle::{self, GraphOwners, MAX_GRAPH_IDS};
     use app::modules::graphs::models::{
         GRAPH_OWNERS, Graph, GraphEdge, GraphNode, GraphReference, OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT,
     };
@@ -6691,14 +6691,14 @@ mod phase_4_door {
         assert_eq!(violation(&error), &graphs_left());
         let error = ws_a.force_delete(&mine.project).await.unwrap_err();
         assert_eq!(violation(&error), &graphs_left());
-        lifecycle::delete_graphs(&ws_a, Graph::id.eq(mine.graphs[1].id)).await?;
+        lifecycle::delete_graphs(&ws_a, &[mine.graphs[1].id]).await?;
         let error = ws_a.force_delete(&mine.project).await.unwrap_err();
         assert_eq!(violation(&error), &graphs_left());
         let error = ws_a.force_delete(&mine.milestone).await.unwrap_err();
         assert_eq!(violation(&error), &graphs_left());
         assert!(ws_a.query::<Project>().find(mine.project.id).await?.is_some());
         assert!(ws_a.query::<Issue>().find(a.issues[0].id).await?.is_some());
-        lifecycle::delete_graphs(&ws_a, Graph::id.eq(mine.graphs[2].id)).await?;
+        lifecycle::delete_graphs(&ws_a, &[mine.graphs[2].id]).await?;
         ws_a.force_delete(&mine.project).await?;
         Ok(())
     }
@@ -6710,14 +6710,13 @@ mod phase_4_door {
         let (a, b) = two_workspaces(&app).await?;
         let ws_a = a.door().await?;
         let (_mine, theirs) = (world(&a).await?, world(&b).await?);
-        let deleted =
-            lifecycle::delete_graphs_of_owners(&ws_a, OWNER_ISSUE, Graph::owner_id.eq(a.issues[0].id)).await?;
+        let deleted = lifecycle::delete_graphs_of(&ws_a, GraphOwners::Issue(a.issues[0].id)).await?;
         assert_eq!(deleted, 1);
         assert!(ws_a.query::<GraphReference>().get().await?.is_empty());
         assert!(ws_a.query::<GraphEdge>().get().await?.is_empty());
         assert_eq!(ws_a.query::<GraphNode>().count().await?, 2, "nodes stay");
         assert_eq!(graph_ids(&ws_a).await?.len(), 2);
-        let none = lifecycle::delete_graphs(&ws_a, Graph::id.eq(theirs.graphs[0].id)).await?;
+        let none = lifecycle::delete_graphs(&ws_a, &[theirs.graphs[0].id]).await?;
         assert_eq!(none, 0);
         assert_eq!(graph_ids(&b.door().await?).await?.len(), 3);
         Ok(())
@@ -6754,7 +6753,7 @@ mod phase_4_door {
         let mut statements = Vec::new();
         for (issue, graphs) in [(a.issues[0].id, 1), (a.issues[1].id, 6)] {
             take(&seen);
-            let deleted = lifecycle::delete_graphs_of_owners(&ws_a, OWNER_ISSUE, Graph::owner_id.eq(issue)).await?;
+            let deleted = lifecycle::delete_graphs_of(&ws_a, GraphOwners::Issue(issue)).await?;
             assert_eq!(deleted, graphs);
             statements.push(
                 take(&seen)
@@ -6799,14 +6798,14 @@ mod phase_4_door {
         let seen = record_statements();
 
         take(&seen);
-        let none = lifecycle::delete_graphs_of_owners(&ws_a, OWNER_ISSUE, Graph::owner_id.eq(a.issues[1].id)).await?;
+        let none = lifecycle::delete_graphs_of(&ws_a, GraphOwners::Issue(a.issues[1].id)).await?;
         assert_eq!(none, 0);
         let statements = take(&seen);
         let locking: Vec<&String> = statements.iter().filter(|s| s.contains("for update")).collect();
         assert!(locking.is_empty(), "no match, no lock: {statements:#?}");
 
         take(&seen);
-        let two = lifecycle::delete_graphs_of_owners(&ws_a, OWNER_ISSUE, Graph::owner_id.eq(a.issues[0].id)).await?;
+        let two = lifecycle::delete_graphs_of(&ws_a, GraphOwners::Issue(a.issues[0].id)).await?;
         assert_eq!(two, 2);
         let statements = take(&seen)
             .into_iter()
@@ -6825,13 +6824,25 @@ mod phase_4_door {
         assert!(first < lock);
         // Fix round 2 (N3): by key alone, so only the primary key can serve it (any other predicate let
         // MySQL pick the owner index, then the workspace index); the delete likewise.
+        // The predicate only: the select list may name other columns.
         let by_key_alone = |statement: &String| {
-            statement.contains("`graphs`.`id` in (")
-                && !statement.contains("`workspace_id`")
-                && !statement.contains("`owner_type`")
-                && !statement.contains("`owner_id`")
+            let predicate = statement.split_once(" where ").map_or("", |(_, predicate)| predicate);
+            predicate.contains("`graphs`.`id` in (")
+                && !predicate.contains("`workspace_id`")
+                && !predicate.contains("`owner_type`")
+                && !predicate.contains("`owner_id`")
         };
         assert!(by_key_alone(&statements[lock]), "the lock: {}", statements[lock]);
+        // Task 4.2 (review M1): the lock reads each row's current `workspace_id` too, to refuse a row
+        // that left the workspace since the plain read (forced in the real-server suite).
+        let selected = statements[lock]
+            .split_once(" from ")
+            .map_or("", |(selected, _)| selected);
+        assert!(
+            selected.contains("`graphs`.`id`") && selected.contains("`graphs`.`workspace_id`"),
+            "the lock selects the key and the workspace: {}",
+            statements[lock]
+        );
         let delete = statements
             .iter()
             .find(|statement| statement.starts_with("delete from `graphs`"))
@@ -6855,8 +6866,7 @@ mod phase_4_door {
         }
         let seen = record_statements();
         take(&seen);
-        let deleted =
-            lifecycle::delete_graphs_of_owners(&ws_a, OWNER_ISSUE, Graph::owner_id.eq(a.issues[0].id)).await?;
+        let deleted = lifecycle::delete_graphs_of(&ws_a, GraphOwners::Issue(a.issues[0].id)).await?;
         assert_eq!(deleted, 501);
         let statements = take(&seen);
         // The longest `IN (?, ?, ..)` list of any statement.
@@ -6885,6 +6895,117 @@ mod phase_4_door {
             ws_b.query::<GraphReference>().pluck(GraphReference::id).await?,
             [theirs.reference.id]
         );
+        Ok(())
+    }
+
+    /// Task 4.2 (review M2 of Task 4.1): `delete_graphs` takes ids, at most `MAX_GRAPH_IDS` of them;
+    /// past the cap it refuses before any statement and nothing is deleted.
+    #[laravel::test]
+    async fn delete_graphs_takes_at_most_100_ids_and_deletes_nothing_past_them(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let graph = graph_of(&a, OWNER_ISSUE, a.issues[0].id).await?;
+        let absent = |count: u64| (0..count).map(|n| 9_000_000 + n);
+        let too_many: Vec<u64> = std::iter::once(graph.id).chain(absent(100)).collect();
+        assert_eq!(too_many.len(), MAX_GRAPH_IDS + 1);
+        let refused = lifecycle::delete_graphs(&ws_a, &too_many).await;
+        assert!(refused.is_err(), "{refused:?}");
+        assert_eq!(graph_ids(&ws_a).await?, [graph.id], "nothing deleted past the cap");
+        let at_cap: Vec<u64> = std::iter::once(graph.id).chain(absent(99)).collect();
+        assert_eq!(lifecycle::delete_graphs(&ws_a, &at_cap).await?, 1);
+        assert_eq!(lifecycle::delete_graphs(&ws_a, &[]).await?, 0);
+        Ok(())
+    }
+
+    /// Task 4.2 (review M2 of Task 4.1): `force_delete_all` checks its filter by the plain read only,
+    /// so every graph delete path filters by the key and `IMMUTABLE` columns alone: a row that matched
+    /// at the read still matches at the lock. Each path's plain read of `graphs` names no other column
+    /// of `graphs`, nor of the tables its subquery reads, in its predicate.
+    #[laravel::test]
+    async fn graph_deletes_filter_by_the_key_and_immutable_columns_only(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = world(&a).await?;
+        let allowed = |table: &str| -> Vec<&'static str> {
+            match table {
+                "graphs" => [Graph::id.name(), Graph::workspace_id.name()]
+                    .into_iter()
+                    .chain(<Graph as WorkspaceOwned>::IMMUTABLE.iter().copied())
+                    .collect(),
+                "project_milestones" => std::iter::once(ProjectMilestone::id.name())
+                    .chain(<ProjectMilestone as WorkspaceOwned>::IMMUTABLE.iter().copied())
+                    .collect(),
+                // The milestone's scope: its project's key and workspace (frozen by the door).
+                "projects" => vec![Project::id.name(), Project::workspace_id.name()],
+                _ => Vec::new(),
+            }
+        };
+        let seen = record_statements();
+        let mut runs = Vec::new();
+        take(&seen);
+        lifecycle::delete_graphs(&ws_a, &[mine.graphs[0].id]).await?;
+        runs.push(("ids", take(&seen)));
+        lifecycle::delete_graphs_of(&ws_a, GraphOwners::Issue(a.issues[0].id)).await?;
+        runs.push(("issue", take(&seen)));
+        lifecycle::delete_graphs_of(&ws_a, GraphOwners::Project(mine.project.id)).await?;
+        runs.push(("project", take(&seen)));
+        lifecycle::delete_graphs_of(&ws_a, GraphOwners::MilestonesOfProject(mine.project.id)).await?;
+        runs.push(("milestones", take(&seen)));
+        let mut checked = 0;
+        for (path, statements) in runs {
+            let read = statements
+                .iter()
+                .find(|statement| statement.starts_with("select") && statement.contains("from `graphs`"))
+                .unwrap_or_else(|| panic!("{path}: the plain read of graphs: {statements:#?}"));
+            assert!(!read.contains("for update"), "{path}: {read}");
+            let predicate = read.split_once(" where ").map_or("", |(_, predicate)| predicate);
+            for table in ["graphs", "project_milestones", "projects"] {
+                let prefix = format!("`{table}`.`");
+                for (at, _) in predicate.match_indices(&prefix) {
+                    let rest = &predicate[at + prefix.len()..];
+                    let column = &rest[..rest.find('`').unwrap_or(rest.len())];
+                    assert!(
+                        allowed(table).contains(&column),
+                        "{path}: the read filters on {table}.{column}, which may change: {read}"
+                    );
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked >= 8, "the predicates were read ({checked} columns)");
+        Ok(())
+    }
+
+    /// Task 4.2 (review n2), a PIN, not a guarantee: `ws.create` cannot tell which columns a draft sets
+    /// (the framework keeps a create builder's values private; `insert_all` takes `NewRow` for that
+    /// reason), so a drafted key is honoured. No caller in `src/` drafts one (checked in Task 4.2). A key
+    /// naming another workspace's row is still refused by the primary key itself, and
+    /// `force_delete_all` no longer depends on keys never being reused (review M1).
+    #[laravel::test]
+    async fn create_honours_a_drafted_key_pin(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+        let theirs = world(&b).await?;
+        let draft = |id: u64| {
+            Graph::create()
+                .id(id)
+                .owner_type(OWNER_ISSUE)
+                .owner_id(a.issues[0].id)
+                .title(format!("drafted {id}"))
+                .summary("s")
+                .stage("planned")
+                .repo("acme/app")
+                .ref_("main")
+        };
+        let chosen = ws_a.create(draft(8_000_000)).await?;
+        assert_eq!(chosen.id, 8_000_000, "the drafted key is kept");
+        assert!(
+            ws_a.create(draft(theirs.graphs[0].id)).await.is_err(),
+            "B's key is taken"
+        );
+        assert_eq!(graph_ids(&ws_b).await?.len(), 3, "B's graphs stay");
         Ok(())
     }
 
@@ -6945,7 +7066,7 @@ mod phase_4_door {
         assert_eq!(violation(&error), &graphs_left());
         assert_eq!(projects().await?, 2);
 
-        lifecycle::delete_graphs(&ws_a, Graph::id.eq(graph.id)).await?;
+        lifecycle::delete_graphs(&ws_a, &[graph.id]).await?;
         let deleted = ws_a.force_delete_all::<Project>(both()).await?;
         assert_eq!((deleted, projects().await?), (2, 0));
 

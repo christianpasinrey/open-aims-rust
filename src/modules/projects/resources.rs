@@ -9,8 +9,9 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::http::route_id::route_id_or_404;
 use crate::modules::media::files;
-use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name, route_id};
+use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name};
 use crate::modules::projects::activity;
 use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectResource};
@@ -100,7 +101,7 @@ async fn add_file(ws: &CurrentWorkspace, project: &Project, form: FileForm) -> l
 
 /// `DELETE /projects/{slug}/resources/{id}`: the resource must be this project's.
 pub async fn destroy(ws: CurrentWorkspace, Params((slug, id)): Params<(String, String)>) -> laravel::Result<Redirect> {
-    let id = route_id(&id)?;
+    let id = route_id_or_404(&id)?;
     let project = project_by_slug(&ws, &slug).await?;
 
     let user_id = ws.user_id();

@@ -1233,3 +1233,59 @@ async fn a_milestone_sort_order_the_column_cannot_hold_is_a_422(app: Application
     assert_eq!(ProjectActivity::query().count().await?, activities, "nothing recorded");
     Ok(())
 }
+
+// ---- Task 4.2: decision D78 ----
+
+/// D78: the web `completed_at` of a project and of an initiative keeps the wall clock written and drops
+/// the offset, as PHP stores it (Eloquent's datetime cast) and as the MCP `date` rule does
+/// (`wall_clock_timestamp`). Replays `p4-2-carried.json` (dump section `p4-2-carried.php`): each
+/// request, its status and the raw `completed_at` it left.
+#[laravel::test]
+async fn the_web_completed_at_keeps_the_wall_clock_like_php(app: Application) -> laravel::Result<()> {
+    use app::modules::initiatives::models::Initiative;
+
+    let path = format!("{}/tests/fixtures/php/p4-2-carried.json", env!("CARGO_MANIFEST_DIR"));
+    let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+    assert_eq!(cases.len(), 10, "five values, two routes");
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let project = create!(Project::factory() { workspace: &a.workspace, name: "Carried", slug: "carried" }).await?;
+    let initiative = create!(Initiative::factory() {
+        workspace_id: a.workspace.id,
+        name: "Carried",
+        slug: "carried-initiative",
+    })
+    .await?;
+    for case in &cases {
+        let name = case["name"].as_str().unwrap();
+        let uri = case["uri"].as_str().unwrap();
+        let response = app
+            .patch(uri)
+            .json(case["body"].clone())
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .header("referer", format!("http://localhost{uri}"))
+            .await;
+        assert_eq!(
+            u64::from(response.status().as_u16()),
+            case["status"].as_u64().unwrap(),
+            "{name}: {}",
+            response.text()
+        );
+        let rows = if uri.starts_with("/projects/") {
+            db::query!(
+                "SELECT DATE_FORMAT(completed_at, '%Y-%m-%d %H:%i:%s') AS stamp FROM projects WHERE id = {project.id}"
+            )
+            .select()
+            .await?
+        } else {
+            db::query!(
+                "SELECT DATE_FORMAT(completed_at, '%Y-%m-%d %H:%i:%s') AS stamp FROM initiatives WHERE id = {initiative.id}"
+            )
+            .select()
+            .await?
+        };
+        let stored: Option<String> = rows[0].try_get("stamp")?;
+        assert_eq!(stored.as_deref(), case["stored"].as_str(), "{name}");
+    }
+    Ok(())
+}

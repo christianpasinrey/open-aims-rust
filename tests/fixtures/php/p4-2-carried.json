@@ -1,0 +1,102 @@
+[
+    {
+        "name": "project_completed_at_offset_east",
+        "method": "PATCH",
+        "uri": "/projects/carried",
+        "body": {
+            "completed_at": "2026-03-01T10:00:00+05:00"
+        },
+        "status": 302,
+        "stored": "2026-03-01 10:00:00"
+    },
+    {
+        "name": "project_completed_at_offset_west",
+        "method": "PATCH",
+        "uri": "/projects/carried",
+        "body": {
+            "completed_at": "2026-03-01T22:30:00-03:30"
+        },
+        "status": 302,
+        "stored": "2026-03-01 22:30:00"
+    },
+    {
+        "name": "project_completed_at_zulu",
+        "method": "PATCH",
+        "uri": "/projects/carried",
+        "body": {
+            "completed_at": "2026-03-01T10:00:00Z"
+        },
+        "status": 302,
+        "stored": "2026-03-01 10:00:00"
+    },
+    {
+        "name": "project_completed_at_no_zone",
+        "method": "PATCH",
+        "uri": "/projects/carried",
+        "body": {
+            "completed_at": "2026-03-01 10:00:00"
+        },
+        "status": 302,
+        "stored": "2026-03-01 10:00:00"
+    },
+    {
+        "name": "project_completed_at_date_only",
+        "method": "PATCH",
+        "uri": "/projects/carried",
+        "body": {
+            "completed_at": "2026-03-01"
+        },
+        "status": 302,
+        "stored": "2026-03-01 00:00:00"
+    },
+    {
+        "name": "initiative_completed_at_offset_east",
+        "method": "PATCH",
+        "uri": "/initiatives/carried-initiative",
+        "body": {
+            "completed_at": "2026-03-01T10:00:00+05:00"
+        },
+        "status": 302,
+        "stored": "2026-03-01 10:00:00"
+    },
+    {
+        "name": "initiative_completed_at_offset_west",
+        "method": "PATCH",
+        "uri": "/initiatives/carried-initiative",
+        "body": {
+            "completed_at": "2026-03-01T22:30:00-03:30"
+        },
+        "status": 302,
+        "stored": "2026-03-01 22:30:00"
+    },
+    {
+        "name": "initiative_completed_at_zulu",
+        "method": "PATCH",
+        "uri": "/initiatives/carried-initiative",
+        "body": {
+            "completed_at": "2026-03-01T10:00:00Z"
+        },
+        "status": 302,
+        "stored": "2026-03-01 10:00:00"
+    },
+    {
+        "name": "initiative_completed_at_no_zone",
+        "method": "PATCH",
+        "uri": "/initiatives/carried-initiative",
+        "body": {
+            "completed_at": "2026-03-01 10:00:00"
+        },
+        "status": 302,
+        "stored": "2026-03-01 10:00:00"
+    },
+    {
+        "name": "initiative_completed_at_date_only",
+        "method": "PATCH",
+        "uri": "/initiatives/carried-initiative",
+        "body": {
+            "completed_at": "2026-03-01"
+        },
+        "status": 302,
+        "stored": "2026-03-01 00:00:00"
+    }
+]

@@ -13,8 +13,7 @@ use laravel::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
 
 use crate::core::workspace::CurrentWorkspace;
-use crate::modules::graphs::lifecycle::delete_graphs_of_owners;
-use crate::modules::graphs::models::{Graph, OWNER_MILESTONE, OWNER_PROJECT};
+use crate::modules::graphs::lifecycle::{GraphOwners, delete_graphs_of};
 use crate::modules::issues::models::Issue;
 use crate::modules::media::files::{delete_media_of, remove_files};
 use crate::modules::plans::models::{PROJECT_PLANABLE, Plan};
@@ -136,12 +135,8 @@ pub async fn force_delete_project(ws: &CurrentWorkspace, project: &Project) -> l
         // Deviation D68: the graphs of the project and of its milestones go with them (their owner
         // is gone; nodes stay). PHP's `forceDelete` leaves them with a dangling owner, still on the
         // map. The project's issues are released, not deleted, so their graphs stay.
-        delete_graphs_of_owners(ws, OWNER_PROJECT, Graph::owner_id.eq(locked.id)).await?;
-        let milestones = ws
-            .query_with_trashed::<ProjectMilestone>()
-            .filter(ProjectMilestone::project_id.eq(locked.id))
-            .select_column(ProjectMilestone::id);
-        delete_graphs_of_owners(ws, OWNER_MILESTONE, Graph::owner_id.is_in(milestones)).await?;
+        delete_graphs_of(ws, GraphOwners::Project(locked.id)).await?;
+        delete_graphs_of(ws, GraphOwners::MilestonesOfProject(locked.id)).await?;
         ws.force_delete(&locked).await?;
         Ok(media)
     })

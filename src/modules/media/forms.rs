@@ -11,15 +11,6 @@ const NAME_LENGTH: usize = 200;
 /// `varchar(255)` of `media.name`.
 const MEDIA_NAME_LENGTH: usize = 255;
 
-/// The `{id}` of a resource route: digits only (PHP's `whereNumber`/`\d+`; `+5` or `abc` is the
-/// router's plain `404`), and a number no `u64` holds names no resource, which is `None`.
-pub(crate) fn route_id(raw: &str) -> laravel::Result<Option<u64>> {
-    if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(laravel::abort(404));
-    }
-    Ok(raw.parse().ok())
-}
-
 /// What `type` holds, whatever it is: PHP checks it before it validates anything else.
 #[laravel::input]
 pub(crate) struct Kind {

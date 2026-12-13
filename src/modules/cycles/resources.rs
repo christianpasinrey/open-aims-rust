@@ -10,10 +10,11 @@ use laravel::prelude::*;
 use serde_json::Value;
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::http::route_id::route_id_or_404;
 use crate::modules::cycles::lookup::{CycleLookupError, cycle_by_number, route_number};
 use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::media::files;
-use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name, route_id};
+use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name};
 use crate::modules::teams::models::Team;
 
 #[derive(Fill)]
@@ -130,7 +131,7 @@ pub async fn destroy(
     Params((number, id)): Params<(String, String)>,
     mut request: Request,
 ) -> laravel::Result<Redirect> {
-    let id = route_id(&id)?;
+    let id = route_id_or_404(&id)?;
     // The `team` of the body counts as for a POST. The extractor has read the body already; loading
     // it again is a no-op that keeps this handler independent of that.
     request.load_input().await?;

@@ -5,6 +5,7 @@
 use laravel::errors::Status;
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::http::route_id::route_id_or_404;
 use crate::modules::cycles::models::Cycle;
 use crate::modules::teams::models::Team;
 
@@ -49,10 +50,7 @@ pub async fn cycle_by_number(ws: &CurrentWorkspace, team: &Team, number: u32) ->
 /// router's plain `404`), and a number no `u32` holds names no cycle (decision D37; PHP: a
 /// `TypeError` once it overflows an `i64`), which is `None`.
 pub fn route_number(raw: &str) -> Result<Option<u32>, laravel::Error> {
-    if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(laravel::abort(404));
-    }
-    Ok(raw.parse().ok())
+    Ok(route_id_or_404(raw)?.and_then(|number| u32::try_from(number).ok()))
 }
 
 /// The cycle of `?team=KEY` and `{number}`, or the `404` PHP gives, team first.

@@ -589,7 +589,10 @@ impl CurrentWorkspace {
 
     /// Creates a row of `M` in this workspace.
     ///
-    /// `workspace_id` always comes from the door: a value the draft sets is overwritten. The insert
+    /// `workspace_id` always comes from the door: a value the draft sets is overwritten. A key the
+    /// draft sets is kept: the door cannot see which columns a draft sets (the framework keeps a
+    /// create builder's values private, hence `insert_all`'s `NewRow`); no caller sets one (Task 4.2,
+    /// review n2, pinned by `create_honours_a_drafted_key_pin`). The insert
     /// runs in a transaction that rolls back with a [`WorkspaceViolation`] (a `403`) when the row
     /// is not in this workspace or [`verify_references`](Self::verify_references) refuses it.
     #[track_caller]
@@ -929,9 +932,13 @@ impl CurrentWorkspace {
     /// By key alone because any other predicate let MySQL pick another index and take next-key locks
     /// on its range: with `filter`, the graphs' owner index (not scoped by workspace); with the scope
     /// only, the workspace index, whose range borders other workspaces' entries. Both plans are pinned
-    /// by `EXPLAIN` in the real-server suite. That is sound only because a matched row cannot leave the
-    /// workspace between the read and the lock: `M` must be owned by its own `workspace_id`, which the
-    /// door never changes; any other model is refused (an error, before any statement). `filter` is
+    /// by `EXPLAIN` in the real-server suite. A matched row cannot leave the workspace between the read
+    /// and the lock through the door: `M` must be owned by its own `workspace_id`, which the door never
+    /// changes; any other model is refused (an error, before any statement). The locking statement
+    /// does not rely on that alone: it also selects each row's current `workspace_id` (only its
+    /// select list, so the plan is unchanged) and any row no longer in this workspace (a raw update, an
+    /// explicit-id insert reusing a deleted key) is `OutsideWorkspace` before the walk or the delete,
+    /// and the whole call rolls back (Task 4.2, review M1; forced in the real-server suite). `filter` is
     /// checked by the plain read only: name only columns that never change (graphs: `owner_type` and
     /// `owner_id` are `IMMUTABLE`), or a row changed between the read and the lock is deleted all the
     /// same.
@@ -941,11 +948,16 @@ impl CurrentWorkspace {
     /// table, media, plans or graphs left); a refusal in any chunk rolls the whole call back. Joins
     /// the caller's transaction. Returns how many rows were deleted (0 when nothing matches: a key of
     /// another workspace and one that names no row are alike). A row that matches only after the plain
-    /// read is not deleted. For the project force delete (D68) none can: the project is trashed first,
-    /// so `Graph::created_in` refuses a new graph of it or of its milestones, and a creator that checked
-    /// the owner before the trash is caught by `force_delete(project)`'s polymorphic graph count, a
-    /// current read that refuses the whole delete. Locking the owner does not hold a graph create
-    /// (`admit` reads the owner plainly).
+    /// read is not deleted. For the project force delete (D68): the project is trashed first, so
+    /// `Graph::created_in` refuses a new graph of it or of its milestones. A creator whose snapshot
+    /// predates the trash (a handler that reads the owner, then creates, in one transaction; `ws.create`
+    /// alone inserts before it reads, so its first read comes after) is caught only when its insert
+    /// precedes `force_delete(project)`'s polymorphic graph count, a current read that then refuses the
+    /// whole delete; an insert after the count waits for the delete (the accepted N1 wait) and then
+    /// commits a graph whose owner is gone, since `admit`'s plain read still sees the live project in
+    /// the old snapshot: an orphan in the same workspace, never another's (ids are not reused). Task
+    /// 4.3 closes it by reading the owner `FOR SHARE` when a graph is created. Locking the owner does
+    /// not hold a graph create (`admit` reads the owner plainly).
     ///
     /// Unlike `force_delete`, no `deleting` hook runs and no `Deleted` event is dispatched (PHP's
     /// query `delete()`): only for models whose delete has neither (no owned model has a `deleting`
@@ -971,14 +983,28 @@ impl CurrentWorkspace {
                 .order_by(M::META.key)
                 .pluck(M::META.key)
                 .await?;
+            let Some(workspace_id) = M::WORKSPACE_ID else {
+                return Err(laravel::Error::msg(
+                    "force_delete_all: a directly owned model has its own workspace_id",
+                ));
+            };
             let mut deleted = 0;
             for chunk in keys.chunks(KEY_CHUNK) {
-                let locked = __query::<M>()
+                // The predicate names the key alone (the plan stays on the primary key); the select
+                // list adds each row's current `workspace_id` (a locking read is a current read), so a
+                // row that left this workspace since the plain read refuses the whole call.
+                let rows: Vec<(u64, u64)> = __query::<M>()
                     .filter(M::META.key.is_in(chunk.to_vec()))
                     .order_by(M::META.key)
                     .lock_for_update()
-                    .pluck(M::META.key)
+                    .select_column(M::META.key)
+                    .add_select([workspace_id.expr()])
+                    .get()
                     .await?;
+                if rows.iter().any(|(_, owner)| *owner != self.workspace.id) {
+                    return Err(WorkspaceViolation::OutsideWorkspace.into());
+                }
+                let locked: Vec<u64> = rows.into_iter().map(|(key, _)| key).collect();
                 if locked.is_empty() {
                     continue;
                 }

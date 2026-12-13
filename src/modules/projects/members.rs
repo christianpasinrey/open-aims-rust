@@ -13,6 +13,7 @@ use laravel::prelude::*;
 use laravel::validation::{InvalidInput, Sometimes};
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::http::route_id::route_id_or_404;
 use crate::modules::projects::activity;
 use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectMember};
@@ -114,12 +115,10 @@ pub async fn destroy(
     ws: CurrentWorkspace,
     Params((slug, user)): Params<(String, String)>,
 ) -> laravel::Result<Redirect> {
-    if user.is_empty() || !user.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(laravel::abort(404));
-    }
+    let user = route_id_or_404(&user)?;
     let project = project_by_slug(&ws, &slug).await?;
     // A number too big for an id names nobody: nothing to remove.
-    if let Ok(user_id) = user.parse::<u64>() {
+    if let Some(user_id) = user {
         remove_member(&ws, &project, user_id).await?;
     }
     Ok(Redirect::back())
