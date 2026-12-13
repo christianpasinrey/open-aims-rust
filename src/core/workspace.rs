@@ -443,9 +443,17 @@ async fn point_locks<M: Model<Key = u64>>(column: Column<M, u64>, chunk: &[u64])
     Ok(rows)
 }
 
-/// `` `name` ``: a table or column name from a model's constants, never from input.
-fn quoted(name: &str) -> String {
-    format!("`{}`", name.replace('`', "``"))
+/// `` `name` ``: a table or column name from a model's constants, never from input. Only ASCII
+/// letters, digits and `_` are quoted; anything else is refused, since the name also lands inside an
+/// optimizer-hint comment ([`primary_key_hint`]), where a `*/` would end the comment and a backquote
+/// the identifier (review 4.7, hardening; every model constant passes).
+fn quoted(name: &str) -> laravel::Result<String> {
+    if name.is_empty() || !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_') {
+        return Err(laravel::Error::msg(format!(
+            "refusing to quote the identifier {name:?} in a hand-written statement"
+        )));
+    }
+    Ok(format!("`{name}`"))
 }
 
 /// The optimizer hint that keeps a key-alone write on the primary key: `/*+ INDEX(`t` PRIMARY) */`.
@@ -456,8 +464,8 @@ fn quoted(name: &str) -> String {
 /// 60 rows of two workspaces, on a 3-row table, and naming every row of the caller's among another
 /// workspace's). The query builder cannot emit a hint, so these two statements are written here by
 /// hand: names from the model's constants, every value bound.
-fn primary_key_hint(table: &str) -> String {
-    format!("/*+ INDEX({} PRIMARY) */", quoted(table))
+fn primary_key_hint(table: &str) -> laravel::Result<String> {
+    Ok(format!("/*+ INDEX({} PRIMARY) */", quoted(table)?))
 }
 
 /// `?, ?, …` for `count` values.
@@ -474,9 +482,9 @@ async fn hinted_delete<M: Model<Key = u64>>(keys: &[u64]) -> laravel::Result<u64
     }
     let sql = format!(
         "DELETE {} FROM {} WHERE {} IN ({})",
-        primary_key_hint(M::META.table),
-        quoted(M::META.table),
-        quoted(M::META.key.name()),
+        primary_key_hint(M::META.table)?,
+        quoted(M::META.table)?,
+        quoted(M::META.key.name())?,
         placeholders(keys.len())
     );
     let mut query = db::default_connection()?.query(AssertSqlSafe(sql));
@@ -494,15 +502,15 @@ async fn hinted_touch<M: Model<Key = u64>>(column: &str, at: Timestamp, keys: &[
         return Ok(0);
     }
     let stamps_updated_at = M::META.columns.iter().any(|field| field.name == UPDATED_AT);
-    let mut set = format!("{} = ?", quoted(column));
+    let mut set = format!("{} = ?", quoted(column)?);
     if stamps_updated_at {
-        set.push_str(&format!(", {} = ?", quoted(UPDATED_AT)));
+        set.push_str(&format!(", {} = ?", quoted(UPDATED_AT)?));
     }
     let sql = format!(
         "UPDATE {} {} SET {set} WHERE {} IN ({})",
-        primary_key_hint(M::META.table),
-        quoted(M::META.table),
-        quoted(M::META.key.name()),
+        primary_key_hint(M::META.table)?,
+        quoted(M::META.table)?,
+        quoted(M::META.key.name())?,
         placeholders(keys.len())
     );
     let mut query = db::default_connection()?.query(AssertSqlSafe(sql)).bind(at);
@@ -3199,6 +3207,22 @@ impl<S: Send + Sync> FromRequestParts<S> for CurrentWorkspace {
             None => Err(laravel::Error::msg(
                 "CurrentWorkspace needs the `resolve_workspace` middleware on this route",
             )),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A quoted name also lands inside the optimizer-hint comment (`/*+ INDEX(`t` PRIMARY) */`): a
+    /// `*/` there would end the comment, a backquote the identifier (review 4.7, hardening).
+    #[test]
+    fn a_quoted_name_can_end_neither_the_hint_nor_the_identifier() {
+        assert_eq!(quoted("graph_nodes").unwrap(), "`graph_nodes`");
+        for hostile in ["a*/b", "a`b", "a b", ""] {
+            let rendered = quoted(hostile);
+            assert!(rendered.is_err(), "{hostile:?} rendered as {rendered:?}");
         }
     }
 }
