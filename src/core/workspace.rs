@@ -327,6 +327,25 @@ fn directly_owned<M: WorkspaceOwned>() -> bool {
     })
 }
 
+/// `M`'s `workspace_id` column when a statement by key alone is sound for it: `M` owned by that
+/// column alone and not soft-deleting (a key-alone statement cannot skip a trashed row). Otherwise
+/// an error naming `path`, before any statement.
+fn key_alone_owner<M: WorkspaceOwned>(path: &str) -> laravel::Result<Column<M, u64>> {
+    let Some(workspace_id) = M::WORKSPACE_ID.filter(|_| directly_owned::<M>()) else {
+        return Err(laravel::Error::msg(format!(
+            "{path} locks and writes by key alone: `{}` must be owned by its own workspace_id",
+            M::META.name
+        )));
+    };
+    if M::DELETED_AT.is_some() {
+        return Err(laravel::Error::msg(format!(
+            "{path} locks and writes by key alone, so it cannot skip trashed rows: `{}` soft-deletes",
+            M::META.name
+        )));
+    }
+    Ok(workspace_id)
+}
+
 /// Whether a row of `M` is in the workspace exactly when [`CurrentWorkspace::insert_all`]'s checks
 /// pass: `M` is owned by the `workspace_id` the door stamps, or through one declared parent reference
 /// that the batch check reads. Compared as compiled SQL, so any other scope fails closed.
@@ -1191,36 +1210,14 @@ impl CurrentWorkspace {
         if frozen {
             return Err(WorkspaceViolation::Immutable { column: name }.into());
         }
-        let Some(workspace_id) = M::WORKSPACE_ID.filter(|_| directly_owned::<M>()) else {
-            return Err(laravel::Error::msg(format!(
-                "touch_all locks and writes by key alone: `{}` must be owned by its own workspace_id",
-                M::META.name
-            )));
-        };
-        if M::DELETED_AT.is_some() {
-            return Err(laravel::Error::msg(format!(
-                "touch_all locks and writes by key alone, so it cannot skip trashed rows: `{}` soft-deletes",
-                M::META.name
-            )));
-        }
+        let workspace_id = key_alone_owner::<M>("touch_all")?;
         let mut keys = keys.to_vec();
         keys.sort_unstable();
         keys.dedup();
         db::transaction(async |_| {
             let mut touched = 0;
             for chunk in keys.chunks(KEY_CHUNK) {
-                let rows: Vec<(u64, u64)> = __query::<M>()
-                    .filter(M::META.key.is_in(chunk.to_vec()))
-                    .order_by(M::META.key)
-                    .lock_for_update()
-                    .select_column(M::META.key)
-                    .add_select([workspace_id.expr()])
-                    .get()
-                    .await?;
-                if rows.iter().any(|(_, owner)| *owner != self.workspace.id) {
-                    return Err(WorkspaceViolation::OutsideWorkspace.into());
-                }
-                let locked: Vec<u64> = rows.into_iter().map(|(key, _)| key).collect();
+                let locked = self.lock_by_key_alone::<M>(workspace_id, chunk).await?;
                 if locked.is_empty() {
                     continue;
                 }
@@ -1236,6 +1233,60 @@ impl CurrentWorkspace {
             Ok(touched)
         })
         .await
+    }
+
+    /// Locks the rows `keys` of this workspace until the caller's transaction ends, writing nothing:
+    /// [`touch_all`](Self::touch_all)'s lock without its `UPDATE` (Task 4.5, review 4.4 carried m1),
+    /// for a caller that must hold rows it reads but does not write in the same ascending order as
+    /// the rows it writes (the graph ingest's existing nodes). The keys sorted ascending and
+    /// deduplicated, then per [`KEY_CHUNK`] keys one `SELECT key, workspace_id … WHERE key IN (…)
+    /// ORDER BY key FOR UPDATE` by key alone (served by the primary key, record locks on the rows
+    /// named only; pinned by `EXPLAIN` in the real-server suite); a row of another workspace refuses
+    /// the whole call (`OutsideWorkspace`, fail closed as `touch_all`); a key naming no row is skipped.
+    /// Refused with an error: `M` not owned by its own `workspace_id` and `M` soft-deleting
+    /// (`DELETED_AT`: a key-alone lock cannot skip a trashed row), before any statement; outside a
+    /// transaction (it would lock nothing), before any locking statement (the join of
+    /// `db::transaction` has begun and rolls back). Returns how many rows it locked.
+    pub async fn lock_all<M: WorkspaceOwned + Model<Key = u64>>(&self, keys: &[u64]) -> laravel::Result<u64> {
+        let workspace_id = key_alone_owner::<M>("lock_all")?;
+        let mut keys = keys.to_vec();
+        keys.sort_unstable();
+        keys.dedup();
+        db::transaction(async |transaction| {
+            if transaction.level() < 2 {
+                return Err(laravel::Error::msg(
+                    "lock_all outside a transaction locks nothing: call it inside db::transaction",
+                ));
+            }
+            let mut locked = 0;
+            for chunk in keys.chunks(KEY_CHUNK) {
+                locked += self.lock_by_key_alone::<M>(workspace_id, chunk).await?.len() as u64;
+            }
+            Ok(locked)
+        })
+        .await
+    }
+
+    /// The rows `chunk` (sorted keys) of `M` locked `FOR UPDATE` by key alone in key order, with each
+    /// row's current `workspace_id` selected; any row outside this workspace is `OutsideWorkspace`.
+    /// The keys found.
+    async fn lock_by_key_alone<M: WorkspaceOwned + Model<Key = u64>>(
+        &self,
+        workspace_id: Column<M, u64>,
+        chunk: &[u64],
+    ) -> laravel::Result<Vec<u64>> {
+        let rows: Vec<(u64, u64)> = __query::<M>()
+            .filter(M::META.key.is_in(chunk.to_vec()))
+            .order_by(M::META.key)
+            .lock_for_update()
+            .select_column(M::META.key)
+            .add_select([workspace_id.expr()])
+            .get()
+            .await?;
+        if rows.iter().any(|(_, owner)| *owner != self.workspace.id) {
+            return Err(WorkspaceViolation::OutsideWorkspace.into());
+        }
+        Ok(rows.into_iter().map(|(key, _)| key).collect())
     }
 
     /// Walks the foreign keys into `table` for the rows `keys`: a referencing row outside this

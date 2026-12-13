@@ -108,6 +108,15 @@ async fn graphs_read_tools_send_a_fixed_number_of_statements_and_delete_atomical
     assert_eq!(many["graphs"][20]["references"], 3);
     assert_eq!(many["graphs"][20]["edges"], 3);
     assert_eq!(queries(&at_one), queries(&at_many), "{at_one:#?} {at_many:#?}");
+    // Review 4.4 m2: a list shorter than the cap is its own count (one snapshot); the `COUNT` runs
+    // only for a full list (the cap case of `graphs_ingest.rs`).
+    let counts = |statements: &[String]| {
+        statements
+            .iter()
+            .filter(|statement| statement.starts_with("query: select count("))
+            .count()
+    };
+    assert_eq!((counts(&at_one), counts(&at_many)), (0, 0), "{at_many:#?}");
 
     // ---- graphs-get at 1 and 21 references and edges ----
     let get = async |title: &str, size: usize| {

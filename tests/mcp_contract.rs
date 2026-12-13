@@ -424,6 +424,16 @@ const LENIENT: &[(&str, &str)] = &[
         "Laravel's `integer` rule accepts a numeric string id",
     ),
     // ---- end Phase 4 task 4 ----
+    // ---- Phase 4 task 5 ----
+    (
+        "graphs_map_node_null_criteria",
+        "PHP's `nullable` accepts null (no criterion), which the published schema does not say",
+    ),
+    (
+        "graphs_map_neighbors_depth_string",
+        "Laravel's `integer` rule accepts a numeric string depth",
+    ),
+    // ---- end Phase 4 task 5 ----
 ];
 
 /// Cases Laravel's validation refused for a value rule (`regex`, `in`, `min`, `max`, a blank
@@ -564,6 +574,16 @@ const REFUSED_FOR_ITS_VALUE: &[&str] = &[
     "graphs_delete_id_zero",
     "graphs_delete_id_negative",
     // ---- end Phase 4 task 4 ----
+    // ---- Phase 4 task 5 ----
+    "graphs_map_neighbors_depth_4",
+    "graphs_map_hotspots_limit_0",
+    "graphs_map_hotspots_limit_101",
+    "graphs_map_hotspots_kind_invalid",
+    "graphs_map_hotspots_context_invalid",
+    "graphs_map_subgraph_milestone_zero",
+    "graphs_map_mode_invalid",
+    "graphs_impact_graph_id_zero",
+    // ---- end Phase 4 task 5 ----
 ];
 
 /// Checks one `mcp-calls.json` case against its tool's `inputSchema`: arguments PHP accepted fit

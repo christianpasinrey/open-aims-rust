@@ -5611,3 +5611,224 @@ fn a_reference_repointed_between_the_read_and_the_lock_is_never_deleted() {
     });
 }
 // ---- end Phase 4 task 3 ----
+
+// ---- Phase 4 task 5 ----
+
+/// The statement `sql_text` with each `?` replaced by what `value` answers for the text before it,
+/// then `EXPLAIN`ed: the `key` of every plan row on `table`.
+async fn explained_keys(sql_text: &str, table: &str, mut value: impl FnMut(&str) -> String) -> Vec<Option<String>> {
+    let mut inlined = String::new();
+    for (n, part) in sql_text.split('?').enumerate() {
+        if n > 0 {
+            let before = inlined.to_lowercase();
+            inlined.push_str(&value(&before));
+        }
+        inlined.push_str(part);
+    }
+    let plan = db::default_connection()
+        .expect("a connection")
+        .query(sql(format!("EXPLAIN {inlined}")))
+        .select()
+        .await
+        .expect("EXPLAIN");
+    plan.iter()
+        .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some(table))
+        .map(|row| row.try_get::<Option<String>>("key").expect("key"))
+        .collect()
+}
+
+/// 300 nodes of the workspace `workspace_id` keyed `<prefix>:<n>`, written with raw SQL.
+async fn many_nodes(workspace_id: u64, prefix: &str) {
+    for n in 0..300 {
+        let key = format!("{prefix}:{n}");
+        let hash = hex::encode(Sha256::digest(key.as_bytes()));
+        db::query!(
+            "INSERT INTO graph_nodes (workspace_id, `key`, key_hash, kind, repo, created_at, updated_at) \
+             VALUES ({workspace_id}, {key}, {hash}, 'file', 'x', NOW(), NOW())"
+        )
+        .update()
+        .await
+        .expect("a node");
+    }
+}
+
+/// Review 4.4 m1: `graphs-get` reads the nodes its references and edges name with one read per
+/// subquery, each served by the primary key of `graph_nodes` (`EXPLAIN` of the statements as sent,
+/// for a 3-node graph in a workspace of 300 more nodes beside another workspace's 300). Red with
+/// the three subqueries joined by `OR` in one read: the plan walked the workspace's nodes.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_graph_detail_reads_its_nodes_by_primary_key() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::owner::GraphOwner;
+    use app::modules::graphs::read::graph_detail;
+    real_test("graph_detail_plans", 1, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        many_nodes(workspace_b.id, "b").await;
+        many_nodes(w.workspace.id, "a").await;
+        let owner = GraphOwner::Issue(Box::new(w.issue(1).clone()));
+        let graph = ingest(&ws, &owner, &probe_payload("detail", "src/D.php"), w.ada.user.id)
+            .await
+            .expect("A's graph");
+        db::query!("ANALYZE TABLE graph_nodes, graph_references, graph_edges, graphs")
+            .select()
+            .await
+            .expect("statistics");
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let sink = std::sync::Arc::clone(&captured);
+        db::manager().before_executing(move |query| {
+            if query.sql.to_lowercase().starts_with("select") && query.sql.contains("from `graph_nodes`") {
+                sink.lock().unwrap().push(query.sql.clone());
+            }
+            Ok(())
+        });
+        let detail = graph_detail(&ws, &graph).await.expect("the detail");
+        assert_eq!(detail.references.len(), 3, "file, class, function");
+        let statements = std::mem::take(&mut *captured.lock().unwrap());
+        assert!(!statements.is_empty());
+        for statement in statements {
+            let keys = explained_keys(&statement, "graph_nodes", |before| {
+                if before.ends_with("`workspace_id` = ") {
+                    w.workspace.id.to_string()
+                } else if before.ends_with("`graph_id` = ") {
+                    graph.id.to_string()
+                } else {
+                    panic!("an unexpected placeholder after {before}")
+                }
+            })
+            .await;
+            eprintln!("[real_server] graph_detail_plans: {keys:?} for {statement}");
+            assert_eq!(
+                keys,
+                [Some("PRIMARY".to_owned())],
+                "the node read is served by the primary key"
+            );
+        }
+    });
+}
+
+/// Task 4.5 (review 4.4, carried m1): `lock_all`'s per-chunk lock, as the door sends it, is served
+/// by the primary key (`EXPLAIN`), for three nodes of a workspace that holds 300 more, beside another
+/// workspace's 300: record locks on the rows named only, never a range of the workspace's index.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_node_lock_sweep_uses_the_primary_key() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::models::GraphNode;
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("graph_lock_plans", 1, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        many_nodes(workspace_b.id, "b").await;
+        many_nodes(w.workspace.id, "a").await;
+        let owner = GraphOwner::Issue(Box::new(w.issue(1).clone()));
+        ingest(&ws, &owner, &probe_payload("locks", "src/L.php"), w.ada.user.id)
+            .await
+            .expect("A's graph");
+        let nodes: Vec<u64> = GraphNode::query()
+            .filter(GraphNode::workspace_id.eq(w.workspace.id) & GraphNode::repo.eq("acme"))
+            .order_by(GraphNode::id)
+            .pluck(GraphNode::id)
+            .await
+            .expect("the graph's nodes");
+        assert_eq!(nodes.len(), 3);
+        db::query!("ANALYZE TABLE graph_nodes")
+            .select()
+            .await
+            .expect("statistics");
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let sink = std::sync::Arc::clone(&captured);
+        db::manager().before_executing(move |query| {
+            let sql = query.sql.to_lowercase();
+            if sql.contains("from `graph_nodes`") && sql.contains("for update") {
+                sink.lock().unwrap().push(query.sql.clone());
+            }
+            Ok(())
+        });
+        let rolled_back: laravel::Result<()> = db::transaction(async |_| {
+            assert_eq!(ws.lock_all::<GraphNode>(&nodes).await?, 3);
+            Err(laravel::Error::msg("roll back"))
+        })
+        .await;
+        assert!(rolled_back.is_err());
+        let statements = std::mem::take(&mut *captured.lock().unwrap());
+        assert_eq!(statements.len(), 1, "{statements:#?}");
+        let mut ids = nodes.iter();
+        let keys = explained_keys(&statements[0], "graph_nodes", |before| {
+            if before.ends_with("`workspace_id` = ") {
+                w.workspace.id.to_string()
+            } else {
+                ids.next().expect("one id per key placeholder").to_string()
+            }
+        })
+        .await;
+        eprintln!("[real_server] graph_lock_plans: the sweep's plan uses {keys:?}");
+        assert_eq!(
+            keys,
+            [Some("PRIMARY".to_owned())],
+            "the sweep is served by the primary key"
+        );
+    });
+}
+
+/// Review 4.4 m4: a `graphs-delete` that queues on the graph's row lock while another delete of
+/// the same graph commits answers `Graph {id} not found.` and writes nothing. Forced: a side
+/// transaction locks the graph and deletes it through the door, and holds; the tool call (through
+/// the real server) queues on the graph row; the side commits; the call's locking read finds no row.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_graph_delete_queued_behind_a_committing_delete_answers_not_found() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::lifecycle::delete_graphs;
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("graph_delete_queued", 1, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let owner = GraphOwner::Issue(Box::new(w.issue(1).clone()));
+        let graph = ingest(&ws, &owner, &probe_payload("doomed", "src/Doomed.php"), w.ada.user.id)
+            .await
+            .expect("A's graph");
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel::<()>();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = db::transaction(async |_| {
+            ws.lock(&graph).await?;
+            let deleted = delete_graphs(&ws, &[graph.id]).await?;
+            let _ = held_tx.send(());
+            let _ = release_rx.await;
+            Ok(deleted)
+        });
+        let second = async {
+            held_rx.await.expect("the side deleted and holds");
+            w.tool(&w.ada, "graphs-delete", json!({ "id": graph.id, "confirm": true }))
+                .await
+        };
+        let control = async {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.requesting_table == "graphs")
+            {
+                assert!(Instant::now() < deadline, "the second delete never queued on the graph");
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = release_tx.send(());
+        };
+        let (side, answer, ()) = tokio::join!(Box::pin(side), second, control);
+        assert_eq!(side.expect("the side transaction"), 1);
+        eprintln!("[real_server] graph_delete_queued: the queued delete answered {answer:?}");
+        match answer {
+            Answer::Refused(text) => assert_eq!(text, format!("Graph {} not found.", graph.id)),
+            other => panic!("expected the not-found text, got {other:?}"),
+        }
+        let left = w
+            .count(sql(format!("SELECT COUNT(*) FROM graphs WHERE id = {}", graph.id)))
+            .await;
+        assert_eq!(left, 0);
+    });
+}
+// ---- end Phase 4 task 5 ----

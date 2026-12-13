@@ -43,20 +43,26 @@ impl OwnerGraphs {
 
 /// PHP's `GraphsList` queries for the owner `(owner_type, owner_id)`: its graphs ordered by `title`
 /// in the column's collation (the id breaks the ties PHP leaves open), cut at [`MAX_OWNER_GRAPHS`],
-/// with their reference and edge counts and contexts. Five statements whatever the owner holds: the
-/// count, the list, one grouped count per child table and one read of the contexts.
+/// with their reference and edge counts and contexts. Four statements whatever the owner holds: the
+/// list, one grouped count per child table and one read of the contexts; a full list adds its count.
 pub async fn owner_graphs(ws: &CurrentWorkspace, owner_type: &str, owner_id: u64) -> laravel::Result<OwnerGraphs> {
     let of_owner = || {
         ws.query::<Graph>()
             .filter(Graph::owner_type.eq(owner_type) & Graph::owner_id.eq(owner_id))
     };
-    let count = of_owner().count().await?;
     let graphs = of_owner()
         .order_by(Graph::title)
         .order_by(Graph::id)
         .limit(MAX_OWNER_GRAPHS)
         .get()
         .await?;
+    // A list shorter than the cap is every graph (review 4.4 m2: the count and the list then come
+    // from one snapshot, as PHP's `$graphs->count()`); only a full list needs its own count.
+    let count = if (graphs.len() as u64) < MAX_OWNER_GRAPHS {
+        graphs.len() as u64
+    } else {
+        of_owner().count().await?
+    };
     if graphs.is_empty() {
         return Ok(OwnerGraphs {
             count,
@@ -128,10 +134,18 @@ pub struct GraphDetail {
     pub edges: Vec<DrawnEdge>,
 }
 
-/// PHP's `Graph::with(['references.node', 'edges.source', 'edges.target'])` for `graph`: three
-/// statements whatever the graph holds (the references, the edges, and the nodes either names,
-/// read through the door by subqueries). The rows are bounded by the ingest's caps (D62).
-pub async fn graph_detail(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Result<GraphDetail> {
+/// A graph's rows: its references and edges by id, and the nodes of this workspace they name.
+#[derive(Debug, Clone)]
+pub struct GraphParts {
+    pub references: Vec<GraphReference>,
+    pub edges: Vec<GraphEdge>,
+    pub nodes: HashMap<u64, GraphNode>,
+}
+
+/// PHP's `Graph::with(['references.node', 'edges.source', 'edges.target'])` for `graph`: five
+/// statements whatever the graph holds (the references, the edges, and the nodes they name in three
+/// reads through the door, one per subquery). The rows are bounded by the ingest's caps (D62).
+pub async fn graph_parts(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Result<GraphParts> {
     let references = ws
         .query::<GraphReference>()
         .filter(GraphReference::graph_id.eq(graph.id))
@@ -154,21 +168,35 @@ pub async fn graph_detail(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Resu
             .filter(GraphEdge::graph_id.eq(graph.id))
             .select_column(column)
     };
-    let nodes: HashMap<u64, GraphNode> = if references.is_empty() && edges.is_empty() {
-        HashMap::new()
-    } else {
-        ws.query::<GraphNode>()
-            .filter(
-                GraphNode::id.is_in(named(GraphReference::graph_node_id))
-                    | GraphNode::id.is_in(drawn(GraphEdge::source_node_id))
-                    | GraphNode::id.is_in(drawn(GraphEdge::target_node_id)),
-            )
-            .get()
-            .await?
-            .into_iter()
-            .map(|node| (node.id, node))
-            .collect()
-    };
+    // One read per subquery (review 4.4 m1): MySQL turns only a top-level `IN` into a semijoin, so
+    // each read reaches its nodes by primary key; three `IN`s joined by `OR` walked every node of
+    // the workspace instead (pinned by `EXPLAIN` in the real-server suite).
+    let mut nodes: HashMap<u64, GraphNode> = HashMap::new();
+    if !references.is_empty() || !edges.is_empty() {
+        for named_nodes in [
+            GraphNode::id.is_in(named(GraphReference::graph_node_id)),
+            GraphNode::id.is_in(drawn(GraphEdge::source_node_id)),
+            GraphNode::id.is_in(drawn(GraphEdge::target_node_id)),
+        ] {
+            for node in ws.query::<GraphNode>().filter(named_nodes).get().await? {
+                nodes.entry(node.id).or_insert(node);
+            }
+        }
+    }
+    Ok(GraphParts {
+        references,
+        edges,
+        nodes,
+    })
+}
+
+/// [`graph_parts`] as `graphs-get` shows them (see [`GraphDetail`]).
+pub async fn graph_detail(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Result<GraphDetail> {
+    let GraphParts {
+        references,
+        edges,
+        nodes,
+    } = graph_parts(ws, graph).await?;
     let key = |id: u64, nodes: &HashMap<u64, GraphNode>| nodes.get(&id).map(|node| node.key.clone());
     let edges = edges
         .into_iter()

@@ -4,12 +4,16 @@
 //! its edges are checked outside the transaction. No tool checks the caller's role (decision D75: as
 //! in PHP, a guest attaches, replaces and deletes any graph of the workspace). `graphs-list` and `graphs-get`
 //! read through [`read`](super::read); `graphs-delete` writes through
-//! [`lifecycle::delete_graph`](super::lifecycle::delete_graph).
+//! [`lifecycle::delete_graph`](super::lifecycle::delete_graph). `graphs-map` asks
+//! [`map_query`](super::map_query) and [`scope`](super::scope), `graphs-impact`
+//! [`impact`](super::impact).
 
 mod graphs_attach;
 mod graphs_delete;
 mod graphs_get;
+mod graphs_impact;
 mod graphs_list;
+mod graphs_map;
 mod graphs_schema;
 
 use crate::mcp::Tool;
@@ -22,5 +26,7 @@ pub fn tools() -> Vec<Box<dyn Tool>> {
         Box::new(graphs_list::GraphsList),
         Box::new(graphs_get::GraphsGet),
         Box::new(graphs_delete::GraphsDelete),
+        Box::new(graphs_map::GraphsMap),
+        Box::new(graphs_impact::GraphsImpact),
     ]
 }

@@ -7080,6 +7080,105 @@ mod phase_4_door {
         Ok(())
     }
 
+    /// Task 4.5 (review 4.4, carried m1): `lock_all` is `touch_all`'s lock without its write: inside a
+    /// transaction only (outside, an error before any statement), the keys deduplicated and sorted
+    /// ascending, 500 per statement, each a `FOR UPDATE` by key alone selecting `workspace_id`; a row
+    /// of another workspace refuses the whole call (fail closed); a key naming no row is skipped; no
+    /// `UPDATE`, nothing written. Returns how many rows it locked.
+    #[laravel::test]
+    async fn lock_all_locks_this_workspaces_rows_by_key_alone_and_writes_nothing(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let theirs = node_of(&b).await?;
+        let mut mine = Vec::new();
+        for _ in 0..501 {
+            mine.push(node_of(&a).await?);
+        }
+        let seen = record_statements();
+        take(&seen);
+        let outside = ws_a.lock_all::<GraphNode>(&[mine[0].id]).await;
+        assert!(outside.is_err(), "outside a transaction it would lock nothing");
+        assert!(
+            take(&seen).iter().all(|statement| !statement.contains("`graph_nodes`")),
+            "refused before any statement"
+        );
+
+        let foreign = db::transaction(async |_| ws_a.lock_all::<GraphNode>(&[mine[0].id, theirs.id]).await).await;
+        assert_eq!(violation(&foreign.unwrap_err()), &WorkspaceViolation::OutsideWorkspace);
+
+        // Descending, with a duplicate and an absent key: 503 distinct keys, two statements.
+        let mut keys: Vec<u64> = mine.iter().rev().map(|node| node.id).collect();
+        keys.push(mine[7].id);
+        keys.push(9_999_999);
+        take(&seen);
+        let locked = db::transaction(async |_| ws_a.lock_all::<GraphNode>(&keys).await).await?;
+        assert_eq!(locked, 501);
+        let statements: Vec<String> = take(&seen)
+            .into_iter()
+            .filter(|statement| statement.contains("`graph_nodes`"))
+            .collect();
+        assert_eq!(statements.len(), 2, "{statements:#?}");
+        let mut ascending: Vec<u64> = mine.iter().map(|node| node.id).collect();
+        ascending.push(9_999_999);
+        for (statement, chunk) in statements.iter().zip(ascending.chunks(500)) {
+            let (select, predicate) = statement.split_once(" where ").unwrap();
+            assert!(
+                statement.starts_with("select") && statement.ends_with("for update"),
+                "{statement}"
+            );
+            assert!(
+                select.contains("`workspace_id`"),
+                "selects the row's workspace: {statement}"
+            );
+            assert!(
+                predicate.contains("`graph_nodes`.`id` in (") && !predicate.contains("`workspace_id`"),
+                "by key alone: {statement}"
+            );
+            assert_eq!(predicate.matches('?').count(), chunk.len(), "{statement}");
+        }
+        // The first statement binds the 500 smallest keys (ascending order across the sweep).
+        assert!(statements[1].split_once(" where ").unwrap().1.matches('?').count() == 2);
+        for node in &mine[..3] {
+            let row = GraphNode::query()
+                .filter(GraphNode::id.eq(node.id))
+                .first()
+                .await?
+                .unwrap();
+            assert_eq!(
+                (row.last_referenced_at, row.updated_at),
+                (node.last_referenced_at, node.updated_at),
+                "nothing written"
+            );
+        }
+        Ok(())
+    }
+
+    /// `lock_all` refuses, before any statement, a soft-deleting model (a key-alone lock cannot skip a
+    /// trashed row) and a model not owned by its own `workspace_id` (it locks by key alone).
+    #[laravel::test]
+    async fn lock_all_refuses_a_soft_deleting_or_a_parent_owned_model(app: Application) -> laravel::Result<()> {
+        use app::modules::projects::models::Project;
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let graph = graph_of(&a, OWNER_ISSUE, a.issues[0].id).await?;
+        let seen = record_statements();
+        take(&seen);
+        let refused = db::transaction(async |_| ws_a.lock_all::<Project>(&[project.id]).await).await;
+        assert!(refused.is_err(), "a soft-deleting model is refused");
+        let through_parent = db::transaction(async |_| ws_a.lock_all::<GraphReference>(&[graph.id]).await).await;
+        assert!(through_parent.is_err(), "a model owned through its parent is refused");
+        assert!(
+            take(&seen)
+                .iter()
+                .all(|statement| !statement.contains("`projects`") && !statement.contains("`graph_references`")),
+            "refused before any statement"
+        );
+        Ok(())
+    }
+
     /// Fix round 1 (review I2): no statement binds more than 500 keys; 501 graphs of one owner all go,
     /// and nothing else does (A's graph of another owner, B's graphs).
     #[laravel::test]
