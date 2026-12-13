@@ -12,12 +12,17 @@
 //!    else it is created (`version 1`, the caller as creator);
 //! 3. every node the payload names, computed first in PHP's order (later non-null values win on the
 //!    node; the first reference to a node keeps its texts and the strongest `change`), then read in
-//!    chunks of 500 `key_hash`es and written level by level (files and resources, then classes and
-//!    free functions, then methods: a parent exists before its children), each level in ascending
-//!    `key_hash`: an existing node is updated only when a value differs (PHP's dirty check), the
+//!    chunks of 500 `key_hash`es; every existing node this attach writes (a value, its new parent or
+//!    only `last_referenced_at`) is locked and stamped in ONE `touch_all` sweep by ascending id
+//!    before any other node write, so two attaches take those locks in one order; then the nodes are
+//!    written level by level (files and resources, then classes and free functions, then methods: a
+//!    parent exists before its children), each level in ascending `key_hash`: an existing node is
+//!    updated only when a value differs (PHP's dirty check; it re-enters the sweep's lock), the
 //!    missing ones inserted with one `insert_all` per level (a unique-key refusal, a concurrent first
 //!    insert of the same key whose row this view cannot see, is [`IngestConflict`]: the whole root
-//!    runs again, as after a refusal on the graph's title key);
+//!    runs again, as after a refusal on the graph's title key). Existing nodes the attach references
+//!    or links but does not write are not in the sweep: their only lock is the foreign-key `S` of
+//!    the reference, edge or child insert (see `docs/framework-notes.md`, Task 4.4, for why);
 //! 4. references and edges with `insert_all`, edges deduplicated by source, target and relation (the
 //!    first label wins).
 
