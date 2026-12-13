@@ -159,8 +159,8 @@ async fn cycles_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
             .map(|team| (team.id, team))
             .collect()
     };
-    let people = member_users(&ws, issues.iter().filter_map(|issue| issue.assignee_user_id)).await?;
-    let assignee = |issue: &Issue| -> Option<&User> { issue.assignee_user_id.and_then(|id| people.get(&id)) };
+    // The listed issues are among the cycle's: their assignees are in `group_people` (one read).
+    let assignee = |issue: &Issue| -> Option<&User> { issue.assignee_user_id.and_then(|id| group_people.get(&id)) };
 
     let now = laravel::now().timestamp();
     let mut answer = json!({
