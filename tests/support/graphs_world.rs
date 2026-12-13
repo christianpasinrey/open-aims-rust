@@ -160,7 +160,7 @@ pub async fn graphs_world(app: &Application) -> laravel::Result<GraphsWorld> {
 // ---- Replaying the cases -------------------------------------------------------------------
 
 /// The arguments as sent: milestone placeholders resolved, generated functions expanded.
-fn resolve(world: &GraphsWorld, value: &Value) -> Value {
+pub fn resolve(world: &GraphsWorld, value: &Value) -> Value {
     match value {
         Value::Array(items) => Value::Array(items.iter().map(|item| resolve(world, item)).collect()),
         Value::Object(fields) => Value::Object(

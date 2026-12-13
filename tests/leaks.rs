@@ -6487,3 +6487,275 @@ mod phase_4_task_5 {
     }
 }
 // ---- end Phase 4 task 5 ----
+
+// ---- Phase 4 task 6 ----
+
+/// The graph web routes (`/map`, `/graphs/map`, `/graphs/owners/{type}/{id}`, `/graphs/{graph}`,
+/// `/graphs/{graph}/impact`) with B's ids, slugs, milestone ids and graph ids answer exactly as for
+/// a missing one; B's graphs never reach A's map; a corrupt A graph that names B's node shows no
+/// text of B anywhere.
+mod phase_4_task_6 {
+    use super::*;
+    use app::modules::graphs::models::{Graph, GraphNode, GraphReference};
+    use laravel::testing::TestResponse;
+    use serde_json::Value;
+    use support::mcp::{call_tool, payload as answer_payload};
+
+    fn file_graph(owner_type: &str, owner: &str, title: &str, file: &str, secret: &str) -> Value {
+        json!({
+            "owner_type": owner_type, "owner": owner, "title": title, "summary": format!("{secret} summary"),
+            "stage": "planned", "repo": "acme", "ref": "main", "edges": [],
+            "references": [{
+                "id": "svc", "file": file, "context": "backend", "role": "service", "change": "modified",
+                "namespace": "App", "class": "Svc", "class_type": "class",
+                "description": format!("{secret} description"), "purpose": format!("{secret} purpose"),
+                "summary": format!("{secret} reference"),
+                "functions": [{ "name": "run", "signature": "run(): void", "visibility": "public", "summary": format!("{secret} run") }],
+            }],
+        })
+    }
+
+    async fn get(app: &Application, user: &User, uri: &str) -> TestResponse {
+        app.get(uri).acting_as(user).header("accept", "application/json").await
+    }
+
+    /// The same status and the same body for B's row and for a row that does not exist.
+    async fn same_answer(app: &Application, user: &User, foreign: &str, missing: &str) {
+        let (one, other) = (get(app, user, foreign).await, get(app, user, missing).await);
+        assert_eq!(one.status(), other.status(), "{foreign} vs {missing}");
+        assert_eq!(one.status().as_u16(), 404, "{foreign}: {}", one.text());
+        assert_eq!(one.text(), other.text(), "{foreign} vs {missing}");
+    }
+
+    #[laravel::test]
+    async fn leak_graph_web_routes_answer_bs_ids_slugs_and_milestones_like_missing_ones(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let b_project =
+            create!(Project::factory() { workspace: &b.workspace, name: "Secret project", slug: "b-secret" }).await?;
+        let b_milestone =
+            create!(ProjectMilestone::factory() { project: &b_project, name: "Secret milestone" }).await?;
+        let made = call_tool(
+            &app,
+            &b.user,
+            "graphs-attach",
+            file_graph(
+                "issue",
+                &format!("{}-1", b.team.key),
+                "Secret B work",
+                "src/SecretB.php",
+                "Hidden",
+            ),
+        )
+        .await;
+        let b_graph = answer_payload(&made)["id"].as_u64().unwrap();
+        let rows_before = (
+            Graph::query()
+                .filter(Graph::workspace_id.eq(b.workspace.id))
+                .count()
+                .await?,
+            GraphReference::query()
+                .filter(GraphReference::graph_id.eq(b_graph))
+                .count()
+                .await?,
+        );
+        let missing = 99_999_999_u64;
+
+        for kind in ["issue", "project", "milestone"] {
+            let foreign = match kind {
+                "issue" => b.issues[0].id,
+                "project" => b_project.id,
+                _ => b_milestone.id,
+            };
+            same_answer(
+                &app,
+                &a.user,
+                &format!("/graphs/owners/{kind}/{foreign}"),
+                &format!("/graphs/owners/{kind}/{missing}"),
+            )
+            .await;
+        }
+        same_answer(
+            &app,
+            &a.user,
+            &format!("/graphs/{b_graph}"),
+            &format!("/graphs/{missing}"),
+        )
+        .await;
+        same_answer(
+            &app,
+            &a.user,
+            &format!("/graphs/{b_graph}/impact?depth=3"),
+            &format!("/graphs/{missing}/impact?depth=3"),
+        )
+        .await;
+        // The scope's messages echo what was asked, for B's slug or id as for an unknown one.
+        let by_slug = get(&app, &a.user, "/graphs/map?project=b-secret").await;
+        assert_eq!(by_slug.status().as_u16(), 404);
+        assert_eq!(by_slug.json(), json!({ "message": "Project 'b-secret' not found." }));
+        let by_milestone = get(&app, &a.user, &format!("/graphs/map?milestone={}", b_milestone.id)).await;
+        assert_eq!(by_milestone.status().as_u16(), 404);
+        assert_eq!(
+            by_milestone.json(),
+            json!({ "message": format!("Milestone {} not found.", b_milestone.id) })
+        );
+        // The page does not look the filters up; its picker lists A's projects only.
+        let page = app
+            .get("/map?project=b-secret")
+            .acting_as(&a.user)
+            .header("x-inertia", "true")
+            .await;
+        page.assert_ok();
+        assert!(!page.text().contains("Secret project"), "{}", page.text());
+        assert!(!page.text().contains("Hidden"), "{}", page.text());
+
+        let rows_after = (
+            Graph::query()
+                .filter(Graph::workspace_id.eq(b.workspace.id))
+                .count()
+                .await?,
+            GraphReference::query()
+                .filter(GraphReference::graph_id.eq(b_graph))
+                .count()
+                .await?,
+        );
+        assert_eq!(rows_after, rows_before, "B's graph rows unchanged");
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_bs_graphs_never_reach_as_map(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        // The same key in both workspaces: each map counts its own node once.
+        for (fixture, title, secret) in [(&a, "A work", "Open"), (&b, "B work", "Hidden")] {
+            call_tool(
+                &app,
+                &fixture.user,
+                "graphs-attach",
+                file_graph(
+                    "issue",
+                    &format!("{}-1", fixture.team.key),
+                    title,
+                    "src/Shared.php",
+                    secret,
+                ),
+            )
+            .await;
+        }
+        call_tool(
+            &app,
+            &b.user,
+            "graphs-attach",
+            file_graph(
+                "issue",
+                &format!("{}-2", b.team.key),
+                "B only",
+                "src/OnlyB.php",
+                "Hidden",
+            ),
+        )
+        .await;
+        let map = get(&app, &a.user, "/graphs/map").await;
+        map.assert_ok();
+        let body = map.json();
+        // A file, a class and a function, with their two `contains` links.
+        assert_eq!(body["nodes"].as_array().unwrap().len(), 3, "{body}");
+        assert_eq!(body["links"].as_array().unwrap().len(), 2, "{body}");
+        assert_eq!(body["stats"]["graphs"], 1, "{body}");
+        assert!(
+            body["nodes"].as_array().unwrap().iter().all(|node| node["graphs"] == 1),
+            "{body}"
+        );
+        let text = map.text();
+        assert!(!text.contains("OnlyB") && !text.contains("Hidden"), "{text}");
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn leak_a_corrupt_graph_naming_bs_node_shows_no_text_of_b(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let made = call_tool(
+            &app,
+            &a.user,
+            "graphs-attach",
+            file_graph("issue", &format!("{}-1", a.team.key), "A work", "src/Mine.php", "Open"),
+        )
+        .await;
+        let a_graph = answer_payload(&made)["id"].as_u64().unwrap();
+        call_tool(
+            &app,
+            &b.user,
+            "graphs-attach",
+            file_graph(
+                "issue",
+                &format!("{}-1", b.team.key),
+                "B work",
+                "src/SecretB.php",
+                "Hidden",
+            ),
+        )
+        .await;
+        let node_of = async |workspace: u64, key: &str| -> laravel::Result<u64> {
+            Ok(GraphNode::query()
+                .filter(GraphNode::workspace_id.eq(workspace) & GraphNode::key.eq(key))
+                .value(GraphNode::id)
+                .await?
+                .unwrap())
+        };
+        let mine = node_of(a.workspace.id, "acme:src/Mine.php#Svc::run").await?;
+        let secret_file = node_of(b.workspace.id, "acme:src/SecretB.php").await?;
+        let secret_run = node_of(b.workspace.id, "acme:src/SecretB.php#Svc::run").await?;
+        // Corrupt rows of A's graph: a reference to B's function (modified: an impact seed) and two
+        // edges between A's node and B's.
+        laravel::db::query!(
+            "INSERT INTO graph_references (graph_id, graph_node_id, context, role, `change`, description, created_at, updated_at) \
+             VALUES ({a_graph}, {secret_run}, 'backend', 'service', 'modified', 'corrupt', NOW(), NOW())"
+        )
+        .update()
+        .await?;
+        for (source, target) in [(mine, secret_file), (secret_run, mine)] {
+            laravel::db::query!(
+                "INSERT INTO graph_edges (graph_id, source_node_id, target_node_id, relation, created_at, updated_at) \
+                 VALUES ({a_graph}, {source}, {target}, 'calls', NOW(), NOW())"
+            )
+            .update()
+            .await?;
+        }
+        for uri in [
+            format!("/graphs/{a_graph}"),
+            format!("/graphs/{a_graph}/impact?depth=3"),
+            "/graphs/map".to_owned(),
+            "/graphs/map?context=backend".to_owned(),
+            format!("/graphs/owners/issue/{}", a.issues[0].id),
+        ] {
+            let response = get(&app, &a.user, &uri).await;
+            response.assert_ok();
+            let text = response.text();
+            for secret in [
+                "SecretB",
+                "Hidden",
+                &format!("\"id\":{secret_file},"),
+                &format!("\"id\":{secret_run},"),
+            ] {
+                assert!(!text.contains(secret), "{uri} shows `{secret}`: {text}");
+            }
+        }
+        // The drawn graph has no link to a node it does not draw.
+        let drawn = get(&app, &a.user, &format!("/graphs/{a_graph}")).await.json();
+        let drawn_ids: Vec<&Value> = drawn["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|node| &node["id"])
+            .collect();
+        for link in drawn["links"].as_array().unwrap() {
+            assert!(
+                drawn_ids.contains(&&link["source"]) && drawn_ids.contains(&&link["target"]),
+                "{drawn}"
+            );
+        }
+        Ok(())
+    }
+}
+// ---- end Phase 4 task 6 ----

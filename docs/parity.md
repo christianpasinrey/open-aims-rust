@@ -194,11 +194,11 @@ Two numbers must reconcile with `route:list`:
 
 | Method | URI | Name | Handler | Middleware | Returns | Phase | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| GET | `/graphs/map` | graphs.map | `Graphs\GraphMapController@show` | web,auth,verified | JSON | P4 | todo |  |
-| GET | `/graphs/owners/{type}/{id}` | graphs.owner | `Graphs\OwnerGraphsController@show` | web,auth,verified | JSON | P4 | todo |  |
-| GET | `/graphs/{graph}/impact` | graphs.impact | `Graphs\GraphImpactController@show` | web,auth,verified | JSON | P4 | todo |  |
-| GET | `/graphs/{graph}` | graphs.show | `Graphs\GraphShowController@show` | web,auth,verified | JSON | P4 | todo |  |
-| GET | `/map` | graphs.map.page | `Graphs\MapPageController@show` | web,auth,verified | Inertia `graphs/Map` | P4 | todo | Inertia shell for the graph map; data comes from `graphs/map` (JSON). |
+| GET | `/graphs/map` | graphs.map | `Graphs\GraphMapController@show` | web,auth,verified | JSON | P4 | done | `graphs::handlers::map` (Task 4.6): PHP's rules on the query string (redirect back or `422`), `graph_scope` (D65; D66: a milestone of a trashed project is `404`), `for_map` (D69 caps, `stats.truncated`). Fixture `graphs-web.json` `map_*`; `tests/graphs_web.rs`, `tests/graphs_web_queries.rs`, `leaks.rs` `phase_4_task_6`. No role check (D75). |
+| GET | `/graphs/owners/{type}/{id}` | graphs.owner | `Graphs\OwnerGraphsController@show` | web,auth,verified | JSON | P4 | done | `graphs::handlers::owner_graphs` (Task 4.6): `{type}` and `{id}` checked as PHP's router (D81; past `u64`: `404 Owner not found.`, PHP `500`); owners through the door; listing in PHP's order with `strnatcmp` (`graphs::natural`); D69 at most 500 graphs (`truncated: true`); owners described in one batch. Fixture `owner_*`. |
+| GET | `/graphs/{graph}/impact` | graphs.impact | `Graphs\GraphImpactController@show` | web,auth,verified | JSON | P4 | done | `graphs::handlers::impact` (Task 4.6): `depth` validated before the graph is looked up (as PHP), `analyse`. Fixture `impact_*`. |
+| GET | `/graphs/{graph}` | graphs.show | `Graphs\GraphShowController@show` | web,auth,verified | JSON | P4 | done | `graphs::handlers::show` (Task 4.6): `summary_of` + `for_graph` (D69 caps, `truncated`). Fixture `show_*`. |
+| GET | `/map` | graphs.map.page | `Graphs\MapPageController@show` | web,auth,verified | Inertia `graphs/Map` | P4 | done | Inertia shell for the graph map; data comes from `graphs/map` (JSON). `graphs::handlers::map_page` (Task 4.6); the picker lists at most 500 projects (deviation). Fixture `inertia-graphs-map.json`, `graphs-web.json` `page_*`. |
 
 ### 1.12 Integrations/GitHub (8)
 
@@ -272,7 +272,7 @@ Two numbers must reconcile with `route:list`:
 | `resources/js/pages/auth/VerifyEmail.vue` | `GET /email/verify` | status (session flash) | yes | done | Page props match fixture `inertia-verify-email.json` (shared workspace props are still Phase 0's static values). |
 | `resources/js/pages/cycles/Index.vue` | `GET /cycles` | team, cycles, filters ; cycles, team, filters | no | done | Replays of 11 fixtures. |
 | `resources/js/pages/cycles/Show.vue` | `GET /cycles/{number}` | team, cycle, progress, assignees, labels_breakdown, priority_breakdown, projects_breakdown, states, issues | no | done | Replays of 6 fixtures; 22 queries whatever the number of issues, labels, assignees, resources. |
-| `resources/js/pages/graphs/Map.vue` | `GET /map` | filters, projects, contexts | no | todo |  |
+| `resources/js/pages/graphs/Map.vue` | `GET /map` | filters, projects, contexts | no | done | `inertia-graphs-map.json` (8 pages), `tests/graphs_web.rs`. |
 | `resources/js/pages/inbox/Index.vue` | `GET /inbox` | feed, counts, preview ; feed, counts | no | done | `tests/inbox.rs` (fixtures from `p2-5-inbox-plans.php`). |
 | `resources/js/pages/initiatives/Index.vue` | `GET /initiatives` | initiatives, states, members, filters | no | done | Task 3.7, `tests/initiatives.rs`. |
 | `resources/js/pages/initiatives/Show.vue` | `GET /initiatives/{slug}` | tab, initiative, projects, available_projects, members, progress | no | done | Task 3.7, `tests/initiatives.rs`. |
@@ -572,7 +572,7 @@ There are no `Policy` classes and no `Gate::define` calls (`grep` over `app/`). 
 | Pattern | Where | Rust | Status | Notes |
 |---|---|---|---|---|
 | Owner/admin only (`in_array($membership->role, ['owner','admin'])`) | `WorkspaceWriteController.php:82`, `InvitationWriteController.php:35`, `JoinRequestController.php:33,78`, `TeamWriteController.php:36`, `TeamMemberWriteController.php:73`, `WorkspaceUserSearchController.php:29` | - | todo | Roles: `owner`, `admin`, `member`, `guest` (invitations accept `admin,member,guest`). Rust offers `#[policy]`. |
-| Membership only (any role, `guest` included) | Issue, project, cycle, initiative, view, favourite, label, graph write controllers; all MCP tools | - | todo | ⚠ No role check found in these controllers, so a `guest` member can write issues, projects, cycles and labels in PHP. Preserve or decide explicitly. |
+| Membership only (any role, `guest` included) | Issue, project, cycle, initiative, view, favourite, label, graph write controllers; all MCP tools | - | todo | ⚠ No role check found in these controllers, so a `guest` member can write issues, projects, cycles and labels in PHP. Preserve or decide explicitly. The graph routes and tools follow D75 (no role check, kept as PHP; pinned by the role matrices of `tests/graphs_web.rs` and `tests/graphs_map.rs`). |
 | No role check at all | `GithubAppController` (`gh/install`, `gh/reconcile`, `gh/sync`) | - | todo | ⚠ Any member can connect or sync the GitHub App. |
 | Manual membership check on a non-scoped binding | `PlanRawController.php:20-23` | - | todo | `Plan` is bound by id without the workspace scope. |
 | `abort(401)` on null user inside `auth` routes | 22 `abort(403)`/`AccessDeniedHttpException` sites, 5 `abort_if/unless` | - | todo | Defensive; unreachable behind `auth`. |
@@ -673,10 +673,10 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Github/GithubAppControllerTest.php` | 6 | GitHub | - | todo |
 | `tests/Feature/Github/GithubAppServiceTest.php` | 6 | GitHub | - | todo |
 | `tests/Feature/Github/LinkPullRequestActionTest.php` | 5 | GitHub | - | todo |
-| `tests/Feature/Graphs/GraphApiTest.php` | 9 | Graphs | - | todo |
-| `tests/Feature/Graphs/GraphImpactTest.php` | 8 | Graphs | `tests/graphs_map.rs` (the 6 non-web cases) | partial | 6 of 8; the two web cases (`graphs.impact` route) come with Task 4.6. |
+| `tests/Feature/Graphs/GraphApiTest.php` | 9 | Graphs | `tests/graphs_web.rs` | done |
+| `tests/Feature/Graphs/GraphImpactTest.php` | 8 | Graphs | `tests/graphs_map.rs` (the 6 non-web cases), `tests/graphs_web.rs` (the 2 web cases) | done | 8 of 8. |
 | `tests/Feature/Graphs/IngestGraphTest.php` | 12 | Graphs | `tests/graphs_ingest.rs` (the 12 cases, the datasets as loops) | done |
-| `tests/Feature/Graphs/MapPageTest.php` | 2 | Graphs | - | todo |
+| `tests/Feature/Graphs/MapPageTest.php` | 2 | Graphs | `tests/graphs_web.rs` | done |
 | `tests/Feature/Issues/InboxControllerTest.php` | 5 | Issues | - | done |
 | `tests/Feature/Issues/IssueDetailControllerTest.php` | 7 | Issues | `tests/issues_show.rs` | partial | 6 ported; the `->todo()` children test is now real (D6); "includes linked PR rows" waits for Phase 5 (D8). |
 | `tests/Feature/Issues/IssueListControllerTest.php` | 13 | Issues | `tests/issues_index.rs` - 12 cases in `issues_index_honours_each_filter` (list, assignee me/unassigned/id, state, priority, project, one and two labels, group, defaults, sort=updated); the onboarding redirect (a user without workspace goes to `/onboarding`, as PHP) and the 403 for a session that points at a workspace the user left are in `issues_index_requires_membership`. The earlier 403 deviation for a workspace-less user was removed by Task 1.4. All 13 cases mapped (checked in the Phase 2 close-out). | done |

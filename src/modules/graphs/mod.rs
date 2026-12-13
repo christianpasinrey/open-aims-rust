@@ -1,3 +1,4 @@
+pub mod handlers;
 pub mod impact;
 pub mod ingest;
 pub mod keys;
@@ -9,6 +10,7 @@ pub mod natural;
 pub mod owner;
 pub mod payload;
 pub mod read;
+pub mod routes;
 pub mod schema;
 pub mod scope;
 pub mod view;
