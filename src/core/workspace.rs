@@ -456,6 +456,13 @@ fn quoted(name: &str) -> laravel::Result<String> {
     Ok(format!("`{name}`"))
 }
 
+/// Every name a hinted write of the operation will quote, checked by [`quoted`] before the operation
+/// sends its first statement (the point locks come before the write; Phase 4 final fix wave, task 4.8
+/// review m4: a refusal used to come after the chunk's locks).
+fn quotable(names: &[&str]) -> laravel::Result<()> {
+    names.iter().try_for_each(|name| quoted(name).map(|_| ()))
+}
+
 /// The optimizer hint that keeps a key-alone write on the primary key: `/*+ INDEX(`t` PRIMARY) */`.
 /// Without it MySQL plans `WHERE key IN (…)` over a large share of a small table as a scan (`EXPLAIN`
 /// `index` for an `UPDATE`, `ALL` for a `DELETE`), which locks every row it reads with its gap, other
@@ -1154,6 +1161,7 @@ impl CurrentWorkspace {
         if !M::REMOVABLE {
             return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
         }
+        quotable(&[M::META.table, M::META.key.name()])?;
         if !directly_owned::<M>() {
             return Err(laravel::Error::msg(format!(
                 "force_delete_all locks and deletes by key alone: `{}` must be owned by its own workspace_id",
@@ -1229,6 +1237,7 @@ impl CurrentWorkspace {
         if !C::REMOVABLE {
             return Err(WorkspaceViolation::NamedPathsOnly { model: C::META.name }.into());
         }
+        quotable(&[C::META.table, C::META.key.name()])?;
         let proven = PROBE_WORKSPACES
             .into_iter()
             .all(|probe| same_sql::<C>(C::in_workspace(probe), owned_through::<C, P>(column, probe)));
@@ -1310,6 +1319,7 @@ impl CurrentWorkspace {
         if frozen {
             return Err(WorkspaceViolation::Immutable { column: name }.into());
         }
+        quotable(&[M::META.table, M::META.key.name(), name, UPDATED_AT])?;
         let workspace_id = key_alone_owner::<M>("touch_all")?;
         let mut keys = keys.to_vec();
         keys.sort_unstable();
@@ -3234,5 +3244,14 @@ mod tests {
             let rendered = quoted(hostile);
             assert!(rendered.is_err(), "{hostile:?} rendered as {rendered:?}");
         }
+    }
+
+    /// The operations check every name they will quote first (`force_delete_all`,
+    /// `force_delete_owned_by`, `touch_all` call this before any statement): one bad name refuses all.
+    #[test]
+    fn every_name_a_hinted_write_quotes_is_checked_together() {
+        assert!(quotable(&["graph_nodes", "id", "last_referenced_at", UPDATED_AT]).is_ok());
+        assert!(quotable(&["graph_nodes", "id", "x*/y"]).is_err());
+        assert!(quotable(&["graph`nodes", "id"]).is_err());
     }
 }
