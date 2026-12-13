@@ -20,6 +20,10 @@ use app::core::workspace::WorkspaceOwned;
 use app::models::User;
 use app::modules::cycles::models::{Cycle, CycleResource};
 use app::modules::favourites::models::UserFavourite;
+use app::modules::github::models::{
+    GithubBranch, GithubInstallation, GithubLink, GithubLinkedPullRequest, GithubPullRequest, GithubRepo,
+    GithubWebhookEvent,
+};
 use app::modules::graphs::models::{Graph, GraphEdge, GraphNode, GraphReference};
 use app::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use app::modules::issues::models::{
@@ -31,6 +35,7 @@ use app::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
 };
 use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
+use app::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
 use app::modules::views::models::IssueView;
 use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 use app::oauth::models::{AccessToken, AuthCode, Client, RefreshToken};
@@ -288,6 +293,19 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<GraphNode>(),
             owned::<GraphReference>(),
             owned::<GraphEdge>(),
+            // Phase 5: an installation and a Telegram batch by `workspace_id`; a repository through its
+            // installation, its branches and pull requests through it, a pending event through its
+            // batch; a delivery through its NULLABLE installation; a legacy pull request link through
+            // its issue AND its installation; a link through its polymorphic linkable AND source.
+            owned::<GithubInstallation>(),
+            owned::<GithubRepo>(),
+            owned::<GithubBranch>(),
+            owned::<GithubPullRequest>(),
+            owned::<GithubLinkedPullRequest>(),
+            owned::<GithubLink>(),
+            owned::<GithubWebhookEvent>(),
+            owned::<TelegramBatch>(),
+            owned::<TelegramPendingEvent>(),
         ]),
         BTreeMap::from([
             unowned::<User>("an account, which belongs to workspaces through workspace_members"),
@@ -617,6 +635,18 @@ fn raw_sql_is_driven_by_the_schema() {
     assert_quiet(
         "let page = inertia::render(\"issues/Index\", props! { url => \"/issues\", list => \"projects-list\" });",
     );
+}
+
+/// An owned model's table is a workspace table for the raw-SQL rule even when the schema cannot
+/// tell: polymorphic tables with no foreign key to their owner (`github_links`, `media`, `plans`).
+#[test]
+fn raw_sql_on_an_owned_table_the_schema_cannot_tie_to_a_workspace_is_flagged() {
+    for table in ["github_links", "media", "plans"] {
+        assert_flags(
+            &format!("let rows = db::query!(\"DELETE FROM {table} WHERE id = {{id}}\").statement().await?;"),
+            &[("raw-sql", table)],
+        );
+    }
 }
 
 // --- Integration round: unowned inserts, database entry points, hardening. ---
@@ -2179,10 +2209,15 @@ impl World {
                 );
                 fields
             }),
-            owned,
             columns,
             relations,
-            workspace_tables: workspace_tables(schema),
+            // An owned model's table is a workspace table even when the schema cannot tell (a
+            // polymorphic owner with no foreign key: `media`, `plans`, `github_links`).
+            workspace_tables: workspace_tables(schema)
+                .into_iter()
+                .chain(owned.values().cloned())
+                .collect(),
+            owned,
         }
     }
 
@@ -2571,6 +2606,64 @@ fn the_doors_owned_tables_are_the_classified_owned_models() {
     let mut classified = owned.into_values().collect::<Vec<_>>();
     classified.sort();
     assert_eq!(registry, classified);
+}
+
+/// The force-delete walk answers `Unjudged` for a row of a table outside the door's registry that
+/// points at the row being deleted. That branch is fail-closed code no real table reaches since Task
+/// 5.0; this keeps it so (review m6): every table of the schema with a foreign key into a table of the
+/// registry is itself in the registry. Stricter than "classified": an unowned model's table would
+/// still be unjudged by the walk, so it is refused too. A new table with such a key fails here first.
+#[test]
+fn every_table_pointing_at_an_owned_table_is_classified() {
+    let registry = app::core::workspace::__owned_tables()
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
+    let schema = schema(root());
+    let mut unjudged = Vec::new();
+    for (table, definition) in schema.as_object().unwrap() {
+        for foreign_key in definition["foreign_keys"].as_array().unwrap() {
+            let target = foreign_key["references_table"].as_str().unwrap();
+            if registry.contains(target) && !registry.contains(table) {
+                unjudged.push(format!(
+                    "{table}.{} -> {target}",
+                    foreign_key["columns"][0].as_str().unwrap_or("?")
+                ));
+            }
+        }
+    }
+    assert!(
+        unjudged.is_empty(),
+        "tables the force-delete walk would answer `Unjudged` for (declare their models owned): {unjudged:#?}"
+    );
+}
+
+/// The nine Phase 5 tables are owned models in the door's registry, including the two the schema
+/// alone cannot tie to a workspace: `github_links` (no foreign key to its owners) and
+/// `github_webhook_events` (a nullable one). Their names pass the door's `quotable` check, so its
+/// key-alone statements may name them.
+#[test]
+fn the_github_and_telegram_tables_are_owned() {
+    let registry = app::core::workspace::__owned_tables();
+    let schema = schema(root());
+    for table in [
+        "github_installations",
+        "github_repos",
+        "github_branches",
+        "github_pull_requests",
+        "github_linked_pull_requests",
+        "github_links",
+        "github_webhook_events",
+        "telegram_batches",
+        "telegram_pending_events",
+    ] {
+        assert!(registry.contains(&table), "{table} is not in the door's registry");
+        assert!(schema.get(table).is_some(), "{table} is not in the schema");
+        assert!(
+            table.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'),
+            "{table}"
+        );
+    }
 }
 
 fn models(sources: &BTreeMap<String, String>) -> Vec<ModelStruct> {

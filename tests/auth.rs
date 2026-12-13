@@ -313,3 +313,141 @@ async fn user_serialisers_handle_set_values(_app: Application) -> laravel::Resul
 
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// `TelegramUsername` (PHP `app/ValueObjects/TelegramUsername.php` and `TelegramUsernameCast`):
+// `tests/Feature/UserTelegramUsernameCastTest.php` (5 cases) and `tests/Unit/TelegramUsernameTest.php`
+// (2 cases), by name. PHP's cast runs on every model write; the column is written in Phase 6
+// (`PATCH /settings/profile`), which stores `TelegramUsername::for_storage`'s value.
+
+mod telegram_username {
+    use app::models::{TelegramUsername, User};
+    use laravel::model::create;
+    use laravel::testing::prelude::*;
+
+    async fn user_with(stored: Option<&str>) -> laravel::Result<User> {
+        create!(User::factory() {
+            telegram_username: stored.map(str::to_owned),
+        })
+        .await
+    }
+
+    fn serialized(user: &User) -> serde_json::Value {
+        serde_json::to_value(user).unwrap()["telegram_username"].clone()
+    }
+
+    /// PHP: it casts telegram_username correctly.
+    #[laravel::test]
+    async fn casts_telegram_username_correctly(app: Application) -> laravel::Result<()> {
+        let stored = TelegramUsername::for_storage(Some("alice_123")).unwrap();
+        let user = user_with(stored.as_deref()).await?;
+
+        assert_eq!(serialized(&user), "@alice_123");
+        app.assert_database_has("users", json!({ "id": user.id, "telegram_username": "alice_123" }))
+            .await;
+        Ok(())
+    }
+
+    /// PHP: it handles null values.
+    #[laravel::test]
+    async fn handles_null_values(_app: Application) -> laravel::Result<()> {
+        assert_eq!(TelegramUsername::for_storage(None), Ok(None));
+        let user = user_with(None).await?;
+
+        assert_eq!(serialized(&user), serde_json::Value::Null);
+        Ok(())
+    }
+
+    /// PHP: it sets via cast and validates (a leading `@` is accepted and stripped for storage).
+    #[laravel::test]
+    async fn sets_via_cast_and_validates(app: Application) -> laravel::Result<()> {
+        let stored = TelegramUsername::for_storage(Some("@bob_99")).unwrap();
+        assert_eq!(stored.as_deref(), Some("bob_99"));
+        let user = user_with(stored.as_deref()).await?;
+
+        assert_eq!(serialized(&user), "@bob_99");
+        app.assert_database_has("users", json!({ "id": user.id, "telegram_username": "bob_99" }))
+            .await;
+        Ok(())
+    }
+
+    /// PHP: it rejects a handle shorter than the minimum.
+    #[laravel::test]
+    fn rejects_a_handle_shorter_than_the_minimum() {
+        assert!(TelegramUsername::for_storage(Some("@bob")).is_err());
+    }
+
+    /// PHP: it throws on invalid set.
+    #[laravel::test]
+    fn throws_on_invalid_set() {
+        let error = TelegramUsername::for_storage(Some("bad!")).unwrap_err();
+        assert_eq!(error.to_string(), "Invalid Telegram username: bad!");
+    }
+
+    /// PHP (unit): it normalizes username and throws for invalid.
+    #[laravel::test]
+    fn normalizes_username_and_throws_for_invalid() {
+        let handle = TelegramUsername::parse("@alice123").unwrap();
+        assert_eq!(handle.to_string(), "@alice123");
+        assert_eq!(handle.to_database(), "alice123");
+
+        let handle = TelegramUsername::parse("bob_1").unwrap();
+        assert_eq!(handle.to_string(), "@bob_1");
+        assert_eq!(serde_json::to_value(&handle).unwrap(), "@bob_1");
+    }
+
+    /// PHP (unit): it throws for invalid usernames.
+    #[laravel::test]
+    fn throws_for_invalid_usernames() {
+        assert!(TelegramUsername::parse("ab").is_err());
+    }
+
+    /// The edges of PHP's rule: `trim`, then every leading `@` off, then 5 to 32 of `[A-Za-z0-9_]`
+    /// (ASCII only; an empty value stores NULL).
+    #[laravel::test]
+    fn the_rule_is_phps_to_the_character() {
+        for valid in ["abcde", &"a".repeat(32), " \t@@alice_1\n", "\0ALICE_1\x0B", "12345"] {
+            assert!(TelegramUsername::parse(valid).is_ok(), "{valid:?}");
+        }
+        for invalid in [
+            "abcd",
+            &"a".repeat(33),
+            "alice-1",
+            "al ice",
+            "ålice",
+            "alice_1@",
+            "@",
+            "",
+            "   ",
+        ] {
+            assert!(TelegramUsername::parse(invalid).is_err(), "{invalid:?}");
+        }
+        assert_eq!(TelegramUsername::for_storage(Some("")), Ok(None));
+        assert_eq!(
+            TelegramUsername::for_storage(Some(" @alice_1 ")),
+            Ok(Some("alice_1".to_owned()))
+        );
+    }
+
+    /// Reading the column is PHP's cast `get`: NULL and `''` are null, a valid value is `@handle`
+    /// normalised. Deliberate deviation from quirk 23: PHP throws on an invalid stored value, so
+    /// every page that serialises that user answers 500; here it serialises as PHP would a valid one
+    /// (`@` and the value normalised the same way) and never fails; a value that normalises to
+    /// nothing is null.
+    #[laravel::test]
+    async fn a_stored_value_serialises_like_phps_cast_and_an_invalid_one_never_fails(
+        _app: Application,
+    ) -> laravel::Result<()> {
+        for (stored, json) in [
+            ("", serde_json::Value::Null),
+            (" @alice_123 ", json!("@alice_123")),
+            ("bad!", json!("@bad!")),
+            ("ab", json!("@ab")),
+            ("@@", serde_json::Value::Null),
+        ] {
+            let user = user_with(Some(stored)).await?;
+            assert_eq!(serialized(&user), json, "{stored:?}");
+        }
+        Ok(())
+    }
+}
