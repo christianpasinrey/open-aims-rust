@@ -155,7 +155,7 @@ pub async fn destroy(
             .ok_or_else(not_found)?;
         let resource = ws
             .query::<CycleResource>()
-            .filter(CycleResource::id.eq(found.id))
+            .filter(CycleResource::cycle_id.eq(locked.id) & CycleResource::id.eq(found.id))
             .lock_for_update()
             .first()
             .await?

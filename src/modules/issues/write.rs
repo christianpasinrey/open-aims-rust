@@ -291,8 +291,9 @@ pub async fn save_edit(
 ) -> laravel::Result<Option<Plan>> {
     let user_id = ws.user_id();
     // Run again from the start when MySQL picks this transaction as a deadlock victim (three
-    // attempts; a backstop since the label sync stopped taking a gap lock, task 4.1). The closure only borrows what it needs and clones what it consumes, and nothing it
-    // does reaches outside the database (events wait for the commit), so a second run is safe.
+    // attempts; a backstop since the label sync stopped taking a gap lock, task 4.1). The closure
+    // only borrows what it needs and clones what it consumes, and nothing it does reaches outside
+    // the database (events wait for the commit), so a second run is safe.
     Box::pin(db::transaction_with_attempts(3, async |_| {
         let (edit, plan) = (edit.clone(), plan.clone());
         let issue = lock_for_edit(ws, issue, edit.parent_issue_id).await?;

@@ -665,11 +665,15 @@ async fn deleting_a_file_resource_removes_the_row_the_media_and_the_file(app: Ap
 }
 
 /// Task 4.1 (D76): a second delete of the same resource answers `404 Resource not found.` and records
-/// no second `resource_removed`: the delete locks the issue first and reads the resource inside that
-/// transaction (the project and cycle pattern of task 3.5). The pair is sent overlapping (both
-/// requests in flight on the test's one connection, so the second's lookup can run before the first
-/// commits), then once more one after the other. Phase 2's M8 accepted two activities as PHP parity
-/// (PHP, with no lock, answers 302 twice when the requests overlap): changed, recorded as a deviation.
+/// no second `resource_removed`. The pair is sent overlapping (both requests in flight on the test
+/// harness's one connection), then once more one after the other. This pins that the resource is read
+/// INSIDE the delete's transaction (the old lookup before it let both requests pass and the second
+/// refused with a `403`); whether the second waits here depends on how the harness shares its
+/// connection, not on InnoDB, so it does not prove the issue lock. The lock is pinned by
+/// `issues_write_queries.rs::an_issue_resource_delete_locks_the_issue_first` and the real-server probe
+/// `two_deletes_of_one_issue_resource_give_one_removal` (review m2). Phase 2's M8 accepted two
+/// activities as PHP parity (PHP, with no lock, answers 302 twice when the requests overlap): changed,
+/// recorded as a deviation.
 #[laravel::test]
 async fn a_second_delete_of_the_same_resource_is_not_found_and_records_nothing(
     app: Application,
