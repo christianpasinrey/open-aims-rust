@@ -128,9 +128,9 @@ pub struct GraphDetail {
     pub edges: Vec<DrawnEdge>,
 }
 
-/// PHP's `Graph::with(['references.node', 'edges.source', 'edges.target'])` for `graph`: three
-/// statements whatever the graph holds (the references, the edges, and the nodes either names,
-/// read through the door by subqueries). The rows are bounded by the ingest's caps (D62).
+/// PHP's `Graph::with(['references.node', 'edges.source', 'edges.target'])` for `graph`: five
+/// statements whatever the graph holds (the references, the edges, and the nodes they name in three
+/// reads through the door, one per subquery). The rows are bounded by the ingest's caps (D62).
 pub async fn graph_detail(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Result<GraphDetail> {
     let references = ws
         .query::<GraphReference>()
@@ -154,21 +154,21 @@ pub async fn graph_detail(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Resu
             .filter(GraphEdge::graph_id.eq(graph.id))
             .select_column(column)
     };
-    let nodes: HashMap<u64, GraphNode> = if references.is_empty() && edges.is_empty() {
-        HashMap::new()
-    } else {
-        ws.query::<GraphNode>()
-            .filter(
-                GraphNode::id.is_in(named(GraphReference::graph_node_id))
-                    | GraphNode::id.is_in(drawn(GraphEdge::source_node_id))
-                    | GraphNode::id.is_in(drawn(GraphEdge::target_node_id)),
-            )
-            .get()
-            .await?
-            .into_iter()
-            .map(|node| (node.id, node))
-            .collect()
-    };
+    // One read per subquery (review 4.4 m1): MySQL turns only a top-level `IN` into a semijoin, so
+    // each read reaches its nodes by primary key; three `IN`s joined by `OR` walked every node of
+    // the workspace instead (pinned by `EXPLAIN` in the real-server suite).
+    let mut nodes: HashMap<u64, GraphNode> = HashMap::new();
+    if !references.is_empty() || !edges.is_empty() {
+        for named_nodes in [
+            GraphNode::id.is_in(named(GraphReference::graph_node_id)),
+            GraphNode::id.is_in(drawn(GraphEdge::source_node_id)),
+            GraphNode::id.is_in(drawn(GraphEdge::target_node_id)),
+        ] {
+            for node in ws.query::<GraphNode>().filter(named_nodes).get().await? {
+                nodes.entry(node.id).or_insert(node);
+            }
+        }
+    }
     let key = |id: u64, nodes: &HashMap<u64, GraphNode>| nodes.get(&id).map(|node| node.key.clone());
     let edges = edges
         .into_iter()

@@ -5611,3 +5611,102 @@ fn a_reference_repointed_between_the_read_and_the_lock_is_never_deleted() {
     });
 }
 // ---- end Phase 4 task 3 ----
+
+// ---- Phase 4 task 5 ----
+
+/// The statement `sql_text` with each `?` replaced by what `value` answers for the text before it,
+/// then `EXPLAIN`ed: the `key` of every plan row on `table`.
+async fn explained_keys(sql_text: &str, table: &str, value: impl Fn(&str) -> String) -> Vec<Option<String>> {
+    let mut inlined = String::new();
+    for (n, part) in sql_text.split('?').enumerate() {
+        if n > 0 {
+            let before = inlined.to_lowercase();
+            inlined.push_str(&value(&before));
+        }
+        inlined.push_str(part);
+    }
+    let plan = db::default_connection()
+        .expect("a connection")
+        .query(sql(format!("EXPLAIN {inlined}")))
+        .select()
+        .await
+        .expect("EXPLAIN");
+    plan.iter()
+        .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some(table))
+        .map(|row| row.try_get::<Option<String>>("key").expect("key"))
+        .collect()
+}
+
+/// 300 nodes of the workspace `workspace_id` keyed `<prefix>:<n>`, written with raw SQL.
+async fn many_nodes(workspace_id: u64, prefix: &str) {
+    for n in 0..300 {
+        let key = format!("{prefix}:{n}");
+        let hash = hex::encode(Sha256::digest(key.as_bytes()));
+        db::query!(
+            "INSERT INTO graph_nodes (workspace_id, `key`, key_hash, kind, repo, created_at, updated_at) \
+             VALUES ({workspace_id}, {key}, {hash}, 'file', 'x', NOW(), NOW())"
+        )
+        .update()
+        .await
+        .expect("a node");
+    }
+}
+
+/// Review 4.4 m1: `graphs-get` reads the nodes its references and edges name with one read per
+/// subquery, each served by the primary key of `graph_nodes` (`EXPLAIN` of the statements as sent,
+/// for a 3-node graph in a workspace of 300 more nodes beside another workspace's 300). Red with
+/// the three subqueries joined by `OR` in one read: the plan walked the workspace's nodes.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_graph_detail_reads_its_nodes_by_primary_key() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::owner::GraphOwner;
+    use app::modules::graphs::read::graph_detail;
+    real_test("graph_detail_plans", 1, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        many_nodes(workspace_b.id, "b").await;
+        many_nodes(w.workspace.id, "a").await;
+        let owner = GraphOwner::Issue(Box::new(w.issue(1).clone()));
+        let graph = ingest(&ws, &owner, &probe_payload("detail", "src/D.php"), w.ada.user.id)
+            .await
+            .expect("A's graph");
+        db::query!("ANALYZE TABLE graph_nodes, graph_references, graph_edges, graphs")
+            .select()
+            .await
+            .expect("statistics");
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let sink = std::sync::Arc::clone(&captured);
+        db::manager().before_executing(move |query| {
+            if query.sql.to_lowercase().starts_with("select") && query.sql.contains("from `graph_nodes`") {
+                sink.lock().unwrap().push(query.sql.clone());
+            }
+            Ok(())
+        });
+        let detail = graph_detail(&ws, &graph).await.expect("the detail");
+        assert_eq!(detail.references.len(), 3, "file, class, function");
+        let statements = std::mem::take(&mut *captured.lock().unwrap());
+        assert!(!statements.is_empty());
+        for statement in statements {
+            let keys = explained_keys(&statement, "graph_nodes", |before| {
+                if before.ends_with("`workspace_id` = ") {
+                    w.workspace.id.to_string()
+                } else if before.ends_with("`graph_id` = ") {
+                    graph.id.to_string()
+                } else {
+                    panic!("an unexpected placeholder after {before}")
+                }
+            })
+            .await;
+            eprintln!("[real_server] graph_detail_plans: {keys:?} for {statement}");
+            assert_eq!(
+                keys,
+                [Some("PRIMARY".to_owned())],
+                "the node read is served by the primary key"
+            );
+        }
+    });
+}
+// ---- end Phase 4 task 5 ----
