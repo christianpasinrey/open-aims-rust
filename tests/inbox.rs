@@ -270,12 +270,16 @@ async fn an_unclosed_preview_bracket_is_another_variable_like_php(app: Applicati
 
     let plain = preview_of(app.get("/inbox?preview=ENG-1").acting_as(ada).await);
     assert_ne!(plain, Value::Null);
-    for query in ["preview=ENG-1&preview[=x", "preview=ENG-1&preview[a=x", "preview[=x&preview=ENG-1"] {
-        let preview = preview_of(app.get(&format!("/inbox?{query}")).acting_as(ada).await);
+    for query in [
+        "preview=ENG-1&preview[=x",
+        "preview=ENG-1&preview[a=x",
+        "preview[=x&preview=ENG-1",
+    ] {
+        let preview = preview_of(app.get(format!("/inbox?{query}")).acting_as(ada).await);
         assert_eq!(preview, plain, "GET /inbox?{query}");
     }
     for query in ["preview=ENG-1&preview[]=x", "preview=ENG-1&preview[a]=x"] {
-        let preview = preview_of(app.get(&format!("/inbox?{query}")).acting_as(ada).await);
+        let preview = preview_of(app.get(format!("/inbox?{query}")).acting_as(ada).await);
         assert_eq!(preview, Value::Null, "GET /inbox?{query}");
     }
     Ok(())
