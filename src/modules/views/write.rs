@@ -14,9 +14,10 @@ use laravel::validation::{InvalidInput, Sometimes};
 use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::http::route_id::route_id_or_404;
 use crate::modules::teams::models::Team;
 use crate::modules::views::filters::{FiltersShape, MaxBytes, as_php_array};
-use crate::modules::views::lookup::{gone_since_read, not_found, own_view, route_id, visible_view};
+use crate::modules::views::lookup::{gone_since_read, not_found, own_view, visible_view};
 use crate::modules::views::models::IssueView;
 
 /// The `text` column's size in bytes: PHP's insert past it is a `500`.
@@ -131,7 +132,7 @@ struct ViewChanges {
 /// `team_id` whatever the scope (unknown or empty: no team); the column is `NOT NULL`, so a `null`
 /// filters is refused here where PHP's insert fails with a `500`.
 pub async fn update(ws: CurrentWorkspace, Params(view): Params<String>, request: Request) -> laravel::Result<Redirect> {
-    let id = route_id(&view)?;
+    let id = route_id_or_404(&view)?;
     let view = own_view(&ws, id).await?.ok_or_else(not_found)?;
     let form: EditView = request.validate().await?;
 
@@ -168,7 +169,7 @@ pub async fn update(ws: CurrentWorkspace, Params(view): Params<String>, request:
 
 /// `DELETE /views/{view}`: a hard delete (PHP's view has no trash), the owner's alone.
 pub async fn destroy(ws: CurrentWorkspace, Params(view): Params<String>) -> laravel::Result<Redirect> {
-    let id = route_id(&view)?;
+    let id = route_id_or_404(&view)?;
     let view = own_view(&ws, id).await?.ok_or_else(not_found)?;
     delete_view(&ws, &view).await?;
     Ok(Redirect::to("/views"))
@@ -217,7 +218,7 @@ pub async fn set_favorite_flag(ws: &CurrentWorkspace, id: u64, value: Option<boo
 
 /// `POST /views/{view}/favorite`: anyone who can see the view flips its flag for everyone.
 pub async fn favorite(ws: CurrentWorkspace, Params(view): Params<String>) -> laravel::Result<Redirect> {
-    let id = route_id(&view)?.ok_or_else(not_found)?;
+    let id = route_id_or_404(&view)?.ok_or_else(not_found)?;
     if !set_favorite_flag(&ws, id, None).await? {
         return Err(not_found());
     }

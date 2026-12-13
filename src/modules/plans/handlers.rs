@@ -8,6 +8,7 @@
 use laravel::prelude::*;
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::http::route_id::{RouteId, route_id};
 use crate::modules::plans::models::Plan;
 
 /// Opaque origin, scripts and popups allowed: a plan may be an interactive document, but never the app.
@@ -17,7 +18,7 @@ const CONTENT_SECURITY_POLICY: &str = "sandbox allow-scripts allow-popups";
 /// non-numeric segment and an unknown id are all `404` (PHP: `$plan->planable` is null, or the segment
 /// names no row).
 pub async fn raw(ws: CurrentWorkspace, Params(plan): Params<String>) -> laravel::Result<Response> {
-    let Some(id) = numeric_id(&plan) else {
+    let Some(id) = route_id(&plan).and_then(RouteId::id) else {
         return Err(laravel::abort(404));
     };
     // The door hides a plan whose issue or project is trashed, or whose type it does not list.
@@ -37,12 +38,4 @@ pub async fn raw(ws: CurrentWorkspace, Params(plan): Params<String>) -> laravel:
         .with_header("x-content-type-options", "nosniff")
         .with_header("cache-control", "no-cache, private")
         .with_header("content-security-policy", CONTENT_SECURITY_POLICY))
-}
-
-/// PHP's implicit binding looks the segment up as an id; only digits can name a row here.
-fn numeric_id(segment: &str) -> Option<u64> {
-    if segment.is_empty() || !segment.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    segment.parse().ok()
 }

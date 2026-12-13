@@ -4,12 +4,13 @@
 use laravel::prelude::*;
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::http::route_id::route_id_or_404;
 use crate::modules::teams::models::Team;
 use crate::modules::views::filters::issues_url;
-use crate::modules::views::lookup::{not_found, route_id, visible_view};
+use crate::modules::views::lookup::{not_found, visible_view};
 
 pub async fn show(ws: CurrentWorkspace, Params(view): Params<String>) -> laravel::Result<Redirect> {
-    let id = route_id(&view)?;
+    let id = route_id_or_404(&view)?;
     let view = visible_view(&ws, id).await?.ok_or_else(not_found)?;
 
     // A team view names its team's key; a team of another workspace is not one the door shows.

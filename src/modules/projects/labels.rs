@@ -12,6 +12,7 @@ use laravel::validation::InvalidInput;
 
 use crate::actions::deadlocks::{outermost, retrying_deadlocks};
 use crate::core::workspace::CurrentWorkspace;
+use crate::http::route_id::route_id_or_404;
 use crate::modules::projects::activity;
 use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectLabel, ProjectTeam};
@@ -139,11 +140,9 @@ pub async fn destroy(
     ws: CurrentWorkspace,
     Params((slug, label)): Params<(String, String)>,
 ) -> laravel::Result<Redirect> {
-    if label.is_empty() || !label.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(laravel::abort(404));
-    }
+    let label = route_id_or_404(&label)?;
     let project = project_by_slug(&ws, &slug).await?;
-    if let Ok(label_id) = label.parse::<u64>() {
+    if let Some(label_id) = label {
         detach_label(&ws, &project, label_id).await?;
     }
     Ok(Redirect::back())

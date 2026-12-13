@@ -13,6 +13,7 @@ use laravel::time::civil::Date;
 use laravel::validation::{Field, InputValue, InvalidInput, RuleError, Sometimes, ValidationRule};
 
 use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
+use crate::http::route_id::route_id_or_404;
 use crate::modules::projects::activity;
 use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectMilestone};
@@ -182,18 +183,16 @@ pub async fn update(
     request: Request,
 ) -> laravel::Result<Redirect> {
     // PHP's route is `whereNumber('milestone')`: anything else is not a route at all.
-    if milestone.is_empty() || !milestone.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(laravel::abort(404));
-    }
+    let milestone = route_id_or_404(&milestone)?;
     let project = project_by_slug(&ws, &slug).await?;
-    let found = match milestone.parse::<u64>() {
-        Ok(id) => {
+    let found = match milestone {
+        Some(id) => {
             ws.query::<ProjectMilestone>()
                 .filter(ProjectMilestone::project_id.eq(project.id) & ProjectMilestone::id.eq(id))
                 .first()
                 .await?
         }
-        Err(_) => None,
+        None => None,
     };
     let Some(found) = found else {
         return Err(laravel::abort_with(404, MILESTONE_NOT_FOUND));

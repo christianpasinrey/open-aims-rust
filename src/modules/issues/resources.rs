@@ -9,11 +9,12 @@ use laravel::prelude::*;
 use serde_json::Value;
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::http::route_id::route_id_or_404;
 use crate::modules::issues::identifier::IssueCall;
 use crate::modules::issues::models::{Issue, IssueResource};
 use crate::modules::issues::{activity, identifier};
 use crate::modules::media::files;
-use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name, route_id};
+use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name};
 
 #[derive(Fill)]
 #[fills(IssueResource)]
@@ -104,7 +105,7 @@ pub async fn destroy(
     Params((identifier, id)): Params<(String, String)>,
 ) -> laravel::Result<Redirect> {
     // Digits only, as PHP's `whereNumber('id')` (a `u64` parse would also take `+5`).
-    let id = route_id(&id)?;
+    let id = route_id_or_404(&id)?;
     let (_, issue) = identifier::resolve(&ws, &identifier).await??;
 
     let user_id = ws.user_id();
