@@ -468,6 +468,16 @@ fn primary_key_hint(table: &str) -> laravel::Result<String> {
     Ok(format!("/*+ INDEX({} PRIMARY) */", quoted(table)?))
 }
 
+/// The connection `M`'s queries run on (the model's own, else the default; as the framework's
+/// builder resolves it), so a hand-written statement joins the transaction that the builder's point
+/// locks of the same rows run in (review 4.7 m3; no model names a connection today).
+fn connection_of<M: Model>() -> laravel::Result<db::Connection> {
+    match M::META.connection {
+        Some(name) => db::connection(name),
+        None => db::default_connection(),
+    }
+}
+
 /// `?, ?, …` for `count` values.
 fn placeholders(count: usize) -> String {
     vec!["?"; count].join(", ")
@@ -487,7 +497,7 @@ async fn hinted_delete<M: Model<Key = u64>>(keys: &[u64]) -> laravel::Result<u64
         quoted(M::META.key.name())?,
         placeholders(keys.len())
     );
-    let mut query = db::default_connection()?.query(AssertSqlSafe(sql));
+    let mut query = connection_of::<M>()?.query(AssertSqlSafe(sql));
     for key in keys {
         query = query.bind(*key);
     }
@@ -513,7 +523,7 @@ async fn hinted_touch<M: Model<Key = u64>>(column: &str, at: Timestamp, keys: &[
         quoted(M::META.key.name())?,
         placeholders(keys.len())
     );
-    let mut query = db::default_connection()?.query(AssertSqlSafe(sql)).bind(at);
+    let mut query = connection_of::<M>()?.query(AssertSqlSafe(sql)).bind(at);
     if stamps_updated_at {
         query = query.bind(at);
     }
