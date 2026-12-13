@@ -5616,7 +5616,7 @@ fn a_reference_repointed_between_the_read_and_the_lock_is_never_deleted() {
 
 /// The statement `sql_text` with each `?` replaced by what `value` answers for the text before it,
 /// then `EXPLAIN`ed: the `key` of every plan row on `table`.
-async fn explained_keys(sql_text: &str, table: &str, value: impl Fn(&str) -> String) -> Vec<Option<String>> {
+async fn explained_keys(sql_text: &str, table: &str, mut value: impl FnMut(&str) -> String) -> Vec<Option<String>> {
     let mut inlined = String::new();
     for (n, part) in sql_text.split('?').enumerate() {
         if n > 0 {
@@ -5707,6 +5707,72 @@ fn the_graph_detail_reads_its_nodes_by_primary_key() {
                 "the node read is served by the primary key"
             );
         }
+    });
+}
+
+/// Task 4.5 (review 4.4, carried m1): `lock_all`'s per-chunk lock, as the door sends it, is served
+/// by the primary key (`EXPLAIN`), for three nodes of a workspace that holds 300 more, beside another
+/// workspace's 300: record locks on the rows named only, never a range of the workspace's index.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_node_lock_sweep_uses_the_primary_key() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::models::GraphNode;
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("graph_lock_plans", 1, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        many_nodes(workspace_b.id, "b").await;
+        many_nodes(w.workspace.id, "a").await;
+        let owner = GraphOwner::Issue(Box::new(w.issue(1).clone()));
+        ingest(&ws, &owner, &probe_payload("locks", "src/L.php"), w.ada.user.id)
+            .await
+            .expect("A's graph");
+        let nodes: Vec<u64> = GraphNode::query()
+            .filter(GraphNode::workspace_id.eq(w.workspace.id) & GraphNode::repo.eq("acme"))
+            .order_by(GraphNode::id)
+            .pluck(GraphNode::id)
+            .await
+            .expect("the graph's nodes");
+        assert_eq!(nodes.len(), 3);
+        db::query!("ANALYZE TABLE graph_nodes")
+            .select()
+            .await
+            .expect("statistics");
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let sink = std::sync::Arc::clone(&captured);
+        db::manager().before_executing(move |query| {
+            let sql = query.sql.to_lowercase();
+            if sql.contains("from `graph_nodes`") && sql.contains("for update") {
+                sink.lock().unwrap().push(query.sql.clone());
+            }
+            Ok(())
+        });
+        let rolled_back: laravel::Result<()> = db::transaction(async |_| {
+            assert_eq!(ws.lock_all::<GraphNode>(&nodes).await?, 3);
+            Err(laravel::Error::msg("roll back"))
+        })
+        .await;
+        assert!(rolled_back.is_err());
+        let statements = std::mem::take(&mut *captured.lock().unwrap());
+        assert_eq!(statements.len(), 1, "{statements:#?}");
+        let mut ids = nodes.iter();
+        let keys = explained_keys(&statements[0], "graph_nodes", |before| {
+            if before.ends_with("`workspace_id` = ") {
+                w.workspace.id.to_string()
+            } else {
+                ids.next().expect("one id per key placeholder").to_string()
+            }
+        })
+        .await;
+        eprintln!("[real_server] graph_lock_plans: the sweep's plan uses {keys:?}");
+        assert_eq!(
+            keys,
+            [Some("PRIMARY".to_owned())],
+            "the sweep is served by the primary key"
+        );
     });
 }
 // ---- end Phase 4 task 5 ----

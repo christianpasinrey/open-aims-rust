@@ -14,17 +14,17 @@
 //!    caller as creator);
 //! 3. every node the payload names, computed first in PHP's order (later non-null values win on the
 //!    node; the first reference to a node keeps its texts and the strongest `change`), then read in
-//!    chunks of 500 `key_hash`es; every existing node this attach writes (a value, its new parent or
-//!    only `last_referenced_at`) is locked and stamped in ONE `touch_all` sweep by ascending id
-//!    before any other node write, so two attaches take those locks in one order; then the nodes are
+//!    chunks of 500 `key_hash`es; every existing node this attach names (written or not: an edge
+//!    endpoint of another graph, an unchanged node a reference or a new child points at) is locked in
+//!    ONE `lock_all` sweep by ascending id, then every existing node it writes (a value, its new parent
+//!    or only `last_referenced_at`) is stamped by `touch_all` (re-entering those locks), before any
+//!    other node write, so two attaches take existing-node locks in one order; then the nodes are
 //!    written level by level (files and resources, then classes and free functions, then methods: a
 //!    parent exists before its children), each level in ascending `key_hash`: an existing node is
 //!    updated only when a value differs (PHP's dirty check; it re-enters the sweep's lock), the
 //!    missing ones inserted with one `insert_all` per level (a unique-key refusal, a concurrent first
 //!    insert of the same key whose row this view cannot see, is [`IngestConflict`]: the whole root
-//!    runs again, as after a refusal on the graph's title key). Existing nodes the attach references
-//!    or links but does not write are not in the sweep: their only lock is the foreign-key `S` of
-//!    the reference, edge or child insert (see `docs/framework-notes.md`, Task 4.4, for why);
+//!    runs again, as after a refusal on the graph's title key);
 //! 4. references and edges with `insert_all`, edges deduplicated by source, target and relation (the
 //!    first label wins).
 
@@ -632,6 +632,14 @@ async fn write_nodes(
             (!parent_known || resolved.changes(node) || resolved.stale(node)).then_some(node.id)
         })
         .collect();
+    // Every existing node the attach names, written or not (an edge endpoint of another graph, an
+    // unchanged node already stamped this second that a reference or a new child will point at), is
+    // locked first in that same ascending sweep (Task 4.5, review 4.4 carried m1); `touch_all` then
+    // re-enters the locks of the written ones.
+    let named: Vec<u64> = existing.values().map(|node| node.id).collect();
+    if !named.is_empty() {
+        ws.lock_all::<GraphNode>(&named).await?;
+    }
     if !written.is_empty() {
         ws.touch_all::<GraphNode>(&written, GraphNode::last_referenced_at, at)
             .await?;

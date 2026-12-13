@@ -219,10 +219,20 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
     let second = call_tool(&app, &a.user, "graphs-attach", graph("Three hundred", 300, "s")).await;
     assert_eq!(second["isError"], false, "{second}");
     let three_hundred = take();
+    // `R0` (its file, class and 30 functions) already exists from "Thirty": the second create locks
+    // those 32 nodes in its one `lock_all` sweep (Task 4.5); the first had nothing to lock.
+    let sweeps = |statements: &[String]| {
+        statements
+            .iter()
+            .filter(|statement| statement.contains("from `graph_nodes`") && statement.ends_with("for update"))
+            .count()
+    };
+    assert_eq!((sweeps(&thirty), sweeps(&three_hundred)), (0, 1), "{three_hundred:#?}");
     for what in ["read", "insert", "update", "delete"] {
+        let sweep = usize::from(what == "read");
         assert_eq!(
             count(&thirty, what),
-            count(&three_hundred, what),
+            count(&three_hundred, what) - sweep,
             "{what}s of a create: 30 functions {thirty:#?} 300 functions {three_hundred:#?}"
         );
     }
@@ -346,5 +356,38 @@ async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_
         .await?
         .unwrap();
     assert_eq!(node.summary.as_deref(), Some("changed"));
+
+    // ---- Task 4.5 (review 4.4, carried m1): every existing node the attach names is locked in ONE
+    //      ascending sweep before the references are written, the nodes it does not write included:
+    //      here, at the same instant, the 32 planned nodes (none changed, none re-stamped) and an
+    //      edge endpoint of another graph (`acme:src/R1.php`) ----
+    let mut extra = graph("Thirty", 30, "changed");
+    extra["edges"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "from": "r0", "to": "acme:src/R1.php", "relation": "uses" }));
+    let answer = call_tool(&app, &a.user, "graphs-attach", extra).await;
+    assert_eq!(answer["isError"], false, "{answer}");
+    let unwritten = take();
+    assert_eq!(touching(&unwritten, "update", "graph_nodes"), 0, "{unwritten:#?}");
+    let locks: Vec<usize> = unwritten
+        .iter()
+        .enumerate()
+        .filter(|(_, statement)| statement.contains("from `graph_nodes`") && statement.ends_with("for update"))
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(locks.len(), 1, "one sweep: {unwritten:#?}");
+    let sweep = &unwritten[locks[0]];
+    let predicate = sweep.split_once(" where ").unwrap().1;
+    assert!(
+        predicate.contains("`graph_nodes`.`id` in (") && !predicate.contains("`workspace_id`"),
+        "by key alone: {sweep}"
+    );
+    assert_eq!(predicate.matches('?').count(), 33, "32 planned nodes and the endpoint: {sweep}");
+    let references = unwritten
+        .iter()
+        .position(|statement| statement.starts_with("query: insert into `graph_references`"))
+        .unwrap();
+    assert!(locks[0] < references, "the sweep comes before the references are written");
     Ok(())
 }
