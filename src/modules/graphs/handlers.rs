@@ -338,13 +338,12 @@ pub fn sort_listing(listing: &mut [Value]) {
             _ => 9,
         }
     }
-    let text = |entry: &Value, field: &str| -> String {
-        let value = match field {
-            "identifier" => &entry["owner"]["identifier"],
-            _ => &entry[field],
-        };
-        value.as_str().unwrap_or_default().to_owned()
-    };
+    fn identifier(entry: &Value) -> &str {
+        entry["owner"]["identifier"].as_str().unwrap_or_default()
+    }
+    fn title(entry: &Value) -> &str {
+        entry["title"].as_str().unwrap_or_default()
+    }
     // Not `sort_by`: it may panic on a comparator that is not a total order (security scan,
     // Task 4.6); member data reaches `strnatcmp` here.
     insertion_sort_by(listing, |a, b| {
@@ -352,8 +351,8 @@ pub fn sort_listing(listing: &mut [Value]) {
         own(b)
             .cmp(&own(a))
             .then_with(|| rank(a).cmp(&rank(b)))
-            .then_with(|| strnatcmp(&text(a, "identifier"), &text(b, "identifier")))
-            .then_with(|| text(a, "title").as_bytes().cmp(text(b, "title").as_bytes()))
+            .then_with(|| strnatcmp(identifier(a), identifier(b)))
+            .then_with(|| title(a).as_bytes().cmp(title(b).as_bytes()))
     });
 }
 
