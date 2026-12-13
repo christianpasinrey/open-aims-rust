@@ -65,6 +65,12 @@ pub trait WorkspaceOwned: Model {
     /// The rows a write may leave in the workspace: what a freshly inserted row (and the rows of
     /// [`CurrentWorkspace::insert_all`]) must match, besides having all its parents live. By default
     /// `in_workspace`; a model may narrow it, never widen it.
+    ///
+    /// Only inserts check it ([`CurrentWorkspace::create`], the pivot inserts; `insert_all` refuses a
+    /// model that narrows it). [`CurrentWorkspace::update`] reads the row back by `in_workspace`
+    /// alone, so a narrowing may only name columns of this model that are [`Self::IMMUTABLE`] (or the
+    /// key, `workspace_id`): otherwise an update could move a row out of `created_in`. Pinned by the
+    /// test `created_in_narrows_only_on_immutable_columns` over every owned model.
     fn created_in(workspace_id: u64) -> Condition {
         Self::in_workspace(workspace_id)
     }
@@ -903,6 +909,50 @@ impl CurrentWorkspace {
                 .ok_or(WorkspaceViolation::OutsideWorkspace)?;
             self.refuse_foreign_dependants(M::META.table, vec![key]).await?;
             __delete(current).await
+        })
+        .await
+    }
+
+    /// [`force_delete`](Self::force_delete) for every row of `M` that `filter` matches among the rows
+    /// [`query_with_trashed`](Self::query_with_trashed) sees, in a constant number of statements
+    /// whatever their number: the matching keys read with `FOR UPDATE` (one statement), the same walk
+    /// of the foreign keys `force_delete` runs, over all those keys at once (a few statements per
+    /// table it reaches, none per row), then one `DELETE .. WHERE id IN (..)` of the locked keys. So it
+    /// removes exactly what one `force_delete` per row removes, the schema's cascades included, and
+    /// refuses where any of them would (a dependant of another workspace or of an unclassified table,
+    /// media, plans or graphs left), deleting nothing. Joins the caller's transaction. Returns how many
+    /// rows were deleted (0 when nothing matches: a key of another workspace and one that names no row
+    /// are alike).
+    ///
+    /// Unlike `force_delete`, no `deleting` hook runs and no `Deleted` event is dispatched (PHP's
+    /// query `delete()`): only for models whose delete has neither. The keys are held in memory and
+    /// bound into the walk's and the delete's statements: the caller bounds what it matches.
+    pub async fn force_delete_all<M: WorkspaceOwned + Model<Key = u64>>(&self, filter: Condition) -> laravel::Result<u64> {
+        if !M::REMOVABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        db::transaction(async |_| {
+            let keys = self
+                .query_with_trashed::<M>()
+                .filter(filter)
+                .order_by(M::META.key)
+                .lock_for_update()
+                .pluck(M::META.key)
+                .await?;
+            if keys.is_empty() {
+                return Ok(0);
+            }
+            self.refuse_foreign_dependants(M::META.table, keys.clone()).await?;
+            let count = keys.len() as u64;
+            let deleted = __query::<M>().filter(M::META.key.is_in(keys)).delete().await?;
+            if deleted != count {
+                // The keys are locked: a row cannot go before the delete. Fail closed all the same.
+                return Err(laravel::Error::msg(format!(
+                    "force_delete_all deleted {deleted} `{}` rows of the {count} it locked",
+                    M::META.name
+                )));
+            }
+            Ok(deleted)
         })
         .await
     }
@@ -2489,13 +2539,67 @@ type FindDependants = fn(u64, String, Vec<u64>) -> Pin<Box<dyn Future<Output = l
 struct OwnedTable {
     table: &'static str,
     rows: FindDependants,
+    narrowing: fn() -> Option<Narrowing>,
 }
 
 const fn owned_table<C: WorkspaceOwned + Model<Key = u64>>() -> OwnedTable {
     OwnedTable {
         table: C::META.table,
         rows: dependants::<C>,
+        narrowing: narrowing::<C>,
     }
+}
+
+/// A model whose [`WorkspaceOwned::created_in`] narrows its `in_workspace`: the columns of its own
+/// table that `created_in` names and `in_workspace` does not, and its `IMMUTABLE` columns.
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct Narrowing {
+    pub table: &'static str,
+    pub columns: Vec<String>,
+    pub immutable: &'static [&'static str],
+}
+
+fn narrowing<C: WorkspaceOwned>() -> Option<Narrowing> {
+    if PROBE_WORKSPACES
+        .into_iter()
+        .all(|probe| same_sql::<C>(C::created_in(probe), C::in_workspace(probe)))
+    {
+        return None;
+    }
+    let probe = PROBE_WORKSPACES[0];
+    let scope = own_columns::<C>(C::in_workspace(probe));
+    Some(Narrowing {
+        table: C::META.table,
+        columns: own_columns::<C>(C::created_in(probe))
+            .into_iter()
+            .filter(|column| !scope.contains(column))
+            .collect(),
+        immutable: C::IMMUTABLE,
+    })
+}
+
+/// The columns of `M`'s own table a condition names, from its compiled SQL (a condition that does not
+/// compile names `?`, which no model declares immutable: fail closed).
+fn own_columns<M: Model>(condition: Condition) -> BTreeSet<String> {
+    let Ok(sql) = db::table(M::META.table).filter(condition).to_sql() else {
+        return BTreeSet::from(["?".to_owned()]);
+    };
+    let text = sql.text().replace('"', "`");
+    let prefix = format!("`{}`.`", M::META.table);
+    text.match_indices(&prefix)
+        .filter_map(|(at, _)| {
+            let rest = &text[at + prefix.len()..];
+            rest.find('`').map(|end| rest[..end].to_owned())
+        })
+        .collect()
+}
+
+/// Every owned model whose `created_in` narrows its `in_workspace`, for the test that pins
+/// [`WorkspaceOwned::created_in`]'s rule.
+#[doc(hidden)]
+pub fn __created_in_narrowings() -> Vec<Narrowing> {
+    OWNED_TABLES.iter().filter_map(|owned| (owned.narrowing)()).collect()
 }
 
 fn dependants<C: WorkspaceOwned + Model<Key = u64>>(

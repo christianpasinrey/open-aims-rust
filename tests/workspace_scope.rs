@@ -5799,11 +5799,56 @@ mod phase_4_door {
             violation(&refused(&ws_a, graph(OWNER_ISSUE, a.issues[2].id)).await),
             &WorkspaceViolation::OutsideWorkspace
         );
+        // Task 4.1 (review m-b): `created_in` is the only guard of these owners since D81. An owner
+        // id that names no row, a trashed project, and a live milestone of a trashed project.
+        let gone = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let under_gone = create!(ProjectMilestone::factory() { project_id: gone.id }).await?;
+        ws_a.trash(&gone).await?;
+        for (what, owner_type, owner_id) in [
+            ("no such project", OWNER_PROJECT, 9_999_999),
+            ("no such issue", OWNER_ISSUE, 9_999_999),
+            ("a trashed project", OWNER_PROJECT, gone.id),
+            ("a milestone of a trashed project", OWNER_MILESTONE, under_gone.id),
+        ] {
+            assert_eq!(
+                violation(&refused(&ws_a, graph(owner_type, owner_id)).await),
+                &WorkspaceViolation::OutsideWorkspace,
+                "{what}"
+            );
+        }
+        assert_eq!(
+            Graph::query().filter(Graph::title.eq("t")).count().await?,
+            0,
+            "no refused graph was left"
+        );
         // The workspace is stamped: a draft naming B's is overwritten.
         let made = ws_a
             .create(graph(OWNER_ISSUE, a.issues[1].id).workspace_id(b.workspace.id))
             .await?;
         assert_eq!(made.workspace_id, a.workspace.id);
+        Ok(())
+    }
+
+    /// Task 4.1 (review m-a): `created_in` is checked on insert only and `ws.update` reads a row back by
+    /// `in_workspace`, so a model may narrow `created_in` only on columns an update cannot change. Every
+    /// owned model that narrows is listed (today `Graph` alone, on its owner), and each column its
+    /// narrowing adds is `IMMUTABLE`; `the_graph_columns_php_never_changes_are_frozen` shows the update
+    /// refused for those columns.
+    #[laravel::test]
+    async fn created_in_narrows_only_on_immutable_columns(_app: Application) -> laravel::Result<()> {
+        let narrowings = app::core::workspace::__created_in_narrowings();
+        let tables = narrowings.iter().map(|narrowing| narrowing.table).collect::<Vec<_>>();
+        assert_eq!(tables, ["graphs"], "the models whose created_in narrows: {narrowings:#?}");
+        for narrowing in &narrowings {
+            assert!(!narrowing.columns.is_empty(), "{narrowing:?}: names no column of its own");
+            for column in &narrowing.columns {
+                assert!(
+                    narrowing.immutable.contains(&column.as_str()),
+                    "{}.{column} narrows created_in but an update may change it",
+                    narrowing.table
+                );
+            }
+        }
         Ok(())
     }
 
@@ -6659,6 +6704,152 @@ mod phase_4_door {
         let none = lifecycle::delete_graphs(&ws_a, Graph::id.eq(theirs.graphs[0].id)).await?;
         assert_eq!(none, 0);
         assert_eq!(graph_ids(&b.door().await?).await?.len(), 3);
+        Ok(())
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Task 4.1 (review m1): `ws.force_delete_all`, and `delete_graphs` through it.
+
+    /// A graph of A's issue `owner_id`, with a reference to `nodes[0]` and an edge between the two.
+    async fn dressed_graph(fixture: &WsFixture, owner_id: u64, nodes: &[GraphNode; 2]) -> laravel::Result<Graph> {
+        let graph = graph_of(fixture, OWNER_ISSUE, owner_id).await?;
+        create!(GraphReference::factory() { graph_id: graph.id, graph_node_id: nodes[0].id }).await?;
+        create!(GraphEdge::factory() {
+            graph_id: graph.id,
+            source_node_id: nodes[0].id,
+            target_node_id: nodes[1].id,
+        })
+        .await?;
+        Ok(graph)
+    }
+
+    /// Graphs per owner are unbounded (D70): deleting one graph or six runs the same statements.
+    #[laravel::test]
+    async fn delete_graphs_costs_the_same_statements_for_one_graph_or_many(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let theirs = world(&b).await?;
+        let nodes = [node_of(&a).await?, node_of(&a).await?];
+        dressed_graph(&a, a.issues[0].id, &nodes).await?;
+        for _ in 0..6 {
+            dressed_graph(&a, a.issues[1].id, &nodes).await?;
+        }
+        let seen = record_statements();
+        let mut statements = Vec::new();
+        for (issue, graphs) in [(a.issues[0].id, 1), (a.issues[1].id, 6)] {
+            take(&seen);
+            let deleted = lifecycle::delete_graphs_of_owners(&ws_a, OWNER_ISSUE, Graph::owner_id.eq(issue)).await?;
+            assert_eq!(deleted, graphs);
+            statements.push(
+                take(&seen)
+                    .into_iter()
+                    .filter(|statement| !statement.starts_with("begin "))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        assert_eq!(
+            statements[0].len(),
+            statements[1].len(),
+            "one graph: {:#?}\nsix graphs: {:#?}",
+            statements[0],
+            statements[1]
+        );
+        assert!(graph_ids(&ws_a).await?.is_empty());
+        assert!(ws_a.query::<GraphReference>().get().await?.is_empty());
+        assert!(ws_a.query::<GraphEdge>().get().await?.is_empty());
+        assert_eq!(ws_a.query::<GraphNode>().count().await?, 2, "nodes stay");
+        let ws_b = b.door().await?;
+        assert_eq!(graph_ids(&ws_b).await?.len(), 3, "B's graphs stay");
+        assert_eq!(
+            ws_b.query::<GraphReference>().pluck(GraphReference::id).await?,
+            [theirs.reference.id]
+        );
+        assert_eq!(ws_b.query::<GraphEdge>().pluck(GraphEdge::id).await?, [theirs.edge.id]);
+        Ok(())
+    }
+
+    /// A never deletes B's rows: a filter naming B's graph answers like one naming no graph (0, nothing
+    /// written), and a filter matching every graph of the database deletes A's alone.
+    #[laravel::test]
+    async fn force_delete_all_never_reaches_another_workspace(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+        let (_mine, theirs) = (world(&a).await?, world(&b).await?);
+        let foreign = ws_a.force_delete_all::<Graph>(Graph::id.eq(theirs.graphs[0].id)).await;
+        let absent = ws_a.force_delete_all::<Graph>(Graph::id.eq(9_999_999)).await;
+        assert_eq!((foreign.ok(), absent.ok()), (Some(0), Some(0)), "the same answer");
+        assert_eq!(graph_ids(&ws_b).await?.len(), 3);
+
+        assert_eq!(ws_a.force_delete_all::<Graph>(Graph::id.gt(0)).await?, 3);
+        assert!(graph_ids(&ws_a).await?.is_empty());
+        assert!(ws_a.query::<GraphReference>().get().await?.is_empty());
+        let mut expected = theirs.graphs.iter().map(|graph| graph.id).collect::<Vec<_>>();
+        expected.sort_unstable();
+        assert_eq!(graph_ids(&ws_b).await?, expected, "B's graphs stay");
+        assert_eq!(
+            ws_b.query::<GraphReference>().pluck(GraphReference::id).await?,
+            [theirs.reference.id]
+        );
+        assert_eq!(ws_b.query::<GraphEdge>().pluck(GraphEdge::id).await?, [theirs.edge.id]);
+        assert_eq!(ws_b.query::<GraphNode>().count().await?, 2);
+        Ok(())
+    }
+
+    /// The walk is `force_delete`'s, over every matching key: one dependant of another workspace, or
+    /// one milestone still owning a graph, refuses the whole call and nothing is deleted.
+    #[laravel::test]
+    async fn force_delete_all_refuses_what_force_delete_refuses_and_deletes_nothing(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let first = create!(ProjectMilestone::factory() { project_id: project.id }).await?;
+        let second = create!(ProjectMilestone::factory() { project_id: project.id }).await?;
+        let milestones = || async {
+            ws_a.query::<ProjectMilestone>()
+                .filter(ProjectMilestone::project_id.eq(project.id))
+                .count()
+                .await
+        };
+        let b_issue = b.issues[0].id;
+        db::query!("UPDATE issues SET project_milestone_id = {second.id} WHERE id = {b_issue}")
+            .statement()
+            .await?;
+        let error = ws_a
+            .force_delete_all::<ProjectMilestone>(ProjectMilestone::project_id.eq(project.id))
+            .await
+            .unwrap_err();
+        assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
+        assert_eq!(milestones().await?, 2);
+        db::query!("UPDATE issues SET project_milestone_id = NULL WHERE id = {b_issue}")
+            .statement()
+            .await?;
+
+        let graph = graph_of(&a, OWNER_MILESTONE, first.id).await?;
+        let error = ws_a
+            .force_delete_all::<ProjectMilestone>(ProjectMilestone::project_id.eq(project.id))
+            .await
+            .unwrap_err();
+        assert_eq!(violation(&error), &graphs_left());
+        assert_eq!(milestones().await?, 2);
+
+        lifecycle::delete_graphs(&ws_a, Graph::id.eq(graph.id)).await?;
+        let deleted = ws_a
+            .force_delete_all::<ProjectMilestone>(ProjectMilestone::project_id.eq(project.id))
+            .await?;
+        assert_eq!((deleted, milestones().await?), (2, 0));
+
+        let error = ws_a
+            .force_delete_all::<app::modules::workspaces::models::WorkspaceMember>(
+                app::modules::workspaces::models::WorkspaceMember::user_id.eq(a.user.id),
+            )
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(violation(&error), WorkspaceViolation::NamedPathsOnly { .. }),
+            "{error}"
+        );
         Ok(())
     }
 }
