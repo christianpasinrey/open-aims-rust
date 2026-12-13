@@ -6790,6 +6790,16 @@ mod phase_4_door {
             .collect()
     }
 
+    /// Whether `statement` (lower case) is a `verb` of `table` carrying the primary-key hint and naming
+    /// the key alone in one `IN` list (Task 4.7 fix round 2: one write per chunk, kept on `PRIMARY`).
+    fn hinted_write(statement: &str, verb: &str, table: &str) -> bool {
+        let predicate = statement.split_once(" where ").map_or("", |(_, predicate)| predicate);
+        statement.starts_with(verb)
+            && statement.contains(&format!("/*+ index(`{table}` primary) */"))
+            && predicate.starts_with("`id` in (")
+            && !predicate.contains("`workspace_id`")
+    }
+
     /// Whether every branch of `statement` names `key` alone with `= ?` (no scope column).
     fn point_by_key_alone(statement: &str, key: &str) -> bool {
         branches(statement)
@@ -6810,9 +6820,8 @@ mod phase_4_door {
         Ok(graph)
     }
 
-    /// Graphs per owner are unbounded (D70): deleting one graph or six runs the same statements, but
-    /// for one point `DELETE` per graph (Task 4.7 fix round 1, I3: an `IN` list over a large share of
-    /// a small table is planned as a scan, which locks every row it reads).
+    /// Graphs per owner are unbounded (D70): deleting one graph or six runs the same statements (the
+    /// `DELETE` one per chunk, kept on the primary key by its hint: Task 4.7 fix round 2).
     #[laravel::test]
     async fn delete_graphs_costs_the_same_statements_for_one_graph_or_many(app: Application) -> laravel::Result<()> {
         let (a, b) = two_workspaces(&app).await?;
@@ -6836,20 +6845,20 @@ mod phase_4_door {
                     .collect::<Vec<_>>(),
             );
         }
-        let point_deletes = |statements: &[String]| {
+        let deletes = |statements: &[String]| {
             statements
                 .iter()
-                .filter(|statement| statement.as_str() == "delete from `graphs` where `graphs`.`id` = ?")
+                .filter(|statement| hinted_write(statement, "delete", "graphs"))
                 .count()
         };
         assert_eq!(
-            (point_deletes(&statements[0]), point_deletes(&statements[1])),
-            (1, 6),
-            "one point delete per graph"
+            (deletes(&statements[0]), deletes(&statements[1])),
+            (1, 1),
+            "one hinted delete per chunk"
         );
         assert_eq!(
-            statements[0].len() - 1,
-            statements[1].len() - 6,
+            statements[0].len(),
+            statements[1].len(),
             "one graph: {:#?}\nsix graphs: {:#?}",
             statements[0],
             statements[1]
@@ -6932,18 +6941,22 @@ mod phase_4_door {
         }
         let deletes: Vec<&String> = statements
             .iter()
-            .filter(|statement| statement.starts_with("delete from `graphs`"))
+            .filter(|statement| statement.starts_with("delete") && statement.contains("from `graphs`"))
             .collect();
-        assert_eq!(deletes.len(), 2, "one point delete per graph");
-        for delete in deletes {
-            assert!(by_key_alone(delete), "the delete: {delete}");
-        }
+        assert_eq!(deletes.len(), 1, "one delete per chunk: {deletes:#?}");
+        assert!(
+            hinted_write(deletes[0], "delete", "graphs")
+                && !deletes[0].contains("`owner_type`")
+                && !deletes[0].contains("`owner_id`"),
+            "the delete: by key alone, on the primary key: {}",
+            deletes[0]
+        );
         Ok(())
     }
 
     /// Task 4.3 fix round 1 (review I4): `force_delete_owned_by` deletes the rows of one locked
-    /// parent only, by key (point locks, at most 500 per statement, then one point delete per row: Task
-    /// 4.7 fix round 1, I3), with the foreign-key walk once per chunk;
+    /// parent only, by key (point locks, at most 500 per statement, then one `DELETE` per chunk kept on
+    /// the primary key by its hint: Task 4.7 fix rounds 1 and 2), with the foreign-key walk once per chunk;
     /// it refuses a model not owned through that parent, a call outside a transaction and a parent of
     /// another workspace, and deletes nothing then.
     #[laravel::test]
@@ -7000,15 +7013,19 @@ mod phase_4_door {
         assert_eq!(deleted, 601);
         let deletes: Vec<&String> = statements
             .iter()
-            .filter(|statement| statement.starts_with("delete from `graph_references`"))
+            .filter(|statement| statement.starts_with("delete") && statement.contains("from `graph_references`"))
             .collect();
-        // Task 4.7 fix round 1 (I3): one point delete per row, by key alone.
-        assert_eq!(deletes.len(), 601, "one point delete per row");
-        assert!(
+        // Task 4.7 fix round 2: one hinted delete per chunk, by key alone.
+        assert_eq!(deletes.len(), 2, "601 keys, two chunks: {deletes:#?}");
+        assert!(deletes.iter().all(
+            |statement| hinted_write(statement, "delete", "graph_references") && !statement.contains("`graph_id`")
+        ));
+        assert_eq!(
             deletes
                 .iter()
-                .all(|statement| point_by_key_alone(statement, "`graph_references`.`id`")
-                    && !statement.contains("`graph_id`"))
+                .map(|delete| delete.matches('?').count())
+                .collect::<Vec<_>>(),
+            [500, 101]
         );
         let locks: Vec<&String> = statements
             .iter()
@@ -7035,8 +7052,8 @@ mod phase_4_door {
     }
 
     /// Task 4.3 fix round 1 (review I4): `touch_all` stamps a timestamp column and `updated_at` on the
-    /// door's rows only (point locks per 500 keys, then a point update per row: Task 4.7 fix round 1,
-    /// I3), and refuses a frozen column.
+    /// door's rows only (point locks per 500 keys, then one hinted update of them: Task 4.7 fix rounds
+    /// 1 and 2), and refuses a frozen column.
     #[laravel::test]
     async fn touch_all_stamps_this_workspaces_rows_only(app: Application) -> laravel::Result<()> {
         let (a, b) = two_workspaces(&app).await?;
@@ -7082,8 +7099,8 @@ mod phase_4_door {
         assert_eq!(statements.len(), 2, "{statements:#?}");
         assert!(statements[0].starts_with("(select") && statements[0].contains("for update"));
         assert!(statements[1].starts_with("update"));
-        // Point locks (one branch per key, the absent key included) and one point update per row
-        // found (Task 4.7 fix round 1, I3).
+        // Point locks (one branch per key, the absent key included) and one hinted update of the rows
+        // found (Task 4.7 fix rounds 1 and 2).
         assert_eq!(branches(&statements[0]).len(), 2);
         assert!(
             point_by_key_alone(&statements[0], "`graph_nodes`.`id`"),
@@ -7091,7 +7108,11 @@ mod phase_4_door {
             statements[0]
         );
         let update = predicate(&statements[1]);
-        assert!(update == "`graph_nodes`.`id` = ?", "by key alone: {}", statements[1]);
+        assert!(
+            update == "`id` in (?)" && hinted_write(&statements[1], "update", "graph_nodes"),
+            "by key alone, on the primary key: {}",
+            statements[1]
+        );
         let reread = |id| GraphNode::query().filter(GraphNode::id.eq(id)).first();
         let mine = reread(mine.id).await?.unwrap();
         assert_eq!((mine.last_referenced_at, mine.updated_at), (Some(at), Some(at)));

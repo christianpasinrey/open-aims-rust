@@ -4959,7 +4959,7 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
         let sink = std::sync::Arc::clone(&captured);
         db::manager().before_executing(move |query| {
             let sql = query.sql.to_lowercase();
-            let kind = if sql.starts_with("delete from `graphs`") {
+            let kind = if sql.starts_with("delete") && sql.contains("from `graphs`") {
                 Some("delete")
             } else if sql.contains("from `graphs`") && sql.contains("for update") && sql.contains("`graphs`.`id` = ?") {
                 Some("lock")
@@ -4978,10 +4978,10 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
         .await;
         assert!(rolled_back.is_err());
         let statements = captured.lock().unwrap().clone();
-        // One statement of point locks, then one point delete per graph (Task 4.7 fix round 1, I3).
+        // One statement of point locks, then one hinted delete (Task 4.7 fix rounds 1 and 2).
         assert_eq!(
             statements.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(),
-            ["lock", "delete", "delete"],
+            ["lock", "delete"],
             "{statements:#?}"
         );
         for (kind, statement) in statements {
@@ -5450,11 +5450,11 @@ fn the_node_touch_and_the_owned_rows_delete_use_the_primary_key() {
         let sink = std::sync::Arc::clone(&captured);
         db::manager().before_executing(move |query| {
             let sql = query.sql.to_lowercase();
-            let kind = if sql.starts_with("update `graph_nodes`") {
+            let kind = if sql.starts_with("update") && sql.contains("`graph_nodes`") {
                 Some("touch update")
             } else if sql.contains("from `graph_nodes`") && sql.contains("for update") {
                 Some("touch lock")
-            } else if sql.starts_with("delete from `graph_references`") {
+            } else if sql.starts_with("delete") && sql.contains("from `graph_references`") {
                 Some("delete")
             } else if sql.contains("from `graph_references`") && sql.contains("for update") {
                 Some("delete lock")
@@ -5478,7 +5478,7 @@ fn the_node_touch_and_the_owned_rows_delete_use_the_primary_key() {
         .await;
         assert!(rolled_back.is_err());
         let statements = captured.lock().unwrap().clone();
-        // Point locks in one statement, then one point write per row (Task 4.7 fix round 1, I3).
+        // Point locks in one statement, then one hinted write (Task 4.7 fix rounds 1 and 2).
         let mut kinds: Vec<&str> = statements.iter().map(|(kind, _)| kind.as_str()).collect();
         kinds.dedup();
         assert_eq!(
@@ -5486,11 +5486,7 @@ fn the_node_touch_and_the_owned_rows_delete_use_the_primary_key() {
             ["touch lock", "touch update", "delete lock", "delete"],
             "{statements:#?}"
         );
-        assert_eq!(
-            statements.len(),
-            2 + nodes.len() + references.len(),
-            "one write per row: {statements:#?}"
-        );
+        assert_eq!(statements.len(), 4, "one write per chunk: {statements:#?}");
         for (kind, statement) in statements {
             let (table, mut ids) = if kind.starts_with("touch") {
                 ("graph_nodes", nodes.clone().into_iter())

@@ -16,7 +16,7 @@ use laravel::auth::{Auth, RememberToken};
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
 use laravel::console::Console;
-use laravel::db::{self, Builder, Condition, Value, col};
+use laravel::db::{self, AssertSqlSafe, Builder, Condition, Value, col};
 use laravel::errors::Status;
 use laravel::http::{Next, middleware};
 use laravel::model::{
@@ -443,16 +443,76 @@ async fn point_locks<M: Model<Key = u64>>(column: Column<M, u64>, chunk: &[u64])
     Ok(rows)
 }
 
-/// Deletes the rows `keys` of `M` (locked by the caller) with one `DELETE … WHERE key = ?` per row in
-/// ascending order: a point access on the primary key. A `DELETE … WHERE key IN (…)` is planned as a
-/// table scan on a small table (`EXPLAIN` type `ALL`), which locks every row it reads (see
-/// [`point_locks`]). Returns how many rows went.
-async fn point_deletes<M: Model<Key = u64>>(keys: &[u64]) -> laravel::Result<u64> {
-    let mut gone = 0;
-    for key in keys {
-        gone += __query::<M>().filter(M::META.key.eq(*key)).delete().await?;
+/// `` `name` ``: a table or column name from a model's constants, never from input.
+fn quoted(name: &str) -> String {
+    format!("`{}`", name.replace('`', "``"))
+}
+
+/// The optimizer hint that keeps a key-alone write on the primary key: `/*+ INDEX(`t` PRIMARY) */`.
+/// Without it MySQL plans `WHERE key IN (…)` over a large share of a small table as a scan (`EXPLAIN`
+/// `index` for an `UPDATE`, `ALL` for a `DELETE`), which locks every row it reads with its gap, other
+/// workspaces' rows and the supremum included (Task 4.7 fix round 1, I3); with it the plan is `range`
+/// on `PRIMARY` and the locks are record locks on the rows named (fix round 2, measured at 25 keys of
+/// 60 rows of two workspaces, on a 3-row table, and naming every row of the caller's among another
+/// workspace's). The query builder cannot emit a hint, so these two statements are written here by
+/// hand: names from the model's constants, every value bound.
+fn primary_key_hint(table: &str) -> String {
+    format!("/*+ INDEX({} PRIMARY) */", quoted(table))
+}
+
+/// `?, ?, …` for `count` values.
+fn placeholders(count: usize) -> String {
+    vec!["?"; count].join(", ")
+}
+
+/// Deletes the rows `keys` of `M` (locked by the caller; at most [`KEY_CHUNK`]) in one statement,
+/// `DELETE /*+ INDEX(t PRIMARY) */ FROM t WHERE key IN (…)` ([`primary_key_hint`]). Returns how many
+/// rows went.
+async fn hinted_delete<M: Model<Key = u64>>(keys: &[u64]) -> laravel::Result<u64> {
+    if keys.is_empty() {
+        return Ok(0);
     }
-    Ok(gone)
+    let sql = format!(
+        "DELETE {} FROM {} WHERE {} IN ({})",
+        primary_key_hint(M::META.table),
+        quoted(M::META.table),
+        quoted(M::META.key.name()),
+        placeholders(keys.len())
+    );
+    let mut query = db::default_connection()?.query(AssertSqlSafe(sql));
+    for key in keys {
+        query = query.bind(*key);
+    }
+    query.update().await
+}
+
+/// Sets `column` (and `updated_at` when `M` has it) to `at` on the rows `keys` of `M` (locked by the
+/// caller; at most [`KEY_CHUNK`]) in one statement, `UPDATE /*+ INDEX(t PRIMARY) */ t SET … WHERE key
+/// IN (…)` ([`primary_key_hint`]). Returns how many rows changed.
+async fn hinted_touch<M: Model<Key = u64>>(column: &str, at: Timestamp, keys: &[u64]) -> laravel::Result<u64> {
+    if keys.is_empty() {
+        return Ok(0);
+    }
+    let stamps_updated_at = M::META.columns.iter().any(|field| field.name == UPDATED_AT);
+    let mut set = format!("{} = ?", quoted(column));
+    if stamps_updated_at {
+        set.push_str(&format!(", {} = ?", quoted(UPDATED_AT)));
+    }
+    let sql = format!(
+        "UPDATE {} {} SET {set} WHERE {} IN ({})",
+        primary_key_hint(M::META.table),
+        quoted(M::META.table),
+        quoted(M::META.key.name()),
+        placeholders(keys.len())
+    );
+    let mut query = db::default_connection()?.query(AssertSqlSafe(sql)).bind(at);
+    if stamps_updated_at {
+        query = query.bind(at);
+    }
+    for key in keys {
+        query = query.bind(*key);
+    }
+    query.update().await
 }
 
 /// Like [`parent_is_visible`], and locks the parent row until the transaction ends.
@@ -1109,7 +1169,7 @@ impl CurrentWorkspace {
                 }
                 self.refuse_foreign_dependants(M::META.table, locked.clone()).await?;
                 let count = locked.len() as u64;
-                let gone = point_deletes::<M>(&locked).await?;
+                let gone = hinted_delete::<M>(&locked).await?;
                 if gone != count {
                     // The keys are locked: a row cannot go before the delete. Fail closed all the same.
                     return Err(laravel::Error::msg(format!(
@@ -1185,7 +1245,7 @@ impl CurrentWorkspace {
                     return Err(WorkspaceViolation::OutsideWorkspace.into());
                 }
                 self.refuse_foreign_dependants(C::META.table, chunk.to_vec()).await?;
-                let gone = point_deletes::<C>(chunk).await?;
+                let gone = hinted_delete::<C>(chunk).await?;
                 if gone != chunk.len() as u64 {
                     return Err(laravel::Error::msg(format!(
                         "force_delete_owned_by deleted {gone} `{}` rows of the {} it read",
@@ -1205,9 +1265,10 @@ impl CurrentWorkspace {
     /// 1, review I4). By key alone, as `force_delete_all` (review 4.3 fix 1 N1): the keys sorted
     /// ascending, then per [`KEY_CHUNK`] keys the rows locked `FOR UPDATE` by key alone (selecting
     /// each row's current `workspace_id`; a row of another workspace refuses the whole call,
-    /// `OutsideWorkspace`, fail closed as 4.2 M1; [`point_locks`]) and one `UPDATE … WHERE key = ?`
-    /// per row, so every statement is a point access on the primary key (pinned by `EXPLAIN` and by
-    /// `data_locks` in the real-server suite) and locks only those rows, in ascending key order. A key naming no row is skipped. No hooks and
+    /// `OutsideWorkspace`, fail closed as 4.2 M1; [`point_locks`]) and one `UPDATE` of exactly them,
+    /// kept on the primary key by its hint ([`hinted_touch`]), so every statement is a point or range
+    /// access on the primary key (pinned by `EXPLAIN` and by `data_locks` in the real-server suite)
+    /// and locks only those rows, in ascending key order. A key naming no row is skipped. No hooks and
     /// no events. Joins the caller's transaction. Refused (an error, before any statement): `M` not
     /// `UPDATABLE`, not owned by its own `workspace_id`, soft-deleting (`DELETED_AT`: a key-alone
     /// statement cannot skip a trashed row; Task 4.4, review 4.3 fix 2 m2), and a `column` that is the key,
@@ -1242,18 +1303,8 @@ impl CurrentWorkspace {
                 if locked.is_empty() {
                     continue;
                 }
-                let mut values = db::Values::new().set(name, at);
-                if M::META.columns.iter().any(|field| field.name == UPDATED_AT) {
-                    values = values.set(UPDATED_AT, at);
-                }
-                // One `UPDATE … WHERE key = ?` per row (see [`point_locks`]): an `IN` list over a large
-                // share of a small table is planned as a scan, which locks every row it reads.
-                for key in locked {
-                    touched += __query::<M>()
-                        .filter(M::META.key.eq(key))
-                        .update_values(values.clone())
-                        .await?;
-                }
+                // One `UPDATE` per chunk, kept on the primary key by its hint ([`hinted_touch`]).
+                touched += hinted_touch::<M>(name, at, &locked).await?;
             }
             Ok(touched)
         })
