@@ -107,6 +107,8 @@ fn validate_rules(arguments: &Value, rules: Rules) -> Result<Validated<'_>, Tool
 
     let parsed = |field_rules: &'static str| field_rules.split('|').map(parse_rule).collect::<Vec<_>>();
     let mut messages = Vec::new();
+    // The messages of the elements past each wildcard's cut, counted, not kept (D77).
+    let mut unlisted = 0_usize;
     // Laravel keeps plain fields where they are declared and appends every wildcard's elements
     // after them, wildcard by wildcard.
     for &(pattern, field_rules) in rules.iter().filter(|(pattern, _)| !pattern.ends_with(".*")) {
@@ -124,18 +126,29 @@ fn validate_rules(arguments: &Value, rules: Rules) -> Result<Validated<'_>, Tool
         };
         let rules = parsed(field_rules);
         let mut failing = 0;
+        let mut cut = Vec::new();
         for (key, element) in elements {
-            let before = messages.len();
-            Field::new(Some(element), format!("{parent}.{key}"), rules.clone()).check(arguments, &mut messages);
-            if messages.len() > before {
+            // Deviation: Laravel reports every element; here a reply lists the first
+            // `MAX_ELEMENT_ERRORS` failing ones, so its size cannot grow with a huge array, and counts
+            // the rest (linear in the array, which the request already holds).
+            let into = if failing < MAX_ELEMENT_ERRORS {
+                &mut messages
+            } else {
+                &mut cut
+            };
+            let before = into.len();
+            Field::new(Some(element), format!("{parent}.{key}"), rules.clone()).check(arguments, into);
+            if into.len() > before {
                 failing += 1;
-                // Deviation: Laravel reports every element; here a reply stops at the first
-                // `MAX_ELEMENT_ERRORS` failing ones, so its size cannot grow with a huge array.
-                if failing == MAX_ELEMENT_ERRORS {
-                    break;
-                }
             }
+            unlisted += cut.len();
+            cut.clear();
         }
+    }
+    if unlisted > 0 {
+        // Laravel's own summary of a cut list (`ValidationException::summarize`).
+        let noun = if unlisted == 1 { "error" } else { "errors" };
+        messages.push(format!("(and {unlisted} more {noun})"));
     }
 
     if messages.is_empty() {
@@ -757,7 +770,12 @@ mod tests {
         assert!(error.starts_with("The team keys field must not have more than 100 items. "));
         assert_eq!(error.matches("The team_keys.").count(), 100);
         assert_eq!(error.matches("The labels.").count(), 100);
-        assert!(error.ends_with("The labels.99 field must be a string."));
+        // D77 (Task 4.2): one last sentence counts what was cut, every wildcard together.
+        assert!(
+            error.ends_with("The labels.99 field must be a string. (and 199800 more errors)"),
+            "{}",
+            &error[error.len().saturating_sub(120)..]
+        );
         assert!(error.len() < 10_000, "reply of {} bytes", error.len());
 
         // An object counts its failing entries the same way; passing elements do not count.
@@ -767,7 +785,38 @@ mod tests {
         }
         let error = message(&json!({ "labels": object }), RULES);
         assert_eq!(error.matches("The labels.").count(), 100);
-        assert!(error.ends_with("The labels.k199 field must be a string."));
+        assert!(error.ends_with("The labels.k199 field must be a string. (and 400 more errors)"));
+    }
+
+    /// D77 (Task 4.2): the cut is announced. At 100 failing elements nothing is cut and no line is
+    /// added; at 101 one error is not listed; at 100,000, 99,900. Passing elements are not counted.
+    #[test]
+    fn a_cut_wildcard_ends_with_how_many_errors_it_did_not_list() {
+        const RULES: Rules = &[("labels", "nullable|array"), ("labels.*", "string|max:64")];
+        let many = |count: usize| Value::Array(vec![json!(1); count]);
+
+        let error = message(&json!({ "labels": many(100) }), RULES);
+        assert!(error.ends_with("The labels.99 field must be a string."), "{error}");
+        assert!(!error.contains("more error"));
+
+        let error = message(&json!({ "labels": many(101) }), RULES);
+        assert!(
+            error.ends_with("The labels.99 field must be a string. (and 1 more error)"),
+            "{error}"
+        );
+
+        let error = message(&json!({ "labels": many(100_000) }), RULES);
+        assert!(error.ends_with("The labels.99 field must be a string. (and 99900 more errors)"));
+
+        let mut mixed = vec![json!("ok"); 50];
+        mixed.extend(vec![json!(1); 150]);
+        mixed.extend(vec![json!("ok"); 50]);
+        let error = message(&json!({ "labels": mixed }), RULES);
+        assert_eq!(error.matches("The labels.").count(), 100);
+        assert!(
+            error.ends_with("The labels.149 field must be a string. (and 50 more errors)"),
+            "{error}"
+        );
     }
 
     #[test]
