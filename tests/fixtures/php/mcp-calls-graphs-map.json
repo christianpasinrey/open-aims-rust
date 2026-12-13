@@ -4325,5 +4325,174 @@
                 }
             }
         }
+    },
+    {
+        "name": "graphs_map_setup_beta_work",
+        "tool": "graphs-attach",
+        "as": "user_a",
+        "arguments": {
+            "owner_type": "milestone",
+            "owner": "@milestone:zeta/Beta",
+            "title": "Beta work",
+            "summary": "Summary of Beta work",
+            "stage": "planned",
+            "repo": "open-aims",
+            "ref": "main",
+            "references": [
+                {
+                    "id": "svc",
+                    "file": "app/Billing/Billing.php",
+                    "context": "backend",
+                    "role": "service",
+                    "change": "read",
+                    "namespace": "App\\Billing",
+                    "class": "Billing",
+                    "class_type": "class",
+                    "description": "About svc",
+                    "purpose": "Why svc",
+                    "summary": "Work on svc",
+                    "functions": [
+                        {
+                            "name": "charge",
+                            "signature": "charge(int $amount): void",
+                            "visibility": "public",
+                            "summary": "Runs charge"
+                        }
+                    ]
+                }
+            ],
+            "resources": [],
+            "edges": []
+        },
+        "at": "2026-01-15T12:30:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"milestone\",\"identifier\":\"<milestone:zeta/Beta>\",\"name\":\"Beta\",\"project_slug\":\"zeta\",\"url\":\"/projects/zeta/milestones/<milestone:zeta/Beta>\"},\"title\":\"Beta work\",\"stage\":\"planned\",\"version\":1,\"references\":3,\"edges\":0}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 13,
+                    "graph_nodes": 43,
+                    "graph_references": 68,
+                    "graph_edges": 7
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 6,
+                    "graph_references": 6,
+                    "graph_edges": 1
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_impact_milestone_of_a_trashed_project",
+        "tool": "graphs-impact",
+        "as": "user_a",
+        "arguments": {
+            "graph_id": "@graph:Capture",
+            "depth": 1
+        },
+        "at": "2026-01-15T12:31:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"graph\":{\"id\":\"<id:graph:1>\",\"title\":\"Capture\",\"stage\":\"planned\"},\"depth\":1,\"seeds\":[{\"id\":\"<id:seed:1>\",\"key\":\"open-aims:app/Billing/Billing.php\",\"label\":\"Billing.php\",\"kind\":\"file\",\"change\":\"modified\",\"visibility\":null},{\"id\":\"<id:seed:2>\",\"key\":\"open-aims:app/Billing/Billing.php#Billing\",\"label\":\"Billing\",\"kind\":\"class\",\"change\":\"modified\",\"visibility\":null},{\"id\":\"<id:seed:3>\",\"key\":\"open-aims:app/Billing/Billing.php#Billing::charge\",\"label\":\"Billing::charge\",\"kind\":\"function\",\"change\":\"modified\",\"visibility\":\"public\"}],\"affected\":[{\"id\":\"<id:affected:1>\",\"key\":\"open-aims:app/Billing/Invoices.php#Invoices::create\",\"label\":\"Invoices::create\",\"kind\":\"function\",\"file\":\"app/Billing/Invoices.php\",\"context\":\"backend\",\"role\":\"service\",\"signature\":\"create(): Invoice\",\"visibility\":\"public\",\"distance\":1,\"via\":{\"relation\":\"calls\",\"from\":\"open-aims:app/Billing/Billing.php#Billing::charge\",\"from_label\":\"Billing::charge\"}},{\"id\":\"<id:affected:2>\",\"key\":\"open-aims:resource:column:invoices.total\",\"label\":\"column:invoices.total\",\"kind\":\"resource\",\"file\":null,\"context\":null,\"role\":null,\"signature\":null,\"visibility\":null,\"distance\":1,\"via\":{\"relation\":\"writes\",\"from\":\"open-aims:app/Billing/Billing.php#Billing::charge\",\"from_label\":\"Billing::charge\"}},{\"id\":\"<id:affected:3>\",\"key\":\"open-aims:resources/js/pages/Checkout.vue#submit\",\"label\":\"submit\",\"kind\":\"function\",\"file\":\"resources/js/pages/Checkout.vue\",\"context\":\"frontend\",\"role\":\"page\",\"signature\":\"submit(): void\",\"visibility\":\"public\",\"distance\":1,\"via\":{\"relation\":\"calls\",\"from\":\"open-aims:app/Billing/Billing.php#Billing::charge\",\"from_label\":\"Billing::charge\"}},{\"id\":\"<id:affected:4>\",\"key\":\"open-aims:tests/Feature/BillingTest.php#BillingTest\",\"label\":\"BillingTest\",\"kind\":\"class\",\"file\":\"tests/Feature/BillingTest.php\",\"context\":\"tests\",\"role\":\"test\",\"signature\":null,\"visibility\":null,\"distance\":1,\"via\":{\"relation\":\"tests\",\"from\":\"open-aims:app/Billing/Billing.php#Billing\",\"from_label\":\"Billing\"}}],\"tests_to_run\":[{\"key\":\"open-aims:tests/Feature/BillingTest.php#BillingTest\",\"label\":\"BillingTest\",\"file\":\"tests/Feature/BillingTest.php\"}],\"collisions\":[{\"graph_id\":\"<id:graph:2>\",\"graph\":\"Checkout\",\"stage\":\"implemented\",\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"shared\":[{\"label\":\"Billing.php\",\"their_change\":\"modified\"},{\"label\":\"Billing\",\"their_change\":\"modified\"},{\"label\":\"Billing::charge\",\"their_change\":\"modified\"}]},{\"graph_id\":\"<id:graph:3>\",\"graph\":\"Gamma work\",\"stage\":\"planned\",\"owner\":{\"type\":\"milestone\",\"identifier\":\"<milestone:zeta/Gamma>\",\"name\":\"Gamma\",\"project_slug\":\"\",\"url\":\"/projects//milestones/<milestone:zeta/Gamma>\"},\"shared\":[{\"label\":\"Billing.php\",\"their_change\":\"read\"},{\"label\":\"Billing\",\"their_change\":\"read\"},{\"label\":\"Billing::charge\",\"their_change\":\"read\"}]},{\"graph_id\":\"<id:graph:4>\",\"graph\":\"Read only\",\"stage\":\"observed\",\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"shared\":[{\"label\":\"Billing.php\",\"their_change\":\"read\"},{\"label\":\"Billing\",\"their_change\":\"read\"},{\"label\":\"Billing::charge\",\"their_change\":\"read\"}]},{\"graph_id\":\"<id:graph:5>\",\"graph\":\"Beta work\",\"stage\":\"planned\",\"owner\":{\"type\":\"milestone\",\"identifier\":\"<milestone:zeta/Beta>\",\"name\":\"Beta\",\"project_slug\":\"\",\"url\":\"/projects//milestones/<milestone:zeta/Beta>\"},\"shared\":[{\"label\":\"Billing.php\",\"their_change\":\"read\"},{\"label\":\"Billing\",\"their_change\":\"read\"},{\"label\":\"Billing::charge\",\"their_change\":\"read\"}]}],\"signature_changes\":[{\"key\":\"open-aims:app/Billing/Billing.php#Billing::charge\",\"label\":\"Billing::charge\",\"visibility\":\"public\",\"from\":\"charge(int $amount): void\",\"to\":\"charge(Money $amount): Charge\"}],\"summary\":{\"seeds\":3,\"public_seeds\":1,\"affected\":4,\"by_context\":{\"backend\":1,\"frontend\":1,\"tests\":1},\"by_role\":{\"service\":1,\"page\":1,\"test\":1}}}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 13,
+                    "graph_nodes": 43,
+                    "graph_references": 68,
+                    "graph_edges": 7
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 6,
+                    "graph_references": 6,
+                    "graph_edges": 1
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_get_milestone_of_a_trashed_project",
+        "tool": "graphs-get",
+        "as": "user_a",
+        "arguments": {
+            "id": "@graph:Beta work"
+        },
+        "at": "2026-01-15T12:31:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"id\":\"<id:graph:1>\",\"owner\":{\"type\":\"milestone\",\"identifier\":\"<milestone:zeta/Beta>\",\"name\":\"Beta\",\"project_slug\":\"\",\"url\":\"/projects//milestones/<milestone:zeta/Beta>\"},\"title\":\"Beta work\",\"summary\":\"Summary of Beta work\",\"stage\":\"planned\",\"repo\":\"open-aims\",\"ref\":\"main\",\"version\":1,\"updated_at\":\"2026-01-15T12:30:00+00:00\",\"references\":[{\"key\":\"open-aims:app/Billing/Billing.php\",\"kind\":\"file\",\"file\":\"app/Billing/Billing.php\",\"namespace\":null,\"class\":null,\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"service\",\"change\":\"read\",\"description\":\"About svc\",\"purpose\":\"Why svc\",\"summary\":\"Work on svc\",\"meta\":null},{\"key\":\"open-aims:app/Billing/Billing.php#Billing\",\"kind\":\"class\",\"file\":\"app/Billing/Billing.php\",\"namespace\":\"App\\\\Billing\",\"class\":\"Billing\",\"function\":null,\"signature\":null,\"visibility\":null,\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"service\",\"change\":\"read\",\"description\":\"About svc\",\"purpose\":\"Why svc\",\"summary\":\"Work on svc\",\"meta\":null},{\"key\":\"open-aims:app/Billing/Billing.php#Billing::charge\",\"kind\":\"function\",\"file\":\"app/Billing/Billing.php\",\"namespace\":\"App\\\\Billing\",\"class\":\"Billing\",\"function\":\"charge\",\"signature\":\"charge(int $amount): void\",\"visibility\":\"public\",\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"service\",\"change\":\"read\",\"description\":null,\"purpose\":null,\"summary\":\"Runs charge\",\"meta\":{\"signature\":\"charge(int $amount): void\",\"visibility\":\"public\"}}],\"edges\":[]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 13,
+                    "graph_nodes": 43,
+                    "graph_references": 68,
+                    "graph_edges": 7
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 6,
+                    "graph_references": 6,
+                    "graph_edges": 1
+                }
+            }
+        }
+    },
+    {
+        "name": "graphs_map_node_milestone_of_a_trashed_project",
+        "tool": "graphs-map",
+        "as": "user_a",
+        "arguments": {
+            "mode": "node",
+            "key": "open-aims:app/Billing/Billing.php#Billing::charge"
+        },
+        "at": "2026-01-15T12:31:00Z",
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"node\":{\"key\":\"open-aims:app/Billing/Billing.php#Billing::charge\",\"kind\":\"function\",\"label\":\"Billing::charge\",\"file\":\"app/Billing/Billing.php\",\"language\":\"php\",\"namespace\":\"App\\\\Billing\",\"class\":\"Billing\",\"class_type\":null,\"function\":\"charge\",\"signature\":\"charge(int $amount): void\",\"visibility\":\"public\",\"resource_type\":null,\"resource_name\":null,\"context\":\"backend\",\"role\":\"service\",\"description\":null,\"purpose\":null,\"summary\":\"Runs charge\",\"meta\":null,\"last_referenced_at\":\"2026-01-15T12:30:00+00:00\"},\"contains\":[],\"referenced_by\":[{\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"graph_id\":\"<id:graph:1>\",\"graph\":\"Checkout\",\"stage\":\"implemented\",\"change\":\"modified\",\"summary\":\"Runs charge\",\"updated_at\":\"2026-01-15T12:01:00+00:00\"},{\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-2\",\"name\":\"Write onboarding guide\",\"url\":\"/issues/ENG-2\"},\"graph_id\":\"<id:graph:2>\",\"graph\":\"Invoices\",\"stage\":\"implemented\",\"change\":\"read\",\"summary\":\"Runs charge\",\"updated_at\":\"2026-01-15T12:02:00+00:00\"},{\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-5\",\"name\":\"Archived issue\",\"url\":\"/issues/ENG-5\"},\"graph_id\":\"<id:graph:3>\",\"graph\":\"Archived work\",\"stage\":\"implemented\",\"change\":\"read\",\"summary\":\"Runs charge\",\"updated_at\":\"2026-01-15T12:05:00+00:00\"},{\"owner\":null,\"graph_id\":\"<id:graph:4>\",\"graph\":\"Zeta work\",\"stage\":\"implemented\",\"change\":\"read\",\"summary\":\"Runs charge\",\"updated_at\":\"2026-01-15T12:06:00+00:00\"},{\"owner\":{\"type\":\"milestone\",\"identifier\":\"<milestone:zeta/Shipped>\",\"name\":\"Shipped\",\"project_slug\":\"\",\"url\":\"/projects//milestones/<milestone:zeta/Shipped>\"},\"graph_id\":\"<id:graph:5>\",\"graph\":\"Shipped work\",\"stage\":\"implemented\",\"change\":\"read\",\"summary\":\"Runs charge\",\"updated_at\":\"2026-01-15T12:07:00+00:00\"},{\"owner\":{\"type\":\"milestone\",\"identifier\":\"<milestone:zeta/Gamma>\",\"name\":\"Gamma\",\"project_slug\":\"\",\"url\":\"/projects//milestones/<milestone:zeta/Gamma>\"},\"graph_id\":\"<id:graph:6>\",\"graph\":\"Gamma work\",\"stage\":\"planned\",\"change\":\"read\",\"summary\":\"Runs charge\",\"updated_at\":\"2026-01-15T12:08:00+00:00\"},{\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-3\",\"name\":\"Fix login redirect\",\"url\":\"/issues/ENG-3\"},\"graph_id\":\"<id:graph:7>\",\"graph\":\"Capture\",\"stage\":\"planned\",\"change\":\"modified\",\"summary\":\"Runs charge\",\"updated_at\":\"2026-01-15T12:11:00+00:00\"},{\"owner\":{\"type\":\"issue\",\"identifier\":\"ENG-1\",\"name\":\"Set up CI pipeline\",\"url\":\"/issues/ENG-1\"},\"graph_id\":\"<id:graph:8>\",\"graph\":\"Read only\",\"stage\":\"observed\",\"change\":\"read\",\"summary\":\"Runs charge\",\"updated_at\":\"2026-01-15T12:12:00+00:00\"},{\"owner\":{\"type\":\"milestone\",\"identifier\":\"<milestone:zeta/Beta>\",\"name\":\"Beta\",\"project_slug\":\"\",\"url\":\"/projects//milestones/<milestone:zeta/Beta>\"},\"graph_id\":\"<id:graph:9>\",\"graph\":\"Beta work\",\"stage\":\"planned\",\"change\":\"read\",\"summary\":\"Runs charge\",\"updated_at\":\"2026-01-15T12:30:00+00:00\"}]}"
+                }
+            ],
+            "isError": false
+        },
+        "effects": {
+            "counts": {
+                "A": {
+                    "graphs": 13,
+                    "graph_nodes": 43,
+                    "graph_references": 68,
+                    "graph_edges": 7
+                },
+                "B": {
+                    "graphs": 1,
+                    "graph_nodes": 6,
+                    "graph_references": 6,
+                    "graph_edges": 1
+                }
+            }
+        }
     }
 ]

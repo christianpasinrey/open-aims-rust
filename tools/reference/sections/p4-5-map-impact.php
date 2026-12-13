@@ -434,6 +434,22 @@ $p45_run([
     ['graphs_impact_depth_4', 'graphs-impact', 'user_a', ['graph_id' => '@graph:Capture', 'depth' => 4]],
 ]);
 
+// 8. A graph whose milestone's project is trashed after the attach (Phase 4 final review, parity
+//    I1). PHP's own project trash (`ProjectWriteController::destroy`) trashes the project's
+//    milestones with it; a project trashed alone with its milestones live is a state older rows can
+//    hold, and it is what `GraphOwnerDescriber` then reads: the milestone is found (its own
+//    `SoftDeletes` only), its project's slug is `""`, and an open milestone is open work. The project
+//    `zeta` is trashed here by a row update, no event (the replay does the same before the next case).
+$p45_run([
+    ['graphs_map_setup_beta_work', 'graphs-attach', 'user_a', $p45_on($p45_graph('Beta work', 'planned', [$p45_billing()]), 'milestone', '@milestone:zeta/Beta'), ['at' => '12:30:00']],
+]);
+DB::table('projects')->where('id', $p45_zeta->id)->update(['deleted_at' => Carbon::now()]);
+$p45_run([
+    ['graphs_impact_milestone_of_a_trashed_project', 'graphs-impact', 'user_a', ['graph_id' => '@graph:Capture', 'depth' => 1], ['at' => '12:31:00']],
+    ['graphs_get_milestone_of_a_trashed_project', 'graphs-get', 'user_a', ['id' => '@graph:Beta work']],
+    ['graphs_map_node_milestone_of_a_trashed_project', 'graphs-map', 'user_a', ['mode' => 'node', 'key' => $p45_charge]],
+]);
+
 write_fixture($outDir, 'mcp-calls-graphs-map.json', $p45_entries);
 
 DB::rollBack();

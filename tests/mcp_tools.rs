@@ -1362,6 +1362,12 @@ fixture_cases![
     graphs_impact_graph_id_missing,
     graphs_impact_depth_4,
     // ---- end Phase 4 task 5 ----
+    // ---- Phase 4 final fix wave (parity I1) ----
+    graphs_map_setup_beta_work,
+    graphs_impact_milestone_of_a_trashed_project,
+    graphs_get_milestone_of_a_trashed_project,
+    graphs_map_node_milestone_of_a_trashed_project,
+    // ---- end Phase 4 final fix wave ----
 ];
 
 /// Every fixture case of a tool in the production registry has its test above.
