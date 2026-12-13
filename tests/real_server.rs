@@ -6474,9 +6474,12 @@ async fn until_waiters_on(thread: u64, count: i64) {
 /// Brief item 4's forced interleave (fix round 1, I1). A side transaction holds the owner row
 /// (`hold`, a `SELECT … FOR UPDATE` by key); `early` is sent and every call queues on that row;
 /// then `end` (the owner's trash), which queues behind them; then `late`, which resolved the owner
-/// while it was live and queues behind the trash; then the side commits. InnoDB grants the row in
-/// arrival order, so the early calls commit first, then the trash, then the late ones meet a trashed
-/// owner. `after_end` runs as soon as `end` answers, before the late calls are let go any further
+/// while it was live and queues behind the trash; then the side commits. Since MySQL 8.0.20 InnoDB
+/// grants a lock by the waiters' schedule weight (CATS), ties in arrival order; every waiter here is
+/// blocked by the side alone, so the weights tie and the grants follow arrival order: the early
+/// calls commit first, then the trash, then the late ones meet a trashed owner. A change that gives
+/// one waiter more weight (a late attach holding a lock someone else waits on) would make the probe
+/// fail red, never pass vacuously. `after_end` runs as soon as `end` answers, before the late calls are let go any further
 /// than their queue (it reads what the trash left). Returns the answers of the three groups.
 async fn owner_end_interleave<'a, T>(
     hold: AssertSqlSafe<String>,
@@ -6540,7 +6543,9 @@ async fn owner_end_interleave<'a, T>(
 /// late attaches answer `Milestone {id} not found.` (never a `done` above that version: a late
 /// write). Then the force delete (`DELETE /projects/{slug}/force`) answers `302` and takes the
 /// milestone's graph: none is left, and no graph of the database has its milestone or project gone.
-/// Red with the owner lock removed from the ingest root (scratch run): see the Task 4.7 notes.
+/// Red (Task 4.7 fix round 1, Red 1, scratch run): with `GraphOwner::lock` accepting a gone owner
+/// instead of answering `OwnerGone`, every late attach wrote (versions 5..8 above 4). With the owner
+/// lock removed from the ingest root instead (Red 2) the probe fails at the queue wait, a weaker red.
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn milestone_attaches_queued_around_a_project_trash_then_force_delete_leave_no_orphan() {
@@ -6638,7 +6643,8 @@ fn milestone_attaches_queued_around_a_project_trash_then_force_delete_leave_no_o
 /// live; the side commits. The early ones answer versions 1..=4; the trash answers `302` and the
 /// graph's version read right after it is 4; the late ones answer `ENG-n not found.`: a `done` among
 /// them, or a final version above 4, is a write after the trash (an ordering check, not a clock one:
-/// the timestamps hold whole seconds). The graph of the trashed issue stays (D65).
+/// the timestamps hold whole seconds). The graph of the trashed issue stays (D65). Red as the
+/// milestone probe's (Red 1: `GraphOwner::lock` accepting a gone owner, every late attach wrote).
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn issue_attaches_queued_around_its_trash_commit_first_or_answer_not_found() {
@@ -7133,8 +7139,8 @@ fn the_drop_guard_kills_from_the_one_connection_it_reads_with() {
 /// (`index`, `ALL`), which locks every row it reads; the writes (`UPDATE`, `DELETE`) are one
 /// statement per chunk of 500 keys (Task 4.7 fix round 2). Its locks are read from
 /// `performance_schema.data_locks` before the rollback: on that table only record locks
-/// (`REC_NOT_GAP`) on rows it named, no other row of either workspace and no supremum. Returns the
-/// report and the failures.
+/// (`X,REC_NOT_GAP`) on rows it named, one on every row it named, no other row of either workspace
+/// and no supremum. Returns the report and the failures.
 async fn key_alone_footprint(
     w: &World,
     a_rows: usize,
@@ -7336,8 +7342,10 @@ async fn key_alone_footprint(
         }
         accesses.sort();
         accesses.dedup();
-        // Locks on the table.
+        // Locks on the table: exactly `X,REC_NOT_GAP`, only on named rows, and on every named row (a
+        // statement that takes no lock at all must fail too; review 4.7 m1).
         let mut modes: BTreeMap<String, usize> = BTreeMap::new();
+        let mut held: std::collections::BTreeSet<u64> = std::collections::BTreeSet::new();
         for lock in locks.iter().filter(|lock| lock.table == table && lock.kind == "RECORD") {
             let id = lock.data.as_deref().and_then(locked_id);
             let whose = match id {
@@ -7346,9 +7354,19 @@ async fn key_alone_footprint(
                 None => "the supremum",
             };
             *modes.entry(format!("{} on {whose}", lock.mode)).or_default() += 1;
-            if whose != "a named row" || !lock.mode.contains("REC_NOT_GAP") {
+            if whose != "a named row" || lock.mode != "X,REC_NOT_GAP" {
                 failures.push(format!("{operation}: {} on {whose}", lock.mode));
+            } else if let Some(id) = id {
+                held.insert(id);
             }
+        }
+        let named: std::collections::BTreeSet<u64> = keys.iter().copied().collect();
+        if held != named {
+            failures.push(format!(
+                "{operation}: {} of the {} named rows locked X,REC_NOT_GAP",
+                held.len(),
+                named.len()
+            ));
         }
         report.insert(
             operation.to_owned(),
