@@ -4648,6 +4648,8 @@ fn graph_less_force_deletes_never_hold_another_workspaces_graph_creates() {
     use app::modules::graphs::lifecycle::delete_graphs_of_owners;
     use app::modules::graphs::models::{Graph, OWNER_MILESTONE, OWNER_PROJECT};
     use app::modules::projects::lifecycle::force_delete_project;
+    /// A call of the mixed batch, with what it was.
+    type Labelled<'a> = std::pin::Pin<Box<dyn Future<Output = (String, laravel::Result<()>)> + 'a>>;
     real_test("graph_less_force_deletes", 0, async |w| {
         let ws_a = w.door(&w.ada.user).await;
         let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
@@ -4680,8 +4682,7 @@ fn graph_less_force_deletes_never_hold_another_workspaces_graph_creates() {
             for project in &mine {
                 trash_project(&ws_a, project).await.expect("trashed");
             }
-            let mut calls: Vec<std::pin::Pin<Box<dyn Future<Output = (String, laravel::Result<()>)> + '_>>> =
-                Vec::new();
+            let mut calls: Vec<Labelled<'_>> = Vec::new();
             for (project, owner) in mine.iter().zip(&theirs) {
                 let ws_a = &ws_a;
                 calls.push(Box::pin(async move {
