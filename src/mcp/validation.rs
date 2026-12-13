@@ -350,7 +350,8 @@ impl<'a> Field<'a> {
 
 /// What the `date` rule reads, in the forms task 3.10's dump fixtures pin (`mcp-calls-planning.json`,
 /// `*_date_*` cases): `YYYY-MM-DD`, optionally followed, after a space or a `T`/`t`, by `HH:MM[:SS[.fraction]]`
-/// and then `Z`/`z` or an offset `+HH:MM`/`+HHMM`; the day must exist (`checkdate`).
+/// and then `Z`/`z` or an offset `+HH:MM`/`+HHMM`/`+HH` (`strtotime` reads the hour alone too); the day must
+/// exist (`checkdate`).
 /// Recorded deviation: PHP's `strtotime` reads far more ("tomorrow", "03/16/2026", "2026-03-01 10:00:00 UTC", a
 /// bare number as a Unix time), and these are refused because their meaning is not pinned.
 struct DateParts {
@@ -367,7 +368,7 @@ struct DateParts {
 fn date_parts(text: &str) -> Option<DateParts> {
     static DATE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ Tt]([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:\.[0-9]+)?)?(?:[Zz]|([+-])([01][0-9]|2[0-3]):?([0-5][0-9]))?)?$",
+            r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ Tt]([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:\.[0-9]+)?)?(?:[Zz]|([+-])([01][0-9]|2[0-3])(?::?([0-5][0-9]))?)?)?$",
         )
         .expect("a valid pattern")
     });
@@ -459,7 +460,7 @@ fn instant(value: &Value) -> Option<i64> {
 }
 
 /// Laravel's `validateRequired`: not null, not blank text, not an empty list.
-fn is_filled(value: &Value) -> bool {
+pub(crate) fn is_filled(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::String(text) => !php_trim(text).is_empty(),
@@ -488,7 +489,7 @@ fn number(text: &str) -> f64 {
 }
 
 /// Whether `text` matches the PHP pattern; each pattern is compiled once.
-fn pcre_matches(pattern: &'static str, text: &str) -> bool {
+pub(crate) fn pcre_matches(pattern: &'static str, text: &str) -> bool {
     static COMPILED: LazyLock<Mutex<HashMap<&'static str, Regex>>> = LazyLock::new(Mutex::default);
 
     let mut compiled = COMPILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -627,7 +628,7 @@ pub fn php_is_numeric(value: &Value) -> bool {
 
 /// A PHP 8 numeric string: optional surrounding whitespace, a sign, digits with an optional
 /// fraction, and an optional exponent.
-fn php_numeric_str(text: &str) -> bool {
+pub(crate) fn php_numeric_str(text: &str) -> bool {
     let text = text.trim_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     let (mantissa, exponent) = match digits.find(['e', 'E']) {
@@ -645,7 +646,7 @@ fn php_numeric_str(text: &str) -> bool {
 }
 
 /// PHP's `filter_var($value, FILTER_VALIDATE_INT) !== false`, which Laravel's `integer` rule uses.
-fn is_php_int(value: &Value) -> bool {
+pub(crate) fn is_php_int(value: &Value) -> bool {
     match value {
         Value::Bool(flag) => *flag,
         Value::Number(number) if number.is_f64() => number
@@ -1039,6 +1040,7 @@ mod tests {
             "2026-03-01T10:00:00Z",
             "2026-03-01T10:00:00+02:00",
             "2026-03-01T10:00:00-0500",
+            "2026-03-01T10:00:00+05",
             "2026-03-01T10:00:00.123Z",
             "2026-03-18t10:00:00z",
         ] {

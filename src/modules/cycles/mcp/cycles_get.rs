@@ -120,7 +120,17 @@ async fn cycles_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
     // The groups: who each issue is assigned to, in the list's order, and who of them is done.
     let assignees = ordered(of_cycle()).pluck(Issue::assignee_user_id).await?;
     let done = ordered(of_kind("completed")).pluck(Issue::assignee_user_id).await?;
-    let group_people = member_users(&ws, assignees.iter().flatten().copied()).await?;
+    // One read of the users: the groups' people and the listed issues' own assignees (the list and the
+    // pluck are two statements, so an issue reassigned between them still names its member).
+    let group_people = member_users(
+        &ws,
+        assignees
+            .iter()
+            .flatten()
+            .chain(issues.iter().filter_map(|issue| issue.assignee_user_id.as_ref()))
+            .copied(),
+    )
+    .await?;
     let groups: Vec<Value> = assignee_groups(
         assignees.iter().map(|assignee| (*assignee, 1)),
         done.iter().map(|assignee| (*assignee, 1)),
@@ -159,7 +169,7 @@ async fn cycles_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
             .map(|team| (team.id, team))
             .collect()
     };
-    // The listed issues are among the cycle's: their assignees are in `group_people` (one read).
+    // Every listed issue's assignee was read with the groups' people (one read).
     let assignee = |issue: &Issue| -> Option<&User> { issue.assignee_user_id.and_then(|id| group_people.get(&id)) };
 
     let now = laravel::now().timestamp();

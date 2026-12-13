@@ -83,6 +83,7 @@ pub fn password_defaults(production: bool) -> PasswordRule {
 pub fn mcp_registry() -> Registry {
     let tools = [
         modules::cycles::tools(),
+        modules::graphs::tools(),
         modules::initiatives::tools(),
         modules::issues::tools(),
         modules::projects::tools(),

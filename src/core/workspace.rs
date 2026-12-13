@@ -609,10 +609,62 @@ impl CurrentWorkspace {
             db::transaction(async |_| {
                 let model = create.await.map_err(foreign_key_violation::<M>)?;
                 self.admit(&model).await?;
+                if let Some(graph) = (&model as &dyn std::any::Any).downcast_ref::<Graph>() {
+                    self.share_graph_owner(graph).await?;
+                }
                 Ok(model)
             })
             .await
         }
+    }
+
+    /// A new graph's owner, read again `FOR SHARE` by key (a current read: a record lock on the live
+    /// row, never a range), and for a milestone its project too (`admit` checked them with a plain
+    /// read, whose snapshot may predate a trash or a force delete). The lock is held until the
+    /// creator's transaction ends, so a force delete that holds the owner (or, for a milestone, its
+    /// project) makes the create wait and then find the owner gone: a graph is never inserted for an
+    /// owner a concurrent force delete has judged graph-less (Task 4.3, controller item A; Task 4.1
+    /// review M3). An owner of an unknown type, or one gone or out of the workspace, is
+    /// `OutsideWorkspace`.
+    async fn share_graph_owner(&self, graph: &Graph) -> laravel::Result<()> {
+        let id = graph.owner_id;
+        let live = match graph.owner_type.as_str() {
+            OWNER_ISSUE => self
+                .query::<Issue>()
+                .filter(Issue::id.eq(id))
+                .shared_lock()
+                .first()
+                .await?
+                .is_some(),
+            OWNER_PROJECT => self.shared_project(id).await?,
+            OWNER_MILESTONE => match self
+                .query::<ProjectMilestone>()
+                .filter(ProjectMilestone::id.eq(id))
+                .shared_lock()
+                .first()
+                .await?
+            {
+                Some(milestone) => self.shared_project(milestone.project_id).await?,
+                None => false,
+            },
+            _ => false,
+        };
+        if live {
+            Ok(())
+        } else {
+            Err(WorkspaceViolation::OutsideWorkspace.into())
+        }
+    }
+
+    /// Whether the live project `id` of this workspace exists, read `FOR SHARE` by key.
+    async fn shared_project(&self, id: u64) -> laravel::Result<bool> {
+        Ok(self
+            .query::<Project>()
+            .filter(Project::id.eq(id))
+            .shared_lock()
+            .first()
+            .await?
+            .is_some())
     }
 
     /// The checks a freshly inserted row must pass before its transaction commits: its references,
@@ -950,14 +1002,11 @@ impl CurrentWorkspace {
     /// another workspace and one that names no row are alike). A row that matches only after the plain
     /// read is not deleted. For the project force delete (D68): the project is trashed first, so
     /// `Graph::created_in` refuses a new graph of it or of its milestones. A creator whose snapshot
-    /// predates the trash (a handler that reads the owner, then creates, in one transaction; `ws.create`
-    /// alone inserts before it reads, so its first read comes after) is caught only when its insert
-    /// precedes `force_delete(project)`'s polymorphic graph count, a current read that then refuses the
-    /// whole delete; an insert after the count waits for the delete (the accepted N1 wait) and then
-    /// commits a graph whose owner is gone, since `admit`'s plain read still sees the live project in
-    /// the old snapshot: an orphan in the same workspace, never another's (ids are not reused). Task
-    /// 4.3 closes it by reading the owner `FOR SHARE` when a graph is created. Locking the owner does
-    /// not hold a graph create (`admit` reads the owner plainly).
+    /// predates the trash (a handler that reads the owner, then creates, in one transaction) is caught
+    /// when its insert precedes `force_delete(project)`'s polymorphic graph count, a current read that
+    /// then refuses the whole delete; an insert after the count waits for the delete (the accepted N1
+    /// wait) and then reads its owner `FOR SHARE` by key (`share_graph_owner`, Task 4.3), a current
+    /// read that finds the project gone, so the create is refused: no orphan graph is committed.
     ///
     /// Unlike `force_delete`, no `deleting` hook runs and no `Deleted` event is dispatched (PHP's
     /// query `delete()`): only for models whose delete has neither (no owned model has a `deleting`
@@ -976,6 +1025,11 @@ impl CurrentWorkspace {
                 M::META.name
             )));
         }
+        let Some(workspace_id) = M::WORKSPACE_ID else {
+            return Err(laravel::Error::msg(
+                "force_delete_all: a directly owned model has its own workspace_id",
+            ));
+        };
         db::transaction(async |_| {
             let keys = self
                 .query_with_trashed::<M>()
@@ -983,11 +1037,6 @@ impl CurrentWorkspace {
                 .order_by(M::META.key)
                 .pluck(M::META.key)
                 .await?;
-            let Some(workspace_id) = M::WORKSPACE_ID else {
-                return Err(laravel::Error::msg(
-                    "force_delete_all: a directly owned model has its own workspace_id",
-                ));
-            };
             let mut deleted = 0;
             for chunk in keys.chunks(KEY_CHUNK) {
                 // The predicate names the key alone (the plan stays on the primary key); the select
@@ -1021,6 +1070,163 @@ impl CurrentWorkspace {
                 deleted += gone;
             }
             Ok(deleted)
+        })
+        .await
+    }
+
+    /// Hard-deletes every row of `C` owned through the one row `parent` (`column` pointing at it), a
+    /// few statements per [`KEY_CHUNK`] rows: PHP's `$graph->references()->delete()` and
+    /// `$graph->edges()->delete()` (Task 4.3 fix round 1, review I4). In one transaction that joins the
+    /// caller's, which must exist (an error outside one):
+    /// 1. `parent` locked `FOR UPDATE` through the door, by key (a record lock; already held by the
+    ///    caller, re-entrant): it is in this workspace and live, or `OutsideWorkspace`;
+    /// 2. the keys of `C` with `column = parent` read plainly (no range lock on `column`'s index,
+    ///    which other workspaces' parents share);
+    /// 3. per chunk of keys, the same foreign-key walk `force_delete` runs, then one `DELETE` by key
+    ///    alone; a chunk that deletes fewer rows than it read refuses the call.
+    ///
+    /// Refused before any statement (an error): `C` not `REMOVABLE`, and any `C` whose
+    /// `in_workspace` is not exactly [`owned_through`] `P` by `column` (compared as compiled SQL), so
+    /// the parent's lock proves every row's workspace. **Precondition (the caller's):** the caller
+    /// has held `parent` locked since before its read view opened, and every writer of `C` rows of
+    /// that parent locks it too (an insert's foreign-key check takes a shared lock on `parent`); the
+    /// plain read then sees every row there is. The graph ingest holds its owner, then the graph,
+    /// and only an ingest under that owner's lock writes a graph's references and edges. No hooks
+    /// and no events (PHP's query `delete()`). Returns how many rows were deleted.
+    pub async fn force_delete_owned_by<C, P>(&self, parent: &P, column: Column<C, u64>) -> laravel::Result<u64>
+    where
+        C: WorkspaceOwned + Model<Key = u64>,
+        P: WorkspaceOwned + Model<Key = u64>,
+    {
+        if !C::REMOVABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: C::META.name }.into());
+        }
+        let proven = PROBE_WORKSPACES
+            .into_iter()
+            .all(|probe| same_sql::<C>(C::in_workspace(probe), owned_through::<C, P>(column, probe)));
+        if !proven {
+            return Err(laravel::Error::msg(format!(
+                "force_delete_owned_by: `{}` is not owned through `{}` by `{}` alone",
+                C::META.name,
+                P::META.name,
+                column.name()
+            )));
+        }
+        let parent_id = *P::META.key.get(parent);
+        db::transaction(async |transaction| {
+            if transaction.level() < 2 {
+                return Err(laravel::Error::msg(
+                    "force_delete_owned_by outside a transaction: the caller must hold the parent locked",
+                ));
+            }
+            self.locked::<P>(parent_id).await?;
+            let keys = __query::<C>()
+                .filter(column.eq(parent_id))
+                .order_by(C::META.key)
+                .pluck(C::META.key)
+                .await?;
+            for chunk in keys.chunks(KEY_CHUNK) {
+                // The rows locked by key alone (the plan stays on the primary key); the select list
+                // adds each row's current parent, so a row repointed since the plain read (a raw write:
+                // the door keeps the column `IMMUTABLE`) refuses the whole call instead of being
+                // deleted where it now lives (review 4.3 fix 1 N2, as `force_delete_all` since 4.2 M1).
+                let rows: Vec<(u64, u64)> = __query::<C>()
+                    .filter(C::META.key.is_in(chunk.to_vec()))
+                    .order_by(C::META.key)
+                    .lock_for_update()
+                    .select_column(C::META.key)
+                    .add_select([column.expr()])
+                    .get()
+                    .await?;
+                if rows.iter().any(|(_, owner)| *owner != parent_id) {
+                    return Err(WorkspaceViolation::OutsideWorkspace.into());
+                }
+                self.refuse_foreign_dependants(C::META.table, chunk.to_vec()).await?;
+                let gone = __query::<C>()
+                    .filter(C::META.key.is_in(chunk.to_vec()))
+                    .delete()
+                    .await?;
+                if gone != chunk.len() as u64 {
+                    return Err(laravel::Error::msg(format!(
+                        "force_delete_owned_by deleted {gone} `{}` rows of the {} it read",
+                        C::META.name,
+                        chunk.len()
+                    )));
+                }
+            }
+            Ok(keys.len() as u64)
+        })
+        .await
+    }
+
+    /// Sets `column` (a timestamp, such as a node's `last_referenced_at`) and `updated_at` to `at` on
+    /// the rows `keys` of this workspace, PHP's `fill(['last_referenced_at' => now()])->save()` for
+    /// rows whose other values did not change, without a read and a write per row (Task 4.3 fix round
+    /// 1, review I4). By key alone, as `force_delete_all` (review 4.3 fix 1 N1): the keys sorted
+    /// ascending, then per [`KEY_CHUNK`] keys the rows locked `FOR UPDATE` by key alone (selecting
+    /// each row's current `workspace_id`; a row of another workspace refuses the whole call,
+    /// `OutsideWorkspace`, fail closed as 4.2 M1) and one `UPDATE` of exactly them by key alone, so
+    /// both statements are served by the primary key (pinned by `EXPLAIN` in the real-server suite)
+    /// and lock only those rows, in ascending key order. A key naming no row is skipped. No hooks and
+    /// no events. Joins the caller's transaction. Refused (an error, before any statement): `M` not
+    /// `UPDATABLE`, not owned by its own `workspace_id`, and a `column` that is the key,
+    /// `workspace_id`, `deleted_at`, `updated_at`, `created_at` or `IMMUTABLE`. Returns how many rows
+    /// changed.
+    pub async fn touch_all<M: WorkspaceOwned + Model<Key = u64>>(
+        &self,
+        keys: &[u64],
+        column: Column<M, Option<Timestamp>>,
+        at: Timestamp,
+    ) -> laravel::Result<u64> {
+        if !M::UPDATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        let name = column.name();
+        let frozen = name == M::META.key.name()
+            || M::WORKSPACE_ID.is_some_and(|workspace_id| workspace_id.name() == name)
+            || M::DELETED_AT.is_some_and(|deleted_at| deleted_at.name() == name)
+            || [UPDATED_AT, CREATED_AT].contains(&name)
+            || M::IMMUTABLE.contains(&name);
+        if frozen {
+            return Err(WorkspaceViolation::Immutable { column: name }.into());
+        }
+        let Some(workspace_id) = M::WORKSPACE_ID.filter(|_| directly_owned::<M>()) else {
+            return Err(laravel::Error::msg(format!(
+                "touch_all locks and writes by key alone: `{}` must be owned by its own workspace_id",
+                M::META.name
+            )));
+        };
+        let mut keys = keys.to_vec();
+        keys.sort_unstable();
+        keys.dedup();
+        db::transaction(async |_| {
+            let mut touched = 0;
+            for chunk in keys.chunks(KEY_CHUNK) {
+                let rows: Vec<(u64, u64)> = __query::<M>()
+                    .filter(M::META.key.is_in(chunk.to_vec()))
+                    .order_by(M::META.key)
+                    .lock_for_update()
+                    .select_column(M::META.key)
+                    .add_select([workspace_id.expr()])
+                    .get()
+                    .await?;
+                if rows.iter().any(|(_, owner)| *owner != self.workspace.id) {
+                    return Err(WorkspaceViolation::OutsideWorkspace.into());
+                }
+                let locked: Vec<u64> = rows.into_iter().map(|(key, _)| key).collect();
+                if locked.is_empty() {
+                    continue;
+                }
+                let mut values = db::Values::new().set(name, at);
+                if M::META.columns.iter().any(|field| field.name == UPDATED_AT) {
+                    values = values.set(UPDATED_AT, at);
+                }
+                touched += __query::<M>()
+                    .filter(M::META.key.is_in(locked))
+                    .update_values(values)
+                    .await?;
+            }
+            Ok(touched)
         })
         .await
     }

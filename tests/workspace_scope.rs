@@ -5673,6 +5673,58 @@ mod phase_4_door {
         door.create(draft).await.err().expect("the door refuses the row")
     }
 
+    /// Task 4.3 (controller item A, review M3 of Task 4.1): a graph create reads its owner `FOR SHARE`
+    /// by key after its insert (a current read, a record lock), and for a milestone its project too,
+    /// so a graph can never be inserted for an owner a concurrent force delete has judged graph-less:
+    /// the create waits for the delete's lock on the owner and then finds it gone.
+    #[laravel::test]
+    async fn a_graph_create_reads_its_owner_for_share_by_key(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = world(&a).await?;
+        let seen = record_statements();
+        let graph = |owner_type: &str, owner_id: u64| {
+            Graph::create()
+                .owner_type(owner_type)
+                .owner_id(owner_id)
+                .title("locked")
+                .summary("s")
+                .stage("planned")
+                .repo("r")
+                .ref_("main")
+        };
+        for (owner_type, owner_id, tables) in [
+            (OWNER_ISSUE, a.issues[0].id, vec!["issues"]),
+            (OWNER_PROJECT, mine.project.id, vec!["projects"]),
+            (
+                OWNER_MILESTONE,
+                mine.milestone.id,
+                vec!["project_milestones", "projects"],
+            ),
+        ] {
+            take(&seen);
+            db::transaction(async |_| ws_a.create(graph(owner_type, owner_id)).await).await?;
+            let statements = take(&seen);
+            let insert = statements
+                .iter()
+                .position(|statement| statement.starts_with("insert into `graphs`"))
+                .expect("the insert");
+            for table in tables {
+                let lock = statements
+                    .iter()
+                    .position(|statement| {
+                        statement.starts_with("select")
+                            && statement.contains(&format!("from `{table}`"))
+                            && statement.contains(&format!("`{table}`.`id` = ?"))
+                            && (statement.ends_with("for share") || statement.ends_with("lock in share mode"))
+                    })
+                    .unwrap_or_else(|| panic!("{owner_type}: no shared lock of {table}: {statements:#?}"));
+                assert!(insert < lock, "{owner_type}: the owner is read after the insert");
+            }
+        }
+        Ok(())
+    }
+
     #[laravel::test]
     async fn new_graph_rows_need_parents_of_the_workspace_and_members(app: Application) -> laravel::Result<()> {
         let (a, b) = two_workspaces(&app).await?;
@@ -6848,6 +6900,152 @@ mod phase_4_door {
             .find(|statement| statement.starts_with("delete from `graphs`"))
             .expect("the delete");
         assert!(by_key_alone(delete), "the delete: {delete}");
+        Ok(())
+    }
+
+    /// Task 4.3 fix round 1 (review I4): `force_delete_owned_by` deletes the rows of one locked
+    /// parent only, by key, at most 500 keys per statement, with the foreign-key walk once per chunk;
+    /// it refuses a model not owned through that parent, a call outside a transaction and a parent of
+    /// another workspace, and deletes nothing then.
+    #[laravel::test]
+    async fn force_delete_owned_by_deletes_one_parents_rows_in_chunks(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let theirs = world(&b).await?;
+        ws_a.insert_all((0..601).map(node_row).collect()).await?;
+        let nodes = ws_a
+            .query::<GraphNode>()
+            .order_by(GraphNode::id)
+            .pluck(GraphNode::id)
+            .await?;
+        let graph = graph_of(&a, OWNER_ISSUE, a.issues[0].id).await?;
+        let other = graph_of(&a, OWNER_ISSUE, a.issues[1].id).await?;
+        ws_a.insert_all(nodes.iter().map(|node| reference_row(graph.id, *node)).collect())
+            .await?;
+        ws_a.insert_all(vec![reference_row(other.id, nodes[0])]).await?;
+
+        // Refusals first: nothing is deleted.
+        let outside = ws_a
+            .force_delete_owned_by::<GraphReference, Graph>(&graph, GraphReference::graph_id)
+            .await;
+        assert!(outside.is_err(), "outside a transaction");
+        let not_through = db::transaction(async |_| {
+            ws_a.force_delete_owned_by::<GraphEdge, GraphNode>(
+                &ws_a.query::<GraphNode>().first().await?.unwrap(),
+                GraphEdge::source_node_id,
+            )
+            .await
+        })
+        .await;
+        assert!(
+            not_through.is_err(),
+            "an edge is owned through its graph, not through its source node"
+        );
+        let foreign = db::transaction(async |_| {
+            ws_a.force_delete_owned_by::<GraphReference, Graph>(&theirs.graphs[0], GraphReference::graph_id)
+                .await
+        })
+        .await;
+        assert_eq!(violation(&foreign.unwrap_err()), &WorkspaceViolation::OutsideWorkspace);
+        assert_eq!(ws_a.query::<GraphReference>().count().await?, 602);
+
+        let seen = record_statements();
+        take(&seen);
+        let deleted = db::transaction(async |_| {
+            ws_a.lock(&graph).await?;
+            ws_a.force_delete_owned_by::<GraphReference, Graph>(&graph, GraphReference::graph_id)
+                .await
+        })
+        .await?;
+        let statements = take(&seen);
+        assert_eq!(deleted, 601);
+        let deletes: Vec<&String> = statements
+            .iter()
+            .filter(|statement| statement.starts_with("delete from `graph_references`"))
+            .collect();
+        assert_eq!(deletes.len(), 2, "601 keys, two chunks: {deletes:#?}");
+        assert!(
+            deletes.iter().all(
+                |statement| statement.contains("`graph_references`.`id` in (") && !statement.contains("`graph_id`")
+            )
+        );
+        assert_eq!(
+            ws_a.query::<GraphReference>().pluck(GraphReference::graph_id).await?,
+            [other.id],
+            "the other graph's reference stays"
+        );
+        assert_eq!(ws_a.query::<GraphNode>().count().await?, 601, "nodes stay");
+        let ws_b = b.door().await?;
+        assert_eq!(
+            ws_b.query::<GraphReference>().pluck(GraphReference::id).await?,
+            [theirs.reference.id],
+            "B's reference stays"
+        );
+        Ok(())
+    }
+
+    /// Task 4.3 fix round 1 (review I4): `touch_all` stamps a timestamp column and `updated_at` on the
+    /// door's rows only, one statement per 500 keys, and refuses a frozen column.
+    #[laravel::test]
+    async fn touch_all_stamps_this_workspaces_rows_only(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = node_of(&a).await?;
+        let theirs = node_of(&b).await?;
+        let at: laravel::time::Timestamp = "2026-02-01T10:00:00Z".parse().unwrap();
+        let refused = ws_a.touch_all::<GraphNode>(&[mine.id], GraphNode::created_at, at).await;
+        assert_eq!(
+            violation(&refused.unwrap_err()),
+            &WorkspaceViolation::Immutable { column: "created_at" }
+        );
+        // A row of another workspace refuses the whole call (fail closed, review 4.3 fix 1 N1); a key
+        // naming no row is skipped.
+        let foreign = db::transaction(async |_| {
+            ws_a.touch_all::<GraphNode>(&[mine.id, theirs.id], GraphNode::last_referenced_at, at)
+                .await
+        })
+        .await;
+        assert_eq!(violation(&foreign.unwrap_err()), &WorkspaceViolation::OutsideWorkspace);
+        assert_ne!(
+            GraphNode::query()
+                .filter(GraphNode::id.eq(mine.id))
+                .first()
+                .await?
+                .unwrap()
+                .last_referenced_at,
+            Some(at),
+            "nothing touched on a refusal"
+        );
+        let seen = record_statements();
+        take(&seen);
+        let touched = ws_a
+            .touch_all::<GraphNode>(&[9_999_999, mine.id], GraphNode::last_referenced_at, at)
+            .await?;
+        assert_eq!(touched, 1);
+        // By key alone: the lock and the update name the key and no scope column.
+        let statements: Vec<String> = take(&seen)
+            .into_iter()
+            .filter(|statement| statement.contains("`graph_nodes`"))
+            .collect();
+        let predicate = |statement: &String| statement.split_once(" where ").map_or("", |(_, p)| p).to_owned();
+        assert_eq!(statements.len(), 2, "{statements:#?}");
+        assert!(statements[0].starts_with("select") && statements[0].contains("for update"));
+        assert!(statements[1].starts_with("update"));
+        for statement in &statements {
+            let predicate = predicate(statement);
+            assert!(
+                predicate.contains("`graph_nodes`.`id` in (") && !predicate.contains("`workspace_id`"),
+                "by key alone: {statement}"
+            );
+        }
+        let reread = |id| GraphNode::query().filter(GraphNode::id.eq(id)).first();
+        let mine = reread(mine.id).await?.unwrap();
+        assert_eq!((mine.last_referenced_at, mine.updated_at), (Some(at), Some(at)));
+        let theirs_after = reread(theirs.id).await?.unwrap();
+        assert_eq!(
+            theirs_after.last_referenced_at, theirs.last_referenced_at,
+            "B's node untouched"
+        );
         Ok(())
     }
 

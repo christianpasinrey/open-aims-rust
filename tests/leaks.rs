@@ -5877,3 +5877,129 @@ mod phase_3_task_10 {
     }
 }
 // ---- end Phase 3 task 10 ----
+
+// ---- Phase 4 task 3 ----
+/// `graphs-attach` with what only workspace B has: B's issue by identifier, project by slug,
+/// milestone by id and by name with B's project slug answer exactly what a missing one answers; an
+/// edge to a canonical key that only B has is "not an existing node key" like a key nobody has; and
+/// nothing of B is written.
+mod phase_4_task_3 {
+    use super::*;
+    use app::modules::graphs::models::{Graph, GraphEdge, GraphNode, GraphReference};
+    use serde_json::Value;
+    use support::mcp::{call_tool, error_text};
+
+    fn payload(owner_type: &str, owner: &str, edges: Value) -> Value {
+        json!({
+            "owner_type": owner_type,
+            "owner": owner,
+            "title": "Leak probe",
+            "summary": "Probe.",
+            "stage": "planned",
+            "repo": "acme",
+            "ref": "main",
+            "references": [{
+                "id": "a", "file": "src/A.php", "context": "backend", "role": "model", "change": "read",
+                "description": "d", "purpose": "p", "summary": "s", "functions": [],
+            }],
+            "edges": edges,
+        })
+    }
+
+    async fn rows_of(workspace_id: u64) -> laravel::Result<[u64; 4]> {
+        let graphs = Graph::query()
+            .filter(Graph::workspace_id.eq(workspace_id))
+            .pluck(Graph::id)
+            .await?;
+        Ok([
+            graphs.len() as u64,
+            GraphNode::query()
+                .filter(GraphNode::workspace_id.eq(workspace_id))
+                .count()
+                .await?,
+            GraphReference::query()
+                .filter(GraphReference::graph_id.is_in(graphs.clone()))
+                .count()
+                .await?,
+            GraphEdge::query()
+                .filter(GraphEdge::graph_id.is_in(graphs))
+                .count()
+                .await?,
+        ])
+    }
+
+    #[laravel::test]
+    async fn leak_graphs_attach_answers_bs_owners_and_keys_like_missing_ones(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let b_project =
+            create!(Project::factory() { workspace: &b.workspace, name: "Secret project", slug: "b-secret" }).await?;
+        let b_milestone = create!(ProjectMilestone::factory() { project: &b_project, name: "Secret" }).await?;
+        // B's own graph: its canonical key `acme:src/OnlyInB.php` exists in B only.
+        let mut in_b = payload("issue", &format!("{}-1", b.team.key), json!([]));
+        in_b["references"][0]["file"] = json!("src/OnlyInB.php");
+        let made = call_tool(&app, &b.user, "graphs-attach", in_b).await;
+        assert_eq!(made["isError"], false, "{made}");
+        let before = rows_of(b.workspace.id).await?;
+        let missing_id = b_milestone.id + 1_000_000;
+
+        let answer = async |owner_type: &str, owner: &str, project_slug: Option<&str>, edges: Value| {
+            let mut arguments = payload(owner_type, owner, edges);
+            if let Some(slug) = project_slug {
+                arguments["project_slug"] = json!(slug);
+            }
+            error_text(&call_tool(&app, &a.user, "graphs-attach", arguments).await).to_owned()
+        };
+        let a_issue = format!("{}-1", a.team.key);
+        let cases = [
+            (
+                answer("issue", &format!("{}-1", b.team.key), None, json!([])).await,
+                answer("issue", "ZZZ-1", None, json!([]))
+                    .await
+                    .replace("ZZZ", &b.team.key),
+            ),
+            (
+                answer("project", "b-secret", None, json!([])).await,
+                answer("project", "nope", None, json!([]))
+                    .await
+                    .replace("nope", "b-secret"),
+            ),
+            (
+                answer("milestone", &b_milestone.id.to_string(), None, json!([])).await,
+                answer("milestone", &missing_id.to_string(), None, json!([]))
+                    .await
+                    .replace(&missing_id.to_string(), &b_milestone.id.to_string()),
+            ),
+            (
+                answer("milestone", "Secret", Some("b-secret"), json!([])).await,
+                answer("milestone", "Secret", Some("nope"), json!([]))
+                    .await
+                    .replace("nope", "b-secret"),
+            ),
+            (
+                answer(
+                    "issue",
+                    &a_issue,
+                    None,
+                    json!([{ "from": "a", "to": "acme:src/OnlyInB.php", "relation": "uses" }]),
+                )
+                .await,
+                answer(
+                    "issue",
+                    &a_issue,
+                    None,
+                    json!([{ "from": "a", "to": "acme:src/Nowhere.php", "relation": "uses" }]),
+                )
+                .await
+                .replace("Nowhere", "OnlyInB"),
+            ),
+        ];
+        for (foreign, missing) in cases {
+            assert_eq!(foreign, missing);
+            assert!(!foreign.contains("Secret project"), "{foreign}");
+        }
+        assert_eq!(rows_of(b.workspace.id).await?, before, "nothing of B written");
+        assert_eq!(rows_of(a.workspace.id).await?, [0, 0, 0, 0], "nothing of A written");
+        Ok(())
+    }
+}
+// ---- end Phase 4 task 3 ----

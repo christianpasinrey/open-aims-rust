@@ -5090,3 +5090,524 @@ fn a_row_moved_to_another_workspace_between_the_read_and_the_lock_is_never_delet
     });
 }
 // ---- end Phase 4 task 2 ----
+
+// ---- Phase 4 task 3 ----
+/// Task 4.3, controller item A (Task 4.1 review M3): a graph create whose snapshot predates a project's
+/// trash, racing the project's force delete, never leaves an orphan graph. Forced order: the creator
+/// opens its snapshot (the project live), the project is trashed, the force delete runs its checks
+/// (the polymorphic graph count finds none) and is held in its cascade by a side transaction; the
+/// creator inserts the graph (it queues on the force delete's lock), the side and the force delete
+/// commit. The creator's plain ownership check still sees the project in its old snapshot; its
+/// `FOR SHARE` read of the owner by key is a current read and finds the project gone: the create is
+/// refused and nothing is left. Red without that read: the graph committed for a deleted project.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_graph_create_racing_a_project_force_delete_leaves_no_orphan() {
+    use app::modules::graphs::models::{Graph, OWNER_PROJECT};
+    use app::modules::projects::lifecycle::force_delete_project;
+    real_test("graph_orphan", 0, async |w| {
+        let ws_a = w.door(&w.ada.user).await;
+        let project = w.project("orphan").await;
+        db::query!(
+            "INSERT INTO project_teams (project_id, team_id, created_at, updated_at) \
+             VALUES ({project.id}, {w.team.id}, NOW(), NOW())"
+        )
+        .update()
+        .await
+        .expect("the project on the team");
+        let (snapshot_tx, snapshot_rx) = tokio::sync::oneshot::channel::<bool>();
+        let (go_tx, go_rx) = tokio::sync::oneshot::channel::<()>();
+        let creator = db::transaction(async |_| {
+            // The creator's snapshot opens here, with the project live.
+            let live = ws_a
+                .query::<Project>()
+                .filter(Project::id.eq(project.id))
+                .exists()
+                .await?;
+            let _ = snapshot_tx.send(live);
+            let _ = go_rx.await;
+            ws_a.create(
+                Graph::create()
+                    .owner_type(OWNER_PROJECT)
+                    .owner_id(project.id)
+                    .title("orphan?")
+                    .summary("s")
+                    .stage("planned")
+                    .repo("acme/app")
+                    .ref_("main"),
+            )
+            .await
+            .map(|_| ())
+        });
+        let (side_tx, side_rx) = tokio::sync::oneshot::channel::<()>();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = db::transaction(async |_| {
+            db::query!("SELECT id FROM project_teams WHERE project_id = {project.id} FOR SHARE")
+                .select()
+                .await?;
+            let _ = side_tx.send(());
+            let _ = release_rx.await;
+            Ok(())
+        });
+        let deleter = async {
+            assert!(
+                snapshot_rx.await.expect("the creator's snapshot"),
+                "the project was live"
+            );
+            trash_project(&ws_a, &project).await.expect("trashed");
+            side_rx.await.expect("the side transaction holds the link");
+            force_delete_project(&ws_a, &project).await
+        };
+        let control = async {
+            // The force delete waits in its cascade: its checks are done.
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.blocking_table == "project_teams")
+            {
+                assert!(Instant::now() < deadline, "the force delete never reached its cascade");
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = go_tx.send(());
+            // Let the creator's insert reach the force delete's locks before releasing.
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.requesting_table == "graphs" || wait.requesting_table == "projects")
+                && Instant::now() < deadline
+            {
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = release_tx.send(());
+        };
+        let (created, side, deleted, ()) = tokio::join!(Box::pin(creator), Box::pin(side), deleter, control);
+        side.expect("the side transaction");
+        eprintln!("[real_server] graph_orphan: force delete {deleted:?}, racing create {created:?}");
+        assert!(deleted.is_ok(), "the force delete: {deleted:?}");
+        let error = created.expect_err("the create of a graph for a deleted project is refused");
+        assert_eq!(
+            error.downcast_ref::<app::core::workspace::WorkspaceViolation>(),
+            Some(&app::core::workspace::WorkspaceViolation::OutsideWorkspace),
+            "{error}"
+        );
+        let orphans = db::query!(
+            "SELECT COUNT(*) AS n FROM graphs WHERE owner_type = {OWNER_PROJECT} AND owner_id = {project.id}"
+        )
+        .select()
+        .await
+        .expect("graphs of the project");
+        assert_eq!(orphans[0].try_get::<i64>("n").expect("n"), 0, "no orphan graph");
+    });
+}
+
+/// A graph payload of one reference (file `file`, class `class`) with one function, for the probes.
+fn probe_payload(title: &str, file: &str) -> app::modules::graphs::payload::GraphPayload {
+    app::modules::graphs::payload::validate(&json!({
+        "title": title, "summary": "s", "stage": "planned", "repo": "acme", "ref": "main",
+        "references": [{
+            "id": "r", "file": file, "context": "backend", "role": "model", "change": "added",
+            "namespace": "App", "class": "Shared", "class_type": "class",
+            "description": "d", "purpose": "p", "summary": "s",
+            "functions": [{ "name": "run", "signature": "run()", "visibility": "public", "summary": "s" }],
+        }],
+    }))
+    .expect("a valid payload")
+}
+
+/// Holds this workspace's row `FOR UPDATE` in its own transaction until `release` fires: every insert
+/// with a foreign key to `workspaces` (a graph, a node) waits behind it, so the probes can gate
+/// writers after their owner locks and their first plain reads.
+async fn hold_workspace_row(
+    workspace_id: u64,
+    held: tokio::sync::oneshot::Sender<()>,
+    release: tokio::sync::oneshot::Receiver<()>,
+) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        db::query!("SELECT id FROM workspaces WHERE id = {workspace_id} FOR UPDATE")
+            .select()
+            .await?;
+        let _ = held.send(());
+        let _ = release.await;
+        Ok(())
+    })
+    .await
+}
+
+/// Waits until `count` row lock waits on `table` are listed (or 10 s pass).
+async fn until_waiting_on(table: &str, count: usize) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while current_lock_waits()
+        .await
+        .iter()
+        .filter(|wait| wait.blocking_table == table)
+        .count()
+        < count
+    {
+        assert!(Instant::now() < deadline, "no {count} waits on {table}");
+        laravel::task::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// Task 4.3 fix round 1, review I1 (ruling D83): two attaches to two issues that name the same new
+/// node, forced to overlap (both open their read view, then both insert the node). Both succeed and
+/// share one node: the loser's duplicate key reruns its whole root with a fresh snapshot. Red on the
+/// first version: the loser's re-read could not see the winner's row (REPEATABLE READ) and failed.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn concurrent_first_attaches_of_one_new_node_both_succeed() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("graph_shared_node", 2, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        let side = hold_workspace_row(w.workspace.id, held_tx, release_rx);
+        let attach = async |number: u64, title: &str| {
+            let owner = GraphOwner::Issue(Box::new(w.issue(number).clone()));
+            ingest(&ws, &owner, &probe_payload(title, "src/Shared.php"), w.ada.user.id).await
+        };
+        let attaches = async {
+            held_rx.await.expect("the workspace row is held");
+            tokio::join!(attach(1, "one"), attach(2, "two"))
+        };
+        let control = async {
+            // Both wait on the workspace row (their graph inserts), their views already open.
+            until_waiting_on("workspaces", 2).await;
+            let _ = release_tx.send(());
+        };
+        let (side, (one, two), ()) = tokio::join!(Box::pin(side), attaches, control);
+        side.expect("the side transaction");
+        eprintln!(
+            "[real_server] graph_shared_node: {:?} / {:?}",
+            one.as_ref().map(|g| g.id),
+            two.as_ref().map(|g| g.id)
+        );
+        assert!(one.is_ok() && two.is_ok(), "both attaches succeed: {one:?} {two:?}");
+        let nodes = w
+            .count(sql(format!(
+                "SELECT COUNT(*) FROM graph_nodes WHERE workspace_id = {} AND `key` = 'acme:src/Shared.php'",
+                w.workspace.id
+            )))
+            .await;
+        assert_eq!(nodes, 1, "one shared node");
+    });
+}
+
+/// A milestone of `project` named `name`.
+async fn milestone_of(project: &Project, name: &str) -> ProjectMilestone {
+    create!(ProjectMilestone::factory() { project_id: project.id, name: name })
+        .await
+        .expect("a milestone")
+}
+
+/// Task 4.3 fix round 1, review I2: an attach to a milestone against a trash of its project. The
+/// attach holds its owner locks and waits (gated); the trash starts and waits; then both run. No
+/// deadlock, no failure: the attach locks the project first, like every project write. Red on the
+/// first version (milestone first, then the project at the graph's owner check): a deadlock.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_milestone_attach_and_its_projects_trash_never_deadlock() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("graph_milestone_trash", 0, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let project = w.project("trashed-while-attaching").await;
+        let milestone = milestone_of(&project, "M").await;
+        let before = w.lock_errors().await;
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        let (attach_waits_tx, attach_waits_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = hold_workspace_row(w.workspace.id, held_tx, release_rx);
+        let owner = GraphOwner::Milestone(milestone.clone(), Box::new(project.clone()));
+        let attach = async {
+            held_rx.await.expect("the workspace row is held");
+            ingest(&ws, &owner, &probe_payload("m", "src/M.php"), w.ada.user.id).await
+        };
+        let trash = async {
+            attach_waits_rx.await.expect("the attach holds its owner");
+            trash_project(&ws, &project).await
+        };
+        let control = async {
+            until_waiting_on("workspaces", 1).await;
+            let _ = attach_waits_tx.send(());
+            // The trash waits on the attach's locks (the project now, the milestone before).
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.requesting_table == "projects" || wait.requesting_table == "project_milestones")
+            {
+                assert!(Instant::now() < deadline, "the trash never waited on the attach");
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = release_tx.send(());
+        };
+        let (side, attached, trashed, ()) = tokio::join!(Box::pin(side), attach, trash, control);
+        side.expect("the side transaction");
+        let seen = w.lock_errors().await - before;
+        eprintln!(
+            "[real_server] graph_milestone_trash: attach {:?}, trash {trashed:?}, deadlocks {}",
+            attached.as_ref().map(|g| g.version),
+            seen.deadlocks
+        );
+        assert!(trashed.is_ok(), "the trash: {trashed:?}");
+        assert!(attached.is_ok(), "the attach (first in line): {attached:?}");
+        assert_eq!(seen.deadlocks, 0, "no deadlock");
+    });
+}
+
+/// Task 4.3 fix round 1, review I3: two attaches of one title to one milestone, the second started
+/// while the first holds its owner locks (gated). The second waits on the project row before any
+/// read view opens, then replaces: versions 1 and 2, never a failure. Red on the first version: the
+/// second opened its view in the milestone lock, missed the first graph and hit the unique title key.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn two_same_title_attaches_to_one_milestone_give_versions_one_and_two() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("graph_milestone_title", 0, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let project = w.project("one-milestone").await;
+        let milestone = milestone_of(&project, "M").await;
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        let (first_waits_tx, first_waits_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = hold_workspace_row(w.workspace.id, held_tx, release_rx);
+        let owner = GraphOwner::Milestone(milestone.clone(), Box::new(project.clone()));
+        let first = async {
+            held_rx.await.expect("the workspace row is held");
+            ingest(&ws, &owner, &probe_payload("same", "src/A.php"), w.ada.user.id).await
+        };
+        let second = async {
+            first_waits_rx.await.expect("the first holds its owner");
+            ingest(&ws, &owner, &probe_payload("same", "src/A.php"), w.ada.user.id).await
+        };
+        let control = async {
+            until_waiting_on("workspaces", 1).await;
+            let _ = first_waits_tx.send(());
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.requesting_table == "projects" || wait.requesting_table == "project_milestones")
+            {
+                assert!(Instant::now() < deadline, "the second never waited on the first");
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = release_tx.send(());
+        };
+        let (side, first, second, ()) = tokio::join!(Box::pin(side), first, second, control);
+        side.expect("the side transaction");
+        eprintln!(
+            "[real_server] graph_milestone_title: {:?} then {:?}",
+            first.as_ref().map(|g| g.version),
+            second.as_ref().map(|g| g.version)
+        );
+        assert_eq!(first.expect("the first attach").version, 1);
+        assert_eq!(second.expect("the second attach replaces").version, 2);
+    });
+}
+
+/// Task 4.3 fix round 2 (review N1, N2): the lock and the write of `touch_all` and of
+/// `force_delete_owned_by`, as the door sends them, are served by the primary key (`EXPLAIN`), for a
+/// small workspace inside a larger `graph_nodes` (another workspace holds 300 nodes): they take record
+/// locks on the rows named only. Red with the old scoped `UPDATE … WHERE workspace_id = ? AND id IN`.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_node_touch_and_the_owned_rows_delete_use_the_primary_key() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::models::{Graph, GraphNode, GraphReference};
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("graph_touch_plans", 1, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        for n in 0..300 {
+            let (key, hash) = (format!("b:{n}"), format!("{n:064}"));
+            db::query!(
+                "INSERT INTO graph_nodes (workspace_id, `key`, key_hash, kind, repo, created_at, updated_at) \
+                 VALUES ({workspace_b.id}, {key}, {hash}, 'file', 'b', NOW(), NOW())"
+            )
+            .update()
+            .await
+            .expect("a node of B");
+        }
+        let owner = GraphOwner::Issue(Box::new(w.issue(1).clone()));
+        let graph = ingest(&ws, &owner, &probe_payload("plans", "src/P.php"), w.ada.user.id)
+            .await
+            .expect("A's graph");
+        let nodes: Vec<u64> = GraphNode::query()
+            .filter(GraphNode::workspace_id.eq(w.workspace.id))
+            .order_by(GraphNode::id)
+            .pluck(GraphNode::id)
+            .await
+            .expect("A's nodes");
+        let references: Vec<u64> = GraphReference::query()
+            .filter(GraphReference::graph_id.eq(graph.id))
+            .order_by(GraphReference::id)
+            .pluck(GraphReference::id)
+            .await
+            .expect("A's references");
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(String, String)>::new()));
+        let sink = std::sync::Arc::clone(&captured);
+        db::manager().before_executing(move |query| {
+            let sql = query.sql.to_lowercase();
+            let kind = if sql.starts_with("update `graph_nodes`") {
+                Some("touch update")
+            } else if sql.contains("from `graph_nodes`") && sql.contains("for update") {
+                Some("touch lock")
+            } else if sql.starts_with("delete from `graph_references`") {
+                Some("delete")
+            } else if sql.contains("from `graph_references`") && sql.contains("for update") {
+                Some("delete lock")
+            } else {
+                None
+            };
+            if let Some(kind) = kind {
+                sink.lock().unwrap().push((kind.to_owned(), query.sql.clone()));
+            }
+            Ok(())
+        });
+        let at: laravel::time::Timestamp = "2026-01-16T10:00:00Z".parse().unwrap();
+        let rolled_back: laravel::Result<()> = db::transaction(async |_| {
+            ws.touch_all::<GraphNode>(&nodes, GraphNode::last_referenced_at, at)
+                .await?;
+            let graph = ws.lock(&graph).await?;
+            ws.force_delete_owned_by::<GraphReference, Graph>(&graph, GraphReference::graph_id)
+                .await?;
+            Err(laravel::Error::msg("roll back"))
+        })
+        .await;
+        assert!(rolled_back.is_err());
+        let statements = captured.lock().unwrap().clone();
+        assert_eq!(
+            statements.iter().map(|(kind, _)| kind.as_str()).collect::<Vec<_>>(),
+            ["touch lock", "touch update", "delete lock", "delete"],
+            "{statements:#?}"
+        );
+        for (kind, statement) in statements {
+            let (table, mut ids) = if kind.starts_with("touch") {
+                ("graph_nodes", nodes.clone().into_iter())
+            } else {
+                ("graph_references", references.clone().into_iter())
+            };
+            let mut inlined = String::new();
+            for (n, part) in statement.split('?').enumerate() {
+                if n > 0 {
+                    let before = inlined.to_lowercase();
+                    let value = if before.ends_with("`workspace_id` = ") {
+                        w.workspace.id.to_string()
+                    } else if before.ends_with("` = ") && !before.contains(" where ") {
+                        "'2026-01-16 10:00:00'".to_owned()
+                    } else {
+                        ids.next().expect("one id per key placeholder").to_string()
+                    };
+                    inlined.push_str(&value);
+                }
+                inlined.push_str(part);
+            }
+            let plan = db::default_connection()
+                .expect("a connection")
+                .query(sql(format!("EXPLAIN {inlined}")))
+                .select()
+                .await
+                .expect("EXPLAIN");
+            let keys: Vec<Option<String>> = plan
+                .iter()
+                .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some(table))
+                .map(|row| row.try_get::<Option<String>>("key").expect("key"))
+                .collect();
+            eprintln!("[real_server] graph_touch_plans: the {kind}'s plan uses {keys:?}");
+            assert_eq!(
+                keys,
+                [Some("PRIMARY".to_owned())],
+                "the {kind} is served by the primary key"
+            );
+        }
+    });
+}
+
+/// Task 4.3 fix round 2 (review N2): `force_delete_owned_by` re-reads each row's parent with its lock
+/// by key and refuses a row repointed since its plain read. Forced: a side transaction repoints one of
+/// graph G's references to graph H with raw SQL and holds the row; the delete of G's references reads
+/// the keys plainly (the snapshot still says G), queues on the row lock, the side commits, the locking
+/// read sees H: refused, H's reference kept. Red with the delete by key and no re-check (H's row gone).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_reference_repointed_between_the_read_and_the_lock_is_never_deleted() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::models::{Graph, GraphReference};
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("repointed_reference", 2, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let attach = async |number: u64, title: &str, file: &str| {
+            let owner = GraphOwner::Issue(Box::new(w.issue(number).clone()));
+            ingest(&ws, &owner, &probe_payload(title, file), w.ada.user.id)
+                .await
+                .expect("a graph")
+        };
+        let g = attach(1, "g", "src/G.php").await;
+        let h = attach(2, "h", "src/H.php").await;
+        let moved = GraphReference::query()
+            .filter(GraphReference::graph_id.eq(g.id))
+            .order_by(GraphReference::id)
+            .first()
+            .await
+            .expect("a read")
+            .expect("a reference of G");
+        let (moved_tx, moved_rx) = tokio::sync::oneshot::channel::<()>();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = db::transaction(async |_| {
+            db::query!("UPDATE graph_references SET graph_id = {h.id} WHERE id = {moved.id}")
+                .update()
+                .await?;
+            let _ = moved_tx.send(());
+            let _ = release_rx.await;
+            Ok(())
+        });
+        let delete = async {
+            moved_rx.await.expect("the side repointed the reference");
+            db::transaction(async |_| {
+                let g = ws.lock(&g).await?;
+                ws.force_delete_owned_by::<GraphReference, Graph>(&g, GraphReference::graph_id)
+                    .await
+            })
+            .await
+        };
+        let control = async {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.requesting_table == "graph_references")
+            {
+                assert!(
+                    Instant::now() < deadline,
+                    "the delete never queued on the repointed row"
+                );
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = release_tx.send(());
+        };
+        let (side, deleted, ()) = tokio::join!(Box::pin(side), delete, control);
+        side.expect("the side transaction");
+        eprintln!("[real_server] repointed_reference: the delete after the repoint: {deleted:?}");
+        let error = deleted.expect_err("a row now under H is refused, not deleted");
+        assert_eq!(
+            error.downcast_ref::<app::core::workspace::WorkspaceViolation>(),
+            Some(&app::core::workspace::WorkspaceViolation::OutsideWorkspace),
+            "{error}"
+        );
+        let kept = w
+            .count(sql(format!(
+                "SELECT COUNT(*) FROM graph_references WHERE id = {}",
+                moved.id
+            )))
+            .await;
+        assert_eq!(kept, 1, "H's reference stays");
+    });
+}
+// ---- end Phase 4 task 3 ----

@@ -134,6 +134,44 @@ async fn every_route_id_answers_as_before(app: Application) -> laravel::Result<(
     Ok(())
 }
 
+/// The cycle number is a `u32` narrowing of the shared reader (`cycles::lookup::route_number`): past
+/// `u32::MAX` a number names no cycle (it was a `u32` parse before Task 4.2, review 4.2 m5), and
+/// leading zeros name the cycle the digits do.
+#[laravel::test]
+async fn cycle_numbers_stop_at_the_u32_boundary(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let team = a.team.key.clone();
+    let now = laravel::now().timestamp();
+    create!(Cycle::factory() {
+        team: &a.team,
+        number: 1_u32,
+        starts_at: now - laravel::time::ToSpan::hours(24),
+        ends_at: now + laravel::time::ToSpan::hours(24),
+    })
+    .await?;
+    let mut seen = Vec::new();
+    for number in ["4294967295", "4294967296", "4294967297", "18446744073709551615", "0001"] {
+        let uri = format!("/cycles/{number}?team={team}");
+        let response = app
+            .get(&uri)
+            .acting_as(&a.user)
+            .header("accept", "application/json")
+            .await;
+        seen.push(answer("GET", &uri.replace(&team, "{TEAM}"), &response));
+    }
+    assert_eq!(
+        seen,
+        [
+            r#"GET /cycles/4294967295?team={TEAM} -> 404 {"message":"Cycle not found."}"#,
+            r#"GET /cycles/4294967296?team={TEAM} -> 404 {"message":"Cycle not found."}"#,
+            r#"GET /cycles/4294967297?team={TEAM} -> 404 {"message":"Cycle not found."}"#,
+            r#"GET /cycles/18446744073709551615?team={TEAM} -> 404 {"message":"Cycle not found."}"#,
+            "GET /cycles/0001?team={TEAM} -> 200 <not JSON>",
+        ]
+    );
+    Ok(())
+}
+
 const EXPECTED: &str = r#"
 GET /views/+5 -> 404 {"message":"Not Found"}
 GET /views/abc -> 404 {"message":"Not Found"}
