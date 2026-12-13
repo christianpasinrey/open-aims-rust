@@ -755,10 +755,11 @@ pub async fn ingest(
     let endpoints = local_endpoints(payload);
     let planned: HashSet<&str> = plan.nodes.iter().map(|node| node.key.as_str()).collect();
     let mut extra: Vec<String> = Vec::new();
+    let mut seen: HashSet<&str> = HashSet::new();
     for edge in &payload.edges {
         for endpoint in [&edge.from, &edge.to] {
             let key = endpoints.get(endpoint.as_str()).unwrap_or(endpoint);
-            if !planned.contains(key.as_str()) && !extra.contains(key) {
+            if !planned.contains(key.as_str()) && seen.insert(key.as_str()) {
                 extra.push(key.clone());
             }
         }
