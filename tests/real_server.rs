@@ -6992,21 +6992,16 @@ fn the_drop_guard_kills_from_the_one_connection_it_reads_with() {
         let sibling_url = format!("{url}_drop");
         let sibling = database_in(&sibling_url).expect("a name").to_owned();
         assert_harness_database(&sibling);
-        db::default_connection()
-            .expect("a connection")
-            .query(sql(format!("CREATE DATABASE IF NOT EXISTS `{sibling}`")))
-            .unprepared()
-            .await
-            .expect("the sibling database");
         let mut sibling_env = w.guard.env.clone();
         for (key, value) in &mut sibling_env {
             if *key == "DATABASE_URL" {
                 value.clone_from(&sibling_url);
             }
         }
-        // The pool of the guard's application: one connection for every statement.
+        // The pool of the guard's application (on the harness database, so a failure here leaves
+        // nothing behind): one connection for every statement.
         let ids = std::thread::spawn({
-            let env = sibling_env.clone();
+            let env = w.guard.env.clone();
             move || {
                 let runtime = tokio::runtime::Builder::new_current_thread()
                     .enable_all()
@@ -7035,6 +7030,12 @@ fn the_drop_guard_kills_from_the_one_connection_it_reads_with() {
         .expect("the pool probe");
         eprintln!("[real_server] drop_guard: two statements at once ran on connections {ids:?}");
         assert_eq!(ids.0, ids.1, "the guard's pool has one connection");
+        db::default_connection()
+            .expect("a connection")
+            .query(sql(format!("CREATE DATABASE IF NOT EXISTS `{sibling}`")))
+            .unprepared()
+            .await
+            .expect("the sibling database");
 
         // A holder: a transaction on the sibling database with a table lock the drop would wait for.
         let holder_app = test_application(&sibling_env);
