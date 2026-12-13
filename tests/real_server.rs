@@ -6473,94 +6473,180 @@ async fn graphs_without_their_owner() -> i64 {
     .unwrap_or(0)
 }
 
-const OWNER_END_ROUNDS: u64 = 5;
+const OWNER_END_ROUNDS: u64 = 3;
 
-/// Brief item 4, first half (D68). Ten `graphs-attach` to a milestone at once with the web trash and
-/// then force delete of its project (`DELETE /projects/{slug}`, then `DELETE /projects/{slug}/force`),
-/// five rounds, the trash sent once `2 × round` attaches have answered (graphs then exist for D68 to
-/// take). The force delete succeeds (its retries absorb what they must); each attach either
-/// answers or answers `Milestone {id} not found.` (gone before its owner lock or its lookup); never a
-/// `500`/`-32603`, and never a graph whose milestone or project is gone.
+/// Attaches queued before and after the owner's trash. Four, not the five the review named: the
+/// queued requests each hold one of the server's pooled connections (ten by default), and four, the
+/// trash and four more leave one for the requests' other statements.
+const QUEUED: u64 = 4;
+
+/// Waits (10 s at most) until `count` transactions wait for a lock the connection with thread id
+/// `thread` holds.
+async fn until_waiters_on(thread: u64, count: i64) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let outside = db::default_connection().expect("a connection").outside_transaction();
+        let waiting = db::query!(
+            outside,
+            "SELECT COUNT(DISTINCT REQUESTING_ENGINE_TRANSACTION_ID) FROM performance_schema.data_lock_waits
+             WHERE BLOCKING_THREAD_ID = {thread}"
+        )
+        .scalar::<i64>()
+        .await
+        .expect("performance_schema.data_lock_waits")
+        .unwrap_or(0);
+        if waiting >= count {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{waiting} of {count} waiters on thread {thread} after 10 s"
+        );
+        laravel::task::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// Brief item 4's forced interleave (fix round 1, I1). A side transaction holds the owner row
+/// (`hold`, a `SELECT … FOR UPDATE` by key); `early` is sent and every call queues on that row;
+/// then `end` (the owner's trash), which queues behind them; then `late`, which resolved the owner
+/// while it was live and queues behind the trash; then the side commits. InnoDB grants the row in
+/// arrival order, so the early calls commit first, then the trash, then the late ones meet a trashed
+/// owner. `after_end` runs as soon as `end` answers, before the late calls are let go any further
+/// than their queue (it reads what the trash left). Returns the answers of the three groups.
+async fn owner_end_interleave<'a, T>(
+    hold: AssertSqlSafe<String>,
+    early: Vec<Call<'a>>,
+    end: Call<'a>,
+    after_end: impl AsyncFnOnce() -> T,
+    late: Vec<Call<'a>>,
+) -> (Vec<Outcome>, (Outcome, T), Vec<Outcome>) {
+    let (early_count, late_count) = (early.len() as i64, late.len() as i64);
+    let stage = std::cell::Cell::new(0_u8);
+    let (thread_tx, thread_rx) = tokio::sync::oneshot::channel::<u64>();
+    let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+    let side = db::transaction(async |_| {
+        let thread = this_thread().await;
+        db::default_connection()?.query(hold).select().await?;
+        let _ = thread_tx.send(thread);
+        let _ = release_rx.await;
+        Ok(())
+    });
+    let at = |wanted: u8| {
+        let stage = &stage;
+        async move {
+            while stage.get() < wanted {
+                laravel::task::sleep(Duration::from_millis(2)).await;
+            }
+        }
+    };
+    let control = async {
+        let thread = thread_rx.await.expect("the side holds the owner");
+        stage.set(1);
+        until_waiters_on(thread, early_count).await;
+        stage.set(2);
+        until_waiters_on(thread, early_count + 1).await;
+        stage.set(3);
+        until_waiters_on(thread, early_count + 1 + late_count).await;
+        let _ = release_tx.send(());
+    };
+    let early = async {
+        at(1).await;
+        at_once(early).await
+    };
+    let end = async {
+        at(2).await;
+        let outcome = end.await;
+        (outcome, after_end().await)
+    };
+    let late = async {
+        at(3).await;
+        at_once(late).await
+    };
+    let (side, (), early, end, late) = tokio::join!(Box::pin(side), control, early, end, late);
+    side.expect("the side transaction");
+    (early, end, late)
+}
+
+/// Brief item 4, first half (D68; fix round 1, I1 and I2). Per round a project with a milestone; the
+/// project's row held by a side transaction; four (`QUEUED`) `graphs-attach` of one title to the milestone queue
+/// on it, then the web trash of the project (`DELETE /projects/{slug}`), then four more attaches that
+/// resolved the milestone while it was live; the side commits. The early attaches answer
+/// versions 1..=4; the trash answers `302`, and the graph's version read right after it is 4; the
+/// late attaches answer `Milestone {id} not found.` (never a `done` above that version: a late
+/// write). Then the force delete (`DELETE /projects/{slug}/force`) answers `302` and takes the
+/// milestone's graph: none is left, and no graph of the database has its milestone or project gone.
+/// Red with the owner lock removed from the ingest root (scratch run): see the Task 4.7 notes.
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
-fn milestone_attaches_racing_a_project_force_delete_leave_no_orphan() {
+fn milestone_attaches_queued_around_a_project_trash_then_force_delete_leave_no_orphan() {
     use app::modules::graphs::models::OWNER_MILESTONE;
     real_test("graph_force_delete_race", 0, async |w| {
         let web = w.web_session(&w.ada.user).await;
         let before = w.lock_errors().await;
         let mut histogram = BTreeMap::new();
-        let mut sampled: BTreeMap<String, usize> = BTreeMap::new();
         let mut failures: Vec<String> = Vec::new();
         for round in 0..OWNER_END_ROUNDS {
             let project = w.project(&format!("ending-{round}")).await;
             let milestone = milestone_of(&project, "M").await;
-            let answered = std::cell::Cell::new(0_u64);
-            let answered = &answered;
-            let mut calls: Vec<Call<'_>> = (0..10)
-                .map(|k| {
-                    counted(
-                        answered,
-                        call(
-                            w,
-                            &w.ada,
-                            "graphs-attach",
-                            attach_arguments(
-                                "milestone",
-                                &milestone.id.to_string(),
-                                &format!("m{k}"),
-                                vec![probe_reference("m", &format!("src/m{round}/M{k}.php"), Some("M"))],
-                                vec![],
-                            ),
-                        ),
-                    )
-                })
-                .collect();
-            let slug = project.slug.clone();
-            let web = &web;
-            calls.insert(
-                5,
-                Box::pin(async move {
-                    after_answers(answered, 2 * round).await;
-                    let (trashed, body) = w.web_delete(web, &format!("/projects/{slug}")).await;
-                    if trashed != 302 {
-                        return Outcome::Web(trashed, format!("trash: {body}"));
-                    }
-                    let (status, body) = w.web_delete(web, &format!("/projects/{slug}/force")).await;
-                    Outcome::Web(status, body)
-                }),
-            );
-            let done = std::cell::Cell::new(false);
-            let batch = async {
-                let outcomes = at_once(calls).await;
-                done.set(true);
-                outcomes
+            let attach = |k: u64| {
+                call(
+                    w,
+                    &w.ada,
+                    "graphs-attach",
+                    attach_arguments(
+                        "milestone",
+                        &milestone.id.to_string(),
+                        "ending",
+                        vec![probe_reference("m", &format!("src/m{round}/M{k}.php"), Some("M"))],
+                        vec![],
+                    ),
+                )
             };
-            let (mut outcomes, waits) = tokio::join!(batch, sample_lock_waits_marked(&done));
-            tally(&mut histogram, &outcomes);
-            for (label, n) in waits {
-                *sampled.entry(label).or_default() += n;
+            let slug = project.slug.clone();
+            let (early, (trashed, version_at_trash), late) = owner_end_interleave(
+                sql(format!("SELECT id FROM projects WHERE id = {} FOR UPDATE", project.id)),
+                (0..QUEUED).map(attach).collect(),
+                delete(w, &web, format!("/projects/{slug}")),
+                async || {
+                    graphs_titled(OWNER_MILESTONE, milestone.id, "ending")
+                        .await
+                        .first()
+                        .map_or(0, |(_, version)| *version)
+                },
+                (QUEUED..2 * QUEUED).map(attach).collect(),
+            )
+            .await;
+            tally(&mut histogram, &early);
+            tally(&mut histogram, std::slice::from_ref(&trashed));
+            tally(&mut histogram, &late);
+            let mut versions: Vec<u64> = early.iter().filter_map(attached).map(|(_, version)| version).collect();
+            versions.sort_unstable();
+            if versions != (1..=QUEUED).collect::<Vec<_>>() {
+                failures.push(format!("round {round}: the early attaches answered {early:?}"));
             }
-            match outcomes.remove(5) {
-                Outcome::Web(302, _) => {}
-                other => failures.push(format!("round {round}, the force delete: {other:?}")),
+            if !matches!(trashed, Outcome::Web(302, _)) || version_at_trash != QUEUED {
+                failures.push(format!(
+                    "round {round}: the trash {trashed:?}, version then {version_at_trash}"
+                ));
             }
             let gone = format!("Milestone {} not found.", milestone.id);
-            for outcome in &outcomes {
-                match outcome {
-                    Outcome::Tool(Answer::Done(_)) => {}
-                    Outcome::Tool(Answer::Refused(text)) if *text == gone => {}
-                    other => failures.push(format!("round {round}, an attach: {other:?}")),
+            for outcome in &late {
+                match (outcome, attached(outcome)) {
+                    (Outcome::Tool(Answer::Refused(text)), None) if *text == gone => {}
+                    (_, Some((_, version))) => failures.push(format!(
+                        "round {round}: a late write after the trash, version {version} > {version_at_trash}"
+                    )),
+                    (other, None) => failures.push(format!("round {round}, a late attach: {other:?}")),
                 }
             }
-            let left = db::query!(
-                "SELECT COUNT(*) FROM graphs WHERE owner_type = {OWNER_MILESTONE} AND owner_id = {milestone.id}"
-            )
-            .scalar::<i64>()
-            .await
-            .expect("the milestone's graphs")
-            .unwrap_or(0);
-            if left != 0 {
-                failures.push(format!("round {round}: {left} graphs of the deleted milestone"));
+            let (forced, body) = w.web_delete(&web, &format!("/projects/{slug}/force")).await;
+            tally(&mut histogram, &[Outcome::Web(forced, body.clone())]);
+            if forced != 302 {
+                failures.push(format!("round {round}, the force delete: {forced} {body}"));
+            }
+            let left = graphs_titled(OWNER_MILESTONE, milestone.id, "ending").await;
+            if !left.is_empty() {
+                failures.push(format!("round {round}: graphs of the deleted milestone {left:?}"));
             }
             let orphans = graphs_without_their_owner().await;
             if orphans != 0 {
@@ -6577,107 +6663,82 @@ fn milestone_attaches_racing_a_project_force_delete_leave_no_orphan() {
             seen.timeouts,
             seen.waits
         );
-        eprintln!("[real_server] graph_force_delete_race: sampled waits (blocking <- requesting): {sampled:#?}");
         assert!(failures.is_empty(), "{failures:#?}");
     });
 }
 
-/// Brief item 4, second half. Ten `graphs-attach` of one title to an issue at once with the web trash
-/// of that issue (`DELETE /issues/{identifier}`), five rounds (ENG-1..ENG-5), the trash sent once
-/// `2 × (round - 1)` attaches have answered. The trash answers `302`;
-/// each attach either answers (it committed before the trash, which waited on the issue lock it held:
-/// the graph's `updated_at` is not after the issue's `deleted_at`) or answers `ENG-n not found.`. The
-/// committed ones carry versions 1..=n and the graph ends at version n. Never a `-32603`.
+/// Brief item 4, second half (fix round 1, I1 and I2). Per round an issue whose row a side
+/// transaction holds; four `graphs-attach` of one title queue on it, then the web trash of the issue
+/// (`DELETE /issues/{identifier}`), then four more attaches that resolved the issue while it was
+/// live; the side commits. The early ones answer versions 1..=4; the trash answers `302` and the
+/// graph's version read right after it is 4; the late ones answer `ENG-n not found.`: a `done` among
+/// them, or a final version above 4, is a write after the trash (an ordering check, not a clock one:
+/// the timestamps hold whole seconds). The graph of the trashed issue stays (D65).
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
-fn issue_attaches_racing_its_trash_commit_first_or_answer_not_found() {
+fn issue_attaches_queued_around_its_trash_commit_first_or_answer_not_found() {
     use app::modules::graphs::models::OWNER_ISSUE;
     real_test("graph_issue_trash_race", OWNER_END_ROUNDS, async |w| {
         let web = w.web_session(&w.ada.user).await;
         let before = w.lock_errors().await;
         let mut histogram = BTreeMap::new();
-        let mut sampled: BTreeMap<String, usize> = BTreeMap::new();
         let mut failures: Vec<String> = Vec::new();
         for round in 1..=OWNER_END_ROUNDS {
             let issue = w.issue(round);
-            let answered = std::cell::Cell::new(0_u64);
-            let answered = &answered;
-            let mut calls: Vec<Call<'_>> = (0..10)
-                .map(|k| {
-                    counted(
-                        answered,
-                        call(
-                            w,
-                            &w.ada,
-                            "graphs-attach",
-                            attach_arguments(
-                                "issue",
-                                &identifier(issue),
-                                "trashed",
-                                vec![probe_reference("i", &format!("src/i{round}/I{k}.php"), Some("I"))],
-                                vec![],
-                            ),
-                        ),
-                    )
-                })
-                .collect();
-            let trash = delete(w, &web, format!("/issues/{}", identifier(issue)));
-            calls.insert(
-                5,
-                Box::pin(async move {
-                    after_answers(answered, 2 * (round - 1)).await;
-                    trash.await
-                }),
-            );
-            let done = std::cell::Cell::new(false);
-            let batch = async {
-                let outcomes = at_once(calls).await;
-                done.set(true);
-                outcomes
+            let attach = |k: u64| {
+                call(
+                    w,
+                    &w.ada,
+                    "graphs-attach",
+                    attach_arguments(
+                        "issue",
+                        &identifier(issue),
+                        "trashed",
+                        vec![probe_reference("i", &format!("src/i{round}/I{k}.php"), Some("I"))],
+                        vec![],
+                    ),
+                )
             };
-            let (mut outcomes, waits) = tokio::join!(batch, sample_lock_waits_marked(&done));
-            tally(&mut histogram, &outcomes);
-            for (label, n) in waits {
-                *sampled.entry(label).or_default() += n;
+            let (early, (trashed, version_at_trash), late) = owner_end_interleave(
+                sql(format!("SELECT id FROM issues WHERE id = {} FOR UPDATE", issue.id)),
+                (0..QUEUED).map(attach).collect(),
+                delete(w, &web, format!("/issues/{}", identifier(issue))),
+                async || {
+                    graphs_titled(OWNER_ISSUE, issue.id, "trashed")
+                        .await
+                        .first()
+                        .map_or(0, |(_, version)| *version)
+                },
+                (QUEUED..2 * QUEUED).map(attach).collect(),
+            )
+            .await;
+            tally(&mut histogram, &early);
+            tally(&mut histogram, std::slice::from_ref(&trashed));
+            tally(&mut histogram, &late);
+            let mut versions: Vec<u64> = early.iter().filter_map(attached).map(|(_, version)| version).collect();
+            versions.sort_unstable();
+            if versions != (1..=QUEUED).collect::<Vec<_>>() {
+                failures.push(format!("round {round}: the early attaches answered {early:?}"));
             }
-            match outcomes.remove(5) {
-                Outcome::Web(302, _) => {}
-                other => failures.push(format!("round {round}, the trash: {other:?}")),
+            if !matches!(trashed, Outcome::Web(302, _)) || version_at_trash != QUEUED {
+                failures.push(format!(
+                    "round {round}: the trash {trashed:?}, version then {version_at_trash}"
+                ));
             }
             let gone = format!("{} not found.", identifier(issue));
-            let mut versions = Vec::new();
-            for outcome in &outcomes {
+            for outcome in &late {
                 match (outcome, attached(outcome)) {
-                    (_, Some((_, version))) => versions.push(version),
                     (Outcome::Tool(Answer::Refused(text)), None) if *text == gone => {}
-                    (other, _) => failures.push(format!("round {round}, an attach: {other:?}")),
+                    (_, Some((_, version))) => failures.push(format!(
+                        "round {round}: a late write after the trash, version {version} > {version_at_trash}"
+                    )),
+                    (other, None) => failures.push(format!("round {round}, a late attach: {other:?}")),
                 }
             }
-            versions.sort_unstable();
-            let n = versions.len() as u64;
-            if versions != (1..=n).collect::<Vec<_>>() {
-                failures.push(format!("round {round}: versions answered {versions:?}"));
-            }
             let rows = graphs_titled(OWNER_ISSUE, issue.id, "trashed").await;
-            let consistent = match rows.as_slice() {
-                [] => n == 0,
-                [(_, version)] => *version == n,
-                _ => false,
-            };
-            if !consistent {
-                failures.push(format!("round {round}: graphs {rows:?} for {n} answers"));
-            }
-            let late = w
-                .count(sql(format!(
-                    "SELECT COUNT(*) FROM graphs g JOIN issues i ON i.id = g.owner_id
-                     WHERE g.title = 'trashed' AND g.owner_id = {}
-                       AND (i.deleted_at IS NULL OR g.updated_at > i.deleted_at)",
-                    issue.id
-                )))
-                .await;
-            if late != 0 {
+            if rows.iter().any(|(_, version)| *version > version_at_trash) || rows.len() != 1 {
                 failures.push(format!(
-                    "round {round}: a graph written after the trash, or the issue not trashed"
+                    "round {round}: graphs at the end {rows:?}, {version_at_trash} at the trash"
                 ));
             }
         }
@@ -6691,7 +6752,6 @@ fn issue_attaches_racing_its_trash_commit_first_or_answer_not_found() {
             seen.timeouts,
             seen.waits
         );
-        eprintln!("[real_server] graph_issue_trash_race: sampled waits (blocking <- requesting): {sampled:#?}");
         assert!(failures.is_empty(), "{failures:#?}");
     });
 }
