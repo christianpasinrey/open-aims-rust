@@ -5775,4 +5775,60 @@ fn the_node_lock_sweep_uses_the_primary_key() {
         );
     });
 }
+
+/// Review 4.4 m4: a `graphs-delete` that queues on the graph's row lock while another delete of
+/// the same graph commits answers `Graph {id} not found.` and writes nothing. Forced: a side
+/// transaction locks the graph and deletes it through the door, and holds; the tool call (through
+/// the real server) queues on the graph row; the side commits; the call's locking read finds no row.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_graph_delete_queued_behind_a_committing_delete_answers_not_found() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::lifecycle::delete_graphs;
+    use app::modules::graphs::owner::GraphOwner;
+    real_test("graph_delete_queued", 1, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let owner = GraphOwner::Issue(Box::new(w.issue(1).clone()));
+        let graph = ingest(&ws, &owner, &probe_payload("doomed", "src/Doomed.php"), w.ada.user.id)
+            .await
+            .expect("A's graph");
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel::<()>();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = db::transaction(async |_| {
+            ws.lock(&graph).await?;
+            let deleted = delete_graphs(&ws, &[graph.id]).await?;
+            let _ = held_tx.send(());
+            let _ = release_rx.await;
+            Ok(deleted)
+        });
+        let second = async {
+            held_rx.await.expect("the side deleted and holds");
+            w.tool(&w.ada, "graphs-delete", json!({ "id": graph.id, "confirm": true }))
+                .await
+        };
+        let control = async {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.requesting_table == "graphs")
+            {
+                assert!(Instant::now() < deadline, "the second delete never queued on the graph");
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = release_tx.send(());
+        };
+        let (side, answer, ()) = tokio::join!(Box::pin(side), second, control);
+        assert_eq!(side.expect("the side transaction"), 1);
+        eprintln!("[real_server] graph_delete_queued: the queued delete answered {answer:?}");
+        match answer {
+            Answer::Refused(text) => assert_eq!(text, format!("Graph {} not found.", graph.id)),
+            other => panic!("expected the not-found text, got {other:?}"),
+        }
+        let left = w
+            .count(sql(format!("SELECT COUNT(*) FROM graphs WHERE id = {}", graph.id)))
+            .await;
+        assert_eq!(left, 0);
+    });
+}
 // ---- end Phase 4 task 5 ----
