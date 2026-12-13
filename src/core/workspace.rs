@@ -1169,7 +1169,8 @@ impl CurrentWorkspace {
     /// both statements are served by the primary key (pinned by `EXPLAIN` in the real-server suite)
     /// and lock only those rows, in ascending key order. A key naming no row is skipped. No hooks and
     /// no events. Joins the caller's transaction. Refused (an error, before any statement): `M` not
-    /// `UPDATABLE`, not owned by its own `workspace_id`, and a `column` that is the key,
+    /// `UPDATABLE`, not owned by its own `workspace_id`, soft-deleting (`DELETED_AT`: a key-alone
+    /// statement cannot skip a trashed row; Task 4.4, review 4.3 fix 2 m2), and a `column` that is the key,
     /// `workspace_id`, `deleted_at`, `updated_at`, `created_at` or `IMMUTABLE`. Returns how many rows
     /// changed.
     pub async fn touch_all<M: WorkspaceOwned + Model<Key = u64>>(
@@ -1196,6 +1197,12 @@ impl CurrentWorkspace {
                 M::META.name
             )));
         };
+        if M::DELETED_AT.is_some() {
+            return Err(laravel::Error::msg(format!(
+                "touch_all locks and writes by key alone, so it cannot skip trashed rows: `{}` soft-deletes",
+                M::META.name
+            )));
+        }
         let mut keys = keys.to_vec();
         keys.sort_unstable();
         keys.dedup();

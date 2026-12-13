@@ -7049,6 +7049,39 @@ mod phase_4_door {
         Ok(())
     }
 
+    /// Task 4.4 (review 4.3 fix 2 m2): `touch_all` locks and writes by key alone, so it cannot skip
+    /// soft-deleted rows: a model with `DELETED_AT` is refused before any statement, a live row and a
+    /// trashed one alike, and neither is written.
+    #[laravel::test]
+    async fn touch_all_refuses_a_soft_deleting_model(app: Application) -> laravel::Result<()> {
+        use app::modules::projects::models::Project;
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let live = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let trashed = create!(Project::factory() { workspace: &a.workspace }).await?;
+        ws_a.trash(&trashed).await?;
+        let at: laravel::time::Timestamp = "2026-02-01T10:00:00Z".parse().unwrap();
+        let seen = record_statements();
+        take(&seen);
+        let refused = db::transaction(async |_| {
+            ws_a.touch_all::<Project>(&[live.id, trashed.id], Project::completed_at, at)
+                .await
+        })
+        .await;
+        assert!(refused.is_err(), "a soft-deleting model is refused");
+        assert!(
+            take(&seen)
+                .iter()
+                .all(|statement| !statement.contains("`projects`")),
+            "refused before any statement"
+        );
+        for id in [live.id, trashed.id] {
+            let row = Project::query().filter(Project::id.eq(id)).first().await?.unwrap();
+            assert_eq!(row.completed_at, None, "nothing stamped");
+        }
+        Ok(())
+    }
+
     /// Fix round 1 (review I2): no statement binds more than 500 keys; 501 graphs of one owner all go,
     /// and nothing else does (A's graph of another owner, B's graphs).
     #[laravel::test]
