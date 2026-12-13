@@ -5489,22 +5489,27 @@ mod phase_3_task_11 {
 // graphs as polymorphic dependants.
 
 mod phase_4_door {
-    use app::core::workspace::{CurrentWorkspace, WorkspaceViolation};
+    use std::sync::{Arc, Mutex};
+
+    use app::core::workspace::{CurrentWorkspace, NewRow, Synced, WorkspaceViolation};
     use app::models::User;
     use app::modules::graphs::lifecycle;
     use app::modules::graphs::models::{
         GRAPH_OWNERS, Graph, GraphEdge, GraphNode, GraphReference, OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT,
     };
+    use app::modules::initiatives::models::{Initiative, InitiativeMember};
     use app::modules::issues::models::Issue;
     use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE};
-    use app::modules::projects::models::{Project, ProjectMilestone};
+    use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone};
+    use app::modules::teams::models::{IssueLabel, Label};
+    use laravel::db;
     use laravel::model::{Fill, create};
     use laravel::testing::prelude::*;
     use laravel::validation::Sometimes;
 
     use super::phase_3_door::assert_frozen;
     use super::support::{WsFixture, two_workspaces};
-    use super::violation;
+    use super::{label_ids_of, labels, violation};
 
     /// A project with one milestone, and a graph of each owner kind (A's first issue, the project,
     /// the milestone), each with one node, one reference and one edge.
@@ -5849,6 +5854,562 @@ mod phase_4_door {
         }
         Ok(())
     }
+
+    // -----------------------------------------------------------------------------------------
+    // insert_all
+
+    /// Every statement (lower case) the application runs from now on, and `begin {level}` for each
+    /// transaction or savepoint, in the returned list.
+    fn record_statements() -> Arc<Mutex<Vec<String>>> {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let statements = Arc::clone(&seen);
+        db::manager().before_executing(move |query| {
+            statements.lock().unwrap().push(query.sql.to_lowercase());
+            Ok(())
+        });
+        let begins = Arc::clone(&seen);
+        db::manager().before_starting_transaction(move |_, level| {
+            begins.lock().unwrap().push(format!("begin {level}"));
+            Ok(())
+        });
+        seen
+    }
+
+    fn take(seen: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
+        std::mem::take(&mut *seen.lock().unwrap())
+    }
+
+    fn edge_row(graph: u64, source: u64, target: u64, relation: &str) -> NewRow<GraphEdge> {
+        NewRow::new()
+            .set(GraphEdge::graph_id, graph)
+            .set(GraphEdge::source_node_id, source)
+            .set(GraphEdge::target_node_id, target)
+            .set(GraphEdge::relation, relation.to_owned())
+    }
+
+    fn node_row(n: usize) -> NewRow<GraphNode> {
+        NewRow::new()
+            .set(GraphNode::key, format!("acme/app:src/bulk{n}.php"))
+            .set(GraphNode::key_hash, format!("{n:064}"))
+            .set(GraphNode::kind, "file".to_owned())
+            .set(GraphNode::repo, "acme/app".to_owned())
+    }
+
+    fn reference_row(graph: u64, node: u64) -> NewRow<GraphReference> {
+        NewRow::new()
+            .set(GraphReference::graph_id, graph)
+            .set(GraphReference::graph_node_id, node)
+            .set(GraphReference::change, "added".to_owned())
+    }
+
+    #[laravel::test]
+    async fn insert_all_stamps_the_workspace_and_writes_one_insert_per_500_rows(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let events = laravel::event::fake();
+        let seen = record_statements();
+
+        let mut inserts = Vec::new();
+        let mut from = 0;
+        for count in [1, 500, 501] {
+            take(&seen);
+            let written = ws_a.insert_all((from..from + count).map(node_row).collect()).await?;
+            assert_eq!(written, count as u64);
+            let statements = take(&seen);
+            inserts.push(
+                statements
+                    .iter()
+                    .filter(|statement| statement.starts_with("insert into `graph_nodes`"))
+                    .count(),
+            );
+            from += count;
+        }
+        assert_eq!(inserts, [1, 1, 2], "one INSERT per 500 rows");
+
+        let rows = ws_a.query::<GraphNode>().get().await?;
+        assert_eq!(rows.len(), 1002);
+        assert!(rows.iter().all(|row| row.workspace_id == a.workspace.id), "stamped by the door");
+        assert!(
+            rows.iter().all(|row| row.created_at.is_some() && row.updated_at.is_some()),
+            "timestamps"
+        );
+        // A row naming B's workspace is stamped with A's all the same.
+        ws_a.insert_all(vec![node_row(5000).set(GraphNode::workspace_id, b.workspace.id)])
+            .await?;
+        let stamped = ws_a
+            .query::<GraphNode>()
+            .filter(GraphNode::key.eq("acme/app:src/bulk5000.php"))
+            .first()
+            .await?;
+        assert!(stamped.is_some(), "in A");
+        events.assert_not_dispatched::<laravel::model::Created<GraphNode>>();
+        Ok(())
+    }
+
+    /// A batch is refused whole, with the reference's violation and before any INSERT, when ANY row
+    /// (here the last one, after rows that pass) points at B's node or graph, at a node id that
+    /// names no row, or at a graph of a trashed owner; the same foreign id in several rows too.
+    #[laravel::test]
+    async fn insert_all_refuses_the_whole_batch_for_one_foreign_parent(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let (mine, theirs) = (world(&a).await?, world(&b).await?);
+        let graph = mine.graphs[1].id;
+        let [n0, n1] = [mine.nodes[0].id, mine.nodes[1].id];
+        let seen = record_statements();
+        let good = |relation: &str| edge_row(graph, n0, n1, relation);
+        let foreign = |column, model| WorkspaceViolation::ForeignParent { column, model };
+
+        let cases: Vec<(Vec<NewRow<GraphEdge>>, WorkspaceViolation)> = vec![
+            (
+                vec![
+                    good("calls"),
+                    good("uses"),
+                    edge_row(graph, n0, theirs.nodes[0].id, "extends"),
+                ],
+                foreign("target_node_id", "GraphNode"),
+            ),
+            (
+                vec![good("calls"), edge_row(graph, theirs.nodes[1].id, n1, "uses")],
+                foreign("source_node_id", "GraphNode"),
+            ),
+            (
+                vec![good("calls"), edge_row(theirs.graphs[0].id, n0, n1, "uses")],
+                foreign("graph_id", "Graph"),
+            ),
+            (
+                vec![good("calls"), edge_row(graph, n0, n1 + 100_000, "uses")],
+                foreign("target_node_id", "GraphNode"),
+            ),
+            (
+                vec![
+                    edge_row(graph, theirs.nodes[0].id, n1, "calls"),
+                    edge_row(graph, theirs.nodes[0].id, n1, "uses"),
+                ],
+                foreign("source_node_id", "GraphNode"),
+            ),
+        ];
+        for (index, (rows, expected)) in cases.into_iter().enumerate() {
+            take(&seen);
+            let error = ws_a.insert_all(rows).await.unwrap_err();
+            assert_eq!(violation(&error), &expected, "case {index}");
+            let statements = take(&seen);
+            assert!(
+                !statements.iter().any(|statement| statement.starts_with("insert")),
+                "case {index}: nothing inserted: {statements:#?}"
+            );
+        }
+        assert_eq!(ws_a.query::<GraphEdge>().count().await?, 1, "only the world's edge");
+
+        // A reference to a graph whose owner is trashed is under a trashed parent.
+        ws_a.trash(&a.issues[0]).await?;
+        let error = ws_a
+            .insert_all(vec![reference_row(graph, n1), reference_row(mine.graphs[0].id, n1)])
+            .await
+            .unwrap_err();
+        assert_eq!(violation(&error), &foreign("graph_id", "Graph"));
+        assert_eq!(
+            ws_a.query_with_trashed::<GraphReference>().count().await?,
+            1,
+            "only the world's reference"
+        );
+        Ok(())
+    }
+
+    /// Whatever the batch size, one read per declared reference column checks every distinct id of
+    /// the batch (`graph_edges`: the graph and the two node columns).
+    #[laravel::test]
+    async fn insert_all_checks_each_reference_column_once(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = world(&a).await?;
+        ws_a.insert_all((0..40).map(node_row).collect()).await?;
+        let nodes = ws_a
+            .query::<GraphNode>()
+            .filter(GraphNode::key.like("acme/app:src/bulk%"))
+            .pluck(GraphNode::id)
+            .await?;
+        assert_eq!(nodes.len(), 40);
+        let seen = record_statements();
+
+        let mut reads = Vec::new();
+        for (graph, pairs) in [(mine.graphs[1].id, 1_usize), (mine.graphs[2].id, 600)] {
+            let rows = (0..pairs)
+                .map(|n| edge_row(graph, nodes[n % 40], nodes[(n / 40) % 40], "calls"))
+                .collect::<Vec<_>>();
+            take(&seen);
+            ws_a.insert_all(rows).await?;
+            let statements = take(&seen);
+            let reads_of = |table: &str| {
+                statements
+                    .iter()
+                    .filter(|statement| {
+                        statement.starts_with("select") && statement.contains(&format!("from `{table}`"))
+                    })
+                    .count()
+            };
+            reads.push((reads_of("graphs"), reads_of("graph_nodes")));
+        }
+        assert_eq!(reads, [(1, 2), (1, 2)], "one read per reference column");
+        assert_eq!(ws_a.query::<GraphEdge>().count().await?, 1 + 1 + 600);
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn insert_all_refuses_what_it_cannot_prove(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = world(&a).await?;
+        let seen = record_statements();
+
+        // Nothing to insert: no statement at all.
+        take(&seen);
+        assert_eq!(ws_a.insert_all(Vec::<NewRow<GraphEdge>>::new()).await?, 0);
+        assert_eq!(take(&seen), Vec::<String>::new(), "no statement");
+
+        // `CREATABLE = false`: refused before anything is read.
+        let initiative = create!(Initiative::factory() { workspace_id: a.workspace.id }).await?;
+        let error = ws_a
+            .insert_all(vec![
+                NewRow::new()
+                    .set(InitiativeMember::initiative_id, initiative.id)
+                    .set(InitiativeMember::user_id, a.user.id),
+            ])
+            .await
+            .unwrap_err();
+        assert_eq!(
+            violation(&error),
+            &WorkspaceViolation::NamedPathsOnly {
+                model: "InitiativeMember"
+            }
+        );
+
+        // A graph's workspace comes from its owner too, which no column check proves: refused.
+        let error = ws_a
+            .insert_all(vec![
+                NewRow::new()
+                    .set(Graph::owner_type, OWNER_ISSUE.to_owned())
+                    .set(Graph::owner_id, a.issues[1].id)
+                    .set(Graph::title, "t".to_owned())
+                    .set(Graph::summary, "s".to_owned())
+                    .set(Graph::stage, "planned".to_owned())
+                    .set(Graph::repo, "r".to_owned())
+                    .set(Graph::ref_, "main".to_owned()),
+            ])
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("cannot prove"), "{error}");
+
+        // The key is the database's.
+        let row = || edge_row(mine.graphs[1].id, mine.nodes[0].id, mine.nodes[1].id, "calls");
+        let error = ws_a.insert_all(vec![row().set(GraphEdge::id, 999_999)]).await.unwrap_err();
+        assert!(error.to_string().contains("key"), "{error}");
+
+        // Two rows the unique key refuses: the whole call rolls back.
+        let error = ws_a.insert_all(vec![row(), row()]).await.unwrap_err();
+        assert!(db::is_unique_violation(&error), "{error}");
+        assert_eq!(ws_a.query::<GraphEdge>().count().await?, 1, "nothing of the batch");
+        Ok(())
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // count_by
+
+    /// No filter of the caller's: an empty AND group.
+    fn everything() -> db::Condition {
+        db::all(Vec::<db::Condition>::new())
+    }
+
+    /// B's references to A's nodes (corrupt rows written behind the door's back) have the same group
+    /// keys and are never counted; a caller's OR stays inside its own group.
+    #[laravel::test]
+    async fn count_by_counts_only_the_workspaces_rows(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let (mine, theirs) = (world(&a).await?, world(&b).await?);
+        let (n0, n1) = (mine.nodes[0].id, mine.nodes[1].id);
+        // n0: referenced by graphs 0 (the world's), 1 and 2; n1: by graph 1.
+        ws_a.insert_all(vec![
+            reference_row(mine.graphs[1].id, n0),
+            reference_row(mine.graphs[2].id, n0),
+            reference_row(mine.graphs[1].id, n1),
+        ])
+        .await?;
+        for graph in &theirs.graphs {
+            create!(GraphReference::factory() { graph_id: graph.id, graph_node_id: n1 }).await?;
+        }
+
+        let plain = ws_a
+            .count_by(everything(), GraphReference::graph_node_id, None, None)
+            .await?;
+        assert_eq!(plain, [(Some(n0), 3), (Some(n1), 1)]);
+        let distinct = ws_a
+            .count_by(
+                everything(),
+                GraphReference::graph_node_id,
+                Some(GraphReference::graph_id),
+                Some(1),
+            )
+            .await?;
+        assert_eq!(distinct, [(Some(n0), 3)]);
+        let widened = ws_a
+            .count_by(
+                GraphReference::graph_node_id.eq(n0) | GraphReference::graph_node_id.eq(n1),
+                GraphReference::graph_node_id,
+                None,
+                None,
+            )
+            .await?;
+        assert_eq!(widened, [(Some(n0), 3), (Some(n1), 1)]);
+        let edges = ws_a
+            .count_by(everything(), GraphEdge::source_node_id, None, None)
+            .await?;
+        assert_eq!(edges, [(Some(n0), 1)]);
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn count_by_orders_and_cuts_in_sql(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = world(&a).await?;
+        let child = create!(GraphNode::factory() {
+            workspace_id: a.workspace.id,
+            parent_node_id: Some(mine.nodes[1].id),
+        })
+        .await?;
+        let seen = record_statements();
+        take(&seen);
+        let counted = ws_a
+            .count_by(everything(), GraphNode::parent_node_id, Some(GraphNode::id), Some(5))
+            .await?;
+        // Two root nodes (no parent) first, then the one child: by count, then by group ascending.
+        assert_eq!(counted, [(None, 2), (Some(mine.nodes[1].id), 1)]);
+        let _ = child;
+        let statements = take(&seen);
+        let select = statements
+            .iter()
+            .find(|statement| statement.starts_with("select"))
+            .expect("one select");
+        assert!(select.contains("count(distinct `graph_nodes`.`id`)"), "{select}");
+        assert!(select.contains("group by `graph_nodes`.`parent_node_id`"), "{select}");
+        assert!(
+            select.contains(
+                "order by count(distinct `graph_nodes`.`id`) desc, `graph_nodes`.`parent_node_id` asc"
+            ),
+            "{select}"
+        );
+        assert!(select.contains(" limit "), "{select}");
+        assert!(select.contains("`graph_nodes`.`workspace_id` ="), "the door's scope: {select}");
+        Ok(())
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // attach_locked / sync_locked
+
+    #[derive(Clone, Copy, Debug)]
+    enum Mode {
+        Locking,
+        Locked,
+    }
+
+    /// `attach`, or `attach_locked` in a transaction that locks the owner first, as its callers must.
+    async fn attach(ws: &CurrentWorkspace, mode: Mode, issue: &Issue, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        match mode {
+            Mode::Locking => {
+                ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
+                    .attach(ids)
+                    .await
+            }
+            Mode::Locked => {
+                db::transaction(async |_| {
+                    ws.lock(issue).await?;
+                    ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
+                        .attach_locked(ids)
+                        .await
+                })
+                .await
+            }
+        }
+    }
+
+    /// `sync`, or `sync_locked` likewise.
+    async fn sync(ws: &CurrentWorkspace, mode: Mode, issue: &Issue, ids: &[u64]) -> laravel::Result<Synced> {
+        match mode {
+            Mode::Locking => {
+                ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
+                    .sync(ids)
+                    .await
+            }
+            Mode::Locked => {
+                db::transaction(async |_| {
+                    ws.lock(issue).await?;
+                    ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
+                        .sync_locked(ids)
+                        .await
+                })
+                .await
+            }
+        }
+    }
+
+    /// The cases of `pivot_attach_sync_and_detach_join_rows_of_the_workspace` and
+    /// `pivot_refuses_a_row_of_another_workspace_at_either_end`, run through both reads on two
+    /// issues: every answer and every resulting set is the same.
+    #[laravel::test]
+    async fn attach_locked_and_sync_locked_answer_like_attach_and_sync(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let [bug, ux, docs] = <[Label; 3]>::try_from(labels(&a, &["bug", "ux", "docs"]).await?).unwrap();
+        let [foreign] = <[Label; 1]>::try_from(labels(&b, &["foreign"]).await?).unwrap();
+        let events = laravel::event::fake();
+        let mut outcomes = Vec::new();
+        for (mode, issue) in [(Mode::Locking, &a.issues[0]), (Mode::Locked, &a.issues[1])] {
+            let mut seen = vec![
+                format!("{:?}", attach(&ws_a, mode, issue, &[bug.id, ux.id, bug.id]).await?),
+                format!("{:?}", attach(&ws_a, mode, issue, &[bug.id]).await?),
+                format!("{:?}", label_ids_of(&ws_a, issue).await?),
+                format!("{:?}", sync(&ws_a, mode, issue, &[ux.id, docs.id]).await?),
+                format!("{:?}", label_ids_of(&ws_a, issue).await?),
+                format!("{:?}", sync(&ws_a, mode, issue, &[docs.id, docs.id]).await?),
+            ];
+            for ids in [vec![bug.id, foreign.id], vec![bug.id + 10_000]] {
+                let error = attach(&ws_a, mode, issue, &ids).await.unwrap_err();
+                seen.push(format!("{:?}", violation(&error)));
+                let error = sync(&ws_a, mode, issue, &ids).await.unwrap_err();
+                seen.push(format!("{:?}", violation(&error)));
+            }
+            seen.push(format!("{:?}", label_ids_of(&ws_a, issue).await?));
+            seen.push(format!("{:?}", sync(&ws_a, mode, issue, &[]).await?));
+            outcomes.push(seen);
+        }
+        assert_eq!(outcomes[0], outcomes[1]);
+        assert_eq!(outcomes[1][0], format!("{:?}", [bug.id, ux.id]));
+        events.assert_not_dispatched::<laravel::model::Created<IssueLabel>>();
+        events.assert_not_dispatched::<laravel::model::Deleted<IssueLabel>>();
+        Ok(())
+    }
+
+    /// The owner's join rows (`.. where issue_id in (<scope>) and issue_id = ?`) are read without
+    /// `FOR UPDATE` (no gap lock on an owner with none); `attach` and `sync` keep their locking read.
+    #[laravel::test]
+    async fn attach_locked_reads_the_join_rows_without_locking(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let [bug] = <[Label; 1]>::try_from(labels(&a, &["bug"]).await?).unwrap();
+        let seen = record_statements();
+        let join_reads = |statements: Vec<String>| {
+            statements
+                .into_iter()
+                .filter(|statement| {
+                    statement.starts_with("select `issue_labels`")
+                        && statement.contains("and `issue_labels`.`issue_id` = ?")
+                })
+                .collect::<Vec<_>>()
+        };
+        for (mode, issue) in [(Mode::Locked, &a.issues[0]), (Mode::Locking, &a.issues[1])] {
+            take(&seen);
+            attach(&ws_a, mode, issue, &[bug.id]).await?;
+            let reads = join_reads(take(&seen));
+            assert_eq!(reads.len(), 1, "{mode:?}: {reads:#?}");
+            let locking = matches!(mode, Mode::Locking);
+            assert_eq!(reads[0].contains("for update"), locking, "{mode:?}: {}", reads[0]);
+            take(&seen);
+            sync(&ws_a, mode, issue, &[]).await?;
+            let reads = join_reads(take(&seen));
+            assert_eq!(reads.len(), 1, "{mode:?} sync: {reads:#?}");
+            assert_eq!(reads[0].contains("for update"), locking, "{mode:?} sync: {}", reads[0]);
+        }
+        Ok(())
+    }
+
+    #[laravel::test]
+    async fn attach_locked_refuses_what_attach_refuses_and_a_caller_without_a_transaction(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let [own] = <[Label; 1]>::try_from(labels(&a, &["own"]).await?).unwrap();
+
+        // Outside a transaction the caller holds no owner lock: refused.
+        let pivot = ws_a.pivot(IssueLabel::issue_id, a.issues[0].id, IssueLabel::label_id);
+        let error = pivot.attach_locked(&[own.id]).await.unwrap_err();
+        assert!(error.to_string().contains("outside a transaction"), "{error}");
+        let error = pivot.sync_locked(&[own.id]).await.unwrap_err();
+        assert!(error.to_string().contains("outside a transaction"), "{error}");
+        assert_eq!(label_ids_of(&ws_a, &a.issues[0]).await?, Vec::<u64>::new());
+
+        // B's issue as the owner, and A's trashed issue.
+        ws_a.trash(&a.issues[2]).await?;
+        for owner in [b.issues[0].id, a.issues[2].id] {
+            for attaching in [true, false] {
+                let error = db::transaction(async |_| {
+                    let pivot = ws_a.pivot(IssueLabel::issue_id, owner, IssueLabel::label_id);
+                    if attaching {
+                        pivot.attach_locked(&[own.id]).await.map(|_| ())
+                    } else {
+                        pivot.sync_locked(&[own.id]).await.map(|_| ())
+                    }
+                })
+                .await
+                .unwrap_err();
+                assert!(
+                    matches!(
+                        violation(&error),
+                        WorkspaceViolation::ForeignParent { column: "issue_id", .. }
+                    ),
+                    "{owner} {attaching}"
+                );
+            }
+        }
+        assert_eq!(label_ids_of(&ws_a, &a.issues[1]).await?, Vec::<u64>::new());
+
+        // An owner whose lock statement holds a subquery (a label, owned through its team) could open
+        // the read view before the lock is granted: refused.
+        let error = db::transaction(async |_| {
+            ws_a.pivot(IssueLabel::label_id, own.id, IssueLabel::issue_id)
+                .attach_locked(&[a.issues[0].id])
+                .await
+        })
+        .await
+        .unwrap_err();
+        assert!(error.to_string().contains("directly owned"), "{error}");
+
+        // The join model's flags still hold.
+        let initiative = create!(Initiative::factory() { workspace_id: a.workspace.id }).await?;
+        let error = db::transaction(async |_| {
+            ws_a.pivot(
+                InitiativeMember::initiative_id,
+                initiative.id,
+                InitiativeMember::user_id,
+            )
+            .sync_locked(&[a.user.id])
+            .await
+        })
+        .await
+        .unwrap_err();
+        assert_eq!(
+            violation(&error),
+            &WorkspaceViolation::NamedPathsOnly {
+                model: "InitiativeMember"
+            }
+        );
+
+        // A project's labels (the shape of `attach_label`): the project is directly owned.
+        let project = create!(Project::factory() { workspace: &a.workspace }).await?;
+        let attached = db::transaction(async |_| {
+            ws_a.lock(&project).await?;
+            ws_a.pivot(ProjectLabel::project_id, project.id, ProjectLabel::label_id)
+                .attach_locked(&[own.id])
+                .await
+        })
+        .await?;
+        assert_eq!(attached, [own.id]);
+        Ok(())
+    }
+
     // -----------------------------------------------------------------------------------------
     // Graphs as polymorphic dependants
 

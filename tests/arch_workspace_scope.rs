@@ -67,13 +67,15 @@ const MORPH_KINDS: &[&str] = &["morph_to", "morph_one", "morph_many"];
 /// `sync_without_detaching` in case a later version adds it.
 /// The join-row writes of the door's `Pivot`, sanctioned only on `ws.pivot(owner, id, related)`
 /// written in the same expression.
-const DOOR_PIVOT_WRITES: &[&str] = &["attach", "attach_new", "detach", "sync"];
+const DOOR_PIVOT_WRITES: &[&str] = &["attach", "attach_new", "attach_locked", "detach", "sync", "sync_locked"];
 
 const PIVOT_WRITES: &[&str] = &[
     "attach",
     "attach_new",
+    "attach_locked",
     "detach",
     "sync",
+    "sync_locked",
     "toggle",
     "update_join_row",
     "sync_without_detaching",
