@@ -17,6 +17,7 @@ use laravel::validation::{Field, InputValue, InvalidInput, RuleError, Sometimes,
 
 use crate::core::text::slug;
 use crate::core::workspace::{CurrentWorkspace, WorkspaceOwned};
+use crate::mcp::validation::wall_clock_timestamp;
 use crate::modules::projects::activity;
 use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectTeam};
@@ -265,17 +266,20 @@ async fn check_lead(ws: &CurrentWorkspace, lead: Option<u64>) -> laravel::Result
 
 /// PHP's `date` rule on `completed_at`: a timestamp, or the date and time PHP's `strtotime` reads in
 /// the common shapes (`Y-m-d`, `Y-m-d H:i:s`). The port narrows the rest (decision recorded in
-/// framework-notes).
+/// framework-notes). What is stored is what PHP's datetime cast stores (D78, Task 4.2): the wall
+/// clock written, the offset dropped (`2026-03-01T10:00:00+05:00` is 10:00), through the MCP rule's
+/// one conversion, `wall_clock_timestamp`; a shape that conversion does not read keeps its instant.
 pub(crate) fn loose_timestamp(text: &str) -> Option<Timestamp> {
     let text = text.trim();
-    if let Ok(at) = text.parse::<Timestamp>() {
-        return Some(at);
-    }
     let at_utc = |time: civil::DateTime| time.in_tz("UTC").ok().map(|zoned| zoned.timestamp());
-    if let Ok(time) = text.parse::<civil::DateTime>() {
-        return at_utc(time);
-    }
-    text.parse::<Date>().ok().and_then(|day| at_utc(day.at(0, 0, 0, 0)))
+    let at = if let Ok(at) = text.parse::<Timestamp>() {
+        Some(at)
+    } else if let Ok(time) = text.parse::<civil::DateTime>() {
+        at_utc(time)
+    } else {
+        text.parse::<Date>().ok().and_then(|day| at_utc(day.at(0, 0, 0, 0)))
+    };
+    at.map(|at| wall_clock_timestamp(text).unwrap_or(at))
 }
 
 pub(crate) struct LooseDate;
