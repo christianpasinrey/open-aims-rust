@@ -6389,5 +6389,78 @@ mod phase_4_task_5 {
         );
         Ok(())
     }
+
+    /// Fix round 1 (review m7): corrupt edges of an A graph through a node of B (A's X → B's Y → A's
+    /// Z) are not walked: `path` X→Z is "No path" as without them, `neighbors` of X lists nothing, and
+    /// an impact seeded on Z reaches nothing, so no reply shows that a hidden node exists.
+    #[laravel::test]
+    async fn leak_walks_never_pass_through_another_workspaces_node(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let made = call_tool(
+            &app,
+            &a.user,
+            "graphs-attach",
+            json!({
+                "owner_type": "issue", "owner": format!("{}-1", a.team.key), "title": "Ends", "summary": "s",
+                "stage": "planned", "repo": "acme", "ref": "main", "edges": [],
+                "references": [
+                    { "id": "x", "file": "src/X.php", "context": "backend", "role": "model", "change": "read", "description": "d", "purpose": "p", "summary": "s", "functions": [] },
+                    { "id": "z", "file": "src/Z.php", "context": "backend", "role": "model", "change": "modified", "description": "d", "purpose": "p", "summary": "s", "functions": [] },
+                ],
+            }),
+        )
+        .await;
+        let ends = answer_payload(&made)["id"].as_u64().unwrap();
+        call_tool(
+            &app,
+            &b.user,
+            "graphs-attach",
+            graph("issue", &format!("{}-1", b.team.key), "Hidden", "read", "run(): void", None),
+        )
+        .await;
+        let node_of = async |workspace: u64, key: &str| -> laravel::Result<u64> {
+            Ok(GraphNode::query()
+                .filter(GraphNode::workspace_id.eq(workspace) & GraphNode::key.eq(key))
+                .value(GraphNode::id)
+                .await?
+                .unwrap())
+        };
+        let x = node_of(a.workspace.id, "acme:src/X.php").await?;
+        let z = node_of(a.workspace.id, "acme:src/Z.php").await?;
+        let y = node_of(b.workspace.id, "acme:src/Shared.php").await?;
+        for (source, target) in [(x, y), (y, z)] {
+            laravel::db::query!(
+                "INSERT INTO graph_edges (graph_id, source_node_id, target_node_id, relation, created_at, updated_at) \
+                 VALUES ({ends}, {source}, {target}, 'calls', NOW(), NOW())"
+            )
+            .update()
+            .await?;
+        }
+        let path = call_tool(
+            &app,
+            &a.user,
+            "graphs-map",
+            json!({ "mode": "path", "key": "acme:src/X.php", "to": "acme:src/Z.php" }),
+        )
+        .await;
+        assert_eq!(
+            error_text(&path),
+            "No path between 'acme:src/X.php' and 'acme:src/Z.php' within 6 steps."
+        );
+        let around = call_tool(
+            &app,
+            &a.user,
+            "graphs-map",
+            json!({ "mode": "neighbors", "key": "acme:src/X.php", "depth": 3 }),
+        )
+        .await;
+        let around = answer_payload(&around);
+        assert_eq!(around["neighbors"], json!([]), "{around}");
+        assert_eq!(around["edges"], json!([]), "{around}");
+        let impact = call_tool(&app, &a.user, "graphs-impact", json!({ "graph_id": ends, "depth": 3 })).await;
+        let impact = answer_payload(&impact);
+        assert_eq!(impact["affected"], json!([]), "{impact}");
+        Ok(())
+    }
 }
 // ---- end Phase 4 task 5 ----

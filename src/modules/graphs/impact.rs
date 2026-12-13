@@ -19,7 +19,7 @@ use serde_json::{Map, Value, json};
 
 use super::models::{Graph, GraphEdge, GraphNode, GraphReference};
 use super::owner::{describe_owners, open_owners};
-use super::view::{label_of, nodes_by_id};
+use super::view::{label_of, nodes_by_id, visible};
 use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::validation::php_empty;
 
@@ -125,6 +125,13 @@ async fn edges(
         walk.rows_left -= rows.len() as u64;
         found.extend(rows);
     }
+    // Only edges between nodes the door shows (a corrupt edge through another workspace's node is
+    // not walked; fix round 1, review m7).
+    let mut ends: Vec<u64> = found.iter().flat_map(|(source, target, _)| [*source, *target]).collect();
+    ends.sort_unstable();
+    ends.dedup();
+    let shown = visible(ws, &ends).await?;
+    found.retain(|(source, target, _)| shown.contains(source) && shown.contains(target));
     Ok(found)
 }
 

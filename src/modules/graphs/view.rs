@@ -73,6 +73,22 @@ pub(super) async fn nodes_by_id(ws: &CurrentWorkspace, ids: &[u64]) -> laravel::
     Ok(nodes)
 }
 
+/// Which of `ids` name a node of this workspace, one read of ids per [`CHUNK`]. The walks keep only
+/// edges whose both ends the door shows, so a corrupt edge through another workspace's node is not
+/// walked (fix round 1, review m7).
+pub(super) async fn visible(ws: &CurrentWorkspace, ids: &[u64]) -> laravel::Result<HashSet<u64>> {
+    let mut found = HashSet::new();
+    for chunk in ids.chunks(CHUNK) {
+        found.extend(
+            ws.query::<GraphNode>()
+                .filter(GraphNode::id.is_in(chunk.to_vec()))
+                .pluck(GraphNode::id)
+                .await?,
+        );
+    }
+    Ok(found)
+}
+
 /// PHP's `withAncestors`: `nodes` (already loaded) plus the nodes `wanted` and their parents, level
 /// by level, each id tried once, at most [`ANCESTOR_LEVELS`] levels of parents, at most `cap` nodes
 /// in all (the wanted ones first, in the order given). Whether the cap cut anything.

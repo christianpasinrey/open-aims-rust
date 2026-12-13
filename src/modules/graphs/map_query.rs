@@ -19,7 +19,7 @@ use serde_json::{Map, Value, json};
 use super::keys;
 use super::models::{Graph, GraphEdge, GraphNode, GraphReference};
 use super::owner::describe_owners;
-use super::view::{for_map, label_of, nodes_by_id};
+use super::view::{for_map, label_of, nodes_by_id, visible};
 use crate::core::workspace::CurrentWorkspace;
 use crate::models::php_date::iso8601;
 
@@ -354,9 +354,17 @@ impl<'a> MapQuery<'a> {
                 }
             }
         }
+        // Only edges between nodes the door shows (a corrupt edge through another workspace's node is
+        // not walked; fix round 1, review m7).
+        let mut ends: Vec<u64> = rows.values().flat_map(|(_, source, target, _)| [*source, *target]).collect();
+        ends.sort_unstable();
+        ends.dedup();
+        let shown = visible(self.ws, &ends).await?;
         let mut grouped: BTreeMap<(u64, u64, String), HashSet<u64>> = BTreeMap::new();
         for (graph, source, target, relation) in rows.into_values() {
-            grouped.entry((source, target, relation)).or_default().insert(graph);
+            if shown.contains(&source) && shown.contains(&target) {
+                grouped.entry((source, target, relation)).or_default().insert(graph);
+            }
         }
         Ok(grouped
             .into_iter()
