@@ -24,8 +24,9 @@ use crate::modules::issues::models::Issue;
 use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::Team;
 
-/// The `/map` page lists at most this many projects in its picker (by name, then id). PHP lists
-/// every project; a recorded deviation (D69's rule: no list sized by stored data without a cap).
+/// The `/map` page lists at most this many projects in its picker (by name, then id), plus the
+/// selected one when the cap left it out. PHP lists every project; a recorded deviation (D69's rule:
+/// no list sized by stored data without a cap).
 pub const MAX_MAP_PROJECTS: u64 = 500;
 
 /// The map's filters, PHP's rules (`Rule::in(GraphVocabulary::CONTEXTS)` written out; a unit test
@@ -149,13 +150,23 @@ fn map_filters(request: &Request) -> laravel::Result<MapFilters> {
 pub async fn map_page(ws: Result<CurrentWorkspace, laravel::Error>, request: Request) -> laravel::Result<Page> {
     let ws = workspace(ws)?;
     let filters = map_filters(&request)?;
-    let projects: Vec<Value> = ws
+    let mut projects = ws
         .query::<Project>()
         .order_by(Project::name)
         .order_by(Project::id)
         .limit(MAX_MAP_PROJECTS)
         .get()
-        .await?
+        .await?;
+    // A selected project past the cap is appended, so the picker can show it (review 4.6 m5). Only
+    // a full list can have left it out; compared by id, as the slug's collation decides the match.
+    if let Some(slug) = filters.project.as_deref()
+        && projects.len() as u64 == MAX_MAP_PROJECTS
+        && let Some(selected) = ws.query::<Project>().filter(Project::slug.eq(slug)).first().await?
+        && !projects.iter().any(|project| project.id == selected.id)
+    {
+        projects.push(selected);
+    }
+    let projects: Vec<Value> = projects
         .into_iter()
         .map(|project| json!({ "slug": project.slug, "name": project.name, "color": project.color, "icon": project.icon }))
         .collect();

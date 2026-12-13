@@ -665,6 +665,42 @@ async fn an_unclosed_bracket_is_not_an_array_filter(app: Application) -> laravel
     Ok(())
 }
 
+/// Task 4.7 (review 4.6 m5): the picker lists at most 500 projects; when `?project=` names a live
+/// project of the workspace past the cap, that one project is appended so the picker can show it.
+/// Another workspace's slug, a trashed project and a project already listed add nothing.
+#[laravel::test]
+async fn the_picker_appends_the_selected_project_past_its_cap(app: Application) -> laravel::Result<()> {
+    use app::modules::graphs::handlers::MAX_MAP_PROJECTS;
+    let (a, b) = two_workspaces(&app).await?;
+    for n in 0..=MAX_MAP_PROJECTS {
+        create!(Project::factory() { workspace: &a.workspace, name: format!("P{n:04}"), slug: format!("p{n:04}") })
+            .await?;
+    }
+    create!(Project::factory() { workspace: &b.workspace, name: "Foreign", slug: "zz-foreign" }).await?;
+    let gone = create!(Project::factory() { workspace: &a.workspace, name: "ZZ gone", slug: "zz-gone" }).await?;
+    app::modules::projects::lifecycle::trash_project(&a.door().await?, &gone).await?;
+    let picker = async |uri: &str| -> Vec<String> {
+        let response = get(&app, &a.user, "inertia", uri).await;
+        response.assert_ok();
+        response.assert_inertia().page().props["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|project| project["slug"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let last = format!("p{MAX_MAP_PROJECTS:04}");
+    let selected = picker(&format!("/map?project={last}")).await;
+    assert_eq!(selected.len() as u64, MAX_MAP_PROJECTS + 1);
+    assert_eq!(selected.last(), Some(&last), "the selected project past the cap is appended");
+    for uri in ["/map", "/map?project=p0001", "/map?project=zz-foreign", "/map?project=zz-gone"] {
+        let listed = picker(uri).await;
+        assert_eq!(listed.len() as u64, MAX_MAP_PROJECTS, "{uri}");
+        assert!(!listed.contains(&last), "{uri}");
+    }
+    Ok(())
+}
+
 #[laravel::test]
 async fn opens_the_graphs_tab_of_a_project(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
