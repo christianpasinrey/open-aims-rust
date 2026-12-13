@@ -4704,8 +4704,9 @@ async fn sample_lock_waits(done: &std::cell::Cell<bool>) -> BTreeMap<String, usi
 /// - Concurrently, five rounds of twenty force deletes of graph-less projects in A against twenty first
 ///   graphs in B with interleaved owner ids: every call succeeds; deadlocks and lock wait timeouts
 ///   asserted 0 (whole-server counters); the row lock waits are sampled and printed by index and mode.
-/// - The plan of `force_delete_all`'s per-chunk lock (the statement the door sends, values inlined) is
-///   the primary key (`EXPLAIN`), so it takes record locks only.
+/// - The plans of `force_delete_all`'s per-chunk lock and delete (the statements the door sends, values
+///   inlined) use the primary key (`EXPLAIN`), so they take record locks only. Red with the lock
+///   carrying the filter (the owner index) and with it carrying the scope (the workspace index).
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_creates() {
@@ -4932,12 +4933,21 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
                 .expect("a graph of the pair");
             pair_graphs.push(graph.id);
         }
-        let captured = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+        // The lock and the delete of the chunk, as the door sends them.
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(&'static str, String)>::new()));
         let sink = std::sync::Arc::clone(&captured);
         db::manager().before_executing(move |query| {
             let sql = query.sql.to_lowercase();
-            if sql.contains("from `graphs`") && sql.contains("for update") && sql.contains("`graphs`.`id` in (") {
-                *sink.lock().unwrap() = Some(query.sql.clone());
+            let kind = if sql.starts_with("delete from `graphs`") {
+                Some("delete")
+            } else if sql.contains("from `graphs`") && sql.contains("for update") && sql.contains("`graphs`.`id` in (")
+            {
+                Some("lock")
+            } else {
+                None
+            };
+            if let Some(kind) = kind {
+                sink.lock().unwrap().push((kind, query.sql.clone()));
             }
             Ok(())
         });
@@ -4947,42 +4957,49 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
         })
         .await;
         assert!(rolled_back.is_err());
-        let statement = captured.lock().unwrap().clone().expect("the lock statement");
-        let mut ids = pair_graphs.iter();
-        let mut inlined = String::new();
-        for (n, part) in statement.split('?').enumerate() {
-            if n > 0 {
-                let before = inlined.to_lowercase();
-                let value = if before.ends_with("`workspace_id` = ") {
-                    w.workspace.id.to_string()
-                } else if before.ends_with("`owner_type` = ") {
-                    format!("'{}'", OWNER_PROJECT.replace('\\', "\\\\"))
-                } else if before.ends_with("`owner_id` = ") {
-                    pair.id.to_string()
-                } else {
-                    ids.next().expect("one id per key placeholder").to_string()
-                };
-                inlined.push_str(&value);
-            }
-            inlined.push_str(part);
-        }
-        let plan = db::default_connection()
-            .expect("a connection")
-            .query(sql(format!("EXPLAIN {inlined}")))
-            .select()
-            .await
-            .expect("EXPLAIN");
-        let keys: Vec<Option<String>> = plan
-            .iter()
-            .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some("graphs"))
-            .map(|row| row.try_get::<Option<String>>("key").expect("key"))
-            .collect();
-        eprintln!("[real_server] graph_force_deletes: the per-chunk lock's plan uses {keys:?}");
+        let statements = captured.lock().unwrap().clone();
         assert_eq!(
-            keys,
-            [Some("PRIMARY".to_owned())],
-            "the lock is served by the primary key"
+            statements.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(),
+            ["lock", "delete"],
+            "{statements:#?}"
         );
+        for (kind, statement) in statements {
+            let mut ids = pair_graphs.iter();
+            let mut inlined = String::new();
+            for (n, part) in statement.split('?').enumerate() {
+                if n > 0 {
+                    let before = inlined.to_lowercase();
+                    let value = if before.ends_with("`workspace_id` = ") {
+                        w.workspace.id.to_string()
+                    } else if before.ends_with("`owner_type` = ") {
+                        format!("'{}'", OWNER_PROJECT.replace('\\', "\\\\"))
+                    } else if before.ends_with("`owner_id` = ") {
+                        pair.id.to_string()
+                    } else {
+                        ids.next().expect("one id per key placeholder").to_string()
+                    };
+                    inlined.push_str(&value);
+                }
+                inlined.push_str(part);
+            }
+            let plan = db::default_connection()
+                .expect("a connection")
+                .query(sql(format!("EXPLAIN {inlined}")))
+                .select()
+                .await
+                .expect("EXPLAIN");
+            let keys: Vec<Option<String>> = plan
+                .iter()
+                .filter(|row| row.try_get::<String>("table").ok().as_deref() == Some("graphs"))
+                .map(|row| row.try_get::<Option<String>>("key").expect("key"))
+                .collect();
+            eprintln!("[real_server] graph_force_deletes: the per-chunk {kind}'s plan uses {keys:?}");
+            assert_eq!(
+                keys,
+                [Some("PRIMARY".to_owned())],
+                "the {kind} is served by the primary key"
+            );
+        }
     });
 }
 // ---- end Phase 4 task 1 ----
