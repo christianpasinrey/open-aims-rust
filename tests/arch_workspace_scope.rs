@@ -133,7 +133,9 @@ const EVENT_SCOPE_NAMES: &[&str] = &["EventScope", "ReadQuery"];
 
 /// What an `EventScope` may do: open from an event's row, name its workspace, read.
 const EVENT_SCOPE_METHODS: &[&str] = &["for_row", "workspace", "query"];
-const READ_QUERY_METHODS: &[&str] = &["filter", "order_by", "limit", "get", "first", "exists", "count", "pluck", "value"];
+const READ_QUERY_METHODS: &[&str] = &[
+    "filter", "order_by", "limit", "get", "first", "exists", "count", "pluck", "value",
+];
 
 /// Whether `path` is a listener module, the only files that may hold an `EventScope`:
 /// `src/modules/<module>/notify.rs`.
@@ -1467,21 +1469,30 @@ fn an_event_scope_can_only_read() {
         match item {
             syn::Item::Struct(item) if EVENT_SCOPE_NAMES.contains(&item.ident.to_string().as_str()) => {
                 assert!(
-                    item.fields.iter().all(|field| matches!(field.vis, syn::Visibility::Inherited)),
+                    item.fields
+                        .iter()
+                        .all(|field| matches!(field.vis, syn::Visibility::Inherited)),
                     "`{}` has a public field",
                     item.ident
                 );
             }
             syn::Item::Impl(item) => {
-                let syn::Type::Path(self_type) = &*item.self_ty else { continue };
-                let Some(name) = last_ident(&self_type.path) else { continue };
+                let syn::Type::Path(self_type) = &*item.self_ty else {
+                    continue;
+                };
+                let Some(name) = last_ident(&self_type.path) else {
+                    continue;
+                };
                 if !EVENT_SCOPE_NAMES.contains(&name.as_str()) {
                     continue;
                 }
                 assert!(item.trait_.is_none(), "`{name}` implements a trait");
                 for member in &item.items {
                     if let syn::ImplItem::Fn(function) = member {
-                        found.entry(name.clone()).or_default().push(function.sig.ident.to_string());
+                        found
+                            .entry(name.clone())
+                            .or_default()
+                            .push(function.sig.ident.to_string());
                     }
                 }
             }
@@ -3208,7 +3219,11 @@ impl Scanner<'_> {
         if is_listener_module(self.path) {
             return;
         }
-        let modules = if in_use { segments.len() } else { segments.len().saturating_sub(1) };
+        let modules = if in_use {
+            segments.len()
+        } else {
+            segments.len().saturating_sub(1)
+        };
         if segments[..modules].iter().any(|segment| segment == "notify") {
             self.flag(line, "event-scope", "notify");
         }

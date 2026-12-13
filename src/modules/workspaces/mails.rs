@@ -2,11 +2,9 @@
 //! `emails.notification` layout (`crate::mail::layout`), queued (the notifications are
 //! `ShouldQueue`).
 
+use crate::mail::layout::{Layout, MetaRow, app_link};
 use laravel::mail::{Mailable, Message};
 use laravel::time::Timestamp;
-use serde_json::json;
-
-use crate::mail::layout::{Layout, app_link};
 
 fn app_name() -> String {
     laravel::config().app.name.clone()
@@ -44,10 +42,12 @@ impl Mailable for WorkspaceInvitationMail {
             heading: "Te han invitado a un workspace",
             intro: format!("{by} a unirte al workspace «{}» en {app}.", self.workspace_name),
             headline: &self.workspace_name,
+            badge: None,
             meta: vec![
-                json!({ "label": "Para", "value": self.email }),
-                json!({ "label": "Caduca", "value": self.expires_at.strftime("%d/%m/%Y %H:%M").to_string() }),
+                MetaRow::new("Para", &self.email),
+                MetaRow::new("Caduca", &self.expires_at.strftime("%d/%m/%Y %H:%M").to_string()),
             ],
+            status: None,
             action_url: app_link(&format!("/invite/{}", self.token)),
             action_text: "Aceptar invitación",
             footnote: Some("Si no esperabas esta invitación, puedes ignorar este correo."),
@@ -73,7 +73,9 @@ impl Mailable for WorkspaceJoinRequestMail {
                 self.requester_name, self.workspace_name
             ),
             headline: &self.workspace_name,
-            meta: vec![json!({ "label": "Solicitante", "value": self.requester_name })],
+            badge: None,
+            meta: vec![MetaRow::new("Solicitante", &self.requester_name)],
+            status: None,
             action_url: app_link("/workspace/members"),
             action_text: "Revisar solicitudes",
             footnote: Some("Recibes este correo porque administras este workspace."),
@@ -97,7 +99,9 @@ impl Mailable for WorkspaceJoinDecisionMail {
                 heading: "Solicitud aprobada",
                 intro: format!("Ya formas parte del workspace «{}».", self.workspace_name),
                 headline: &self.workspace_name,
+                badge: None,
                 meta: Vec::new(),
+                status: None,
                 action_url: app_link("/issues"),
                 action_text: "Ir a la app",
                 footnote: None,
@@ -111,7 +115,9 @@ impl Mailable for WorkspaceJoinDecisionMail {
                     self.workspace_name
                 ),
                 headline: &self.workspace_name,
+                badge: None,
                 meta: Vec::new(),
+                status: None,
                 action_url: app_link("/onboarding"),
                 action_text: "Explorar workspaces",
                 footnote: None,

@@ -8024,8 +8024,18 @@ mod phase_5_event_scope {
             .unwrap_or_else(|| panic!("{} of its workspace opens a scope", M::META.name));
         assert_eq!(scope.workspace().id, owner.workspace.id, "{}", M::META.name);
         assert_eq!(scope.query::<Issue>().count().await?, owner.issues.len() as u64);
-        assert!(!scope.query::<Issue>().filter(Issue::id.is_in(other.issue_ids())).exists().await?);
-        let member = |user_id: u64| scope.query::<WorkspaceMember>().filter(WorkspaceMember::user_id.eq(user_id));
+        assert!(
+            !scope
+                .query::<Issue>()
+                .filter(Issue::id.is_in(other.issue_ids()))
+                .exists()
+                .await?
+        );
+        let member = |user_id: u64| {
+            scope
+                .query::<WorkspaceMember>()
+                .filter(WorkspaceMember::user_id.eq(user_id))
+        };
         assert!(member(owner.user.id).exists().await?);
         assert!(!member(other.user.id).exists().await?);
         Ok(())
