@@ -43,20 +43,26 @@ impl OwnerGraphs {
 
 /// PHP's `GraphsList` queries for the owner `(owner_type, owner_id)`: its graphs ordered by `title`
 /// in the column's collation (the id breaks the ties PHP leaves open), cut at [`MAX_OWNER_GRAPHS`],
-/// with their reference and edge counts and contexts. Five statements whatever the owner holds: the
-/// count, the list, one grouped count per child table and one read of the contexts.
+/// with their reference and edge counts and contexts. Four statements whatever the owner holds: the
+/// list, one grouped count per child table and one read of the contexts; a full list adds its count.
 pub async fn owner_graphs(ws: &CurrentWorkspace, owner_type: &str, owner_id: u64) -> laravel::Result<OwnerGraphs> {
     let of_owner = || {
         ws.query::<Graph>()
             .filter(Graph::owner_type.eq(owner_type) & Graph::owner_id.eq(owner_id))
     };
-    let count = of_owner().count().await?;
     let graphs = of_owner()
         .order_by(Graph::title)
         .order_by(Graph::id)
         .limit(MAX_OWNER_GRAPHS)
         .get()
         .await?;
+    // A list shorter than the cap is every graph (review 4.4 m2: the count and the list then come
+    // from one snapshot, as PHP's `$graphs->count()`); only a full list needs its own count.
+    let count = if (graphs.len() as u64) < MAX_OWNER_GRAPHS {
+        graphs.len() as u64
+    } else {
+        of_owner().count().await?
+    };
     if graphs.is_empty() {
         return Ok(OwnerGraphs {
             count,
