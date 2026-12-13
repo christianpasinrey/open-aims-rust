@@ -784,7 +784,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 2511 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 2532 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
@@ -801,10 +801,10 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 | 3. MCP surface (tools, resources, prompts) | 47 | 38 | 0 | 9 | 0 |
 | 4. Models and tables | 53 | 46 | 2 | 0 | 5 |
 | 5. Background work | 23 | 12 | 0 | 5 | 6 |
-| 6. Integrations | 29 | 12 | 0 | 13 | 4 |
+| 6. Integrations | 29 | 12 | 1 | 12 | 4 |
 | 7. Middleware and cross-cutting | 40 | 14 | 8 | 12 | 6 |
-| 8. PHP tests (files) | 94 | 64 | 7 | 23 | 0 |
-| **Total** | **478** | **331** | **22** | **92** | **33** |
+| 8. PHP tests (files) | 94 | 66 | 7 | 21 | 0 |
+| **Total** | **478** | **333** | **23** | **89** | **33** |
 <!-- parity-summary:end -->
 
 ### Suggested port order
