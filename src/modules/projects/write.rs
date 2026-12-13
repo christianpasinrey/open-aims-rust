@@ -9,14 +9,14 @@
 use std::collections::HashSet;
 
 use laravel::db;
-use laravel::model::Fill;
+use laravel::model::{Column, Fill};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::{self, Date};
 use laravel::validation::{Field, InputValue, InvalidInput, RuleError, Sometimes, ValidationRule};
 
 use crate::core::text::slug;
-use crate::core::workspace::CurrentWorkspace;
+use crate::core::workspace::{CurrentWorkspace, WorkspaceOwned};
 use crate::modules::projects::activity;
 use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectTeam};
@@ -114,7 +114,7 @@ struct NewProject {
 pub async fn create_project(ws: &CurrentWorkspace, input: NewProjectInput) -> laravel::Result<Project> {
     let style = input.slug;
     let slug = match style {
-        SlugStyle::Web => unique_slug(ws, &input.name).await?,
+        SlugStyle::Web => unique_slug(ws, Project::slug, &input.name, "project").await?,
         SlugStyle::Mcp => format!("{}-{}", slug(&input.name), laravel::str::random(6)),
     };
     let state = input.state.unwrap_or_else(|| "backlog".to_owned());
@@ -147,18 +147,26 @@ pub async fn create_project(ws: &CurrentWorkspace, input: NewProjectInput) -> la
     Ok(project)
 }
 
-/// PHP's `uniqueSlug`.
-async fn unique_slug(ws: &CurrentWorkspace, name: &str) -> laravel::Result<String> {
+/// PHP's `uniqueSlug` of projects and initiatives: `Str::slug(name)` (or `fallback` when that is
+/// empty), `-` and six random lower-case characters, probed up to five times against `column`, then
+/// the base with the current time.
+pub(crate) async fn unique_slug<M: WorkspaceOwned>(
+    ws: &CurrentWorkspace,
+    column: Column<M, String>,
+    name: &str,
+    fallback: &str,
+) -> laravel::Result<String> {
     let mut base = slug(name);
     if base.is_empty() {
-        base = "project".to_owned();
+        base = fallback.to_owned();
     }
     for _ in 0..5 {
         let candidate = format!("{base}-{}", laravel::str::random(6).to_lowercase());
-        // A trashed project still holds its slug in the unique index, so it counts.
+        // A trashed row still holds its slug in the unique index, so it counts (initiatives have no
+        // soft deletes: for them this is `ws.query`).
         let taken = ws
-            .query_with_trashed::<Project>()
-            .filter(Project::slug.eq(&candidate))
+            .query_with_trashed::<M>()
+            .filter(column.eq(&candidate))
             .exists()
             .await?;
         if !taken {

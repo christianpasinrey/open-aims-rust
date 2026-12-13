@@ -20,7 +20,9 @@ use crate::core::workspace::CurrentWorkspace;
 use crate::modules::initiatives::lookup::initiative_by_slug;
 use crate::modules::initiatives::models::{Initiative, InitiativeProject};
 use crate::modules::projects::models::Project;
-use crate::modules::projects::write::{CompletionRule, LooseDate, SlugStyle, completion_stamp, loose_timestamp};
+use crate::modules::projects::write::{
+    CompletionRule, LooseDate, SlugStyle, completion_stamp, loose_timestamp, unique_slug,
+};
 use crate::modules::workspaces::models::WorkspaceMember;
 
 const DEFAULT_COLOR: &str = "#6366f1";
@@ -65,7 +67,7 @@ struct NewInitiative {
 pub async fn create_initiative(ws: &CurrentWorkspace, input: NewInitiativeInput) -> laravel::Result<Initiative> {
     let style = input.slug;
     let slug = match style {
-        SlugStyle::Web => unique_slug(ws, &input.name).await?,
+        SlugStyle::Web => unique_slug(ws, Initiative::slug, &input.name, "initiative").await?,
         SlugStyle::Mcp => format!("{}-{}", slug(&input.name), laravel::str::random(6)),
     };
     let state = input.state.unwrap_or_else(|| "planned".to_owned());
@@ -86,26 +88,6 @@ pub async fn create_initiative(ws: &CurrentWorkspace, input: NewInitiativeInput)
         completed_at,
     })
     .await
-}
-
-/// PHP's `uniqueSlug`.
-async fn unique_slug(ws: &CurrentWorkspace, name: &str) -> laravel::Result<String> {
-    let mut base = slug(name);
-    if base.is_empty() {
-        base = "initiative".to_owned();
-    }
-    for _ in 0..5 {
-        let candidate = format!("{base}-{}", laravel::str::random(6).to_lowercase());
-        let taken = ws
-            .query::<Initiative>()
-            .filter(Initiative::slug.eq(&candidate))
-            .exists()
-            .await?;
-        if !taken {
-            return Ok(candidate);
-        }
-    }
-    Ok(format!("{base}-{}", laravel::now().strftime("%Y%m%d%H%M%S")))
 }
 
 /// PHP's `exists:users,id`, here over the members of this workspace (decision D22): another
