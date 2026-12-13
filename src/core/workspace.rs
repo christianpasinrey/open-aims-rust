@@ -394,6 +394,10 @@ impl<M: Model> Default for NewRow<M> {
 /// Rows per `INSERT` in [`CurrentWorkspace::insert_all`] (PHP's ingest inserts chunks of 500).
 const INSERT_CHUNK: usize = 500;
 
+/// Keys bound into one statement by the force-delete walk and [`CurrentWorkspace::force_delete_all`]
+/// (far below MySQL's 65,535 placeholders per statement).
+const KEY_CHUNK: usize = 500;
+
 /// Like [`parent_is_visible`], and locks the parent row until the transaction ends.
 fn parent_is_locked<P: WorkspaceOwned + Model<Key = u64>>(door: &CurrentWorkspace, id: u64) -> Check<'_> {
     Box::pin(async move {
@@ -963,6 +967,9 @@ impl CurrentWorkspace {
     /// Walks the foreign keys into `table` for the rows `keys`: a referencing row outside this
     /// workspace, or in a table no classified model owns, refuses the delete; the referencing rows
     /// of this workspace that `ON DELETE CASCADE` would delete are walked in turn.
+    ///
+    /// Every statement binds at most [`KEY_CHUNK`] keys: a table's keys are checked chunk by chunk,
+    /// in the same order of checks as one statement over all of them would take.
     async fn refuse_foreign_dependants(&self, table: &'static str, keys: Vec<u64>) -> laravel::Result<()> {
         let mut pending = vec![(table, keys)];
         let mut seen = std::collections::BTreeSet::new();
@@ -974,23 +981,31 @@ impl CurrentWorkspace {
             if keys.is_empty() {
                 continue;
             }
-            refuse_polymorphic_dependants(table, &keys).await?;
+            for chunk in keys.chunks(KEY_CHUNK) {
+                refuse_polymorphic_dependants(table, chunk).await?;
+            }
             for inbound in inbound_foreign_keys(table).await? {
                 let Some(owned) = OWNED_TABLES.iter().find(|owned| owned.table == inbound.table) else {
-                    if unclassified_rows_reference(&inbound, &keys).await? {
-                        return Err(WorkspaceViolation::Unjudged {
-                            column: format!("{}.{}", inbound.table, inbound.column),
+                    for chunk in keys.chunks(KEY_CHUNK) {
+                        if unclassified_rows_reference(&inbound, chunk).await? {
+                            return Err(WorkspaceViolation::Unjudged {
+                                column: format!("{}.{}", inbound.table, inbound.column),
+                            }
+                            .into());
                         }
-                        .into());
                     }
                     continue;
                 };
-                let found = (owned.rows)(self.workspace.id, inbound.column, keys.clone()).await?;
-                if found.outside {
-                    return Err(WorkspaceViolation::OutsideWorkspace.into());
+                let mut inside = Vec::new();
+                for chunk in keys.chunks(KEY_CHUNK) {
+                    let found = (owned.rows)(self.workspace.id, inbound.column.clone(), chunk.to_vec()).await?;
+                    if found.outside {
+                        return Err(WorkspaceViolation::OutsideWorkspace.into());
+                    }
+                    inside.extend(found.inside);
                 }
-                if inbound.cascades && !found.inside.is_empty() {
-                    pending.push((owned.table, found.inside));
+                if inbound.cascades && !inside.is_empty() {
+                    pending.push((owned.table, inside));
                 }
             }
         }
@@ -2623,11 +2638,8 @@ fn dependants<C: WorkspaceOwned + Model<Key = u64>>(
             .filter(column.is_in(keys))
             .filter(owned_whatever_parents::<C>(workspace_id))
             .shared_lock()
-            .get()
-            .await?
-            .iter()
-            .map(|row| *C::META.key.get(row))
-            .collect::<Vec<_>>();
+            .pluck(C::META.key)
+            .await?;
         Ok(Dependants {
             outside: all != inside.len() as u64,
             inside,
