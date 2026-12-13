@@ -984,7 +984,9 @@ impl CurrentWorkspace {
                 .pluck(M::META.key)
                 .await?;
             let Some(workspace_id) = M::WORKSPACE_ID else {
-                return Err(laravel::Error::msg("force_delete_all: a directly owned model has its own workspace_id"));
+                return Err(laravel::Error::msg(
+                    "force_delete_all: a directly owned model has its own workspace_id",
+                ));
             };
             let mut deleted = 0;
             for chunk in keys.chunks(KEY_CHUNK) {

@@ -83,7 +83,11 @@ async fn every_route_id_answers_as_before(app: Application) -> laravel::Result<(
         ("GET", format!("/cycles/{{}}?team={team}"), Some(1)),
         ("PATCH", format!("/cycles/{{}}?team={team}"), Some(1)),
         ("POST", format!("/cycles/{{}}/resources?team={team}"), Some(1)),
-        ("DELETE", format!("/cycles/{{}}/resources/{ABSENT}?team={team}"), Some(1)),
+        (
+            "DELETE",
+            format!("/cycles/{{}}/resources/{ABSENT}?team={team}"),
+            Some(1),
+        ),
         ("DELETE", format!("/cycles/1/resources/{{}}?team={team}"), None),
         ("DELETE", format!("/issues/{identifier}/resources/{{}}"), None),
         ("DELETE", "/projects/proj/resources/{}".to_owned(), None),
@@ -121,7 +125,10 @@ async fn every_route_id_answers_as_before(app: Application) -> laravel::Result<(
         }
     }
     let seen = seen.join("\n");
-    let expected = EXPECTED.trim().replace("{TEAM}", &team).replace("{IDENTIFIER}", &identifier);
+    let expected = EXPECTED
+        .trim()
+        .replace("{TEAM}", &team)
+        .replace("{IDENTIFIER}", &identifier);
     let seen_generic = seen.replace(&identifier, "{IDENTIFIER}").replace(&team, "{TEAM}");
     assert_eq!(seen, expected, "\n--- seen (generic) ---\n{seen_generic}\n");
     Ok(())

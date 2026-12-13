@@ -6710,8 +6710,7 @@ mod phase_4_door {
         let (a, b) = two_workspaces(&app).await?;
         let ws_a = a.door().await?;
         let (_mine, theirs) = (world(&a).await?, world(&b).await?);
-        let deleted =
-            lifecycle::delete_graphs_of(&ws_a, GraphOwners::Issue(a.issues[0].id)).await?;
+        let deleted = lifecycle::delete_graphs_of(&ws_a, GraphOwners::Issue(a.issues[0].id)).await?;
         assert_eq!(deleted, 1);
         assert!(ws_a.query::<GraphReference>().get().await?.is_empty());
         assert!(ws_a.query::<GraphEdge>().get().await?.is_empty());
@@ -6836,7 +6835,9 @@ mod phase_4_door {
         assert!(by_key_alone(&statements[lock]), "the lock: {}", statements[lock]);
         // Task 4.2 (review M1): the lock reads each row's current `workspace_id` too, to refuse a row
         // that left the workspace since the plain read (forced in the real-server suite).
-        let selected = statements[lock].split_once(" from ").map_or("", |(selected, _)| selected);
+        let selected = statements[lock]
+            .split_once(" from ")
+            .map_or("", |(selected, _)| selected);
         assert!(
             selected.contains("`graphs`.`id`") && selected.contains("`graphs`.`workspace_id`"),
             "the lock selects the key and the workspace: {}",
@@ -6865,8 +6866,7 @@ mod phase_4_door {
         }
         let seen = record_statements();
         take(&seen);
-        let deleted =
-            lifecycle::delete_graphs_of(&ws_a, GraphOwners::Issue(a.issues[0].id)).await?;
+        let deleted = lifecycle::delete_graphs_of(&ws_a, GraphOwners::Issue(a.issues[0].id)).await?;
         assert_eq!(deleted, 501);
         let statements = take(&seen);
         // The longest `IN (?, ?, ..)` list of any statement.
@@ -6901,7 +6901,9 @@ mod phase_4_door {
     /// Task 4.2 (review M2 of Task 4.1): `delete_graphs` takes ids, at most `MAX_GRAPH_IDS` of them;
     /// past the cap it refuses before any statement and nothing is deleted.
     #[laravel::test]
-    async fn delete_graphs_takes_at_most_100_ids_and_deletes_nothing_past_them(app: Application) -> laravel::Result<()> {
+    async fn delete_graphs_takes_at_most_100_ids_and_deletes_nothing_past_them(
+        app: Application,
+    ) -> laravel::Result<()> {
         let (a, _b) = two_workspaces(&app).await?;
         let ws_a = a.door().await?;
         let graph = graph_of(&a, OWNER_ISSUE, a.issues[0].id).await?;
@@ -6999,7 +7001,10 @@ mod phase_4_door {
         };
         let chosen = ws_a.create(draft(8_000_000)).await?;
         assert_eq!(chosen.id, 8_000_000, "the drafted key is kept");
-        assert!(ws_a.create(draft(theirs.graphs[0].id)).await.is_err(), "B's key is taken");
+        assert!(
+            ws_a.create(draft(theirs.graphs[0].id)).await.is_err(),
+            "B's key is taken"
+        );
         assert_eq!(graph_ids(&ws_b).await?.len(), 3, "B's graphs stay");
         Ok(())
     }

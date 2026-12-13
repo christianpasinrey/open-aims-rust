@@ -4910,8 +4910,7 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
         let owner_index = "graphs.graphs_owner_type_owner_id_title_unique";
         assert!(
             queued.iter().all(|wait| {
-                wait.starts_with(&format!("{owner_index} S <- {owner_index} "))
-                    && wait.ends_with("INSERT_INTENTION")
+                wait.starts_with(&format!("{owner_index} S <- {owner_index} ")) && wait.ends_with("INSERT_INTENTION")
             }),
             "B queues with an insert intention on {owner_index} behind A's S lock: {queued:?}"
         );
