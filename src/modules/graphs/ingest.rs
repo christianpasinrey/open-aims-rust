@@ -7,9 +7,11 @@
 //! 1. the owner row locked (`FOR UPDATE` by key), the first statement: a graph is never written for
 //!    an owner a concurrent trash or force delete has removed, and two attaches to one owner queue;
 //! 2. the graph by `(owner_type, owner_id, title)`, a plain read (the title's collation decides, as
-//!    in PHP; under the owner's lock nobody else writes this owner's graphs); found, it is locked by
-//!    key, its references and edges deleted and its fields updated (`version + 1`, the creator kept);
-//!    else it is created (`version 1`, the caller as creator);
+//!    in PHP; under the owner's lock nobody else creates or replaces this owner's graphs, but a
+//!    `graphs-delete`, which does not take the owner, may remove one: the lock below detects it);
+//!    found, it is locked by key (gone meanwhile: created again), its references and edges deleted
+//!    and its fields updated (`version + 1`, the creator kept); else it is created (`version 1`, the
+//!    caller as creator);
 //! 3. every node the payload names, computed first in PHP's order (later non-null values win on the
 //!    node; the first reference to a node keeps its texts and the strongest `change`), then read in
 //!    chunks of 500 `key_hash`es; every existing node this attach writes (a value, its new parent or
