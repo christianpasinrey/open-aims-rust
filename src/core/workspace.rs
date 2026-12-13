@@ -976,6 +976,11 @@ impl CurrentWorkspace {
                 M::META.name
             )));
         }
+        let Some(workspace_id) = M::WORKSPACE_ID else {
+            return Err(laravel::Error::msg(
+                "force_delete_all: a directly owned model has its own workspace_id",
+            ));
+        };
         db::transaction(async |_| {
             let keys = self
                 .query_with_trashed::<M>()
@@ -983,11 +988,6 @@ impl CurrentWorkspace {
                 .order_by(M::META.key)
                 .pluck(M::META.key)
                 .await?;
-            let Some(workspace_id) = M::WORKSPACE_ID else {
-                return Err(laravel::Error::msg(
-                    "force_delete_all: a directly owned model has its own workspace_id",
-                ));
-            };
             let mut deleted = 0;
             for chunk in keys.chunks(KEY_CHUNK) {
                 // The predicate names the key alone (the plan stays on the primary key); the select
