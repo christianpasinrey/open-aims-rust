@@ -107,6 +107,8 @@ fn validate_rules(arguments: &Value, rules: Rules) -> Result<Validated<'_>, Tool
 
     let parsed = |field_rules: &'static str| field_rules.split('|').map(parse_rule).collect::<Vec<_>>();
     let mut messages = Vec::new();
+    // The messages of the elements past each wildcard's cut, counted, not kept (D77).
+    let mut unlisted = 0_usize;
     // Laravel keeps plain fields where they are declared and appends every wildcard's elements
     // after them, wildcard by wildcard.
     for &(pattern, field_rules) in rules.iter().filter(|(pattern, _)| !pattern.ends_with(".*")) {
@@ -124,18 +126,29 @@ fn validate_rules(arguments: &Value, rules: Rules) -> Result<Validated<'_>, Tool
         };
         let rules = parsed(field_rules);
         let mut failing = 0;
+        let mut cut = Vec::new();
         for (key, element) in elements {
-            let before = messages.len();
-            Field::new(Some(element), format!("{parent}.{key}"), rules.clone()).check(arguments, &mut messages);
-            if messages.len() > before {
+            // Deviation: Laravel reports every element; here a reply lists the first
+            // `MAX_ELEMENT_ERRORS` failing ones, so its size cannot grow with a huge array, and counts
+            // the rest (linear in the array, which the request already holds).
+            let into = if failing < MAX_ELEMENT_ERRORS {
+                &mut messages
+            } else {
+                &mut cut
+            };
+            let before = into.len();
+            Field::new(Some(element), format!("{parent}.{key}"), rules.clone()).check(arguments, into);
+            if into.len() > before {
                 failing += 1;
-                // Deviation: Laravel reports every element; here a reply stops at the first
-                // `MAX_ELEMENT_ERRORS` failing ones, so its size cannot grow with a huge array.
-                if failing == MAX_ELEMENT_ERRORS {
-                    break;
-                }
             }
+            unlisted += cut.len();
+            cut.clear();
         }
+    }
+    if unlisted > 0 {
+        // Laravel's own summary of a cut list (`ValidationException::summarize`).
+        let noun = if unlisted == 1 { "error" } else { "errors" };
+        messages.push(format!("(and {unlisted} more {noun})"));
     }
 
     if messages.is_empty() {
@@ -146,6 +159,29 @@ fn validate_rules(arguments: &Value, rules: Rules) -> Result<Validated<'_>, Tool
     } else {
         Err(ToolError::Message(messages.join(" ")))
     }
+}
+
+/// The messages of each failing field of `rules` (plain fields only, no `.*` wildcards), in the
+/// rules' order: Laravel's `$validator->errors()` for a web request, where each field keeps its own
+/// list (a `422` body or the flashed bag). Same rules and messages as [`validate`].
+///
+/// # Panics
+///
+/// When `rules` holds a wildcard or a rule [`check_rules`] refuses: rules are literals of the caller,
+/// so the first test that reaches them fails.
+pub fn field_errors(arguments: &Value, rules: Rules) -> Vec<(&'static str, Vec<String>)> {
+    check_rules(rules).expect("ported rules");
+    let mut errors = Vec::new();
+    for &(field, field_rules) in rules {
+        assert!(!field.contains('*'), "`{field}`: wildcards are not supported here");
+        let parsed = field_rules.split('|').map(parse_rule).collect();
+        let mut messages = Vec::new();
+        Field::new(arguments.get(field), field.replace('_', " "), parsed).check(arguments, &mut messages);
+        if !messages.is_empty() {
+            errors.push((field, messages));
+        }
+    }
+    errors
 }
 
 /// The arguments of a call that passed validation, read only through the fields its rules name.
@@ -337,7 +373,8 @@ impl<'a> Field<'a> {
 
 /// What the `date` rule reads, in the forms task 3.10's dump fixtures pin (`mcp-calls-planning.json`,
 /// `*_date_*` cases): `YYYY-MM-DD`, optionally followed, after a space or a `T`/`t`, by `HH:MM[:SS[.fraction]]`
-/// and then `Z`/`z` or an offset `+HH:MM`/`+HHMM`; the day must exist (`checkdate`).
+/// and then `Z`/`z` or an offset `+HH:MM`/`+HHMM`/`+HH` (`strtotime` reads the hour alone too); the day must
+/// exist (`checkdate`).
 /// Recorded deviation: PHP's `strtotime` reads far more ("tomorrow", "03/16/2026", "2026-03-01 10:00:00 UTC", a
 /// bare number as a Unix time), and these are refused because their meaning is not pinned.
 struct DateParts {
@@ -354,7 +391,7 @@ struct DateParts {
 fn date_parts(text: &str) -> Option<DateParts> {
     static DATE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ Tt]([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:\.[0-9]+)?)?(?:[Zz]|([+-])([01][0-9]|2[0-3]):?([0-5][0-9]))?)?$",
+            r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ Tt]([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:\.[0-9]+)?)?(?:[Zz]|([+-])([01][0-9]|2[0-3])(?::?([0-5][0-9]))?)?)?$",
         )
         .expect("a valid pattern")
     });
@@ -446,7 +483,7 @@ fn instant(value: &Value) -> Option<i64> {
 }
 
 /// Laravel's `validateRequired`: not null, not blank text, not an empty list.
-fn is_filled(value: &Value) -> bool {
+pub(crate) fn is_filled(value: &Value) -> bool {
     match value {
         Value::Null => false,
         Value::String(text) => !php_trim(text).is_empty(),
@@ -475,7 +512,7 @@ fn number(text: &str) -> f64 {
 }
 
 /// Whether `text` matches the PHP pattern; each pattern is compiled once.
-fn pcre_matches(pattern: &'static str, text: &str) -> bool {
+pub(crate) fn pcre_matches(pattern: &'static str, text: &str) -> bool {
     static COMPILED: LazyLock<Mutex<HashMap<&'static str, Regex>>> = LazyLock::new(Mutex::default);
 
     let mut compiled = COMPILED.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -614,7 +651,7 @@ pub fn php_is_numeric(value: &Value) -> bool {
 
 /// A PHP 8 numeric string: optional surrounding whitespace, a sign, digits with an optional
 /// fraction, and an optional exponent.
-fn php_numeric_str(text: &str) -> bool {
+pub(crate) fn php_numeric_str(text: &str) -> bool {
     let text = text.trim_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C']);
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     let (mantissa, exponent) = match digits.find(['e', 'E']) {
@@ -632,7 +669,7 @@ fn php_numeric_str(text: &str) -> bool {
 }
 
 /// PHP's `filter_var($value, FILTER_VALIDATE_INT) !== false`, which Laravel's `integer` rule uses.
-fn is_php_int(value: &Value) -> bool {
+pub(crate) fn is_php_int(value: &Value) -> bool {
     match value {
         Value::Bool(flag) => *flag,
         Value::Number(number) if number.is_f64() => number
@@ -757,7 +794,12 @@ mod tests {
         assert!(error.starts_with("The team keys field must not have more than 100 items. "));
         assert_eq!(error.matches("The team_keys.").count(), 100);
         assert_eq!(error.matches("The labels.").count(), 100);
-        assert!(error.ends_with("The labels.99 field must be a string."));
+        // D77 (Task 4.2): one last sentence counts what was cut, every wildcard together.
+        assert!(
+            error.ends_with("The labels.99 field must be a string. (and 199800 more errors)"),
+            "{}",
+            &error[error.len().saturating_sub(120)..]
+        );
         assert!(error.len() < 10_000, "reply of {} bytes", error.len());
 
         // An object counts its failing entries the same way; passing elements do not count.
@@ -767,7 +809,38 @@ mod tests {
         }
         let error = message(&json!({ "labels": object }), RULES);
         assert_eq!(error.matches("The labels.").count(), 100);
-        assert!(error.ends_with("The labels.k199 field must be a string."));
+        assert!(error.ends_with("The labels.k199 field must be a string. (and 400 more errors)"));
+    }
+
+    /// D77 (Task 4.2): the cut is announced. At 100 failing elements nothing is cut and no line is
+    /// added; at 101 one error is not listed; at 100,000, 99,900. Passing elements are not counted.
+    #[test]
+    fn a_cut_wildcard_ends_with_how_many_errors_it_did_not_list() {
+        const RULES: Rules = &[("labels", "nullable|array"), ("labels.*", "string|max:64")];
+        let many = |count: usize| Value::Array(vec![json!(1); count]);
+
+        let error = message(&json!({ "labels": many(100) }), RULES);
+        assert!(error.ends_with("The labels.99 field must be a string."), "{error}");
+        assert!(!error.contains("more error"));
+
+        let error = message(&json!({ "labels": many(101) }), RULES);
+        assert!(
+            error.ends_with("The labels.99 field must be a string. (and 1 more error)"),
+            "{error}"
+        );
+
+        let error = message(&json!({ "labels": many(100_000) }), RULES);
+        assert!(error.ends_with("The labels.99 field must be a string. (and 99900 more errors)"));
+
+        let mut mixed = vec![json!("ok"); 50];
+        mixed.extend(vec![json!(1); 150]);
+        mixed.extend(vec![json!("ok"); 50]);
+        let error = message(&json!({ "labels": mixed }), RULES);
+        assert_eq!(error.matches("The labels.").count(), 100);
+        assert!(
+            error.ends_with("The labels.149 field must be a string. (and 50 more errors)"),
+            "{error}"
+        );
     }
 
     #[test]
@@ -990,6 +1063,7 @@ mod tests {
             "2026-03-01T10:00:00Z",
             "2026-03-01T10:00:00+02:00",
             "2026-03-01T10:00:00-0500",
+            "2026-03-01T10:00:00+05",
             "2026-03-01T10:00:00.123Z",
             "2026-03-18t10:00:00z",
         ] {

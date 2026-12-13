@@ -108,6 +108,8 @@ async fn workspace_fixture(key: &str) -> laravel::Result<WsFixture> {
 }
 
 pub mod actions_world;
+pub mod graphs_web;
+pub mod graphs_world;
 pub mod mcp;
 pub mod php_dataset;
 pub mod php_dump;

@@ -50,7 +50,7 @@ fn first_in_the_transaction(statements: &[String], what: &str) {
 
 #[laravel::test]
 async fn every_initiative_write_locks_the_initiative_first(app: Application) -> laravel::Result<()> {
-    let (a, _b) = support::two_workspaces(&app).await?;
+    let (a, b) = support::two_workspaces(&app).await?;
     let initiative = create!(Initiative::factory() { workspace_id: a.workspace.id, slug: "locked" }).await?;
     let project = create!(Project::factory() { workspace: &a.workspace, name: "P" }).await?;
     let other = create!(Project::factory() { workspace: &a.workspace, name: "Q" }).await?;
@@ -131,6 +131,33 @@ async fn every_initiative_write_locks_the_initiative_first(app: Application) -> 
             "{what}: {}",
             locks[0]
         );
+    }
+    // Task 4.1 (3.13 m7): the parent is resolved with a plain read in the workspace before the
+    // transaction, so a parent of another workspace, or an id that names no initiative, never reaches a
+    // `FOR UPDATE` (no record or gap lock on another workspace's rows): only the edit's own row is
+    // locked, by its key alone. The answer is unchanged (D43: `null` stored).
+    let foreign = create!(Initiative::factory() { workspace_id: b.workspace.id, slug: "theirs" }).await?;
+    for (what, parent) in [("a foreign parent", foreign.id), ("a missing parent", 9_999_999)] {
+        STATEMENTS.lock().unwrap().clear();
+        PAIR_LOCKS.lock().unwrap().clear();
+        let response = app
+            .patch(format!("/initiatives/{slug}"))
+            .acting_as(&a.user)
+            .json(json!({ "parent_initiative_id": parent }))
+            .await;
+        assert_eq!(response.status().as_u16(), 302, "{what}");
+        first_in_the_transaction(&STATEMENTS.lock().unwrap(), what);
+        let locks: Vec<String> = PAIR_LOCKS.lock().unwrap().drain(..).collect();
+        assert!(
+            locks.iter().all(|lock| !lock.contains(" in (")),
+            "{what}: a lock that could name the parent: {locks:#?}"
+        );
+        let stored = Initiative::query()
+            .filter(Initiative::id.eq(initiative.id))
+            .first()
+            .await?
+            .expect("the initiative");
+        assert_eq!(stored.parent_initiative_id, None, "{what}");
     }
     let stored = Initiative::query()
         .filter(Initiative::id.eq(initiative.id))

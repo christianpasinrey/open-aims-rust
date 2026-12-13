@@ -17,6 +17,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::http::route_id::route_id_or_404;
 
 /// `{"data": []}`, which PHP answers when there is nothing to show or no workspace to look in.
 fn no_data() -> Json<Value> {
@@ -25,10 +26,7 @@ fn no_data() -> Json<Value> {
 
 /// PHP's `whereNumber('id')` route constraint: any other id is no route at all.
 fn route_id(raw: &str) -> laravel::Result<u64> {
-    if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(laravel::abort(404));
-    }
-    raw.parse().map_err(|_| laravel::abort(404))
+    route_id_or_404(raw)?.ok_or_else(|| laravel::abort(404))
 }
 
 /// PHP's `in_array($membership->role, ['owner', 'admin'])`.

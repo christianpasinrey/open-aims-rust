@@ -13,8 +13,11 @@
 -- soft-deleted rows are counted like any other row.
 -- `issue_relations` is owned through `source_issue_id`, so its one cross check (the target in another
 -- workspace) covers both ends: an incoming relation of an issue is the same row as the other issue's
--- outgoing one. The polymorphic `media` and `plans` have no foreign key: part 3 counts the rows whose
--- owner row is missing or whose type names no owner PHP has (the door hides them). `github_links` is
+-- outgoing one. The polymorphic `media`, `plans` and `graphs` have no foreign key to their owner: part 3
+-- counts the rows whose owner row is missing or whose type names no owner PHP has (the door hides
+-- `media` and `plans`; a graph stays visible in its workspace, D81), and graphs whose owner is of
+-- another workspace. The graph tables' node references (`graph_references`, `graph_edges` against
+-- their graph, `graph_nodes.parent_node_id` against the child) are part 1 lines. `github_links` is
 -- not covered.
 
 SELECT 'attachments.comment_id -> comments' AS relation, COUNT(*) AS rows_checked,
@@ -185,7 +188,12 @@ SELECT 'initiative_members.user_id -> member of the row''s workspace' AS relatio
 UNION ALL
 SELECT 'issue_views.owner_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
        COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.owner_user_id AND m.workspace_id = c.workspace_id)), 0) AS not_a_member
-  FROM issue_views c WHERE c.owner_user_id IS NOT NULL;
+  FROM issue_views c WHERE c.owner_user_id IS NOT NULL
+-- Phase 4 close-out: the author of a graph.
+UNION ALL
+SELECT 'graphs.created_by_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.created_by_user_id AND m.workspace_id = c.workspace_id)), 0) AS not_a_member
+  FROM graphs c WHERE c.created_by_user_id IS NOT NULL;
 
 -- Part 3 (Phase 2 close-out): the polymorphic owners. An orphan is a row whose owner row is missing
 -- or whose type names no owner PHP has (`media` of `IssueResource`, `ProjectResource` or
@@ -206,23 +214,61 @@ SELECT 'plans.planable_id -> issues or projects' AS relation, COUNT(*) AS rows_c
            WHEN 'App\\Modules\\Issues\\Models\\Issue' THEN NOT EXISTS (SELECT 1 FROM issues x WHERE x.id = c.planable_id)
            WHEN 'App\\Modules\\Projects\\Models\\Project' THEN NOT EXISTS (SELECT 1 FROM projects x WHERE x.id = c.planable_id)
            ELSE 1 END), 0) AS orphan_rows
-  FROM plans c;
+  FROM plans c
+-- Phase 4 close-out: the graphs' owners (`Issue`, `Project`, `ProjectMilestone`; PHP has no morph
+-- map). A graph whose owner row is missing (PHP's force deletes left them: D68) or whose type names
+-- no owner is an orphan; a graph whose owner belongs to another workspace is counted on its own line.
+-- The port shows both kinds by id inside the graph's workspace (D81) and describes the owner `null`.
+UNION ALL
+SELECT 'graphs.owner_id -> issues, projects or milestones (missing, or unknown type)' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(CASE c.owner_type
+           WHEN 'App\\Modules\\Issues\\Models\\Issue' THEN NOT EXISTS (SELECT 1 FROM issues x WHERE x.id = c.owner_id)
+           WHEN 'App\\Modules\\Projects\\Models\\Project' THEN NOT EXISTS (SELECT 1 FROM projects x WHERE x.id = c.owner_id)
+           WHEN 'App\\Modules\\Projects\\Models\\ProjectMilestone' THEN NOT EXISTS (SELECT 1 FROM project_milestones x WHERE x.id = c.owner_id)
+           ELSE 1 END), 0) AS orphan_rows
+  FROM graphs c;
+
+-- Graphs whose owner is a row of another workspace (corrupt copies, not orphans: the owner exists),
+-- in a statement of their own so the count prints under its own name (Phase 4 final fix wave).
+SELECT 'graphs.owner_id -> an owner of another workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(CASE c.owner_type
+           WHEN 'App\\Modules\\Issues\\Models\\Issue' THEN (SELECT x.workspace_id FROM issues x WHERE x.id = c.owner_id) <> c.workspace_id
+           WHEN 'App\\Modules\\Projects\\Models\\Project' THEN (SELECT x.workspace_id FROM projects x WHERE x.id = c.owner_id) <> c.workspace_id
+           WHEN 'App\\Modules\\Projects\\Models\\ProjectMilestone' THEN (SELECT (SELECT p.workspace_id FROM projects p WHERE p.id = x.project_id) FROM project_milestones x WHERE x.id = c.owner_id) <> c.workspace_id
+           ELSE 0 END), 0) AS cross_workspace_owner_rows
+  FROM graphs c;
 
 -- Part 4 (Phase 3 close-out, informational): the schemes of stored link URLs. The pages link only
 -- http(s) (`safeHref`); PHP's `url` rule (and the port's, the framework's) accepts many schemes, so a
--- row with another scheme is shown as text. Counts per table and scheme, no URL.
+-- row with another scheme is shown as text. Counts per table and scheme, no URL: the scheme is the
+-- text before the first `:` only when it is an RFC 3986 scheme (a letter, then at most 31 letters,
+-- digits, `+`, `.`, `-`), lower-cased, else `(none)` (Phase 4 close-out, review 3.13 m4: a URL with no
+-- colon used to print whole); a payload `resource_url` is counted only when it is a JSON string (a
+-- JSON `null` used to show as the scheme `null`).
 
-SELECT 'issue_resources.url' AS source, SUBSTRING_INDEX(url, ':', 1) AS scheme, COUNT(*) AS rows_found
-  FROM issue_resources WHERE url IS NOT NULL GROUP BY scheme
+SELECT 'issue_resources.url' AS source,
+       CASE WHEN url REGEXP '^[A-Za-z][A-Za-z0-9+.-]{0,31}:' THEN LOWER(SUBSTRING_INDEX(url, ':', 1)) ELSE '(none)' END AS scheme,
+       COUNT(*) AS rows_found
+  FROM issue_resources WHERE url IS NOT NULL GROUP BY 2
 UNION ALL
-SELECT 'project_resources.url', SUBSTRING_INDEX(url, ':', 1), COUNT(*)
+SELECT 'project_resources.url',
+       CASE WHEN url REGEXP '^[A-Za-z][A-Za-z0-9+.-]{0,31}:' THEN LOWER(SUBSTRING_INDEX(url, ':', 1)) ELSE '(none)' END,
+       COUNT(*)
   FROM project_resources WHERE url IS NOT NULL GROUP BY 2
 UNION ALL
-SELECT 'cycle_resources.url', SUBSTRING_INDEX(url, ':', 1), COUNT(*)
+SELECT 'cycle_resources.url',
+       CASE WHEN url REGEXP '^[A-Za-z][A-Za-z0-9+.-]{0,31}:' THEN LOWER(SUBSTRING_INDEX(url, ':', 1)) ELSE '(none)' END,
+       COUNT(*)
   FROM cycle_resources WHERE url IS NOT NULL GROUP BY 2
 UNION ALL
-SELECT 'issue_activities.payload.resource_url', SUBSTRING_INDEX(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.resource_url')), ':', 1), COUNT(*)
-  FROM issue_activities WHERE JSON_EXTRACT(payload, '$.resource_url') IS NOT NULL GROUP BY 2
+SELECT 'issue_activities.payload.resource_url',
+       CASE WHEN u REGEXP '^[A-Za-z][A-Za-z0-9+.-]{0,31}:' THEN LOWER(SUBSTRING_INDEX(u, ':', 1)) ELSE '(none)' END,
+       COUNT(*)
+  FROM (SELECT JSON_UNQUOTE(JSON_EXTRACT(payload, '$.resource_url')) AS u FROM issue_activities
+         WHERE JSON_TYPE(JSON_EXTRACT(payload, '$.resource_url')) = 'STRING') x GROUP BY 2
 UNION ALL
-SELECT 'project_activities.payload.resource_url', SUBSTRING_INDEX(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.resource_url')), ':', 1), COUNT(*)
-  FROM project_activities WHERE JSON_EXTRACT(payload, '$.resource_url') IS NOT NULL GROUP BY 2;
+SELECT 'project_activities.payload.resource_url',
+       CASE WHEN u REGEXP '^[A-Za-z][A-Za-z0-9+.-]{0,31}:' THEN LOWER(SUBSTRING_INDEX(u, ':', 1)) ELSE '(none)' END,
+       COUNT(*)
+  FROM (SELECT JSON_UNQUOTE(JSON_EXTRACT(payload, '$.resource_url')) AS u FROM project_activities
+         WHERE JSON_TYPE(JSON_EXTRACT(payload, '$.resource_url')) = 'STRING') x GROUP BY 2;

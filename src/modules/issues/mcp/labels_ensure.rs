@@ -39,7 +39,7 @@ const DESCRIPTION: &str = "Idempotently create labels on a team. Pass the label 
 
 const RULES: Rules = &[
     ("team_key", "required|string|max:16"),
-    ("labels", "required|array|min:1"),
+    ("labels", "required|array|min:1|max:100"),
     ("labels.*", "string|max:64"),
     ("color", r"nullable|string|max:9|regex:/^#[0-9A-Fa-f]{3,8}$/"),
 ];

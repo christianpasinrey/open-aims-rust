@@ -291,8 +291,9 @@ pub async fn save_edit(
 ) -> laravel::Result<Option<Plan>> {
     let user_id = ws.user_id();
     // Run again from the start when MySQL picks this transaction as a deadlock victim (three
-    // attempts). The closure only borrows what it needs and clones what it consumes, and nothing it
-    // does reaches outside the database (events wait for the commit), so a second run is safe.
+    // attempts; a backstop since the label sync stopped taking a gap lock, task 4.1). The closure
+    // only borrows what it needs and clones what it consumes, and nothing it does reaches outside
+    // the database (events wait for the commit), so a second run is safe.
     Box::pin(db::transaction_with_attempts(3, async |_| {
         let (edit, plan) = (edit.clone(), plan.clone());
         let issue = lock_for_edit(ws, issue, edit.parent_issue_id).await?;
@@ -347,9 +348,12 @@ pub async fn save_edit(
             )
             .await?;
 
+        // The links are read plainly under the issue's lock, the first statement of this transaction
+        // (`sync_locked`): `sync`'s `FOR UPDATE` read of an issue with no labels locked the gap that
+        // every label-less issue above the highest labelled one shares (task 4.1, D73).
         if let Some(ids) = labels {
             ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
-                .sync(ids)
+                .sync_locked(ids)
                 .await?;
         }
 

@@ -25,15 +25,6 @@ pub fn gone_since_read(error: laravel::Error, not_found: impl FnOnce() -> larave
     }
 }
 
-/// The `{view}` of a URL: digits only (PHP's `whereNumber`; anything else is the router's plain
-/// `404`), and a number no `u64` holds names no view (decision D37; PHP: a `TypeError`, `500`).
-pub fn route_id(raw: &str) -> Result<Option<u64>, laravel::Error> {
-    if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(laravel::abort(404));
-    }
-    Ok(raw.parse().ok())
-}
-
 /// Own personal views, and every team and workspace view. An unknown scope is seen by nobody.
 pub fn visible_to(user_id: u64) -> Condition {
     (IssueView::scope.eq("personal") & IssueView::owner_user_id.eq(user_id))

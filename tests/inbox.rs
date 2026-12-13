@@ -259,6 +259,32 @@ async fn the_inbox_matches_the_php_contract(app: Application) -> laravel::Result
     Ok(())
 }
 
+/// PHP's `parse_str` turns an unclosed `[` into `_`: `preview[=y` is the variable `preview_`, so it
+/// leaves `preview` alone. Only `preview[…]` with a `]` makes `preview` an array (Task 4.7, F3; the
+/// same reading as the graph routes' `validated_query`).
+#[laravel::test(app = app_named_like_php)]
+async fn an_unclosed_preview_bracket_is_another_variable_like_php(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    let ada = &world.users["ada"];
+    let preview_of = |response: TestResponse| response.assert_inertia().page().props["preview"].clone();
+
+    let plain = preview_of(app.get("/inbox?preview=ENG-1").acting_as(ada).await);
+    assert_ne!(plain, Value::Null);
+    for query in [
+        "preview=ENG-1&preview[=x",
+        "preview=ENG-1&preview[a=x",
+        "preview[=x&preview=ENG-1",
+    ] {
+        let preview = preview_of(app.get(format!("/inbox?{query}")).acting_as(ada).await);
+        assert_eq!(preview, plain, "GET /inbox?{query}");
+    }
+    for query in ["preview=ENG-1&preview[]=x", "preview=ENG-1&preview[a]=x"] {
+        let preview = preview_of(app.get(format!("/inbox?{query}")).acting_as(ada).await);
+        assert_eq!(preview, Value::Null, "GET /inbox?{query}");
+    }
+    Ok(())
+}
+
 #[laravel::test(app = app_named_like_php)]
 async fn every_inbox_case_matches_the_php_contract(app: Application) -> laravel::Result<()> {
     let world = World::new(&app).await?;

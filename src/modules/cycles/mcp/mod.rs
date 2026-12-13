@@ -21,7 +21,8 @@ use crate::modules::teams::models::Team;
 /// Cycles `cycles-list` returns for a team: the newest starts. PHP returns every cycle.
 pub const MAX_CYCLES: u64 = 500;
 /// Issues `cycles-get` reads from a cycle, in PHP's order. PHP reads every issue.
-pub const MAX_ISSUES: u64 = 500;
+/// The one 500-issue cap of the issue lists (the project, milestone and cycle pages and this tool).
+pub use crate::modules::projects::lookup::ISSUE_LIMIT as MAX_ISSUES;
 
 /// The cycle tools, in PHP's listing order.
 pub fn tools() -> Vec<Box<dyn Tool>> {

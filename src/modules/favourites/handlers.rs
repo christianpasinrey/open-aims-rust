@@ -14,6 +14,7 @@ use laravel::validation::{InvalidInput, Sometimes};
 use serde_json::json;
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::http::route_id::route_id_or_404;
 use crate::modules::favourites::models::UserFavourite;
 use crate::modules::views::lookup::{gone_since_read, not_found as view_not_found, visible_view};
 use crate::modules::views::write::set_favorite_flag;
@@ -135,11 +136,7 @@ pub async fn toggle(ws: CurrentWorkspace, request: Request) -> laravel::Result<R
 
 /// The caller's own favourite with this id, in this workspace.
 async fn own_favourite(ws: &CurrentWorkspace, raw: &str) -> laravel::Result<UserFavourite> {
-    if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(laravel::abort(404));
-    }
-    let id: Option<u64> = raw.parse().ok();
-    let found = match id {
+    let found = match route_id_or_404(raw)? {
         Some(id) => {
             ws.query::<UserFavourite>()
                 .filter(UserFavourite::id.eq(id) & UserFavourite::user_id.eq(ws.user_id()))

@@ -53,7 +53,7 @@ const RULES: Rules = &[
     ("target_date", "nullable|date"),
     ("plan_content", "nullable|string"),
     ("plan_format", "nullable|string|in:md,html"),
-    ("plan_libs", "nullable|array|prohibited_unless:plan_format,html"),
+    ("plan_libs", "nullable|array|max:100|prohibited_unless:plan_format,html"),
     ("plan_libs.*", "string|in:mermaid,chart"),
     ("skip_plan", "nullable|boolean"),
 ];

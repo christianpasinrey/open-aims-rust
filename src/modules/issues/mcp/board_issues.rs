@@ -28,7 +28,7 @@ const RULES: Rules = &[
     ),
     ("assignee", "nullable|string"),
     ("priority", "nullable|integer|min:0|max:4"),
-    ("labels", "nullable|array"),
+    ("labels", "nullable|array|max:100"),
     ("labels.*", "string"),
     ("project", "nullable|string"),
     ("cycle_number", "nullable|integer|min:1"),

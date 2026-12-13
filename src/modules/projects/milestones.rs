@@ -12,10 +12,13 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use laravel::validation::{Field, InputValue, InvalidInput, RuleError, Sometimes, ValidationRule};
 
-use crate::core::workspace::CurrentWorkspace;
+use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
+use crate::http::route_id::route_id_or_404;
 use crate::modules::projects::activity;
 use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectMilestone};
+
+const MILESTONE_NOT_FOUND: &str = "Milestone not found.";
 
 /// Where a milestone without a `sort_order` goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,21 +183,19 @@ pub async fn update(
     request: Request,
 ) -> laravel::Result<Redirect> {
     // PHP's route is `whereNumber('milestone')`: anything else is not a route at all.
-    if milestone.is_empty() || !milestone.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(laravel::abort(404));
-    }
+    let milestone = route_id_or_404(&milestone)?;
     let project = project_by_slug(&ws, &slug).await?;
-    let found = match milestone.parse::<u64>() {
-        Ok(id) => {
+    let found = match milestone {
+        Some(id) => {
             ws.query::<ProjectMilestone>()
                 .filter(ProjectMilestone::project_id.eq(project.id) & ProjectMilestone::id.eq(id))
                 .first()
                 .await?
         }
-        Err(_) => None,
+        None => None,
     };
     let Some(found) = found else {
-        return Err(laravel::abort_with(404, "Milestone not found."));
+        return Err(laravel::abort_with(404, MILESTONE_NOT_FOUND));
     };
     let form: EditMilestone = request.validate().await?;
     let edit = MilestoneEdit {
@@ -220,7 +221,16 @@ pub async fn save_milestone_edit(
         // Project first, then its milestone: the order of `save_project_edit` and of the trash. A
         // project trashed meanwhile is `404 Project not found.`.
         lock_project(ws, project).await?;
-        let before = ws.lock(milestone).await?;
+        // The handler read the milestone through this door: refused now, it was trashed or deleted on
+        // its own since (its project is live, checked just above). The route's `404 Milestone not
+        // found.`, as task 3.12's `gone_since_read` for issues; the door's `403` otherwise.
+        let before = ws
+            .lock(milestone)
+            .await
+            .map_err(|error| match error.downcast_ref::<WorkspaceViolation>() {
+                Some(WorkspaceViolation::OutsideWorkspace) => laravel::abort_with(404, MILESTONE_NOT_FOUND),
+                _ => error,
+            })?;
         let edit = edit.clone();
 
         // PHP's `getDirty()` lists the columns in the table's order, `completed_at` apart.

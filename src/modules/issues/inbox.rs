@@ -264,14 +264,16 @@ async fn preview(ws: &CurrentWorkspace, request: &Request) -> laravel::Result<Op
 }
 
 /// `$request->query('preview')` after Laravel's `TrimStrings` and `ConvertEmptyStringsToNull`: the
-/// last `preview` in the query string, trimmed, and absent when empty. A repeated `preview[]` makes
-/// it an array, which PHP's `is_string` check refuses.
+/// last `preview` in the query string, trimmed, and absent when empty. A `preview[…]` makes it an
+/// array, which PHP's `is_string` check refuses; only with a `]` after the `[`: PHP's `parse_str`
+/// turns an unclosed `[` into `_` (`preview[` is the variable `preview_`), which leaves `preview` as
+/// it was.
 fn requested_preview(request: &Request) -> Option<String> {
     let mut value = None;
     for (name, text) in url::form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes()) {
         if name == "preview" {
             value = Some(Some(text.into_owned()));
-        } else if name.starts_with("preview[") {
+        } else if name.strip_prefix("preview[").is_some_and(|rest| rest.contains(']')) {
             value = Some(None);
         }
     }

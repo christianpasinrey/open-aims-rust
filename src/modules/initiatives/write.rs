@@ -20,7 +20,9 @@ use crate::core::workspace::CurrentWorkspace;
 use crate::modules::initiatives::lookup::initiative_by_slug;
 use crate::modules::initiatives::models::{Initiative, InitiativeProject};
 use crate::modules::projects::models::Project;
-use crate::modules::projects::write::{CompletionRule, LooseDate, SlugStyle, completion_stamp, loose_timestamp};
+use crate::modules::projects::write::{
+    CompletionRule, LooseDate, SlugStyle, completion_stamp, loose_timestamp, unique_slug,
+};
 use crate::modules::workspaces::models::WorkspaceMember;
 
 const DEFAULT_COLOR: &str = "#6366f1";
@@ -65,7 +67,7 @@ struct NewInitiative {
 pub async fn create_initiative(ws: &CurrentWorkspace, input: NewInitiativeInput) -> laravel::Result<Initiative> {
     let style = input.slug;
     let slug = match style {
-        SlugStyle::Web => unique_slug(ws, &input.name).await?,
+        SlugStyle::Web => unique_slug(ws, Initiative::slug, &input.name, "initiative").await?,
         SlugStyle::Mcp => format!("{}-{}", slug(&input.name), laravel::str::random(6)),
     };
     let state = input.state.unwrap_or_else(|| "planned".to_owned());
@@ -86,26 +88,6 @@ pub async fn create_initiative(ws: &CurrentWorkspace, input: NewInitiativeInput)
         completed_at,
     })
     .await
-}
-
-/// PHP's `uniqueSlug`.
-async fn unique_slug(ws: &CurrentWorkspace, name: &str) -> laravel::Result<String> {
-    let mut base = slug(name);
-    if base.is_empty() {
-        base = "initiative".to_owned();
-    }
-    for _ in 0..5 {
-        let candidate = format!("{base}-{}", laravel::str::random(6).to_lowercase());
-        let taken = ws
-            .query::<Initiative>()
-            .filter(Initiative::slug.eq(&candidate))
-            .exists()
-            .await?;
-        if !taken {
-            return Ok(candidate);
-        }
-    }
-    Ok(format!("{base}-{}", laravel::now().strftime("%Y%m%d%H%M%S")))
 }
 
 /// PHP's `exists:users,id`, here over the members of this workspace (decision D22): another
@@ -240,14 +222,17 @@ pub async fn update(ws: CurrentWorkspace, Params(slug): Params<String>, request:
         Sometimes::Missing => Sometimes::Missing,
     };
 
-    // The stamp rule reads the row as stored now and the parent check reads another initiative:
-    // the row is locked first.
+    // The parent is resolved with a plain read in the workspace before the transaction (as the
+    // owner), so only a parent of this workspace ever reaches a lock (task 4.1, 3.13 m7).
+    let parent = match form.parent_initiative_id {
+        Sometimes::Present(parent) => Sometimes::Present(parent_in_workspace(&ws, parent, Some(initiative.id)).await?),
+        Sometimes::Missing => Sometimes::Missing,
+    };
+
+    // The stamp rule reads the row as stored now and the parent must still be there: the row (and the
+    // parent) are locked first.
     db::transaction(async |_| {
-        let locked = lock_with_parent(&ws, &initiative, &form.parent_initiative_id).await?;
-        let parent = match form.parent_initiative_id {
-            Sometimes::Present(parent) => Sometimes::Present(parent_in_workspace(&ws, parent, Some(locked.id)).await?),
-            Sometimes::Missing => Sometimes::Missing,
-        };
+        let (locked, parent) = lock_with_parent(&ws, &initiative, parent).await?;
         let completed_at = completion_stamp(&form.state, &completed_at, locked.completed_at, CompletionRule::Web);
         ws.update(
             &locked,
@@ -271,33 +256,36 @@ pub async fn update(ws: CurrentWorkspace, Params(slug): Params<String>, request:
     Ok(Redirect::back())
 }
 
-/// The first statement of an edit: the initiative's row, and when the edit names another initiative
-/// as the parent, both rows in one `FOR UPDATE` in id order (the issue parent pair's rule). Two edits
-/// that make A and B each other's parent (a cycle PHP accepts, D43) then queue on the lower id;
-/// locking only their own rows, each held it and waited for the other's foreign-key lock (a deadlock,
-/// a `500`; final review m6). A parent that is not an initiative of the workspace is not locked (the
-/// edit stores `null` for it, as before).
+/// The first statement of an edit: the initiative's row, and when the edit sets a parent (an
+/// initiative of this workspace, resolved by the caller with a plain read), both rows in one
+/// `FOR UPDATE` in id order (the issue parent pair's rule). Two edits that make A and B each other's
+/// parent (a cycle PHP accepts, D43) then queue on the lower id; locking only their own rows, each
+/// held it and waited for the other's foreign-key lock (a deadlock, a `500`; final review m6). A
+/// parent id that is not an initiative of this workspace never gets here (the caller stores `null`),
+/// so no locking read names a row of another workspace or a gap (3.13 m7). Returns the locked row and
+/// the parent to store: a parent deleted since the caller read it is `null`, as PHP stores a parent
+/// that is not there.
 async fn lock_with_parent(
     ws: &CurrentWorkspace,
     initiative: &Initiative,
-    parent: &Sometimes<Option<i64>>,
-) -> laravel::Result<Initiative> {
-    let other = match parent {
-        Sometimes::Present(Some(id)) => u64::try_from(*id).ok().filter(|id| *id != initiative.id),
-        _ => None,
+    parent: Sometimes<Option<u64>>,
+) -> laravel::Result<(Initiative, Sometimes<Option<u64>>)> {
+    let Sometimes::Present(Some(other)) = parent else {
+        return Ok((ws.lock(initiative).await?, parent));
     };
-    let Some(other) = other else {
-        return ws.lock(initiative).await;
-    };
-    ws.query::<Initiative>()
+    let rows = ws
+        .query::<Initiative>()
         .filter(Initiative::id.is_in(vec![initiative.id, other]))
         .order_by(Initiative::id)
         .lock_for_update()
         .get()
-        .await?
+        .await?;
+    let kept = rows.iter().any(|row| row.id == other);
+    let locked = rows
         .into_iter()
         .find(|row| row.id == initiative.id)
-        .ok_or_else(|| laravel::abort_with(404, "Initiative not found."))
+        .ok_or_else(|| laravel::abort_with(404, "Initiative not found."))?;
+    Ok((locked, Sometimes::Present(kept.then_some(other))))
 }
 
 #[laravel::input]

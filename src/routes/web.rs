@@ -11,6 +11,7 @@ use crate::http::handlers::{
 use crate::http::middleware::{require_password, resolve_workspace};
 use crate::modules::cycles::routes as cycles;
 use crate::modules::favourites::routes as favourites;
+use crate::modules::graphs::routes as graphs;
 use crate::modules::initiatives::routes as initiatives;
 use crate::modules::issues::routes as issues;
 use crate::modules::plans::routes as plans;
@@ -78,6 +79,7 @@ pub fn routes(route: &mut Router) {
         labels::routes(route);
         teams::routes(route);
         workspaces::routes(route);
+        graphs::routes(route);
         route.get("/oauth/authorize", oauth::show);
         route.post("/oauth/authorize", oauth::store);
 

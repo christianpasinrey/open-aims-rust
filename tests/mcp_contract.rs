@@ -373,6 +373,67 @@ const LENIENT: &[(&str, &str)] = &[
         "color is nullable: an explicit null passes the validator and means no colour",
     ),
     // ---- end Task 2.8 ----
+    // ---- Phase 4 task 3 ----
+    ("graphs_schema_topic_null", "topic is nullable: null answers every part"),
+    (
+        "graphs_attach_milestone_by_name_null_project",
+        "project_slug is nullable: null is no project",
+    ),
+    // The graph payload is not validated by the tool's rules but by the ingest, whose problems are a
+    // tool error ("Invalid graph: ..."): PHP takes whatever JSON the client sends and names each problem.
+    (
+        "graphs_attach_empty_payload",
+        "the payload's problems are the ingest's tool error",
+    ),
+    (
+        "graphs_attach_graph_fields_wrong_types",
+        "the payload's problems are the ingest's tool error",
+    ),
+    (
+        "graphs_attach_graph_fields_blank",
+        "the payload's problems are the ingest's tool error",
+    ),
+    (
+        "graphs_attach_edges_not_an_array",
+        "the payload's problems are the ingest's tool error",
+    ),
+    (
+        "graphs_attach_resources_and_edges_null",
+        "resources and edges are nullable in the ingest's rules",
+    ),
+    (
+        "graphs_attach_references_as_an_object",
+        "PHP iterates a JSON object of references as an array",
+    ),
+    (
+        "graphs_attach_references_as_an_object_valid",
+        "PHP iterates a JSON object of references as an array",
+    ),
+    (
+        "graphs_attach_edges_as_an_object",
+        "PHP iterates a JSON object of edges as an array",
+    ),
+    (
+        "graphs_attach_edges_as_an_object_endpoints",
+        "PHP iterates a JSON object of edges as an array",
+    ),
+    // ---- end Phase 4 task 3 ----
+    // ---- Phase 4 task 4 ----
+    (
+        "graphs_get_id_numeric_string",
+        "Laravel's `integer` rule accepts a numeric string id",
+    ),
+    // ---- end Phase 4 task 4 ----
+    // ---- Phase 4 task 5 ----
+    (
+        "graphs_map_node_null_criteria",
+        "PHP's `nullable` accepts null (no criterion), which the published schema does not say",
+    ),
+    (
+        "graphs_map_neighbors_depth_string",
+        "Laravel's `integer` rule accepts a numeric string depth",
+    ),
+    // ---- end Phase 4 task 5 ----
 ];
 
 /// Cases Laravel's validation refused for a value rule (`regex`, `in`, `min`, `max`, a blank
@@ -499,6 +560,30 @@ const REFUSED_FOR_ITS_VALUE: &[&str] = &[
     "labels_ensure_bad_colour",
     "labels_ensure_colour_too_long",
     // ---- end Task 2.8 ----
+    // ---- Phase 4 task 3 ----
+    "graphs_schema_topic_unknown",
+    "graphs_schema_topic_upper_case",
+    "graphs_attach_owner_type_invalid",
+    "graphs_attach_owner_too_long",
+    "graphs_attach_project_slug_too_long",
+    // ---- end Phase 4 task 3 ----
+    // ---- Phase 4 task 4 ----
+    "graphs_list_owner_type_invalid",
+    "graphs_get_id_zero",
+    "graphs_get_id_negative",
+    "graphs_delete_id_zero",
+    "graphs_delete_id_negative",
+    // ---- end Phase 4 task 4 ----
+    // ---- Phase 4 task 5 ----
+    "graphs_map_neighbors_depth_4",
+    "graphs_map_hotspots_limit_0",
+    "graphs_map_hotspots_limit_101",
+    "graphs_map_hotspots_kind_invalid",
+    "graphs_map_hotspots_context_invalid",
+    "graphs_map_subgraph_milestone_zero",
+    "graphs_map_mode_invalid",
+    "graphs_impact_graph_id_zero",
+    // ---- end Phase 4 task 5 ----
 ];
 
 /// Checks one `mcp-calls.json` case against its tool's `inputSchema`: arguments PHP accepted fit

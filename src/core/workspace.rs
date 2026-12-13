@@ -7,6 +7,7 @@
 //! point on these models outside this file.
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::marker::PhantomData;
 use std::panic::Location;
 use std::pin::Pin;
@@ -15,7 +16,7 @@ use laravel::auth::{Auth, RememberToken};
 use laravel::axum::extract::FromRequestParts;
 use laravel::axum::http::request::Parts;
 use laravel::console::Console;
-use laravel::db::{self, Builder, Condition, Value, col};
+use laravel::db::{self, AssertSqlSafe, Builder, Condition, Value, col};
 use laravel::errors::Status;
 use laravel::http::{Next, middleware};
 use laravel::model::{
@@ -28,6 +29,9 @@ use crate::core::text::slug;
 use crate::models::User;
 use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::favourites::models::UserFavourite;
+use crate::modules::graphs::models::{
+    Graph, GraphEdge, GraphNode, GraphReference, OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT,
+};
 use crate::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use crate::modules::issues::models::{
     Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
@@ -57,6 +61,19 @@ pub trait WorkspaceOwned: Model {
 
     /// The rows that belong to the workspace.
     fn in_workspace(workspace_id: u64) -> Condition;
+
+    /// The rows a write may leave in the workspace: what a freshly inserted row (and the rows of
+    /// [`CurrentWorkspace::insert_all`]) must match, besides having all its parents live. By default
+    /// `in_workspace`; a model may narrow it, never widen it.
+    ///
+    /// Only inserts check it ([`CurrentWorkspace::create`], the pivot inserts; `insert_all` refuses a
+    /// model that narrows it). [`CurrentWorkspace::update`] reads the row back by `in_workspace`
+    /// alone, so a narrowing may only name columns of this model that are [`Self::IMMUTABLE`] (or the
+    /// key, `workspace_id`): otherwise an update could move a row out of `created_in`. Pinned by the
+    /// test `created_in_narrows_only_on_immutable_columns` over every owned model.
+    fn created_in(workspace_id: u64) -> Condition {
+        Self::in_workspace(workspace_id)
+    }
 
     /// What a row of this model points at that must also be in the workspace: rows of other
     /// workspace-owned models ([`Reference::parent`]) and users who must be members
@@ -111,6 +128,13 @@ enum Target {
         model: &'static str,
         is_visible: for<'a> fn(&'a CurrentWorkspace, u64) -> Check<'a>,
         lock: for<'a> fn(&'a CurrentWorkspace, u64) -> Check<'a>,
+        /// Whether every id of a list is a row [`CurrentWorkspace::query`] sees, in one read.
+        all_visible: for<'a> fn(&'a CurrentWorkspace, Vec<u64>) -> Check<'a>,
+        /// [`owned_through`] the parent on `table.column`: what `in_workspace` is for a model owned
+        /// through this reference.
+        owns: fn(&'static str, &'static str, u64) -> Condition,
+        /// Whether the parent is owned by its own `workspace_id` alone ([`directly_owned`]).
+        directly_owned: fn() -> bool,
     },
     Member,
 }
@@ -136,6 +160,9 @@ impl<M> Reference<M> {
                 model: P::META.name,
                 is_visible: parent_is_visible::<P>,
                 lock: parent_is_locked::<P>,
+                all_visible: parents_are_visible::<P>,
+                owns: parent_owns::<P>,
+                directly_owned: directly_owned::<P>,
             },
             model: PhantomData,
         }
@@ -181,6 +208,32 @@ impl<M> Reference<M> {
         }
     }
 
+    /// Whether every id of `ids` may be stored in this column (see [`admits`](Self::admits)), with
+    /// one read whatever their number: [`CurrentWorkspace::insert_all`]'s check.
+    async fn admits_all(&self, door: &CurrentWorkspace, ids: Vec<u64>) -> laravel::Result<bool> {
+        match self.target {
+            Target::Parent { all_visible, .. } => all_visible(door, ids).await,
+            Target::Member => {
+                let wanted = ids.len();
+                let members = door
+                    .query::<WorkspaceMember>()
+                    .filter(WorkspaceMember::user_id.is_in(ids))
+                    .pluck(WorkspaceMember::user_id)
+                    .await?;
+                Ok(members.into_iter().collect::<BTreeSet<_>>().len() == wanted)
+            }
+        }
+    }
+
+    /// Whether a locking read of the row this column names runs no subquery: a parent owned by its
+    /// own `workspace_id`, or a user's membership.
+    fn locks_directly(&self) -> bool {
+        match self.target {
+            Target::Parent { directly_owned, .. } => directly_owned(),
+            Target::Member => directly_owned::<WorkspaceMember>(),
+        }
+    }
+
     /// What a value of this column outside the workspace (or naming no row at all) is.
     fn violation(&self) -> WorkspaceViolation {
         match self.target {
@@ -210,6 +263,281 @@ impl<M: Model> Reference<M> {
             ))),
         }
     }
+}
+
+/// The distinct non-null ids `rows` hold in `column` (rows of [`CurrentWorkspace::insert_all`]); a
+/// value of another type is an error.
+fn ids_in(column: &'static str, rows: &[Vec<(&'static str, Value<'static>)>]) -> laravel::Result<Vec<u64>> {
+    let mut ids = BTreeSet::new();
+    for row in rows {
+        match row.iter().find(|(name, _)| *name == column).map(|(_, value)| value) {
+            None | Some(Value::UnsignedInteger(None)) => {}
+            Some(Value::UnsignedInteger(Some(id))) => {
+                ids.insert(*id);
+            }
+            Some(other) => {
+                return Err(laravel::Error::msg(format!(
+                    "`{column}` is not an id column: {other:?}"
+                )));
+            }
+        }
+    }
+    Ok(ids.into_iter().collect())
+}
+
+/// Whether every id of `ids` names a row of `P` the door sees, with one read.
+fn parents_are_visible<P: WorkspaceOwned + Model<Key = u64>>(door: &CurrentWorkspace, ids: Vec<u64>) -> Check<'_> {
+    Box::pin(async move {
+        let wanted = ids.len();
+        let found = door
+            .query::<P>()
+            .filter(P::META.key.is_in(ids))
+            .pluck(P::META.key)
+            .await?;
+        Ok(found.into_iter().collect::<BTreeSet<_>>().len() == wanted)
+    })
+}
+
+/// [`owned_through`] the parent `P` on the column `table.column`, known by name.
+fn parent_owns<P: WorkspaceOwned + Model<Key = u64>>(
+    table: &'static str,
+    column: &'static str,
+    workspace_id: u64,
+) -> Condition {
+    let parents = __query::<P>().filter(P::in_workspace(workspace_id));
+    let parents = match P::DELETED_AT {
+        Some(deleted_at) if !TRASHED_PARENTS.with(Cell::get) => parents.filter(deleted_at.is_null()),
+        _ => parents,
+    };
+    col(format!("{table}.{column}")).is_in(parents.select_column(P::META.key))
+}
+
+/// The workspace ids the ownership comparisons below render their conditions with: two, so a scope
+/// that ignores its argument cannot compare equal by chance.
+const PROBE_WORKSPACES: [u64; 2] = [1, 2];
+
+/// Whether `M`'s scope is its own `workspace_id` column alone, so a locking read of one of its rows
+/// by key runs no subquery (a subquery is a plain read, which would open the transaction's snapshot
+/// before the lock is granted; Phase 3 close-out, m7).
+fn directly_owned<M: WorkspaceOwned>() -> bool {
+    M::WORKSPACE_ID.is_some_and(|workspace_id| {
+        PROBE_WORKSPACES
+            .into_iter()
+            .all(|probe| same_sql::<M>(M::in_workspace(probe), workspace_id.eq(probe)))
+    })
+}
+
+/// `M`'s `workspace_id` column when a statement by key alone is sound for it: `M` owned by that
+/// column alone and not soft-deleting (a key-alone statement cannot skip a trashed row). Otherwise
+/// an error naming `path`, before any statement.
+fn key_alone_owner<M: WorkspaceOwned>(path: &str) -> laravel::Result<Column<M, u64>> {
+    let Some(workspace_id) = M::WORKSPACE_ID.filter(|_| directly_owned::<M>()) else {
+        return Err(laravel::Error::msg(format!(
+            "{path} locks and writes by key alone: `{}` must be owned by its own workspace_id",
+            M::META.name
+        )));
+    };
+    if M::DELETED_AT.is_some() {
+        return Err(laravel::Error::msg(format!(
+            "{path} locks and writes by key alone, so it cannot skip trashed rows: `{}` soft-deletes",
+            M::META.name
+        )));
+    }
+    Ok(workspace_id)
+}
+
+/// Whether a row of `M` is in the workspace exactly when [`CurrentWorkspace::insert_all`]'s checks
+/// pass: `M` is owned by the `workspace_id` the door stamps, or through one declared parent reference
+/// that the batch check reads. Compared as compiled SQL, so any other scope fails closed.
+fn ownership_is_checked<M: WorkspaceOwned>() -> bool {
+    let narrowed = !PROBE_WORKSPACES
+        .into_iter()
+        .all(|probe| same_sql::<M>(M::created_in(probe), M::in_workspace(probe)));
+    if narrowed {
+        return false;
+    }
+    directly_owned::<M>()
+        || M::REFERENCES.iter().any(|reference| match reference.target {
+            Target::Parent { owns, .. } => PROBE_WORKSPACES
+                .into_iter()
+                .all(|probe| same_sql::<M>(M::in_workspace(probe), owns(M::META.table, reference.column, probe))),
+            Target::Member => false,
+        })
+}
+
+/// Whether two conditions compile to the same SQL text and bindings on `M`'s table.
+fn same_sql<M: Model>(one: Condition, other: Condition) -> bool {
+    let sql = |condition| {
+        db::table(M::META.table)
+            .filter(condition)
+            .to_sql()
+            .map(|sql| format!("{sql:?}"))
+    };
+    matches!((sql(one), sql(other)), (Ok(one), Ok(other)) if one == other)
+}
+
+/// One row for [`CurrentWorkspace::insert_all`]: the columns it sets, each typed by the model's own
+/// column constant (`NewRow::new().set(GraphEdge::graph_id, graph.id)`), so the door reads every
+/// value before it writes anything. A column left out gets its database default.
+pub struct NewRow<M> {
+    values: Vec<(&'static str, Value<'static>)>,
+    model: PhantomData<fn() -> M>,
+}
+
+impl<M: Model> NewRow<M> {
+    pub fn new() -> Self {
+        Self {
+            values: Vec::new(),
+            model: PhantomData,
+        }
+    }
+
+    /// Sets `column` to `value`, replacing a value set before.
+    #[must_use]
+    pub fn set<T: Into<Value<'static>>>(mut self, column: Column<M, T>, value: T) -> Self {
+        let value = value.into();
+        match self.values.iter_mut().find(|(name, _)| *name == column.name()) {
+            Some((_, existing)) => *existing = value,
+            None => self.values.push((column.name(), value)),
+        }
+        self
+    }
+}
+
+impl<M: Model> Default for NewRow<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Rows per `INSERT` in [`CurrentWorkspace::insert_all`] (PHP's ingest inserts chunks of 500).
+const INSERT_CHUNK: usize = 500;
+
+/// Keys bound into one statement by the force-delete walk and [`CurrentWorkspace::force_delete_all`]
+/// (far below MySQL's 65,535 placeholders per statement).
+const KEY_CHUNK: usize = 500;
+
+/// The rows `chunk` (sorted, deduplicated keys, at most [`KEY_CHUNK`]) of `M` locked `FOR UPDATE` by
+/// key alone, each with the value of `column` (its owner, re-read by the locking read), in key
+/// order. One statement: a `UNION ALL` of point reads `(SELECT key, column FROM t WHERE key = ? FOR
+/// UPDATE)`, one per key in ascending order, so MySQL plans every branch `const` on the primary key
+/// and InnoDB takes a record lock (`REC_NOT_GAP`) on each row named and on nothing else, whatever
+/// share of the table the keys are. A single `WHERE key IN (…) FOR UPDATE` is planned as a full scan
+/// of the primary key when the keys are a large share of a small table, and that scan X-locks every
+/// row it reads with its gap, other workspaces' rows and the supremum included (Task 4.7, finding F1;
+/// fix round 1, I3). A key naming no row is skipped; its point read locks the gap where it would sit,
+/// so the callers pass keys they have just read from the table.
+async fn point_locks<M: Model<Key = u64>>(column: Column<M, u64>, chunk: &[u64]) -> laravel::Result<Vec<(u64, u64)>> {
+    if chunk.is_empty() {
+        return Ok(Vec::new());
+    }
+    let branches = chunk.iter().map(|key| {
+        __query::<M>()
+            .filter(M::META.key.eq(*key))
+            .lock_for_update()
+            .select_column(M::META.key)
+            .add_select([column.expr()])
+    });
+    let mut rows: Vec<(u64, u64)> = db::union_all(branches).get().await?;
+    rows.sort_unstable();
+    Ok(rows)
+}
+
+/// `` `name` ``: a table or column name from a model's constants, never from input. Only ASCII
+/// letters, digits and `_` are quoted; anything else is refused, since the name also lands inside an
+/// optimizer-hint comment ([`primary_key_hint`]), where a `*/` would end the comment and a backquote
+/// the identifier (review 4.7, hardening; every model constant passes).
+fn quoted(name: &str) -> laravel::Result<String> {
+    if name.is_empty() || !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_') {
+        return Err(laravel::Error::msg(format!(
+            "refusing to quote the identifier {name:?} in a hand-written statement"
+        )));
+    }
+    Ok(format!("`{name}`"))
+}
+
+/// Every name a hinted write of the operation will quote, checked by [`quoted`] before the operation
+/// sends its first statement (the point locks come before the write; Phase 4 final fix wave, task 4.8
+/// review m4: a refusal used to come after the chunk's locks).
+fn quotable(names: &[&str]) -> laravel::Result<()> {
+    names.iter().try_for_each(|name| quoted(name).map(|_| ()))
+}
+
+/// The optimizer hint that keeps a key-alone write on the primary key: `/*+ INDEX(`t` PRIMARY) */`.
+/// Without it MySQL plans `WHERE key IN (…)` over a large share of a small table as a scan (`EXPLAIN`
+/// `index` for an `UPDATE`, `ALL` for a `DELETE`), which locks every row it reads with its gap, other
+/// workspaces' rows and the supremum included (Task 4.7 fix round 1, I3); with it the plan is `range`
+/// on `PRIMARY` and the locks are record locks on the rows named (fix round 2, measured at 25 keys of
+/// 60 rows of two workspaces, on a 3-row table, and naming every row of the caller's among another
+/// workspace's). The query builder cannot emit a hint, so these two statements are written here by
+/// hand: names from the model's constants, every value bound.
+fn primary_key_hint(table: &str) -> laravel::Result<String> {
+    Ok(format!("/*+ INDEX({} PRIMARY) */", quoted(table)?))
+}
+
+/// The connection `M`'s queries run on (the model's own, else the default; as the framework's
+/// builder resolves it), so a hand-written statement joins the transaction that the builder's point
+/// locks of the same rows run in (review 4.7 m3; no model names a connection today).
+fn connection_of<M: Model>() -> laravel::Result<db::Connection> {
+    match M::META.connection {
+        Some(name) => db::connection(name),
+        None => db::default_connection(),
+    }
+}
+
+/// `?, ?, …` for `count` values.
+fn placeholders(count: usize) -> String {
+    vec!["?"; count].join(", ")
+}
+
+/// Deletes the rows `keys` of `M` (locked by the caller; at most [`KEY_CHUNK`]) in one statement,
+/// `DELETE /*+ INDEX(t PRIMARY) */ FROM t WHERE key IN (…)` ([`primary_key_hint`]). Returns how many
+/// rows went.
+async fn hinted_delete<M: Model<Key = u64>>(keys: &[u64]) -> laravel::Result<u64> {
+    if keys.is_empty() {
+        return Ok(0);
+    }
+    let sql = format!(
+        "DELETE {} FROM {} WHERE {} IN ({})",
+        primary_key_hint(M::META.table)?,
+        quoted(M::META.table)?,
+        quoted(M::META.key.name())?,
+        placeholders(keys.len())
+    );
+    let mut query = connection_of::<M>()?.query(AssertSqlSafe(sql));
+    for key in keys {
+        query = query.bind(*key);
+    }
+    query.update().await
+}
+
+/// Sets `column` (and `updated_at` when `M` has it) to `at` on the rows `keys` of `M` (locked by the
+/// caller; at most [`KEY_CHUNK`]) in one statement, `UPDATE /*+ INDEX(t PRIMARY) */ t SET … WHERE key
+/// IN (…)` ([`primary_key_hint`]). Returns how many rows changed.
+async fn hinted_touch<M: Model<Key = u64>>(column: &str, at: Timestamp, keys: &[u64]) -> laravel::Result<u64> {
+    if keys.is_empty() {
+        return Ok(0);
+    }
+    let stamps_updated_at = M::META.columns.iter().any(|field| field.name == UPDATED_AT);
+    let mut set = format!("{} = ?", quoted(column)?);
+    if stamps_updated_at {
+        set.push_str(&format!(", {} = ?", quoted(UPDATED_AT)?));
+    }
+    let sql = format!(
+        "UPDATE {} {} SET {set} WHERE {} IN ({})",
+        primary_key_hint(M::META.table)?,
+        quoted(M::META.table)?,
+        quoted(M::META.key.name())?,
+        placeholders(keys.len())
+    );
+    let mut query = connection_of::<M>()?.query(AssertSqlSafe(sql)).bind(at);
+    if stamps_updated_at {
+        query = query.bind(at);
+    }
+    for key in keys {
+        query = query.bind(*key);
+    }
+    query.update().await
 }
 
 /// Like [`parent_is_visible`], and locks the parent row until the transaction ends.
@@ -303,6 +631,9 @@ fn frozen_columns_unchanged<M: WorkspaceOwned>(before: &M, after: &M) -> laravel
 
 /// The column a bulk soft delete stamps besides `deleted_at`, when the model has it.
 const UPDATED_AT: &str = "updated_at";
+
+/// The column [`CurrentWorkspace::insert_all`] stamps besides `updated_at`, when the model has it.
+const CREATED_AT: &str = "created_at";
 
 /// `M`'s `deleted_at`, or an error for a model PHP does not soft-delete.
 fn soft_deletes<M: WorkspaceOwned>() -> laravel::Result<Column<M, Option<Timestamp>>> {
@@ -400,7 +731,10 @@ impl CurrentWorkspace {
 
     /// Creates a row of `M` in this workspace.
     ///
-    /// `workspace_id` always comes from the door: a value the draft sets is overwritten. The insert
+    /// `workspace_id` always comes from the door: a value the draft sets is overwritten. A key the
+    /// draft sets is kept: the door cannot see which columns a draft sets (the framework keeps a
+    /// create builder's values private, hence `insert_all`'s `NewRow`); no caller sets one (Task 4.2,
+    /// review n2, pinned by `create_honours_a_drafted_key_pin`). The insert
     /// runs in a transaction that rolls back with a [`WorkspaceViolation`] (a `403`) when the row
     /// is not in this workspace or [`verify_references`](Self::verify_references) refuses it.
     #[track_caller]
@@ -417,10 +751,62 @@ impl CurrentWorkspace {
             db::transaction(async |_| {
                 let model = create.await.map_err(foreign_key_violation::<M>)?;
                 self.admit(&model).await?;
+                if let Some(graph) = (&model as &dyn std::any::Any).downcast_ref::<Graph>() {
+                    self.share_graph_owner(graph).await?;
+                }
                 Ok(model)
             })
             .await
         }
+    }
+
+    /// A new graph's owner, read again `FOR SHARE` by key (a current read: a record lock on the live
+    /// row, never a range), and for a milestone its project too (`admit` checked them with a plain
+    /// read, whose snapshot may predate a trash or a force delete). The lock is held until the
+    /// creator's transaction ends, so a force delete that holds the owner (or, for a milestone, its
+    /// project) makes the create wait and then find the owner gone: a graph is never inserted for an
+    /// owner a concurrent force delete has judged graph-less (Task 4.3, controller item A; Task 4.1
+    /// review M3). An owner of an unknown type, or one gone or out of the workspace, is
+    /// `OutsideWorkspace`.
+    async fn share_graph_owner(&self, graph: &Graph) -> laravel::Result<()> {
+        let id = graph.owner_id;
+        let live = match graph.owner_type.as_str() {
+            OWNER_ISSUE => self
+                .query::<Issue>()
+                .filter(Issue::id.eq(id))
+                .shared_lock()
+                .first()
+                .await?
+                .is_some(),
+            OWNER_PROJECT => self.shared_project(id).await?,
+            OWNER_MILESTONE => match self
+                .query::<ProjectMilestone>()
+                .filter(ProjectMilestone::id.eq(id))
+                .shared_lock()
+                .first()
+                .await?
+            {
+                Some(milestone) => self.shared_project(milestone.project_id).await?,
+                None => false,
+            },
+            _ => false,
+        };
+        if live {
+            Ok(())
+        } else {
+            Err(WorkspaceViolation::OutsideWorkspace.into())
+        }
+    }
+
+    /// Whether the live project `id` of this workspace exists, read `FOR SHARE` by key.
+    async fn shared_project(&self, id: u64) -> laravel::Result<bool> {
+        Ok(self
+            .query::<Project>()
+            .filter(Project::id.eq(id))
+            .shared_lock()
+            .first()
+            .await?
+            .is_some())
     }
 
     /// The checks a freshly inserted row must pass before its transaction commits: its references,
@@ -430,6 +816,7 @@ impl CurrentWorkspace {
         self.verify_references(model).await?;
         let owned = self
             .under_live_parents::<M>()
+            .filter(M::created_in(self.workspace.id))
             .filter(M::META.key.eq(M::META.key.get(model).clone()))
             .exists()
             .await?;
@@ -572,6 +959,130 @@ impl CurrentWorkspace {
             .await
     }
 
+    /// PHP's `Model::query()->insert($chunk)` for many rows: writes `rows` with one `INSERT` per 500
+    /// rows (per run of rows that set the same columns), with no hooks and no model events, in one
+    /// transaction that joins the caller's, and returns the number of rows inserted. An empty list
+    /// runs no statement.
+    ///
+    /// Before anything is written, and for the whole batch:
+    /// - `CREATABLE = false` is `NamedPathsOnly`;
+    /// - the row's workspace must follow from what the door checks: the door stamps `workspace_id`
+    ///   (a value a row sets is overwritten) when `in_workspace` is exactly that column, or
+    ///   `in_workspace` is exactly [`owned_through`] a declared parent reference, whose check below
+    ///   is then the row's ownership. Any other model (a graph, whose owner decides too; a plan) is
+    ///   refused with an error: its rows go through [`create`](Self::create);
+    /// - a row that sets the key is an error (the database chooses it);
+    /// - every declared reference is checked ONCE per column, for the distinct ids of the whole
+    ///   batch (one read each): each must name a parent row [`query`](Self::query) sees, or a member.
+    ///   One id outside the workspace, naming no row or under a trashed parent, in any row, refuses
+    ///   the whole call with that reference's violation.
+    ///
+    /// The timestamps the model has are stamped with now when a row leaves them out. A unique key
+    /// the batch violates fails the call and nothing of it stays.
+    pub async fn insert_all<M: WorkspaceOwned>(&self, rows: Vec<NewRow<M>>) -> laravel::Result<u64> {
+        if !M::CREATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        if rows.is_empty() {
+            return Ok(0);
+        }
+        if !ownership_is_checked::<M>() {
+            return Err(laravel::Error::msg(format!(
+                "insert_all cannot prove the workspace of `{}` rows from its columns: create them with ws.create",
+                M::META.name
+            )));
+        }
+        let now = Value::Timestamp(Some(laravel::now().timestamp()));
+        let mut stamped = Vec::with_capacity(rows.len());
+        for row in rows {
+            let mut values = row.values;
+            if values.iter().any(|(column, _)| *column == M::META.key.name()) {
+                return Err(laravel::Error::msg(format!(
+                    "insert_all sets no key of `{}`: the database chooses it",
+                    M::META.name
+                )));
+            }
+            if let Some(workspace_id) = M::WORKSPACE_ID {
+                values.retain(|(column, _)| *column != workspace_id.name());
+                values.push((workspace_id.name(), Value::UnsignedInteger(Some(self.workspace.id))));
+            }
+            for timestamp in [CREATED_AT, UPDATED_AT] {
+                let has = M::META.columns.iter().any(|field| field.name == timestamp);
+                if has && !values.iter().any(|(column, _)| *column == timestamp) {
+                    values.push((timestamp, now.clone()));
+                }
+            }
+            values.sort_by_key(|(column, _)| M::META.columns.iter().position(|field| field.name == *column));
+            stamped.push(values);
+        }
+        db::transaction(async |_| {
+            for reference in M::REFERENCES {
+                let ids = ids_in(reference.column, &stamped)?;
+                if !ids.is_empty() && !reference.admits_all(self, ids).await? {
+                    return Err(reference.violation().into());
+                }
+            }
+            let mut inserted = 0;
+            let same_columns = |one: &Vec<(&str, Value)>, other: &Vec<(&str, Value)>| {
+                one.len() == other.len() && one.iter().zip(other).all(|(left, right)| left.0 == right.0)
+            };
+            for run in stamped.chunk_by(same_columns) {
+                for chunk in run.chunks(INSERT_CHUNK) {
+                    let values = chunk
+                        .iter()
+                        .map(|row| {
+                            row.iter().fold(db::Values::new(), |values, (column, value)| {
+                                values.set(column, value.clone())
+                            })
+                        })
+                        .collect::<Vec<_>>();
+                    inserted += db::table(M::META.table)
+                        .insert(values)
+                        .await
+                        .map_err(foreign_key_violation::<M>)?;
+                }
+            }
+            Ok(inserted)
+        })
+        .await
+    }
+
+    /// `SELECT group, COUNT(*) | COUNT(DISTINCT distinct) FROM M WHERE <the door's scope> AND filter
+    /// GROUP BY group ORDER BY count DESC, group ASC [LIMIT top]`: PHP's grouped counts
+    /// (`COUNT(DISTINCT ..)` of the map's hotspots and graph counts), as `(group value, count)`
+    /// pairs. The scope is [`query`](Self::query)'s (this workspace, no trashed rows, live parents),
+    /// and `filter` is its own AND group after it, so it can only narrow. Every column is a typed
+    /// column of `M` (no name from input), and the order and the cut run in SQL.
+    pub async fn count_by<M: WorkspaceOwned, T: IdColumn>(
+        &self,
+        filter: Condition,
+        group: Column<M, T>,
+        distinct: Option<Column<M, u64>>,
+        top: Option<u64>,
+    ) -> laravel::Result<Vec<(Option<u64>, u64)>> {
+        let count = || match distinct {
+            Some(column) => column.expr().count_distinct(),
+            None => col("*").count(),
+        };
+        let query = self
+            .query::<M>()
+            .filter(filter)
+            .select_column(group)
+            .select((group.expr(), count().alias("aggregate")))
+            .group_by([group.expr()])
+            .order_by(count().desc())
+            .order_by(group.expr().asc());
+        let query = match top {
+            Some(top) => query.limit(top),
+            None => query,
+        };
+        let rows: Vec<(Option<u64>, i64)> = query.get().await?;
+        Ok(rows
+            .into_iter()
+            .map(|(group, count)| (group, u64::try_from(count).unwrap_or_default()))
+            .collect())
+    }
+
     /// Deletes `row` for good: PHP's `delete()` on a model without soft deletes, `forceDelete()` on
     /// one with them. The row is read through the door like [`query_with_trashed`](Self::query_with_trashed)
     /// (trashed rows and rows under a trashed parent included: a trashed issue's plans are deleted
@@ -603,9 +1114,284 @@ impl CurrentWorkspace {
         .await
     }
 
+    /// [`force_delete`](Self::force_delete) for every row of `M` that `filter` matches among the rows
+    /// [`query_with_trashed`](Self::query_with_trashed) sees, with a few statements per [`KEY_CHUNK`]
+    /// rows, never per row:
+    /// 1. the matching keys, read plainly (no lock: a locking range read would gap-lock the index it
+    ///    scans, which may not be scoped by workspace; when nothing matches, nothing is locked);
+    /// 2. per chunk of keys: those rows locked `FOR UPDATE` by key alone (a current read served by the
+    ///    primary key: record locks on the rows found only), the same walk of the foreign keys
+    ///    `force_delete` runs over the locked keys, and one `DELETE` of exactly them, by key alone.
+    ///
+    /// By key alone because any other predicate let MySQL pick another index and take next-key locks
+    /// on its range: with `filter`, the graphs' owner index (not scoped by workspace); with the scope
+    /// only, the workspace index, whose range borders other workspaces' entries. Both plans are pinned
+    /// by `EXPLAIN` in the real-server suite. A matched row cannot leave the workspace between the read
+    /// and the lock through the door: `M` must be owned by its own `workspace_id`, which the door never
+    /// changes; any other model is refused (an error, before any statement). The locking statement
+    /// does not rely on that alone: it also selects each row's current `workspace_id` (only its
+    /// select list, so the plan is unchanged) and any row no longer in this workspace (a raw update, an
+    /// explicit-id insert reusing a deleted key) is `OutsideWorkspace` before the walk or the delete,
+    /// and the whole call rolls back (Task 4.2, review M1; forced in the real-server suite). `filter` is
+    /// checked by the plain read only: name only columns that never change (graphs: `owner_type` and
+    /// `owner_id` are `IMMUTABLE`), or a row changed between the read and the lock is deleted all the
+    /// same.
+    ///
+    /// So it removes exactly what one `force_delete` per row removes, the schema's cascades included,
+    /// and refuses where any of them would (a dependant of another workspace or of an unclassified
+    /// table, media, plans or graphs left); a refusal in any chunk rolls the whole call back. Joins
+    /// the caller's transaction. Returns how many rows were deleted (0 when nothing matches: a key of
+    /// another workspace and one that names no row are alike). A row that matches only after the plain
+    /// read is not deleted. For the project force delete (D68): the project is trashed first, so
+    /// `Graph::created_in` refuses a new graph of it or of its milestones. A creator whose snapshot
+    /// predates the trash (a handler that reads the owner, then creates, in one transaction) is caught
+    /// when its insert precedes `force_delete(project)`'s polymorphic graph count, a current read that
+    /// then refuses the whole delete; an insert after the count waits for the delete (the accepted N1
+    /// wait) and then reads its owner `FOR SHARE` by key (`share_graph_owner`, Task 4.3), a current
+    /// read that finds the project gone, so the create is refused: no orphan graph is committed.
+    ///
+    /// Unlike `force_delete`, no `deleting` hook runs and no `Deleted` event is dispatched (PHP's
+    /// query `delete()`): only for models whose delete has neither (no owned model has a `deleting`
+    /// hook today). The matched keys are held in memory (8 bytes each; graphs per owner are unbounded,
+    /// D70); no statement binds more than [`KEY_CHUNK`] of them.
+    pub async fn force_delete_all<M: WorkspaceOwned + Model<Key = u64>>(
+        &self,
+        filter: Condition,
+    ) -> laravel::Result<u64> {
+        if !M::REMOVABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        quotable(&[M::META.table, M::META.key.name()])?;
+        if !directly_owned::<M>() {
+            return Err(laravel::Error::msg(format!(
+                "force_delete_all locks and deletes by key alone: `{}` must be owned by its own workspace_id",
+                M::META.name
+            )));
+        }
+        let Some(workspace_id) = M::WORKSPACE_ID else {
+            return Err(laravel::Error::msg(
+                "force_delete_all: a directly owned model has its own workspace_id",
+            ));
+        };
+        db::transaction(async |_| {
+            let keys = self
+                .query_with_trashed::<M>()
+                .filter(filter)
+                .order_by(M::META.key)
+                .pluck(M::META.key)
+                .await?;
+            let mut deleted = 0;
+            for chunk in keys.chunks(KEY_CHUNK) {
+                // Point locks by key alone (see [`point_locks`]); each row's current `workspace_id` is
+                // selected with it (a locking read is a current read), so a row that left this
+                // workspace since the plain read refuses the whole call.
+                let rows = point_locks::<M>(workspace_id, chunk).await?;
+                if rows.iter().any(|(_, owner)| *owner != self.workspace.id) {
+                    return Err(WorkspaceViolation::OutsideWorkspace.into());
+                }
+                let locked: Vec<u64> = rows.into_iter().map(|(key, _)| key).collect();
+                if locked.is_empty() {
+                    continue;
+                }
+                self.refuse_foreign_dependants(M::META.table, locked.clone()).await?;
+                let count = locked.len() as u64;
+                let gone = hinted_delete::<M>(&locked).await?;
+                if gone != count {
+                    // The keys are locked: a row cannot go before the delete. Fail closed all the same.
+                    return Err(laravel::Error::msg(format!(
+                        "force_delete_all deleted {gone} `{}` rows of the {count} it locked",
+                        M::META.name
+                    )));
+                }
+                deleted += gone;
+            }
+            Ok(deleted)
+        })
+        .await
+    }
+
+    /// Hard-deletes every row of `C` owned through the one row `parent` (`column` pointing at it), a
+    /// few statements per [`KEY_CHUNK`] rows: PHP's `$graph->references()->delete()` and
+    /// `$graph->edges()->delete()` (Task 4.3 fix round 1, review I4). In one transaction that joins the
+    /// caller's, which must exist (an error outside one):
+    /// 1. `parent` locked `FOR UPDATE` through the door, by key (a record lock; already held by the
+    ///    caller, re-entrant): it is in this workspace and live, or `OutsideWorkspace`;
+    /// 2. the keys of `C` with `column = parent` read plainly (no range lock on `column`'s index,
+    ///    which other workspaces' parents share);
+    /// 3. per chunk of keys, the same foreign-key walk `force_delete` runs, then one `DELETE` by key
+    ///    alone; a chunk that deletes fewer rows than it read refuses the call.
+    ///
+    /// Refused before any statement (an error): `C` not `REMOVABLE`, and any `C` whose
+    /// `in_workspace` is not exactly [`owned_through`] `P` by `column` (compared as compiled SQL), so
+    /// the parent's lock proves every row's workspace. **Precondition (the caller's):** the caller
+    /// has held `parent` locked since before its read view opened, and every writer of `C` rows of
+    /// that parent locks it too (an insert's foreign-key check takes a shared lock on `parent`); the
+    /// plain read then sees every row there is. The graph ingest holds its owner, then the graph,
+    /// and only an ingest under that owner's lock writes a graph's references and edges. No hooks
+    /// and no events (PHP's query `delete()`). Returns how many rows were deleted.
+    pub async fn force_delete_owned_by<C, P>(&self, parent: &P, column: Column<C, u64>) -> laravel::Result<u64>
+    where
+        C: WorkspaceOwned + Model<Key = u64>,
+        P: WorkspaceOwned + Model<Key = u64>,
+    {
+        if !C::REMOVABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: C::META.name }.into());
+        }
+        quotable(&[C::META.table, C::META.key.name()])?;
+        let proven = PROBE_WORKSPACES
+            .into_iter()
+            .all(|probe| same_sql::<C>(C::in_workspace(probe), owned_through::<C, P>(column, probe)));
+        if !proven {
+            return Err(laravel::Error::msg(format!(
+                "force_delete_owned_by: `{}` is not owned through `{}` by `{}` alone",
+                C::META.name,
+                P::META.name,
+                column.name()
+            )));
+        }
+        let parent_id = *P::META.key.get(parent);
+        db::transaction(async |transaction| {
+            if transaction.level() < 2 {
+                return Err(laravel::Error::msg(
+                    "force_delete_owned_by outside a transaction: the caller must hold the parent locked",
+                ));
+            }
+            self.locked::<P>(parent_id).await?;
+            let keys = __query::<C>()
+                .filter(column.eq(parent_id))
+                .order_by(C::META.key)
+                .pluck(C::META.key)
+                .await?;
+            for chunk in keys.chunks(KEY_CHUNK) {
+                // The rows locked by key alone (point locks, see [`point_locks`]); each row's current
+                // parent is selected with it, so a row repointed since the plain read (a raw write:
+                // the door keeps the column `IMMUTABLE`) refuses the whole call instead of being
+                // deleted where it now lives (review 4.3 fix 1 N2, as `force_delete_all` since 4.2 M1).
+                let rows = point_locks::<C>(column, chunk).await?;
+                if rows.iter().any(|(_, owner)| *owner != parent_id) {
+                    return Err(WorkspaceViolation::OutsideWorkspace.into());
+                }
+                self.refuse_foreign_dependants(C::META.table, chunk.to_vec()).await?;
+                let gone = hinted_delete::<C>(chunk).await?;
+                if gone != chunk.len() as u64 {
+                    return Err(laravel::Error::msg(format!(
+                        "force_delete_owned_by deleted {gone} `{}` rows of the {} it read",
+                        C::META.name,
+                        chunk.len()
+                    )));
+                }
+            }
+            Ok(keys.len() as u64)
+        })
+        .await
+    }
+
+    /// Sets `column` (a timestamp, such as a node's `last_referenced_at`) and `updated_at` to `at` on
+    /// the rows `keys` of this workspace, PHP's `fill(['last_referenced_at' => now()])->save()` for
+    /// rows whose other values did not change, without a read and a write per row (Task 4.3 fix round
+    /// 1, review I4). By key alone, as `force_delete_all` (review 4.3 fix 1 N1): the keys sorted
+    /// ascending, then per [`KEY_CHUNK`] keys the rows locked `FOR UPDATE` by key alone (selecting
+    /// each row's current `workspace_id`; a row of another workspace refuses the whole call,
+    /// `OutsideWorkspace`, fail closed as 4.2 M1; [`point_locks`]) and one `UPDATE` of exactly them,
+    /// kept on the primary key by its hint ([`hinted_touch`]), so every statement is a point or range
+    /// access on the primary key (pinned by `EXPLAIN` and by `data_locks` in the real-server suite)
+    /// and locks only those rows, in ascending key order. A key naming no row is skipped. No hooks and
+    /// no events. Joins the caller's transaction. Refused (an error, before any statement): `M` not
+    /// `UPDATABLE`, not owned by its own `workspace_id`, soft-deleting (`DELETED_AT`: a key-alone
+    /// statement cannot skip a trashed row; Task 4.4, review 4.3 fix 2 m2), and a `column` that is the key,
+    /// `workspace_id`, `deleted_at`, `updated_at`, `created_at` or `IMMUTABLE`. Returns how many rows
+    /// changed.
+    pub async fn touch_all<M: WorkspaceOwned + Model<Key = u64>>(
+        &self,
+        keys: &[u64],
+        column: Column<M, Option<Timestamp>>,
+        at: Timestamp,
+    ) -> laravel::Result<u64> {
+        if !M::UPDATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        let name = column.name();
+        let frozen = name == M::META.key.name()
+            || M::WORKSPACE_ID.is_some_and(|workspace_id| workspace_id.name() == name)
+            || M::DELETED_AT.is_some_and(|deleted_at| deleted_at.name() == name)
+            || [UPDATED_AT, CREATED_AT].contains(&name)
+            || M::IMMUTABLE.contains(&name);
+        if frozen {
+            return Err(WorkspaceViolation::Immutable { column: name }.into());
+        }
+        quotable(&[M::META.table, M::META.key.name(), name, UPDATED_AT])?;
+        let workspace_id = key_alone_owner::<M>("touch_all")?;
+        let mut keys = keys.to_vec();
+        keys.sort_unstable();
+        keys.dedup();
+        db::transaction(async |_| {
+            let mut touched = 0;
+            for chunk in keys.chunks(KEY_CHUNK) {
+                let locked = self.lock_by_key_alone::<M>(workspace_id, chunk).await?;
+                if locked.is_empty() {
+                    continue;
+                }
+                // One `UPDATE` per chunk, kept on the primary key by its hint ([`hinted_touch`]).
+                touched += hinted_touch::<M>(name, at, &locked).await?;
+            }
+            Ok(touched)
+        })
+        .await
+    }
+
+    /// Locks the rows `keys` of this workspace until the caller's transaction ends, writing nothing:
+    /// [`touch_all`](Self::touch_all)'s lock without its `UPDATE` (Task 4.5, review 4.4 carried m1),
+    /// for a caller that must hold rows it reads but does not write in the same ascending order as
+    /// the rows it writes (the graph ingest's existing nodes). The keys sorted ascending and
+    /// deduplicated, then per [`KEY_CHUNK`] keys one statement of point locks by key alone
+    /// ([`point_locks`]: record locks on the rows named only; pinned by `EXPLAIN` and `data_locks` in
+    /// the real-server suite); a row of another workspace refuses
+    /// the whole call (`OutsideWorkspace`, fail closed as `touch_all`); a key naming no row is skipped.
+    /// Refused with an error: `M` not owned by its own `workspace_id` and `M` soft-deleting
+    /// (`DELETED_AT`: a key-alone lock cannot skip a trashed row), before any statement; outside a
+    /// transaction (it would lock nothing), before any locking statement (the join of
+    /// `db::transaction` has begun and rolls back). Returns how many rows it locked.
+    pub async fn lock_all<M: WorkspaceOwned + Model<Key = u64>>(&self, keys: &[u64]) -> laravel::Result<u64> {
+        let workspace_id = key_alone_owner::<M>("lock_all")?;
+        let mut keys = keys.to_vec();
+        keys.sort_unstable();
+        keys.dedup();
+        db::transaction(async |transaction| {
+            if transaction.level() < 2 {
+                return Err(laravel::Error::msg(
+                    "lock_all outside a transaction locks nothing: call it inside db::transaction",
+                ));
+            }
+            let mut locked = 0;
+            for chunk in keys.chunks(KEY_CHUNK) {
+                locked += self.lock_by_key_alone::<M>(workspace_id, chunk).await?.len() as u64;
+            }
+            Ok(locked)
+        })
+        .await
+    }
+
+    /// The rows `chunk` (sorted keys) of `M` locked `FOR UPDATE` by key alone in key order, with each
+    /// row's current `workspace_id` selected; any row outside this workspace is `OutsideWorkspace`.
+    /// The keys found.
+    async fn lock_by_key_alone<M: WorkspaceOwned + Model<Key = u64>>(
+        &self,
+        workspace_id: Column<M, u64>,
+        chunk: &[u64],
+    ) -> laravel::Result<Vec<u64>> {
+        let rows = point_locks::<M>(workspace_id, chunk).await?;
+        if rows.iter().any(|(_, owner)| *owner != self.workspace.id) {
+            return Err(WorkspaceViolation::OutsideWorkspace.into());
+        }
+        Ok(rows.into_iter().map(|(key, _)| key).collect())
+    }
+
     /// Walks the foreign keys into `table` for the rows `keys`: a referencing row outside this
     /// workspace, or in a table no classified model owns, refuses the delete; the referencing rows
     /// of this workspace that `ON DELETE CASCADE` would delete are walked in turn.
+    ///
+    /// Every statement binds at most [`KEY_CHUNK`] keys: a table's keys are checked chunk by chunk,
+    /// in the same order of checks as one statement over all of them would take.
     async fn refuse_foreign_dependants(&self, table: &'static str, keys: Vec<u64>) -> laravel::Result<()> {
         let mut pending = vec![(table, keys)];
         let mut seen = std::collections::BTreeSet::new();
@@ -617,23 +1403,31 @@ impl CurrentWorkspace {
             if keys.is_empty() {
                 continue;
             }
-            refuse_polymorphic_dependants(table, &keys).await?;
+            for chunk in keys.chunks(KEY_CHUNK) {
+                refuse_polymorphic_dependants(table, chunk).await?;
+            }
             for inbound in inbound_foreign_keys(table).await? {
                 let Some(owned) = OWNED_TABLES.iter().find(|owned| owned.table == inbound.table) else {
-                    if unclassified_rows_reference(&inbound, &keys).await? {
-                        return Err(WorkspaceViolation::Unjudged {
-                            column: format!("{}.{}", inbound.table, inbound.column),
+                    for chunk in keys.chunks(KEY_CHUNK) {
+                        if unclassified_rows_reference(&inbound, chunk).await? {
+                            return Err(WorkspaceViolation::Unjudged {
+                                column: format!("{}.{}", inbound.table, inbound.column),
+                            }
+                            .into());
                         }
-                        .into());
                     }
                     continue;
                 };
-                let found = (owned.rows)(self.workspace.id, inbound.column, keys.clone()).await?;
-                if found.outside {
-                    return Err(WorkspaceViolation::OutsideWorkspace.into());
+                let mut inside = Vec::new();
+                for chunk in keys.chunks(KEY_CHUNK) {
+                    let found = (owned.rows)(self.workspace.id, inbound.column.clone(), chunk.to_vec()).await?;
+                    if found.outside {
+                        return Err(WorkspaceViolation::OutsideWorkspace.into());
+                    }
+                    inside.extend(found.inside);
                 }
-                if inbound.cascades && !found.inside.is_empty() {
-                    pending.push((owned.table, found.inside));
+                if inbound.cascades && !inside.is_empty() {
+                    pending.push((owned.table, inside));
                 }
             }
         }
@@ -947,6 +1741,15 @@ enum Duplicate {
     Refuse,
 }
 
+/// How [`Pivot`] reads the owner's join rows before writing.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum JoinRead {
+    /// `FOR UPDATE`: locks the rows read and, for an owner with none, the gap they would sit in.
+    Locking,
+    /// A consistent read, under the owner's lock ([`Pivot::attach_locked`]).
+    Plain,
+}
+
 /// What [`Pivot::sync`] changed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Synced {
@@ -959,14 +1762,85 @@ impl<P: JoinRow> Pivot<'_, P> {
     /// `syncWithoutDetaching`, and `firstOrCreate` for a join model). An id outside the workspace,
     /// or a user who is not a member, refuses the whole call with the reference's violation.
     pub async fn attach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
-        db::transaction(async |_| {
-            let existing = self.joined().await?;
-            self.insert(
-                ids.iter().copied().filter(|id| !existing.contains(id)),
-                Duplicate::AlreadyJoined,
-            )
-            .await
+        db::transaction(async |_| self.attach_with(JoinRead::Locking, ids).await).await
+    }
+
+    /// [`attach`](Self::attach) for an EXISTING owner without the gap lock: the owner is locked as
+    /// `attach` locks it, then its join rows are read with a PLAIN (non-locking) read, and the
+    /// missing pairs inserted as `attach` inserts them (the unique key on the pair is the backstop: a
+    /// pair inserted meanwhile is read back with a record lock and counted as already joined).
+    /// Same checks, same answers, same rows as `attach`.
+    ///
+    /// Why: `attach`'s `FOR UPDATE` read of an owner with no join rows locks the gap after the
+    /// highest owner that has rows, which every label-less owner shares, so first attaches on
+    /// different owners deadlock (Phase 3 close-out, I2).
+    ///
+    /// **Precondition** (the caller's): the owner row is locked (`ws.lock(&owner)`, `lock_project`)
+    /// as the FIRST statement of the outermost transaction. InnoDB opens a transaction's read view
+    /// at its first non-locking read; the plain read of the join rows is correct only when that view
+    /// opens after the owner lock was granted, so it sees every pair another writer of this owner
+    /// committed before releasing the owner (every writer of an owner's join rows locks the owner
+    /// first). A plain read earlier in the transaction would pin an older view, and then the call
+    /// can LOSE A WRITE: a pair removed meanwhile still looks joined, so `attach_locked` skips it and
+    /// answers as if it were there, and `sync_locked` can miss a pair added meanwhile that it should
+    /// detach. It can also try to insert a pair that exists, which the unique key refuses and the
+    /// locking re-read reports as already joined. Never a duplicate row nor a row of another
+    /// workspace.
+    ///
+    /// Enforced here: it runs only inside a transaction (an error outside one, before any
+    /// statement), and only for an owner whose lock statement runs no subquery: a model owned by its
+    /// own `workspace_id` (an issue, a project, a team, an initiative) or a user's membership. The
+    /// lock of a row owned through a parent holds the parent's scope as a subquery, a plain read
+    /// that would open the view before the lock is granted; that owner is refused with an error
+    /// (use `attach`). Not enforced: that the owner lock is the transaction's first statement
+    /// (the callers' statement-order tests pin it).
+    pub async fn attach_locked(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        db::transaction(async |transaction| {
+            self.locked_read_allowed(transaction.level())?;
+            self.attach_with(JoinRead::Plain, ids).await
         })
+        .await
+    }
+
+    /// [`sync`](Self::sync) for an EXISTING owner without the gap lock: the owner's join rows read
+    /// with a plain read under the owner's lock, removals as `sync` removes them, inserts as
+    /// [`attach_locked`](Self::attach_locked) inserts them. Same precondition and refusals as
+    /// `attach_locked`, and `sync`'s `REMOVABLE` check first.
+    pub async fn sync_locked(&self, ids: &[u64]) -> laravel::Result<Synced> {
+        removable::<P>()?;
+        db::transaction(async |transaction| {
+            self.locked_read_allowed(transaction.level())?;
+            self.sync_with(JoinRead::Plain, ids).await
+        })
+        .await
+    }
+
+    /// The checks of `attach_locked` and `sync_locked` that can be made: a caller's transaction
+    /// (`level` is the one the method opened inside it) and an owner locked by a statement with no
+    /// subquery.
+    fn locked_read_allowed(&self, level: usize) -> laravel::Result<()> {
+        if level < 2 {
+            return Err(laravel::Error::msg(
+                "attach_locked/sync_locked outside a transaction: lock the owner first in the caller's transaction",
+            ));
+        }
+        if !self.reference(self.owner)?.locks_directly() {
+            return Err(laravel::Error::msg(format!(
+                "attach_locked/sync_locked need an owner directly owned by the workspace (`{}.{}`'s lock reads a parent first): use attach or sync",
+                P::META.name,
+                self.owner.name()
+            )));
+        }
+        Ok(())
+    }
+
+    /// `attach`'s body, with the owner's join rows read as `read` says.
+    async fn attach_with(&self, read: JoinRead, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        let existing = self.joined(read).await?;
+        self.insert(
+            ids.iter().copied().filter(|id| !existing.contains(id)),
+            Duplicate::AlreadyJoined,
+        )
         .await
     }
 
@@ -1015,7 +1889,7 @@ impl<P: JoinRow> Pivot<'_, P> {
     pub async fn detach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
         removable::<P>()?;
         db::transaction(async |_| {
-            let existing = self.joined().await?;
+            let existing = self.joined(JoinRead::Locking).await?;
             let mut detached = Vec::new();
             for id in ids {
                 if existing.contains(id) && !detached.contains(id) {
@@ -1032,36 +1906,36 @@ impl<P: JoinRow> Pivot<'_, P> {
     /// so a join model with `REMOVABLE = false` is `NamedPathsOnly`, before anything is read.
     pub async fn sync(&self, ids: &[u64]) -> laravel::Result<Synced> {
         removable::<P>()?;
-        db::transaction(async |_| {
-            let existing = self.joined().await?;
-            let detached = existing
-                .iter()
-                .copied()
-                .filter(|id| !ids.contains(id))
-                .collect::<Vec<_>>();
-            self.remove(&detached).await?;
-            let attached = self
-                .insert(
-                    ids.iter().copied().filter(|id| !existing.contains(id)),
-                    Duplicate::AlreadyJoined,
-                )
-                .await?;
-            Ok(Synced { attached, detached })
-        })
-        .await
+        db::transaction(async |_| self.sync_with(JoinRead::Locking, ids).await).await
     }
 
-    /// The ids joined to the owner now, locked until the transaction ends, after
-    /// [`lock_owner`](Self::lock_owner).
-    async fn joined(&self) -> laravel::Result<Vec<u64>> {
-        self.lock_owner().await?;
-        let rows = self
-            .door
-            .query::<P>()
-            .filter(self.owner.eq(self.owner_id))
-            .lock_for_update()
-            .get()
+    /// `sync`'s body, with the owner's join rows read as `read` says.
+    async fn sync_with(&self, read: JoinRead, ids: &[u64]) -> laravel::Result<Synced> {
+        let existing = self.joined(read).await?;
+        let detached = existing
+            .iter()
+            .copied()
+            .filter(|id| !ids.contains(id))
+            .collect::<Vec<_>>();
+        self.remove(&detached).await?;
+        let attached = self
+            .insert(
+                ids.iter().copied().filter(|id| !existing.contains(id)),
+                Duplicate::AlreadyJoined,
+            )
             .await?;
+        Ok(Synced { attached, detached })
+    }
+
+    /// The ids joined to the owner now, after [`lock_owner`](Self::lock_owner), read as `read` says.
+    async fn joined(&self, read: JoinRead) -> laravel::Result<Vec<u64>> {
+        self.lock_owner().await?;
+        let rows = self.door.query::<P>().filter(self.owner.eq(self.owner_id));
+        let rows = match read {
+            JoinRead::Locking => rows.lock_for_update(),
+            JoinRead::Plain => rows,
+        };
+        let rows = rows.get().await?;
         Ok(rows.iter().map(|row| *self.related.get(row)).collect())
     }
 
@@ -2020,10 +2894,11 @@ async fn inbound_foreign_keys(table: &str) -> laravel::Result<Vec<Inbound>> {
         .collect())
 }
 
-/// `force_delete` would leave rows of a polymorphic table behind: `media` and `plans` have no
-/// foreign key, so no `ON DELETE` reaches them. A row (or a row the delete cascades into) that
-/// still owns media or plans refuses the delete, so the caller deletes those, and the media files,
-/// first (PHP's medialibrary deletes them with the model; PHP never hard-deletes an issue).
+/// `force_delete` would leave rows of a polymorphic table behind: `media`, `plans` and `graphs` have
+/// no foreign key to their owner, so no `ON DELETE` reaches them. A row (or a row the delete
+/// cascades into) that still owns media, plans or graphs refuses the delete, so the caller deletes
+/// those, and the media files, first (PHP's medialibrary deletes them with the model; PHP never
+/// hard-deletes an issue; PHP's project force delete leaves its graphs with a dangling owner, D68).
 async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Result<()> {
     let refuse = |table: &'static str| -> laravel::Result<()> {
         Err(WorkspaceViolation::PolymorphicDependants { table }.into())
@@ -2060,6 +2935,22 @@ async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Re
             return refuse(Plan::META.table);
         }
     }
+    let graph_owner = [
+        (Issue::META.table, OWNER_ISSUE),
+        (Project::META.table, OWNER_PROJECT),
+        (ProjectMilestone::META.table, OWNER_MILESTONE),
+    ];
+    if let Some((_, owner_type)) = graph_owner.into_iter().find(|(owner, _)| *owner == table) {
+        // Any workspace's graph naming the row: a corrupt one of another workspace refuses too.
+        let graphs = __query::<Graph>()
+            .filter(Graph::owner_type.eq(owner_type) & Graph::owner_id.is_in(keys.to_vec()))
+            .shared_lock()
+            .count()
+            .await?;
+        if graphs > 0 {
+            return refuse(Graph::META.table);
+        }
+    }
     Ok(())
 }
 
@@ -2088,13 +2979,67 @@ type FindDependants = fn(u64, String, Vec<u64>) -> Pin<Box<dyn Future<Output = l
 struct OwnedTable {
     table: &'static str,
     rows: FindDependants,
+    narrowing: fn() -> Option<Narrowing>,
 }
 
 const fn owned_table<C: WorkspaceOwned + Model<Key = u64>>() -> OwnedTable {
     OwnedTable {
         table: C::META.table,
         rows: dependants::<C>,
+        narrowing: narrowing::<C>,
     }
+}
+
+/// A model whose [`WorkspaceOwned::created_in`] narrows its `in_workspace`: the columns of its own
+/// table that `created_in` names and `in_workspace` does not, and its `IMMUTABLE` columns.
+#[doc(hidden)]
+#[derive(Debug)]
+pub struct Narrowing {
+    pub table: &'static str,
+    pub columns: Vec<String>,
+    pub immutable: &'static [&'static str],
+}
+
+fn narrowing<C: WorkspaceOwned>() -> Option<Narrowing> {
+    if PROBE_WORKSPACES
+        .into_iter()
+        .all(|probe| same_sql::<C>(C::created_in(probe), C::in_workspace(probe)))
+    {
+        return None;
+    }
+    let probe = PROBE_WORKSPACES[0];
+    let scope = own_columns::<C>(C::in_workspace(probe));
+    Some(Narrowing {
+        table: C::META.table,
+        columns: own_columns::<C>(C::created_in(probe))
+            .into_iter()
+            .filter(|column| !scope.contains(column))
+            .collect(),
+        immutable: C::IMMUTABLE,
+    })
+}
+
+/// The columns of `M`'s own table a condition names, from its compiled SQL (a condition that does not
+/// compile names `?`, which no model declares immutable: fail closed).
+fn own_columns<M: Model>(condition: Condition) -> BTreeSet<String> {
+    let Ok(sql) = db::table(M::META.table).filter(condition).to_sql() else {
+        return BTreeSet::from(["?".to_owned()]);
+    };
+    let text = sql.text().replace('"', "`");
+    let prefix = format!("`{}`.`", M::META.table);
+    text.match_indices(&prefix)
+        .filter_map(|(at, _)| {
+            let rest = &text[at + prefix.len()..];
+            rest.find('`').map(|end| rest[..end].to_owned())
+        })
+        .collect()
+}
+
+/// Every owned model whose `created_in` narrows its `in_workspace`, for the test that pins
+/// [`WorkspaceOwned::created_in`]'s rule.
+#[doc(hidden)]
+pub fn __created_in_narrowings() -> Vec<Narrowing> {
+    OWNED_TABLES.iter().filter_map(|owned| (owned.narrowing)()).collect()
 }
 
 fn dependants<C: WorkspaceOwned + Model<Key = u64>>(
@@ -2115,11 +3060,8 @@ fn dependants<C: WorkspaceOwned + Model<Key = u64>>(
             .filter(column.is_in(keys))
             .filter(owned_whatever_parents::<C>(workspace_id))
             .shared_lock()
-            .get()
-            .await?
-            .iter()
-            .map(|row| *C::META.key.get(row))
-            .collect::<Vec<_>>();
+            .pluck(C::META.key)
+            .await?;
         Ok(Dependants {
             outside: all != inside.len() as u64,
             inside,
@@ -2162,6 +3104,10 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<InitiativeMember>(),
     owned_table::<InitiativeProject>(),
     owned_table::<IssueView>(),
+    owned_table::<Graph>(),
+    owned_table::<GraphNode>(),
+    owned_table::<GraphReference>(),
+    owned_table::<GraphEdge>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.
@@ -2282,5 +3228,30 @@ impl<S: Send + Sync> FromRequestParts<S> for CurrentWorkspace {
                 "CurrentWorkspace needs the `resolve_workspace` middleware on this route",
             )),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A quoted name also lands inside the optimizer-hint comment (`/*+ INDEX(`t` PRIMARY) */`): a
+    /// `*/` there would end the comment, a backquote the identifier (review 4.7, hardening).
+    #[test]
+    fn a_quoted_name_can_end_neither_the_hint_nor_the_identifier() {
+        assert_eq!(quoted("graph_nodes").unwrap(), "`graph_nodes`");
+        for hostile in ["a*/b", "a`b", "a b", ""] {
+            let rendered = quoted(hostile);
+            assert!(rendered.is_err(), "{hostile:?} rendered as {rendered:?}");
+        }
+    }
+
+    /// The operations check every name they will quote first (`force_delete_all`,
+    /// `force_delete_owned_by`, `touch_all` call this before any statement): one bad name refuses all.
+    #[test]
+    fn every_name_a_hinted_write_quotes_is_checked_together() {
+        assert!(quotable(&["graph_nodes", "id", "last_referenced_at", UPDATED_AT]).is_ok());
+        assert!(quotable(&["graph_nodes", "id", "x*/y"]).is_err());
+        assert!(quotable(&["graph`nodes", "id"]).is_err());
     }
 }

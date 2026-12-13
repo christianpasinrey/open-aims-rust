@@ -12,6 +12,7 @@ use laravel::validation::InvalidInput;
 
 use crate::actions::deadlocks::{outermost, retrying_deadlocks};
 use crate::core::workspace::CurrentWorkspace;
+use crate::http::route_id::route_id_or_404;
 use crate::modules::projects::activity;
 use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectLabel, ProjectTeam};
@@ -37,14 +38,14 @@ pub enum LabelAttach {
 /// after the project's lock, so a concurrent edit of the project's teams cannot slip between the check
 /// and the attach, and every caller (the page, the tools) gets the same rule.
 ///
-/// The OUTERMOST transaction, run again after a deadlock with a short random pause
-/// ([`retrying_deadlocks`]; each attempt starts from the project lock and writes nothing outside
-/// the database): the pivot's `FOR UPDATE` read of a project with no labels yet locks the gap after
-/// the last existing link, which every label-less project above the highest labelled one shares, so
-/// first attaches on different projects deadlock each other's inserts (final review I2; measured on
-/// twenty projects at once, five rounds: 75 of 100 answered `500` with no retry, 28 of 100 with the
-/// framework's three immediate attempts). A pivot attach that reads an existing owner's rows without
-/// a gap lock is a door change (carried to Phase 4).
+/// The OUTERMOST transaction, opened by the project lock. The links are read with
+/// `Pivot::attach_locked`: a plain read under that lock (every writer of the project's links holds
+/// it first), so no gap lock on `project_labels`. With `attach`'s `FOR UPDATE` read, a project with
+/// no labels yet locked the gap after the last existing link, which every label-less project above
+/// the highest labelled one shares, and first attaches on different projects deadlocked each other's
+/// inserts (final review I2: 75 of 100 answered `500` with no retry; task 4.1, D73). The whole root
+/// still runs again after a deadlock with a short random pause ([`retrying_deadlocks`]; each attempt
+/// starts from the project lock and writes nothing outside the database), as a backstop.
 pub async fn attach_label(ws: &CurrentWorkspace, project: &Project, label_id: u64) -> laravel::Result<LabelAttach> {
     let actor = ws.user_id();
     retrying_deadlocks(|| attach_once(ws, project, label_id, actor)).await
@@ -73,7 +74,7 @@ async fn attach_once(
         }
         let attached = ws
             .pivot(ProjectLabel::project_id, locked.id, ProjectLabel::label_id)
-            .attach(&[label.id])
+            .attach_locked(&[label.id])
             .await?;
         if attached.is_empty() {
             return Ok(LabelAttach::AlreadyAttached);
@@ -139,11 +140,9 @@ pub async fn destroy(
     ws: CurrentWorkspace,
     Params((slug, label)): Params<(String, String)>,
 ) -> laravel::Result<Redirect> {
-    if label.is_empty() || !label.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(laravel::abort(404));
-    }
+    let label = route_id_or_404(&label)?;
     let project = project_by_slug(&ws, &slug).await?;
-    if let Ok(label_id) = label.parse::<u64>() {
+    if let Some(label_id) = label {
         detach_label(&ws, &project, label_id).await?;
     }
     Ok(Redirect::back())
