@@ -7124,221 +7124,291 @@ fn the_drop_guard_kills_from_the_one_connection_it_reads_with() {
         assert_eq!(left, 0, "the sibling database is gone");
     });
 }
-/// Task 4.7 fix round 1, I3 (the 4.7 report's F1). The door's key-alone statements, each run on a
-/// table where its keys are a large share of the rows and another workspace's rows sit between them
-/// (ids interleaved A, B, A, B, …; 25 of A's 30 rows named among 60):
-/// - `lock_all` and `touch_all` on `graph_nodes` (25 of A's 30 nodes),
-/// - `force_delete_all` on `graphs` (A's 25 graphs of one project, 5 of another, B's 30),
-/// - `force_delete_owned_by` on `graph_references` (graph G's 25 references, 5 of A's other graph,
-///   B's 30).
+/// The door's key-alone statements (`lock_all`, `touch_all`, `force_delete_all`,
+/// `force_delete_owned_by`) on tables of `a_rows` rows of workspace A interleaved with `b_rows` of
+/// workspace B (ids A, B, A, B, …), `named` of A's rows named:
+/// - `lock_all` and `touch_all` on `graph_nodes` (A's first `named` nodes),
+/// - `force_delete_all` on `graphs` (A's `named` graphs of one project; A's others belong to another),
+/// - `force_delete_owned_by` on `graph_references` (graph G's `named` references; A's others belong
+///   to another graph of A).
 ///
 /// Each runs in a transaction rolled back afterwards. Its statements on that table, captured as the
 /// door sends them, are `EXPLAIN`ed: the primary key with a point or range access, never a scan
-/// (`index`, `ALL`), which locks every row it reads. Its locks are read from
+/// (`index`, `ALL`), which locks every row it reads; the writes (`UPDATE`, `DELETE`) are one
+/// statement per chunk of 500 keys (Task 4.7 fix round 2). Its locks are read from
 /// `performance_schema.data_locks` before the rollback: on that table only record locks
-/// (`REC_NOT_GAP`) on rows it named, no other row of either workspace and no supremum. Red before the
-/// door's point locks: the 25-key statements planned `index` and X-locked every row read.
-#[test]
-#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
-fn the_doors_key_alone_statements_lock_only_the_rows_they_name() {
+/// (`REC_NOT_GAP`) on rows it named, no other row of either workspace and no supremum. Returns the
+/// report and the failures.
+async fn key_alone_footprint(
+    w: &World,
+    a_rows: usize,
+    b_rows: usize,
+    named: usize,
+) -> (BTreeMap<String, String>, Vec<String>) {
     use app::modules::graphs::models::{Graph, GraphNode, GraphReference, OWNER_PROJECT};
-    real_test("door_key_alone_locks", 0, async |w| {
-        let ws = w.door(&w.ada.user).await;
-        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+    let ws = w.door(&w.ada.user).await;
+    let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+        .await
+        .expect("workspace B");
+    let (a, b) = (w.workspace.id, workspace_b.id);
+    let owner = w.project("named").await;
+    let other = w.project("unnamed").await;
+    let rows = a_rows.max(b_rows);
+    let (mut nodes_a, mut nodes_b) = (Vec::new(), Vec::new());
+    for n in 0..rows {
+        for (workspace, prefix, count) in [(a, "a", a_rows), (b, "b", b_rows)] {
+            if n >= count {
+                continue;
+            }
+            let key = format!("{prefix}:{n}");
+            let hash = hex::encode(Sha256::digest(key.as_bytes()));
+            db::query!(
+                "INSERT INTO graph_nodes (workspace_id, `key`, key_hash, kind, repo, created_at, updated_at) \
+                 VALUES ({workspace}, {key}, {hash}, 'file', 'x', NOW(), NOW())"
+            )
+            .update()
             .await
-            .expect("workspace B");
-        let (a, b) = (w.workspace.id, workspace_b.id);
-        let owner = w.project("named").await;
-        let other = w.project("unnamed").await;
-        let mut nodes_a = Vec::new();
-        for n in 0..30 {
-            for (workspace, prefix) in [(a, "a"), (b, "b")] {
-                let key = format!("{prefix}:{n}");
-                let hash = hex::encode(Sha256::digest(key.as_bytes()));
-                db::query!(
-                    "INSERT INTO graph_nodes (workspace_id, `key`, key_hash, kind, repo, created_at, updated_at) \
-                     VALUES ({workspace}, {key}, {hash}, 'file', 'x', NOW(), NOW())"
-                )
-                .update()
-                .await
-                .expect("a node");
-            }
-            nodes_a.push(
-                w.numbers(sql(format!(
-                    "SELECT MAX(id) AS n FROM graph_nodes WHERE workspace_id = {a}"
+            .expect("a node");
+            let id = w
+                .numbers(sql(format!(
+                    "SELECT MAX(id) AS n FROM graph_nodes WHERE workspace_id = {workspace}"
                 )))
-                .await[0],
-            );
-        }
-        // Graphs: A's 25 of `named`, then 5 of `unnamed`, B's 30, interleaved.
-        let mut graphs_a = Vec::new();
-        for n in 0..30_u64 {
-            let title = format!("t{n}");
-            for (workspace, owner_id) in [(a, if n < 25 { owner.id } else { other.id }), (b, 999_999)] {
-                db::query!(
-                    "INSERT INTO graphs (workspace_id, owner_type, owner_id, title, summary, stage, repo, `ref`, version, created_at, updated_at) \
-                     VALUES ({workspace}, {OWNER_PROJECT}, {owner_id}, {title}, 's', 'planned', 'x', 'main', 1, NOW(), NOW())"
-                )
-                .update()
-                .await
-                .expect("a graph");
+                .await[0];
+            if workspace == a {
+                nodes_a.push(id)
+            } else {
+                nodes_b.push(id)
             }
-            graphs_a.push(
-                w.numbers(sql(format!("SELECT MAX(id) AS n FROM graphs WHERE workspace_id = {a}")))
-                    .await[0],
-            );
         }
-        let (holder, holder_b) = (graphs_a[0], {
-            w.numbers(sql(format!("SELECT MIN(id) AS n FROM graphs WHERE workspace_id = {b}")))
-                .await[0]
-        });
-        // References: graph `holder` (A) 25, A's `graphs_a[29]` 5, B's `holder_b` 30, interleaved.
-        let nodes_b = w
-            .numbers(sql(format!(
-                "SELECT id AS n FROM graph_nodes WHERE workspace_id = {b} ORDER BY id"
-            )))
-            .await;
-        let mut references_g = Vec::new();
-        for n in 0..30 {
-            for (graph, node) in [
-                (if n < 25 { holder } else { graphs_a[29] }, nodes_a[n]),
-                (holder_b, nodes_b[n]),
-            ] {
-                db::query!(
-                    "INSERT INTO graph_references (graph_id, graph_node_id, `change`, created_at, updated_at) \
-                     VALUES ({graph}, {node}, 'added', NOW(), NOW())"
-                )
-                .update()
-                .await
-                .expect("a reference");
+    }
+    // Graphs: A's first `named` of project `named`, the rest of `unnamed`; B's, interleaved.
+    let (mut graphs_a, mut graphs_b) = (Vec::new(), Vec::new());
+    for n in 0..rows {
+        let title = format!("t{n}");
+        for (workspace, count) in [(a, a_rows), (b, b_rows)] {
+            if n >= count {
+                continue;
             }
-            if n < 25 {
+            let owner_id = if workspace == b {
+                999_999
+            } else if n < named {
+                owner.id
+            } else {
+                other.id
+            };
+            db::query!(
+                "INSERT INTO graphs (workspace_id, owner_type, owner_id, title, summary, stage, repo, `ref`, version, created_at, updated_at) \
+                 VALUES ({workspace}, {OWNER_PROJECT}, {owner_id}, {title}, 's', 'planned', 'x', 'main', 1, NOW(), NOW())"
+            )
+            .update()
+            .await
+            .expect("a graph");
+            let id = w
+                .numbers(sql(format!(
+                    "SELECT MAX(id) AS n FROM graphs WHERE workspace_id = {workspace}"
+                )))
+                .await[0];
+            if workspace == a {
+                graphs_a.push(id)
+            } else {
+                graphs_b.push(id)
+            }
+        }
+    }
+    // References: graph G (A's first) gets `named`, A's last graph the rest of A's, B's first B's.
+    let holder = graphs_a[0];
+    let mut references_g = Vec::new();
+    for n in 0..rows {
+        let mut inserts = Vec::new();
+        if n < a_rows {
+            inserts.push((
+                if n < named { holder } else { graphs_a[a_rows - 1] },
+                nodes_a[n],
+                n < named,
+            ));
+        }
+        if n < b_rows {
+            inserts.push((graphs_b[0], nodes_b[n], false));
+        }
+        for (graph, node, mine) in inserts {
+            db::query!(
+                "INSERT INTO graph_references (graph_id, graph_node_id, `change`, created_at, updated_at) \
+                 VALUES ({graph}, {node}, 'added', NOW(), NOW())"
+            )
+            .update()
+            .await
+            .expect("a reference");
+            if mine {
                 references_g.push(
-                    w.numbers(sql(format!(
-                        "SELECT id AS n FROM graph_references WHERE graph_id = {holder} ORDER BY id DESC LIMIT 1"
-                    )))
-                    .await[0],
+                    w.numbers(sql("SELECT MAX(id) AS n FROM graph_references".to_owned()))
+                        .await[0],
                 );
             }
         }
-        db::query!("ANALYZE TABLE graph_nodes, graphs, graph_references")
-            .select()
-            .await
-            .expect("statistics");
-        let holder_graph = ws
-            .query::<Graph>()
-            .filter(Graph::id.eq(holder))
-            .first()
-            .await
-            .expect("a read")
-            .expect("graph G");
-        let named_nodes: Vec<u64> = nodes_a[..25].to_vec();
-        let named_graphs: Vec<u64> = graphs_a[..25].to_vec();
+    }
+    db::query!("ANALYZE TABLE graph_nodes, graphs, graph_references")
+        .select()
+        .await
+        .expect("statistics");
+    let holder_graph = ws
+        .query::<Graph>()
+        .filter(Graph::id.eq(holder))
+        .first()
+        .await
+        .expect("a read")
+        .expect("graph G");
+    let named_nodes: Vec<u64> = nodes_a[..named].to_vec();
+    let named_graphs: Vec<u64> = graphs_a[..named].to_vec();
 
-        let mut failures: Vec<String> = Vec::new();
-        let mut report: BTreeMap<String, String> = BTreeMap::new();
-        for operation in ["lock_all", "touch_all", "force_delete_all", "force_delete_owned_by"] {
-            let (table, named): (&str, Vec<u64>) = match operation {
-                "lock_all" | "touch_all" => ("graph_nodes", named_nodes.clone()),
-                "force_delete_all" => ("graphs", named_graphs.clone()),
-                _ => ("graph_references", references_g.clone()),
-            };
-            let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
-            let sink = std::sync::Arc::clone(&captured);
-            let from = format!("`{table}`");
-            db::manager().before_executing(move |query| {
-                let text = query.sql.to_lowercase();
-                let on_table = text.starts_with(&format!("delete from {from}"))
-                    || text.starts_with(&format!("update {from}"))
-                    || (text.contains(&format!("from {from}")) && text.contains("for update"));
-                if on_table {
-                    sink.lock().unwrap().push(query.sql.clone());
+    let mut failures: Vec<String> = Vec::new();
+    let mut report: BTreeMap<String, String> = BTreeMap::new();
+    for operation in ["lock_all", "touch_all", "force_delete_all", "force_delete_owned_by"] {
+        let (table, keys): (&str, Vec<u64>) = match operation {
+            "lock_all" | "touch_all" => ("graph_nodes", named_nodes.clone()),
+            "force_delete_all" => ("graphs", named_graphs.clone()),
+            _ => ("graph_references", references_g.clone()),
+        };
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+        let sink = std::sync::Arc::clone(&captured);
+        let from = format!("`{table}`");
+        db::manager().before_executing(move |query| {
+            let text = query.sql.to_lowercase();
+            let write = (text.starts_with("delete") || text.starts_with("update")) && text.contains(&from);
+            let lock = text.contains(&format!("from {from}")) && text.contains("for update");
+            if write || lock {
+                sink.lock().unwrap().push(query.sql.clone());
+            }
+            Ok(())
+        });
+        let (tx, rx) = tokio::sync::oneshot::channel::<Vec<HeldLock>>();
+        let at: laravel::time::Timestamp = "2026-01-16T10:00:00Z".parse().unwrap();
+        let ran: laravel::Result<()> = db::transaction(async |_| {
+            match operation {
+                "lock_all" => {
+                    ws.lock_all::<GraphNode>(&keys).await?;
                 }
-                Ok(())
-            });
-            let (tx, rx) = tokio::sync::oneshot::channel::<Vec<HeldLock>>();
-            let at: laravel::time::Timestamp = "2026-01-16T10:00:00Z".parse().unwrap();
-            let ran: laravel::Result<()> = db::transaction(async |_| {
-                match operation {
-                    "lock_all" => {
-                        ws.lock_all::<GraphNode>(&named).await?;
-                    }
-                    "touch_all" => {
-                        ws.touch_all::<GraphNode>(&named, GraphNode::last_referenced_at, at)
-                            .await?;
-                    }
-                    "force_delete_all" => {
-                        ws.force_delete_all::<Graph>(
-                            Graph::owner_type.eq(OWNER_PROJECT) & Graph::owner_id.eq(owner.id),
-                        )
+                "touch_all" => {
+                    ws.touch_all::<GraphNode>(&keys, GraphNode::last_referenced_at, at)
                         .await?;
-                    }
-                    _ => {
-                        let graph = ws.lock(&holder_graph).await?;
-                        ws.force_delete_owned_by::<GraphReference, Graph>(&graph, GraphReference::graph_id)
-                            .await?;
-                    }
                 }
-                let _ = tx.send(locks_of_thread(this_thread().await).await);
-                Err(laravel::Error::msg("roll back"))
+                "force_delete_all" => {
+                    ws.force_delete_all::<Graph>(Graph::owner_type.eq(OWNER_PROJECT) & Graph::owner_id.eq(owner.id))
+                        .await?;
+                }
+                _ => {
+                    let graph = ws.lock(&holder_graph).await?;
+                    ws.force_delete_owned_by::<GraphReference, Graph>(&graph, GraphReference::graph_id)
+                        .await?;
+                }
+            }
+            let _ = tx.send(locks_of_thread(this_thread().await).await);
+            Err(laravel::Error::msg("roll back"))
+        })
+        .await;
+        let locks = rx.await.unwrap_or_else(|_| panic!("{operation} ran: {ran:?}"));
+        // Plans, and one write per chunk.
+        let statements = std::mem::take(&mut *captured.lock().unwrap());
+        let writes = statements
+            .iter()
+            .filter(|statement| {
+                let text = statement.to_lowercase();
+                text.starts_with("update") || text.starts_with("delete")
+            })
+            .count();
+        if operation != "lock_all" && writes != 1 {
+            failures.push(format!("{operation}: {writes} write statements for one chunk"));
+        }
+        let mut accesses: Vec<String> = Vec::new();
+        for statement in &statements {
+            let mut ids = keys.iter();
+            let plans = explained_plans(statement, table, |before| {
+                if before.ends_with("`workspace_id` = ") {
+                    a.to_string()
+                } else if before.ends_with("` = ") && !before.contains(" where ") {
+                    "'2026-01-16 10:00:00'".to_owned()
+                } else {
+                    ids.next().expect("one id per key placeholder").to_string()
+                }
             })
             .await;
-            let locks = rx.await.unwrap_or_else(|_| panic!("{operation} ran: {ran:?}"));
-            // Plans.
-            let statements = std::mem::take(&mut *captured.lock().unwrap());
-            let mut accesses: Vec<String> = Vec::new();
-            for statement in &statements {
-                let mut ids = named.iter();
-                let plans = explained_plans(statement, table, |before| {
-                    if before.ends_with("`workspace_id` = ") {
-                        a.to_string()
-                    } else if before.ends_with("` = ") && !before.contains(" where ") {
-                        "'2026-01-16 10:00:00'".to_owned()
-                    } else {
-                        ids.next().expect("one id per key placeholder").to_string()
-                    }
-                })
-                .await;
-                for (key, access) in &plans {
-                    accesses.push(format!("{access}/{}", key.as_deref().unwrap_or("-")));
-                    if key.as_deref() != Some("PRIMARY") || !matches!(access.as_str(), "const" | "eq_ref" | "range") {
-                        failures.push(format!("{operation}: a statement planned {access} on {key:?}"));
-                    }
+            for (key, access) in &plans {
+                accesses.push(format!("{access}/{}", key.as_deref().unwrap_or("-")));
+                if key.as_deref() != Some("PRIMARY") || !matches!(access.as_str(), "const" | "eq_ref" | "range") {
+                    failures.push(format!("{operation}: a statement planned {access} on {key:?}"));
                 }
             }
-            accesses.sort();
-            accesses.dedup();
-            // Locks on the table.
-            let mut modes: BTreeMap<String, usize> = BTreeMap::new();
-            for lock in locks.iter().filter(|lock| lock.table == table && lock.kind == "RECORD") {
-                let id = lock.data.as_deref().and_then(locked_id);
-                let whose = match id {
-                    Some(id) if named.contains(&id) => "a named row",
-                    Some(_) => "a row not named",
-                    None => "the supremum",
-                };
-                *modes.entry(format!("{} on {whose}", lock.mode)).or_default() += 1;
-                if whose != "a named row" || !lock.mode.contains("REC_NOT_GAP") {
-                    failures.push(format!("{operation}: {} on {whose}", lock.mode));
-                }
+        }
+        accesses.sort();
+        accesses.dedup();
+        // Locks on the table.
+        let mut modes: BTreeMap<String, usize> = BTreeMap::new();
+        for lock in locks.iter().filter(|lock| lock.table == table && lock.kind == "RECORD") {
+            let id = lock.data.as_deref().and_then(locked_id);
+            let whose = match id {
+                Some(id) if keys.contains(&id) => "a named row",
+                Some(_) => "a row not named",
+                None => "the supremum",
+            };
+            *modes.entry(format!("{} on {whose}", lock.mode)).or_default() += 1;
+            if whose != "a named row" || !lock.mode.contains("REC_NOT_GAP") {
+                failures.push(format!("{operation}: {} on {whose}", lock.mode));
             }
-            report.insert(
-                operation.to_owned(),
-                format!(
-                    "{} statements, plans {accesses:?}; locks on {table}: {modes:?}",
-                    statements.len()
-                ),
-            );
         }
-        eprintln!("[real_server] door_key_alone_locks: {report:#?}");
-        let mut grouped: BTreeMap<&String, usize> = BTreeMap::new();
-        for failure in &failures {
-            *grouped.entry(failure).or_default() += 1;
-        }
-        assert!(
-            failures.is_empty(),
-            "locks or plans beyond the rows named: {grouped:#?}"
+        report.insert(
+            operation.to_owned(),
+            format!(
+                "{} statements ({writes} writes), plans {accesses:?}; locks on {table}: {modes:?}",
+                statements.len()
+            ),
         );
+    }
+    (report, failures)
+}
+
+/// Prints the report and asserts no failure, the failures grouped.
+fn assert_key_alone_footprint(name: &str, report: &BTreeMap<String, String>, failures: &[String]) {
+    eprintln!("[real_server] {name}: {report:#?}");
+    let mut grouped: BTreeMap<&String, usize> = BTreeMap::new();
+    for failure in failures {
+        *grouped.entry(failure).or_default() += 1;
+    }
+    assert!(
+        failures.is_empty(),
+        "locks, plans or writes beyond the rows named: {grouped:#?}"
+    );
+}
+
+/// Task 4.7 fix rounds 1 (I3) and 2: the door's key-alone statements with 25 keys among 60 rows of
+/// two workspaces (see [`key_alone_footprint`]). Red before fix round 1's point locks: the 25-key
+/// statements planned `index` (the `DELETE`s `ALL`) and X-locked all 60 rows and the supremum. Red in
+/// fix round 2 with the writes' index hint removed: the one-per-chunk writes scan again.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_doors_key_alone_statements_lock_only_the_rows_they_name() {
+    real_test("door_key_alone_locks", 0, async |w| {
+        let (report, failures) = key_alone_footprint(w, 30, 30, 25).await;
+        assert_key_alone_footprint("door_key_alone_locks", &report, &failures);
+    });
+}
+
+/// Fix round 2: the same on tables of three rows, all of them named (no other workspace's row).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_doors_key_alone_statements_on_a_three_row_table() {
+    real_test("door_key_alone_tiny", 0, async |w| {
+        let (report, failures) = key_alone_footprint(w, 3, 0, 3).await;
+        assert_key_alone_footprint("door_key_alone_tiny", &report, &failures);
+    });
+}
+
+/// Fix round 2: the same with every row of the caller's named while another workspace's 30 rows sit
+/// between them.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_doors_key_alone_statements_naming_all_the_callers_rows() {
+    real_test("door_key_alone_whole", 0, async |w| {
+        let (report, failures) = key_alone_footprint(w, 30, 30, 30).await;
+        assert_key_alone_footprint("door_key_alone_whole", &report, &failures);
     });
 }
 // ---- end Phase 4 task 7 ----
