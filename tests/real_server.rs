@@ -3731,9 +3731,11 @@ fn member_adds_of_one_user_make_one_row_and_one_activity() {
 /// `ws.pivot(..).attach` reads `project_labels WHERE project_id = ? FOR UPDATE`: for a project with
 /// no links that read locks the gap after the last existing entry, which every label-less project
 /// above the highest labelled one shares, and each insert then waits for the others' gap locks: a
-/// deadlock, a `500` for the victim. The root now runs under `transaction_with_attempts(3, ..)`
-/// (re-runnable: nothing leaves the database). No answer may fail; every project gets its label.
-/// Prints the deadlocks InnoDB counted (absorbed by the retry).
+/// deadlock, a `500` for the victim. The root runs under `actions::deadlocks::retrying_deadlocks`
+/// (five whole-root attempts with a short random pause; re-runnable: nothing leaves the database).
+/// Since task 4.1 (D73) the attach reads the links with `Pivot::attach_locked`, plainly under the
+/// project's lock, so there is no gap lock left to deadlock on; the retry stays as a backstop. No
+/// answer may fail; every project gets its label. Prints the deadlocks InnoDB counted.
 #[test]
 #[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
 fn first_label_attaches_on_different_projects_never_fail() {
@@ -4497,3 +4499,134 @@ fn first_attaches_through_the_door_never_deadlock() {
     });
 }
 // ---- end Phase 4 task 0 ----
+
+// ---- Phase 4 task 1 ----
+
+/// Task 4.1 (D73): the first label of a hundred label-less issues at once, each request on a different
+/// issue, three rounds through the web `PATCH /issues/{identifier}` and three through `issues-update`.
+/// `issues::write::save_edit` locks the issue first, then syncs its labels with `Pivot::sync_locked`
+/// (the links read plainly under that lock). With `sync`'s `FOR UPDATE` read, an issue with no links
+/// locks the gap after the highest labelled issue, which every one of these issues shares, and the
+/// inserts deadlock; `transaction_with_attempts(3, ..)` stays as a backstop. No answer may fail; every
+/// issue gets its one link. Prints the deadlocks InnoDB counted (whole-server counter).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn first_label_edits_on_many_label_less_issues_never_fail() {
+    const ROUNDS: u64 = 3;
+    const AT_ONCE: u64 = 100;
+    real_test("first_label_edits", 2 * ROUNDS * AT_ONCE, async |w| {
+        let label = &w.labels[0];
+        let before = w.lock_errors().await;
+        let web = w.web_session(&w.ada.user).await;
+        let mut histogram = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        for round in 0..2 * ROUNDS {
+            let through_tool = round >= ROUNDS;
+            let issues: Vec<&Issue> = (1..=AT_ONCE).map(|n| w.issue(round * AT_ONCE + n)).collect();
+            let calls: Vec<Call<'_>> = issues
+                .iter()
+                .map(|issue| {
+                    if through_tool {
+                        call(
+                            w,
+                            &w.ada,
+                            "issues-update",
+                            json!({ "identifier": identifier(issue), "labels": [label.name], "skip_plan": true }),
+                        )
+                    } else {
+                        let web = &web;
+                        let path = format!("/issues/{}", identifier(issue));
+                        let call: Call<'_> = Box::pin(async move {
+                            let (status, body) = w.web_patch(web, &path, json!({ "labels": [label.id] })).await;
+                            Outcome::Web(status, body)
+                        });
+                        call
+                    }
+                })
+                .collect();
+            let outcomes = at_once(calls).await;
+            tally(&mut histogram, &outcomes);
+            failures.extend(
+                outcomes
+                    .iter()
+                    .filter(|outcome| !matches!(outcome, Outcome::Web(302, _) | Outcome::Tool(Answer::Done(_))))
+                    .map(|outcome| format!("round {round}: {outcome:?}")),
+            );
+            let (first, last) = (issues[0].id, issues[issues.len() - 1].id);
+            let links = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM issue_labels WHERE issue_id BETWEEN {first} AND {last} AND label_id = {}",
+                    label.id
+                )))
+                .await;
+            if failures.is_empty() {
+                assert_eq!(links, AT_ONCE as i64, "round {round}: one link per issue");
+            }
+        }
+        print_histogram("first_label_edits", &histogram);
+        // Whole-server counter, printed only: another client of a shared MySQL could add to it.
+        eprintln!(
+            "[real_server] first_label_edits: {} failed of {}, deadlocks {}",
+            failures.len(),
+            2 * ROUNDS * AT_ONCE,
+            (w.lock_errors().await - before).deadlocks
+        );
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Task 4.1 (D76): two `DELETE /issues/{identifier}/resources/{id}` of one resource at once, twenty
+/// rounds. The delete locks the issue first and reads the resource inside that transaction, so one
+/// answers `302` and the other `404 Resource not found.`, and one `resource_removed` is recorded.
+/// Before, the resource was read before the transaction with no lock: both requests could pass the
+/// lookup, and the loser's `force_delete` then met a row already gone.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn two_deletes_of_one_issue_resource_give_one_removal() {
+    real_test("issue_resource_deletes", 1, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let issue = w.issue(1);
+        let mut histogram = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        for round in 0..20 {
+            let (status, body) = w
+                .web_post(
+                    &web,
+                    &format!("/issues/{}/resources", identifier(issue)),
+                    json!({ "type": "link", "name": format!("r{round}"), "url": "https://example.test/r" }),
+                )
+                .await;
+            assert_eq!(status, 302, "round {round}: the resource: {body}");
+            let id = w
+                .numbers(sql(format!(
+                    "SELECT MAX(id) AS n FROM issue_resources WHERE issue_id = {}",
+                    issue.id
+                )))
+                .await[0];
+            let removed = || {
+                sql(format!(
+                    "SELECT COUNT(*) FROM issue_activities WHERE issue_id = {} AND kind = 'resource_removed'",
+                    issue.id
+                ))
+            };
+            let before = w.count(removed()).await;
+            let path = format!("/issues/{}/resources/{id}", identifier(issue));
+            let outcomes = at_once(vec![delete(w, &web, path.clone()), delete(w, &web, path)]).await;
+            tally(&mut histogram, &outcomes);
+            let mut statuses: Vec<String> = outcomes.iter().map(Outcome::label).collect();
+            statuses.sort();
+            if statuses.first().map(String::as_str) != Some("web 302")
+                || !statuses.get(1).is_some_and(|other| other.starts_with("web 404"))
+            {
+                failures.push(format!("round {round}: {statuses:?}"));
+            }
+            let added = w.count(removed()).await - before;
+            if added != 1 {
+                failures.push(format!("round {round}: {added} resource_removed rows"));
+            }
+        }
+        print_histogram("issue_resource_deletes", &histogram);
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+// ---- end Phase 4 task 1 ----
