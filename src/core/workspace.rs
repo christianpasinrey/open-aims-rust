@@ -1210,36 +1210,14 @@ impl CurrentWorkspace {
         if frozen {
             return Err(WorkspaceViolation::Immutable { column: name }.into());
         }
-        let Some(workspace_id) = M::WORKSPACE_ID.filter(|_| directly_owned::<M>()) else {
-            return Err(laravel::Error::msg(format!(
-                "touch_all locks and writes by key alone: `{}` must be owned by its own workspace_id",
-                M::META.name
-            )));
-        };
-        if M::DELETED_AT.is_some() {
-            return Err(laravel::Error::msg(format!(
-                "touch_all locks and writes by key alone, so it cannot skip trashed rows: `{}` soft-deletes",
-                M::META.name
-            )));
-        }
+        let workspace_id = key_alone_owner::<M>("touch_all")?;
         let mut keys = keys.to_vec();
         keys.sort_unstable();
         keys.dedup();
         db::transaction(async |_| {
             let mut touched = 0;
             for chunk in keys.chunks(KEY_CHUNK) {
-                let rows: Vec<(u64, u64)> = __query::<M>()
-                    .filter(M::META.key.is_in(chunk.to_vec()))
-                    .order_by(M::META.key)
-                    .lock_for_update()
-                    .select_column(M::META.key)
-                    .add_select([workspace_id.expr()])
-                    .get()
-                    .await?;
-                if rows.iter().any(|(_, owner)| *owner != self.workspace.id) {
-                    return Err(WorkspaceViolation::OutsideWorkspace.into());
-                }
-                let locked: Vec<u64> = rows.into_iter().map(|(key, _)| key).collect();
+                let locked = self.lock_by_key_alone::<M>(workspace_id, chunk).await?;
                 if locked.is_empty() {
                     continue;
                 }
