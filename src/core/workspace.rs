@@ -929,9 +929,13 @@ impl CurrentWorkspace {
     /// By key alone because any other predicate let MySQL pick another index and take next-key locks
     /// on its range: with `filter`, the graphs' owner index (not scoped by workspace); with the scope
     /// only, the workspace index, whose range borders other workspaces' entries. Both plans are pinned
-    /// by `EXPLAIN` in the real-server suite. That is sound only because a matched row cannot leave the
-    /// workspace between the read and the lock: `M` must be owned by its own `workspace_id`, which the
-    /// door never changes; any other model is refused (an error, before any statement). `filter` is
+    /// by `EXPLAIN` in the real-server suite. A matched row cannot leave the workspace between the read
+    /// and the lock through the door: `M` must be owned by its own `workspace_id`, which the door never
+    /// changes; any other model is refused (an error, before any statement). The locking statement
+    /// does not rely on that alone: it also selects each row's current `workspace_id` (only its
+    /// select list, so the plan is unchanged) and any row no longer in this workspace (a raw update, an
+    /// explicit-id insert reusing a deleted key) is `OutsideWorkspace` before the walk or the delete,
+    /// and the whole call rolls back (Task 4.2, review M1; forced in the real-server suite). `filter` is
     /// checked by the plain read only: name only columns that never change (graphs: `owner_type` and
     /// `owner_id` are `IMMUTABLE`), or a row changed between the read and the lock is deleted all the
     /// same.
@@ -976,14 +980,26 @@ impl CurrentWorkspace {
                 .order_by(M::META.key)
                 .pluck(M::META.key)
                 .await?;
+            let Some(workspace_id) = M::WORKSPACE_ID else {
+                return Err(laravel::Error::msg("force_delete_all: a directly owned model has its own workspace_id"));
+            };
             let mut deleted = 0;
             for chunk in keys.chunks(KEY_CHUNK) {
-                let locked = __query::<M>()
+                // The predicate names the key alone (the plan stays on the primary key); the select
+                // list adds each row's current `workspace_id` (a locking read is a current read), so a
+                // row that left this workspace since the plain read refuses the whole call.
+                let rows: Vec<(u64, u64)> = __query::<M>()
                     .filter(M::META.key.is_in(chunk.to_vec()))
                     .order_by(M::META.key)
                     .lock_for_update()
-                    .pluck(M::META.key)
+                    .select_column(M::META.key)
+                    .add_select([workspace_id.expr()])
+                    .get()
                     .await?;
+                if rows.iter().any(|(_, owner)| *owner != self.workspace.id) {
+                    return Err(WorkspaceViolation::OutsideWorkspace.into());
+                }
+                let locked: Vec<u64> = rows.into_iter().map(|(key, _)| key).collect();
                 if locked.is_empty() {
                     continue;
                 }

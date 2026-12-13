@@ -6825,13 +6825,23 @@ mod phase_4_door {
         assert!(first < lock);
         // Fix round 2 (N3): by key alone, so only the primary key can serve it (any other predicate let
         // MySQL pick the owner index, then the workspace index); the delete likewise.
+        // The predicate only: the select list may name other columns.
         let by_key_alone = |statement: &String| {
-            statement.contains("`graphs`.`id` in (")
-                && !statement.contains("`workspace_id`")
-                && !statement.contains("`owner_type`")
-                && !statement.contains("`owner_id`")
+            let predicate = statement.split_once(" where ").map_or("", |(_, predicate)| predicate);
+            predicate.contains("`graphs`.`id` in (")
+                && !predicate.contains("`workspace_id`")
+                && !predicate.contains("`owner_type`")
+                && !predicate.contains("`owner_id`")
         };
         assert!(by_key_alone(&statements[lock]), "the lock: {}", statements[lock]);
+        // Task 4.2 (review M1): the lock reads each row's current `workspace_id` too, to refuse a row
+        // that left the workspace since the plain read (forced in the real-server suite).
+        let selected = statements[lock].split_once(" from ").map_or("", |(selected, _)| selected);
+        assert!(
+            selected.contains("`graphs`.`id`") && selected.contains("`graphs`.`workspace_id`"),
+            "the lock selects the key and the workspace: {}",
+            statements[lock]
+        );
         let delete = statements
             .iter()
             .find(|statement| statement.starts_with("delete from `graphs`"))
