@@ -1,5 +1,6 @@
 pub mod cycles;
 pub mod favourites;
+pub mod graphs;
 pub mod initiatives;
 pub mod issues;
 pub mod media;

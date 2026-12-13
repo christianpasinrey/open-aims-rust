@@ -45,7 +45,7 @@ use app::modules::issues::models::{Issue, IssueRelation};
 use app::modules::issues::write;
 use app::modules::plans::models::PROJECT_PLANABLE;
 use app::modules::projects::lifecycle::trash_project;
-use app::modules::projects::models::{Project, ProjectMilestone};
+use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone};
 use app::modules::teams::models::{Label, Team, WorkflowState};
 use app::modules::workspaces::models::{Workspace, WorkspaceMember};
 use app::oauth::models::Client as OAuthClient;
@@ -4427,3 +4427,73 @@ fn projects_create_with_teams_never_deadlocks() {
     });
 }
 // ---- end Phase 3 task 12 ----
+
+// ---- Phase 4 task 0 ----
+
+/// Task 4.0 (D73), at the door: the first join row of many owners that have none, at once, each in
+/// its own root transaction that locks the owner first (the shape `attach_label` has). With
+/// `Pivot::attach` the `FOR UPDATE` read of an owner with no join rows locks the gap after the
+/// highest owner that has some, which every one of these owners shares, and their inserts deadlock
+/// (the close-out's `first_label_attaches_on_different_projects_never_fail`: 75 of 100 failed before
+/// a retry absorbed them). `Pivot::attach_locked` reads them plainly under the owner's lock: no
+/// retry here, and no deadlock.
+#[test]
+#[ignore]
+fn first_attaches_through_the_door_never_deadlock() {
+    real_test("door_first_attaches", 0, async |w| {
+        let ws = CurrentWorkspace::for_member(w.workspace.clone(), w.ada.user.id)
+            .await
+            .expect("the door")
+            .expect("Ada is a member");
+        let label = create!(Label::factory() { team: &w.team, name: "door-probe" })
+            .await
+            .expect("a label");
+        let before = w.lock_errors().await;
+        let mut failures: Vec<String> = Vec::new();
+        for round in 0..5 {
+            let mut projects = Vec::new();
+            for n in 0..20 {
+                projects.push(w.project(&format!("door-{round}-{n}")).await);
+            }
+            let attaches = projects.iter().map(|project| {
+                let ws = &ws;
+                let label = label.id;
+                async move {
+                    db::transaction(async |_| {
+                        ws.lock(project).await?;
+                        ws.pivot(ProjectLabel::project_id, project.id, ProjectLabel::label_id)
+                            .attach_locked(&[label])
+                            .await
+                    })
+                    .await
+                }
+            });
+            let outcomes: Vec<laravel::Result<Vec<u64>>> = stream::iter(attaches).buffered(20).collect().await;
+            for (n, outcome) in outcomes.iter().enumerate() {
+                match outcome {
+                    Ok(ids) if ids.as_slice() == [label.id] => {}
+                    other => failures.push(format!("round {round}, project {n}: {other:?}")),
+                }
+            }
+            let links = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM project_labels JOIN projects ON projects.id = project_labels.project_id \
+                     WHERE projects.slug LIKE 'door-{round}-%' AND project_labels.label_id = {}",
+                    label.id
+                )))
+                .await;
+            if failures.is_empty() {
+                assert_eq!(links, 20, "round {round}: one link per project");
+            }
+        }
+        let deadlocks = (w.lock_errors().await - before).deadlocks;
+        eprintln!(
+            "[real_server] door_first_attaches: {} failed of 100, deadlocks {deadlocks}",
+            failures.len()
+        );
+        assert!(failures.is_empty(), "{failures:#?}");
+        // Whole-server counter: another client of a shared MySQL could disturb it (exact on CI's own).
+        assert_eq!(deadlocks, 0, "no deadlock");
+    });
+}
+// ---- end Phase 4 task 0 ----

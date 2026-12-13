@@ -20,6 +20,7 @@ use app::core::workspace::WorkspaceOwned;
 use app::models::User;
 use app::modules::cycles::models::{Cycle, CycleResource};
 use app::modules::favourites::models::UserFavourite;
+use app::modules::graphs::models::{Graph, GraphEdge, GraphNode, GraphReference};
 use app::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use app::modules::issues::models::{
     Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
@@ -66,13 +67,15 @@ const MORPH_KINDS: &[&str] = &["morph_to", "morph_one", "morph_many"];
 /// `sync_without_detaching` in case a later version adds it.
 /// The join-row writes of the door's `Pivot`, sanctioned only on `ws.pivot(owner, id, related)`
 /// written in the same expression.
-const DOOR_PIVOT_WRITES: &[&str] = &["attach", "attach_new", "detach", "sync"];
+const DOOR_PIVOT_WRITES: &[&str] = &["attach", "attach_new", "attach_locked", "detach", "sync", "sync_locked"];
 
 const PIVOT_WRITES: &[&str] = &[
     "attach",
     "attach_new",
+    "attach_locked",
     "detach",
     "sync",
+    "sync_locked",
     "toggle",
     "update_join_row",
     "sync_without_detaching",
@@ -279,6 +282,12 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<InitiativeMember>(),
             owned::<InitiativeProject>(),
             owned::<IssueView>(),
+            // Phase 4: a graph by `workspace_id` and its polymorphic owner, a node by `workspace_id`,
+            // a graph's references and edges through the graph.
+            owned::<Graph>(),
+            owned::<GraphNode>(),
+            owned::<GraphReference>(),
+            owned::<GraphEdge>(),
         ]),
         BTreeMap::from([
             unowned::<User>("an account, which belongs to workspaces through workspace_members"),

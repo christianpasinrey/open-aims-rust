@@ -10,6 +10,9 @@ mod support;
 use std::collections::HashMap;
 
 use app::models::User;
+use app::modules::graphs::models::{
+    Graph, GraphEdge, GraphNode, GraphReference, OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT,
+};
 use app::modules::initiatives::models::{Initiative, InitiativeProject};
 use app::modules::issues::models::Issue;
 use app::modules::media::models::{Media, PROJECT_RESOURCE_MEDIA};
@@ -1230,6 +1233,140 @@ async fn a_force_delete_that_would_reach_another_workspace_is_refused_whole(app:
     assert!(disk.exists(&path_of(&media)).await?, "the file stays with its row");
     Ok(())
 }
+
+// ---- Phase 4 task 0 (D68) ----
+
+/// A graph of `owner_type`/`owner_id` stamped in `workspace`, with one reference and one edge to
+/// `nodes`.
+async fn graph_with_rows(workspace: u64, owner_type: &str, owner_id: u64, nodes: [u64; 2]) -> laravel::Result<Graph> {
+    let graph =
+        create!(Graph::factory() { workspace_id: workspace, owner_type: owner_type, owner_id: owner_id }).await?;
+    create!(GraphReference::factory() { graph_id: graph.id, graph_node_id: nodes[0] }).await?;
+    create!(GraphEdge::factory() { graph_id: graph.id, source_node_id: nodes[0], target_node_id: nodes[1] }).await?;
+    Ok(graph)
+}
+
+async fn graph_exists(id: u64) -> laravel::Result<bool> {
+    Ok(Graph::query().filter(Graph::id.eq(id)).first().await?.is_some())
+}
+
+async fn graph_rows(id: u64) -> laravel::Result<(u64, u64)> {
+    Ok((
+        GraphReference::query()
+            .filter(GraphReference::graph_id.eq(id))
+            .count()
+            .await?,
+        GraphEdge::query().filter(GraphEdge::graph_id.eq(id)).count().await?,
+    ))
+}
+
+/// D68 (deviation): the force delete takes the graphs of the project and of its milestones (a
+/// trashed one too), with their references and edges; the graphs of its issues (released, not
+/// deleted), every node and B's graphs stay, among them B's graph of an issue whose id is the
+/// project's (another owner type) and a graph of A's other project.
+#[laravel::test]
+async fn the_force_delete_takes_the_graphs_of_the_project_and_its_milestones(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let world = cascade(&a, &b).await?;
+    let mut foreign = issue_row(world.foreign.id).await?;
+    update!(foreign {
+        project_id: None::<u64>
+    })
+    .await?;
+    let nodes = [
+        create!(GraphNode::factory() { workspace_id: a.workspace.id }).await?.id,
+        create!(GraphNode::factory() { workspace_id: a.workspace.id }).await?.id,
+    ];
+    let b_nodes = [
+        create!(GraphNode::factory() { workspace_id: b.workspace.id }).await?.id,
+        create!(GraphNode::factory() { workspace_id: b.workspace.id }).await?.id,
+    ];
+    let ws_id = a.workspace.id;
+    let gone = [
+        graph_with_rows(ws_id, OWNER_PROJECT, world.project.id, nodes).await?,
+        graph_with_rows(ws_id, OWNER_MILESTONE, world.milestone.id, nodes).await?,
+        graph_with_rows(ws_id, OWNER_MILESTONE, world.earlier_milestone.id, nodes).await?,
+    ];
+    let kept = [
+        graph_with_rows(ws_id, OWNER_ISSUE, world.live.id, nodes).await?,
+        graph_with_rows(ws_id, OWNER_ISSUE, world.earlier.id, nodes).await?,
+        graph_with_rows(ws_id, OWNER_PROJECT, world.other.id, nodes).await?,
+        graph_with_rows(b.workspace.id, OWNER_ISSUE, world.project.id, b_nodes).await?,
+        // Review m4: A's graph of an issue whose id is the project's (ids of different tables may
+        // coincide): only `owner_type` tells it from the project's graph.
+        graph_with_rows(ws_id, OWNER_ISSUE, world.project.id, nodes).await?,
+    ];
+
+    let response = app.delete("/projects/mobile").acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
+    let response = app.delete("/projects/mobile/force").acting_as(&a.user).await;
+    assert_eq!(response.status().as_u16(), 302);
+    assert!(project_row(world.project.id).await?.is_none(), "the project is gone");
+
+    for graph in &gone {
+        assert!(
+            !graph_exists(graph.id).await?,
+            "{} {}",
+            graph.owner_type,
+            graph.owner_id
+        );
+        assert_eq!(graph_rows(graph.id).await?, (0, 0), "its references and edges");
+    }
+    for graph in &kept {
+        assert!(graph_exists(graph.id).await?, "{} {}", graph.owner_type, graph.owner_id);
+        assert_eq!(graph_rows(graph.id).await?, (1, 1));
+    }
+    let node_count = GraphNode::query()
+        .filter(GraphNode::id.is_in(nodes.into_iter().chain(b_nodes).collect::<Vec<_>>()))
+        .count()
+        .await?;
+    assert_eq!(node_count, 4, "nodes stay");
+    Ok(())
+}
+
+/// A graph of B naming A's project as its owner (a corrupt copy) is out of A's reach, so A's force
+/// delete is refused whole (`PolymorphicDependants`): one transaction, so A's own graphs, deleted
+/// before the refusal, are back, and nothing else went.
+#[laravel::test]
+async fn a_graph_of_another_workspace_naming_the_project_refuses_the_force_delete_whole(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let world = cascade(&a, &b).await?;
+    let mut foreign = issue_row(world.foreign.id).await?;
+    update!(foreign {
+        project_id: None::<u64>
+    })
+    .await?;
+    let nodes = [
+        create!(GraphNode::factory() { workspace_id: a.workspace.id }).await?.id,
+        create!(GraphNode::factory() { workspace_id: a.workspace.id }).await?.id,
+    ];
+    let b_nodes = [
+        create!(GraphNode::factory() { workspace_id: b.workspace.id }).await?.id,
+        create!(GraphNode::factory() { workspace_id: b.workspace.id }).await?.id,
+    ];
+    let own = graph_with_rows(a.workspace.id, OWNER_PROJECT, world.project.id, nodes).await?;
+    let milestone_graph = graph_with_rows(a.workspace.id, OWNER_MILESTONE, world.milestone.id, nodes).await?;
+    let corrupt = graph_with_rows(b.workspace.id, OWNER_PROJECT, world.project.id, b_nodes).await?;
+    trash(&world.project, "2026-03-01T08:00:00Z").await?;
+    let before = rows_of(world.project.id).await?;
+
+    let response = app
+        .delete("/projects/mobile/force")
+        .acting_as(&a.user)
+        .header("accept", "application/json")
+        .await;
+    assert_eq!(response.status().as_u16(), 403);
+    assert_eq!(rows_of(world.project.id).await?, before);
+    for graph in [&own, &milestone_graph, &corrupt] {
+        assert!(graph_exists(graph.id).await?, "{}", graph.id);
+        assert_eq!(graph_rows(graph.id).await?, (1, 1));
+    }
+    Ok(())
+}
+
+// ---- end Phase 4 task 0 ----
 
 #[laravel::test]
 async fn adding_one_member_twice_makes_one_row_and_one_activity(app: Application) -> laravel::Result<()> {
