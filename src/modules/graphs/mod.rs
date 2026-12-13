@@ -5,6 +5,7 @@ pub mod mcp;
 pub mod models;
 pub mod owner;
 pub mod payload;
+pub mod read;
 pub mod schema;
 pub mod view;
 pub mod vocabulary;

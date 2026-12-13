@@ -3,7 +3,9 @@
 //! `@milestone0:` for its id with a leading zero), answers write its id as `<milestone:..>`, a
 //! generated list of functions is `<functions:R:N>`, and every case carries the database effects PHP
 //! left (the graph tables' counts per workspace and, after a write, the graph it wrote with its
-//! references, edges and nodes). Keep the two in step.
+//! references, edges and nodes). Keep the two in step. `tools/reference/sections/p4-4-read.php`
+//! builds the same world for `mcp-calls-graphs-read.json` (Task 4.4; graph ids as `@graph:<title>`
+//! in arguments and `<graph:<title>>` in texts): keep the three in step.
 
 use app::models::User;
 use app::modules::graphs::models::{Graph, GraphEdge, GraphNode, GraphReference};
@@ -508,6 +510,112 @@ pub async fn assert_graphs_case(app: &Application, cases: &[Value], name: &str) 
         return Ok(());
     }
 
+    if let Some(error) = expected.get("error") {
+        assert_eq!(reply.get("error"), Some(error), "{name}: {reply}");
+    } else {
+        assert!(reply.get("error").is_none(), "{name}: {reply}");
+        let actual = &reply["result"];
+        assert_eq!(actual["isError"], expected["isError"], "{name}: {actual}");
+        let expected_text = expected["content"][0]["text"].as_str().unwrap();
+        match serde_json::from_str::<Value>(expected_text) {
+            Ok(expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
+                let text = actual["content"][0]["text"].as_str().unwrap();
+                let payload = normalize(&serde_json::from_str(text).unwrap(), "graph");
+                assert_eq!(payload, expected_payload, "{name}");
+                assert_eq!(
+                    super::mcp::keys(&payload),
+                    super::mcp::keys(&expected_payload),
+                    "{name}: key order"
+                );
+            }
+            _ => assert_eq!(actual["content"][0]["text"], expected_text, "{name}"),
+        }
+    }
+    assert_eq!(outcome.effects, case["effects"], "{name}: the database effects");
+    Ok(())
+}
+
+// ---- Task 4.4: `mcp-calls-graphs-read.json` (section `p4-4-read.php`, same world) ----------
+
+/// The fixture file of the read and delete tools.
+pub const GRAPHS_READ_FILE: &str = "mcp-calls-graphs-read.json";
+
+/// `@graph:<title>` resolved to the id the attach of that title answered.
+fn resolve_graphs(graphs: &[(String, u64)], value: &Value) -> Value {
+    match value {
+        Value::Array(items) => Value::Array(items.iter().map(|item| resolve_graphs(graphs, item)).collect()),
+        Value::Object(fields) => Value::Object(
+            fields
+                .iter()
+                .map(|(key, item)| (key.clone(), resolve_graphs(graphs, item)))
+                .collect(),
+        ),
+        Value::String(text) => match text.strip_prefix("@graph:") {
+            Some(title) => json!(
+                graphs
+                    .iter()
+                    .find(|(known, _)| known == title)
+                    .unwrap_or_else(|| panic!("no graph {title}"))
+                    .1
+            ),
+            None => value.clone(),
+        },
+        other => other.clone(),
+    }
+}
+
+/// Replays every case of the read file once, in file order, on one fresh world.
+pub async fn replay_read(app: &Application, cases: &[Value]) -> laravel::Result<Vec<Outcome>> {
+    let world = Box::pin(graphs_world(app)).await?;
+    let mut graphs: Vec<(String, u64)> = Vec::new();
+    let mut outcomes = Vec::with_capacity(cases.len());
+    for case in cases {
+        app.travel_to(case["at"].as_str().unwrap().parse::<Timestamp>().unwrap());
+        let tool = case["tool"].as_str().unwrap();
+        let arguments = resolve_graphs(&graphs, &resolve(&world, &case["arguments"]));
+        let user = world.user(case["as"].as_str().unwrap());
+        let mut reply = Box::pin(call(app, user, tool, arguments)).await;
+        let effects = json!({ "counts": counts(world.workspaces()).await? });
+        if let Some(text) = reply["result"]["content"][0]["text"].as_str().map(str::to_owned) {
+            if tool == "graphs-attach" && reply["result"]["isError"] == false {
+                let id = serde_json::from_str::<Value>(&text).unwrap()["id"].as_u64().unwrap();
+                graphs.push((case["arguments"]["title"].as_str().unwrap().to_owned(), id));
+            }
+            let mut text = swap_text(&world, &text);
+            for (title, id) in &graphs {
+                text = text
+                    .replace(
+                        &format!("Graph {id} not found"),
+                        &format!("Graph <graph:{title}> not found"),
+                    )
+                    .replace(
+                        &format!("delete graph {id} ("),
+                        &format!("delete graph <graph:{title}> ("),
+                    );
+            }
+            reply["result"]["content"][0]["text"] = Value::String(text);
+        }
+        outcomes.push(Outcome { reply, effects });
+    }
+    Ok(outcomes)
+}
+
+static READ_OUTCOMES: tokio::sync::OnceCell<Vec<Outcome>> = tokio::sync::OnceCell::const_new();
+
+/// Runs fixture case `name` of `mcp-calls-graphs-read.json` (all cases replay once, in order, on one
+/// world) and compares the answer, its key order and the row counts with PHP's.
+pub async fn assert_graphs_read_case(app: &Application, cases: &[Value], name: &str) -> laravel::Result<()> {
+    let position = cases
+        .iter()
+        .position(|case| case["name"] == name)
+        .expect("a case of the file");
+    let case = &cases[position];
+    let outcomes = READ_OUTCOMES
+        .get_or_try_init(|| Box::pin(replay_read(app, cases)))
+        .await?;
+    let outcome = &outcomes[position];
+    let (reply, expected) = (&outcome.reply, &case["response"]);
+    assert_eq!(reply["jsonrpc"], "2.0", "{name}");
     if let Some(error) = expected.get("error") {
         assert_eq!(reply.get("error"), Some(error), "{name}: {reply}");
     } else {

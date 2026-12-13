@@ -742,6 +742,246 @@ async fn graphs_attach_reports_an_owner_that_does_not_exist(app: Application) ->
     Ok(())
 }
 
+// ---- ported from PHP: GraphsToolsTest (list, get, delete and isolation cases; Task 4.4) ----
+
+#[laravel::test]
+async fn graphs_list_lists_the_graphs_of_an_owner_without_their_full_content(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let identifier = format!("{}-{}", a.team.key, a.issues[0].number);
+    let made = call_tool(&app, &a.user, "graphs-attach", tool_payload("issue", &identifier)).await;
+    assert_eq!(made["isError"], false, "{made}");
+    let answer = call_tool(
+        &app,
+        &a.user,
+        "graphs-list",
+        json!({ "owner_type": "issue", "owner": identifier }),
+    )
+    .await;
+    let text = support::mcp::text(&answer);
+    for needle in [
+        "\"count\":1",
+        "\"title\":\"Milestones\"",
+        "\"contexts\":[\"backend\"]",
+        "\"references\":4",
+    ] {
+        assert!(text.contains(needle), "{needle}: {text}");
+    }
+    assert!(!text.contains("Entry point for Claude to change an issue."), "{text}");
+    Ok(())
+}
+
+#[laravel::test]
+async fn graphs_get_gets_a_graph_with_its_references_and_edges(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let identifier = format!("{}-{}", a.team.key, a.issues[0].number);
+    call_tool(&app, &a.user, "graphs-attach", tool_payload("issue", &identifier)).await;
+    let graph = Graph::query().first().await?.unwrap();
+    let answer = call_tool(&app, &a.user, "graphs-get", json!({ "id": graph.id })).await;
+    assert_eq!(answer["isError"], false, "{answer}");
+    let text = support::mcp::text(&answer);
+    for needle in [
+        "\"kind\":\"function\"",
+        "\"function\":\"handle\"",
+        "\"visibility\":\"public\"",
+        "\"change\":\"modified\"",
+        "\"purpose\":\"Entry point for Claude to change an issue.\"",
+        "\"resource_type\":\"column\"",
+        "\"relation\":\"writes\"",
+    ] {
+        assert!(text.contains(needle), "{needle}: {text}");
+    }
+    Ok(())
+}
+
+#[laravel::test]
+async fn graphs_delete_deletes_a_graph_but_keeps_nodes_that_other_graphs_still_use(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let issue = &a.issues[0];
+    let project = project_of(&a).await?;
+    call_tool(
+        &app,
+        &a.user,
+        "graphs-attach",
+        tool_payload("issue", &format!("{}-{}", a.team.key, issue.number)),
+    )
+    .await;
+    call_tool(&app, &a.user, "graphs-attach", tool_payload("project", &project.slug)).await;
+    let issue_graph = Graph::query()
+        .filter(Graph::owner_id.eq(issue.id) & Graph::owner_type.eq(OWNER_ISSUE))
+        .first()
+        .await?
+        .unwrap();
+    let nodes = GraphNode::query().count().await?;
+
+    let unconfirmed = call_tool(&app, &a.user, "graphs-delete", json!({ "id": issue_graph.id })).await;
+    assert!(error_text(&unconfirmed).contains("confirm"), "{unconfirmed}");
+    let deleted = call_tool(
+        &app,
+        &a.user,
+        "graphs-delete",
+        json!({ "id": issue_graph.id, "confirm": true }),
+    )
+    .await;
+    assert_eq!(deleted["isError"], false, "{deleted}");
+    assert_eq!(
+        (Graph::query().count().await?, GraphNode::query().count().await?),
+        (1, nodes)
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn graphs_tools_do_not_reach_graphs_of_another_workspace(app: Application) -> laravel::Result<()> {
+    let (a, b) = two_workspaces(&app).await?;
+    let made = call_tool(
+        &app,
+        &b.user,
+        "graphs-attach",
+        tool_payload("issue", &format!("{}-{}", b.team.key, b.issues[0].number)),
+    )
+    .await;
+    assert_eq!(made["isError"], false, "{made}");
+    let foreign = Graph::query().first().await?.unwrap();
+    for (tool, arguments) in [
+        ("graphs-get", json!({ "id": foreign.id })),
+        ("graphs-delete", json!({ "id": foreign.id, "confirm": true })),
+    ] {
+        let answer = call_tool(&app, &a.user, tool, arguments).await;
+        assert!(error_text(&answer).contains("not found"), "{tool}: {answer}");
+    }
+    assert_eq!(Graph::query().count().await?, 1);
+    Ok(())
+}
+
+// ---- graphs-list, graphs-get, graphs-delete beyond the fixture (Task 4.4) ----
+
+/// D75: PHP checks no role: an owner, an admin, a member and a guest each list, get and delete.
+#[laravel::test]
+async fn every_role_may_list_get_and_delete_graphs(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let identifier = format!("{}-{}", a.team.key, a.issues[0].number);
+    for role in ["owner", "admin", "member", "guest"] {
+        let user = if role == "owner" {
+            a.user.clone()
+        } else {
+            let user = app::models::User::factory().create().await?;
+            join(&a.workspace, &user, role).await?;
+            user
+        };
+        let made = call_tool(&app, &a.user, "graphs-attach", tool_payload("issue", &identifier)).await;
+        let id = payload(&made)["id"].clone();
+        let listed = call_tool(
+            &app,
+            &user,
+            "graphs-list",
+            json!({ "owner_type": "issue", "owner": identifier }),
+        )
+        .await;
+        assert_eq!(payload(&listed)["count"], 1, "{role}: {listed}");
+        let got = call_tool(&app, &user, "graphs-get", json!({ "id": id })).await;
+        assert_eq!(payload(&got)["id"], id, "{role}: {got}");
+        let deleted = call_tool(&app, &user, "graphs-delete", json!({ "id": id, "confirm": true })).await;
+        assert_eq!(payload(&deleted)["deleted"], true, "{role}: {deleted}");
+        assert_eq!(Graph::query().count().await?, 0, "{role}");
+    }
+    Ok(())
+}
+
+/// A delete that read the graph before another delete committed (the order forced in-process: the
+/// read, then the other delete, then this delete's write) answers PHP's "not found" and writes
+/// nothing (the `gone_since_read` pattern); the first delete's references and edges are gone, the
+/// nodes stay.
+#[laravel::test]
+async fn a_delete_racing_a_delete_answers_not_found(app: Application) -> laravel::Result<()> {
+    use app::modules::graphs::lifecycle::delete_graph;
+    use app::modules::graphs::read::graph_by_id;
+    let (a, _b) = two_workspaces(&app).await?;
+    let identifier = format!("{}-{}", a.team.key, a.issues[0].number);
+    let made = call_tool(&app, &a.user, "graphs-attach", tool_payload("issue", &identifier)).await;
+    let id = payload(&made)["id"].as_u64().unwrap();
+    let ws = a.door().await?;
+    let read = graph_by_id(&ws, id).await?.expect("the graph");
+    let first = call_tool(&app, &a.user, "graphs-delete", json!({ "id": id, "confirm": true })).await;
+    assert_eq!(payload(&first)["deleted"], true, "{first}");
+    assert!(!delete_graph(&ws, &read).await?, "the second delete finds it gone");
+    assert_eq!(
+        (
+            Graph::query().count().await?,
+            GraphReference::query().count().await?,
+            GraphEdge::query().count().await?,
+            GraphNode::query().count().await? > 0,
+        ),
+        (0, 0, 0, true)
+    );
+    Ok(())
+}
+
+/// `graphs-list` caps the list at 500 graphs (D69): `count` stays exact and `truncated: true` is
+/// added only when the list was cut; the order is the title's collation (case and accents ignored),
+/// the id breaking ties.
+#[laravel::test]
+async fn graphs_list_is_capped_at_500_and_ordered_by_the_titles_collation(app: Application) -> laravel::Result<()> {
+    use app::modules::graphs::read::MAX_OWNER_GRAPHS;
+    let (a, _b) = two_workspaces(&app).await?;
+    let issue = &a.issues[0];
+    let identifier = format!("{}-{}", a.team.key, issue.number);
+    let list = async || {
+        payload(
+            &call_tool(
+                &app,
+                &a.user,
+                "graphs-list",
+                json!({ "owner_type": "issue", "owner": identifier }),
+            )
+            .await,
+        )
+    };
+    for title in ["beta", "Álamo", "alpha"] {
+        create!(Graph::factory() {
+            workspace_id: a.workspace.id,
+            owner_type: OWNER_ISSUE,
+            owner_id: issue.id,
+            title: title,
+        })
+        .await?;
+    }
+    let titles: Vec<Value> = list().await["graphs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|graph| graph["title"].clone())
+        .collect();
+    // Not the byte order (`alpha`, `beta`, `Álamo`): the collation's.
+    assert_eq!(titles, [json!("Álamo"), json!("alpha"), json!("beta")]);
+    let listed = list().await;
+    assert!(listed.get("truncated").is_none(), "{listed}");
+    for n in 0..MAX_OWNER_GRAPHS {
+        create!(Graph::factory() {
+            workspace_id: a.workspace.id,
+            owner_type: OWNER_ISSUE,
+            owner_id: issue.id,
+            title: format!("zz {n:03}"),
+        })
+        .await?;
+    }
+    let listed = list().await;
+    assert_eq!(listed["count"], MAX_OWNER_GRAPHS + 3);
+    assert_eq!(listed["graphs"].as_array().unwrap().len() as u64, MAX_OWNER_GRAPHS);
+    assert_eq!(listed["truncated"], true);
+    assert_eq!(
+        super_keys(&listed),
+        ["owner", "count", "graphs", "truncated"],
+        "the flag comes last"
+    );
+    Ok(())
+}
+
+fn super_keys(value: &Value) -> Vec<String> {
+    value.as_object().unwrap().keys().cloned().collect()
+}
+
 // ---- who may attach (decision D75) ----
 
 /// PHP checks no role: an owner, an admin, a member and a guest each attach (and replace) a graph.
