@@ -6785,7 +6785,8 @@ mod phase_4_door {
     }
 
     /// Fix round 1 (review I1): the matching keys are read plainly; only the rows found are then locked,
-    /// by key with the scope and the filter again. An owner with no graph runs no locking statement at
+    /// by key and the scope only (fix round 2, N3: with the filter too, MySQL served the lock from the
+    /// owner index; the plan is pinned by EXPLAIN in the real-server suite). An owner with no graph runs no locking statement at
     /// all (a locking range read there would gap-lock the graph owner index, which is not scoped by
     /// workspace).
     #[laravel::test]
@@ -6825,8 +6826,9 @@ mod phase_4_door {
         assert!(
             statements[lock].contains("`graphs`.`id` in (")
                 && statements[lock].contains("`graphs`.`workspace_id` = ?")
-                && statements[lock].contains("`graphs`.`owner_type` = ?"),
-            "locked by key, scope and filter again: {}",
+                && !statements[lock].contains("`owner_type`")
+                && !statements[lock].contains("`owner_id`"),
+            "locked by key and scope only (the primary key serves it): {}",
             statements[lock]
         );
         Ok(())

@@ -922,17 +922,26 @@ impl CurrentWorkspace {
     /// rows, never per row:
     /// 1. the matching keys, read plainly (no lock: a locking range read would gap-lock the index it
     ///    scans, which may not be scoped by workspace; when nothing matches, nothing is locked);
-    /// 2. per chunk of keys: those rows locked `FOR UPDATE` by key with the scope and `filter` again (a
-    ///    current read, record locks on the rows found only), the same walk of the foreign keys
-    ///    `force_delete` runs over the locked keys, and one `DELETE` of exactly them, scoped too.
+    /// 2. per chunk of keys: those rows locked `FOR UPDATE` by key and the scope only (a current read
+    ///    served by the primary key: record locks on the rows found only; with `filter` too, MySQL
+    ///    served the graphs' lock from the owner index, which is not scoped by workspace, pinned by
+    ///    `EXPLAIN` in the real-server suite), the same walk of the foreign keys `force_delete` runs
+    ///    over the locked keys, and one `DELETE` of exactly them, scoped too.
+    ///
+    /// `filter` is checked by the plain read only: name only columns that never change (graphs:
+    /// `owner_type` and `owner_id` are `IMMUTABLE`), or a row changed between the read and the lock is
+    /// deleted all the same.
     ///
     /// So it removes exactly what one `force_delete` per row removes, the schema's cascades included,
     /// and refuses where any of them would (a dependant of another workspace or of an unclassified
     /// table, media, plans or graphs left); a refusal in any chunk rolls the whole call back. Joins
     /// the caller's transaction. Returns how many rows were deleted (0 when nothing matches: a key of
-    /// another workspace and one that names no row are alike). A row the plain read did not see (it
-    /// matched later) is not deleted: callers lock the owner first (as `force_delete_project` does), so
-    /// none can appear.
+    /// another workspace and one that names no row are alike). A row that matches only after the plain
+    /// read is not deleted. For the project force delete (D68) none can: the project is trashed first,
+    /// so `Graph::created_in` refuses a new graph of it or of its milestones, and a creator that checked
+    /// the owner before the trash is caught by `force_delete(project)`'s polymorphic graph count, a
+    /// current read that refuses the whole delete. Locking the owner does not hold a graph create
+    /// (`admit` reads the owner plainly).
     ///
     /// Unlike `force_delete`, no `deleting` hook runs and no `Deleted` event is dispatched (PHP's
     /// query `delete()`): only for models whose delete has neither (no owned model has a `deleting`
@@ -948,7 +957,7 @@ impl CurrentWorkspace {
         db::transaction(async |_| {
             let keys = self
                 .query_with_trashed::<M>()
-                .filter(filter.clone())
+                .filter(filter)
                 .order_by(M::META.key)
                 .pluck(M::META.key)
                 .await?;
@@ -956,7 +965,6 @@ impl CurrentWorkspace {
             for chunk in keys.chunks(KEY_CHUNK) {
                 let locked = self
                     .query_with_trashed::<M>()
-                    .filter(filter.clone())
                     .filter(M::META.key.is_in(chunk.to_vec()))
                     .order_by(M::META.key)
                     .lock_for_update()
