@@ -62,7 +62,7 @@ const RULES: Rules = &[
     ("cycle_number", "nullable|integer|min:1"),
     ("estimate", "nullable|numeric|min:0"),
     ("parent", r"nullable|string|regex:/^[A-Za-z]+-\d+$/"),
-    ("labels", "nullable|array"),
+    ("labels", "nullable|array|max:100"),
     ("labels.*", "string|max:64"),
     ("acceptance_criteria", "nullable|array"),
     ("acceptance_criteria.*", "string|max:1000"),

@@ -654,3 +654,58 @@ async fn save_edit_answers_parent_gone_for_a_parent_trashed_since_read(app: Appl
     assert_eq!(activities, 0);
     Ok(())
 }
+
+// ---- Task 4.2: ruling D79 ----
+
+/// Ruling D79 (deviation, like `team_keys`): every tool that takes an array of label names takes at
+/// most 100 (PHP: no cap), with linear deduplication. Past the cap the call is Laravel's `max` message
+/// and nothing is written; at the cap it goes through. Closes "an issue with more than 100 labels
+/// cannot be edited on the web" (the web `labels` are capped at 100 too).
+#[laravel::test]
+async fn every_label_array_of_the_tools_takes_at_most_100_names(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let names = |count: usize| (0..count).map(|n| format!("cap-{n}")).collect::<Vec<_>>();
+    let identifier = format!("AAA-{}", a.issues[0].number);
+    let calls = |labels: Vec<String>| {
+        [
+            ("labels-ensure", json!({ "team_key": "AAA", "labels": labels })),
+            (
+                "issues-create",
+                json!({ "team_key": "AAA", "title": "Capped", "skip_plan": true, "skip_scrum": true, "labels": labels }),
+            ),
+            (
+                "issues-update",
+                json!({ "identifier": identifier, "skip_plan": true, "skip_scrum": true, "labels": labels }),
+            ),
+            ("issues-list", json!({ "team": "AAA", "labels": labels })),
+            ("board-issues", json!({ "team": "AAA", "labels": labels })),
+        ]
+    };
+    let ws = a.door().await?;
+    let labels = || ws.query::<app::modules::teams::models::Label>().count();
+    let labels_before = labels().await?;
+    let issues_before = Issue::query().count().await?;
+    for (tool, arguments) in calls(names(101)) {
+        let answer = call_tool(&app, &a.user, tool, arguments).await;
+        assert_eq!(
+            error_text(&answer),
+            "The labels field must not have more than 100 items.",
+            "{tool}"
+        );
+    }
+    assert_eq!(labels().await?, labels_before, "labels-ensure wrote nothing");
+    assert_eq!(
+        Issue::query().count().await?,
+        issues_before,
+        "issues-create wrote nothing"
+    );
+    // The fixture's issues do not move the team's counter: start the new issue's number past them.
+    laravel::db::query!("UPDATE teams SET issue_counter = 1000 WHERE id = {a.team.id}")
+        .statement()
+        .await?;
+    for (tool, arguments) in calls(names(100)) {
+        let answer = call_tool(&app, &a.user, tool, arguments).await;
+        assert_eq!(answer["isError"], false, "{tool}: {answer}");
+    }
+    Ok(())
+}
