@@ -5501,7 +5501,7 @@ mod phase_4_door {
     use app::modules::issues::models::Issue;
     use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE};
     use app::modules::projects::models::{Project, ProjectActivity, ProjectLabel, ProjectMilestone};
-    use app::modules::teams::models::{IssueLabel, Label};
+    use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember};
     use laravel::db;
     use laravel::model::{Fill, create};
     use laravel::testing::prelude::*;
@@ -5604,45 +5604,59 @@ mod phase_4_door {
         Ok(())
     }
 
-    /// A graph is in A only when its owner is a live row A sees, branch by branch: an unknown owner
-    /// type, an owner of B (stamped A: a corrupt copy), a trashed issue or project, or a milestone
-    /// of a trashed project hide it (and its references and edges) like any child of a trashed
-    /// parent; `query_with_trashed` still sees the trashed owners' graphs.
+    /// D81: a graph is in its workspace by `workspace_id` alone, as PHP reads it. A graph of A whose
+    /// owner is of an unknown type, of another workspace (a corrupt copy), trashed or gone is A's row,
+    /// with its references and edges; B's door never sees any of them, and A's never sees B's.
     #[laravel::test]
-    async fn a_graph_follows_its_owner(app: Application) -> laravel::Result<()> {
+    async fn a_graph_is_in_its_workspace_whatever_its_owner(app: Application) -> laravel::Result<()> {
         let (a, b) = two_workspaces(&app).await?;
+        let (ws_a, ws_b) = (a.door().await?, b.door().await?);
+        let mine = world(&a).await?;
+        let theirs = world(&b).await?;
+        let odd = [
+            graph_of(&a, r"App\Models\User", a.user.id).await?,
+            graph_of(&a, OWNER_ISSUE, b.issues[0].id).await?,
+            graph_of(&a, OWNER_PROJECT, 9_999_999).await?,
+        ];
+        ws_a.trash(&a.issues[0]).await?;
+        ws_a.trash(&mine.project).await?;
+
+        let mut expected = mine
+            .graphs
+            .iter()
+            .chain(&odd)
+            .map(|graph| graph.id)
+            .collect::<Vec<_>>();
+        expected.sort_unstable();
+        assert_eq!(graph_ids(&ws_a).await?, expected, "every graph stamped A, whatever its owner");
+        assert_eq!(
+            ws_a.query::<GraphReference>().pluck(GraphReference::id).await?,
+            [mine.reference.id],
+            "the trashed issue's graph keeps its references"
+        );
+        assert_eq!(ws_a.query::<GraphEdge>().pluck(GraphEdge::id).await?, [mine.edge.id]);
+
+        let b_sees = graph_ids(&ws_b).await?;
+        assert!(expected.iter().all(|id| !b_sees.contains(id)), "B sees none of A's");
+        assert!(theirs.graphs.iter().all(|graph| b_sees.contains(&graph.id)));
+        assert!(theirs.graphs.iter().all(|graph| !expected.contains(&graph.id)), "A none of B's");
+        Ok(())
+    }
+
+    /// Graphs whose owner is trashed or gone are deleted through the door like any other (D81).
+    #[laravel::test]
+    async fn a_graph_of_a_trashed_or_absent_owner_can_be_force_deleted(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
         let ws_a = a.door().await?;
         let mine = world(&a).await?;
-        let unknown = graph_of(&a, r"App\Models\User", a.user.id).await?;
-        let of_b = graph_of(&a, OWNER_ISSUE, b.issues[0].id).await?;
-        for hidden in [&unknown, &of_b] {
-            assert!(!graph_ids(&ws_a).await?.contains(&hidden.id), "{}", hidden.owner_type);
-            assert!(
-                !ws_a
-                    .query_with_trashed::<Graph>()
-                    .pluck(Graph::id)
-                    .await?
-                    .contains(&hidden.id),
-                "not even with trashed parents"
-            );
-        }
-
+        let absent = graph_of(&a, OWNER_PROJECT, 9_999_999).await?;
         ws_a.trash(&a.issues[0]).await?;
-        assert!(!graph_ids(&ws_a).await?.contains(&mine.graphs[0].id), "trashed issue");
-        assert!(ws_a.query::<GraphReference>().get().await?.is_empty(), "its references");
-        assert!(ws_a.query::<GraphEdge>().get().await?.is_empty(), "its edges");
-        ws_a.trash(&mine.project).await?;
-        assert_eq!(
-            graph_ids(&ws_a).await?,
-            Vec::<u64>::new(),
-            "the project's and the milestone's"
-        );
-
-        let mut all = ws_a.query_with_trashed::<Graph>().pluck(Graph::id).await?;
-        all.sort_unstable();
-        let mut expected = mine.graphs.iter().map(|graph| graph.id).collect::<Vec<_>>();
-        expected.sort_unstable();
-        assert_eq!(all, expected);
+        ws_a.force_delete(&mine.graphs[0]).await?;
+        ws_a.force_delete(&absent).await?;
+        let left = graph_ids(&ws_a).await?;
+        assert!(!left.contains(&mine.graphs[0].id) && !left.contains(&absent.id));
+        assert!(ws_a.query::<GraphReference>().get().await?.is_empty(), "its references went too");
+        assert_eq!(ws_a.query::<GraphNode>().count().await?, 2, "nodes stay");
         Ok(())
     }
 
@@ -6086,18 +6100,9 @@ mod phase_4_door {
         }
         assert_eq!(ws_a.query::<GraphEdge>().count().await?, 1, "only the world's edge");
 
-        // A reference to a graph whose owner is trashed is under a trashed parent.
+        // A graph whose owner is trashed is still the workspace's (D81): its rows may be written.
         ws_a.trash(&a.issues[0]).await?;
-        let error = ws_a
-            .insert_all(vec![reference_row(graph, n1), reference_row(mine.graphs[0].id, n1)])
-            .await
-            .unwrap_err();
-        assert_eq!(violation(&error), &foreign("graph_id", "Graph"));
-        assert_eq!(
-            ws_a.query_with_trashed::<GraphReference>().count().await?,
-            1,
-            "only the world's reference"
-        );
+        assert_eq!(ws_a.insert_all(vec![reference_row(mine.graphs[0].id, n1)]).await?, 1);
         Ok(())
     }
 
@@ -6229,6 +6234,17 @@ mod phase_4_door {
             ws_a.insert_all(vec![activity(a.user.id), activity(a.user.id)]).await?,
             2
         );
+        // A parent under the trash: the batch is refused as a foreign one, nothing written.
+        ws_a.trash(&project).await?;
+        let error = ws_a.insert_all(vec![activity(a.user.id)]).await.unwrap_err();
+        assert_eq!(
+            violation(&error),
+            &WorkspaceViolation::ForeignParent {
+                column: "project_id",
+                model: "Project"
+            }
+        );
+        assert_eq!(ws_a.query_with_trashed::<ProjectActivity>().count().await?, 2);
         Ok(())
     }
 
@@ -6408,6 +6424,67 @@ mod phase_4_door {
         assert_eq!(outcomes[1][0], format!("{:?}", [bug.id, ux.id]));
         events.assert_not_dispatched::<laravel::model::Created<IssueLabel>>();
         events.assert_not_dispatched::<laravel::model::Deleted<IssueLabel>>();
+        Ok(())
+    }
+
+    /// Review m5: a pivot keyed by its user (`team_members`, the owner a member: the door locks the
+    /// membership), through both reads: same answers, same rows, same refusals.
+    #[laravel::test]
+    async fn attach_locked_answers_like_attach_for_a_member_owner(app: Application) -> laravel::Result<()> {
+        let (a, b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mut teams = Vec::new();
+        for key in ["TWO", "THR", "FOU"] {
+            teams.push(create!(Team::factory() { workspace: &a.workspace, key: key }).await?.id);
+        }
+        let outsider = User::factory().create().await?;
+        let mut outcomes = Vec::new();
+        for (mode, user) in [(Mode::Locking, &a.user), (Mode::Locked, &User::factory().create().await?)] {
+            super::support::join(&a.workspace, user, "member").await?;
+            let teams_of = |user: u64| ws_a.pivot(TeamMember::user_id, user, TeamMember::team_id);
+            let attach = async |ids: &[u64]| match mode {
+                Mode::Locking => teams_of(user.id).attach(ids).await,
+                Mode::Locked => db::transaction(async |_| teams_of(user.id).attach_locked(ids).await).await,
+            };
+            let sync = async |ids: &[u64]| match mode {
+                Mode::Locking => teams_of(user.id).sync(ids).await,
+                Mode::Locked => db::transaction(async |_| teams_of(user.id).sync_locked(ids).await).await,
+            };
+            let joined = async || -> laravel::Result<Vec<u64>> {
+                let mut ids = ws_a
+                    .query::<TeamMember>()
+                    .filter(TeamMember::user_id.eq(user.id))
+                    .pluck(TeamMember::team_id)
+                    .await?;
+                ids.sort_unstable();
+                Ok(ids)
+            };
+            let mut seen = vec![
+                format!("{:?}", attach(&[teams[0], teams[1], teams[0]]).await?),
+                format!("{:?}", attach(&[teams[0]]).await?),
+                format!("{:?}", joined().await?),
+                format!("{:?}", sync(&[teams[1], teams[2]]).await?),
+                format!("{:?}", joined().await?),
+            ];
+            seen.push(format!("{:?}", violation(&attach(&[b.team.id]).await.unwrap_err())));
+            seen.push(format!("{:?}", violation(&sync(&[b.team.id]).await.unwrap_err())));
+            seen.push(format!("{:?}", joined().await?));
+            seen.push(format!("{:?}", sync(&[]).await?));
+            outcomes.push(seen);
+        }
+        // Rows depend on the user only through the ids above, which both runs share.
+        assert_eq!(outcomes[0], outcomes[1]);
+        // A user who is not a member is refused as the owner by both.
+        for locked in [false, true] {
+            let pivot = ws_a.pivot(TeamMember::user_id, outsider.id, TeamMember::team_id);
+            let error = if locked {
+                db::transaction(async |_| pivot.attach_locked(&[teams[0]]).await).await
+            } else {
+                pivot.attach(&[teams[0]]).await
+            }
+            .unwrap_err();
+            assert_eq!(violation(&error), &WorkspaceViolation::NotAMember { column: "user_id" });
+        }
         Ok(())
     }
 

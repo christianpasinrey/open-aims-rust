@@ -10,15 +10,13 @@ use crate::modules::graphs::models::Graph;
 /// `force_delete` walk), in the caller's transaction; nodes are kept (they are the workspace's
 /// canonical nodes, shared by other graphs). Returns the graphs deleted.
 ///
-/// Graphs of a trashed owner are included: the caller deletes the graphs of an owner it is about to
-/// hard-delete, and that owner is in the trash (`force_delete_project`), so `ws.query` no longer
-/// sees them. The condition only narrows the door's scope: a graph of another workspace, or of an
-/// owner the door cannot see at all, is never reached.
+/// A graph is in the workspace by its `workspace_id` alone (D81), so graphs of a trashed or deleted
+/// owner are reached too. The condition only narrows the door's scope: a graph of another workspace
+/// is never reached.
 pub async fn delete_graphs(ws: &CurrentWorkspace, graphs: Condition) -> laravel::Result<u64> {
     db::transaction(async |_| {
-        // With trashed parents: the owners of these graphs may be in the trash (see above).
         let found = ws
-            .query_with_trashed::<Graph>()
+            .query::<Graph>()
             .filter(graphs)
             .order_by(Graph::id)
             .get()

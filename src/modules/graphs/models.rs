@@ -21,13 +21,15 @@ pub const GRAPH_OWNERS: [&str; 3] = [OWNER_ISSUE, OWNER_PROJECT, OWNER_MILESTONE
 /// A code graph (PHP's `App\Modules\Graphs\Models\Graph`), owned polymorphically by an issue, a
 /// project or a milestone (morph `owner`).
 ///
-/// In the workspace when `workspace_id` is the door's AND its owner is a row of the workspace the
-/// door sees (live, under live parents), branch by branch as for plans and media: a graph of any
-/// other `owner_type` matches nothing, and a graph of a trashed issue or project, or of a milestone
-/// whose project is trashed, is out of `ws.query`'s reach like any child of a trashed parent
-/// (`ws.query_with_trashed` sees it). The owner cannot be declared in `REFERENCES`: code that
-/// attaches a graph reads the owner through the door first. A new owner class must be added to
-/// `in_workspace`, [`GRAPH_OWNERS`] and the door's `refuse_polymorphic_dependants`.
+/// In the workspace by its `workspace_id` alone (PHP's `BelongsToWorkspace`; ruling D81): a graph
+/// whose owner is trashed, deleted, of an unknown type or (a corrupt copy) of another workspace is
+/// still the workspace's row, visible and deletable through the door, as PHP shows it (D65).
+///
+/// The owner is checked when a graph is written: `created_in` narrows the rows `ws.create` may leave
+/// to those whose owner the door sees (live, under live parents), branch by branch as for plans and
+/// media, so a new graph of an unknown owner type, of another workspace's owner or of a trashed owner
+/// is `OutsideWorkspace`. The owner cannot be declared in `REFERENCES`. A new owner class must be
+/// added to `created_in`, [`GRAPH_OWNERS`] and the door's `refuse_polymorphic_dependants`.
 #[model]
 pub struct Graph {
     pub id: u64,
@@ -62,6 +64,10 @@ impl WorkspaceOwned for Graph {
     ];
 
     fn in_workspace(workspace_id: u64) -> Condition {
+        Graph::workspace_id.eq(workspace_id)
+    }
+
+    fn created_in(workspace_id: u64) -> Condition {
         Graph::workspace_id.eq(workspace_id)
             & ((Graph::owner_type.eq(OWNER_ISSUE) & owned_through::<Self, Issue>(Graph::owner_id, workspace_id))
                 | (Graph::owner_type.eq(OWNER_PROJECT) & owned_through::<Self, Project>(Graph::owner_id, workspace_id))
