@@ -266,8 +266,8 @@ mod tests {
     fn strings_are_encoded_as_phps_json_encode_with_unescaped_slashes() {
         assert_eq!(php_json_string("app/Models/Issue.php"), r#""app/Models/Issue.php""#);
         assert_eq!(php_json_string(r#"App\"x""#), r#""App\\\"x\"""#);
-        assert_eq!(php_json_string("Ánimo"), r#""Ánimo""#);
-        assert_eq!(php_json_string("😀"), r#""😀""#);
+        assert_eq!(php_json_string("\u{c1}nimo"), r#""\u00c1nimo""#);
+        assert_eq!(php_json_string("\u{1f600}"), r#""\ud83d\ude00""#);
         assert_eq!(php_json_string("a\nb\u{1}"), r#""a\nb\u0001""#);
     }
 
