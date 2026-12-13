@@ -1,0 +1,221 @@
+//! What `graphs-attach` sends to the database, with the process-wide statement hooks (one test, one
+//! binary: a second test would see the first one's statements):
+//!
+//! * lock order (D63): the owner row `FOR UPDATE` is the first statement of the outermost
+//!   transaction, before any read of `graphs` or `graph_nodes`;
+//! * statements: an attach of 30 functions and one of 300 send the same statements (the nodes are
+//!   read and inserted in chunks of 500, per level); an identical second attach under a frozen clock
+//!   updates no node, one changed function updates exactly that node;
+//! * atomicity: a failure forced right after the first node insert leaves nothing (no graph, node,
+//!   reference or edge).
+
+mod support;
+
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use app::modules::graphs::models::{Graph, GraphEdge, GraphNode, GraphReference};
+use laravel::db;
+use laravel::testing::prelude::*;
+use serde_json::{Value, json};
+use support::mcp::{call, call_tool};
+use support::two_workspaces;
+
+/// Every statement (lower case) since the last [`take`], and `begin {level}` when a transaction or
+/// savepoint starts.
+static STATEMENTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static FAIL_AFTER_NODE_INSERT: AtomicBool = AtomicBool::new(false);
+static REFUSE_NEXT: AtomicBool = AtomicBool::new(false);
+
+fn take() -> Vec<String> {
+    std::mem::take(&mut *STATEMENTS.lock().unwrap())
+}
+
+/// A graph of `functions` functions, at most 100 per reference (PHP's per-reference limit), each
+/// reference a class with an edge from its first function to the class.
+fn graph(title: &str, functions: usize, summary: &str) -> Value {
+    let references: Vec<Value> = (0..functions.div_ceil(100))
+        .map(|r| {
+            let count = (functions - r * 100).min(100);
+            json!({
+                "id": format!("r{r}"), "file": format!("src/R{r}.php"), "context": "backend", "role": "model",
+                "change": "modified", "namespace": "App", "class": format!("R{r}"), "class_type": "class",
+                "description": "d", "purpose": "p", "summary": "s",
+                "functions": (0..count).map(|f| json!({
+                    "name": format!("f{f}"), "signature": format!("f{f}()"), "visibility": "public",
+                    "summary": if r == 0 && f == 0 { summary.to_owned() } else { "s".to_owned() },
+                })).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let edges: Vec<Value> = (0..functions.div_ceil(100))
+        .map(|r| json!({ "from": format!("r{r}#f0"), "to": format!("r{r}"), "relation": "uses" }))
+        .collect();
+    json!({
+        "owner_type": "issue", "owner": "AAA-1", "title": title, "summary": "s", "stage": "planned",
+        "repo": "acme", "ref": "main", "references": references, "edges": edges,
+    })
+}
+
+fn kind(statement: &str) -> Option<&'static str> {
+    let statement = statement.strip_prefix("query: ")?;
+    Some(if statement.starts_with("select") {
+        "read"
+    } else if statement.starts_with("insert") {
+        "insert"
+    } else if statement.starts_with("update") {
+        "update"
+    } else if statement.starts_with("delete") {
+        "delete"
+    } else {
+        "other"
+    })
+}
+
+fn count(statements: &[String], what: &str) -> usize {
+    statements
+        .iter()
+        .filter(|statement| kind(statement) == Some(what))
+        .count()
+}
+
+fn touching(statements: &[String], what: &str, table: &str) -> usize {
+    statements
+        .iter()
+        .filter(|statement| kind(statement) == Some(what) && statement.contains(&format!("`{table}`")))
+        .count()
+}
+
+#[laravel::test]
+async fn graphs_attach_locks_the_owner_first_sends_a_fixed_number_of_statements_and_writes_atomically(
+    app: Application,
+) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    app.travel_to("2026-01-15T12:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    db::manager().before_executing(|query| {
+        let sql = query.sql.to_lowercase();
+        if REFUSE_NEXT.swap(false, Ordering::SeqCst) {
+            return Err(laravel::Error::msg("injected failure after the first node insert"));
+        }
+        if FAIL_AFTER_NODE_INSERT.load(Ordering::SeqCst) && sql.starts_with("insert into `graph_nodes`") {
+            FAIL_AFTER_NODE_INSERT.store(false, Ordering::SeqCst);
+            REFUSE_NEXT.store(true, Ordering::SeqCst);
+        }
+        STATEMENTS.lock().unwrap().push(format!("query: {sql}"));
+        Ok(())
+    });
+    db::manager().before_starting_transaction(|_, level| {
+        STATEMENTS.lock().unwrap().push(format!("begin {level}"));
+        Ok(())
+    });
+
+    // ---- atomicity: the first node insert goes through, the statement after it fails ----
+    take();
+    FAIL_AFTER_NODE_INSERT.store(true, Ordering::SeqCst);
+    let failed = call(&app, &a.user, "graphs-attach", graph("Atomic", 30, "s")).await;
+    assert_eq!(failed["error"]["code"], -32603, "{failed}");
+    let statements = take();
+    assert!(
+        statements
+            .iter()
+            .any(|statement| statement.starts_with("query: insert into `graph_nodes`")),
+        "the node insert ran: {statements:#?}"
+    );
+    assert_eq!(
+        (
+            Graph::query().count().await?,
+            GraphNode::query().count().await?,
+            GraphReference::query().count().await?,
+            GraphEdge::query().count().await?,
+        ),
+        (0, 0, 0, 0),
+        "nothing of the failed attach is left"
+    );
+
+    // ---- lock order: the owner first ----
+    take();
+    let first = call_tool(&app, &a.user, "graphs-attach", graph("Thirty", 30, "s")).await;
+    assert_eq!(first["isError"], false, "{first}");
+    let thirty = take();
+    let level = |statement: &String| {
+        statement
+            .strip_prefix("begin ")
+            .map(|level| level.parse::<usize>().unwrap())
+    };
+    let outermost = thirty.iter().filter_map(level).min().expect("a transaction");
+    let begin = thirty
+        .iter()
+        .position(|statement| level(statement) == Some(outermost))
+        .unwrap();
+    let opening = thirty[begin + 1..]
+        .iter()
+        .find(|statement| statement.starts_with("query: "))
+        .unwrap();
+    assert!(
+        opening.starts_with("query: select") && opening.contains("from `issues`") && opening.ends_with("for update"),
+        "the owner lock opens the transaction: {opening}"
+    );
+    let before_begin = &thirty[..begin];
+    assert!(
+        before_begin
+            .iter()
+            .all(|statement| !statement.contains("`graphs`") || !statement.contains("insert")),
+        "nothing written before the transaction"
+    );
+
+    // ---- statements: 30 and 300 functions alike (both under one chunk of 500 per level) ----
+    let second = call_tool(&app, &a.user, "graphs-attach", graph("Three hundred", 300, "s")).await;
+    assert_eq!(second["isError"], false, "{second}");
+    let three_hundred = take();
+    for what in ["read", "insert", "update", "delete"] {
+        assert_eq!(
+            count(&thirty, what),
+            count(&three_hundred, what),
+            "{what}s of a create: 30 functions {thirty:#?} 300 functions {three_hundred:#?}"
+        );
+    }
+    // Nodes: one read of the payload's 500-key chunk, then per level one insert and one read back.
+    assert_eq!(
+        touching(&three_hundred, "insert", "graph_nodes"),
+        3,
+        "{three_hundred:#?}"
+    );
+    assert_eq!(touching(&three_hundred, "insert", "graph_references"), 1);
+    assert_eq!(touching(&three_hundred, "insert", "graph_edges"), 1);
+    assert_eq!(touching(&three_hundred, "update", "graph_nodes"), 0);
+
+    // ---- replacing: an identical attach at the same instant changes no node; one changed summary
+    //      updates that node only. The old references and edges go one by one (the door deletes
+    //      rows of a model owned through its graph by key): 3 references + 1 edge per 100 functions
+    //      at most here ----
+    let same = call_tool(&app, &a.user, "graphs-attach", graph("Thirty", 30, "s")).await;
+    assert_eq!(same["isError"], false, "{same}");
+    let identical = take();
+    assert_eq!(touching(&identical, "update", "graph_nodes"), 0, "{identical:#?}");
+    assert_eq!(touching(&identical, "insert", "graph_nodes"), 0);
+    assert_eq!(touching(&identical, "update", "graphs"), 1, "version + 1");
+    // 32 references (file, class, 30 functions) and 1 edge, one delete each.
+    assert_eq!(touching(&identical, "delete", "graph_references"), 32);
+    assert_eq!(touching(&identical, "delete", "graph_edges"), 1);
+
+    println!(
+        "statements: create of 30 functions {} ({} reads), of 300 functions {} ({} reads); identical replace of 30 {}",
+        thirty.len(),
+        count(&thirty, "read"),
+        three_hundred.len(),
+        count(&three_hundred, "read"),
+        identical.len()
+    );
+
+    let changed = call_tool(&app, &a.user, "graphs-attach", graph("Thirty", 30, "changed")).await;
+    assert_eq!(changed["isError"], false, "{changed}");
+    let one_change = take();
+    assert_eq!(touching(&one_change, "update", "graph_nodes"), 1, "{one_change:#?}");
+    let node = GraphNode::query()
+        .filter(GraphNode::key.eq("acme:src/R0.php#R0::f0"))
+        .first()
+        .await?
+        .unwrap();
+    assert_eq!(node.summary.as_deref(), Some("changed"));
+    Ok(())
+}
