@@ -656,9 +656,7 @@ async fn an_unclosed_bracket_is_not_an_array_filter(app: Application) -> laravel
     let props = page.assert_inertia().page().props.clone();
     assert_eq!(props["filters"]["milestone"], Value::Null);
     assert_eq!(props["filters"]["context"], Value::Null);
-    get_json(&app, &a, "/graphs/map?milestone[]=5")
-        .await
-        .assert_status(422);
+    get_json(&app, &a, "/graphs/map?milestone[]=5").await.assert_status(422);
     get_json(&app, &a, "/graphs/map?milestone[x]y=5")
         .await
         .assert_status(422);
@@ -692,8 +690,17 @@ async fn the_picker_appends_the_selected_project_past_its_cap(app: Application) 
     let last = format!("p{MAX_MAP_PROJECTS:04}");
     let selected = picker(&format!("/map?project={last}")).await;
     assert_eq!(selected.len() as u64, MAX_MAP_PROJECTS + 1);
-    assert_eq!(selected.last(), Some(&last), "the selected project past the cap is appended");
-    for uri in ["/map", "/map?project=p0001", "/map?project=zz-foreign", "/map?project=zz-gone"] {
+    assert_eq!(
+        selected.last(),
+        Some(&last),
+        "the selected project past the cap is appended"
+    );
+    for uri in [
+        "/map",
+        "/map?project=p0001",
+        "/map?project=zz-foreign",
+        "/map?project=zz-gone",
+    ] {
         let listed = picker(uri).await;
         assert_eq!(listed.len() as u64, MAX_MAP_PROJECTS, "{uri}");
         assert!(!listed.contains(&last), "{uri}");
