@@ -134,10 +134,18 @@ pub struct GraphDetail {
     pub edges: Vec<DrawnEdge>,
 }
 
+/// A graph's rows: its references and edges by id, and the nodes of this workspace they name.
+#[derive(Debug, Clone)]
+pub struct GraphParts {
+    pub references: Vec<GraphReference>,
+    pub edges: Vec<GraphEdge>,
+    pub nodes: HashMap<u64, GraphNode>,
+}
+
 /// PHP's `Graph::with(['references.node', 'edges.source', 'edges.target'])` for `graph`: five
 /// statements whatever the graph holds (the references, the edges, and the nodes they name in three
 /// reads through the door, one per subquery). The rows are bounded by the ingest's caps (D62).
-pub async fn graph_detail(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Result<GraphDetail> {
+pub async fn graph_parts(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Result<GraphParts> {
     let references = ws
         .query::<GraphReference>()
         .filter(GraphReference::graph_id.eq(graph.id))
@@ -175,7 +183,21 @@ pub async fn graph_detail(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Resu
             }
         }
     }
-    let key = |id: u64, nodes: &HashMap<u64, GraphNode>| nodes.get(&id).map(|node| node.key.clone());
+    Ok(GraphParts {
+        references,
+        edges,
+        nodes,
+    })
+}
+
+/// [`graph_parts`] as `graphs-get` shows them (see [`GraphDetail`]).
+pub async fn graph_detail(ws: &CurrentWorkspace, graph: &Graph) -> laravel::Result<GraphDetail> {
+    let GraphParts {
+        references,
+        edges,
+        nodes,
+    } = graph_parts(ws, graph).await?;
+    let key =|id: u64, nodes: &HashMap<u64, GraphNode>| nodes.get(&id).map(|node| node.key.clone());
     let edges = edges
         .into_iter()
         .map(|edge| DrawnEdge {
