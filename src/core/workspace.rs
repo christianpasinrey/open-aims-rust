@@ -62,6 +62,13 @@ pub trait WorkspaceOwned: Model {
     /// The rows that belong to the workspace.
     fn in_workspace(workspace_id: u64) -> Condition;
 
+    /// The rows a write may leave in the workspace: what a freshly inserted row (and the rows of
+    /// [`CurrentWorkspace::insert_all`]) must match, besides having all its parents live. By default
+    /// `in_workspace`; a model may narrow it, never widen it.
+    fn created_in(workspace_id: u64) -> Condition {
+        Self::in_workspace(workspace_id)
+    }
+
     /// What a row of this model points at that must also be in the workspace: rows of other
     /// workspace-owned models ([`Reference::parent`]) and users who must be members
     /// ([`Reference::member`]). The architecture test checks the parents against the schema's
@@ -314,6 +321,10 @@ fn directly_owned<M: WorkspaceOwned>() -> bool {
 /// pass: `M` is owned by the `workspace_id` the door stamps, or through one declared parent reference
 /// that the batch check reads. Compared as compiled SQL, so any other scope fails closed.
 fn ownership_is_checked<M: WorkspaceOwned>() -> bool {
+    let narrowed = !same_sql::<M>(M::created_in(PROBE_WORKSPACE), M::in_workspace(PROBE_WORKSPACE));
+    if narrowed {
+        return false;
+    }
     directly_owned::<M>()
         || M::REFERENCES.iter().any(|reference| match reference.target {
             Target::Parent { owns, .. } => same_sql::<M>(
@@ -593,6 +604,7 @@ impl CurrentWorkspace {
         self.verify_references(model).await?;
         let owned = self
             .under_live_parents::<M>()
+            .filter(M::created_in(self.workspace.id))
             .filter(M::META.key.eq(M::META.key.get(model).clone()))
             .exists()
             .await?;
