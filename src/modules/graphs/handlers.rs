@@ -63,7 +63,7 @@ fn validated_query(request: &Request, rules: Rules) -> laravel::Result<Map<Strin
     for (name, text) in url::form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes()) {
         let Some((field, _)) = rules
             .iter()
-            .find(|(field, _)| name == *field || name.strip_prefix(*field).is_some_and(|rest| rest.starts_with('[')))
+            .find(|(field, _)| name == *field || name.strip_prefix(*field).is_some_and(is_bracketed))
         else {
             continue;
         };
@@ -104,6 +104,13 @@ fn validated_query(request: &Request, rules: Rules) -> laravel::Result<Map<Strin
         }
     }
     Err(invalid.into())
+}
+
+/// Whether what follows a field's name makes it an array for PHP's `parse_str`: a `[` with a `]`
+/// after it. An unclosed `[` becomes `_` there (`milestone[` is the variable `milestone_`), which no
+/// rule reads.
+fn is_bracketed(rest: &str) -> bool {
+    rest.starts_with('[') && rest.contains(']')
 }
 
 /// A query value after `TrimStrings` and `ConvertEmptyStringsToNull`.

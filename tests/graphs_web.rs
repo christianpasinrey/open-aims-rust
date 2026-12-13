@@ -643,6 +643,28 @@ async fn renders_the_map_page_with_its_filters_and_project_options_only(app: App
     Ok(())
 }
 
+/// Task 4.7 (review 4.6 m2): PHP's `parse_str` turns a name with an unclosed `[` into `_`
+/// (`milestone[` becomes `milestone_`), which no rule reads: the filter is absent and the request
+/// answers `200`. A closed bracket still makes an array, refused by the integer rule.
+#[laravel::test]
+async fn an_unclosed_bracket_is_not_an_array_filter(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let map = get_json(&app, &a, "/graphs/map?milestone[=5").await;
+    map.assert_ok();
+    let page = get(&app, &a.user, "inertia", "/map?milestone[=5&context[=backend").await;
+    page.assert_ok();
+    let props = page.assert_inertia().page().props.clone();
+    assert_eq!(props["filters"]["milestone"], Value::Null);
+    assert_eq!(props["filters"]["context"], Value::Null);
+    get_json(&app, &a, "/graphs/map?milestone[]=5")
+        .await
+        .assert_status(422);
+    get_json(&app, &a, "/graphs/map?milestone[x]y=5")
+        .await
+        .assert_status(422);
+    Ok(())
+}
+
 #[laravel::test]
 async fn opens_the_graphs_tab_of_a_project(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
