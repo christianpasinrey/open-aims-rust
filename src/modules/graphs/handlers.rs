@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use super::impact::{self, analyse};
 use super::models::{Graph, OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT};
-use super::natural::strnatcmp;
+use super::natural::{insertion_sort_by, strnatcmp};
 use super::owner::describe_owners;
 use super::read::{MAX_OWNER_GRAPHS, graph_by_id};
 use super::scope::graph_scope;
@@ -327,7 +327,8 @@ pub async fn owner_graphs(
 
 /// PHP's `sortBy` of the listing: own graphs first, then by owner type (project, milestone, issue,
 /// anything else — a `null` owner — last), `strnatcmp` of the owner's identifier, `strcmp` of the
-/// title. Stable: ties keep the id order the graphs were read in (D83).
+/// title. Stable: ties keep the id order the graphs were read in (D83). At most
+/// [`MAX_OWNER_GRAPHS`] entries: the insertion sort's quadratic cost is bounded.
 pub fn sort_listing(listing: &mut [Value]) {
     fn rank(entry: &Value) -> u8 {
         match entry["owner"]["type"].as_str() {
@@ -344,7 +345,9 @@ pub fn sort_listing(listing: &mut [Value]) {
         };
         value.as_str().unwrap_or_default().to_owned()
     };
-    listing.sort_by(|a, b| {
+    // Not `sort_by`: it may panic on a comparator that is not a total order (security scan,
+    // Task 4.6); member data reaches `strnatcmp` here.
+    insertion_sort_by(listing, |a, b| {
         let own = |entry: &Value| entry["own"].as_bool().unwrap_or(false);
         own(b)
             .cmp(&own(a))
