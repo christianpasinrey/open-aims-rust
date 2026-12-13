@@ -185,12 +185,12 @@ pub async fn analyse(ws: &CurrentWorkspace, graph: &Graph, depth: u8) -> laravel
         .iter()
         .filter_map(|reference| Some((reference, seed_nodes.get(&reference.graph_node_id)?)))
         .collect();
-    let mut seed_ids: Vec<u64> = Vec::new();
-    for (_, node) in &seeds {
-        if !seed_ids.contains(&node.id) {
-            seed_ids.push(node.id);
-        }
-    }
+    let mut unique = HashSet::new();
+    let seed_ids: Vec<u64> = seeds
+        .iter()
+        .map(|(_, node)| node.id)
+        .filter(|id| unique.insert(*id))
+        .collect();
 
     let mut walk = Walk {
         distance: seed_ids.iter().map(|id| (*id, 0)).collect(),
