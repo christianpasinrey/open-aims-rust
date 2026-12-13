@@ -709,3 +709,59 @@ async fn every_label_array_of_the_tools_takes_at_most_100_names(app: Application
     }
     Ok(())
 }
+
+/// Every array argument has a cap (Task 4.3, controller item C; PHP has none): `acceptance_criteria`
+/// of `issues-create` and `plan_libs` of `issues-create`, `issues-update` and `projects-create` take at
+/// most 100 items, with the `max` message the other capped arrays answer, and nothing is written.
+#[laravel::test]
+async fn criteria_and_plan_library_arrays_take_at_most_100_items(app: Application) -> laravel::Result<()> {
+    let (a, _b) = support::two_workspaces(&app).await?;
+    let identifier = format!("AAA-{}", a.issues[0].number);
+    let criteria: Vec<String> = (0..101)
+        .map(|n| format!("Given step {n}, When it runs, Then it passes"))
+        .collect();
+    let libs = vec!["mermaid"; 101];
+    let plan = |arguments: Value| {
+        let mut arguments = arguments;
+        arguments["plan_content"] = json!("<p>plan</p>");
+        arguments["plan_format"] = json!("html");
+        arguments["plan_libs"] = json!(libs);
+        arguments
+    };
+    let cases = [
+        (
+            "issues-create",
+            json!({ "team_key": "AAA", "title": "Capped", "skip_plan": true, "acceptance_criteria": criteria }),
+            "The acceptance criteria field must not have more than 100 items.",
+        ),
+        (
+            "issues-create",
+            plan(json!({ "team_key": "AAA", "title": "Capped", "skip_scrum": true })),
+            "The plan libs field must not have more than 100 items.",
+        ),
+        (
+            "issues-update",
+            plan(json!({ "identifier": identifier, "skip_scrum": true })),
+            "The plan libs field must not have more than 100 items.",
+        ),
+        (
+            "projects-create",
+            plan(json!({ "name": "Capped", "team_keys": ["AAA"], "goal": "g", "scope": "s" })),
+            "The plan libs field must not have more than 100 items.",
+        ),
+    ];
+    let issues_before = Issue::query().count().await?;
+    for (tool, arguments, expected) in cases {
+        let answer = call_tool(&app, &a.user, tool, arguments).await;
+        assert_eq!(error_text(&answer), expected, "{tool}");
+    }
+    assert_eq!(Issue::query().count().await?, issues_before, "nothing written");
+    assert_eq!(
+        app::modules::projects::models::Project::query()
+            .filter(app::modules::projects::models::Project::name.eq("Capped"))
+            .count()
+            .await?,
+        0
+    );
+    Ok(())
+}
