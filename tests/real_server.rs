@@ -5851,6 +5851,1127 @@ fn a_graph_delete_queued_behind_a_committing_delete_answers_not_found() {
 // index and mode only). The counters cover the whole MySQL server: exact on CI's own service,
 // approximate on a shared one; the probes print them and assert on rows and answers.
 
+/// [`sample_lock_waits`] with each lock on the supremum pseudo-record marked `(supremum)`: such a lock
+/// covers the gap to the end of the index (or of its page), so an insert of any workspace at the end
+/// of that index waits behind it. Index, mode and that mark only; no key values are printed.
+async fn sample_lock_waits_marked(done: &std::cell::Cell<bool>) -> BTreeMap<String, usize> {
+    let mut waits: BTreeMap<String, String> = BTreeMap::new();
+    while !done.get() {
+        let outside = db::default_connection().expect("a connection").outside_transaction();
+        let rows = db::query!(
+            outside,
+            "SELECT w.REQUESTING_ENGINE_LOCK_ID AS id,
+                    CONCAT(b.OBJECT_NAME, '.', COALESCE(b.INDEX_NAME, '-'), ' ', b.LOCK_MODE,
+                           IF(b.LOCK_DATA = 'supremum pseudo-record', ' (supremum)', '')) AS blocking,
+                    CONCAT(r.OBJECT_NAME, '.', COALESCE(r.INDEX_NAME, '-'), ' ', r.LOCK_MODE,
+                           IF(r.LOCK_DATA = 'supremum pseudo-record', ' (supremum)', '')) AS requesting
+             FROM performance_schema.data_lock_waits w
+             JOIN performance_schema.data_locks b ON b.ENGINE_LOCK_ID = w.BLOCKING_ENGINE_LOCK_ID
+             JOIN performance_schema.data_locks r ON r.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID"
+        )
+        .select()
+        .await
+        .expect("performance_schema.data_lock_waits");
+        for row in rows {
+            let id: String = row.try_get("id").expect("id");
+            let blocking: String = row.try_get("blocking").expect("blocking");
+            let requesting: String = row.try_get("requesting").expect("requesting");
+            waits.entry(id).or_insert(format!("{blocking} <- {requesting}"));
+        }
+        laravel::task::sleep(Duration::from_millis(5)).await;
+    }
+    let mut histogram = BTreeMap::new();
+    for label in waits.into_values() {
+        *histogram.entry(label).or_default() += 1;
+    }
+    histogram
+}
+
+impl World {
+    /// A same-origin `GET` asking for JSON from `web`'s browser; the status and the body.
+    async fn web_get(&self, web: &Web, path: &str) -> (u16, String) {
+        let response = self
+            .http
+            .get(format!("{}{path}", self.base))
+            .header("accept", "application/json")
+            .header("sec-fetch-site", "same-origin")
+            .header("cookie", &web.cookie)
+            .timeout(Duration::from_secs(240))
+            .send()
+            .await;
+        match response {
+            Ok(response) => (response.status().as_u16(), response.text().into_owned()),
+            Err(error) => (0, error.to_string()),
+        }
+    }
+}
+
+fn get<'a>(w: &'a World, web: &'a Web, path: String) -> Call<'a> {
+    Box::pin(async move {
+        let (status, body) = w.web_get(web, &path).await;
+        Outcome::Web(status, body)
+    })
+}
+
+/// A web answer of `500` or none at all, or a tool's `-32603` (or any transport failure).
+fn failed(outcome: &Outcome) -> bool {
+    match outcome {
+        Outcome::Web(status, _) => *status == 0 || *status >= 500,
+        Outcome::Tool(answer) => answer.is_failure(),
+    }
+}
+
+/// A reference of the probes' payloads: a class with one function when `class` is given, else a
+/// bare file.
+fn probe_reference(id: &str, file: &str, class: Option<&str>) -> Value {
+    let mut reference = json!({
+        "id": id, "file": file, "context": "backend", "role": "service", "change": "added",
+        "description": "d", "purpose": "p", "summary": "s", "functions": [],
+    });
+    if let Some(class) = class {
+        reference["namespace"] = json!("App");
+        reference["class"] = json!(class);
+        reference["class_type"] = json!("class");
+        reference["functions"] =
+            json!([{ "name": "run", "signature": "run()", "visibility": "public", "summary": "s" }]);
+    }
+    reference
+}
+
+/// `graphs-attach` arguments: `owner` of `owner_type`, titled `title`, with these references and edges.
+fn attach_arguments(owner_type: &str, owner: &str, title: &str, references: Vec<Value>, edges: Vec<Value>) -> Value {
+    json!({
+        "owner_type": owner_type, "owner": owner, "title": title, "summary": "s", "stage": "planned",
+        "repo": "acme", "ref": "main", "references": references, "edges": edges,
+    })
+}
+
+/// The `graph_references` and `graph_edges` rows whose `graph_id` names no graph (whole database).
+async fn orphan_rows(w: &World) -> (i64, i64) {
+    let references = w
+        .count(sql(
+            "SELECT COUNT(*) FROM graph_references r WHERE NOT EXISTS (SELECT 1 FROM graphs g WHERE g.id = r.graph_id)"
+                .to_owned(),
+        ))
+        .await;
+    let edges = w
+        .count(sql(
+            "SELECT COUNT(*) FROM graph_edges e WHERE NOT EXISTS (SELECT 1 FROM graphs g WHERE g.id = e.graph_id)"
+                .to_owned(),
+        ))
+        .await;
+    (references, edges)
+}
+
+/// The node keys a graph references, in byte order.
+async fn referenced_keys(graph_id: u64) -> Vec<String> {
+    let mut keys: Vec<String> = db::query!(
+        "SELECT n.`key` AS k FROM graph_references r JOIN graph_nodes n ON n.id = r.graph_node_id
+         WHERE r.graph_id = {graph_id}"
+    )
+    .select()
+    .await
+    .expect("the referenced keys")
+    .into_iter()
+    .map(|row| row.try_get::<String>("k").expect("k"))
+    .collect();
+    keys.sort();
+    keys
+}
+
+/// `(id, version)` of every graph of an owner titled `title`.
+async fn graphs_titled(owner_type: &str, owner_id: u64, title: &str) -> Vec<(u64, u64)> {
+    db::query!(
+        "SELECT id, version FROM graphs WHERE owner_type = {owner_type} AND owner_id = {owner_id} AND title = {title}"
+    )
+    .select()
+    .await
+    .expect("the graphs")
+    .into_iter()
+    .map(|row| {
+        (
+            row.try_get::<u64>("id").expect("id"),
+            u64::from(row.try_get::<u32>("version").expect("version")),
+        )
+    })
+    .collect()
+}
+
+/// `(id, version)` of a successful `graphs-attach`.
+fn attached(outcome: &Outcome) -> Option<(u64, u64)> {
+    match outcome {
+        Outcome::Tool(Answer::Done(value)) => Some((value["id"].as_u64()?, value["version"].as_u64()?)),
+        _ => None,
+    }
+}
+
+/// `call`, counting its answer in `answered` once it arrives.
+fn counted<'a>(answered: &'a std::cell::Cell<u64>, call: Call<'a>) -> Call<'a> {
+    Box::pin(async move {
+        let outcome = call.await;
+        answered.set(answered.get() + 1);
+        outcome
+    })
+}
+
+/// Returns once `answered` reaches `count`: a racing write sent after that many attaches answered
+/// meets the queue at another point each round.
+async fn after_answers(answered: &std::cell::Cell<u64>, count: u64) {
+    while answered.get() < count {
+        laravel::task::sleep(Duration::from_millis(2)).await;
+    }
+}
+
+const SHARED_KEYS: usize = 50;
+const SHARING_ATTACHES: u64 = 20;
+const SHARING_ROUNDS: u64 = 3;
+
+/// The payload of attach `n` of `round`: its own class `Own{n}` (file, class, function) and the same
+/// fifty new files `src/r{round}/Shared{k}.php` every attach of the round names, with an edge from
+/// its function to each: 53 references and 50 edges.
+fn sharing_arguments(issue: &Issue, round: u64, n: u64) -> Value {
+    let mut references = vec![probe_reference(
+        "own",
+        &format!("src/r{round}/Own{n}.php"),
+        Some(&format!("Own{n}")),
+    )];
+    let mut edges = Vec::new();
+    for k in 0..SHARED_KEYS {
+        references.push(probe_reference(
+            &format!("s{k}"),
+            &format!("src/r{round}/Shared{k}.php"),
+            None,
+        ));
+        edges.push(json!({ "from": "own#run", "to": format!("s{k}"), "relation": "calls" }));
+    }
+    attach_arguments(
+        "issue",
+        &identifier(issue),
+        &format!("sharing {round}"),
+        references,
+        edges,
+    )
+}
+
+/// Brief items 1 and 5. Twenty `graphs-attach` at once on twenty issues, each naming the same fifty
+/// NEW canonical keys plus its own class; three rounds, each with fresh keys. Every call succeeds;
+/// each shared key has exactly one `graph_nodes` row; each graph has its 53 references and 50 edges.
+/// The first insert of a shared key is raced by all twenty: a loser's duplicate key is an
+/// `IngestConflict` and its whole root runs again with a fresh view (D83, `retrying_conflicts`), as
+/// after a deadlock. Red with the conflict rerun disabled (scratch run): duplicate-key `-32603`s.
+/// Alongside every round (item 5) a reader loop sends, five at a time until the round ends,
+/// `GET /graphs/map`, `GET /graphs/{id}`, `graphs-map` `neighbors` (a shared key of this round) and
+/// `hotspots`, and `graphs-impact` (a graph of the previous round): never a `500` or `-32603`.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn attaches_sharing_fifty_new_nodes_never_fail_and_reads_alongside_never_fail() {
+    real_test("graph_sharing", SHARING_ROUNDS * SHARING_ATTACHES + 1, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let seed_issue = w.issue(SHARING_ROUNDS * SHARING_ATTACHES + 1);
+        let seed = w
+            .tool(
+                &w.ada,
+                "graphs-attach",
+                attach_arguments(
+                    "issue",
+                    &identifier(seed_issue),
+                    "seed",
+                    vec![probe_reference("seed", "src/seed/Seed.php", Some("Seed"))],
+                    vec![],
+                ),
+            )
+            .await;
+        let mut read_graph = seed.done()["id"].as_u64().expect("the seed graph");
+        let before = w.lock_errors().await;
+        let duplicates_before = errors_raised(DUPLICATE_ENTRY).await;
+        let mut histogram = BTreeMap::new();
+        let mut reads_histogram = BTreeMap::new();
+        let mut sampled: BTreeMap<String, usize> = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        let mut round_times = Vec::new();
+        for round in 0..SHARING_ROUNDS {
+            let issues: Vec<&Issue> = (1..=SHARING_ATTACHES)
+                .map(|n| w.issue(round * SHARING_ATTACHES + n))
+                .collect();
+            let calls: Vec<Call<'_>> = issues
+                .iter()
+                .zip(0..)
+                .map(|(issue, n)| call(w, &w.ada, "graphs-attach", sharing_arguments(issue, round, n)))
+                .collect();
+            let neighbour = format!("acme:src/r{round}/Shared0.php");
+            let done = std::cell::Cell::new(false);
+            let started = Instant::now();
+            let batch = async {
+                let outcomes = at_once(calls).await;
+                done.set(true);
+                outcomes
+            };
+            let reads = async {
+                let mut outcomes = Vec::new();
+                while !done.get() {
+                    outcomes.extend(
+                        at_once(vec![
+                            get(w, &web, "/graphs/map".to_owned()),
+                            get(w, &web, format!("/graphs/{read_graph}")),
+                            call(
+                                w,
+                                &w.ada,
+                                "graphs-map",
+                                json!({ "mode": "neighbors", "key": neighbour, "depth": 2 }),
+                            ),
+                            call(w, &w.ada, "graphs-map", json!({ "mode": "hotspots" })),
+                            call(
+                                w,
+                                &w.ada,
+                                "graphs-impact",
+                                json!({ "graph_id": read_graph, "depth": 3 }),
+                            ),
+                        ])
+                        .await,
+                    );
+                }
+                outcomes
+            };
+            let (outcomes, reads, waits) = tokio::join!(batch, reads, sample_lock_waits_marked(&done));
+            round_times.push(started.elapsed().as_secs_f64());
+            tally(&mut histogram, &outcomes);
+            tally(&mut reads_histogram, &reads);
+            for (label, n) in waits {
+                *sampled.entry(label).or_default() += n;
+            }
+            failures.extend(
+                reads
+                    .iter()
+                    .filter(|outcome| failed(outcome))
+                    .map(|outcome| format!("round {round}, a read: {outcome:?}")),
+            );
+            let mut graphs = Vec::new();
+            for (outcome, issue) in outcomes.iter().zip(&issues) {
+                match attached(outcome) {
+                    Some((id, 1)) => graphs.push(id),
+                    _ => failures.push(format!("round {round}, {}: {outcome:?}", identifier(issue))),
+                }
+            }
+            let pattern = format!("acme:src/r{round}/Shared%");
+            let shared = db::query!(
+                "SELECT COUNT(*) AS n, COUNT(DISTINCT `key`) AS d FROM graph_nodes
+                 WHERE workspace_id = {w.workspace.id} AND `key` LIKE {pattern}"
+            )
+            .select_one()
+            .await
+            .expect("the shared nodes")
+            .expect("a row");
+            let (rows, distinct) = (
+                shared.try_get::<i64>("n").expect("n"),
+                shared.try_get::<i64>("d").expect("d"),
+            );
+            if (rows, distinct) != (SHARED_KEYS as i64, SHARED_KEYS as i64) {
+                failures.push(format!(
+                    "round {round}: {rows} shared node rows, {distinct} distinct keys"
+                ));
+            }
+            for id in &graphs {
+                let references = w
+                    .count(sql(format!(
+                        "SELECT COUNT(*) FROM graph_references WHERE graph_id = {id}"
+                    )))
+                    .await;
+                let edges = w
+                    .count(sql(format!("SELECT COUNT(*) FROM graph_edges WHERE graph_id = {id}")))
+                    .await;
+                if (references, edges) != (SHARED_KEYS as i64 + 3, SHARED_KEYS as i64) {
+                    failures.push(format!(
+                        "round {round}, graph {id}: {references} references, {edges} edges"
+                    ));
+                }
+            }
+            if let Some(first) = graphs.first() {
+                read_graph = *first;
+            }
+        }
+        let seen = w.lock_errors().await - before;
+        let duplicates = errors_raised(DUPLICATE_ENTRY).await - duplicates_before;
+        print_histogram("graph_sharing (attaches)", &histogram);
+        print_histogram("graph_sharing (reads)", &reads_histogram);
+        eprintln!(
+            "[real_server] graph_sharing: {} failed; rounds {round_times:.2?} s; whole-server: deadlocks {}, \
+             lock wait timeouts {}, row lock waits {}, duplicate-key errors raised {duplicates}",
+            failures.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        eprintln!("[real_server] graph_sharing: sampled waits (blocking <- requesting): {sampled:#?}");
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+const SAME_TITLE_ATTACHES: u64 = 10;
+
+/// Brief item 2. Ten `graphs-attach` at once of one title to one owner, each payload naming its own
+/// file (`src/t{round}/T{k}.php`: three references); one round per owner type (an issue, a project, a
+/// milestone). One `graphs` row with `version` 10; the ten answers carry versions 1..=10; the graph's
+/// references are exactly those of the payload whose answer is version 10 (the last committed); no
+/// failure. The owner row, locked first in the ingest root, queues the ten. Red with that lock
+/// removed (scratch run).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn same_title_attaches_to_one_owner_keep_one_graph_at_version_ten() {
+    use app::modules::graphs::models::{OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT};
+    real_test("graph_same_title", 1, async |w| {
+        let project = w.project("same-title").await;
+        let milestone = milestone_of(&project, "M").await;
+        let owners = [
+            ("issue", identifier(w.issue(1)), None, OWNER_ISSUE, w.issue(1).id),
+            ("project", project.slug.clone(), None, OWNER_PROJECT, project.id),
+            (
+                "milestone",
+                milestone.id.to_string(),
+                Some(project.slug.clone()),
+                OWNER_MILESTONE,
+                milestone.id,
+            ),
+        ];
+        let before = w.lock_errors().await;
+        let duplicates_before = errors_raised(DUPLICATE_ENTRY).await;
+        let mut histogram = BTreeMap::new();
+        let mut sampled: BTreeMap<String, usize> = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        for (round, (kind, owner, slug, owner_type, owner_id)) in owners.iter().enumerate() {
+            let title = format!("same {round}");
+            let calls: Vec<Call<'_>> = (0..SAME_TITLE_ATTACHES)
+                .map(|k| {
+                    let mut arguments = attach_arguments(
+                        kind,
+                        owner,
+                        &title,
+                        vec![probe_reference(
+                            "t",
+                            &format!("src/t{round}/T{k}.php"),
+                            Some(&format!("T{k}")),
+                        )],
+                        vec![],
+                    );
+                    if let Some(slug) = slug {
+                        arguments["project_slug"] = json!(slug);
+                    }
+                    call(w, &w.ada, "graphs-attach", arguments)
+                })
+                .collect();
+            let done = std::cell::Cell::new(false);
+            let batch = async {
+                let outcomes = at_once(calls).await;
+                done.set(true);
+                outcomes
+            };
+            let (outcomes, waits) = tokio::join!(batch, sample_lock_waits_marked(&done));
+            tally(&mut histogram, &outcomes);
+            for (label, n) in waits {
+                *sampled.entry(label).or_default() += n;
+            }
+            let answers: Vec<Option<(u64, u64)>> = outcomes.iter().map(attached).collect();
+            if answers.iter().any(Option::is_none) {
+                failures.push(format!("{kind}: {outcomes:?}"));
+                continue;
+            }
+            let mut versions: Vec<u64> = answers.iter().flatten().map(|(_, version)| *version).collect();
+            versions.sort_unstable();
+            if versions != (1..=SAME_TITLE_ATTACHES).collect::<Vec<_>>() {
+                failures.push(format!("{kind}: versions answered {versions:?}"));
+            }
+            let rows = graphs_titled(owner_type, *owner_id, &title).await;
+            let last = answers
+                .iter()
+                .position(|answer| answer.is_some_and(|(_, version)| version == SAME_TITLE_ATTACHES));
+            match (rows.as_slice(), last) {
+                ([(id, version)], Some(k)) if *version == SAME_TITLE_ATTACHES => {
+                    let keys = referenced_keys(*id).await;
+                    let expected = vec![
+                        format!("acme:src/t{round}/T{k}.php"),
+                        format!("acme:src/t{round}/T{k}.php#T{k}"),
+                        format!("acme:src/t{round}/T{k}.php#T{k}::run"),
+                    ];
+                    if keys != expected {
+                        failures.push(format!(
+                            "{kind}: the graph references {keys:?}, the last payload was {k}"
+                        ));
+                    }
+                }
+                _ => failures.push(format!("{kind}: graphs {rows:?}, version 10 answered by {last:?}")),
+            }
+        }
+        let seen = w.lock_errors().await - before;
+        let duplicates = errors_raised(DUPLICATE_ENTRY).await - duplicates_before;
+        print_histogram("graph_same_title", &histogram);
+        eprintln!(
+            "[real_server] graph_same_title: {} failed; whole-server: deadlocks {}, lock wait timeouts {}, \
+             row lock waits {}, duplicate-key errors raised {duplicates}",
+            failures.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        eprintln!("[real_server] graph_same_title: sampled waits (blocking <- requesting): {sampled:#?}");
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+const CONTESTED_ROUNDS: u64 = 5;
+
+/// Brief item 3. `graphs-delete` (`confirm: true`) racing ten re-attaches of the same graph (one
+/// issue, one title; each payload its own class plus a shared `src/Common.php`, joined by an edge),
+/// five rounds, the delete sent once `round` attaches have answered (so it meets the queue at a
+/// different point each round, behind an attach holding the graph included). Never a `-32603`: the
+/// delete answers (or finds the graph gone) and every attach answers. At the end there is no graph or one, consistent with the answers: the attaches that
+/// answered the old id carry versions 2..=k+1, those that answered a new id 1..=n, the survivor is
+/// that new graph at version n with the references and the edge of the payload answered n; and no
+/// `graph_references` or `graph_edges` row of the whole database points at a missing graph. Red with
+/// a graph deleted between the attach's plain read and its lock answered as an error instead of
+/// created again (scratch run: `-32603`).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_graph_delete_racing_re_attaches_leaves_a_consistent_graph_or_none() {
+    use app::modules::graphs::models::OWNER_ISSUE;
+    real_test("graph_delete_race", 1, async |w| {
+        let issue = w.issue(1);
+        let payload = |title: &str, k: u64| {
+            attach_arguments(
+                "issue",
+                &identifier(issue),
+                title,
+                vec![
+                    probe_reference("own", &format!("src/c/C{k}.php"), Some(&format!("C{k}"))),
+                    probe_reference("common", "src/Common.php", None),
+                ],
+                vec![json!({ "from": "own#run", "to": "common", "relation": "calls" })],
+            )
+        };
+        let before = w.lock_errors().await;
+        let mut histogram = BTreeMap::new();
+        let mut sampled: BTreeMap<String, usize> = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        let mut ends: BTreeMap<String, usize> = BTreeMap::new();
+        for round in 0..CONTESTED_ROUNDS {
+            let title = format!("contested {round}");
+            let first = attached(&Outcome::Tool(
+                w.tool(&w.ada, "graphs-attach", payload(&title, 99)).await,
+            ))
+            .expect("the first attach")
+            .0;
+            // Round r sends the delete once r attaches have answered (round 0: with them), so the
+            // delete meets the queue at different points: before every attach, and behind one that
+            // holds the graph.
+            let answered = std::cell::Cell::new(0_u64);
+            let answered = &answered;
+            let mut calls: Vec<Call<'_>> = (0..10)
+                .map(|k| counted(answered, call(w, &w.ada, "graphs-attach", payload(&title, k))))
+                .collect();
+            calls.insert(
+                5,
+                Box::pin(async move {
+                    after_answers(answered, round).await;
+                    Outcome::Tool(
+                        w.tool(&w.ada, "graphs-delete", json!({ "id": first, "confirm": true }))
+                            .await,
+                    )
+                }),
+            );
+            let done = std::cell::Cell::new(false);
+            let batch = async {
+                let outcomes = at_once(calls).await;
+                done.set(true);
+                outcomes
+            };
+            let (mut outcomes, waits) = tokio::join!(batch, sample_lock_waits_marked(&done));
+            tally(&mut histogram, &outcomes);
+            for (label, n) in waits {
+                *sampled.entry(label).or_default() += n;
+            }
+            let delete = outcomes.remove(5);
+            let deleted = matches!(delete, Outcome::Tool(Answer::Done(_)));
+            match &delete {
+                Outcome::Tool(Answer::Done(_)) => {}
+                Outcome::Tool(Answer::Refused(text)) if *text == format!("Graph {first} not found.") => {}
+                other => failures.push(format!("round {round}, the delete: {other:?}")),
+            }
+            let answers: Vec<Option<(u64, u64)>> = outcomes.iter().map(attached).collect();
+            if answers.iter().any(Option::is_none) {
+                failures.push(format!("round {round}: {outcomes:?}"));
+                continue;
+            }
+            // Graph id → (version, payload) of every attach that answered it.
+            let mut by_id: BTreeMap<u64, Vec<(u64, u64)>> = BTreeMap::new();
+            for ((id, version), k) in answers.iter().flatten().zip(0..) {
+                by_id.entry(*id).or_default().push((*version, k));
+            }
+            let sorted_versions = |answered: &[(u64, u64)]| {
+                let mut versions: Vec<u64> = answered.iter().map(|(version, _)| *version).collect();
+                versions.sort_unstable();
+                versions
+            };
+            let old = by_id
+                .get(&first)
+                .map_or_else(Vec::new, |answered| sorted_versions(answered));
+            let old_count = old.len() as u64;
+            if old != (2..=old_count + 1).collect::<Vec<_>>() {
+                failures.push(format!("round {round}: the old graph's versions {old:?}"));
+            }
+            let new: Vec<(&u64, &Vec<(u64, u64)>)> = by_id.iter().filter(|(id, _)| **id != first).collect();
+            let rows = graphs_titled(OWNER_ISSUE, issue.id, &title).await;
+            match (new.as_slice(), rows.as_slice()) {
+                ([], []) if deleted => {
+                    *ends
+                        .entry("no graph: the delete committed last".to_owned())
+                        .or_default() += 1;
+                }
+                ([(new_id, answered)], [(id, version)]) if *new_id == id && deleted => {
+                    let versions = sorted_versions(answered);
+                    let n = versions.len() as u64;
+                    let k = answered.iter().find(|(version, _)| *version == n).map(|(_, k)| *k);
+                    match k {
+                        Some(k) if versions == (1..=n).collect::<Vec<_>>() && *version == n => {
+                            let keys = referenced_keys(*id).await;
+                            let expected = vec![
+                                "acme:src/Common.php".to_owned(),
+                                format!("acme:src/c/C{k}.php"),
+                                format!("acme:src/c/C{k}.php#C{k}"),
+                                format!("acme:src/c/C{k}.php#C{k}::run"),
+                            ];
+                            let edges = w
+                                .count(sql(format!("SELECT COUNT(*) FROM graph_edges WHERE graph_id = {id}")))
+                                .await;
+                            if keys != expected || edges != 1 {
+                                failures.push(format!(
+                                    "round {round}: references {keys:?}, edges {edges}, last payload {k}"
+                                ));
+                            }
+                            *ends
+                                .entry(format!("recreated: {old_count} before the delete, {n} after"))
+                                .or_default() += 1;
+                        }
+                        _ => failures.push(format!(
+                            "round {round}: the new graph at {version}, answers {versions:?}"
+                        )),
+                    }
+                }
+                other => failures.push(format!("round {round}: answers {by_id:?}, graphs {other:?}")),
+            }
+            let orphans = orphan_rows(w).await;
+            if orphans != (0, 0) {
+                failures.push(format!("round {round}: orphan references and edges {orphans:?}"));
+            }
+        }
+        let seen = w.lock_errors().await - before;
+        print_histogram("graph_delete_race", &histogram);
+        eprintln!(
+            "[real_server] graph_delete_race: {} failed; ends {ends:?}; whole-server: deadlocks {}, \
+             lock wait timeouts {}, row lock waits {}",
+            failures.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        eprintln!("[real_server] graph_delete_race: sampled waits (blocking <- requesting): {sampled:#?}");
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Graphs whose milestone or project owner row no longer exists (whole database).
+async fn graphs_without_their_owner() -> i64 {
+    use app::modules::graphs::models::{OWNER_MILESTONE, OWNER_PROJECT};
+    db::query!(
+        "SELECT COUNT(*) FROM graphs g WHERE
+             (g.owner_type = {OWNER_MILESTONE} AND NOT EXISTS (SELECT 1 FROM project_milestones m WHERE m.id = g.owner_id))
+          OR (g.owner_type = {OWNER_PROJECT} AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = g.owner_id))"
+    )
+    .scalar::<i64>()
+    .await
+    .expect("the owner check")
+    .unwrap_or(0)
+}
+
+const OWNER_END_ROUNDS: u64 = 5;
+
+/// Brief item 4, first half (D68). Ten `graphs-attach` to a milestone at once with the web trash and
+/// then force delete of its project (`DELETE /projects/{slug}`, then `DELETE /projects/{slug}/force`),
+/// five rounds, the trash sent once `2 × round` attaches have answered (graphs then exist for D68 to
+/// take). The force delete succeeds (its retries absorb what they must); each attach either
+/// answers or answers `Milestone {id} not found.` (gone before its owner lock or its lookup); never a
+/// `500`/`-32603`, and never a graph whose milestone or project is gone.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn milestone_attaches_racing_a_project_force_delete_leave_no_orphan() {
+    use app::modules::graphs::models::OWNER_MILESTONE;
+    real_test("graph_force_delete_race", 0, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let before = w.lock_errors().await;
+        let mut histogram = BTreeMap::new();
+        let mut sampled: BTreeMap<String, usize> = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        for round in 0..OWNER_END_ROUNDS {
+            let project = w.project(&format!("ending-{round}")).await;
+            let milestone = milestone_of(&project, "M").await;
+            let answered = std::cell::Cell::new(0_u64);
+            let answered = &answered;
+            let mut calls: Vec<Call<'_>> = (0..10)
+                .map(|k| {
+                    counted(
+                        answered,
+                        call(
+                            w,
+                            &w.ada,
+                            "graphs-attach",
+                            attach_arguments(
+                                "milestone",
+                                &milestone.id.to_string(),
+                                &format!("m{k}"),
+                                vec![probe_reference("m", &format!("src/m{round}/M{k}.php"), Some("M"))],
+                                vec![],
+                            ),
+                        ),
+                    )
+                })
+                .collect();
+            let slug = project.slug.clone();
+            let web = &web;
+            calls.insert(
+                5,
+                Box::pin(async move {
+                    after_answers(answered, 2 * round).await;
+                    let (trashed, body) = w.web_delete(web, &format!("/projects/{slug}")).await;
+                    if trashed != 302 {
+                        return Outcome::Web(trashed, format!("trash: {body}"));
+                    }
+                    let (status, body) = w.web_delete(web, &format!("/projects/{slug}/force")).await;
+                    Outcome::Web(status, body)
+                }),
+            );
+            let done = std::cell::Cell::new(false);
+            let batch = async {
+                let outcomes = at_once(calls).await;
+                done.set(true);
+                outcomes
+            };
+            let (mut outcomes, waits) = tokio::join!(batch, sample_lock_waits_marked(&done));
+            tally(&mut histogram, &outcomes);
+            for (label, n) in waits {
+                *sampled.entry(label).or_default() += n;
+            }
+            match outcomes.remove(5) {
+                Outcome::Web(302, _) => {}
+                other => failures.push(format!("round {round}, the force delete: {other:?}")),
+            }
+            let gone = format!("Milestone {} not found.", milestone.id);
+            for outcome in &outcomes {
+                match outcome {
+                    Outcome::Tool(Answer::Done(_)) => {}
+                    Outcome::Tool(Answer::Refused(text)) if *text == gone => {}
+                    other => failures.push(format!("round {round}, an attach: {other:?}")),
+                }
+            }
+            let left = db::query!(
+                "SELECT COUNT(*) FROM graphs WHERE owner_type = {OWNER_MILESTONE} AND owner_id = {milestone.id}"
+            )
+            .scalar::<i64>()
+            .await
+            .expect("the milestone's graphs")
+            .unwrap_or(0);
+            if left != 0 {
+                failures.push(format!("round {round}: {left} graphs of the deleted milestone"));
+            }
+            let orphans = graphs_without_their_owner().await;
+            if orphans != 0 {
+                failures.push(format!("round {round}: {orphans} graphs whose owner is gone"));
+            }
+        }
+        let seen = w.lock_errors().await - before;
+        print_histogram("graph_force_delete_race", &histogram);
+        eprintln!(
+            "[real_server] graph_force_delete_race: {} failed; whole-server: deadlocks {}, lock wait timeouts {}, \
+             row lock waits {}",
+            failures.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        eprintln!("[real_server] graph_force_delete_race: sampled waits (blocking <- requesting): {sampled:#?}");
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// Brief item 4, second half. Ten `graphs-attach` of one title to an issue at once with the web trash
+/// of that issue (`DELETE /issues/{identifier}`), five rounds (ENG-1..ENG-5), the trash sent once
+/// `2 × (round - 1)` attaches have answered. The trash answers `302`;
+/// each attach either answers (it committed before the trash, which waited on the issue lock it held:
+/// the graph's `updated_at` is not after the issue's `deleted_at`) or answers `ENG-n not found.`. The
+/// committed ones carry versions 1..=n and the graph ends at version n. Never a `-32603`.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn issue_attaches_racing_its_trash_commit_first_or_answer_not_found() {
+    use app::modules::graphs::models::OWNER_ISSUE;
+    real_test("graph_issue_trash_race", OWNER_END_ROUNDS, async |w| {
+        let web = w.web_session(&w.ada.user).await;
+        let before = w.lock_errors().await;
+        let mut histogram = BTreeMap::new();
+        let mut sampled: BTreeMap<String, usize> = BTreeMap::new();
+        let mut failures: Vec<String> = Vec::new();
+        for round in 1..=OWNER_END_ROUNDS {
+            let issue = w.issue(round);
+            let answered = std::cell::Cell::new(0_u64);
+            let answered = &answered;
+            let mut calls: Vec<Call<'_>> = (0..10)
+                .map(|k| {
+                    counted(
+                        answered,
+                        call(
+                            w,
+                            &w.ada,
+                            "graphs-attach",
+                            attach_arguments(
+                                "issue",
+                                &identifier(issue),
+                                "trashed",
+                                vec![probe_reference("i", &format!("src/i{round}/I{k}.php"), Some("I"))],
+                                vec![],
+                            ),
+                        ),
+                    )
+                })
+                .collect();
+            let trash = delete(w, &web, format!("/issues/{}", identifier(issue)));
+            calls.insert(
+                5,
+                Box::pin(async move {
+                    after_answers(answered, 2 * (round - 1)).await;
+                    trash.await
+                }),
+            );
+            let done = std::cell::Cell::new(false);
+            let batch = async {
+                let outcomes = at_once(calls).await;
+                done.set(true);
+                outcomes
+            };
+            let (mut outcomes, waits) = tokio::join!(batch, sample_lock_waits_marked(&done));
+            tally(&mut histogram, &outcomes);
+            for (label, n) in waits {
+                *sampled.entry(label).or_default() += n;
+            }
+            match outcomes.remove(5) {
+                Outcome::Web(302, _) => {}
+                other => failures.push(format!("round {round}, the trash: {other:?}")),
+            }
+            let gone = format!("{} not found.", identifier(issue));
+            let mut versions = Vec::new();
+            for outcome in &outcomes {
+                match (outcome, attached(outcome)) {
+                    (_, Some((_, version))) => versions.push(version),
+                    (Outcome::Tool(Answer::Refused(text)), None) if *text == gone => {}
+                    (other, _) => failures.push(format!("round {round}, an attach: {other:?}")),
+                }
+            }
+            versions.sort_unstable();
+            let n = versions.len() as u64;
+            if versions != (1..=n).collect::<Vec<_>>() {
+                failures.push(format!("round {round}: versions answered {versions:?}"));
+            }
+            let rows = graphs_titled(OWNER_ISSUE, issue.id, "trashed").await;
+            let consistent = match rows.as_slice() {
+                [] => n == 0,
+                [(_, version)] => *version == n,
+                _ => false,
+            };
+            if !consistent {
+                failures.push(format!("round {round}: graphs {rows:?} for {n} answers"));
+            }
+            let late = w
+                .count(sql(format!(
+                    "SELECT COUNT(*) FROM graphs g JOIN issues i ON i.id = g.owner_id
+                     WHERE g.title = 'trashed' AND g.owner_id = {}
+                       AND (i.deleted_at IS NULL OR g.updated_at > i.deleted_at)",
+                    issue.id
+                )))
+                .await;
+            if late != 0 {
+                failures.push(format!(
+                    "round {round}: a graph written after the trash, or the issue not trashed"
+                ));
+            }
+        }
+        let seen = w.lock_errors().await - before;
+        print_histogram("graph_issue_trash_race", &histogram);
+        eprintln!(
+            "[real_server] graph_issue_trash_race: {} failed; whole-server: deadlocks {}, lock wait timeouts {}, \
+             row lock waits {}",
+            failures.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        eprintln!("[real_server] graph_issue_trash_race: sampled waits (blocking <- requesting): {sampled:#?}");
+        assert!(failures.is_empty(), "{failures:#?}");
+    });
+}
+
+/// One lock a connection holds or waits for (`performance_schema.data_locks`). `data` is InnoDB's
+/// `LOCK_DATA` (the index entry's key values): read by the probe to tell whose row it is, never
+/// printed.
+struct HeldLock {
+    table: String,
+    index: Option<String>,
+    kind: String,
+    mode: String,
+    status: String,
+    data: Option<String>,
+}
+
+/// Every lock the connection with thread id `thread` holds or waits for.
+async fn locks_of_thread(thread: u64) -> Vec<HeldLock> {
+    let outside = db::default_connection().expect("a connection").outside_transaction();
+    db::query!(
+        outside,
+        "SELECT OBJECT_NAME AS t, INDEX_NAME AS i, LOCK_TYPE AS k, LOCK_MODE AS m, LOCK_STATUS AS s, LOCK_DATA AS d
+         FROM performance_schema.data_locks WHERE THREAD_ID = {thread}"
+    )
+    .select()
+    .await
+    .expect("performance_schema.data_locks")
+    .into_iter()
+    .map(|row| HeldLock {
+        table: row.try_get("t").expect("t"),
+        index: row.try_get("i").expect("i"),
+        kind: row.try_get("k").expect("k"),
+        mode: row.try_get("m").expect("m"),
+        status: row.try_get("s").expect("s"),
+        data: row.try_get("d").expect("d"),
+    })
+    .collect()
+}
+
+/// The id at the end of a `LOCK_DATA` (the primary key: alone for `PRIMARY`, last for a secondary
+/// index entry); `None` for the supremum pseudo-record.
+fn locked_id(data: &str) -> Option<u64> {
+    data.rsplit(',').next()?.trim().parse().ok()
+}
+
+/// Brief item 6. While one attach in workspace A holds its transaction (paused at its last statement,
+/// the edges insert, by a side transaction that holds the supremum of `graph_edges`), no lock it holds
+/// on `graphs` or `graph_nodes` is a row of another workspace or a gap (every record lock there is
+/// `REC_NOT_GAP` on a row of A), and B's first attach for the issue whose id follows A's issue (B's
+/// payload has no edges, so the side does not stop it) completes without waiting: no
+/// `data_lock_waits` entry other than A's own wait is seen during B's call, and the whole-server row
+/// lock wait counter does not move (A's wait was counted before B started). Red with the ingest's
+/// graph read made a locking read (scratch run: A gap-locks the owner index, B waits 5 s and fails).
+/// The one lock allowed beyond A's rows is an `S` on a `PRIMARY` page's supremum taken by InnoDB's
+/// foreign-key check (printed): the gap between two pages of an auto-increment key.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_held_attach_locks_nothing_of_another_workspace() {
+    use app::modules::graphs::ingest::ingest;
+    use app::modules::graphs::owner::GraphOwner;
+    use app::modules::graphs::payload::validate;
+    real_test("graph_lock_footprint", 0, async |w| {
+        let ws_a = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        create!(WorkspaceMember::factory() { workspace: &workspace_b, user: &w.ben.user, role: "owner" })
+            .await
+            .expect("Ben owns B");
+        let team_b = create!(Team::factory() { workspace: &workspace_b, key: "BBB", name: "B team" })
+            .await
+            .expect("B's team");
+        let state_b =
+            create!(WorkflowState::factory() { team: &team_b, name: "Backlog", kind: "backlog", position: 0_u16 })
+                .await
+                .expect("B's state");
+        // A's issue, then B's at the next id: their first graphs neighbour on the owner index.
+        let issue_a = Issue::factory()
+            .in_team(&w.team, &w.states[1], &w.ada.user)
+            .create()
+            .number(1)
+            .title("A")
+            .await
+            .expect("A's issue");
+        let issue_b = Issue::factory()
+            .in_team(&team_b, &state_b, &w.ben.user)
+            .create()
+            .number(1)
+            .title("B")
+            .await
+            .expect("B's issue");
+        assert_eq!(issue_b.id, issue_a.id + 1, "adjacent owner ids");
+        // A also has existing nodes on both sides of B's keys in `(workspace_id, key_hash)`.
+        many_nodes(w.workspace.id, "a").await;
+        let mut references = vec![probe_reference("own", "src/Held.php", Some("Held"))];
+        let mut edges = Vec::new();
+        for k in 0..20 {
+            references.push(probe_reference(&format!("n{k}"), &format!("src/held/N{k}.php"), None));
+            edges.push(json!({ "from": "own#run", "to": format!("n{k}"), "relation": "calls" }));
+        }
+        // Ten of A's existing nodes as edge endpoints: the attach locks them in its sweep.
+        for k in 0..10 {
+            edges.push(json!({ "from": "own#run", "to": format!("a:{k}"), "relation": "uses" }));
+        }
+        let payload_a = validate(&attach_arguments("issue", "ENG-1", "held", references, edges)).expect("A's payload");
+
+        let (held_tx, held_rx) = tokio::sync::oneshot::channel::<u64>();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = db::transaction(async |_| {
+            let thread = this_thread().await;
+            db::query!("SELECT id FROM graph_edges WHERE id > 0 FOR UPDATE")
+                .select()
+                .await?;
+            let _ = held_tx.send(thread);
+            let _ = release_rx.await;
+            Ok(())
+        });
+        let owner = GraphOwner::Issue(Box::new(issue_a.clone()));
+        let attach_a = async {
+            let side_thread = held_rx.await.expect("the side holds graph_edges");
+            (side_thread, ingest(&ws_a, &owner, &payload_a, w.ada.user.id).await)
+        };
+        let control = async {
+            // A waits on the side: everything before its edges insert is done and held.
+            let deadline = Instant::now() + Duration::from_secs(10);
+            let a_thread = loop {
+                let waits = db::query!(
+                    db::default_connection().expect("a connection").outside_transaction(),
+                    "SELECT w.REQUESTING_THREAD_ID AS r FROM performance_schema.data_lock_waits w
+                     JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID
+                     WHERE l.OBJECT_NAME = 'graph_edges'"
+                )
+                .select()
+                .await
+                .expect("data_lock_waits");
+                if let Some(row) = waits.first() {
+                    break row.try_get::<u64>("r").expect("r");
+                }
+                assert!(Instant::now() < deadline, "A never reached its edges insert");
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            };
+            let held = locks_of_thread(a_thread).await;
+            let mut footprint: BTreeMap<String, usize> = BTreeMap::new();
+            let mut foreign: Vec<String> = Vec::new();
+            let mut own_inserts = 0;
+            let mut page_gaps: Vec<String> = Vec::new();
+            for lock in &held {
+                *footprint
+                    .entry(format!(
+                        "{}.{} {} {} {}",
+                        lock.table,
+                        lock.index.as_deref().unwrap_or("-"),
+                        lock.kind,
+                        lock.mode,
+                        lock.status
+                    ))
+                    .or_default() += 1;
+                if lock.kind != "RECORD" || !matches!(lock.table.as_str(), "graphs" | "graph_nodes") {
+                    continue;
+                }
+                let label = format!("{}.{} {}", lock.table, lock.index.as_deref().unwrap_or("-"), lock.mode);
+                if lock.data.as_deref() == Some("supremum pseudo-record") && lock.index.as_deref() == Some("PRIMARY") {
+                    // InnoDB's foreign-key check of a parent that is the first row of a leaf page
+                    // lands on the previous page's supremum first and S-locks it: the gap between
+                    // two pages of the auto-increment key, where no insert can land (new ids go to
+                    // the end). Printed, not refused; B's inserts below are the check that it holds
+                    // nothing back.
+                    page_gaps.push(label);
+                    continue;
+                }
+                if lock.data.as_deref() == Some("supremum pseudo-record") {
+                    foreign.push(format!(
+                        "{label}: the supremum of a secondary index (a gap other workspaces share)"
+                    ));
+                    continue;
+                }
+                if !lock.mode.contains("REC_NOT_GAP") {
+                    foreign.push(format!("{label}: a next-key or gap lock (the gap before a row)"));
+                    continue;
+                }
+                let Some(id) = lock.data.as_deref().and_then(locked_id) else {
+                    foreign.push(format!("{label}: not a row"));
+                    continue;
+                };
+                // A row this snapshot cannot see is an insert A has not committed (A is the only open
+                // writer of these tables while it is held): its own.
+                let owner_workspace = w
+                    .numbers(sql(format!(
+                        "SELECT workspace_id AS n FROM {} WHERE id = {id}",
+                        lock.table
+                    )))
+                    .await;
+                match owner_workspace.as_slice() {
+                    [] => own_inserts += 1,
+                    [workspace] if *workspace == w.workspace.id => {}
+                    other => foreign.push(format!("{label}: a row of workspace {other:?}")),
+                }
+            }
+            eprintln!(
+                "[real_server] graph_lock_footprint: A's locks while held ({own_inserts} on rows A inserted; \
+                 page-boundary supremum locks {page_gaps:?}): {footprint:#?}"
+            );
+            // B's first attach, through the server, while A holds everything.
+            let waits_before = global_status("Innodb_row_lock_waits").await;
+            let b_done = std::cell::Cell::new(false);
+            let b_call = async {
+                let answer = w
+                    .tool(&w.ben, "graphs-attach", {
+                        let mut arguments = attach_arguments(
+                            "issue",
+                            "BBB-1",
+                            "first",
+                            vec![probe_reference("own", "src/Held.php", Some("Held"))],
+                            vec![],
+                        );
+                        arguments["workspace_slug"] = json!(workspace_b.slug);
+                        arguments
+                    })
+                    .await;
+                b_done.set(true);
+                answer
+            };
+            let b_watch = async {
+                let mut others: BTreeMap<String, usize> = BTreeMap::new();
+                while !b_done.get() {
+                    for wait in current_lock_waits().await {
+                        if wait.requesting_table != "graph_edges" {
+                            *others
+                                .entry(format!("{} <- {}", wait.blocking, wait.requesting))
+                                .or_default() += 1;
+                        }
+                    }
+                    laravel::task::sleep(Duration::from_millis(5)).await;
+                }
+                others
+            };
+            let started = Instant::now();
+            let (b_answer, b_waits) = tokio::join!(b_call, b_watch);
+            let b_time = started.elapsed().as_secs_f64();
+            let counted = global_status("Innodb_row_lock_waits").await - waits_before;
+            let _ = release_tx.send(());
+            (foreign, b_answer, b_waits, counted, b_time)
+        };
+        let (side, (_, attached_a), (foreign, b_answer, b_waits, counted, b_time)) =
+            tokio::join!(Box::pin(side), attach_a, control);
+        side.expect("the side transaction");
+        eprintln!(
+            "[real_server] graph_lock_footprint: B's first attach answered in {b_time:.2} s: {:?}; \
+             waits seen during it {b_waits:?}; row lock waits counted (whole-server) {counted}",
+            attached(&Outcome::Tool(b_answer.clone()))
+        );
+        assert!(attached_a.is_ok(), "A's attach, once released: {attached_a:?}");
+        assert!(
+            attached(&Outcome::Tool(b_answer.clone())).is_some(),
+            "B's first attach: {b_answer:?}"
+        );
+        assert!(foreign.is_empty(), "A holds locks beyond its own rows: {foreign:#?}");
+        assert!(b_waits.is_empty(), "B waited while A was held: {b_waits:#?}");
+        // Whole-server counter: another client of a shared MySQL could move it (exact on CI's own).
+        assert_eq!(counted, 0, "no row lock wait while B ran");
+    });
+}
+
 /// Brief item 7 (review 3.12 r3). The drop guard's application has a pool of ONE connection, so the
 /// `CONNECTION_ID()` it excludes and the `KILL`s it sends are the same session: two statements
 /// started at once on it run on one connection (red with the default pool: two connections). Then
@@ -5957,6 +7078,138 @@ fn the_drop_guard_kills_from_the_one_connection_it_reads_with() {
             )))
             .await;
         assert_eq!(left, 0, "the sibling database is gone");
+    });
+}
+/// Brief item 6, the node sweep alone. `lock_all` (the ingest's `FOR UPDATE` of every existing node an
+/// attach names, by key alone) over most of a workspace's nodes, in a table where another
+/// workspace's nodes sit between them (ids interleaved A, B, A, B, …): the statement as the door sends
+/// it is `EXPLAIN`ed (type and key printed), and the locks it holds are read from
+/// `performance_schema.data_locks` before the rollback. Every lock must be a record lock on a row it
+/// named (`REC_NOT_GAP` on A's ids); a lock on B's rows or a gap is the finding this probe exists for.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn the_node_sweep_locks_only_the_rows_it_names() {
+    use app::modules::graphs::models::GraphNode;
+    real_test("graph_sweep_footprint", 0, async |w| {
+        let ws = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        for n in 0..30 {
+            for (workspace, prefix) in [(w.workspace.id, "a"), (workspace_b.id, "b")] {
+                let key = format!("{prefix}:{n}");
+                let hash = hex::encode(Sha256::digest(key.as_bytes()));
+                db::query!(
+                    "INSERT INTO graph_nodes (workspace_id, `key`, key_hash, kind, repo, created_at, updated_at) \
+                     VALUES ({workspace}, {key}, {hash}, 'file', 'x', NOW(), NOW())"
+                )
+                .update()
+                .await
+                .expect("a node");
+            }
+        }
+        db::query!("ANALYZE TABLE graph_nodes")
+            .select()
+            .await
+            .expect("statistics");
+        let mine: Vec<u64> = GraphNode::query()
+            .filter(GraphNode::workspace_id.eq(w.workspace.id))
+            .order_by(GraphNode::id)
+            .pluck(GraphNode::id)
+            .await
+            .expect("A's nodes");
+        let theirs: BTreeSet<u64> = GraphNode::query()
+            .filter(GraphNode::workspace_id.eq(workspace_b.id))
+            .pluck(GraphNode::id)
+            .await
+            .expect("B's nodes")
+            .into_iter()
+            .collect();
+        let mut report: BTreeMap<String, String> = BTreeMap::new();
+        let mut findings: Vec<String> = Vec::new();
+        // 3 of A's 30 nodes (the existing pin's size), then 25 (an attach that names most of them).
+        for named in [3_usize, 25] {
+            let keys: Vec<u64> = mine[..named].to_vec();
+            let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+            let sink = std::sync::Arc::clone(&captured);
+            db::manager().before_executing(move |query| {
+                let sql = query.sql.to_lowercase();
+                if sql.contains("from `graph_nodes`") && sql.contains("for update") {
+                    sink.lock().unwrap().push(query.sql.clone());
+                }
+                Ok(())
+            });
+            let locks: Vec<HeldLock> = {
+                let (tx, rx) = tokio::sync::oneshot::channel::<Vec<HeldLock>>();
+                let _: laravel::Result<()> = db::transaction(async |_| {
+                    ws.lock_all::<GraphNode>(&keys).await?;
+                    let _ = tx.send(locks_of_thread(this_thread().await).await);
+                    Err(laravel::Error::msg("roll back"))
+                })
+                .await;
+                rx.await.expect("the locks")
+            };
+            let statement = captured
+                .lock()
+                .unwrap()
+                .first()
+                .cloned()
+                .expect("the sweep's statement");
+            let mut ids = keys.iter();
+            let mut inlined = String::new();
+            for (n, part) in statement.split('?').enumerate() {
+                if n > 0 {
+                    inlined.push_str(&ids.next().expect("one id per placeholder").to_string());
+                }
+                inlined.push_str(part);
+            }
+            let plan = db::default_connection()
+                .expect("a connection")
+                .query(sql(format!("EXPLAIN {inlined}")))
+                .select_one()
+                .await
+                .expect("EXPLAIN")
+                .expect("a plan row");
+            let access: String = plan.try_get("type").unwrap_or_default();
+            let key: Option<String> = plan.try_get("key").unwrap_or_default();
+            let mut modes: BTreeMap<String, usize> = BTreeMap::new();
+            for lock in locks
+                .iter()
+                .filter(|lock| lock.table == "graph_nodes" && lock.kind == "RECORD")
+            {
+                let id = lock.data.as_deref().and_then(locked_id);
+                let whose = match id {
+                    Some(id) if keys.contains(&id) => "a named row of A",
+                    Some(id) if theirs.contains(&id) => "a row of B",
+                    Some(_) => "an unnamed row of A",
+                    None => "the supremum",
+                };
+                *modes.entry(format!("{} on {whose}", lock.mode)).or_default() += 1;
+                if whose != "a named row of A" || lock.mode != "X,REC_NOT_GAP" {
+                    findings.push(format!("{named} named, plan {access}: {} on {whose}", lock.mode));
+                }
+            }
+            report.insert(
+                format!("{named} of A's 30 named"),
+                format!("plan type {access}, key {key:?}; locks {modes:?}"),
+            );
+        }
+        eprintln!("[real_server] graph_sweep_footprint: {report:#?}");
+        let mut grouped: BTreeMap<&String, usize> = BTreeMap::new();
+        for finding in &findings {
+            *grouped.entry(finding).or_default() += 1;
+        }
+        eprintln!("[real_server] graph_sweep_footprint: locks beyond the rows named: {grouped:#?}");
+        // FINDING (Task 4.7, reported to the controller, not fixed here: the statement is the door's
+        // `lock_by_key_alone`, `src/core`): when the keys cover most of a small `graph_nodes`, MySQL
+        // plans the `id IN (..) ORDER BY id FOR UPDATE` as a full scan of the primary key (`type
+        // index`), and InnoDB X-locks every row it reads with its gap, another workspace's rows and
+        // the supremum included, until the attach commits. Only the small case is asserted; turn
+        // the large one into an assertion once the door keeps the range plan there.
+        assert!(
+            findings.iter().all(|finding| !finding.starts_with("3 named")),
+            "a three-key sweep locks beyond its rows: {grouped:#?}"
+        );
     });
 }
 // ---- end Phase 4 task 7 ----
