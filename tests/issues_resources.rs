@@ -713,9 +713,17 @@ async fn a_second_delete_of_the_same_resource_is_not_found_and_records_nothing(
         let mut statuses = [first.status().as_u16(), second.status().as_u16()];
         statuses.sort_unstable();
         assert_eq!(statuses, [302, 404], "overlapping: {overlapping}");
-        let refused = if first.status().as_u16() == 404 { &first } else { &second };
+        let refused = if first.status().as_u16() == 404 {
+            &first
+        } else {
+            &second
+        };
         assert_eq!(refused.json()["message"], "Resource not found.");
-        assert_eq!(removed().await?, before + 1, "overlapping: {overlapping}: one activity row");
+        assert_eq!(
+            removed().await?,
+            before + 1,
+            "overlapping: {overlapping}: one activity row"
+        );
     }
     Ok(())
 }

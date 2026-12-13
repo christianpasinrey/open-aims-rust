@@ -5838,9 +5838,16 @@ mod phase_4_door {
     async fn created_in_narrows_only_on_immutable_columns(_app: Application) -> laravel::Result<()> {
         let narrowings = app::core::workspace::__created_in_narrowings();
         let tables = narrowings.iter().map(|narrowing| narrowing.table).collect::<Vec<_>>();
-        assert_eq!(tables, ["graphs"], "the models whose created_in narrows: {narrowings:#?}");
+        assert_eq!(
+            tables,
+            ["graphs"],
+            "the models whose created_in narrows: {narrowings:#?}"
+        );
         for narrowing in &narrowings {
-            assert!(!narrowing.columns.is_empty(), "{narrowing:?}: names no column of its own");
+            assert!(
+                !narrowing.columns.is_empty(),
+                "{narrowing:?}: names no column of its own"
+            );
             for column in &narrowing.columns {
                 assert!(
                     narrowing.immutable.contains(&column.as_str()),

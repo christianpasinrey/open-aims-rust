@@ -225,12 +225,13 @@ pub async fn save_milestone_edit(
         // The handler read the milestone through this door: refused now, it was trashed or deleted on
         // its own since (its project is live, checked just above). The route's `404 Milestone not
         // found.`, as task 3.12's `gone_since_read` for issues; the door's `403` otherwise.
-        let before = ws.lock(milestone).await.map_err(|error| {
-            match error.downcast_ref::<WorkspaceViolation>() {
+        let before = ws
+            .lock(milestone)
+            .await
+            .map_err(|error| match error.downcast_ref::<WorkspaceViolation>() {
                 Some(WorkspaceViolation::OutsideWorkspace) => laravel::abort_with(404, MILESTONE_NOT_FOUND),
                 _ => error,
-            }
-        })?;
+            })?;
         let edit = edit.clone();
 
         // PHP's `getDirty()` lists the columns in the table's order, `completed_at` apart.

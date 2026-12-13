@@ -927,7 +927,10 @@ impl CurrentWorkspace {
     /// Unlike `force_delete`, no `deleting` hook runs and no `Deleted` event is dispatched (PHP's
     /// query `delete()`): only for models whose delete has neither. The keys are held in memory and
     /// bound into the walk's and the delete's statements: the caller bounds what it matches.
-    pub async fn force_delete_all<M: WorkspaceOwned + Model<Key = u64>>(&self, filter: Condition) -> laravel::Result<u64> {
+    pub async fn force_delete_all<M: WorkspaceOwned + Model<Key = u64>>(
+        &self,
+        filter: Condition,
+    ) -> laravel::Result<u64> {
         if !M::REMOVABLE {
             return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
         }

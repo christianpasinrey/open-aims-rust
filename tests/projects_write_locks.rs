@@ -142,7 +142,10 @@ async fn every_project_write_locks_the_project_first(app: Application) -> larave
             };
             let plain = on_resources(false).unwrap_or_else(|| panic!("{what}: no plain read: {statements:#?}"));
             let locking = on_resources(true).unwrap_or_else(|| panic!("{what}: no row lock: {statements:#?}"));
-            assert!(plain < locking, "{what}: the plain read, then the row lock: {statements:#?}");
+            assert!(
+                plain < locking,
+                "{what}: the plain read, then the row lock: {statements:#?}"
+            );
         }
     }
 

@@ -378,18 +378,17 @@ async fn an_issue_resource_delete_locks_the_issue_first(app: Application) -> lar
         .filter(|statement| !is_begin(statement))
         .collect::<Vec<_>>();
     assert!(
-        inside.first().is_some_and(|first| first.contains("from `issues`") && first.contains("for update")),
+        inside
+            .first()
+            .is_some_and(|first| first.contains("from `issues`") && first.contains("for update")),
         "the issue lock comes first: {statements:#?}"
     );
     assert!(
-        inside
-            .iter()
-            .skip(1)
-            .any(|statement| {
-                statement.starts_with("select")
-                    && statement.contains("from `issue_resources`")
-                    && !statement.contains("for update")
-            }),
+        inside.iter().skip(1).any(|statement| {
+            statement.starts_with("select")
+                && statement.contains("from `issue_resources`")
+                && !statement.contains("for update")
+        }),
         "the resource is read after the lock: {statements:#?}"
     );
     Ok(())
