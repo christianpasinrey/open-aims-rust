@@ -2,7 +2,8 @@
 //!
 //! Outside the transaction the caller resolves the owner, [`validate`](super::payload::validate)s
 //! the payload and checks its edges with [`unknown_endpoints`]. Then [`ingest`] runs ONE root
-//! transaction (run again after a deadlock, `retrying_deadlocks` with `outermost`):
+//! transaction (run again after a deadlock or a concurrent first insert of the same node key or graph
+//! title, `retrying_conflicts` with `outermost`; D83):
 //! 1. the owner row locked (`FOR UPDATE` by key), the first statement: a graph is never written for
 //!    an owner a concurrent trash or force delete has removed, and two attaches to one owner queue;
 //! 2. the graph by `(owner_type, owner_id, title)`, a plain read (the title's collation decides, as
@@ -14,9 +15,9 @@
 //!    chunks of 500 `key_hash`es and written level by level (files and resources, then classes and
 //!    free functions, then methods: a parent exists before its children), each level in ascending
 //!    `key_hash`: an existing node is updated only when a value differs (PHP's dirty check), the
-//!    missing ones inserted with `insert_all` in a savepoint (a unique-key refusal, a concurrent
-//!    first insert of the same key, falls back to one savepoint per node, re-reading the row the
-//!    other writer inserted and updating it);
+//!    missing ones inserted with one `insert_all` per level (a unique-key refusal, a concurrent first
+//!    insert of the same key whose row this view cannot see, is [`IngestConflict`]: the whole root
+//!    runs again, as after a refusal on the graph's title key);
 //! 4. references and edges with `insert_all`, edges deduplicated by source, target and relation (the
 //!    first label wins).
 
@@ -33,7 +34,7 @@ use super::models::{Graph, GraphEdge, GraphNode, GraphReference};
 use super::owner::GraphOwner;
 use super::payload::{GraphPayload, MAX_PROBLEMS};
 use super::vocabulary::language_of;
-use crate::actions::deadlocks::{outermost, retrying_deadlocks};
+use crate::actions::deadlocks::{outermost, retrying_conflicts};
 use crate::core::workspace::{CurrentWorkspace, NewRow, WorkspaceViolation};
 use crate::mcp::validation::php_empty;
 
@@ -563,6 +564,21 @@ async fn nodes_by_hash(ws: &CurrentWorkspace, hashes: &[String]) -> laravel::Res
     Ok(found)
 }
 
+/// A first insert of a node key or of an owner's graph title that another attach committed after
+/// this root's read view opened (decision D83): the root runs again with a fresh view, which sees the
+/// other row and updates or replaces it. PHP answers `-32603` here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a concurrent attach wrote the same node key or graph title first")]
+pub struct IngestConflict;
+
+fn conflict_on_duplicate(error: laravel::Error) -> laravel::Error {
+    if db::is_unique_violation(&error) {
+        IngestConflict.into()
+    } else {
+        error
+    }
+}
+
 /// Upserts the planned nodes (see the module doc) and returns every node id by key, including the
 /// existing nodes the edges name by canonical key (`extra`).
 async fn write_nodes(
@@ -600,30 +616,9 @@ async fn write_nodes(
             .iter()
             .map(|(draft, resolved)| resolved.row(&draft.key, &draft.hash))
             .collect();
-        let bulk = db::transaction(async |_| ws.insert_all(rows).await).await;
-        match bulk {
-            Ok(_) => {}
-            Err(error) if db::is_unique_violation(&error) => {
-                // Another attach inserted one of these keys first: one savepoint per node.
-                for (draft, resolved) in &missing {
-                    let row = resolved.row(&draft.key, &draft.hash);
-                    match db::transaction(async |_| ws.insert_all(vec![row]).await).await {
-                        Ok(_) => {}
-                        Err(error) if db::is_unique_violation(&error) => {
-                            let node = nodes_by_hash(ws, std::slice::from_ref(&draft.hash))
-                                .await?
-                                .remove(&draft.hash)
-                                .ok_or(error)?;
-                            if resolved.changes(&node) {
-                                ws.update(&node, resolved.fill()).await?;
-                            }
-                        }
-                        Err(error) => return Err(error),
-                    }
-                }
-            }
-            Err(error) => return Err(error),
-        }
+        // Another attach inserted one of these keys after this root's read view opened: the row is
+        // invisible here (REPEATABLE READ), so the whole root runs again with a fresh view.
+        ws.insert_all(rows).await.map_err(conflict_on_duplicate)?;
         let inserted: Vec<String> = missing.iter().map(|(draft, _)| draft.hash.clone()).collect();
         let read = nodes_by_hash(ws, &inserted).await?;
         for node in read.into_values() {
@@ -703,7 +698,8 @@ async fn graph_for(
                 version: 1,
                 created_by_user_id: Some(user_id),
             })
-            .await;
+            .await
+            .map_err(conflict_on_duplicate);
     };
     // PHP deletes the graph's references and edges by query. The door deletes these rows one by one
     // (`force_delete_all` takes only directly owned models): bounded by the payload caps.
@@ -765,55 +761,59 @@ pub async fn ingest(
         }
     }
 
-    retrying_deadlocks(|| async {
-        db::transaction(async |transaction| {
-            outermost(transaction.level())?;
-            owner.lock(ws).await?;
-            let graph = graph_for(ws, owner, payload, user_id).await?;
-            let ids = write_nodes(ws, &plan.nodes, &extra).await?;
-            let node_id = |key: &str| {
-                ids.get(key)
-                    .copied()
-                    .ok_or_else(|| laravel::Error::msg("a node the graph names was not written"))
-            };
+    let conflict = |error: &laravel::Error| error.downcast_ref::<IngestConflict>().is_some();
+    retrying_conflicts(
+        || async {
+            db::transaction(async |transaction| {
+                outermost(transaction.level())?;
+                owner.lock(ws).await?;
+                let graph = graph_for(ws, owner, payload, user_id).await?;
+                let ids = write_nodes(ws, &plan.nodes, &extra).await?;
+                let node_id = |key: &str| {
+                    ids.get(key)
+                        .copied()
+                        .ok_or_else(|| laravel::Error::msg("a node the graph names was not written"))
+                };
 
-            let mut references = Vec::with_capacity(plan.references.len());
-            for reference in &plan.references {
-                references.push(
-                    NewRow::<GraphReference>::new()
-                        .set(GraphReference::graph_id, graph.id)
-                        .set(GraphReference::graph_node_id, node_id(&reference.node_key)?)
-                        .set(GraphReference::context, reference.context.clone())
-                        .set(GraphReference::role, reference.role.clone())
-                        .set(GraphReference::change, reference.change.clone())
-                        .set(GraphReference::description, reference.description.clone())
-                        .set(GraphReference::purpose, reference.purpose.clone())
-                        .set(GraphReference::summary, reference.summary.clone())
-                        .set(GraphReference::meta, reference.meta.clone()),
-                );
-            }
-            ws.insert_all(references).await?;
-
-            let mut edges = Vec::new();
-            let mut unique = HashSet::new();
-            for edge in &payload.edges {
-                let source = node_id(endpoints.get(edge.from.as_str()).unwrap_or(&edge.from))?;
-                let target = node_id(endpoints.get(edge.to.as_str()).unwrap_or(&edge.to))?;
-                if unique.insert((source, target, edge.relation.clone())) {
-                    edges.push(
-                        NewRow::<GraphEdge>::new()
-                            .set(GraphEdge::graph_id, graph.id)
-                            .set(GraphEdge::source_node_id, source)
-                            .set(GraphEdge::target_node_id, target)
-                            .set(GraphEdge::relation, edge.relation.clone())
-                            .set(GraphEdge::label, edge.label.clone()),
+                let mut references = Vec::with_capacity(plan.references.len());
+                for reference in &plan.references {
+                    references.push(
+                        NewRow::<GraphReference>::new()
+                            .set(GraphReference::graph_id, graph.id)
+                            .set(GraphReference::graph_node_id, node_id(&reference.node_key)?)
+                            .set(GraphReference::context, reference.context.clone())
+                            .set(GraphReference::role, reference.role.clone())
+                            .set(GraphReference::change, reference.change.clone())
+                            .set(GraphReference::description, reference.description.clone())
+                            .set(GraphReference::purpose, reference.purpose.clone())
+                            .set(GraphReference::summary, reference.summary.clone())
+                            .set(GraphReference::meta, reference.meta.clone()),
                     );
                 }
-            }
-            ws.insert_all(edges).await?;
-            Ok(graph)
-        })
-        .await
-    })
+                ws.insert_all(references).await?;
+
+                let mut edges = Vec::new();
+                let mut unique = HashSet::new();
+                for edge in &payload.edges {
+                    let source = node_id(endpoints.get(edge.from.as_str()).unwrap_or(&edge.from))?;
+                    let target = node_id(endpoints.get(edge.to.as_str()).unwrap_or(&edge.to))?;
+                    if unique.insert((source, target, edge.relation.clone())) {
+                        edges.push(
+                            NewRow::<GraphEdge>::new()
+                                .set(GraphEdge::graph_id, graph.id)
+                                .set(GraphEdge::source_node_id, source)
+                                .set(GraphEdge::target_node_id, target)
+                                .set(GraphEdge::relation, edge.relation.clone())
+                                .set(GraphEdge::label, edge.label.clone()),
+                        );
+                    }
+                }
+                ws.insert_all(edges).await?;
+                Ok(graph)
+            })
+            .await
+        },
+        conflict,
+    )
     .await
 }
