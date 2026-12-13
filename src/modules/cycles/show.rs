@@ -274,21 +274,17 @@ impl Rows<'_> {
     /// The rule of the project pages (`projects::lookup::bucket_by_assignee`): an assignee who is
     /// no longer a member is not named and counts with the unassigned issues (D46).
     fn assignees(&self) -> Vec<Value> {
-        bucket_by_assignee(
-            self.issues,
-            |issue| issue.assignee_user_id.and_then(|id| self.related.users.get(&id)),
-            |issue| self.done(issue),
-        )
-        .into_iter()
-        .map(|bucket| {
-            json!({
-                "user": bucket.user.map(user_json),
-                "completed": bucket.completed,
-                "total": bucket.total,
-                "percent": percent(bucket.completed as usize, bucket.total as usize),
+        bucket_by_assignee(self.issues, &self.related.users, |issue| self.done(issue))
+            .into_iter()
+            .map(|bucket| {
+                json!({
+                    "user": bucket.user.map(user_json),
+                    "completed": bucket.completed,
+                    "total": bucket.total,
+                    "percent": percent(bucket.completed as usize, bucket.total as usize),
+                })
             })
-        })
-        .collect()
+            .collect()
     }
 
     fn labels_breakdown(&self) -> Vec<Value> {

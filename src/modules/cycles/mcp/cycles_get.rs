@@ -21,7 +21,7 @@ use crate::models::php_date::iso8601;
 use crate::modules::cycles::list::date_string;
 use crate::modules::cycles::lookup::cycle_by_number;
 use crate::modules::issues::models::Issue;
-use crate::modules::projects::lookup::percent;
+use crate::modules::projects::lookup::{assignee_groups, percent};
 use crate::modules::teams::models::{Team, WorkflowState};
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 use crate::modules::workspaces::members::member_users;
@@ -121,7 +121,20 @@ async fn cycles_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
     let assignees = ordered(of_cycle()).pluck(Issue::assignee_user_id).await?;
     let done = ordered(of_kind("completed")).pluck(Issue::assignee_user_id).await?;
     let group_people = member_users(&ws, assignees.iter().flatten().copied()).await?;
-    let groups = assignee_groups(&assignees, &done, &group_people);
+    let groups: Vec<Value> = assignee_groups(
+        assignees.iter().map(|assignee| (*assignee, 1)),
+        done.iter().map(|assignee| (*assignee, 1)),
+        &group_people,
+    )
+    .into_iter()
+    .map(|group| {
+        json!({
+            "name": group.user.map_or("Unassigned", |user| user.name.as_str()),
+            "total": group.total,
+            "completed": group.completed,
+        })
+    })
+    .collect();
 
     let state_ids: Vec<u64> = issues.iter().map(|issue| issue.workflow_state_id).collect();
     let states: HashMap<u64, WorkflowState> = if issues.is_empty() {
@@ -191,37 +204,4 @@ async fn cycles_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         answer = Value::Object(cut);
     }
     Ok(answer)
-}
-
-/// The assignee groups of the whole cycle, in the order each group first appears; `done` is the assignee of each
-/// completed issue. A person who is not a member any more is not named and shares the "Unassigned" group with the
-/// issues nobody has (decision D46).
-fn assignee_groups(assignees: &[Option<u64>], done: &[Option<u64>], people: &HashMap<u64, User>) -> Vec<Value> {
-    let key = |assignee: &Option<u64>| assignee.filter(|id| people.contains_key(id)).unwrap_or(0);
-    let mut order: Vec<u64> = Vec::new();
-    let mut totals: HashMap<u64, (u64, u64)> = HashMap::new();
-    for assignee in assignees {
-        let key = key(assignee);
-        let entry = totals.entry(key).or_insert_with(|| {
-            order.push(key);
-            (0, 0)
-        });
-        entry.0 += 1;
-    }
-    for assignee in done {
-        if let Some(entry) = totals.get_mut(&key(assignee)) {
-            entry.1 += 1;
-        }
-    }
-    order
-        .into_iter()
-        .map(|key| {
-            let (total, completed) = totals[&key];
-            json!({
-                "name": people.get(&key).map_or("Unassigned", |user| user.name.as_str()),
-                "total": total,
-                "completed": completed,
-            })
-        })
-        .collect()
 }
