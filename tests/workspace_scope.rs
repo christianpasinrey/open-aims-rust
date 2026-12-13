@@ -7070,9 +7070,7 @@ mod phase_4_door {
         .await;
         assert!(refused.is_err(), "a soft-deleting model is refused");
         assert!(
-            take(&seen)
-                .iter()
-                .all(|statement| !statement.contains("`projects`")),
+            take(&seen).iter().all(|statement| !statement.contains("`projects`")),
             "refused before any statement"
         );
         for id in [live.id, trashed.id] {
