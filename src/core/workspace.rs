@@ -609,10 +609,62 @@ impl CurrentWorkspace {
             db::transaction(async |_| {
                 let model = create.await.map_err(foreign_key_violation::<M>)?;
                 self.admit(&model).await?;
+                if let Some(graph) = (&model as &dyn std::any::Any).downcast_ref::<Graph>() {
+                    self.share_graph_owner(graph).await?;
+                }
                 Ok(model)
             })
             .await
         }
+    }
+
+    /// A new graph's owner, read again `FOR SHARE` by key (a current read: a record lock on the live
+    /// row, never a range), and for a milestone its project too (`admit` checked them with a plain
+    /// read, whose snapshot may predate a trash or a force delete). The lock is held until the
+    /// creator's transaction ends, so a force delete that holds the owner (or, for a milestone, its
+    /// project) makes the create wait and then find the owner gone: a graph is never inserted for an
+    /// owner a concurrent force delete has judged graph-less (Task 4.3, controller item A; Task 4.1
+    /// review M3). An owner of an unknown type, or one gone or out of the workspace, is
+    /// `OutsideWorkspace`.
+    async fn share_graph_owner(&self, graph: &Graph) -> laravel::Result<()> {
+        let id = graph.owner_id;
+        let live = match graph.owner_type.as_str() {
+            OWNER_ISSUE => self
+                .query::<Issue>()
+                .filter(Issue::id.eq(id))
+                .shared_lock()
+                .first()
+                .await?
+                .is_some(),
+            OWNER_PROJECT => self.shared_project(id).await?,
+            OWNER_MILESTONE => match self
+                .query::<ProjectMilestone>()
+                .filter(ProjectMilestone::id.eq(id))
+                .shared_lock()
+                .first()
+                .await?
+            {
+                Some(milestone) => self.shared_project(milestone.project_id).await?,
+                None => false,
+            },
+            _ => false,
+        };
+        if live {
+            Ok(())
+        } else {
+            Err(WorkspaceViolation::OutsideWorkspace.into())
+        }
+    }
+
+    /// Whether the live project `id` of this workspace exists, read `FOR SHARE` by key.
+    async fn shared_project(&self, id: u64) -> laravel::Result<bool> {
+        Ok(self
+            .query::<Project>()
+            .filter(Project::id.eq(id))
+            .shared_lock()
+            .first()
+            .await?
+            .is_some())
     }
 
     /// The checks a freshly inserted row must pass before its transaction commits: its references,

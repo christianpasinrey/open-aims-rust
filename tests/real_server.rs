@@ -5090,3 +5090,115 @@ fn a_row_moved_to_another_workspace_between_the_read_and_the_lock_is_never_delet
     });
 }
 // ---- end Phase 4 task 2 ----
+
+// ---- Phase 4 task 3 ----
+/// Task 4.3, controller item A (Task 4.1 review M3): a graph create whose snapshot predates a project's
+/// trash, racing the project's force delete, never leaves an orphan graph. Forced order: the creator
+/// opens its snapshot (the project live), the project is trashed, the force delete runs its checks
+/// (the polymorphic graph count finds none) and is held in its cascade by a side transaction; the
+/// creator inserts the graph (it queues on the force delete's lock), the side and the force delete
+/// commit. The creator's plain ownership check still sees the project in its old snapshot; its
+/// `FOR SHARE` read of the owner by key is a current read and finds the project gone: the create is
+/// refused and nothing is left. Red without that read: the graph committed for a deleted project.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn a_graph_create_racing_a_project_force_delete_leaves_no_orphan() {
+    use app::modules::graphs::models::{Graph, OWNER_PROJECT};
+    use app::modules::projects::lifecycle::force_delete_project;
+    real_test("graph_orphan", 0, async |w| {
+        let ws_a = w.door(&w.ada.user).await;
+        let project = w.project("orphan").await;
+        db::query!(
+            "INSERT INTO project_teams (project_id, team_id, created_at, updated_at) \
+             VALUES ({project.id}, {w.team.id}, NOW(), NOW())"
+        )
+        .update()
+        .await
+        .expect("the project on the team");
+        let (snapshot_tx, snapshot_rx) = tokio::sync::oneshot::channel::<bool>();
+        let (go_tx, go_rx) = tokio::sync::oneshot::channel::<()>();
+        let creator = db::transaction(async |_| {
+            // The creator's snapshot opens here, with the project live.
+            let live = ws_a
+                .query::<Project>()
+                .filter(Project::id.eq(project.id))
+                .exists()
+                .await?;
+            let _ = snapshot_tx.send(live);
+            let _ = go_rx.await;
+            ws_a.create(
+                Graph::create()
+                    .owner_type(OWNER_PROJECT)
+                    .owner_id(project.id)
+                    .title("orphan?")
+                    .summary("s")
+                    .stage("planned")
+                    .repo("acme/app")
+                    .ref_("main"),
+            )
+            .await
+            .map(|_| ())
+        });
+        let (side_tx, side_rx) = tokio::sync::oneshot::channel::<()>();
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel::<()>();
+        let side = db::transaction(async |_| {
+            db::query!("SELECT id FROM project_teams WHERE project_id = {project.id} FOR SHARE")
+                .select()
+                .await?;
+            let _ = side_tx.send(());
+            let _ = release_rx.await;
+            Ok(())
+        });
+        let deleter = async {
+            assert!(
+                snapshot_rx.await.expect("the creator's snapshot"),
+                "the project was live"
+            );
+            trash_project(&ws_a, &project).await.expect("trashed");
+            side_rx.await.expect("the side transaction holds the link");
+            force_delete_project(&ws_a, &project).await
+        };
+        let control = async {
+            // The force delete waits in its cascade: its checks are done.
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.blocking_table == "project_teams")
+            {
+                assert!(Instant::now() < deadline, "the force delete never reached its cascade");
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = go_tx.send(());
+            // Let the creator's insert reach the force delete's locks before releasing.
+            let deadline = Instant::now() + Duration::from_secs(3);
+            while !current_lock_waits()
+                .await
+                .iter()
+                .any(|wait| wait.requesting_table == "graphs" || wait.requesting_table == "projects")
+                && Instant::now() < deadline
+            {
+                laravel::task::sleep(Duration::from_millis(10)).await;
+            }
+            let _ = release_tx.send(());
+        };
+        let (created, side, deleted, ()) = tokio::join!(Box::pin(creator), Box::pin(side), deleter, control);
+        side.expect("the side transaction");
+        eprintln!("[real_server] graph_orphan: force delete {deleted:?}, racing create {created:?}");
+        assert!(deleted.is_ok(), "the force delete: {deleted:?}");
+        let error = created.expect_err("the create of a graph for a deleted project is refused");
+        assert_eq!(
+            error.downcast_ref::<app::core::workspace::WorkspaceViolation>(),
+            Some(&app::core::workspace::WorkspaceViolation::OutsideWorkspace),
+            "{error}"
+        );
+        let orphans = db::query!(
+            "SELECT COUNT(*) AS n FROM graphs WHERE owner_type = {OWNER_PROJECT} AND owner_id = {project.id}"
+        )
+        .select()
+        .await
+        .expect("graphs of the project");
+        assert_eq!(orphans[0].try_get::<i64>("n").expect("n"), 0, "no orphan graph");
+    });
+}
+// ---- end Phase 4 task 3 ----

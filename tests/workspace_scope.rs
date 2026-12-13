@@ -5673,6 +5673,58 @@ mod phase_4_door {
         door.create(draft).await.err().expect("the door refuses the row")
     }
 
+    /// Task 4.3 (controller item A, review M3 of Task 4.1): a graph create reads its owner `FOR SHARE`
+    /// by key after its insert (a current read, a record lock), and for a milestone its project too,
+    /// so a graph can never be inserted for an owner a concurrent force delete has judged graph-less:
+    /// the create waits for the delete's lock on the owner and then finds it gone.
+    #[laravel::test]
+    async fn a_graph_create_reads_its_owner_for_share_by_key(app: Application) -> laravel::Result<()> {
+        let (a, _b) = two_workspaces(&app).await?;
+        let ws_a = a.door().await?;
+        let mine = world(&a).await?;
+        let seen = record_statements();
+        let graph = |owner_type: &str, owner_id: u64| {
+            Graph::create()
+                .owner_type(owner_type)
+                .owner_id(owner_id)
+                .title("locked")
+                .summary("s")
+                .stage("planned")
+                .repo("r")
+                .ref_("main")
+        };
+        for (owner_type, owner_id, tables) in [
+            (OWNER_ISSUE, a.issues[0].id, vec!["issues"]),
+            (OWNER_PROJECT, mine.project.id, vec!["projects"]),
+            (
+                OWNER_MILESTONE,
+                mine.milestone.id,
+                vec!["project_milestones", "projects"],
+            ),
+        ] {
+            take(&seen);
+            db::transaction(async |_| ws_a.create(graph(owner_type, owner_id)).await).await?;
+            let statements = take(&seen);
+            let insert = statements
+                .iter()
+                .position(|statement| statement.starts_with("insert into `graphs`"))
+                .expect("the insert");
+            for table in tables {
+                let lock = statements
+                    .iter()
+                    .position(|statement| {
+                        statement.starts_with("select")
+                            && statement.contains(&format!("from `{table}`"))
+                            && statement.contains(&format!("`{table}`.`id` = ?"))
+                            && (statement.ends_with("for share") || statement.ends_with("lock in share mode"))
+                    })
+                    .unwrap_or_else(|| panic!("{owner_type}: no shared lock of {table}: {statements:#?}"));
+                assert!(insert < lock, "{owner_type}: the owner is read after the insert");
+            }
+        }
+        Ok(())
+    }
+
     #[laravel::test]
     async fn new_graph_rows_need_parents_of_the_workspace_and_members(app: Application) -> laravel::Result<()> {
         let (a, b) = two_workspaces(&app).await?;
