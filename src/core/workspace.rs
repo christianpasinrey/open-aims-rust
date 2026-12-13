@@ -1243,9 +1243,10 @@ impl CurrentWorkspace {
     /// ORDER BY key FOR UPDATE` by key alone (served by the primary key, record locks on the rows
     /// named only; pinned by `EXPLAIN` in the real-server suite); a row of another workspace refuses
     /// the whole call (`OutsideWorkspace`, fail closed as `touch_all`); a key naming no row is skipped.
-    /// Refused (an error, before any statement): outside a transaction (it would lock nothing), `M`
-    /// not owned by its own `workspace_id`, and `M` soft-deleting (`DELETED_AT`: a key-alone lock
-    /// cannot skip a trashed row). Returns how many rows it locked.
+    /// Refused with an error: `M` not owned by its own `workspace_id` and `M` soft-deleting
+    /// (`DELETED_AT`: a key-alone lock cannot skip a trashed row), before any statement; outside a
+    /// transaction (it would lock nothing), before any locking statement (the join of
+    /// `db::transaction` has begun and rolls back). Returns how many rows it locked.
     pub async fn lock_all<M: WorkspaceOwned + Model<Key = u64>>(&self, keys: &[u64]) -> laravel::Result<u64> {
         let workspace_id = key_alone_owner::<M>("lock_all")?;
         let mut keys = keys.to_vec();
