@@ -4956,8 +4956,7 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
             let sql = query.sql.to_lowercase();
             let kind = if sql.starts_with("delete from `graphs`") {
                 Some("delete")
-            } else if sql.contains("from `graphs`") && sql.contains("for update") && sql.contains("`graphs`.`id` in (")
-            {
+            } else if sql.contains("from `graphs`") && sql.contains("for update") && sql.contains("`graphs`.`id` = ?") {
                 Some("lock")
             } else {
                 None
@@ -4974,9 +4973,10 @@ fn graph_deletes_never_hold_and_force_deletes_only_delay_other_workspaces_graph_
         .await;
         assert!(rolled_back.is_err());
         let statements = captured.lock().unwrap().clone();
+        // One statement of point locks, then one point delete per graph (Task 4.7 fix round 1, I3).
         assert_eq!(
             statements.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(),
-            ["lock", "delete"],
+            ["lock", "delete", "delete"],
             "{statements:#?}"
         );
         for (kind, statement) in statements {
@@ -5473,10 +5473,18 @@ fn the_node_touch_and_the_owned_rows_delete_use_the_primary_key() {
         .await;
         assert!(rolled_back.is_err());
         let statements = captured.lock().unwrap().clone();
+        // Point locks in one statement, then one point write per row (Task 4.7 fix round 1, I3).
+        let mut kinds: Vec<&str> = statements.iter().map(|(kind, _)| kind.as_str()).collect();
+        kinds.dedup();
         assert_eq!(
-            statements.iter().map(|(kind, _)| kind.as_str()).collect::<Vec<_>>(),
+            kinds,
             ["touch lock", "touch update", "delete lock", "delete"],
             "{statements:#?}"
+        );
+        assert_eq!(
+            statements.len(),
+            2 + nodes.len() + references.len(),
+            "one write per row: {statements:#?}"
         );
         for (kind, statement) in statements {
             let (table, mut ids) = if kind.starts_with("touch") {
