@@ -268,9 +268,14 @@ async fn check_lead(ws: &CurrentWorkspace, lead: Option<u64>) -> laravel::Result
 /// the common shapes (`Y-m-d`, `Y-m-d H:i:s`). The port narrows the rest (decision recorded in
 /// framework-notes). What is stored is what PHP's datetime cast stores (D78, Task 4.2): the wall
 /// clock written, the offset dropped (`2026-03-01T10:00:00+05:00` is 10:00), through the MCP rule's
-/// one conversion, `wall_clock_timestamp`; a shape that conversion does not read keeps its instant.
+/// one conversion, `wall_clock_timestamp` (it reads `+HH`, `+HHMM` and `+HH:MM`); a shape that
+/// conversion does not read keeps its instant. An RFC 9557 annotation (`…+05:00[Asia/Karachi]`) is not
+/// a date to `strtotime`, so it is refused (Task 4.3, review 4.2 m4).
 pub(crate) fn loose_timestamp(text: &str) -> Option<Timestamp> {
     let text = text.trim();
+    if text.contains('[') {
+        return None;
+    }
     let at_utc = |time: civil::DateTime| time.in_tz("UTC").ok().map(|zoned| zoned.timestamp());
     let at = if let Ok(at) = text.parse::<Timestamp>() {
         Some(at)

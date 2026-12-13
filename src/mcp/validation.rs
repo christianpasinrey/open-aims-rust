@@ -350,7 +350,8 @@ impl<'a> Field<'a> {
 
 /// What the `date` rule reads, in the forms task 3.10's dump fixtures pin (`mcp-calls-planning.json`,
 /// `*_date_*` cases): `YYYY-MM-DD`, optionally followed, after a space or a `T`/`t`, by `HH:MM[:SS[.fraction]]`
-/// and then `Z`/`z` or an offset `+HH:MM`/`+HHMM`; the day must exist (`checkdate`).
+/// and then `Z`/`z` or an offset `+HH:MM`/`+HHMM`/`+HH` (`strtotime` reads the hour alone too); the day must
+/// exist (`checkdate`).
 /// Recorded deviation: PHP's `strtotime` reads far more ("tomorrow", "03/16/2026", "2026-03-01 10:00:00 UTC", a
 /// bare number as a Unix time), and these are refused because their meaning is not pinned.
 struct DateParts {
@@ -367,7 +368,7 @@ struct DateParts {
 fn date_parts(text: &str) -> Option<DateParts> {
     static DATE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ Tt]([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:\.[0-9]+)?)?(?:[Zz]|([+-])([01][0-9]|2[0-3]):?([0-5][0-9]))?)?$",
+            r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ Tt]([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:\.[0-9]+)?)?(?:[Zz]|([+-])([01][0-9]|2[0-3])(?::?([0-5][0-9]))?)?)?$",
         )
         .expect("a valid pattern")
     });
@@ -1039,6 +1040,7 @@ mod tests {
             "2026-03-01T10:00:00Z",
             "2026-03-01T10:00:00+02:00",
             "2026-03-01T10:00:00-0500",
+            "2026-03-01T10:00:00+05",
             "2026-03-01T10:00:00.123Z",
             "2026-03-18t10:00:00z",
         ] {
