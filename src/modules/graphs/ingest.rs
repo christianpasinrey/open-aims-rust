@@ -222,12 +222,12 @@ fn some_object(map: Map<String, Value>) -> Option<Value> {
 }
 
 /// The nodes and references of `payload`, in PHP's order of `write` (`IngestGraph.php:288-381`).
-struct Plan {
+struct NodePlan {
     nodes: Vec<NodeDraft>,
     references: Vec<ReferenceDraft>,
 }
 
-fn plan(payload: &GraphPayload) -> Plan {
+fn plan(payload: &GraphPayload) -> NodePlan {
     let mut order: Vec<String> = Vec::new();
     let mut nodes: HashMap<String, NodeDraft> = HashMap::new();
     let mut references: Vec<ReferenceDraft> = Vec::new();
@@ -420,7 +420,7 @@ fn plan(payload: &GraphPayload) -> Plan {
 
     let mut drafts: Vec<NodeDraft> = order.into_iter().filter_map(|key| nodes.remove(&key)).collect();
     drafts.sort_by(|one, other| (one.level, &one.hash).cmp(&(other.level, &other.hash)));
-    Plan {
+    NodePlan {
         nodes: drafts,
         references,
     }
