@@ -1,5 +1,6 @@
-//! What `IssuesArchive`, `IssuesDelete` and `IssuesComment` each write inline in PHP: the workspace
-//! with a fixed failure text, and the team and issue an identifier names, with their own messages.
+//! What `IssuesArchive`, `IssuesDelete`, `IssuesComment`, `IssuesGet`, `IssuesUpdate` and
+//! `IssuesTransition` each write inline in PHP: the workspace with a fixed failure text (the first
+//! three), and the team and issue an identifier names, with their own messages.
 
 use serde_json::Value;
 
@@ -30,18 +31,66 @@ pub async fn resolve_or_no_active_workspace(
 /// issue is "Issue {typed} not found." (`typed` as the caller wrote it). `typed` passed the
 /// identifier rule, so it parses.
 pub async fn team_and_issue(ws: &CurrentWorkspace, typed: &str) -> Result<(Team, Issue), ToolError> {
-    let (key, number) =
-        identifier::parse(typed).ok_or_else(|| ToolError::failed("a validated identifier does not parse"))?;
-    let Some(team) = ws.query::<Team>().filter(Team::key.eq(&key)).first().await? else {
-        return Err(ToolError::message(format!("Team '{key}' not found.")));
-    };
+    let (key, number) = parse(typed)?;
+    let team = team(ws, &key).await?;
+    let issue = issue(ws, &team, number, typed).await?;
+    Ok((team, issue))
+}
+
+/// The upper-cased key and the number of an identifier that passed [`IDENTIFIER_RULE`]. For a tool
+/// that does something between the two lookups (`issues-transition` finds the state first).
+pub fn parse(typed: &str) -> Result<(String, u64), ToolError> {
+    identifier::parse(typed).ok_or_else(|| ToolError::failed("a validated identifier does not parse"))
+}
+
+/// The team `key` names: "Team '{key}' not found." otherwise.
+pub async fn team(ws: &CurrentWorkspace, key: &str) -> Result<Team, ToolError> {
+    match ws.query::<Team>().filter(Team::key.eq(key)).first().await? {
+        Some(team) => Ok(team),
+        None => Err(ToolError::message(format!("Team '{key}' not found."))),
+    }
+}
+
+/// The live issue `number` of `team`: "Issue {typed} not found." otherwise.
+pub async fn issue(ws: &CurrentWorkspace, team: &Team, number: u64, typed: &str) -> Result<Issue, ToolError> {
     let issue = ws
         .query::<Issue>()
         .filter(Issue::team_id.eq(team.id) & Issue::number.eq(number))
         .first()
         .await?;
-    match issue {
-        Some(issue) => Ok((team, issue)),
-        None => Err(ToolError::message(format!("Issue {typed} not found."))),
+    issue.ok_or_else(|| ToolError::message(format!("Issue {typed} not found.")))
+}
+
+/// What a tool answers when its write found the issue gone since the tool looked it up
+/// ([`identifier::gone_since_read`] made the door's refusal [`identifier::IssueNotFound::Issue`]):
+/// `not_found`, the tool's own text for an issue its lookup does not find. Any other error is the
+/// failure it is.
+pub fn not_found_since_lookup(error: laravel::Error, not_found: impl FnOnce() -> String) -> ToolError {
+    if error.downcast_ref::<identifier::IssueNotFound>() == Some(&identifier::IssueNotFound::Issue) {
+        ToolError::message(not_found())
+    } else {
+        error.into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::not_found_since_lookup;
+    use crate::mcp::ToolError;
+    use crate::modules::issues::identifier::IssueNotFound;
+
+    #[test]
+    fn only_an_issue_gone_since_the_lookup_is_the_tools_not_found() {
+        let gone = not_found_since_lookup(IssueNotFound::Issue.into(), || "Issue ENG-1 not found.".to_owned());
+        assert!(matches!(gone, ToolError::Message(text) if text == "Issue ENG-1 not found."));
+        for other in [
+            laravel::Error::from(IssueNotFound::Team),
+            laravel::Error::msg("connection lost"),
+        ] {
+            assert!(matches!(
+                not_found_since_lookup(other, String::new),
+                ToolError::Failed(_)
+            ));
+        }
     }
 }

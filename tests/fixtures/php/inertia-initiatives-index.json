@@ -1,0 +1,3975 @@
+[
+    {
+        "name": "all",
+        "uri": "/initiatives",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Another",
+                        "slug": "another",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:2>",
+                        "name": "Growth",
+                        "slug": "growth",
+                        "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larg",
+                        "state": "active",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "start_date": "2026-01-01",
+                        "target_date": "2026-12-31",
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:2>",
+                            "name": "Ola Owner",
+                            "email": "ola@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 3,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 43
+                    },
+                    {
+                        "id": "<id:initiative:3>",
+                        "name": "Platform Sub",
+                        "slug": "sub",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:1>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:4>",
+                        "name": "Orphan",
+                        "slug": "orphan",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:3>",
+                            "name": "Eve Elsewhere",
+                            "email": "eve@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:2>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:5>",
+                        "name": "Att",
+                        "slug": "att",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:6>",
+                        "name": "Upd",
+                        "slug": "upd",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:7>",
+                        "name": "Zed Kid",
+                        "slug": "zkid",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#ec4899",
+                        "icon": "star",
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:8>",
+                        "name": "Platform",
+                        "slug": "platform",
+                        "description": "Short",
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:4>",
+                            "name": "Leo Leaver",
+                            "email": "leo@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 2,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 50
+                    },
+                    {
+                        "id": "<id:initiative:9>",
+                        "name": "Half",
+                        "slug": "half",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 8,
+                        "completed_issues": 1,
+                        "completion_percent": 13
+                    },
+                    {
+                        "id": "<id:initiative:10>",
+                        "name": "Finished",
+                        "slug": "finished",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-01-10T08:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:11>",
+                        "name": "Retro",
+                        "slug": "retro",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#64748b",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-20T10:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:12>",
+                        "name": "Dropped",
+                        "slug": "dropped",
+                        "description": null,
+                        "state": "canceled",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-10T08:30:00+00:00",
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": null
+                }
+            },
+            "url": "/initiatives"
+        }
+    },
+    {
+        "name": "state_active",
+        "uri": "/initiatives?state=active",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Another",
+                        "slug": "another",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:2>",
+                        "name": "Growth",
+                        "slug": "growth",
+                        "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larg",
+                        "state": "active",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "start_date": "2026-01-01",
+                        "target_date": "2026-12-31",
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:2>",
+                            "name": "Ola Owner",
+                            "email": "ola@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 3,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 43
+                    },
+                    {
+                        "id": "<id:initiative:3>",
+                        "name": "Platform Sub",
+                        "slug": "sub",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:1>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:4>",
+                        "name": "Orphan",
+                        "slug": "orphan",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:3>",
+                            "name": "Eve Elsewhere",
+                            "email": "eve@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:2>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": "active",
+                    "owner": null
+                }
+            },
+            "url": "/initiatives?state=active"
+        }
+    },
+    {
+        "name": "state_upper_case",
+        "uri": "/initiatives?state=ACTIVE",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Another",
+                        "slug": "another",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:2>",
+                        "name": "Growth",
+                        "slug": "growth",
+                        "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larg",
+                        "state": "active",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "start_date": "2026-01-01",
+                        "target_date": "2026-12-31",
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:2>",
+                            "name": "Ola Owner",
+                            "email": "ola@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 3,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 43
+                    },
+                    {
+                        "id": "<id:initiative:3>",
+                        "name": "Platform Sub",
+                        "slug": "sub",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:1>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:4>",
+                        "name": "Orphan",
+                        "slug": "orphan",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:3>",
+                            "name": "Eve Elsewhere",
+                            "email": "eve@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:2>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": "active",
+                    "owner": null
+                }
+            },
+            "url": "/initiatives?state=ACTIVE"
+        }
+    },
+    {
+        "name": "state_unknown",
+        "uri": "/initiatives?state=bogus",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Another",
+                        "slug": "another",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:2>",
+                        "name": "Growth",
+                        "slug": "growth",
+                        "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larg",
+                        "state": "active",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "start_date": "2026-01-01",
+                        "target_date": "2026-12-31",
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:2>",
+                            "name": "Ola Owner",
+                            "email": "ola@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 3,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 43
+                    },
+                    {
+                        "id": "<id:initiative:3>",
+                        "name": "Platform Sub",
+                        "slug": "sub",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:1>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:4>",
+                        "name": "Orphan",
+                        "slug": "orphan",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:3>",
+                            "name": "Eve Elsewhere",
+                            "email": "eve@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:2>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:5>",
+                        "name": "Att",
+                        "slug": "att",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:6>",
+                        "name": "Upd",
+                        "slug": "upd",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:7>",
+                        "name": "Zed Kid",
+                        "slug": "zkid",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#ec4899",
+                        "icon": "star",
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:8>",
+                        "name": "Platform",
+                        "slug": "platform",
+                        "description": "Short",
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:4>",
+                            "name": "Leo Leaver",
+                            "email": "leo@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 2,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 50
+                    },
+                    {
+                        "id": "<id:initiative:9>",
+                        "name": "Half",
+                        "slug": "half",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 8,
+                        "completed_issues": 1,
+                        "completion_percent": 13
+                    },
+                    {
+                        "id": "<id:initiative:10>",
+                        "name": "Finished",
+                        "slug": "finished",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-01-10T08:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:11>",
+                        "name": "Retro",
+                        "slug": "retro",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#64748b",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-20T10:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:12>",
+                        "name": "Dropped",
+                        "slug": "dropped",
+                        "description": null,
+                        "state": "canceled",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-10T08:30:00+00:00",
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": null
+                }
+            },
+            "url": "/initiatives?state=bogus"
+        }
+    },
+    {
+        "name": "state_empty",
+        "uri": "/initiatives?state=",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Another",
+                        "slug": "another",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:2>",
+                        "name": "Growth",
+                        "slug": "growth",
+                        "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larg",
+                        "state": "active",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "start_date": "2026-01-01",
+                        "target_date": "2026-12-31",
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:2>",
+                            "name": "Ola Owner",
+                            "email": "ola@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 3,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 43
+                    },
+                    {
+                        "id": "<id:initiative:3>",
+                        "name": "Platform Sub",
+                        "slug": "sub",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:1>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:4>",
+                        "name": "Orphan",
+                        "slug": "orphan",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:3>",
+                            "name": "Eve Elsewhere",
+                            "email": "eve@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:2>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:5>",
+                        "name": "Att",
+                        "slug": "att",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:6>",
+                        "name": "Upd",
+                        "slug": "upd",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:7>",
+                        "name": "Zed Kid",
+                        "slug": "zkid",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#ec4899",
+                        "icon": "star",
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:8>",
+                        "name": "Platform",
+                        "slug": "platform",
+                        "description": "Short",
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:4>",
+                            "name": "Leo Leaver",
+                            "email": "leo@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 2,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 50
+                    },
+                    {
+                        "id": "<id:initiative:9>",
+                        "name": "Half",
+                        "slug": "half",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 8,
+                        "completed_issues": 1,
+                        "completion_percent": 13
+                    },
+                    {
+                        "id": "<id:initiative:10>",
+                        "name": "Finished",
+                        "slug": "finished",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-01-10T08:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:11>",
+                        "name": "Retro",
+                        "slug": "retro",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#64748b",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-20T10:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:12>",
+                        "name": "Dropped",
+                        "slug": "dropped",
+                        "description": null,
+                        "state": "canceled",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-10T08:30:00+00:00",
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": null
+                }
+            },
+            "url": "/initiatives?state="
+        }
+    },
+    {
+        "name": "state_completed_owner_nobody_matches",
+        "uri": "/initiatives?state=completed&owner=@user.ola",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": "completed",
+                    "owner": "<user:ola>"
+                }
+            },
+            "url": "/initiatives?owner=<id>&state=completed"
+        }
+    },
+    {
+        "name": "owner_mia",
+        "uri": "/initiatives?owner=@user.mia",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Another",
+                        "slug": "another",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:2>",
+                        "name": "Dropped",
+                        "slug": "dropped",
+                        "description": null,
+                        "state": "canceled",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-10T08:30:00+00:00",
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": "<user:mia>"
+                }
+            },
+            "url": "/initiatives?owner=<id>"
+        }
+    },
+    {
+        "name": "owner_not_digits",
+        "uri": "/initiatives?owner=abc",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Another",
+                        "slug": "another",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:2>",
+                        "name": "Growth",
+                        "slug": "growth",
+                        "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larg",
+                        "state": "active",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "start_date": "2026-01-01",
+                        "target_date": "2026-12-31",
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:2>",
+                            "name": "Ola Owner",
+                            "email": "ola@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 3,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 43
+                    },
+                    {
+                        "id": "<id:initiative:3>",
+                        "name": "Platform Sub",
+                        "slug": "sub",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:1>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:4>",
+                        "name": "Orphan",
+                        "slug": "orphan",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:3>",
+                            "name": "Eve Elsewhere",
+                            "email": "eve@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:2>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:5>",
+                        "name": "Att",
+                        "slug": "att",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:6>",
+                        "name": "Upd",
+                        "slug": "upd",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:7>",
+                        "name": "Zed Kid",
+                        "slug": "zkid",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#ec4899",
+                        "icon": "star",
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:8>",
+                        "name": "Platform",
+                        "slug": "platform",
+                        "description": "Short",
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:4>",
+                            "name": "Leo Leaver",
+                            "email": "leo@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 2,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 50
+                    },
+                    {
+                        "id": "<id:initiative:9>",
+                        "name": "Half",
+                        "slug": "half",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 8,
+                        "completed_issues": 1,
+                        "completion_percent": 13
+                    },
+                    {
+                        "id": "<id:initiative:10>",
+                        "name": "Finished",
+                        "slug": "finished",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-01-10T08:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:11>",
+                        "name": "Retro",
+                        "slug": "retro",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#64748b",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-20T10:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:12>",
+                        "name": "Dropped",
+                        "slug": "dropped",
+                        "description": null,
+                        "state": "canceled",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-10T08:30:00+00:00",
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": null
+                }
+            },
+            "url": "/initiatives?owner=abc"
+        }
+    },
+    {
+        "name": "owner_negative",
+        "uri": "/initiatives?owner=-1",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Another",
+                        "slug": "another",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:2>",
+                        "name": "Growth",
+                        "slug": "growth",
+                        "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larg",
+                        "state": "active",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "start_date": "2026-01-01",
+                        "target_date": "2026-12-31",
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:2>",
+                            "name": "Ola Owner",
+                            "email": "ola@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 3,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 43
+                    },
+                    {
+                        "id": "<id:initiative:3>",
+                        "name": "Platform Sub",
+                        "slug": "sub",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:1>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:4>",
+                        "name": "Orphan",
+                        "slug": "orphan",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:3>",
+                            "name": "Eve Elsewhere",
+                            "email": "eve@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:2>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:5>",
+                        "name": "Att",
+                        "slug": "att",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:6>",
+                        "name": "Upd",
+                        "slug": "upd",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:7>",
+                        "name": "Zed Kid",
+                        "slug": "zkid",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#ec4899",
+                        "icon": "star",
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:8>",
+                        "name": "Platform",
+                        "slug": "platform",
+                        "description": "Short",
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:4>",
+                            "name": "Leo Leaver",
+                            "email": "leo@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 2,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 50
+                    },
+                    {
+                        "id": "<id:initiative:9>",
+                        "name": "Half",
+                        "slug": "half",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 8,
+                        "completed_issues": 1,
+                        "completion_percent": 13
+                    },
+                    {
+                        "id": "<id:initiative:10>",
+                        "name": "Finished",
+                        "slug": "finished",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-01-10T08:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:11>",
+                        "name": "Retro",
+                        "slug": "retro",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#64748b",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-20T10:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:12>",
+                        "name": "Dropped",
+                        "slug": "dropped",
+                        "description": null,
+                        "state": "canceled",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-10T08:30:00+00:00",
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": null
+                }
+            },
+            "url": "/initiatives?owner=-1"
+        }
+    },
+    {
+        "name": "owner_fraction",
+        "uri": "/initiatives?owner=1.5",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Another",
+                        "slug": "another",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:2>",
+                        "name": "Growth",
+                        "slug": "growth",
+                        "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larg",
+                        "state": "active",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "start_date": "2026-01-01",
+                        "target_date": "2026-12-31",
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:2>",
+                            "name": "Ola Owner",
+                            "email": "ola@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 3,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 43
+                    },
+                    {
+                        "id": "<id:initiative:3>",
+                        "name": "Platform Sub",
+                        "slug": "sub",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:1>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:4>",
+                        "name": "Orphan",
+                        "slug": "orphan",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:3>",
+                            "name": "Eve Elsewhere",
+                            "email": "eve@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:2>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:5>",
+                        "name": "Att",
+                        "slug": "att",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:6>",
+                        "name": "Upd",
+                        "slug": "upd",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:7>",
+                        "name": "Zed Kid",
+                        "slug": "zkid",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#ec4899",
+                        "icon": "star",
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:8>",
+                        "name": "Platform",
+                        "slug": "platform",
+                        "description": "Short",
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:4>",
+                            "name": "Leo Leaver",
+                            "email": "leo@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 2,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 50
+                    },
+                    {
+                        "id": "<id:initiative:9>",
+                        "name": "Half",
+                        "slug": "half",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 8,
+                        "completed_issues": 1,
+                        "completion_percent": 13
+                    },
+                    {
+                        "id": "<id:initiative:10>",
+                        "name": "Finished",
+                        "slug": "finished",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-01-10T08:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:11>",
+                        "name": "Retro",
+                        "slug": "retro",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#64748b",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-20T10:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:12>",
+                        "name": "Dropped",
+                        "slug": "dropped",
+                        "description": null,
+                        "state": "canceled",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-10T08:30:00+00:00",
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": null
+                }
+            },
+            "url": "/initiatives?owner=<id>.5"
+        }
+    },
+    {
+        "name": "owner_empty",
+        "uri": "/initiatives?owner=",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Another",
+                        "slug": "another",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:2>",
+                        "name": "Growth",
+                        "slug": "growth",
+                        "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larg",
+                        "state": "active",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "start_date": "2026-01-01",
+                        "target_date": "2026-12-31",
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:2>",
+                            "name": "Ola Owner",
+                            "email": "ola@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 3,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 43
+                    },
+                    {
+                        "id": "<id:initiative:3>",
+                        "name": "Platform Sub",
+                        "slug": "sub",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:1>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:4>",
+                        "name": "Orphan",
+                        "slug": "orphan",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:3>",
+                            "name": "Eve Elsewhere",
+                            "email": "eve@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:2>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:5>",
+                        "name": "Att",
+                        "slug": "att",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:6>",
+                        "name": "Upd",
+                        "slug": "upd",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:7>",
+                        "name": "Zed Kid",
+                        "slug": "zkid",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#ec4899",
+                        "icon": "star",
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:8>",
+                        "name": "Platform",
+                        "slug": "platform",
+                        "description": "Short",
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:4>",
+                            "name": "Leo Leaver",
+                            "email": "leo@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 2,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 50
+                    },
+                    {
+                        "id": "<id:initiative:9>",
+                        "name": "Half",
+                        "slug": "half",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 8,
+                        "completed_issues": 1,
+                        "completion_percent": 13
+                    },
+                    {
+                        "id": "<id:initiative:10>",
+                        "name": "Finished",
+                        "slug": "finished",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-01-10T08:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:11>",
+                        "name": "Retro",
+                        "slug": "retro",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#64748b",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-20T10:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:12>",
+                        "name": "Dropped",
+                        "slug": "dropped",
+                        "description": null,
+                        "state": "canceled",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-10T08:30:00+00:00",
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": null
+                }
+            },
+            "url": "/initiatives?owner="
+        }
+    },
+    {
+        "name": "owner_zero",
+        "uri": "/initiatives?owner=0",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": 0
+                }
+            },
+            "url": "/initiatives?owner=<id>"
+        }
+    },
+    {
+        "name": "owner_huge",
+        "uri": "/initiatives?owner=99999999999999999999",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": 9223372036854775807
+                }
+            },
+            "url": "/initiatives?owner=<id>"
+        }
+    },
+    {
+        "name": "state_and_owner_as_arrays",
+        "uri": "/initiatives?state[]=active&owner[]=1",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Another",
+                        "slug": "another",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:2>",
+                        "name": "Growth",
+                        "slug": "growth",
+                        "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larg",
+                        "state": "active",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "start_date": "2026-01-01",
+                        "target_date": "2026-12-31",
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:2>",
+                            "name": "Ola Owner",
+                            "email": "ola@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 3,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 43
+                    },
+                    {
+                        "id": "<id:initiative:3>",
+                        "name": "Platform Sub",
+                        "slug": "sub",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:1>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:4>",
+                        "name": "Orphan",
+                        "slug": "orphan",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:3>",
+                            "name": "Eve Elsewhere",
+                            "email": "eve@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:2>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:5>",
+                        "name": "Att",
+                        "slug": "att",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:6>",
+                        "name": "Upd",
+                        "slug": "upd",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:7>",
+                        "name": "Zed Kid",
+                        "slug": "zkid",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#ec4899",
+                        "icon": "star",
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:8>",
+                        "name": "Platform",
+                        "slug": "platform",
+                        "description": "Short",
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:4>",
+                            "name": "Leo Leaver",
+                            "email": "leo@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 2,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 50
+                    },
+                    {
+                        "id": "<id:initiative:9>",
+                        "name": "Half",
+                        "slug": "half",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 8,
+                        "completed_issues": 1,
+                        "completion_percent": 13
+                    },
+                    {
+                        "id": "<id:initiative:10>",
+                        "name": "Finished",
+                        "slug": "finished",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-01-10T08:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:11>",
+                        "name": "Retro",
+                        "slug": "retro",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#64748b",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-20T10:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:12>",
+                        "name": "Dropped",
+                        "slug": "dropped",
+                        "description": null,
+                        "state": "canceled",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-10T08:30:00+00:00",
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": null
+                }
+            },
+            "url": "/initiatives?owner%5B0%5D=1&state%5B0%5D=active"
+        }
+    },
+    {
+        "name": "state_planned_owner_leo",
+        "uri": "/initiatives?state=planned&owner=@user.leo",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Platform",
+                        "slug": "platform",
+                        "description": "Short",
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Leo Leaver",
+                            "email": "leo@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:1>",
+                        "projects_count": 2,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 50
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": "planned",
+                    "owner": "<user:leo>"
+                }
+            },
+            "url": "/initiatives?owner=<id>&state=planned"
+        }
+    },
+    {
+        "name": "empty_workspace",
+        "uri": "/initiatives",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Zed Empty",
+                        "email": "zed@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Empty Init",
+                    "slug": "p37-empty-init",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Empty Init",
+                        "slug": "p37-empty-init",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "owner"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Zed Empty",
+                        "email": "zed@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": null
+                }
+            },
+            "url": "/initiatives"
+        }
+    },
+    {
+        "name": "as_guest",
+        "uri": "/initiatives",
+        "status": 200,
+        "page": {
+            "component": "initiatives/Index",
+            "props": {
+                "errors": {},
+                "name": "Dermolinear",
+                "auth": {
+                    "user": {
+                        "id": "<id:user:1>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test",
+                        "telegram_username": null,
+                        "email_verified_at": "2026-03-02T09:01:00.000000Z",
+                        "github_id": null,
+                        "github_login": null,
+                        "github_avatar_url": null,
+                        "two_factor_confirmed_at": null,
+                        "created_at": "2026-03-02T09:01:00.000000Z",
+                        "updated_at": "2026-03-02T09:01:00.000000Z"
+                    }
+                },
+                "workspace": {
+                    "id": "<id:workspace:1>",
+                    "name": "Init Lab",
+                    "slug": "p37-init-lab",
+                    "color": "#6366f1",
+                    "logo_url": null,
+                    "teams": [
+                        {
+                            "id": "<id:team:1>",
+                            "name": "Core",
+                            "key": "PRJ",
+                            "icon": null,
+                            "color": "#6366f1",
+                            "current_cycle_number": null,
+                            "upcoming_cycle_number": null
+                        }
+                    ],
+                    "favourites": []
+                },
+                "user_workspaces": [
+                    {
+                        "id": "<id:user_workspace:1>",
+                        "name": "Init Lab",
+                        "slug": "p37-init-lab",
+                        "color": "#6366f1",
+                        "logo_url": null,
+                        "role": "guest"
+                    }
+                ],
+                "sidebarOpen": true,
+                "initiatives": [
+                    {
+                        "id": "<id:initiative:1>",
+                        "name": "Another",
+                        "slug": "another",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:2>",
+                        "name": "Growth",
+                        "slug": "growth",
+                        "description": "Crecimiento del ñandú <b>sin límites</b>: una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larguísima que sigue y sigue. una descripción larg",
+                        "state": "active",
+                        "color": "#0ea5e9",
+                        "icon": "rocket",
+                        "start_date": "2026-01-01",
+                        "target_date": "2026-12-31",
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:2>",
+                            "name": "Ola Owner",
+                            "email": "ola@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 3,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 43
+                    },
+                    {
+                        "id": "<id:initiative:3>",
+                        "name": "Platform Sub",
+                        "slug": "sub",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:1>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:4>",
+                        "name": "Orphan",
+                        "slug": "orphan",
+                        "description": null,
+                        "state": "active",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:3>",
+                            "name": "Eve Elsewhere",
+                            "email": "eve@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:2>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:5>",
+                        "name": "Att",
+                        "slug": "att",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:6>",
+                        "name": "Upd",
+                        "slug": "upd",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:7>",
+                        "name": "Zed Kid",
+                        "slug": "zkid",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#ec4899",
+                        "icon": "star",
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:8>",
+                        "name": "Platform",
+                        "slug": "platform",
+                        "description": "Short",
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": {
+                            "id": "<id:owner:4>",
+                            "name": "Leo Leaver",
+                            "email": "leo@init.test"
+                        },
+                        "parent_initiative_id": "<id:parent_initiative:3>",
+                        "projects_count": 2,
+                        "total_issues": 6,
+                        "completed_issues": 3,
+                        "completion_percent": 50
+                    },
+                    {
+                        "id": "<id:initiative:9>",
+                        "name": "Half",
+                        "slug": "half",
+                        "description": null,
+                        "state": "planned",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": null,
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 8,
+                        "completed_issues": 1,
+                        "completion_percent": 13
+                    },
+                    {
+                        "id": "<id:initiative:10>",
+                        "name": "Finished",
+                        "slug": "finished",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-01-10T08:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:11>",
+                        "name": "Retro",
+                        "slug": "retro",
+                        "description": null,
+                        "state": "completed",
+                        "color": "#64748b",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-20T10:00:00+00:00",
+                        "owner": null,
+                        "parent_initiative_id": null,
+                        "projects_count": 0,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    },
+                    {
+                        "id": "<id:initiative:12>",
+                        "name": "Dropped",
+                        "slug": "dropped",
+                        "description": null,
+                        "state": "canceled",
+                        "color": "#6366f1",
+                        "icon": null,
+                        "start_date": null,
+                        "target_date": null,
+                        "completed_at": "2026-02-10T08:30:00+00:00",
+                        "owner": {
+                            "id": "<id:owner:1>",
+                            "name": "Mia Member",
+                            "email": "mia@init.test"
+                        },
+                        "parent_initiative_id": null,
+                        "projects_count": 1,
+                        "total_issues": 0,
+                        "completed_issues": 0,
+                        "completion_percent": 0
+                    }
+                ],
+                "states": {
+                    "planned": "Planned",
+                    "active": "Active",
+                    "completed": "Completed",
+                    "canceled": "Canceled"
+                },
+                "members": [
+                    {
+                        "id": "<id:member:1>",
+                        "name": "Dan Admin",
+                        "email": "dan@init.test"
+                    },
+                    {
+                        "id": "<id:member:2>",
+                        "name": "Gus Guest",
+                        "email": "gus@init.test"
+                    },
+                    {
+                        "id": "<id:member:3>",
+                        "name": "Leo Leaver",
+                        "email": "leo@init.test"
+                    },
+                    {
+                        "id": "<id:member:4>",
+                        "name": "Mia Member",
+                        "email": "mia@init.test"
+                    },
+                    {
+                        "id": "<id:member:5>",
+                        "name": "Ola Owner",
+                        "email": "ola@init.test"
+                    }
+                ],
+                "filters": {
+                    "state": null,
+                    "owner": null
+                }
+            },
+            "url": "/initiatives"
+        }
+    }
+]

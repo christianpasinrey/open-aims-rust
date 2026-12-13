@@ -2,16 +2,15 @@
 //! the function the web route and `issues-update` use: stamps, milestone rule, activity, one
 //! transaction.
 
+use super::lookup;
 use async_trait::async_trait;
 use laravel::validation::Sometimes;
 use serde_json::{Value, json};
 
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
-use crate::modules::issues::identifier;
-use crate::modules::issues::models::Issue;
 use crate::modules::issues::write::{IssueEdit, save_update};
-use crate::modules::teams::models::{Team, WorkflowState};
+use crate::modules::teams::models::WorkflowState;
 use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "Convenience over issues.update — transition an issue to a state by name \
@@ -71,11 +70,8 @@ async fn issues_transition(ctx: &McpContext, arguments: &Value) -> Result<Value,
     let args = validate(&IssuesTransition, arguments)?;
 
     let raw_identifier = args.get("identifier").map(php_string).unwrap_or_default();
-    let (key, number) = identifier::parse(&raw_identifier)
-        .ok_or_else(|| ToolError::failed("the identifier rule admitted a malformed identifier"))?;
-    let Some(team) = ws.query::<Team>().filter(Team::key.eq(&key)).first().await? else {
-        return Err(ToolError::message(format!("Team '{key}' not found.")));
-    };
+    let (key, number) = lookup::parse(&raw_identifier)?;
+    let team = lookup::team(&ws, &key).await?;
 
     let to = args.get("to").map(php_string).unwrap_or_default();
     let Some(state) = ws
@@ -98,20 +94,17 @@ async fn issues_transition(ctx: &McpContext, arguments: &Value) -> Result<Value,
         )));
     };
 
-    let Some(issue) = ws
-        .query::<Issue>()
-        .filter(Issue::team_id.eq(team.id) & Issue::number.eq(number))
-        .first()
-        .await?
-    else {
-        return Err(ToolError::message(format!("Issue {raw_identifier} not found.")));
-    };
+    // After the state, as PHP looks them up: a bad state wins over a missing issue.
+    let issue = lookup::issue(&ws, &team, number, &raw_identifier).await?;
 
     let edit = IssueEdit {
         workflow_state_id: Sometimes::Present(state.id),
         ..IssueEdit::default()
     };
-    save_update(&ws, &issue, edit, Some(&state), None).await?;
+    // Trashed since the lookup above (a project trash takes its issues): the lookup's answer.
+    save_update(&ws, &issue, edit, Some(&state), None)
+        .await
+        .map_err(|error| lookup::not_found_since_lookup(error, || format!("Issue {raw_identifier} not found.")))?;
 
     Ok(json!({
         "identifier": format!("{}-{}", team.key, issue.number),

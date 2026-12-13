@@ -664,6 +664,41 @@ async fn deleting_a_file_resource_removes_the_row_the_media_and_the_file(app: Ap
     Ok(())
 }
 
+/// PHP's route has `whereNumber('id')`: only ASCII digits name a resource. The port read `{id}` as a
+/// `u64`, whose parse also takes `+5` (task 3.5 review M-2, aligned at the Phase 3 close-out with the
+/// project and cycle routes through `media::forms::route_id`). Digits past `u64` name nothing (D37).
+#[laravel::test]
+async fn a_resource_id_is_ascii_digits_only(app: Application) -> laravel::Result<()> {
+    let world = World::new(&app).await?;
+    app.post("/issues/ENG-1/resources")
+        .acting_as(&world.a.user)
+        .header("accept", "application/json")
+        .json(json!({ "type": "link", "name": "kept", "url": "https://example.test/x" }))
+        .await
+        .assert_redirect();
+    let resource = IssueResource::query().first().await?.expect("the link");
+
+    let delete = |id: String| {
+        app.delete(format!("/issues/ENG-1/resources/{id}"))
+            .acting_as(&world.a.user)
+            .header("accept", "application/json")
+    };
+    for id in [
+        format!("+{}", resource.id),
+        format!("-{}", resource.id),
+        format!("{}.0", resource.id),
+        "99999999999999999999999".to_owned(),
+    ] {
+        let response = delete(id.clone()).await;
+        assert_eq!(response.status().as_u16(), 404, "{id}");
+        assert_eq!(IssueResource::query().count().await?, 1, "{id}: nothing removed");
+    }
+    // Leading zeros are digits: PHP's `\d+` then `(int)` names the same resource.
+    delete(format!("00{}", resource.id)).await.assert_redirect();
+    assert_eq!(IssueResource::query().count().await?, 0);
+    Ok(())
+}
+
 /// A route that exists only in this test: it runs the media layer's own transaction (`files::attach`
 /// inside `files::transaction`) and fails after the file was written, which no request to the real
 /// route can make happen. `?fail=0` lets the same work commit.

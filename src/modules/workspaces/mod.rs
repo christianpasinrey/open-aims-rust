@@ -1,6 +1,7 @@
 pub mod handlers;
 pub mod mails;
 pub mod mcp;
+pub mod members;
 pub mod models;
 pub mod routes;
 

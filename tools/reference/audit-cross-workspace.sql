@@ -155,7 +155,37 @@ SELECT 'reactions.user_id -> member of the row''s workspace' AS relation, COUNT(
 UNION ALL
 SELECT 'attachments.uploaded_by_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
        COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.uploaded_by_user_id AND m.workspace_id = (SELECT c_iss.workspace_id FROM issues c_iss WHERE c_iss.id = c.issue_id))), 0) AS not_a_member
-  FROM attachments c WHERE c.uploaded_by_user_id IS NOT NULL;
+  FROM attachments c WHERE c.uploaded_by_user_id IS NOT NULL
+-- Phase 3 close-out: the members of projects, initiatives and views, and the authors of project
+-- activity and of project and cycle resources.
+UNION ALL
+SELECT 'project_members.user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.user_id AND m.workspace_id = (SELECT c_pro.workspace_id FROM projects c_pro WHERE c_pro.id = c.project_id))), 0) AS not_a_member
+  FROM project_members c WHERE c.user_id IS NOT NULL
+UNION ALL
+SELECT 'project_activities.actor_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.actor_user_id AND m.workspace_id = (SELECT c_pro.workspace_id FROM projects c_pro WHERE c_pro.id = c.project_id))), 0) AS not_a_member
+  FROM project_activities c WHERE c.actor_user_id IS NOT NULL
+UNION ALL
+SELECT 'project_resources.created_by_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.created_by_user_id AND m.workspace_id = (SELECT c_pro.workspace_id FROM projects c_pro WHERE c_pro.id = c.project_id))), 0) AS not_a_member
+  FROM project_resources c WHERE c.created_by_user_id IS NOT NULL
+UNION ALL
+SELECT 'cycle_resources.created_by_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.created_by_user_id AND m.workspace_id = (SELECT (SELECT c_tea.workspace_id FROM teams c_tea WHERE c_tea.id = c_cyc.team_id) FROM cycles c_cyc WHERE c_cyc.id = c.cycle_id))), 0) AS not_a_member
+  FROM cycle_resources c WHERE c.created_by_user_id IS NOT NULL
+UNION ALL
+SELECT 'initiatives.owner_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.owner_user_id AND m.workspace_id = c.workspace_id)), 0) AS not_a_member
+  FROM initiatives c WHERE c.owner_user_id IS NOT NULL
+UNION ALL
+SELECT 'initiative_members.user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.user_id AND m.workspace_id = (SELECT c_ini.workspace_id FROM initiatives c_ini WHERE c_ini.id = c.initiative_id))), 0) AS not_a_member
+  FROM initiative_members c WHERE c.user_id IS NOT NULL
+UNION ALL
+SELECT 'issue_views.owner_user_id -> member of the row''s workspace' AS relation, COUNT(*) AS rows_checked,
+       COALESCE(SUM(NOT EXISTS (SELECT 1 FROM workspace_members m WHERE m.user_id = c.owner_user_id AND m.workspace_id = c.workspace_id)), 0) AS not_a_member
+  FROM issue_views c WHERE c.owner_user_id IS NOT NULL;
 
 -- Part 3 (Phase 2 close-out): the polymorphic owners. An orphan is a row whose owner row is missing
 -- or whose type names no owner PHP has (`media` of `IssueResource`, `ProjectResource` or
@@ -177,3 +207,22 @@ SELECT 'plans.planable_id -> issues or projects' AS relation, COUNT(*) AS rows_c
            WHEN 'App\\Modules\\Projects\\Models\\Project' THEN NOT EXISTS (SELECT 1 FROM projects x WHERE x.id = c.planable_id)
            ELSE 1 END), 0) AS orphan_rows
   FROM plans c;
+
+-- Part 4 (Phase 3 close-out, informational): the schemes of stored link URLs. The pages link only
+-- http(s) (`safeHref`); PHP's `url` rule (and the port's, the framework's) accepts many schemes, so a
+-- row with another scheme is shown as text. Counts per table and scheme, no URL.
+
+SELECT 'issue_resources.url' AS source, SUBSTRING_INDEX(url, ':', 1) AS scheme, COUNT(*) AS rows_found
+  FROM issue_resources WHERE url IS NOT NULL GROUP BY scheme
+UNION ALL
+SELECT 'project_resources.url', SUBSTRING_INDEX(url, ':', 1), COUNT(*)
+  FROM project_resources WHERE url IS NOT NULL GROUP BY 2
+UNION ALL
+SELECT 'cycle_resources.url', SUBSTRING_INDEX(url, ':', 1), COUNT(*)
+  FROM cycle_resources WHERE url IS NOT NULL GROUP BY 2
+UNION ALL
+SELECT 'issue_activities.payload.resource_url', SUBSTRING_INDEX(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.resource_url')), ':', 1), COUNT(*)
+  FROM issue_activities WHERE JSON_EXTRACT(payload, '$.resource_url') IS NOT NULL GROUP BY 2
+UNION ALL
+SELECT 'project_activities.payload.resource_url', SUBSTRING_INDEX(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.resource_url')), ':', 1), COUNT(*)
+  FROM project_activities WHERE JSON_EXTRACT(payload, '$.resource_url') IS NOT NULL GROUP BY 2;

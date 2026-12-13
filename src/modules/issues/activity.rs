@@ -16,12 +16,12 @@ use crate::core::workspace::CurrentWorkspace;
 use crate::models::User;
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::models::{Issue, IssueActivity};
+use crate::modules::issues::priority::priority_name;
 use crate::modules::projects::models::{Project, ProjectMilestone};
 use crate::modules::teams::models::{IssueLabel, Label, WorkflowState};
 use crate::modules::workspaces::models::WorkspaceMember;
 
 /// `IssuePriority` labels, indexed by value.
-const PRIORITIES: [&str; 5] = ["No priority", "Urgent", "High", "Medium", "Low"];
 
 #[derive(Fill)]
 #[fills(IssueActivity)]
@@ -152,8 +152,9 @@ async fn state_json(ws: &CurrentWorkspace, id: u64) -> laravel::Result<Value> {
     ))
 }
 
+/// PHP's recorder writes "—" for a value outside the table.
 fn priority_label(priority: u8) -> &'static str {
-    PRIORITIES.get(usize::from(priority)).copied().unwrap_or("—")
+    priority_name(priority).unwrap_or("—")
 }
 
 /// Diffs the stored `issue` (read back after the write, labels already synced) against `before`
@@ -284,10 +285,17 @@ pub async fn record(
         .copied()
         .filter(|id| !after.contains(id))
         .collect();
+    // Every label of the diff in one query.
+    let changed: Vec<u64> = added.iter().chain(&removed).copied().collect();
+    let labels: Vec<Label> = if changed.is_empty() {
+        Vec::new()
+    } else {
+        ws.query::<Label>().filter(Label::id.is_in(changed)).get().await?
+    };
     for (kind, ids) in [("label_added", added), ("label_removed", removed)] {
         for id in ids {
             // PHP skips a label it cannot load; through the door that includes one of another workspace.
-            let Some(label) = ws.query::<Label>().filter(Label::id.eq(id)).first().await? else {
+            let Some(label) = labels.iter().find(|label| label.id == id) else {
                 continue;
             };
             let payload = json!({ "label_id": id, "label_name": label.name, "label_color": label.color });

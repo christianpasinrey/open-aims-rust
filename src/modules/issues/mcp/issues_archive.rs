@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::lookup::{IDENTIFIER_RULE, resolve_or_no_active_workspace, team_and_issue};
+use super::lookup::{IDENTIFIER_RULE, not_found_since_lookup, resolve_or_no_active_workspace, team_and_issue};
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::issues::write::write_archived;
@@ -59,7 +59,9 @@ async fn issues_archive(ctx: &McpContext, arguments: &Value) -> Result<Value, To
 
     // PHP: `! empty($data['unarchive'])` (so `"0"` and `false` archive).
     let at = args.filled("unarchive").is_none().then(|| laravel::now().into());
-    let issue = write_archived(&ws, &issue, at).await?;
+    let issue = write_archived(&ws, &issue, at)
+        .await
+        .map_err(|error| not_found_since_lookup(error, || format!("Issue {typed} not found.")))?;
 
     Ok(json!({
         "identifier": format!("{}-{}", team.key, issue.number),

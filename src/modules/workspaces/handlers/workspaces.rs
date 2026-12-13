@@ -13,6 +13,7 @@ use laravel::validation::{
 };
 use serde_json::{Map, Value, json};
 
+use crate::actions::deadlocks::{outermost, retrying_deadlocks};
 use crate::core::workspace::{CurrentWorkspace, SESSION_KEY, memberships_of};
 use crate::http::handlers::auth::intended_or;
 use crate::http::middleware::workspace_color;
@@ -118,10 +119,20 @@ pub async fn create_with_first_team(
     team: NewTeam,
     states: &[DefaultState],
 ) -> laravel::Result<CurrentWorkspace> {
-    db::transaction(async |_| {
-        let ws = CurrentWorkspace::create_workspace(owner_user_id, name, join_policy).await?;
-        create_team_with(&ws, team, states).await?;
-        Ok(ws)
+    // Run again after a deadlock, as every root of team creation (task 3.11, review I1): the whole
+    // onboarding rolls back and starts again from the same input (a new workspace row and slug); the
+    // session is written by the caller after the commit.
+    retrying_deadlocks(|| {
+        let team = team.clone();
+        async move {
+            db::transaction(async |transaction| {
+                outermost(transaction.level())?;
+                let ws = CurrentWorkspace::create_workspace(owner_user_id, name, join_policy).await?;
+                create_team_with(&ws, team.clone(), states).await?;
+                Ok(ws)
+            })
+            .await
+        }
     })
     .await
 }

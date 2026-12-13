@@ -4,6 +4,7 @@
 //! The write, the labels, the activity and the plan are one `write::save_edit` (one transaction,
 //! decision D17): the same function the web route's `save_update` is, so the two cannot drift.
 
+use super::lookup;
 use async_trait::async_trait;
 use laravel::time::civil::Date;
 use laravel::validation::Sometimes;
@@ -12,14 +13,15 @@ use serde_json::{Value, json};
 use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
-use crate::modules::issues::identifier;
-use crate::modules::issues::models::Issue;
-use crate::modules::issues::refs::{find_issue_by_identifier, project_milestone, team_labels, workspace_member};
-use crate::modules::issues::write::{IssueEdit, save_edit};
+use crate::modules::issues::refs::{
+    find_issue_by_identifier, issue_not_found_text, milestone_not_found, project_milestone, team_labels,
+};
+use crate::modules::issues::write::{IssueEdit, MilestoneNotInProject, ParentGone, save_edit};
 use crate::modules::plans::attach::PlanDraft;
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::projects::models::Project;
-use crate::modules::teams::models::{Team, WorkflowState};
+use crate::modules::teams::models::WorkflowState;
+use crate::modules::workspaces::mcp::members::workspace_member;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "Partial update of an issue. Send only the fields you want to change. State transitions \
@@ -190,19 +192,10 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     }
 
     let raw_identifier = args.get("identifier").map(php_string).unwrap_or_default();
-    let (key, number) = identifier::parse(&raw_identifier)
-        .ok_or_else(|| ToolError::failed("the identifier rule admitted a malformed identifier"))?;
-    let Some(team) = ws.query::<Team>().filter(Team::key.eq(&key)).first().await? else {
-        return Err(ToolError::message(format!("Team '{key}' not found.")));
-    };
-    let Some(issue) = ws
-        .query::<Issue>()
-        .filter(Issue::team_id.eq(team.id) & Issue::number.eq(number))
-        .first()
-        .await?
-    else {
-        return Err(ToolError::message(format!("Issue {raw_identifier} not found.")));
-    };
+    // The typed key, not the team's own, names the team in a later message, as in PHP.
+    let (key, number) = lookup::parse(&raw_identifier)?;
+    let team = lookup::team(&ws, &key).await?;
+    let issue = lookup::issue(&ws, &team, number, &raw_identifier).await?;
 
     // PHP's `$changes`, in the order PHP fills it: this is also the order of `updated_fields`.
     let mut edit = IssueEdit::default();
@@ -273,7 +266,9 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         updated.push("assignee_user_id");
     }
 
+    let mut parent_typed = None;
     if let Some(parent) = args.present("parent") {
+        parent_typed = Some(php_string(parent));
         let parent_id = match args.filled("parent") {
             None => None,
             Some(_) => {
@@ -324,8 +319,10 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         updated.push("cycle_id");
     }
 
+    let mut milestone_reference = None;
     if let Some(milestone) = args.present("milestone") {
         let reference = (!milestone.is_null()).then(|| php_string(milestone));
+        milestone_reference.clone_from(&reference);
         let milestone_id = match reference.as_deref().filter(|text| !php_trim(text).is_empty()) {
             None => None,
             // Resolved against the project the issue will have after this call, so `project_slug`
@@ -366,7 +363,33 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         });
 
     let label_ids = labels.as_ref().map(|labels| labels.ids.as_slice());
-    let plan = save_edit(&ws, &issue, edit, new_state.as_ref(), label_ids, plan).await?;
+    let plan = match save_edit(&ws, &issue, edit, new_state.as_ref(), label_ids, plan).await {
+        Ok(plan) => plan,
+        Err(error) => match (error.downcast_ref::<MilestoneNotInProject>(), &milestone_reference) {
+            // The milestone was resolved against the project read above; the issue was moved before
+            // the lock (review M11). Answer as if it had been resolved against the project it is in.
+            (Some(refused), Some(reference)) => {
+                return Err(ToolError::Message(
+                    milestone_not_found(&ws, refused.project_id, reference).await?,
+                ));
+            }
+            // The parent resolved above was trashed since (a project trash takes it): the parent
+            // lookup's own answer, as if it had not been found then.
+            _ if error.downcast_ref::<ParentGone>().is_some() => {
+                let typed = parent_typed.as_deref().unwrap_or_default();
+                return Err(ToolError::Message(format!(
+                    "Parent issue: {}",
+                    issue_not_found_text(typed)
+                )));
+            }
+            // Trashed since the lookup above (a project trash takes its issues): the lookup's answer.
+            _ => {
+                return Err(lookup::not_found_since_lookup(error, || {
+                    format!("Issue {raw_identifier} not found.")
+                }));
+            }
+        },
+    };
 
     Ok(json!({
         "identifier": format!("{}-{}", team.key, issue.number),

@@ -4,10 +4,13 @@
 //! workspace creation and the `teams-create` tool later): the team and its states are written in one
 //! transaction, so a failure while provisioning leaves no team behind.
 
+use std::collections::HashSet;
+
 use laravel::db;
 use laravel::model::Fill;
 use laravel::validation::InvalidInput;
 
+use crate::actions::deadlocks::{outermost, retrying_deadlocks};
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::teams::models::{Team, WorkflowState};
 
@@ -91,13 +94,36 @@ struct StateRow {
 /// explicit one is normalised (upper case, letters and digits, at most 8) and not checked here:
 /// the table's unique index refuses a duplicate, and callers that want a friendly error check first
 /// (the form does). The caller decides who may create teams (PHP: workspace `owner` or `admin`).
+///
+/// The root of `POST /teams` and `teams-create`: the OUTERMOST transaction, run again after a
+/// deadlock ([`retrying_deadlocks`]).
 pub async fn create_team(ws: &CurrentWorkspace, input: NewTeam) -> laravel::Result<Team> {
-    create_team_with(ws, input, &DEFAULT_STATES).await
+    retrying_deadlocks(|| {
+        let input = input.clone();
+        async move {
+            db::transaction(async |transaction| {
+                outermost(transaction.level())?;
+                create_team_with(ws, input.clone(), &DEFAULT_STATES).await
+            })
+            .await
+        }
+    })
+    .await
 }
 
 /// [`create_team`] with the states to provision spelled out; the seam the rollback test uses.
+///
+/// Team creations of one workspace run one at a time (decision D54): the workspace row is locked
+/// first (`ws.lock_workspace`), so the key probes below, plain reads, see every team an earlier
+/// creator committed, and a create that loses the race to the same generated key waits for the
+/// winner's commit and then takes the next suffix (`DES`, then `DES2`) instead of answering "The key
+/// has already been taken.". Neither locking probes nor retrying on the unique index would do
+/// without new deadlocks (measured, framework-notes "Task 3.11"). Run it as the outermost
+/// transaction, or right after `create_workspace` in the onboarding transaction (whose workspace
+/// row that transaction inserted, so no one else can create teams in it).
 pub async fn create_team_with(ws: &CurrentWorkspace, input: NewTeam, states: &[DefaultState]) -> laravel::Result<Team> {
     db::transaction(async |_| {
+        ws.lock_workspace().await?;
         let name = php_trim(&input.name);
         let name = if name.is_empty() { "Team" } else { name };
         let key = match input.key.as_deref() {
@@ -225,16 +251,31 @@ fn generate_key(name: &str) -> String {
 
 /// PHP's `uniqueKey`: `base`, else `base` cut to leave room for a suffix 2 to 999, else the first 4
 /// characters plus the last 4 digits of the Unix time.
+///
+/// PHP reads once per candidate (up to 999 reads, all under the workspace lock here): the port reads
+/// the workspace's keys that start like every candidate does (the base cut to what a three-digit
+/// suffix leaves) once, and walks the same sequence in memory (review m4). The column compares
+/// case-insensitively, so the comparison here does too.
 async fn unique_key(ws: &CurrentWorkspace, base: &str) -> laravel::Result<String> {
     let base = if base.is_empty() { "TEAM" } else { base };
-    if !key_exists(ws, base).await? {
+    let common: String = base.chars().take(KEY_LENGTH - 3).collect();
+    let taken: HashSet<String> = ws
+        .query::<Team>()
+        .filter(Team::key.starts_with(&common))
+        .pluck(Team::key)
+        .await?
+        .into_iter()
+        .map(|key| key.to_ascii_uppercase())
+        .collect();
+    let free = |key: &str| !taken.contains(&key.to_ascii_uppercase());
+    if free(base) {
         return Ok(base.to_owned());
     }
     for number in 2..1000 {
         let suffix = number.to_string();
         let keep = KEY_LENGTH.saturating_sub(suffix.len()).max(1);
         let candidate = format!("{}{suffix}", base.chars().take(keep).collect::<String>());
-        if !key_exists(ws, &candidate).await? {
+        if free(&candidate) {
             return Ok(candidate);
         }
     }

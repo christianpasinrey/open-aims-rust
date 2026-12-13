@@ -31,8 +31,16 @@ import {
     Star,
 } from 'lucide-vue-next';
 import { resolveEmoji } from '@/lib/emoji';
+import { favouriteLink } from '@/lib/safeHref';
 import type { Favourite, FavouriteKind } from '@/composables/useFavourites';
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+    computed,
+    defineAsyncComponent,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+} from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 
 const WorkspaceJoinSearch = defineAsyncComponent(
@@ -655,7 +663,14 @@ function logout() {
                 <SidebarMenu v-show="favouritesOpen">
                     <SidebarMenuItem v-for="fav in favourites" :key="fav.id">
                         <SidebarMenuButton as-child :tooltip="fav.label">
-                            <Link :href="fav.href">
+                            <component
+                                :is="
+                                    favouriteLink(fav.href).element === 'link'
+                                        ? Link
+                                        : favouriteLink(fav.href).element
+                                "
+                                v-bind="favouriteLink(fav.href).attributes"
+                            >
                                 <span
                                     v-if="favouriteEmoji(fav)"
                                     class="text-[14px] leading-none"
@@ -673,7 +688,7 @@ function logout() {
                                     "
                                 />
                                 <span class="truncate">{{ fav.label }}</span>
-                            </Link>
+                            </component>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
                 </SidebarMenu>
@@ -1023,7 +1038,9 @@ function logout() {
 
                 <!-- Workspace search group (only when user has typed a query) -->
                 <template v-if="searchQuery.trim()">
-                    <div class="border-t border-border px-3 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <div
+                        class="border-t border-border px-3 pt-2.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+                    >
                         Workspaces
                     </div>
                     <div class="px-3 pb-3">
@@ -1093,7 +1110,6 @@ function logout() {
                 </form>
             </DialogContent>
         </Dialog>
-
     </Sidebar>
     <slot />
 </template>

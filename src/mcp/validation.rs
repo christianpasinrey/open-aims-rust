@@ -25,7 +25,7 @@ use super::{Tool, ToolError};
 pub type Rules = &'static [(&'static str, &'static str)];
 
 /// The rules this port implements, with Laravel's English messages.
-pub const PORTED: [&str; 14] = [
+pub const PORTED: [&str; 15] = [
     "required",
     "nullable",
     "string",
@@ -40,7 +40,14 @@ pub const PORTED: [&str; 14] = [
     "prohibited_unless",
     "sometimes",
     "date",
+    "after_or_equal",
 ];
+
+/// The most failing elements of one wildcard (`labels.*`) a failure reports (a deliberate
+/// deviation: Laravel lists them all, so a huge invalid array made a reply about twenty times the
+/// size of the request). The tools that cap an array cap it at 100 items, so for an array within
+/// that cap the reply is Laravel's.
+pub const MAX_ELEMENT_ERRORS: usize = 100;
 
 /// Rules that run even when the field is absent, blank or null, and stop the field's other rules
 /// when they fail (Laravel's implicit rules).
@@ -62,6 +69,11 @@ pub fn check_rules(rules: Rules) -> Result<(), String> {
                 "in" => !parameters.is_empty(),
                 "regex" => parameters.len() == 1 && translate_pcre(parameters[0]).is_ok(),
                 "prohibited_unless" => parameters.len() >= 2,
+                // Only another field the same rules declare (`after_or_equal:starts_at`): never a
+                // literal date, nor a word Laravel would read as a relative date (`today`).
+                "after_or_equal" => {
+                    parameters.len() == 1 && rules.iter().any(|(declared, _)| *declared == parameters[0])
+                }
                 _ => PORTED.contains(&name) && parameters.is_empty(),
             };
             if !well_formed {
@@ -105,17 +117,24 @@ fn validate_rules(arguments: &Value, rules: Rules) -> Result<Validated<'_>, Tool
         let parent = &pattern[..pattern.len() - 2];
         // An element is validated as it is iterated, under its own key, dots included: Laravel
         // escapes dots in data keys and reports the element as `labels.a.b`.
-        let elements: Vec<(String, &Value)> = match arguments.get(parent) {
-            Some(Value::Array(items)) => (0..)
-                .zip(items)
-                .map(|(index, item)| (index.to_string(), item))
-                .collect(),
-            Some(Value::Object(items)) => items.iter().map(|(key, item)| (key.clone(), item)).collect(),
-            _ => Vec::new(),
+        let elements: Box<dyn Iterator<Item = (String, &Value)>> = match arguments.get(parent) {
+            Some(Value::Array(items)) => Box::new((0..).zip(items).map(|(index, item)| (index.to_string(), item))),
+            Some(Value::Object(items)) => Box::new(items.iter().map(|(key, item)| (key.clone(), item))),
+            _ => Box::new(std::iter::empty()),
         };
+        let rules = parsed(field_rules);
+        let mut failing = 0;
         for (key, element) in elements {
-            let field = Field::new(Some(element), format!("{parent}.{key}"), parsed(field_rules));
-            field.check(arguments, &mut messages);
+            let before = messages.len();
+            Field::new(Some(element), format!("{parent}.{key}"), rules.clone()).check(arguments, &mut messages);
+            if messages.len() > before {
+                failing += 1;
+                // Deviation: Laravel reports every element; here a reply stops at the first
+                // `MAX_ELEMENT_ERRORS` failing ones, so its size cannot grow with a huge array.
+                if failing == MAX_ELEMENT_ERRORS {
+                    break;
+                }
+            }
         }
     }
 
@@ -247,6 +266,7 @@ impl<'a> Field<'a> {
             }
             "array" => value.is_array() || value.is_object(),
             "date" => is_valid_date(value),
+            "after_or_equal" => after_or_equal(value, arguments.get(parameters[0])),
             "min" => self.size() >= number(parameters[0]),
             "max" => self.size() <= number(parameters[0]),
             "in" => !(value.is_array() || value.is_object()) && parameters.contains(&php_string(value).as_str()),
@@ -290,6 +310,10 @@ impl<'a> Field<'a> {
             ("boolean", _) => format!("The {label} field must be true or false."),
             ("array", _) => format!("The {label} field must be an array."),
             ("date", _) => format!("The {label} field must be a valid date."),
+            ("after_or_equal", _) => format!(
+                "The {label} field must be a date after or equal to {}.",
+                parameters[0].replace('_', " ")
+            ),
             ("in", _) => format!("The selected {label} is invalid."),
             ("regex", _) => format!("The {label} field format is invalid."),
             ("prohibited_unless", _) => format!(
@@ -311,23 +335,35 @@ impl<'a> Field<'a> {
     }
 }
 
-/// Laravel's `date` rule, narrowed: PHP accepts whatever `strtotime` reads ("tomorrow", "next monday",
-/// "5 Jan 2026"); this accepts `YYYY-MM-DD`, optionally followed by a time (`HH:MM[:SS[.fraction]]`,
-/// after a space or a `T`), and the day must exist (`checkdate`). Recorded as a deviation.
-pub fn is_valid_date(value: &Value) -> bool {
+/// What the `date` rule reads, in the forms task 3.10's dump fixtures pin (`mcp-calls-planning.json`,
+/// `*_date_*` cases): `YYYY-MM-DD`, optionally followed, after a space or a `T`/`t`, by `HH:MM[:SS[.fraction]]`
+/// and then `Z`/`z` or an offset `+HH:MM`/`+HHMM`; the day must exist (`checkdate`).
+/// Recorded deviation: PHP's `strtotime` reads far more ("tomorrow", "03/16/2026", "2026-03-01 10:00:00 UTC", a
+/// bare number as a Unix time), and these are refused because their meaning is not pinned.
+struct DateParts {
+    year: i64,
+    month: i64,
+    day: i64,
+    hour: i64,
+    minute: i64,
+    second: i64,
+    /// Minutes east of UTC, as written (`0` for `Z` and for no offset).
+    offset: i64,
+}
+
+fn date_parts(text: &str) -> Option<DateParts> {
     static DATE: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(
-            r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ T](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]+)?)?)?$",
+            r"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[ Tt]([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:\.[0-9]+)?)?(?:[Zz]|([+-])([01][0-9]|2[0-3]):?([0-5][0-9]))?)?$",
         )
         .expect("a valid pattern")
     });
-    let Some(text) = value.as_str() else {
-        return false;
+    let parts = DATE.captures(text)?;
+    let number = |index: usize| {
+        parts
+            .get(index)
+            .map_or(0, |part| part.as_str().parse::<i64>().unwrap_or(0))
     };
-    let Some(parts) = DATE.captures(text) else {
-        return false;
-    };
-    let number = |index: usize| parts[index].parse::<u32>().unwrap_or(0);
     let (year, month, day) = (number(1), number(2), number(3));
     let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
     let longest = match month {
@@ -335,9 +371,78 @@ pub fn is_valid_date(value: &Value) -> bool {
         4 | 6 | 9 | 11 => 30,
         2 if leap => 29,
         2 => 28,
-        _ => return false,
+        _ => return None,
     };
-    year >= 1 && (1..=longest).contains(&day)
+    if year < 1 || !(1..=longest).contains(&day) {
+        return None;
+    }
+    let sign = if parts.get(7).is_some_and(|sign| sign.as_str() == "-") {
+        -1
+    } else {
+        1
+    };
+    Some(DateParts {
+        year,
+        month,
+        day,
+        hour: number(4),
+        minute: number(5),
+        second: number(6),
+        offset: sign * (number(8) * 60 + number(9)),
+    })
+}
+
+pub fn is_valid_date(value: &Value) -> bool {
+    value.as_str().and_then(date_parts).is_some()
+}
+
+/// What a tool stores for a date argument [`is_valid_date`] accepts: the wall-clock time as written, to the
+/// second, in UTC. PHP's Eloquent stores `2026-03-01T10:00:00+02:00` as `2026-03-01 10:00:00`: the offset is
+/// dropped, not converted (fixture cases `cycles_create_date_offset_*`). A date without a time is midnight. Every
+/// tool that stores a timestamp from MCP input goes through this one function.
+pub fn wall_clock_timestamp(text: &str) -> Option<laravel::time::Timestamp> {
+    let parts = date_parts(text)?;
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second
+    )
+    .parse()
+    .ok()
+}
+
+/// Laravel's `validateAfterOrEqual` against another field (`compareDates`): both sides become
+/// timestamps (`null` when not a date), and PHP compares them with `>=`. So a date passes against a
+/// missing, null or unreadable other side (`int >= null`), a value that is not a date fails against a
+/// date (`null >= int`) and passes against another non-date (`null >= null`), and a value that is
+/// neither a string nor a number always fails. "A date" is what [`is_valid_date`] accepts; the times
+/// compare to the second, as timestamps do.
+fn after_or_equal(value: &Value, other: Option<&Value>) -> bool {
+    if !(value.is_string() || value.is_number()) {
+        return false;
+    }
+    match (instant(value), other.and_then(instant)) {
+        (Some(own), Some(other)) => own >= other,
+        (_, None) => true,
+        (None, Some(_)) => false,
+    }
+}
+
+/// The seconds since the epoch of a date [`is_valid_date`] accepts, offset included: `compareDates` goes through
+/// `strtotime`, so `after_or_equal` compares instants (while storage keeps the wall clock). The fraction is dropped.
+fn instant(value: &Value) -> Option<i64> {
+    let parts = date_parts(value.as_str()?)?;
+    // Days from 1970-01-01 (Howard Hinnant's civil algorithm).
+    let (year, month) = if parts.month <= 2 {
+        (parts.year - 1, parts.month + 9)
+    } else {
+        (parts.year, parts.month - 3)
+    };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let day_of_year = (153 * month + 2) / 5 + parts.day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = era * 146_097 + day_of_era - 719_468;
+    Some(days * 86_400 + parts.hour * 3_600 + parts.minute * 60 + parts.second - parts.offset * 60)
 }
 
 /// Laravel's `validateRequired`: not null, not blank text, not an empty list.
@@ -629,6 +734,42 @@ mod tests {
         );
     }
 
+    /// Deviation (Phase 3 close-out): a wildcard reports at most [`MAX_ELEMENT_ERRORS`] failing
+    /// elements, so a huge invalid array cannot make a reply many times the size of the request.
+    /// Laravel reports every element; within the cap (every PHP fixture case, and any array of at
+    /// most 100 items) the reply is the same.
+    #[test]
+    fn a_wildcard_reports_at_most_a_hundred_failing_elements() {
+        const RULES: Rules = &[
+            ("team_keys", "nullable|array|max:100"),
+            ("team_keys.*", "string|max:16"),
+            ("labels", "nullable|array"),
+            ("labels.*", "string|max:64"),
+        ];
+        let many = |count: usize| Value::Array(vec![json!(1); count]);
+
+        let error = message(&json!({ "team_keys": many(100), "labels": many(100) }), RULES);
+        assert_eq!(error.matches("The team_keys.").count(), 100);
+        assert_eq!(error.matches("The labels.").count(), 100);
+        assert!(error.ends_with("The labels.99 field must be a string."));
+
+        let error = message(&json!({ "team_keys": many(100_000), "labels": many(100_000) }), RULES);
+        assert!(error.starts_with("The team keys field must not have more than 100 items. "));
+        assert_eq!(error.matches("The team_keys.").count(), 100);
+        assert_eq!(error.matches("The labels.").count(), 100);
+        assert!(error.ends_with("The labels.99 field must be a string."));
+        assert!(error.len() < 10_000, "reply of {} bytes", error.len());
+
+        // An object counts its failing entries the same way; passing elements do not count.
+        let mut object = serde_json::Map::new();
+        for index in 0..1000 {
+            object.insert(format!("k{index}"), if index % 2 == 0 { json!("ok") } else { json!(1) });
+        }
+        let error = message(&json!({ "labels": object }), RULES);
+        assert_eq!(error.matches("The labels.").count(), 100);
+        assert!(error.ends_with("The labels.k199 field must be a string."));
+    }
+
     #[test]
     fn blank_and_null_values_skip_the_rules_of_nullable_fields() {
         const RULES: Rules = &[
@@ -836,8 +977,8 @@ mod tests {
         assert!(validate_rules(&json!({ "due_date": null }), RULES).is_ok());
     }
 
-    /// The `date` rule here is narrower than PHP's `strtotime`: ISO dates that exist, with an
-    /// optional time. Everything else is "a valid date" refused.
+    /// The `date` rule here is narrower than PHP's `strtotime`: ISO dates that exist, with an optional time
+    /// and an optional `Z` or offset (the forms the dump fixtures pin). Everything else is refused.
     #[test]
     fn date_accepts_iso_dates_that_exist() {
         for valid in [
@@ -846,6 +987,11 @@ mod tests {
             "2026-03-01 14:30",
             "2026-03-01T14:30:05",
             "2026-03-01 14:30:05.25",
+            "2026-03-01T10:00:00Z",
+            "2026-03-01T10:00:00+02:00",
+            "2026-03-01T10:00:00-0500",
+            "2026-03-01T10:00:00.123Z",
+            "2026-03-18t10:00:00z",
         ] {
             assert!(is_valid_date(&json!(valid)), "{valid}");
         }
@@ -858,10 +1004,12 @@ mod tests {
             json!("2026-03-01 25:00"),
             json!(20_260_301),
             json!(""),
-            // Deliberate deviations: PHP's `date_parse` reads all of these as dates.
-            json!("2026-03-01T10:00:00Z"),
-            json!("2026-03-01T10:00:00+02:00"),
+            // Deliberate deviations: PHP's `date_parse` reads all of these as dates (a bare number as a
+            // Unix time), and their meaning is not pinned by a fixture.
             json!("2026-03-01 10:00:00 UTC"),
+            json!("03/16/2026"),
+            json!("2026-03-01T10:00:00+25:00"),
+            json!("20260301"),
             json!("2026-03-01 23:59:60"),
             json!("5 Jan 2026"),
             json!("01/02/2026"),
@@ -880,6 +1028,81 @@ mod tests {
             message(&json!({ "due_date": "someday" }), RULES),
             "The due date field must be a valid date."
         );
+    }
+
+    /// Laravel's `after_or_equal:<field>`, as `cycles-create` declares it.
+    #[test]
+    fn after_or_equal_compares_with_the_other_field() {
+        const RULES: Rules = &[
+            ("starts_at", "required|date"),
+            ("ends_at", "required|date|after_or_equal:starts_at"),
+        ];
+        let passes = |starts: Value, ends: Value| {
+            validate_rules(&json!({ "starts_at": starts, "ends_at": ends }), RULES).is_ok()
+        };
+        // Equal, after, before.
+        assert!(passes(json!("2026-03-01"), json!("2026-03-01")));
+        assert!(passes(json!("2026-03-01"), json!("2026-03-02")));
+        assert!(passes(json!("2026-03-01 10:00"), json!("2026-03-01T10:00:00.9")));
+        // Offset-aware, as PHP's `strtotime` comparison is (fixtures `cycles_create_date_mixed_forms_*`).
+        assert!(passes(
+            json!("2026-03-20T10:00:00+02:00"),
+            json!("2026-03-20T09:00:00Z")
+        ));
+        assert!(!passes(
+            json!("2026-03-21T10:00:00+02:00"),
+            json!("2026-03-21T07:00:00Z")
+        ));
+        assert!(!passes(json!("2026-03-22T10:00:00Z"), json!("2026-03-22T09:59:59Z")));
+        assert_eq!(
+            message(&json!({ "starts_at": "2026-03-02", "ends_at": "2026-03-01" }), RULES),
+            "The ends at field must be a date after or equal to starts at."
+        );
+        assert_eq!(
+            message(
+                &json!({ "starts_at": "2026-03-01 10:00:01", "ends_at": "2026-03-01 10:00" }),
+                RULES
+            ),
+            "The ends at field must be a date after or equal to starts at."
+        );
+
+        // The other side not a date, or absent: the comparison passes (`int >= null`); the other
+        // field's own rules report it.
+        assert_eq!(
+            message(&json!({ "starts_at": "someday", "ends_at": "2026-03-01" }), RULES),
+            "The starts at field must be a valid date."
+        );
+        assert_eq!(
+            message(&json!({ "ends_at": "2026-03-01" }), RULES),
+            "The starts at field is required."
+        );
+        const OPTIONAL_START: Rules = &[
+            ("starts_at", "nullable|date"),
+            ("ends_at", "nullable|date|after_or_equal:starts_at"),
+        ];
+        assert!(validate_rules(&json!({ "ends_at": "2026-03-01" }), OPTIONAL_START).is_ok());
+        assert!(validate_rules(&json!({ "starts_at": null, "ends_at": "2026-03-01" }), OPTIONAL_START).is_ok());
+
+        // This side not a date: fails against a date (`null >= int`), as Laravel lists both messages.
+        assert_eq!(
+            message(&json!({ "starts_at": "2026-03-01", "ends_at": "someday" }), RULES),
+            "The ends at field must be a valid date. The ends at field must be a date after or equal to starts at."
+        );
+        // A field that is absent, blank or null is not compared (the rule is not implicit).
+        assert!(validate_rules(&json!({ "starts_at": "2026-03-01", "ends_at": null }), OPTIONAL_START).is_ok());
+        assert!(validate_rules(&json!({ "starts_at": "2026-03-01" }), OPTIONAL_START).is_ok());
+    }
+
+    #[test]
+    fn after_or_equal_names_a_field_never_a_literal_date() {
+        assert!(check_rules(&[("starts_at", "date"), ("ends_at", "after_or_equal:starts_at")]).is_ok());
+        // A word Laravel reads as a relative date (`strtotime('today')`), or any name the rules do
+        // not declare, would be compared with a missing argument and always pass: refused.
+        assert!(check_rules(&[("ends_at", "after_or_equal:today")]).is_err());
+        assert!(check_rules(&[("ends_at", "after_or_equal:starts_at")]).is_err());
+        assert!(check_rules(&[("ends_at", "after_or_equal:2026-01-01")]).is_err());
+        assert!(check_rules(&[("ends_at", "after_or_equal")]).is_err());
+        assert!(check_rules(&[("ends_at", "after_or_equal:a,b")]).is_err());
     }
 
     #[test]

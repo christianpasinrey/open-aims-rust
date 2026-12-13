@@ -1,0 +1,474 @@
+{
+    "component": "cycles/Show",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": {
+                "id": "<id:user:1>",
+                "name": "Sam Owner",
+                "email": "sam@cycles.test",
+                "telegram_username": null,
+                "email_verified_at": "2026-03-02T09:00:00.000000Z",
+                "github_id": null,
+                "github_login": null,
+                "github_avatar_url": null,
+                "two_factor_confirmed_at": null,
+                "created_at": "2026-03-02T09:00:00.000000Z",
+                "updated_at": "2026-03-02T09:00:00.000000Z"
+            }
+        },
+        "workspace": {
+            "id": "<id:workspace:1>",
+            "name": "Cycle Lab",
+            "slug": "cycle-lab",
+            "color": "#6366f1",
+            "logo_url": null,
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Core",
+                    "key": "CYC",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": 3,
+                    "upcoming_cycle_number": 4
+                },
+                {
+                    "id": "<id:team:2>",
+                    "name": "Design",
+                    "key": "DSG",
+                    "icon": null,
+                    "color": "#ec4899",
+                    "current_cycle_number": 1,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:3>",
+                    "name": "Empty",
+                    "key": "EMP",
+                    "icon": null,
+                    "color": "#14b8a6",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                }
+            ],
+            "favourites": []
+        },
+        "user_workspaces": [
+            {
+                "id": "<id:user_workspace:1>",
+                "name": "Cycle Lab",
+                "slug": "cycle-lab",
+                "color": "#6366f1",
+                "logo_url": null,
+                "role": "owner"
+            }
+        ],
+        "sidebarOpen": true,
+        "team": {
+            "id": "<id:team:1>",
+            "name": "Core",
+            "key": "CYC",
+            "color": "#6366f1"
+        },
+        "cycle": {
+            "id": "<id:cycle:1>",
+            "number": 3,
+            "name": "Sprint 3",
+            "description": "The current one\n\nWith **markdown**",
+            "starts_at": "2026-03-02",
+            "ends_at": "2026-03-16",
+            "completed_at": null,
+            "status": "current",
+            "weekdays_left": 9,
+            "resources": []
+        },
+        "progress": {
+            "total": 7,
+            "completed": 2,
+            "started": 1,
+            "percent": 29,
+            "scope_change_percent": null
+        },
+        "assignees": [
+            {
+                "user": {
+                    "id": "<id:user:2>",
+                    "name": "Mia Member",
+                    "email": "mia@cycles.test"
+                },
+                "completed": 2,
+                "total": 3,
+                "percent": 67
+            },
+            {
+                "user": {
+                    "id": "<id:user:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@cycles.test"
+                },
+                "completed": 0,
+                "total": 2,
+                "percent": 0
+            },
+            {
+                "user": null,
+                "completed": 0,
+                "total": 2,
+                "percent": 0
+            }
+        ],
+        "labels_breakdown": [
+            {
+                "label": {
+                    "id": "<id:label:1>",
+                    "name": "bug",
+                    "color": "#ef4444"
+                },
+                "total": 2,
+                "completed": 1,
+                "percent": 50
+            },
+            {
+                "label": {
+                    "id": "<id:label:2>",
+                    "name": "ux",
+                    "color": "#a855f7"
+                },
+                "total": 1,
+                "completed": 0,
+                "percent": 0
+            },
+            {
+                "label": {
+                    "id": "<id:label:3>",
+                    "name": "feature",
+                    "color": "#22c55e"
+                },
+                "total": 1,
+                "completed": 1,
+                "percent": 100
+            },
+            {
+                "label": {
+                    "id": "<id:label:4>",
+                    "name": "docs",
+                    "color": "#3b82f6"
+                },
+                "total": 1,
+                "completed": 0,
+                "percent": 0
+            }
+        ],
+        "priority_breakdown": [
+            {
+                "priority": 1,
+                "total": 2,
+                "completed": 1,
+                "label": "Urgent",
+                "percent": 50
+            },
+            {
+                "priority": 2,
+                "total": 2,
+                "completed": 0,
+                "label": "High",
+                "percent": 0
+            },
+            {
+                "priority": 3,
+                "total": 1,
+                "completed": 1,
+                "label": "Medium",
+                "percent": 100
+            },
+            {
+                "priority": 4,
+                "total": 1,
+                "completed": 0,
+                "label": "Low",
+                "percent": 0
+            },
+            {
+                "priority": 0,
+                "total": 1,
+                "completed": 0,
+                "label": "No priority",
+                "percent": 0
+            }
+        ],
+        "projects_breakdown": [
+            {
+                "project": null,
+                "total": 4,
+                "completed": 0,
+                "percent": 0
+            },
+            {
+                "project": {
+                    "id": "<id:project:1>",
+                    "name": "Platform",
+                    "slug": "platform",
+                    "color": "#0ea5e9",
+                    "icon": "rocket"
+                },
+                "total": 2,
+                "completed": 1,
+                "percent": 50
+            },
+            {
+                "project": {
+                    "id": "<id:project:2>",
+                    "name": "Website",
+                    "slug": "website",
+                    "color": "#f97316",
+                    "icon": "globe"
+                },
+                "total": 1,
+                "completed": 1,
+                "percent": 100
+            }
+        ],
+        "states": [
+            {
+                "id": "<id:state:1>",
+                "name": "Triage",
+                "type": "triage",
+                "color": "#94a3b8",
+                "position": 0
+            },
+            {
+                "id": "<id:state:2>",
+                "name": "Backlog",
+                "type": "backlog",
+                "color": "#64748b",
+                "position": 1
+            },
+            {
+                "id": "<id:state:3>",
+                "name": "Todo",
+                "type": "unstarted",
+                "color": "#475569",
+                "position": 2
+            },
+            {
+                "id": "<id:state:4>",
+                "name": "In Progress",
+                "type": "started",
+                "color": "#facc15",
+                "position": 3
+            },
+            {
+                "id": "<id:state:5>",
+                "name": "Done",
+                "type": "completed",
+                "color": "#10b981",
+                "position": 4
+            },
+            {
+                "id": "<id:state:6>",
+                "name": "Canceled",
+                "type": "canceled",
+                "color": "#ef4444",
+                "position": 5
+            }
+        ],
+        "issues": [
+            {
+                "id": "<id:issue:1>",
+                "identifier": "DSG-1",
+                "number": 1,
+                "title": "Design review",
+                "priority": 1,
+                "state_id": "<id:state:7>",
+                "state": {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b"
+                },
+                "assignee": {
+                    "id": "<id:assignee:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@cycles.test"
+                },
+                "project": null,
+                "labels": [
+                    {
+                        "id": "<id:label:2>",
+                        "name": "ux",
+                        "color": "#a855f7"
+                    }
+                ],
+                "completed_at": null,
+                "updated_at": "2026-03-03T13:00:00+00:00"
+            },
+            {
+                "id": "<id:issue:2>",
+                "identifier": "CYC-1",
+                "number": 1,
+                "title": "Plan sprint",
+                "priority": 1,
+                "state_id": "<id:state:5>",
+                "state": {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981"
+                },
+                "assignee": {
+                    "id": "<id:assignee:2>",
+                    "name": "Mia Member",
+                    "email": "mia@cycles.test"
+                },
+                "project": {
+                    "id": "<id:project:1>",
+                    "name": "Platform",
+                    "slug": "platform",
+                    "color": "#0ea5e9",
+                    "icon": "rocket"
+                },
+                "labels": [
+                    {
+                        "id": "<id:label:1>",
+                        "name": "bug",
+                        "color": "#ef4444"
+                    },
+                    {
+                        "id": "<id:label:3>",
+                        "name": "feature",
+                        "color": "#22c55e"
+                    }
+                ],
+                "completed_at": "2026-03-03T15:00:00+00:00",
+                "updated_at": "2026-03-02T10:00:00+00:00"
+            },
+            {
+                "id": "<id:issue:3>",
+                "identifier": "CYC-8",
+                "number": 8,
+                "title": "Old project work",
+                "priority": 2,
+                "state_id": "<id:state:2>",
+                "state": {
+                    "name": "Backlog",
+                    "type": "backlog",
+                    "color": "#64748b"
+                },
+                "assignee": null,
+                "project": null,
+                "labels": [],
+                "completed_at": null,
+                "updated_at": "2026-03-03T12:00:00+00:00"
+            },
+            {
+                "id": "<id:issue:4>",
+                "identifier": "CYC-2",
+                "number": 2,
+                "title": "Build login",
+                "priority": 2,
+                "state_id": "<id:state:4>",
+                "state": {
+                    "name": "In Progress",
+                    "type": "started",
+                    "color": "#facc15"
+                },
+                "assignee": {
+                    "id": "<id:assignee:1>",
+                    "name": "Sam Owner",
+                    "email": "sam@cycles.test"
+                },
+                "project": {
+                    "id": "<id:project:1>",
+                    "name": "Platform",
+                    "slug": "platform",
+                    "color": "#0ea5e9",
+                    "icon": "rocket"
+                },
+                "labels": [
+                    {
+                        "id": "<id:label:1>",
+                        "name": "bug",
+                        "color": "#ef4444"
+                    }
+                ],
+                "completed_at": null,
+                "updated_at": "2026-03-03T10:00:00+00:00"
+            },
+            {
+                "id": "<id:issue:5>",
+                "identifier": "CYC-4",
+                "number": 4,
+                "title": "Ship hotfix",
+                "priority": 3,
+                "state_id": "<id:state:5>",
+                "state": {
+                    "name": "Done",
+                    "type": "completed",
+                    "color": "#10b981"
+                },
+                "assignee": {
+                    "id": "<id:assignee:2>",
+                    "name": "Mia Member",
+                    "email": "mia@cycles.test"
+                },
+                "project": {
+                    "id": "<id:project:2>",
+                    "name": "Website",
+                    "slug": "website",
+                    "color": "#f97316",
+                    "icon": "globe"
+                },
+                "labels": [],
+                "completed_at": null,
+                "updated_at": "2026-03-04T09:30:00+00:00"
+            },
+            {
+                "id": "<id:issue:6>",
+                "identifier": "CYC-5",
+                "number": 5,
+                "title": "Dropped idea",
+                "priority": 4,
+                "state_id": "<id:state:6>",
+                "state": {
+                    "name": "Canceled",
+                    "type": "canceled",
+                    "color": "#ef4444"
+                },
+                "assignee": {
+                    "id": "<id:assignee:2>",
+                    "name": "Mia Member",
+                    "email": "mia@cycles.test"
+                },
+                "project": null,
+                "labels": [],
+                "completed_at": null,
+                "updated_at": "2026-03-04T10:00:00+00:00"
+            },
+            {
+                "id": "<id:issue:7>",
+                "identifier": "CYC-3",
+                "number": 3,
+                "title": "Write docs",
+                "priority": 0,
+                "state_id": "<id:state:3>",
+                "state": {
+                    "name": "Todo",
+                    "type": "unstarted",
+                    "color": "#475569"
+                },
+                "assignee": null,
+                "project": null,
+                "labels": [
+                    {
+                        "id": "<id:label:4>",
+                        "name": "docs",
+                        "color": "#3b82f6"
+                    }
+                ],
+                "completed_at": null,
+                "updated_at": "2026-03-04T09:00:00+00:00"
+            }
+        ]
+    },
+    "url": "/cycles/3?team=CYC"
+}

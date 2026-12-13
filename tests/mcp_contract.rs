@@ -85,6 +85,40 @@ async fn ported_tools_match_the_php_contract(app: Application) -> laravel::Resul
     Ok(())
 }
 
+/// Phase 3's twelve tools (task 3.9's five, task 3.10's seven) are all published, in PHP's order, and
+/// each equals PHP's entry (`ported_tools_match_the_php_contract` compares the entries).
+#[laravel::test]
+async fn the_twelve_phase_3_tools_are_listed_in_php_order(app: Application) -> laravel::Result<()> {
+    const PHASE_3: [&str; 12] = [
+        "cycles-list",
+        "cycles-get",
+        "cycles-create",
+        "initiatives-list",
+        "initiatives-create",
+        "projects-list",
+        "projects-get",
+        "projects-create",
+        "projects-update",
+        "projects-add-milestone",
+        "views-list",
+        "board-overview",
+    ];
+    let listed: Vec<String> = listed_tools(&app)
+        .await?
+        .iter()
+        .map(|tool| name(tool).to_owned())
+        .filter(|tool| PHASE_3.contains(&tool.as_str()))
+        .collect();
+    assert_eq!(listed, PHASE_3);
+    let php: Vec<String> = php_tools()
+        .iter()
+        .map(|tool| name(tool).to_owned())
+        .filter(|tool| PHASE_3.contains(&tool.as_str()))
+        .collect();
+    assert_eq!(php, PHASE_3, "PHP lists them in this order");
+    Ok(())
+}
+
 /// Clients show tools in the order they are listed.
 #[laravel::test]
 async fn tools_list_order_matches_php_for_ported_tools(app: Application) -> laravel::Result<()> {
@@ -257,6 +291,66 @@ const LENIENT: &[(&str, &str)] = &[
         "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
     ),
     // ---- end task 7 ----
+    // ---- Phase 3 task 9 ----
+    (
+        "projects_list_limit_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "projects_create_skip_scrum_string_one",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "projects_update_clear_nullable_fields",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "projects_update_lead_null_clears_it",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "projects_update_plan_null",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "projects_add_milestone_sort_order_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    // ---- end Phase 3 task 9 ----
+    // ---- Phase 3 task 10 ----
+    (
+        "cycles_list_view_null",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "cycles_get_number_as_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "cycles_create_number_as_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "cycles_create_name_null_is_the_default",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "initiatives_list_state_null_is_no_filter",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "initiatives_list_limit_string",
+        "PHP's `integer`, `numeric` and `boolean` rules accept numeric strings, which the published schema does not say",
+    ),
+    (
+        "initiatives_create_state_null_is_planned",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    (
+        "issues_update_date_form_null",
+        "PHP's `nullable` accepts null (clears the field), which the published schema does not say",
+    ),
+    // ---- end Phase 3 task 10 ----
     // ---- Task 2.8 ----
     (
         "issues_unarchive_string_one",
@@ -284,6 +378,80 @@ const LENIENT: &[(&str, &str)] = &[
 /// Cases Laravel's validation refused for a value rule (`regex`, `in`, `min`, `max`, a blank
 /// `required`) that fits the schema's types: the published schema cannot say it. Append your own.
 const REFUSED_FOR_ITS_VALUE: &[&str] = &[
+    // ---- Phase 3 task 9 ----
+    "projects_list_team_too_long",
+    "projects_list_status_invalid",
+    "projects_list_lead_too_long",
+    "projects_list_limit_0",
+    "projects_list_limit_101",
+    "projects_list_validation_errors",
+    "projects_get_slug_201",
+    "projects_create_plan_format_invalid",
+    "projects_create_plan_libs_with_md",
+    "projects_create_plan_libs_without_format",
+    "projects_create_plan_libs_unknown",
+    "projects_create_team_keys_empty",
+    "projects_create_team_key_too_long",
+    "projects_create_state_invalid",
+    "projects_create_color_10_is_a_failure_in_php",
+    "projects_create_color_33",
+    "projects_create_icon_65",
+    "projects_create_start_date_invalid",
+    "projects_create_name_201",
+    "projects_update_state_invalid",
+    "projects_update_color_10_is_a_failure_in_php",
+    "projects_update_color_33",
+    "projects_update_name_blank",
+    "projects_update_name_201",
+    "projects_update_start_date_invalid",
+    "projects_update_plan_libs_with_md",
+    "projects_update_plan_libs_unknown",
+    "projects_update_plan_format_invalid",
+    "projects_add_milestone_sort_order_negative",
+    "projects_add_milestone_bad_date",
+    "projects_add_milestone_name_201",
+    "projects_add_milestone_validation_errors",
+    // ---- end Phase 3 task 9 ----
+    // ---- Phase 3 task 10 ----
+    "cycles_list_view_invalid",
+    "cycles_list_team_17",
+    "cycles_list_team_empty",
+    "cycles_get_number_zero",
+    "cycles_get_number_negative",
+    "cycles_get_validation_errors",
+    "cycles_create_name_201",
+    "cycles_create_number_zero",
+    "cycles_create_number_negative",
+    "cycles_create_ends_before_starts",
+    "cycles_create_dates_not_dates",
+    "cycles_create_team_17",
+    "initiatives_list_state_invalid",
+    "initiatives_list_limit_0",
+    "initiatives_list_limit_101",
+    "initiatives_list_validation_errors",
+    "initiatives_create_owner_too_long",
+    "initiatives_create_name_201",
+    "initiatives_create_name_empty",
+    "initiatives_create_state_invalid",
+    "initiatives_create_color_10_is_a_failure_in_php",
+    "initiatives_create_color_33",
+    "initiatives_create_icon_65",
+    "initiatives_create_dates_not_dates",
+    "initiatives_create_validation_errors",
+    "cycles_create_date_garbage",
+    "cycles_create_date_word_tomorrow",
+    "cycles_create_date_impossible_day",
+    "cycles_create_date_mixed_forms_out_of_order",
+    "cycles_create_date_end_one_second_before",
+    "initiatives_create_date_garbage",
+    "initiatives_create_date_word_tomorrow",
+    "initiatives_create_date_impossible_day",
+    "issues_update_date_form_garbage",
+    "cycles_create_date_numeric_string",
+    "cycles_create_date_us_slashes",
+    "initiatives_create_date_numeric_string",
+    "initiatives_create_date_us_slashes",
+    // ---- end Phase 3 task 10 ----
     "issues_get_invalid_identifier",
     "board_issue_invalid_identifier",
     "board_issues_query_too_long",

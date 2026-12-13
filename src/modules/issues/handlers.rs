@@ -7,15 +7,14 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
-use crate::models::User;
 use crate::models::php_date;
-use crate::modules::issues::mcp::board::member_users;
 use crate::modules::issues::models::Issue;
+use crate::modules::issues::priority::PRIORITIES;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
+use crate::modules::workspaces::members::member_users;
 
 /// `IssuePriority::cases()` labels, indexed by value.
-pub(super) const PRIORITIES: [&str; 5] = ["No priority", "Urgent", "High", "Medium", "Low"];
 const GROUPS: [&str; 4] = ["status", "priority", "assignee", "project"];
 const SORTS: [&str; 3] = ["priority", "updated", "created"];
 const LIMIT: u64 = 500;
@@ -160,12 +159,7 @@ async fn issue_rows(
     projects: &[Project],
     issues: Vec<Issue>,
 ) -> laravel::Result<Vec<Value>> {
-    let assignee_ids: HashSet<u64> = issues.iter().filter_map(|issue| issue.assignee_user_id).collect();
-    let assignees: HashMap<u64, User> = if assignee_ids.is_empty() {
-        HashMap::new()
-    } else {
-        member_users(ws, assignee_ids.into_iter().collect()).await?
-    };
+    let assignees = member_users(ws, issues.iter().filter_map(|issue| issue.assignee_user_id)).await?;
     let state_ids = issues
         .iter()
         .map(|issue| issue.workflow_state_id)
@@ -244,11 +238,11 @@ pub(crate) async fn labels_by_issue(
     Ok(by_issue)
 }
 
-pub(super) fn label_json(label: &Label) -> Value {
+pub(crate) fn label_json(label: &Label) -> Value {
     json!({ "id": label.id, "name": label.name, "color": label.color })
 }
 
-pub(super) fn project_json(project: &Project) -> Value {
+pub(crate) fn project_json(project: &Project) -> Value {
     json!({
         "id": project.id, "name": project.name, "slug": project.slug,
         "color": project.color, "icon": project.icon,

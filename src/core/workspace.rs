@@ -26,15 +26,19 @@ use laravel::time::{SignedDuration, Timestamp};
 
 use crate::core::text::slug;
 use crate::models::User;
-use crate::modules::cycles::models::Cycle;
+use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::favourites::models::UserFavourite;
+use crate::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use crate::modules::issues::models::{
     Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
-use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
+use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, ISSUE_RESOURCE_MEDIA, Media, PROJECT_RESOURCE_MEDIA};
 use crate::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
-use crate::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
+use crate::modules::projects::models::{
+    Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
+};
 use crate::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
+use crate::modules::views::models::IssueView;
 use crate::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 
 /// The session key PHP's `ResolveWorkspace` reads and writes.
@@ -297,6 +301,14 @@ fn frozen_columns_unchanged<M: WorkspaceOwned>(before: &M, after: &M) -> laravel
     Ok(())
 }
 
+/// The column a bulk soft delete stamps besides `deleted_at`, when the model has it.
+const UPDATED_AT: &str = "updated_at";
+
+/// `M`'s `deleted_at`, or an error for a model PHP does not soft-delete.
+fn soft_deletes<M: WorkspaceOwned>() -> laravel::Result<Column<M, Option<Timestamp>>> {
+    M::DELETED_AT.ok_or_else(|| laravel::Error::msg(format!("`{}` has no soft deletes", M::META.name)))
+}
+
 /// Ownership through a parent: the rows whose `foreign_key` points at a row of `P` in the workspace
 /// that is not soft-deleted, nor owned through a soft-deleted row itself (PHP reaches such a row
 /// only through its parent's `SoftDeletes` relation, so a comment of a trashed issue is a `404`).
@@ -524,6 +536,42 @@ impl CurrentWorkspace {
         .await
     }
 
+    /// Soft-deletes, with one `UPDATE`, every row of `M` that `filter` matches among the rows
+    /// [`query`](Self::query) sees (this workspace, not trashed, under live parents), setting
+    /// `deleted_at` and `updated_at` to `at`: PHP's `Model::query()->where(..)->update(['deleted_at'
+    /// => $now])` in the project trash cascade, so every row gets the same instant. No hooks and no
+    /// events, as PHP's query `update`. Joins the caller's transaction. Returns how many rows changed.
+    /// A model without [`WorkspaceOwned::DELETED_AT`] is an error.
+    pub async fn trash_all<M: WorkspaceOwned>(&self, filter: Condition, at: Timestamp) -> laravel::Result<u64> {
+        if !M::REMOVABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        let deleted_at = soft_deletes::<M>()?;
+        let mut values = db::Values::new().set(deleted_at.name(), at);
+        if M::META.columns.iter().any(|field| field.name == UPDATED_AT) {
+            values = values.set(UPDATED_AT, at);
+        }
+        self.query::<M>().filter(filter).update_values(values).await
+    }
+
+    /// Un-trashes, with one `UPDATE`, every trashed row of `M` in this workspace that `filter`
+    /// matches and whose parents are all live (a milestone of a project that is still trashed stays
+    /// trashed: restore the parent first), setting `deleted_at` to `NULL` and `updated_at` to now: PHP's
+    /// query `update(['deleted_at' => null])` in the project restore. No hooks and no events. Joins
+    /// the caller's transaction. Returns how many rows changed. A model without
+    /// [`WorkspaceOwned::DELETED_AT`] is an error.
+    pub async fn restore_all<M: WorkspaceOwned>(&self, filter: Condition) -> laravel::Result<u64> {
+        if !M::UPDATABLE {
+            return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
+        }
+        let deleted_at = soft_deletes::<M>()?;
+        self.under_live_parents::<M>()
+            .filter(deleted_at.is_not_null())
+            .filter(filter)
+            .update_values(db::Values::new().set(deleted_at.name(), None::<Timestamp>))
+            .await
+    }
+
     /// Deletes `row` for good: PHP's `delete()` on a model without soft deletes, `forceDelete()` on
     /// one with them. The row is read through the door like [`query_with_trashed`](Self::query_with_trashed)
     /// (trashed rows and rows under a trashed parent included: a trashed issue's plans are deleted
@@ -716,6 +764,50 @@ impl CurrentWorkspace {
         self.locked::<M>(M::META.key.get(row).clone()).await
     }
 
+    /// Locks this door's own workspace row (`workspaces`, by primary key, `FOR UPDATE`: one record
+    /// lock, no gap) until the caller's transaction ends. Takes no argument, reads nothing back,
+    /// writes nothing.
+    ///
+    /// It serialises EVERY caller in the workspace, and every insert of a row with a foreign key to
+    /// `workspaces` waits for it, not only while it is held but also while it is WAITING: InnoDB
+    /// queues a new shared lock behind a waiting exclusive one, so a queued `lock_workspace` stalls
+    /// every later foreign-key insert of the workspace (each bounded by `DB_LOCK_WAIT_TIMEOUT`) and
+    /// can close a deadlock cycle with two writers that hold the workspace row and a team row in
+    /// opposite order (task 3.11, review I1). So: only for rare, workspace-wide uniqueness decisions
+    /// that a plain read cannot make safely and a locking probe would make with gap locks (team keys
+    /// today), never for per-team, per-project or per-issue work (lock that row instead), and every
+    /// caller must run again after a deadlock.
+    ///
+    /// Call it as the FIRST statement of the outermost transaction: its snapshot then opens after
+    /// the lock, so plain reads see what earlier holders committed; called after an insert whose
+    /// foreign-key check already took a shared lock on the row, two callers can deadlock upgrading
+    /// it. Right after [`create_workspace`](Self::create_workspace) in the same transaction it is
+    /// harmless: the row is this transaction's own insert. Outside a transaction it would lock
+    /// nothing, so it is an error there.
+    ///
+    /// Callers: `teams::provisioner::create_team_with` (`POST /teams`, `teams-create`, and workspace
+    /// onboarding after `create_workspace`), each root run again after a deadlock
+    /// (`actions::deadlocks::retrying_deadlocks`). "First statement" is not checked here: the
+    /// statement-order test of those callers pins it.
+    pub async fn lock_workspace(&self) -> laravel::Result<()> {
+        let id = self.workspace.id;
+        db::transaction(async |transaction| {
+            if transaction.level() < 2 {
+                return Err(laravel::Error::msg(
+                    "lock_workspace outside a transaction locks nothing: call it inside db::transaction",
+                ));
+            }
+            Workspace::query()
+                .filter(Workspace::id.eq(id))
+                .lock_for_update()
+                .first()
+                .await?
+                .ok_or(WorkspaceViolation::OutsideWorkspace)?;
+            Ok(())
+        })
+        .await
+    }
+
     /// The row with `key` as [`query`](Self::query) sees it, locked until the transaction ends.
     async fn locked<M: WorkspaceOwned>(&self, key: M::Key) -> laravel::Result<M> {
         self.query::<M>()
@@ -847,6 +939,14 @@ pub struct Pivot<'a, P> {
     related: Column<P, u64>,
 }
 
+/// What an insert the join table's unique key refuses means: the pair was joined meanwhile
+/// (`attach`, `sync`), or a misuse of [`Pivot::attach_new`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Duplicate {
+    AlreadyJoined,
+    Refuse,
+}
+
 /// What [`Pivot::sync`] changed.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Synced {
@@ -861,14 +961,59 @@ impl<P: JoinRow> Pivot<'_, P> {
     pub async fn attach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
         db::transaction(async |_| {
             let existing = self.joined().await?;
-            self.insert(ids.iter().copied().filter(|id| !existing.contains(id)))
-                .await
+            self.insert(
+                ids.iter().copied().filter(|id| !existing.contains(id)),
+                Duplicate::AlreadyJoined,
+            )
+            .await
         })
         .await
     }
 
-    /// Removes the join rows to `ids` and returns the ids that were joined.
+    /// [`attach`](Self::attach) for an owner row inserted earlier in the caller's transaction (a
+    /// new issue's labels, a new project's teams): adds a join row for each distinct id and returns
+    /// them, with `attach`'s checks (both columns, the owner admitted and locked, `CREATABLE`, every
+    /// inserted row admitted) but WITHOUT `attach`'s `FOR UPDATE` read of the owner's join rows.
+    ///
+    /// Why that read can be skipped: the owner row is this transaction's own uncommitted insert, so
+    /// no other transaction can hold or create a join row for it (their foreign-key check waits on
+    /// the uncommitted owner row). And why it should be: for an owner with no join rows, that read
+    /// locks the gap after the newest owner's rows, which every concurrent create shares, and their
+    /// inserts deadlock (task 3.1, I1). A plain read checks the misuse instead, as far as a snapshot
+    /// read can: an owner that already has join rows in this transaction's view is an error, and an
+    /// insert the unique key refuses is an error. A caller whose view predates another writer's
+    /// commit can still add ids disjoint from that writer's, which is what `attach` would do; misuse
+    /// therefore gives an error or `attach`'s result, never a duplicate (every join table has a
+    /// unique key over its pair) and never a row of another workspace.
+    pub async fn attach_new(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        db::transaction(async |_| {
+            self.lock_owner().await?;
+            let joined = self
+                .door
+                .query::<P>()
+                .filter(self.owner.eq(self.owner_id))
+                .exists()
+                .await?;
+            if joined {
+                return Err(self.not_new());
+            }
+            self.insert(ids.iter().copied(), Duplicate::Refuse).await
+        })
+        .await
+    }
+
+    fn not_new(&self) -> laravel::Error {
+        laravel::Error::msg(format!(
+            "`{}` row {} already has join rows: attach_new is only for an owner created in this transaction",
+            P::META.name,
+            self.owner_id
+        ))
+    }
+
+    /// Removes the join rows to `ids` and returns the ids that were joined. A join model with
+    /// `REMOVABLE = false` is `NamedPathsOnly`, before anything is read.
     pub async fn detach(&self, ids: &[u64]) -> laravel::Result<Vec<u64>> {
+        removable::<P>()?;
         db::transaction(async |_| {
             let existing = self.joined().await?;
             let mut detached = Vec::new();
@@ -883,8 +1028,10 @@ impl<P: JoinRow> Pivot<'_, P> {
         .await
     }
 
-    /// Makes `ids` exactly the joined rows: removes the others, adds the missing ones.
+    /// Makes `ids` exactly the joined rows: removes the others, adds the missing ones. It may remove,
+    /// so a join model with `REMOVABLE = false` is `NamedPathsOnly`, before anything is read.
     pub async fn sync(&self, ids: &[u64]) -> laravel::Result<Synced> {
+        removable::<P>()?;
         db::transaction(async |_| {
             let existing = self.joined().await?;
             let detached = existing
@@ -894,16 +1041,34 @@ impl<P: JoinRow> Pivot<'_, P> {
                 .collect::<Vec<_>>();
             self.remove(&detached).await?;
             let attached = self
-                .insert(ids.iter().copied().filter(|id| !existing.contains(id)))
+                .insert(
+                    ids.iter().copied().filter(|id| !existing.contains(id)),
+                    Duplicate::AlreadyJoined,
+                )
                 .await?;
             Ok(Synced { attached, detached })
         })
         .await
     }
 
-    /// The ids joined to the owner now, locked until the transaction ends, after checking that both
-    /// columns are declared references and that the owner is in the workspace.
+    /// The ids joined to the owner now, locked until the transaction ends, after
+    /// [`lock_owner`](Self::lock_owner).
     async fn joined(&self) -> laravel::Result<Vec<u64>> {
+        self.lock_owner().await?;
+        let rows = self
+            .door
+            .query::<P>()
+            .filter(self.owner.eq(self.owner_id))
+            .lock_for_update()
+            .get()
+            .await?;
+        Ok(rows.iter().map(|row| *self.related.get(row)).collect())
+    }
+
+    /// Checks that both columns are declared references and the table's joined pair, and that the
+    /// owner is in the workspace, and locks the owner row (or, for a user owner, their membership)
+    /// until the transaction ends.
+    async fn lock_owner(&self) -> laravel::Result<()> {
         if self.owner.name() == self.related.name() {
             return Err(laravel::Error::msg(format!(
                 "`{}.{}` cannot be both ends of a join",
@@ -924,17 +1089,10 @@ impl<P: JoinRow> Pivot<'_, P> {
         if !owner.admits_locked(self.door, self.owner_id).await? {
             return Err(owner.violation().into());
         }
-        let rows = self
-            .door
-            .query::<P>()
-            .filter(self.owner.eq(self.owner_id))
-            .lock_for_update()
-            .get()
-            .await?;
-        Ok(rows.iter().map(|row| *self.related.get(row)).collect())
+        Ok(())
     }
 
-    async fn insert(&self, ids: impl Iterator<Item = u64>) -> laravel::Result<Vec<u64>> {
+    async fn insert(&self, ids: impl Iterator<Item = u64>, duplicate: Duplicate) -> laravel::Result<Vec<u64>> {
         if !P::CREATABLE {
             return Err(WorkspaceViolation::NamedPathsOnly { model: P::META.name }.into());
         }
@@ -953,6 +1111,9 @@ impl<P: JoinRow> Pivot<'_, P> {
             let inserted = db::transaction(async |_| create.await).await;
             let row = match inserted {
                 Ok(row) => row,
+                Err(error) if db::is_unique_violation(&error) && duplicate == Duplicate::Refuse => {
+                    return Err(self.not_new());
+                }
                 Err(error) if db::is_unique_violation(&error) && self.is_joined(id).await? => continue,
                 Err(error) => return Err(foreign_key_violation::<P>(error)),
             };
@@ -998,6 +1159,15 @@ impl<P: JoinRow> Pivot<'_, P> {
                     column.name()
                 ))
             })
+    }
+}
+
+/// `NamedPathsOnly` for a join model the generic door must not remove rows of.
+fn removable<P: JoinRow>() -> laravel::Result<()> {
+    if P::REMOVABLE {
+        Ok(())
+    } else {
+        Err(WorkspaceViolation::NamedPathsOnly { model: P::META.name }.into())
     }
 }
 
@@ -1858,9 +2028,14 @@ async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Re
     let refuse = |table: &'static str| -> laravel::Result<()> {
         Err(WorkspaceViolation::PolymorphicDependants { table }.into())
     };
-    if table == IssueResource::META.table {
+    let mediable = [
+        (IssueResource::META.table, ISSUE_RESOURCE_MEDIA),
+        (ProjectResource::META.table, PROJECT_RESOURCE_MEDIA),
+        (CycleResource::META.table, CYCLE_RESOURCE_MEDIA),
+    ];
+    if let Some((_, model_type)) = mediable.into_iter().find(|(mediable, _)| *mediable == table) {
         let media = __query::<Media>()
-            .filter(Media::model_type.eq(ISSUE_RESOURCE_MEDIA) & Media::model_id.is_in(keys.to_vec()))
+            .filter(Media::model_type.eq(model_type) & Media::model_id.is_in(keys.to_vec()))
             .shared_lock()
             .count()
             .await?;
@@ -1979,6 +2154,14 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<Attachment>(),
     owned_table::<Reaction>(),
     owned_table::<Plan>(),
+    owned_table::<ProjectMember>(),
+    owned_table::<ProjectActivity>(),
+    owned_table::<ProjectResource>(),
+    owned_table::<CycleResource>(),
+    owned_table::<Initiative>(),
+    owned_table::<InitiativeMember>(),
+    owned_table::<InitiativeProject>(),
+    owned_table::<IssueView>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.

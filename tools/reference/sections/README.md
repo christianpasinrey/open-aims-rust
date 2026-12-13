@@ -30,7 +30,8 @@ depending on `$a` and `$b` being untouched.
 
 A section must, in this order:
 
-1. open `DB::beginTransaction()` (`Illuminate\Support\Facades\DB`);
+1. open `DB::beginTransaction()` (`Illuminate\Support\Facades\DB`) — never `START TRANSACTION`, `BEGIN` or `COMMIT` as raw SQL: Laravel would not see that
+   transaction, and the loader's `ALTER TABLE ... AUTO_INCREMENT` after the section would commit it;
 2. freeze the clock at an instant of its own (`Carbon::setTestNow(..)`), so its timestamps do not
    depend on how many sections ran before;
 3. write only its own fixture files with `write_fixture($outDir, '<name>.json', ..)`. MCP tool
@@ -44,20 +45,31 @@ A section must, in this order:
 
 Prefix your own variables with the section's name (`$p27_cases`): every section shares one scope.
 
-MySQL does not roll back auto-increment counters. Ids in fixtures are normalised to placeholders
-(`<id:issue:1>`), so that does not matter, but never write a raw id into a fixture.
+MySQL does not roll back auto-increment counters on a rollback. The loader reads every table's
+`AUTO_INCREMENT` before the first section and puts the counters back after each section, so every
+section starts from the same ids whatever ran before it. Still, normalise ids to placeholders
+(`<id:issue:1>`) and never write a raw id into a fixture.
 
 ## What the loader guarantees
 
 After each section the loader throws, and the dump stops, when
 
 - the database transaction level differs from before the section (a missing `rollBack`), or
-- the dataset hygiene `$checkpoint` fails (changed tables, cache keys, clock), or
-- any fixture the core script wrote has changed by a single byte (a section touched a file that is
-  not its own, `mcp-calls.json` included).
+- a transaction is still open when the counters are put back (Laravel's level is not 0, or the server
+  lists a transaction on the connection in `information_schema.INNODB_TRX`: raw SQL), or
+- the dataset hygiene `$checkpoint` fails (changed tables, cache keys, clock, or `AUTO_INCREMENT`
+  counters that are not back where they were before the section), or
+- any fixture written before the section (by the core script or by an earlier section) has changed
+  by a single byte (a section touched a file that is not its own, `mcp-calls.json` included).
 
 Adding a section therefore leaves every existing fixture byte-identical; after a dump,
-`git diff --stat tests/fixtures/php` shows only your new files.
+`git diff --stat tests/fixtures/php` shows only your new files. After merging a branch that adds a
+section, run the dump again on the merged branch and check the same.
+
+A task that adds or reorders a section must re-run the full dump (twice, from a fresh reference
+database: the two runs must be byte-identical) and commit whatever fixtures move; the byte guard now
+stops a section that rewrites another section's file, so nothing moves silently. The script exits 1
+when a section or a checkpoint stops it.
 
 ## Adding a section, step by step
 

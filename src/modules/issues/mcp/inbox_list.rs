@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::board::{by_id, member_users};
+use super::board::by_id;
 use crate::core::text::strip_tags;
 use crate::mcp::validation::Rules;
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
@@ -11,6 +11,7 @@ use crate::models::php_date;
 use crate::modules::issues::models::{Comment, Issue};
 use crate::modules::teams::models::{Team, WorkflowState};
 use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
+use crate::modules::workspaces::members::member_users;
 
 const DESCRIPTION: &str = "Personal inbox for the authenticated user: latest assignments, updates \
      on issues they created, and comments by others on issues they're involved with.";
@@ -107,7 +108,7 @@ async fn inbox_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
             .await?,
         |state| state.id,
     );
-    let actors = member_users(&ws, comments.iter().map(|comment| comment.user_id).collect()).await?;
+    let actors = member_users(&ws, comments.iter().map(|comment| comment.user_id)).await?;
 
     let identifier = |issue: &Issue| {
         let key = teams.get(&issue.team_id).map_or("?", |team| team.key.as_str());

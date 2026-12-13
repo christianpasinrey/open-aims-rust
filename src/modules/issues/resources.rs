@@ -4,47 +4,16 @@
 //! the activity row; the file of an upload is written inside it and removed again when it is undone.
 
 use laravel::db;
-use laravel::http::UploadedFile;
 use laravel::model::Fill;
 use laravel::prelude::*;
-use laravel::validation::{InvalidInput, Sometimes};
 use serde_json::Value;
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::modules::issues::identifier::IssueCall;
 use crate::modules::issues::models::{Issue, IssueResource};
 use crate::modules::issues::{activity, identifier};
 use crate::modules::media::files;
-use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media};
-
-/// `varchar(200)` of `issue_resources.name`, and PHP's `max:200`.
-const NAME_LENGTH: usize = 200;
-/// `varchar(255)` of `media.name`.
-const MEDIA_NAME_LENGTH: usize = 255;
-
-/// What `type` holds, whatever it is: PHP checks it before it validates anything else.
-#[laravel::input]
-struct Kind {
-    #[serde(rename = "type")]
-    kind: Option<Value>,
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-struct LinkForm {
-    #[validate(required, max_length(200))]
-    name: String,
-    #[validate(required, url, max_length(1024))]
-    url: String,
-}
-
-#[laravel::input]
-#[validate(authenticated)]
-struct FileForm {
-    #[validate(required, file, max_kilobytes(25600))]
-    file: UploadedFile,
-    #[validate(max_length(200))]
-    name: Sometimes<Option<String>>,
-}
+use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name, route_id};
 
 #[derive(Fill)]
 #[fills(IssueResource)]
@@ -86,7 +55,8 @@ async fn add_link(ws: &CurrentWorkspace, issue: &Issue, form: LinkForm) -> larav
                 url: Some(form.url),
                 created_by_user_id: user_id,
             })
-            .await?;
+            .await
+            .map_err(|error| identifier::gone_since_read(IssueCall::Child, error))?;
         activity::resource_added(
             ws,
             issue,
@@ -102,30 +72,7 @@ async fn add_link(ws: &CurrentWorkspace, issue: &Issue, form: LinkForm) -> larav
 }
 
 async fn add_file(ws: &CurrentWorkspace, issue: &Issue, form: FileForm) -> laravel::Result<()> {
-    // PHP's multipart parser drops a part sent with `filename=""` (`UPLOAD_ERR_NO_FILE`), so the
-    // request carries no file at all. The framework keeps the part; it is refused the same way.
-    if form.file.client_name().is_empty() {
-        return Err(InvalidInput::new().with("file", "The file field is required.").into());
-    }
-    // PHP stores a name that long in `media.name` too and fails there with a 500.
-    if form.file.client_name().chars().count() > MEDIA_NAME_LENGTH {
-        return Err(InvalidInput::new()
-            .with(
-                "file",
-                format!("The file name must not be greater than {MEDIA_NAME_LENGTH} characters."),
-            )
-            .into());
-    }
-    let display_name = match form.name {
-        Sometimes::Present(Some(name)) => name,
-        // PHP's `sometimes|string`: a name that was sent blank is null, which is not a string.
-        Sometimes::Present(None) => {
-            return Err(InvalidInput::new()
-                .with("name", "The name field must be a string.")
-                .into());
-        }
-        Sometimes::Missing => form.file.client_name().chars().take(NAME_LENGTH).collect(),
-    };
+    let display_name = file_display_name(&form)?;
 
     let user_id = ws.user_id();
     files::transaction(async |written| {
@@ -137,7 +84,8 @@ async fn add_file(ws: &CurrentWorkspace, issue: &Issue, form: FileForm) -> larav
                 url: None,
                 created_by_user_id: user_id,
             })
-            .await?;
+            .await
+            .map_err(|error| identifier::gone_since_read(IssueCall::Child, error))?;
         files::attach(ws, &resource, &form.file, written).await?;
         activity::resource_added(ws, issue, Some(user_id), resource.id, "file", &resource.name, None).await
     })
@@ -147,12 +95,14 @@ async fn add_file(ws: &CurrentWorkspace, issue: &Issue, form: FileForm) -> larav
 /// `DELETE /issues/{identifier}/resources/{id}`: the resource must be this issue's.
 pub async fn destroy(
     ws: CurrentWorkspace,
-    Params((identifier, id)): Params<(String, u64)>,
+    Params((identifier, id)): Params<(String, String)>,
 ) -> laravel::Result<Redirect> {
+    // Digits only, as PHP's `whereNumber('id')` (a `u64` parse would also take `+5`).
+    let id = route_id(&id)?;
     let (_, issue) = identifier::resolve(&ws, &identifier).await??;
     let Some(resource) = ws
         .query::<IssueResource>()
-        .filter(IssueResource::issue_id.eq(issue.id) & IssueResource::id.eq(id))
+        .filter(IssueResource::issue_id.eq(issue.id) & IssueResource::id.eq(id.unwrap_or(0)))
         .first()
         .await?
     else {
@@ -161,14 +111,7 @@ pub async fn destroy(
 
     let user_id = ws.user_id();
     let removed = db::transaction(async |_| {
-        let media = ws
-            .query::<Media>()
-            .filter(Media::model_type.eq(ISSUE_RESOURCE_MEDIA) & Media::model_id.eq(resource.id))
-            .get()
-            .await?;
-        for row in &media {
-            ws.force_delete(row).await?;
-        }
+        let media = files::delete_media_of(&ws, &resource).await?;
         ws.force_delete(&resource).await?;
         activity::resource_removed(&ws, &issue, Some(user_id), &resource.kind, &resource.name).await?;
         Ok(media)

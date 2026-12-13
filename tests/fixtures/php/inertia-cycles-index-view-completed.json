@@ -1,0 +1,114 @@
+{
+    "component": "cycles/Index",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": {
+                "id": "<id:user:1>",
+                "name": "Sam Owner",
+                "email": "sam@cycles.test",
+                "telegram_username": null,
+                "email_verified_at": "2026-03-02T09:00:00.000000Z",
+                "github_id": null,
+                "github_login": null,
+                "github_avatar_url": null,
+                "two_factor_confirmed_at": null,
+                "created_at": "2026-03-02T09:00:00.000000Z",
+                "updated_at": "2026-03-02T09:00:00.000000Z"
+            }
+        },
+        "workspace": {
+            "id": "<id:workspace:1>",
+            "name": "Cycle Lab",
+            "slug": "cycle-lab",
+            "color": "#6366f1",
+            "logo_url": null,
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Core",
+                    "key": "CYC",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": 3,
+                    "upcoming_cycle_number": 4
+                },
+                {
+                    "id": "<id:team:2>",
+                    "name": "Design",
+                    "key": "DSG",
+                    "icon": null,
+                    "color": "#ec4899",
+                    "current_cycle_number": 1,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:3>",
+                    "name": "Empty",
+                    "key": "EMP",
+                    "icon": null,
+                    "color": "#14b8a6",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                }
+            ],
+            "favourites": []
+        },
+        "user_workspaces": [
+            {
+                "id": "<id:user_workspace:1>",
+                "name": "Cycle Lab",
+                "slug": "cycle-lab",
+                "color": "#6366f1",
+                "logo_url": null,
+                "role": "owner"
+            }
+        ],
+        "sidebarOpen": true,
+        "team": {
+            "id": "<id:team:1>",
+            "name": "Core",
+            "key": "CYC",
+            "color": "#6366f1"
+        },
+        "cycles": [
+            {
+                "id": "<id:cycle:1>",
+                "number": 2,
+                "name": "Sprint 2",
+                "description": "Finished early, nothing left",
+                "starts_at": "2026-02-16",
+                "ends_at": "2026-03-09",
+                "completed_at": "2026-03-01T10:30:00+00:00",
+                "state": "completed",
+                "scope": 1,
+                "started": 0,
+                "completed": 1,
+                "of_capacity": 3,
+                "burndown": null
+            },
+            {
+                "id": "<id:cycle:2>",
+                "number": 1,
+                "name": "Sprint 1",
+                "description": null,
+                "starts_at": "2026-02-02",
+                "ends_at": "2026-02-16",
+                "completed_at": null,
+                "state": "completed",
+                "scope": 2,
+                "started": 1,
+                "completed": 1,
+                "of_capacity": 7,
+                "burndown": null
+            }
+        ],
+        "filters": {
+            "team": "CYC",
+            "view": "completed",
+            "sort": null
+        }
+    },
+    "url": "/cycles?view=completed"
+}

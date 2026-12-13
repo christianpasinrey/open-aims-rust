@@ -3,12 +3,22 @@ use laravel::model::{Column, Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
 
 use crate::core::workspace::{Reference, WorkspaceOwned, owned_through};
+use crate::modules::cycles::models::CycleResource;
 use crate::modules::issues::models::IssueResource;
+use crate::modules::projects::models::ProjectResource;
 
 /// The `model_type` spatie/laravel-medialibrary stores for an issue resource's file. PHP has no morph
-/// map, so it is the class name, byte for byte. A new mediable model (Phase 3: `ProjectResource`,
-/// `CycleResource`) must be added here and to `Media::in_workspace`.
+/// map, so it is the class name, byte for byte. A new mediable model must be added here, to
+/// `Media::in_workspace` and to the door's `force_delete` check of polymorphic dependants.
 pub const ISSUE_RESOURCE_MEDIA: &str = r"App\Modules\Issues\Models\IssueResource";
+/// The `model_type` of a project resource's file.
+pub const PROJECT_RESOURCE_MEDIA: &str = r"App\Modules\Projects\Models\ProjectResource";
+/// The `model_type` of a cycle resource's file.
+pub const CYCLE_RESOURCE_MEDIA: &str = r"App\Modules\Cycles\Models\CycleResource";
+
+/// Every owner class `Media::in_workspace` scopes: what `media::files` accepts from a `Mediable`.
+/// `tests/issues_core.rs`' `the_accepted_media_owner_classes_are_the_ones_the_door_scopes` fails when the two differ.
+pub const MEDIA_OWNERS: [&str; 3] = [ISSUE_RESOURCE_MEDIA, PROJECT_RESOURCE_MEDIA, CYCLE_RESOURCE_MEDIA];
 
 /// A file of spatie/laravel-medialibrary (`media`). The table has no foreign key and its owner is
 /// polymorphic (`model_type`, `model_id`), so no reference can be declared: a media row is in a
@@ -45,7 +55,12 @@ impl WorkspaceOwned for Media {
     const IMMUTABLE: &'static [&'static str] = &[Media::model_type.name(), Media::model_id.name()];
 
     fn in_workspace(workspace_id: u64) -> Condition {
-        Media::model_type.eq(ISSUE_RESOURCE_MEDIA) & owned_through::<Self, IssueResource>(Media::model_id, workspace_id)
+        (Media::model_type.eq(ISSUE_RESOURCE_MEDIA)
+            & owned_through::<Self, IssueResource>(Media::model_id, workspace_id))
+            | (Media::model_type.eq(PROJECT_RESOURCE_MEDIA)
+                & owned_through::<Self, ProjectResource>(Media::model_id, workspace_id))
+            | (Media::model_type.eq(CYCLE_RESOURCE_MEDIA)
+                & owned_through::<Self, CycleResource>(Media::model_id, workspace_id))
     }
 }
 

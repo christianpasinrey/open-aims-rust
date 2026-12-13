@@ -18,15 +18,19 @@ use std::path::{Path, PathBuf};
 
 use app::core::workspace::WorkspaceOwned;
 use app::models::User;
-use app::modules::cycles::models::Cycle;
+use app::modules::cycles::models::{Cycle, CycleResource};
 use app::modules::favourites::models::UserFavourite;
+use app::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use app::modules::issues::models::{
     Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
 use app::modules::media::models::Media;
 use app::modules::plans::models::Plan;
-use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone, ProjectTeam};
+use app::modules::projects::models::{
+    Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
+};
 use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
+use app::modules::views::models::IssueView;
 use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 use app::oauth::models::{AccessToken, AuthCode, Client, RefreshToken};
 use laravel::model::Model;
@@ -62,10 +66,11 @@ const MORPH_KINDS: &[&str] = &["morph_to", "morph_one", "morph_many"];
 /// `sync_without_detaching` in case a later version adds it.
 /// The join-row writes of the door's `Pivot`, sanctioned only on `ws.pivot(owner, id, related)`
 /// written in the same expression.
-const DOOR_PIVOT_WRITES: &[&str] = &["attach", "detach", "sync"];
+const DOOR_PIVOT_WRITES: &[&str] = &["attach", "attach_new", "detach", "sync"];
 
 const PIVOT_WRITES: &[&str] = &[
     "attach",
+    "attach_new",
     "detach",
     "sync",
     "toggle",
@@ -265,6 +270,15 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<Attachment>(),
             owned::<Reaction>(),
             owned::<Plan>(),
+            // Phase 3: owned through their project, cycle or initiative, or by `workspace_id`.
+            owned::<ProjectMember>(),
+            owned::<ProjectActivity>(),
+            owned::<ProjectResource>(),
+            owned::<CycleResource>(),
+            owned::<Initiative>(),
+            owned::<InitiativeMember>(),
+            owned::<InitiativeProject>(),
+            owned::<IssueView>(),
         ]),
         BTreeMap::from([
             unowned::<User>("an account, which belongs to workspaces through workspace_members"),
@@ -1304,6 +1318,7 @@ fn the_doors_own_writes_are_not_flagged_and_its_operator_functions_stay_in_the_c
 let workspace = ws.update_workspace(input).await?;
 let synced = ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).sync(&ids).await?;
 ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).attach(&ids).await?;
+ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id).attach_new(&ids).await?;
 (ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)).detach(&ids).await?;
 let issue = ws.restore(&issue).await?;
 ws.force_delete(&issue).await?;",
@@ -1314,6 +1329,7 @@ ws.force_delete(&issue).await?;",
             "labels.sync",
         ),
         ("relation.pivot(a, b).attach(&ids).await?;", "attach"),
+        ("relation.attach_new(&ids).await?;", "attach_new"),
         ("ws.pivot(a, b, c).toggle(&ids).await?;", "toggle"),
         ("my_macro!(ws.pivot(a, b, c).sync(&ids));", "my_macro!"),
     ] {

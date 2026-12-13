@@ -36,6 +36,14 @@ pub struct UserFavourite {
 impl WorkspaceOwned for UserFavourite {
     const WORKSPACE_ID: Option<Column<Self, u64>> = Some(UserFavourite::workspace_id);
     const REFERENCES: &'static [Reference<Self>] = &[Reference::member(UserFavourite::user_id)];
+    // PHP's `FavouriteController::update` changes `sort_order` only; a toggle deletes and creates.
+    const IMMUTABLE: &'static [&'static str] = &[
+        UserFavourite::user_id.name(),
+        UserFavourite::kind.name(),
+        UserFavourite::target_type.name(),
+        UserFavourite::target_id.name(),
+        UserFavourite::href.name(),
+    ];
 
     fn in_workspace(workspace_id: u64) -> Condition {
         UserFavourite::workspace_id.eq(workspace_id)

@@ -552,3 +552,105 @@ async fn update_accepts_a_parent_cycle_as_php_does(app: Application) -> laravel:
     assert_eq!(shown["parent"], "ENG-2");
     Ok(())
 }
+
+// ---- Phase 3 task 11 ----
+
+/// Review M11: `issues-update` resolves `milestone` against the project it READ; a concurrent edit
+/// can move the issue to another project before `save_edit` locks it. `save_edit` then sees, on the
+/// locked row, that the milestone it was asked for is not in the issue's project: it writes nothing
+/// (no title, no activity) and says why, so the tool can answer its "not found" text instead of
+/// reporting a milestone it did not store. The stale read is the `Issue` passed in.
+#[laravel::test]
+async fn save_edit_refuses_a_milestone_the_locked_rows_project_lacks(app: Application) -> laravel::Result<()> {
+    use app::modules::issues::write::{IssueEdit, save_edit};
+    use laravel::validation::Sometimes;
+
+    let data = php_dataset(&app).await?;
+    let (roadmap, milestones) = project_with_milestones(&data, &["Alpha"]).await?;
+    let other = create!(Project::factory() { workspace: &data.a.workspace, name: "Other", slug: "other" }).await?;
+    let mut target = issue(&data, 3).await?;
+    update!(target { project_id: roadmap.id }).await?;
+    let read = issue(&data, 3).await?;
+    let mut moved = issue(&data, 3).await?;
+    update!(moved { project_id: other.id }).await?;
+
+    let ws = data.a.door().await?;
+    let edit = IssueEdit {
+        project_milestone_id: Sometimes::Present(Some(milestones[0].id)),
+        title: Sometimes::Present("should not be saved".to_owned()),
+        ..IssueEdit::default()
+    };
+    let saved = save_edit(&ws, &read, edit, None, None, None).await;
+
+    let after = issue(&data, 3).await?;
+    let activities = ws
+        .query::<IssueActivity>()
+        .filter(IssueActivity::issue_id.eq(read.id))
+        .count()
+        .await?;
+    assert_eq!(
+        (
+            saved.is_err(),
+            after.project_id,
+            after.project_milestone_id,
+            after.title.as_str(),
+            activities
+        ),
+        (true, Some(other.id), None, "Fix login redirect", 0),
+        "nothing written: {:?}",
+        saved.as_ref().err()
+    );
+    let refused = saved.expect_err("refused");
+    let refused = refused
+        .downcast_ref::<app::modules::issues::write::MilestoneNotInProject>()
+        .expect("the milestone refusal");
+    assert_eq!(refused.project_id, Some(other.id), "the locked row's project");
+    Ok(())
+}
+
+/// Task 3.12 review r1, closed at the Phase 3 close-out: `issues-update` resolves `parent` through
+/// the door before the transaction, so a parent the pair lock no longer finds was trashed or
+/// deleted since (a project trash takes it). `save_edit` writes nothing and says so
+/// (`ParentGone`), and the tool answers the lookup's "Parent issue: ENG-n not found." instead of
+/// the door's refusal (`-32603`). The stale read is the parent id passed in.
+#[laravel::test]
+async fn save_edit_answers_parent_gone_for_a_parent_trashed_since_read(app: Application) -> laravel::Result<()> {
+    use app::modules::issues::write::{IssueEdit, ParentGone, save_edit};
+    use laravel::validation::Sometimes;
+
+    let data = php_dataset(&app).await?;
+    let child = issue(&data, 3).await?;
+    let mut parent = issue(&data, 2).await?;
+    let ws = data.a.door().await?;
+    // Trashed after the tool resolved it.
+    update!(parent {
+        deleted_at: Some(laravel::now())
+    })
+    .await?;
+
+    let edit = IssueEdit {
+        parent_issue_id: Sometimes::Present(Some(parent.id)),
+        title: Sometimes::Present("should not be saved".to_owned()),
+        ..IssueEdit::default()
+    };
+    let error = save_edit(&ws, &child, edit, None, None, None)
+        .await
+        .expect_err("refused");
+    assert!(
+        error.downcast_ref::<ParentGone>().is_some(),
+        "the parent is gone, not a door refusal: {error}"
+    );
+    let after = issue(&data, 3).await?;
+    assert_eq!(
+        (after.title.as_str(), after.parent_issue_id),
+        (child.title.as_str(), child.parent_issue_id),
+        "nothing written"
+    );
+    let activities = ws
+        .query::<IssueActivity>()
+        .filter(IssueActivity::issue_id.eq(child.id))
+        .count()
+        .await?;
+    assert_eq!(activities, 0);
+    Ok(())
+}

@@ -4,7 +4,7 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::lookup::{IDENTIFIER_RULE, resolve_or_no_active_workspace, team_and_issue};
+use super::lookup::{IDENTIFIER_RULE, not_found_since_lookup, resolve_or_no_active_workspace, team_and_issue};
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::issues::write::trash_issue;
@@ -70,7 +70,9 @@ async fn issues_delete(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
 
     let typed = args.get("identifier").map(php_string).unwrap_or_default();
     let (_, issue) = team_and_issue(&ws, &typed).await?;
-    trash_issue(&ws, &issue).await?;
+    trash_issue(&ws, &issue)
+        .await
+        .map_err(|error| not_found_since_lookup(error, || format!("Issue {typed} not found.")))?;
 
     Ok(json!({ "identifier": typed, "deleted": true }))
 }
