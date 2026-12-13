@@ -29,8 +29,9 @@
 //! [`MAX_FUNCTIONS_IN_ALL`] functions and `implements`, `throws` and `side_effects` at [`MAX_LIST`]
 //! elements each (D62).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::ops::ControlFlow;
 
 use serde_json::Value;
 
@@ -246,7 +247,7 @@ const RULES: &[(&str, &[Rule])] = &[
 
 /// The entries of a PHP array (a JSON list or object), keys as PHP prints them.
 fn entries(value: &Value) -> Option<Vec<(String, &Value)>> {
-    match value {
+    let entries = match value {
         Value::Array(items) => Some(
             items
                 .iter()
@@ -256,7 +257,9 @@ fn entries(value: &Value) -> Option<Vec<(String, &Value)>> {
         ),
         Value::Object(fields) => Some(fields.iter().map(|(key, item)| (key.clone(), item)).collect()),
         _ => None,
-    }
+    };
+    note_held(entries.as_ref().map_or(0, Vec::len));
+    entries
 }
 
 fn is_array(value: &Value) -> bool {
@@ -284,82 +287,151 @@ fn value_at<'v>(payload: &'v Value, path: &[String]) -> Option<&'v Value> {
     path.iter().try_fold(payload, |value, key| child(value, key))
 }
 
-/// The attributes one rule pattern expands to, in Laravel's order (see the module doc).
+/// Visits the attributes one rule pattern expands to, in Laravel's order (see the module doc), one
+/// at a time; `visit` answers `Break` to stop the walk. Nothing is held per element: the walk owns one
+/// path of a few segments, so a payload of hundreds of thousands of elements costs no more memory
+/// than a small one (final security review I1: every pattern used to be expanded into one owned path
+/// per element before the first check, about 100 times the body).
+fn each_attribute(payload: &Value, pattern: &[&str], visit: &mut Visit<'_>) -> ControlFlow<()> {
+    let mut prefix = Vec::new();
+    if pattern.last() == Some(&"*") {
+        walk_dotted(Some(payload), pattern, &mut prefix, Pass::Leaves, visit)?;
+        walk_dotted(Some(payload), pattern, &mut prefix, Pass::Containers, visit)
+    } else {
+        walk_filled(Some(payload), pattern, &mut prefix, visit)
+    }
+}
+
+type Visit<'v> = dyn FnMut(&[String]) -> ControlFlow<()> + 'v;
+
+/// The attributes of one pattern, collected (tests only: the validator walks them one at a time).
+#[cfg(test)]
 fn expand(payload: &Value, pattern: &[&str]) -> Vec<Vec<String>> {
     let mut out = Vec::new();
-    if pattern.last() == Some(&"*") {
-        let mut containers = Vec::new();
-        walk_dotted(Some(payload), pattern, &mut Vec::new(), &mut out, &mut containers);
-        out.extend(containers);
-    } else {
-        walk_filled(Some(payload), pattern, &mut Vec::new(), &mut out);
-    }
+    let _ = each_attribute(payload, pattern, &mut |path| {
+        out.push(path.to_vec());
+        ControlFlow::Continue(())
+    });
     out
+}
+
+// The most attribute paths (or array entries) the validator holds at once: what it allocates in
+// proportion to the payload. Read by the tests that pin the validator's memory (final security
+// review I1); `note_held` is a no-op outside tests.
+#[cfg(test)]
+thread_local! {
+    static HELD: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn note_held(count: usize) {
+    HELD.with(|held| held.set(held.get().max(count)));
+}
+
+#[cfg(not(test))]
+fn note_held(_: usize) {}
+
+/// Calls `each` for every entry of a PHP array (a JSON list or object) with the entry's key pushed
+/// on `prefix`, in order, until it answers `Break`.
+fn each_entry(
+    value: &Value,
+    prefix: &mut Vec<String>,
+    each: &mut dyn FnMut(&mut Vec<String>, &Value) -> ControlFlow<()>,
+) -> ControlFlow<()> {
+    let mut step = |prefix: &mut Vec<String>, key: String, item: &Value| {
+        prefix.push(key);
+        let flow = each(prefix, item);
+        prefix.pop();
+        flow
+    };
+    match value {
+        Value::Array(items) => {
+            for (index, item) in items.iter().enumerate() {
+                step(prefix, index.to_string(), item)?;
+            }
+        }
+        Value::Object(fields) => {
+            for (key, item) in fields {
+                step(prefix, key.clone(), item)?;
+            }
+        }
+        _ => {}
+    }
+    ControlFlow::Continue(())
 }
 
 /// A pattern that does not end in `*`: every element of every array on the path, the leaf present or
 /// not (`data_set($copy, $pattern, null, true)`).
-fn walk_filled(value: Option<&Value>, pattern: &[&str], prefix: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+fn walk_filled(
+    value: Option<&Value>,
+    pattern: &[&str],
+    prefix: &mut Vec<String>,
+    visit: &mut Visit<'_>,
+) -> ControlFlow<()> {
     let Some((segment, rest)) = pattern.split_first() else {
-        out.push(prefix.clone());
-        return;
+        return visit(prefix);
     };
     if *segment == "*" {
-        if let Some(items) = value.and_then(entries) {
-            for (key, item) in items {
-                prefix.push(key);
-                walk_filled(Some(item), rest, prefix, out);
-                prefix.pop();
-            }
+        match value {
+            Some(value) => each_entry(value, prefix, &mut |prefix, item| {
+                walk_filled(Some(item), rest, prefix, visit)
+            }),
+            None => ControlFlow::Continue(()),
         }
     } else {
         let next = value
             .filter(|value| is_array(value))
             .and_then(|value| child(value, segment));
         prefix.push((*segment).to_owned());
-        walk_filled(next, rest, prefix, out);
+        let flow = walk_filled(next, rest, prefix, visit);
         prefix.pop();
+        flow
     }
 }
 
-/// A pattern ending in `*`, read from the data as `Arr::dot` flattens it: the leaves (scalars, null,
-/// empty arrays) in order, and apart the non-empty arrays, which Laravel appends after the leaves (and
-/// only with non-empty keys on the path: its prefix pattern is `[^.]+`).
+/// The two passes of a pattern ending in `*` (Laravel appends the non-empty arrays after the leaves).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pass {
+    Leaves,
+    Containers,
+}
+
+/// A pattern ending in `*`, read from the data as `Arr::dot` flattens it: in [`Pass::Leaves`] the
+/// leaves (scalars, null, empty arrays) in order, in [`Pass::Containers`] the non-empty arrays, which
+/// Laravel appends after the leaves (and only with non-empty keys on the path: its prefix pattern is
+/// `[^.]+`).
 fn walk_dotted(
     value: Option<&Value>,
     pattern: &[&str],
     prefix: &mut Vec<String>,
-    leaves: &mut Vec<Vec<String>>,
-    containers: &mut Vec<Vec<String>>,
-) {
-    let Some(value) = value else { return };
+    pass: Pass,
+    visit: &mut Visit<'_>,
+) -> ControlFlow<()> {
+    let Some(value) = value else {
+        return ControlFlow::Continue(());
+    };
     let Some((segment, rest)) = pattern.split_first() else {
-        return;
+        return ControlFlow::Continue(());
     };
     if *segment == "*" {
-        let Some(items) = entries(value) else { return };
-        for (key, item) in items {
-            prefix.push(key);
-            if rest.is_empty() {
-                let empty = match item {
-                    Value::Array(items) => items.is_empty(),
-                    Value::Object(fields) => fields.is_empty(),
-                    _ => true,
-                };
-                if empty {
-                    leaves.push(prefix.clone());
-                } else if prefix.iter().all(|key| !key.is_empty()) {
-                    containers.push(prefix.clone());
-                }
-            } else {
-                walk_dotted(Some(item), rest, prefix, leaves, containers);
+        each_entry(value, prefix, &mut |prefix, item| {
+            if !rest.is_empty() {
+                return walk_dotted(Some(item), rest, prefix, pass, visit);
             }
-            prefix.pop();
-        }
+            let empty = element_count(item).is_none_or(|count| count == 0);
+            match pass {
+                Pass::Leaves if empty => visit(prefix),
+                Pass::Containers if !empty && prefix.iter().all(|key| !key.is_empty()) => visit(prefix),
+                _ => ControlFlow::Continue(()),
+            }
+        })
     } else if is_array(value) {
         prefix.push((*segment).to_owned());
-        walk_dotted(child(value, segment), rest, prefix, leaves, containers);
+        let flow = walk_dotted(child(value, segment), rest, prefix, pass, visit);
         prefix.pop();
+        flow
+    } else {
+        ControlFlow::Continue(())
     }
 }
 
@@ -500,10 +572,10 @@ impl LooseValues {
 /// flattened away and never compared).
 fn distinct_values(elements: Option<&Value>) -> LooseValues {
     let mut values = LooseValues::default();
-    for (_, element) in elements.and_then(entries).unwrap_or_default() {
+    for element in element_values(elements) {
         if is_array(element)
             && let Some(id) = element.get("id")
-            && !(is_array(id) && entries(id).is_some_and(|items| !items.is_empty()))
+            && !element_count(id).is_some_and(|count| count > 0)
         {
             values.add(id, 1);
         }
@@ -660,29 +732,31 @@ fn problems(payload: &Value) -> Vec<String> {
         .chain(RULES.iter().filter(|(pattern, _)| pattern.contains('*')));
     for (pattern, rules) in ordered {
         let segments: Vec<&str> = pattern.split('.').collect();
-        for path in expand(payload, &segments) {
+        let flow = each_attribute(payload, &segments, &mut |path| {
             if checker.full() {
-                return checker.messages;
+                return ControlFlow::Break(());
             }
-            checker.check(pattern, &path, rules);
+            checker.check(pattern, path, rules);
+            ControlFlow::Continue(())
+        });
+        if flow.is_break() {
+            return checker.messages;
         }
     }
     let mut problems = checker.messages;
 
     // PHP: a resource whose `id` is strictly one of the references' ids. A missing or array `id` made
-    // PHP fail on the message itself (D61); Laravel's messages above already name it.
-    let reference_ids: Vec<&Value> = payload
-        .get("references")
-        .and_then(entries)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(_, reference)| reference.get("id").filter(|_| is_array(reference)))
+    // PHP fail on the message itself (D61); Laravel's messages above already name it. One set of the
+    // references' ids, so each resource is one lookup (final security review M1: it was a scan).
+    let reference_ids: HashSet<StrictKey> = element_values(payload.get("references"))
+        .filter_map(|reference| reference.get("id").filter(|_| is_array(reference)))
+        .filter_map(StrictKey::of)
         .collect();
-    for (_, resource) in payload.get("resources").and_then(entries).unwrap_or_default() {
+    for resource in element_values(payload.get("resources")) {
         let Some(id) = resource.get("id").filter(|_| is_array(resource)) else {
             continue;
         };
-        if !is_array(id) && reference_ids.iter().any(|reference| strictly_equal(reference, id)) {
+        if StrictKey::of(id).is_some_and(|key| reference_ids.contains(&key)) {
             problems.push(format!(
                 "resources[{}].id: already used by a reference.",
                 php_string(id)
@@ -691,13 +765,9 @@ fn problems(payload: &Value) -> Vec<String> {
     }
 
     // D62: functions of the whole graph.
-    let functions: usize = payload
-        .get("references")
-        .and_then(entries)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|(_, reference)| reference.get("functions").filter(|_| is_array(reference)))
-        .filter_map(|functions| entries(functions).map(|items| items.len()))
+    let functions: usize = element_values(payload.get("references"))
+        .filter_map(|reference| reference.get("functions").filter(|_| is_array(reference)))
+        .filter_map(element_count)
         .sum();
     if functions > MAX_FUNCTIONS_IN_ALL {
         problems.push(format!("functions: at most {MAX_FUNCTIONS_IN_ALL} functions in all."));
@@ -705,15 +775,56 @@ fn problems(payload: &Value) -> Vec<String> {
     problems
 }
 
-/// PHP's `===` for the scalars `in_array(.., true)` compares here.
-fn strictly_equal(one: &Value, other: &Value) -> bool {
-    match (one, other) {
-        (Value::Number(one), Value::Number(other)) => match (one.as_i64(), other.as_i64()) {
-            (Some(one), Some(other)) => one == other,
-            (None, None) => one.is_f64() == other.is_f64() && one.as_f64() == other.as_f64(),
-            _ => false,
-        },
-        _ => one == other,
+/// A scalar as PHP's `===` compares it (`in_array(.., true)`): two values are strictly equal exactly
+/// when their keys are equal. Integers by value; other numbers (floats, integers past `i64`) by
+/// whether they are floats and by their value (`-0.0` is `0.0`); strings, booleans and null as
+/// themselves. An array or object compares with no scalar and has no key.
+#[derive(PartialEq, Eq, Hash)]
+enum StrictKey {
+    Int(i64),
+    Number { float: bool, bits: u64 },
+    Text(String),
+    Bool(bool),
+    Null,
+}
+
+impl StrictKey {
+    fn of(value: &Value) -> Option<Self> {
+        Some(match value {
+            Value::Number(number) => match number.as_i64() {
+                Some(int) => Self::Int(int),
+                None => {
+                    let value = number.as_f64().unwrap_or(0.0);
+                    let value = if value == 0.0 { 0.0 } else { value };
+                    Self::Number {
+                        float: number.is_f64(),
+                        bits: value.to_bits(),
+                    }
+                }
+            },
+            Value::String(text) => Self::Text(text.clone()),
+            Value::Bool(flag) => Self::Bool(*flag),
+            Value::Null => Self::Null,
+            Value::Array(_) | Value::Object(_) => return None,
+        })
+    }
+}
+
+/// The elements of a PHP array (a JSON list or object), without their keys.
+fn element_values(value: Option<&Value>) -> Box<dyn Iterator<Item = &Value> + '_> {
+    match value {
+        Some(Value::Array(items)) => Box::new(items.iter()),
+        Some(Value::Object(fields)) => Box::new(fields.values()),
+        _ => Box::new(std::iter::empty()),
+    }
+}
+
+/// How many elements a PHP array has; `None` for a scalar.
+fn element_count(value: &Value) -> Option<usize> {
+    match value {
+        Value::Array(items) => Some(items.len()),
+        Value::Object(fields) => Some(fields.len()),
+        _ => None,
     }
 }
 
@@ -848,7 +959,7 @@ pub fn unwritable(payload: &GraphPayload, original: &Value) -> Vec<String> {
 mod tests {
     use serde_json::json;
 
-    use super::{expand, readable_path};
+    use super::{HELD, MAX_PROBLEMS, expand, problems, readable_path};
 
     fn joined(payload: &serde_json::Value, pattern: &str) -> Vec<String> {
         let segments: Vec<&str> = pattern.split('.').collect();
@@ -877,6 +988,30 @@ mod tests {
             ["references.0.id", "references.1.id"]
         );
         assert_eq!(joined(&payload, "references.*.functions.*.name"), Vec::<String>::new());
+    }
+
+    /// About 700,000 empty objects in `references` fit the 2 MiB body: the validator walks them
+    /// without holding a path (or an entry) per element, and still answers PHP's 25 problems (final
+    /// security review I1: two expansions of 700,000 paths were held before the cut).
+    #[test]
+    fn an_attacker_sized_array_is_walked_without_holding_its_paths() {
+        let references: Vec<serde_json::Value> = (0..700_000).map(|_| json!({})).collect();
+        let payload = json!({ "references": references });
+        HELD.with(|held| held.set(0));
+        let problems = problems(&payload);
+        let held = HELD.with(std::cell::Cell::get);
+        assert_eq!(problems.len(), MAX_PROBLEMS);
+        assert_eq!(problems[0], "title: The title field is required.");
+        assert_eq!(
+            problems[5],
+            "references: The references field must not have more than 300 items."
+        );
+        assert_eq!(problems[6], "references.0.id: The references.0.id field is required.");
+        assert_eq!(
+            problems[24],
+            "references.18.id: The references.18.id field is required."
+        );
+        assert!(held <= 64, "{held} paths held at once");
     }
 
     #[test]

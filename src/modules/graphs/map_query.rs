@@ -395,7 +395,11 @@ impl<'a> MapQuery<'a> {
         let depth = depth.clamp(1, MAX_DEPTH);
         let mut distance: HashMap<u64, u8> = HashMap::from([(start.id, 0)]);
         let mut frontier = vec![start.id];
-        let mut edges: BTreeMap<(u64, u64, String), Aggregate> = BTreeMap::new();
+        // PHP keeps `$edges[key] = $edge` in walk order: every edge first met at level 1 before the
+        // edges of level 2 (an edge met again keeps its place). Within a level the port's order is
+        // (source, target, relation); PHP's is the database's (final parity review m1).
+        let mut edges: HashMap<(u64, u64, String), Aggregate> = HashMap::new();
+        let mut edge_order: Vec<(u64, u64, String)> = Vec::new();
         let mut budget = Budget::new();
         let mut truncated = false;
         for level in 1..=depth {
@@ -403,7 +407,9 @@ impl<'a> MapQuery<'a> {
                 break;
             }
             let mut next = Vec::new();
-            for edge in self.edges_touching(&frontier, &mut budget).await? {
+            let mut level_edges = self.edges_touching(&frontier, &mut budget).await?;
+            level_edges.sort_by(|x, y| (x.source, x.target, &x.relation).cmp(&(y.source, y.target, &y.relation)));
+            for edge in level_edges {
                 for id in [edge.source, edge.target] {
                     if distance.contains_key(&id) {
                         continue;
@@ -415,7 +421,11 @@ impl<'a> MapQuery<'a> {
                     distance.insert(id, level);
                     next.push(id);
                 }
-                edges.insert((edge.source, edge.target, edge.relation.clone()), edge);
+                let key = (edge.source, edge.target, edge.relation.clone());
+                if !edges.contains_key(&key) {
+                    edge_order.push(key.clone());
+                }
+                edges.insert(key, edge);
             }
             frontier = next;
         }
@@ -441,7 +451,8 @@ impl<'a> MapQuery<'a> {
         out.insert("node".to_owned(), Value::Object(compact(start)));
         out.insert("depth".to_owned(), json!(depth));
         out.insert("neighbors".to_owned(), Value::Array(neighbors));
-        out.insert("edges".to_owned(), Value::Array(edge_payload(edges.values(), &nodes)));
+        let ordered = edge_order.iter().filter_map(|key| edges.get(key));
+        out.insert("edges".to_owned(), Value::Array(edge_payload(ordered, &nodes)));
         if truncated {
             out.insert("truncated".to_owned(), json!(true));
         }

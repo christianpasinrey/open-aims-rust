@@ -443,9 +443,24 @@ async fn point_locks<M: Model<Key = u64>>(column: Column<M, u64>, chunk: &[u64])
     Ok(rows)
 }
 
-/// `` `name` ``: a table or column name from a model's constants, never from input.
-fn quoted(name: &str) -> String {
-    format!("`{}`", name.replace('`', "``"))
+/// `` `name` ``: a table or column name from a model's constants, never from input. Only ASCII
+/// letters, digits and `_` are quoted; anything else is refused, since the name also lands inside an
+/// optimizer-hint comment ([`primary_key_hint`]), where a `*/` would end the comment and a backquote
+/// the identifier (review 4.7, hardening; every model constant passes).
+fn quoted(name: &str) -> laravel::Result<String> {
+    if name.is_empty() || !name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_') {
+        return Err(laravel::Error::msg(format!(
+            "refusing to quote the identifier {name:?} in a hand-written statement"
+        )));
+    }
+    Ok(format!("`{name}`"))
+}
+
+/// Every name a hinted write of the operation will quote, checked by [`quoted`] before the operation
+/// sends its first statement (the point locks come before the write; Phase 4 final fix wave, task 4.8
+/// review m4: a refusal used to come after the chunk's locks).
+fn quotable(names: &[&str]) -> laravel::Result<()> {
+    names.iter().try_for_each(|name| quoted(name).map(|_| ()))
 }
 
 /// The optimizer hint that keeps a key-alone write on the primary key: `/*+ INDEX(`t` PRIMARY) */`.
@@ -456,8 +471,18 @@ fn quoted(name: &str) -> String {
 /// 60 rows of two workspaces, on a 3-row table, and naming every row of the caller's among another
 /// workspace's). The query builder cannot emit a hint, so these two statements are written here by
 /// hand: names from the model's constants, every value bound.
-fn primary_key_hint(table: &str) -> String {
-    format!("/*+ INDEX({} PRIMARY) */", quoted(table))
+fn primary_key_hint(table: &str) -> laravel::Result<String> {
+    Ok(format!("/*+ INDEX({} PRIMARY) */", quoted(table)?))
+}
+
+/// The connection `M`'s queries run on (the model's own, else the default; as the framework's
+/// builder resolves it), so a hand-written statement joins the transaction that the builder's point
+/// locks of the same rows run in (review 4.7 m3; no model names a connection today).
+fn connection_of<M: Model>() -> laravel::Result<db::Connection> {
+    match M::META.connection {
+        Some(name) => db::connection(name),
+        None => db::default_connection(),
+    }
 }
 
 /// `?, ?, …` for `count` values.
@@ -474,12 +499,12 @@ async fn hinted_delete<M: Model<Key = u64>>(keys: &[u64]) -> laravel::Result<u64
     }
     let sql = format!(
         "DELETE {} FROM {} WHERE {} IN ({})",
-        primary_key_hint(M::META.table),
-        quoted(M::META.table),
-        quoted(M::META.key.name()),
+        primary_key_hint(M::META.table)?,
+        quoted(M::META.table)?,
+        quoted(M::META.key.name())?,
         placeholders(keys.len())
     );
-    let mut query = db::default_connection()?.query(AssertSqlSafe(sql));
+    let mut query = connection_of::<M>()?.query(AssertSqlSafe(sql));
     for key in keys {
         query = query.bind(*key);
     }
@@ -494,18 +519,18 @@ async fn hinted_touch<M: Model<Key = u64>>(column: &str, at: Timestamp, keys: &[
         return Ok(0);
     }
     let stamps_updated_at = M::META.columns.iter().any(|field| field.name == UPDATED_AT);
-    let mut set = format!("{} = ?", quoted(column));
+    let mut set = format!("{} = ?", quoted(column)?);
     if stamps_updated_at {
-        set.push_str(&format!(", {} = ?", quoted(UPDATED_AT)));
+        set.push_str(&format!(", {} = ?", quoted(UPDATED_AT)?));
     }
     let sql = format!(
         "UPDATE {} {} SET {set} WHERE {} IN ({})",
-        primary_key_hint(M::META.table),
-        quoted(M::META.table),
-        quoted(M::META.key.name()),
+        primary_key_hint(M::META.table)?,
+        quoted(M::META.table)?,
+        quoted(M::META.key.name())?,
         placeholders(keys.len())
     );
-    let mut query = db::default_connection()?.query(AssertSqlSafe(sql)).bind(at);
+    let mut query = connection_of::<M>()?.query(AssertSqlSafe(sql)).bind(at);
     if stamps_updated_at {
         query = query.bind(at);
     }
@@ -1136,6 +1161,7 @@ impl CurrentWorkspace {
         if !M::REMOVABLE {
             return Err(WorkspaceViolation::NamedPathsOnly { model: M::META.name }.into());
         }
+        quotable(&[M::META.table, M::META.key.name()])?;
         if !directly_owned::<M>() {
             return Err(laravel::Error::msg(format!(
                 "force_delete_all locks and deletes by key alone: `{}` must be owned by its own workspace_id",
@@ -1211,6 +1237,7 @@ impl CurrentWorkspace {
         if !C::REMOVABLE {
             return Err(WorkspaceViolation::NamedPathsOnly { model: C::META.name }.into());
         }
+        quotable(&[C::META.table, C::META.key.name()])?;
         let proven = PROBE_WORKSPACES
             .into_iter()
             .all(|probe| same_sql::<C>(C::in_workspace(probe), owned_through::<C, P>(column, probe)));
@@ -1292,6 +1319,7 @@ impl CurrentWorkspace {
         if frozen {
             return Err(WorkspaceViolation::Immutable { column: name }.into());
         }
+        quotable(&[M::META.table, M::META.key.name(), name, UPDATED_AT])?;
         let workspace_id = key_alone_owner::<M>("touch_all")?;
         let mut keys = keys.to_vec();
         keys.sort_unstable();
@@ -3200,5 +3228,30 @@ impl<S: Send + Sync> FromRequestParts<S> for CurrentWorkspace {
                 "CurrentWorkspace needs the `resolve_workspace` middleware on this route",
             )),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A quoted name also lands inside the optimizer-hint comment (`/*+ INDEX(`t` PRIMARY) */`): a
+    /// `*/` there would end the comment, a backquote the identifier (review 4.7, hardening).
+    #[test]
+    fn a_quoted_name_can_end_neither_the_hint_nor_the_identifier() {
+        assert_eq!(quoted("graph_nodes").unwrap(), "`graph_nodes`");
+        for hostile in ["a*/b", "a`b", "a b", ""] {
+            let rendered = quoted(hostile);
+            assert!(rendered.is_err(), "{hostile:?} rendered as {rendered:?}");
+        }
+    }
+
+    /// The operations check every name they will quote first (`force_delete_all`,
+    /// `force_delete_owned_by`, `touch_all` call this before any statement): one bad name refuses all.
+    #[test]
+    fn every_name_a_hinted_write_quotes_is_checked_together() {
+        assert!(quotable(&["graph_nodes", "id", "last_referenced_at", UPDATED_AT]).is_ok());
+        assert!(quotable(&["graph_nodes", "id", "x*/y"]).is_err());
+        assert!(quotable(&["graph`nodes", "id"]).is_err());
     }
 }

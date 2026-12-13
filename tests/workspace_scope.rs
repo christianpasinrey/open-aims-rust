@@ -6800,11 +6800,14 @@ mod phase_4_door {
             && !predicate.contains("`workspace_id`")
     }
 
-    /// Whether every branch of `statement` names `key` alone with `= ?` (no scope column).
+    /// Whether every branch of `statement` names `key` alone with `= ?` (no scope column) and locks
+    /// `for update` (each branch, not only the last; review 4.7 m2).
     fn point_by_key_alone(statement: &str, key: &str) -> bool {
-        branches(statement)
-            .iter()
-            .all(|(_, predicate)| predicate.starts_with(&format!("{key} = ?")) && !predicate.contains("`workspace_id`"))
+        branches(statement).iter().all(|(_, predicate)| {
+            predicate.starts_with(&format!("{key} = ?"))
+                && predicate.ends_with(" for update")
+                && !predicate.contains("`workspace_id`")
+        })
     }
 
     /// A graph of A's issue `owner_id`, with a reference to `nodes[0]` and an edge between the two.

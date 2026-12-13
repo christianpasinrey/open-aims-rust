@@ -5,7 +5,7 @@
 //! Each refusal is a tool error with PHP's text; a payload problem reads `Invalid graph: …`.
 
 use async_trait::async_trait;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
@@ -120,7 +120,7 @@ impl Tool for GraphsAttach {
     }
 
     async fn call(&self, ctx: &McpContext, arguments: Value) -> ToolOutput {
-        ToolError::output(Box::pin(graphs_attach(ctx, &arguments)).await)
+        ToolError::output(Box::pin(graphs_attach(ctx, arguments)).await)
     }
 }
 
@@ -128,25 +128,25 @@ fn invalid(problems: Vec<String>) -> ToolError {
     ToolError::message(InvalidGraph(problems).to_string())
 }
 
-async fn graphs_attach(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
-    let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
-    let args = validate(&GraphsAttach, arguments)?;
+async fn graphs_attach(ctx: &McpContext, arguments: Value) -> Result<Value, ToolError> {
+    let ws = resolve_workspace(ctx, workspace_slug(&arguments)?).await?;
+    let args = validate(&GraphsAttach, &arguments)?;
     let owner_type = args.get("owner_type").map(php_string).unwrap_or_default();
     let owner_text = args.get("owner").map(php_string).unwrap_or_default();
     let project_slug = args.get("project_slug").map(php_string);
+    drop(args);
 
     let owner = resolve_owner(&ws, &owner_type, &owner_text, project_slug.as_deref())
         .await?
         .map_err(ToolError::message)?;
 
-    let payload: Map<String, Value> = arguments
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter(|(key, _)| PAYLOAD_KEYS.contains(&key.as_str()))
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
-    let payload = Value::Object(payload);
+    // `Arr::only` without a copy: the arguments are this call's own, so the other keys are dropped
+    // and the payload keeps the order the client wrote (final security review I1: a deep copy of up
+    // to 2 MiB of JSON per call).
+    let mut payload = arguments;
+    if let Value::Object(fields) = &mut payload {
+        fields.retain(|key, _| PAYLOAD_KEYS.contains(&key.as_str()));
+    }
     let graph_payload = validate_payload(&payload).map_err(|invalid| ToolError::message(invalid.to_string()))?;
     let problems = unknown_endpoints(&ws, &graph_payload).await?;
     if !problems.is_empty() {

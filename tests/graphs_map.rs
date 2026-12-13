@@ -612,6 +612,47 @@ mod bulk {
     }
 }
 
+/// PHP keeps the walk's edges in the order it meets them: every level-1 edge before the level-2
+/// edges (`GraphMapQuery.php:132-137`), whatever the node ids (final parity review m1). Here the
+/// level-2 edge `b → a` has the lowest ids; the fixture cannot see this (it sorts both sides).
+#[laravel::test]
+async fn neighbors_list_the_edges_of_one_level_before_the_next(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let ws = a.door().await?;
+    let graph = bulk::graph(&ws, a.issues[0].id, "Levels").await?;
+    // ids[0] = b, ids[1] = a, ids[2] = s: s → a at level 1, b → a reached at level 2.
+    let ids = bulk::nodes(&ws, "lvl", 3, None).await?;
+    bulk::edges(&ws, graph.id, &[(ids[2], ids[1]), (ids[0], ids[1])], "calls").await?;
+    let walked = payload(
+        &map(
+            &app,
+            &a,
+            json!({ "mode": "neighbors", "key": bulk::key("lvl", 2), "depth": 2 }),
+        )
+        .await,
+    );
+    let edges: Vec<(String, String)> = walked["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|edge| {
+            (
+                edge["from"].as_str().unwrap().to_owned(),
+                edge["to"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        edges,
+        [
+            (bulk::key("lvl", 2), bulk::key("lvl", 1)),
+            (bulk::key("lvl", 0), bulk::key("lvl", 1)),
+        ],
+        "level 1, then level 2, not re-sorted by id"
+    );
+    Ok(())
+}
+
 #[laravel::test]
 async fn neighbors_stop_at_500_nodes_and_say_so(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;

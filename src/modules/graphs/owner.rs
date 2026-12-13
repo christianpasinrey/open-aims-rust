@@ -227,10 +227,35 @@ fn ids_of<'o>(owners: &'o [(String, u64)], owner_type: &'o str) -> Vec<u64> {
     ids
 }
 
+/// The milestones `ids` of this workspace that are not trashed themselves, their project live or
+/// trashed (`filter` narrows them further). PHP's `GraphOwnerDescriber` reads them with
+/// `ProjectMilestone::query()->find()`, whose only scope is the milestone's own `SoftDeletes`: a
+/// project trashed alone (older rows; PHP's trash trashes the milestones too) still leaves its live
+/// milestones found. `query_with_trashed` keeps the workspace scope through the project (D67: never
+/// another workspace's milestone) and drops only the trashed-parent rule; the milestone's own trash is
+/// filtered back.
+async fn live_milestones(
+    ws: &CurrentWorkspace,
+    ids: &[u64],
+    filter: Option<laravel::db::Condition>,
+) -> laravel::Result<Vec<ProjectMilestone>> {
+    let mut condition = ProjectMilestone::id.is_in(ids.to_vec()) & ProjectMilestone::deleted_at.is_null();
+    if let Some(filter) = filter {
+        condition &= filter;
+    }
+    ws.query_with_trashed::<ProjectMilestone>()
+        .filter(condition)
+        .get()
+        .await
+}
+
 /// PHP's `GraphOwnerDescriber::describe` for many owners at once: per owner type one read per 500
-/// owners, and one for their teams or projects. An owner the door does not show (trashed, of a
-/// trashed project, of another workspace, of an unknown type) is absent from the map: PHP renders it
-/// `null` (D67: PHP describes a milestone without the workspace scope).
+/// owners, and one for their teams or projects. An owner that is trashed, of another workspace or of
+/// an unknown type is absent from the map and renders `null`, as in PHP (D67: PHP also describes a
+/// milestone of another workspace, which the door never does). A live milestone of a trashed project
+/// is described, as PHP's describer finds it (the milestone's own `SoftDeletes` only), with the
+/// project's slug `""` (final parity review I1; PHP's own project trash trashes the milestones too,
+/// so only older rows hold this state).
 pub async fn describe_owners(
     ws: &CurrentWorkspace,
     owners: &[(String, u64)],
@@ -279,11 +304,7 @@ pub async fn describe_owners(
         }
     }
     for chunk in ids_of(owners, OWNER_MILESTONE).chunks(CHUNK) {
-        let milestones = ws
-            .query::<ProjectMilestone>()
-            .filter(ProjectMilestone::id.is_in(chunk.to_vec()))
-            .get()
-            .await?;
+        let milestones = live_milestones(ws, chunk, None).await?;
         let project_ids: Vec<u64> = milestones.iter().map(|milestone| milestone.project_id).collect();
         let slugs: HashMap<u64, String> = ws
             .query::<Project>()
@@ -312,7 +333,8 @@ pub async fn describe_owners(
 
 /// PHP's `GraphOwnerDescriber::isOpen` for many owners: an issue not archived whose state is not
 /// `completed` or `canceled`; a project whose state is not `completed` or `canceled`; a milestone
-/// without `completed_at`. Owners the door does not show are not open.
+/// without `completed_at`, its project trashed or not (as [`describe_owners`]). Owners the door does
+/// not show are not open.
 pub async fn open_owners(ws: &CurrentWorkspace, owners: &[(String, u64)]) -> laravel::Result<HashSet<(String, u64)>> {
     const CLOSED: [&str; 2] = ["completed", "canceled"];
     let mut open = HashSet::new();
@@ -353,11 +375,7 @@ pub async fn open_owners(ws: &CurrentWorkspace, owners: &[(String, u64)]) -> lar
         }
     }
     for chunk in ids_of(owners, OWNER_MILESTONE).chunks(CHUNK) {
-        let milestones = ws
-            .query::<ProjectMilestone>()
-            .filter(ProjectMilestone::id.is_in(chunk.to_vec()) & ProjectMilestone::completed_at.is_null())
-            .get()
-            .await?;
+        let milestones = live_milestones(ws, chunk, Some(ProjectMilestone::completed_at.is_null())).await?;
         for milestone in milestones {
             open.insert((OWNER_MILESTONE.to_owned(), milestone.id));
         }

@@ -701,12 +701,34 @@ pub fn map_deviation(case: &str) -> Option<&'static str> {
     }
 }
 
+/// The case before which the section trashes project `zeta` alone, by a row update with the clock
+/// of the case before (block 8 of `p4-5-map-impact.php`: a milestone whose project was trashed after
+/// the attach, final parity review I1).
+const ZETA_TRASHED_BEFORE: &str = "graphs_impact_milestone_of_a_trashed_project";
+
+/// Trashes project `slug` of A alone, its milestones left live (PHP's own trash trashes them too).
+async fn trash_project_alone(world: &GraphsWorld, slug: &str) -> laravel::Result<()> {
+    let mut project = Project::query()
+        .filter(Project::workspace_id.eq(world.data.a.workspace.id) & Project::slug.eq(slug))
+        .first()
+        .await?
+        .expect("a project of the world");
+    update!(project {
+        deleted_at: Some(laravel::now())
+    })
+    .await?;
+    Ok(())
+}
+
 /// Replays every case of the map file once, in file order, on one fresh [`map_world`].
 pub async fn replay_map(app: &Application, cases: &[Value]) -> laravel::Result<Vec<Outcome>> {
     let world = Box::pin(map_world(app)).await?;
     let mut graphs: Vec<(String, u64)> = Vec::new();
     let mut outcomes = Vec::with_capacity(cases.len());
     for case in cases {
+        if case["name"] == ZETA_TRASHED_BEFORE {
+            trash_project_alone(&world, "zeta").await?;
+        }
         app.travel_to(case["at"].as_str().unwrap().parse::<Timestamp>().unwrap());
         let tool = case["tool"].as_str().unwrap();
         let arguments = resolve_graphs(&graphs, &resolve(&world, &case["arguments"]));
