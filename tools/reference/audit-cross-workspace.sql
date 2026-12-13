@@ -226,14 +226,16 @@ SELECT 'graphs.owner_id -> issues, projects or milestones (missing, or unknown t
            WHEN 'App\\Modules\\Projects\\Models\\Project' THEN NOT EXISTS (SELECT 1 FROM projects x WHERE x.id = c.owner_id)
            WHEN 'App\\Modules\\Projects\\Models\\ProjectMilestone' THEN NOT EXISTS (SELECT 1 FROM project_milestones x WHERE x.id = c.owner_id)
            ELSE 1 END), 0) AS orphan_rows
-  FROM graphs c
-UNION ALL
+  FROM graphs c;
+
+-- Graphs whose owner is a row of another workspace (corrupt copies, not orphans: the owner exists),
+-- in a statement of their own so the count prints under its own name (Phase 4 final fix wave).
 SELECT 'graphs.owner_id -> an owner of another workspace' AS relation, COUNT(*) AS rows_checked,
        COALESCE(SUM(CASE c.owner_type
            WHEN 'App\\Modules\\Issues\\Models\\Issue' THEN (SELECT x.workspace_id FROM issues x WHERE x.id = c.owner_id) <> c.workspace_id
            WHEN 'App\\Modules\\Projects\\Models\\Project' THEN (SELECT x.workspace_id FROM projects x WHERE x.id = c.owner_id) <> c.workspace_id
            WHEN 'App\\Modules\\Projects\\Models\\ProjectMilestone' THEN (SELECT (SELECT p.workspace_id FROM projects p WHERE p.id = x.project_id) FROM project_milestones x WHERE x.id = c.owner_id) <> c.workspace_id
-           ELSE 0 END), 0) AS orphan_rows
+           ELSE 0 END), 0) AS cross_workspace_owner_rows
   FROM graphs c;
 
 -- Part 4 (Phase 3 close-out, informational): the schemes of stored link URLs. The pages link only
