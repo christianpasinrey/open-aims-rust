@@ -1829,6 +1829,24 @@ impl EventScope {
         }
     }
 
+    /// [`for_row`](Self::for_row) of the one row of `M` whose `column` is `value` (D108: a webhook
+    /// names an installation by GitHub's id, a unique column; the row tells the workspace). `None`
+    /// when no row has it, or more than one.
+    pub async fn for_unique<M, T>(
+        column: Column<M, T>,
+        value: impl laravel::model::ComparableTo<T>,
+    ) -> laravel::Result<Option<Self>>
+    where
+        M: WorkspaceOwned + Model<Key = u64>,
+        T: Send + Sync + 'static,
+    {
+        let mut rows = __query::<M>().filter(column.eq(value)).limit(2).get().await?;
+        match (rows.pop(), rows.pop()) {
+            (Some(row), None) => Self::for_row(&row).await,
+            _ => Ok(None),
+        }
+    }
+
     pub fn workspace(&self) -> &Workspace {
         &self.workspace
     }

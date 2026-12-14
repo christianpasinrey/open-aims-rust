@@ -2,5 +2,7 @@
 //! request and branch links.
 
 pub mod app;
+pub mod handlers;
+pub mod ingest;
 pub mod jwt;
 pub mod models;
