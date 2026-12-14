@@ -903,6 +903,10 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 - **Only a current member of the workspace is pinged in its Telegram chat** (Task 5.3): PHP pings any user id the payload or the parent comment names.
 - **A Telegram answer that will not change ends the send** (Task 5.3, D98): `4xx` other than `429` is logged by status and not retried; PHP spends its three attempts. Neither the request URL (it holds the token) nor the answer's body is logged; PHP logs the body.
 - **A flush reads at most 500 pending events** (Task 5.3, `EVENTS_PER_FLUSH`): the rest are deleted with the batch, unsent. PHP reads them all.
+- **GitHub App calls have a time limit and page caps** (Task 5.4, `github::app`): ten seconds a call; repositories stop at 50 pages (PHP: no cap, no time limit); installations 5, pull requests 5 and branches 10 as PHP.
+- **An owner or repository name is percent-encoded in the API path, and a name that is empty or dots only is not asked for** (Task 5.4): PHP interpolates it raw, so a stored `..` or `a/b?x` reaches another endpoint with the installation's token.
+- **A refused GitHub App call is logged by status only** (Task 5.4): PHP logs GitHub's body for the token and installation calls.
+- **The installation token is cached encrypted** (Task 5.4, D94): PHP keeps it in the clear under the same key (`gh:install:{id}`); a clear value PHP left there is a miss.
 
 ## Teams (Task 1.6)
 
@@ -1978,6 +1982,16 @@ Concurrency of the graph writes against the real server (branch `feat/phase-4-ta
 - O1 (the force-delete walk's `FOR SHARE` reads) gained one line under "Before production" 28: same scan risk, not measured.
 
 ## GitHub, mail and Telegram (Phase 5)
+
+### GitHub App client (Task 5.4)
+
+`src/modules/github/jwt.rs` signs the App's JWT and `src/modules/github/app.rs` holds PHP's `GithubAppService` calls as free functions (the codebase has no service objects; `actions/github_oauth.rs` is the sibling). No function fails its caller: `None` or what was read so far.
+
+- **D107 (revises D93): RS256 with `ring`, not `jsonwebtoken`.** `ring` 0.17 is already compiled into the tree (the TLS stack), so the signer adds no crate; the token is three base64url parts written by hand. Only signing: nothing in the app verifies a JWT. A PEM is `RSA PRIVATE KEY` (PKCS#1, what GitHub hands out) or `PRIVATE KEY` (PKCS#8); an encrypted PEM is not supported (PHP's `openssl` would not read one without a passphrase either).
+- **`is_configured` is stricter than PHP's:** PHP asks only that a key string exists; here the key must also parse, so a broken PEM shows as "not configured" instead of failing at the first call.
+- **The test key** `tests/fixtures/github/test-app-key.pem` is a throwaway 2048-bit key generated for the tests (`openssl genrsa -traditional 2048`); it is registered with no App. A secret scanner will flag it; that is expected.
+- **Seen red:** `an_owner_or_a_repository_name_never_changes_the_path` failed on the first implementation, which percent-encoded `..` as `%2E%2E`: the client normalises that to `..` and the request went to another path. Such names are now refused before any request.
+- **Not here:** the team to repository map (D89: read through the door by the handlers that need it, Tasks 5.6 and 5.8), the user-to-server check of D84 (Task 5.7).
 
 ### The system door (Task 5.3, D106)
 

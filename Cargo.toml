@@ -19,6 +19,7 @@ hmac = "0.13"
 mimalloc = "0.1"
 qrcode = { version = "0.15", default-features = false, features = ["std", "svg"] }
 regex = "1"
+ring = "0.17"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha1 = "0.11"
