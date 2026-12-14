@@ -9,8 +9,8 @@
 //!   attaches any installation id to any workspace, or moves another workspace's installation).
 //!   The callback attaches to the current workspace only, refuses an installation GitHub does not
 //!   confirm, never moves an installation another workspace holds, and asks GitHub whether the
-//!   installing user can see the installation (the `code` it sends back, exchanged with the App's
-//!   OAuth client). Without that client nothing is attached.
+//!   installing user sees the installation and administers its account (the `code` it sends back,
+//!   exchanged with the App's OAuth client; D109, D110). Without that client nothing is attached.
 //! - D85: reconcile refreshes this workspace's installations and adopts none (PHP attaches every
 //!   installation of the App that no workspace holds to whoever presses the button).
 //! - D88: the sync stays in the request, as PHP's, but with a repository cap and a time budget.
@@ -122,9 +122,10 @@ pub async fn callback(
     else {
         return Ok(back_with("GitHub did not confirm this installation."));
     };
-    // Fail closed: an installation is attached only when GitHub says the installing user sees it.
+    // Fail closed: an installation is attached only when GitHub says the installing user sees it
+    // and administers the account it is on.
     // Without the App's OAuth client that cannot be asked, and nothing is attached.
-    match app::installer_sees(query.code.as_deref().unwrap_or(""), installation_id).await {
+    match app::installer_administers(query.code.as_deref().unwrap_or(""), installation_id, &login, &kind).await {
         Some(true) => {}
         Some(false) => return Ok(back_with("GitHub did not confirm this installation.")),
         None => {
@@ -356,4 +357,7 @@ pub fn routes(route: &mut Router) {
     route.get("/gh/install/callback", callback);
     route.post("/gh/sync", sync);
     route.post("/gh/reconcile", reconcile);
+    route.get("/workspace/github", super::settings::show);
+    // PHP's `Route::redirect` answers every verb.
+    route.any("/settings/github", super::settings::moved);
 }
