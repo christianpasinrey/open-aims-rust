@@ -899,6 +899,10 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 - **A Telegram message longer than 4096 code points is cut at 4096** (Task 5.2, D98, `telegram::batch_message::build`): only one event longer than the limit can cause it. PHP sends it whole and Telegram refuses it on every attempt. The cut can fall inside a tag, which Telegram also refuses; Task 5.3 treats that answer as permanent.
 - **A payload value that is an array or an object reads as missing in a Telegram message** (Task 5.2, `telegram::php_text::string_of`): `—` where PHP's `(string)` cast raises "Array to string conversion" (and a non-string where PHP's typed `transition()` raises a `TypeError`), which in PHP fails the write that logged the activity.
 - **A stored `telegram_username` that is not a handle pings nobody** (Task 5.2, `telegram::mentions::handle`): PHP's cast throws inside the observer and fails the write.
+- **The Telegram feed is written after the commit, not inside the write** (Task 5.3, `telegram::notify`): PHP's observers run in the caller's transaction, so a failing batch write fails the user's write; here it is logged by id and kind and the write stands. An event whose issue or project is trashed or gone when the listener reads it is not posted.
+- **Only a current member of the workspace is pinged in its Telegram chat** (Task 5.3): PHP pings any user id the payload or the parent comment names.
+- **A Telegram answer that will not change ends the send** (Task 5.3, D98): `4xx` other than `429` is logged by status and not retried; PHP spends its three attempts. Neither the request URL (it holds the token) nor the answer's body is logged; PHP logs the body.
+- **A flush reads at most 500 pending events** (Task 5.3, `EVENTS_PER_FLUSH`): the rest are deleted with the batch, unsent. PHP reads them all.
 
 ## Teams (Task 1.6)
 
@@ -1228,6 +1232,7 @@ One ordered checklist for everything Phases 0 to 4 added (groups E, F and G are 
 38. **One process-wide lock for the validators' regexes** (final security review M3). `src/mcp/validation.rs` `pcre_matches` caches compiled patterns in a `Mutex<HashMap>` held for the whole `is_match`; a large `graphs-attach` runs tens of thousands of matches and every other tool validation of the process waits on that lock (slower, never wrong). Compile the few constant patterns once (`LazyLock<Regex>`) or match outside the lock.
 39. **The audit's part-4 scheme can still be a word of the URL** (task 4.8 review m3). Any 1–32-character token before a colon passes the scheme pattern (`someone:secret@host` prints `someone`); the output is counts and that token, never a whole URL. Map tokens outside a list of known schemes to `(other)` if the copy is to be shared.
 40. **Carried, not changed:** PHP's `parse_str` strips leading spaces from a query variable's name, so `?%20preview=ENG-1` is `preview` in PHP and ignored by the port's `issues::inbox::requested_preview` and `graphs::handlers::validated_query` (task 4.8 review m5; hand-written URLs only). The comment at `tests/arch_workspace_scope.rs:285` still says a graph is owned "by `workspace_id` and its polymorphic owner" (D81 made it `workspace_id` alone); the file is frozen for this phase, so the comment is fixed when the file is next opened.
+41. **The Telegram feed needs a real queue worker** (Task 5.3): with `TELEGRAM_BOT_TOKEN` set, `QUEUE_CONNECTION` must not be `sync` (a waiting flush would recurse), a worker must run for the `default` queue, and nothing prunes a batch whose flush job was lost (the next event of that workspace queues it again). The job payload holds the message HTML (issue titles) in the `jobs` table until it runs.
 
 ## Phase 0 close-out
 
@@ -1973,6 +1978,25 @@ Concurrency of the graph writes against the real server (branch `feat/phase-4-ta
 - O1 (the force-delete walk's `FOR SHARE` reads) gained one line under "Before production" 28: same scan risk, not measured.
 
 ## GitHub, mail and Telegram (Phase 5)
+
+### The system door (Task 5.3, D106)
+
+`CurrentWorkspace::for_system(scope)` turns an `EventScope` (D105) into a door with no member behind it: `user_id` `0`, role `system` (`SYSTEM_ROLE`, none of the member roles, so nothing a role allows is allowed). It exists because the app's own work has no principal: the Telegram batch is written after a commit and flushed from the queue, and Task 5.5's webhook writes on GitHub's word. The workspace is always the one the scope took from a row's own ownership chain (`EventScope::for_row`, or `for_key` for a job that carries a key), never one a payload names.
+
+- **Arch rule `system-door`:** only the modules in `SYSTEM_DOOR_MODULES` (`tests/arch_workspace_scope.rs`; today `src/modules/telegram/notify.rs`) may name `for_system`, and each of them must be a listener module. A task that needs it adds its module to that list in the same commit and says why.
+- **`user_id()` of a system door is `0`:** code that stamps an actor from the door must not run behind it. The batch rows have no actor column.
+- **This revises D105's "nothing turns a scope into a door":** one function does, and the arch test lists its callers.
+
+### Telegram: delivery (Task 5.3)
+
+`src/modules/telegram/notify.rs` holds the three after-commit listeners, `enqueue`, `FlushTelegramBatch` and `SendTelegramMessage`. Without `TELEGRAM_BOT_TOKEN` the listeners return before any statement.
+
+- **Lock order:** `enqueue` and the flush lock the workspace row first (`lock_workspace`), then read the workspace's batch; both are outermost roots run again after a deadlock (`retrying_deadlocks`). PHP locks the batch row (`WHERE workspace_id = ? FOR UPDATE`), which under REPEATABLE READ is a gap lock when there is no batch yet, and two first events deadlock; it also catches the duplicate insert. The workspace lock makes both moot. Not yet probed against a real server under contention (Task 5.11).
+- **The flush job is pushed when `enqueue`'s transaction commits** (PHP's `afterCommit`). If the push fails, the batch and its event stay and the next event queues a flush for the same batch; `a_failing_feed_does_not_fail_the_write` pins it.
+- **Times are whole seconds** (`now()` in `notify.rs`), as Carbon writes them.
+- **Never run with `QUEUE_CONNECTION=sync` and a bot token:** a flush whose time has not come queues itself again with a delay, and the sync connection ignores delays, so it would recurse without end (PHP has the same hazard). The tests fake the queue.
+- **Statements per event** (token set, feed on): scope 3, issue 1, team key 1, actor name 1, then the batch root (workspace lock, batch read, insert or update with the door's read-backs, event insert) and, for a ping, 2 more. Not pinned by a statement-count test yet (Task 5.11).
+- **Seen red once** (five deliberate changes at once): the cap of `flush_at`, the membership check of a ping, the not-yet check of the flush and the permanent-4xx branch each fail a test; dropping the whole-second truncation fails none (the driver already stores the instant without rounding up in the test run), so that line is defence only.
 
 ### Telegram: the pure core (Task 5.2)
 

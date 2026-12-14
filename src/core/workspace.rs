@@ -1751,6 +1751,25 @@ impl CurrentWorkspace {
     }
 }
 
+/// The role of the door with no member behind it ([`CurrentWorkspace::for_system`]): none of the
+/// roles a member has, so nothing a role allows is allowed.
+pub const SYSTEM_ROLE: &str = "system";
+
+impl CurrentWorkspace {
+    /// D106: the door of the app's own work in the workspace of `scope` (the Telegram feed's batch,
+    /// written after a commit and flushed from the queue), which no member asked for: `user_id` is
+    /// `0`, which is nobody's, and `role` is [`SYSTEM_ROLE`]. The workspace is the one the scope
+    /// took from a row's own ownership chain, never one a payload names. Only the modules the arch
+    /// rule `system-door` lists may call it.
+    pub fn for_system(scope: EventScope) -> Self {
+        Self {
+            workspace: scope.workspace,
+            user_id: 0,
+            role: SYSTEM_ROLE.to_owned(),
+        }
+    }
+}
+
 /// D105: the read-only door of an after-commit listener, opened from the row a door-dispatched
 /// `Created<M>` event carries (an issue or project activity, a comment). Model events carry no
 /// actor, and a write with no principal (a webhook's) has none to open [`CurrentWorkspace`] with.
@@ -1763,7 +1782,8 @@ impl CurrentWorkspace {
 /// (polymorphic rows) or that two workspaces would claim opens nothing.
 ///
 /// The scope only reads: [`query`](Self::query) gives a [`ReadQuery`], which has no write, delete or
-/// lock, and nothing turns a scope into a [`CurrentWorkspace`]. There is no user: whoever the event
+/// lock, and only [`CurrentWorkspace::for_system`] (D106, its callers listed by the arch rule
+/// `system-door`) turns a scope into a door. There is no user: whoever the event
 /// concerns is the listener's business, read through the scope (a recipient who is no longer a
 /// `WorkspaceMember` is not one). Only listener modules (`src/modules/*/notify.rs`) may name it
 /// (arch rule `event-scope`).
@@ -1798,6 +1818,15 @@ impl EventScope {
             return Ok(None);
         };
         Ok(Workspace::find(workspace_id).await?.map(|workspace| Self { workspace }))
+    }
+
+    /// [`for_row`](Self::for_row) of the row of `M` with this key, read by key (a queued job carries
+    /// the key, never the row); `None` when it is gone.
+    pub async fn for_key<M: WorkspaceOwned + Model<Key = u64>>(key: u64) -> laravel::Result<Option<Self>> {
+        match __query::<M>().filter(M::META.key.eq(key)).first().await? {
+            Some(row) => Self::for_row(&row).await,
+            None => Ok(None),
+        }
     }
 
     pub fn workspace(&self) -> &Workspace {

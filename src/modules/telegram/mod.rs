@@ -9,5 +9,6 @@ pub mod chat;
 pub mod format;
 pub mod mentions;
 pub mod models;
+pub mod notify;
 pub mod php_text;
 mod php_width;
