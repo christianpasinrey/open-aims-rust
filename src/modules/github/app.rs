@@ -310,3 +310,50 @@ pub async fn installation_meta(installation_id: u64) -> InstallationMeta {
         repository_selection: text(body.get("repository_selection"), "all"),
     }
 }
+
+/// D84: whether the GitHub user who came back from the install page with `code` can see the
+/// installation, asked of GitHub with that user's own token (`GET /user/installations`). `None`
+/// when the App has no OAuth client configured, so the question cannot be asked; `Some(false)` for
+/// a code GitHub refuses or a user who does not see the installation.
+pub async fn installer_sees(code: &str, installation_id: u64) -> Option<bool> {
+    let config = config();
+    let client_id = config.client_id.filter(|id| !id.is_empty())?;
+    let client_secret = config.client_secret.filter(|secret| !secret.is_empty())?;
+    if code.is_empty() {
+        return Some(false);
+    }
+    let exchanged = answer(
+        "installer token",
+        client::post("https://github.com/login/oauth/access_token")
+            .accept_json()
+            .form([
+                ("client_id", client_id.as_str()),
+                ("client_secret", client_secret.as_str()),
+                ("code", code),
+            ])
+            .timeout(TIMEOUT_SECONDS.seconds()),
+    )
+    .await;
+    let Some(token) = exchanged
+        .as_ref()
+        .and_then(|body| body.get("access_token"))
+        .and_then(Value::as_str)
+        .filter(|token| !token.is_empty())
+    else {
+        return Some(false);
+    };
+    let url = format!("{API}/user/installations");
+    let seen = pages(
+        "installer installations",
+        &url,
+        token,
+        &[],
+        INSTALLATION_PAGES,
+        |mut body| array(body.get_mut("installations").map(Value::take).unwrap_or_default()),
+    )
+    .await;
+    Some(
+        seen.iter()
+            .any(|installation| installation.get("id").and_then(Value::as_u64) == Some(installation_id)),
+    )
+}

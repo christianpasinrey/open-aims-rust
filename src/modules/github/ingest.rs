@@ -636,7 +636,18 @@ pub async fn upsert_pull_request(
         }),
         None => None,
     };
+    let existing = ws
+        .query::<GithubPullRequest>()
+        .filter(GithubPullRequest::github_id.eq(github_id))
+        .first()
+        .await?;
     let count = |key: &str| u32::try_from(php_int(pull.get(key))).unwrap_or(0);
+    // D97: GitHub's pull request lists carry no diff statistics; a row that has them keeps them
+    // when the payload does not name them (PHP's sync writes zeros over what a webhook stored).
+    let stat = |key: &str, kept: fn(&GithubPullRequest) -> u32| match (pull.get(key), &existing) {
+        (None, Some(row)) => kept(row),
+        _ => count(key),
+    };
     let user = pull.get("user");
     let fill = PullFill {
         repo_id: repo.id,
@@ -658,20 +669,15 @@ pub async fn upsert_pull_request(
         head_sha,
         base_ref: text(pull.get("base").and_then(|base| base.get("ref"))),
         merge_commit_sha: text(pull.get("merge_commit_sha")),
-        additions: count("additions"),
-        deletions: count("deletions"),
-        changed_files: count("changed_files"),
-        commits_count: count("commits"),
+        additions: stat("additions", |row| row.additions),
+        deletions: stat("deletions", |row| row.deletions),
+        changed_files: stat("changed_files", |row| row.changed_files),
+        commits_count: stat("commits", |row| row.commits_count),
         html_url: text(pull.get("html_url")),
         opened_at: timestamp(pull.get("created_at")),
         closed_at: timestamp(pull.get("closed_at")),
         merged_at: timestamp(pull.get("merged_at")),
     };
-    let existing = ws
-        .query::<GithubPullRequest>()
-        .filter(GithubPullRequest::github_id.eq(github_id))
-        .first()
-        .await?;
     Ok(Some(match existing {
         Some(pull) => ws.update(&pull, fill).await?,
         None => ws.create(fill).await?,

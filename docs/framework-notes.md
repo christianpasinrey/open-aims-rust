@@ -913,6 +913,12 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 - **`processing_error` holds the kind of failure** (`database error`, `refused by the workspace boundary`, `error`), never the error's text; PHP stores the first 500 characters of the exception message and logs it.
 - **An uninstall deletes the links of the installation's branches and pull requests first** (Task 5.5, D104), in the same transaction; a link the door cannot judge (its issue or project is not this workspace's) keeps the installation and records the failure, and the answer is still `200`. PHP deletes the installation and leaves the links dangling.
 - **The webhook never answers `500`** (Task 5.5, D87): a failure of ours answers `200 {"ok":true}` and is logged by event type only.
+- **Only owners and admins install, sync and reconcile the GitHub App** (Task 5.7, D86): `403` for members and guests. PHP lets any member.
+- **The install round trip is bound to the session** (Task 5.7, D84): `GET /gh/install` sends GitHub a random `state` kept in the session, and the callback spends it and attaches to the current workspace only. PHP sends the workspace slug and attaches whatever `installation_id` comes back to whatever workspace `state` names, moving an installation another workspace holds.
+- **The callback attaches only an installation GitHub confirms and the installing user sees, and never moves one** (Task 5.7, D84 as revised by D109): the id must be a positive integer the App's JWT can read (`GET /app/installations/{id}`); the `code` GitHub sends back is exchanged with the App's OAuth client and the installing user must see the installation (`GET /user/installations`); one another workspace holds is refused with the same message. Without `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` nothing is attached (fail closed). PHP attaches with `unknown` defaults when GitHub says nothing, and never asks who installs.
+- **Reconcile adopts nothing** (Task 5.7, D85): it refreshes the metadata of this workspace's installations; `attached` is always `0`. PHP attaches every installation of the App no workspace holds to the current one.
+- **A sync reads at most 100 repositories per installation and stops starting new ones after 60 seconds** (Task 5.7, D88, `REPOS_PER_SYNC`, `SYNC_BUDGET`); a repository whose rows cannot be written (another workspace holds its GitHub id) is skipped and the others go on. PHP has neither cap and lets one failure end the installation's sync.
+- **A sync keeps a pull request's diff statistics** (Task 5.7, D97): GitHub's lists carry none, and PHP's sync writes zeros over what a webhook stored.
 - **A pull request delivery links once** (Task 5.6, D96): PHP runs `LinkPullRequestAction` in the ingester and again in the handler for the six linked actions; the second run changes nothing but costs its queries. Here it runs once, after the pull request row is stored, for every action (the ingester's rule).
 - **A branch name links at most 50 issues** (Task 5.6, `ISSUES_PER_BRANCH`): PHP reads every issue whose `git_branch_name` is the branch.
 - **The mirror `github_links` row is looked up inside the workspace** (Task 5.6): PHP finds the pull request row by `node_id` across all workspaces.
@@ -1246,6 +1252,7 @@ One ordered checklist for everything Phases 0 to 4 added (groups E, F and G are 
 39. **The audit's part-4 scheme can still be a word of the URL** (task 4.8 review m3). Any 1–32-character token before a colon passes the scheme pattern (`someone:secret@host` prints `someone`); the output is counts and that token, never a whole URL. Map tokens outside a list of known schemes to `(other)` if the copy is to be shared.
 40. **Carried, not changed:** PHP's `parse_str` strips leading spaces from a query variable's name, so `?%20preview=ENG-1` is `preview` in PHP and ignored by the port's `issues::inbox::requested_preview` and `graphs::handlers::validated_query` (task 4.8 review m5; hand-written URLs only). The comment at `tests/arch_workspace_scope.rs:285` still says a graph is owned "by `workspace_id` and its polymorphic owner" (D81 made it `workspace_id` alone); the file is frozen for this phase, so the comment is fixed when the file is next opened.
 41. **The Telegram feed needs a real queue worker** (Task 5.3): with `TELEGRAM_BOT_TOKEN` set, `QUEUE_CONNECTION` must not be `sync` (a waiting flush would recurse), a worker must run for the `default` queue, and nothing prunes a batch whose flush job was lost (the next event of that workspace queues it again). The job payload holds the message HTML (issue titles) in the `jobs` table until it runs.
+42. **The GitHub App needs its OAuth client to be installed from here** (Task 5.7, D109): set `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` and enable "Request user authorization (OAuth) during installation" on the App. Without them `GET /gh/install/callback` attaches nothing (webhooks, sync and reconcile of installations already attached are unaffected).
 
 ## Phase 0 close-out
 
@@ -1991,6 +1998,17 @@ Concurrency of the graph writes against the real server (branch `feat/phase-4-ta
 - O1 (the force-delete walk's `FOR SHARE` reads) gained one line under "Before production" 28: same scan risk, not measured.
 
 ## GitHub, mail and Telegram (Phase 5)
+
+### Installing and syncing the GitHub App (Task 5.7)
+
+`src/modules/github/install.rs` holds `GET /gh/install`, `GET /gh/install/callback`, `POST /gh/sync` and `POST /gh/reconcile`, registered in the web group behind `Authenticate` and the workspace. They have a member behind them, so they use that member's door (no system door).
+
+- **State:** `actions::github_oauth::{new_state, state_matches}` (the sign-in flow's), under the session key `github_app.install_state`; spent by the callback whatever happens next.
+- **One refusal message** (`GitHub did not confirm this installation.`) for an id GitHub does not know, an installer who does not see it and an installation another workspace holds, so the answer does not tell which.
+- **Sync:** GitHub is asked outside any transaction (repositories, then per repository its branches and pull requests); each repository's rows are then written in one transaction that locks the installation row first, as a delivery does, using `ingest::upsert_*` and `link::link_pull_request`. The redirect's totals are PHP's (`linked`, `branches`, `pulls`, `repos`).
+- **D109 (revises D84's "else a before-production note"): fail closed without the OAuth client.** The session state stops a third party, not an owner or admin who edits the id in the callback URL; only GitHub can say whether the installing user sees the installation, so without the client the callback refuses. The App must have "Request user authorization (OAuth) during installation" enabled. Raised by the automated security review of this task.
+- **Seen red once** (four deliberate changes): the state check, the role check, the installer check and the kept statistics each fail a test.
+- **Not ported:** PHP's `pruneOrphans` (nothing in PHP calls it, and the foreign key from `github_linked_pull_requests.issue_id` leaves no orphans).
 
 ### Pull request links (Task 5.6)
 
