@@ -108,6 +108,7 @@ const SCAN_RULES: &[&str] = &[
     "testing-facade",
     "command-runner",
     "event-scope",
+    "system-door",
 ];
 
 /// What the framework's `laravel::testing` exports that runs a command in-process or hands out a
@@ -132,7 +133,12 @@ const OPERATOR_FUNCTIONS: &[&str] = &["list_workspaces_for_operator", "add_membe
 const EVENT_SCOPE_NAMES: &[&str] = &["EventScope", "ReadQuery"];
 
 /// What an `EventScope` may do: open from an event's row, name its workspace, read.
-const EVENT_SCOPE_METHODS: &[&str] = &["for_row", "workspace", "query"];
+const EVENT_SCOPE_METHODS: &[&str] = &["for_key", "for_row", "workspace", "query"];
+
+/// The door with no member behind it (D106): `CurrentWorkspace::for_system`. Only the modules that
+/// do the app's own work after a commit or on the queue may name it.
+const SYSTEM_DOOR_FUNCTIONS: &[&str] = &["for_system"];
+const SYSTEM_DOOR_MODULES: &[&str] = &["src/modules/telegram/notify.rs"];
 const READ_QUERY_METHODS: &[&str] = &[
     "filter", "order_by", "limit", "get", "first", "exists", "count", "pluck", "value",
 ];
@@ -1456,6 +1462,44 @@ async fn mail(activity: &IssueActivity) -> laravel::Result<()> {
     }
     // `notify` as a plain name is not a module path.
     assert_quiet("for admin in notify { let _ = admin; }");
+}
+
+/// D106: only the listed modules open the door with no member behind it.
+#[test]
+fn only_the_listed_modules_open_the_system_door() {
+    let source = "use crate::core::workspace::{CurrentWorkspace, EventScope};
+async fn enqueue(scope: EventScope) -> laravel::Result<()> {
+    let ws = CurrentWorkspace::for_system(scope);
+    let _ = ws.workspace();
+    Ok(())
+}
+";
+    let system = |path: &str| {
+        rules_hit_in(path, source)
+            .into_iter()
+            .filter(|(rule, _)| *rule == "system-door")
+            .count()
+    };
+    assert_eq!(system("src/modules/telegram/notify.rs"), 0);
+    for path in [
+        "src/modules/issues/notify.rs",
+        "src/modules/telegram/jobs.rs",
+        "src/modules/issues/handlers.rs",
+        "src/http/handlers/dashboard.rs",
+        "src/console/workspaces.rs",
+    ] {
+        assert!(system(path) >= 1, "{path}");
+    }
+    for source in [
+        "let ws = crate::core::workspace::CurrentWorkspace::for_system(scope);",
+        "let open = CurrentWorkspace::for_system;",
+        "my_macro!(CurrentWorkspace::for_system(scope));",
+    ] {
+        assert_flags(source, &[("system-door", "for_system")]);
+    }
+    for path in SYSTEM_DOOR_MODULES {
+        assert!(is_listener_module(path), "{path} is not a listener module");
+    }
 }
 
 /// D105: the scope and its query expose reads only and keep their insides private: nothing turns
@@ -3209,6 +3253,9 @@ impl Scanner<'_> {
         }
         if EVENT_SCOPE_NAMES.contains(&name) && !is_listener_module(self.path) {
             self.flag(line, "event-scope", name);
+        }
+        if SYSTEM_DOOR_FUNCTIONS.contains(&name) && !SYSTEM_DOOR_MODULES.contains(&self.path) {
+            self.flag(line, "system-door", name);
         }
     }
 

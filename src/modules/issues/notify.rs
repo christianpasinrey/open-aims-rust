@@ -127,7 +127,7 @@ async fn mails_for(activity: &IssueActivity) -> laravel::Result<()> {
 }
 
 /// PHP's `Issue::identifier()`: `KEY-N`, or `ISSUE-N` when the team cannot be read.
-async fn identifier(scope: &EventScope, issue: &Issue) -> laravel::Result<String> {
+pub(crate) async fn identifier(scope: &EventScope, issue: &Issue) -> laravel::Result<String> {
     let key = scope
         .query::<Team>()
         .filter(Team::id.eq(issue.team_id))
