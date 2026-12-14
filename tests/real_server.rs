@@ -7553,10 +7553,21 @@ fn link_count_failures(
     plans: &[ExplainedStatement],
     locks: &[(String, String, String)],
     named: &BTreeSet<(String, u64)>,
+    statements: usize,
 ) -> Vec<String> {
     let mut failures = Vec::new();
-    if plans.is_empty() {
-        failures.push(format!("{what}: no locking count on github_links"));
+    // One statement for the whole chunk (Task 5.0 re-review f1): a count per key would pass the
+    // checks below one by one.
+    if plans.len() != statements {
+        failures.push(format!(
+            "{what}: {} locking counts on github_links, expected {statements}",
+            plans.len()
+        ));
+    }
+    // And it must hold something: with no link naming the keys, the gaps where one would go. An
+    // empty list would pass every check below while protecting nothing.
+    if locks.is_empty() {
+        failures.push(format!("{what}: the count holds no lock on github_links"));
     }
     for (statement, rows) in plans {
         if rows.is_empty() {
@@ -7675,7 +7686,7 @@ fn link_counts_of_a_force_delete_lock_only_the_keys_they_name() {
         )
         .await;
         let named = BTreeSet::from([(LINKABLE_PROJECT.to_owned(), single.id)]);
-        failures.extend(link_count_failures("one project", &plans, &locks, &named));
+        failures.extend(link_count_failures("one project", &plans, &locks, &named, 1));
         report.insert(
             "one project".to_owned(),
             format!(
@@ -7709,7 +7720,7 @@ fn link_counts_of_a_force_delete_lock_only_the_keys_they_name() {
             .iter()
             .map(|id| (SOURCE_BRANCH.to_owned(), *id))
             .collect::<BTreeSet<_>>();
-        failures.extend(link_count_failures("500 branches", &plans, &locks, &named));
+        failures.extend(link_count_failures("500 branches", &plans, &locks, &named, 1));
         let mut modes: BTreeMap<String, usize> = BTreeMap::new();
         for (index, mode, _) in &locks {
             *modes.entry(format!("{mode} on {index}")).or_default() += 1;
@@ -7838,3 +7849,128 @@ fn link_counts_of_a_force_delete_lock_only_the_keys_they_name() {
     });
 }
 // ---- end Phase 5 task 0 ----
+
+// ---------------------------------------------------------------------------------------------
+// The Telegram feed's batch (Phase 5, Task 5.11)
+// ---------------------------------------------------------------------------------------------
+
+/// The feed's batch under real contention. `enqueue` and the flush are called directly on the real
+/// database (the served binary has no bot token, and nothing here reaches Telegram: the messages a
+/// flush would send are pushed to a fake queue and read there).
+/// - Ten events at once on a workspace with no batch: the workspace lock decides who creates it,
+///   so there is one batch with ten events and no call fails (the unique key on `workspace_id` is
+///   never met).
+/// - A due flush and then six more events, all queued for the batch row the test holds: the flush
+///   gets it first, sends the ten and deletes the batch; each of the six finds the batch it looked
+///   at gone (`flushed_since`), runs again and they start the next batch together, one batch with
+///   six events. Every event is in the message or pending, exactly once.
+///
+/// Three rounds. Seen red with the conflict retry removed (the six fail with the door's refusal).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn concurrent_feed_events_and_a_flush_lose_no_event() {
+    use app::core::workspace::EventScope;
+    use app::modules::telegram::notify::{FlushTelegramBatch, SendTelegramMessage, enqueue};
+    use laravel::testing::RunsJobs as _;
+
+    real_test("telegram_batch", 1, async |w| {
+        let mut env = w.guard.env.clone();
+        env.push(("TELEGRAM_BOT_TOKEN", "123456:fake-telegram-token-value".to_owned()));
+        let with_token = test_application(&env);
+        let issue = &w.issues[0];
+        with_token
+            .scope(async || {
+                let event = async |name: String| -> laravel::Result<()> {
+                    let scope = EventScope::for_row(issue).await?.expect("the issue's workspace");
+                    enqueue(scope, "-100", &name, None).await
+                };
+                for round in 0..3 {
+                    let queue = laravel::queue::fake();
+                    let first: Vec<String> = (0..10).map(|n| format!("r{round}-a{n};")).collect();
+                    let calls: Vec<_> = first.iter().map(|name| Box::pin(event(name.clone()))).collect();
+                    for answer in stream::iter(calls).buffered(10).collect::<Vec<_>>().await {
+                        answer.unwrap_or_else(|error| panic!("round {round}, first events: {error:#}"));
+                    }
+                    assert_eq!(w.count(sql("SELECT COUNT(*) FROM telegram_batches".to_owned())).await, 1);
+                    assert_eq!(
+                        w.count(sql("SELECT COUNT(*) FROM telegram_pending_events".to_owned())).await,
+                        10,
+                        "round {round}"
+                    );
+
+                    // Long past its maximum wait, so an event that gets the lock before the flush
+                    // cannot move `flush_at` into the future.
+                    db::query!(
+                        "UPDATE telegram_batches SET flush_at = '2020-01-01 00:00:00', first_event_at = '2020-01-01 00:00:00'"
+                    )
+                        .update()
+                        .await
+                        .expect("a due batch");
+                    let batch_id = w.count(sql("SELECT id FROM telegram_batches".to_owned())).await;
+                    let batch_id = u64::try_from(batch_id).expect("an id");
+                    // The order forced: the batch row is held while the flush, and then six events,
+                    // queue for it. InnoDB grants a record lock in the order it was asked for, so the
+                    // flush deletes the batch first and every event finds the row it looked at gone.
+                    let later: Vec<String> = (0..6).map(|n| format!("r{round}-b{n};")).collect();
+                    let (held_tx, held_rx) = tokio::sync::oneshot::channel();
+                    let side = db::transaction(async |_| {
+                        db::query!("SELECT id FROM telegram_batches WHERE id = {batch_id} FOR UPDATE")
+                            .select()
+                            .await?;
+                        let _ = held_tx.send(());
+                        laravel::task::sleep(Duration::from_millis(1200)).await;
+                        Ok(())
+                    });
+                    let calls: Vec<_> = later.iter().map(|name| Box::pin(event(name.clone()))).collect();
+                    let contenders = async {
+                        held_rx.await.expect("the side transaction holds the batch");
+                        tokio::join!(
+                            Box::pin(async { with_token.job(FlushTelegramBatch { batch_id }).await }),
+                            Box::pin(async {
+                                laravel::task::sleep(Duration::from_millis(400)).await;
+                                stream::iter(calls).buffered(6).collect::<Vec<_>>().await
+                            }),
+                        )
+                    };
+                    let (held, (flushed, answers)) = tokio::join!(Box::pin(side), contenders);
+                    held.expect("the side transaction");
+                    flushed.assert_succeeded();
+                    for answer in answers {
+                        answer.unwrap_or_else(|error| panic!("round {round}, later events: {error:#}"));
+                    }
+
+                    let sent = std::sync::Mutex::new(Vec::<String>::new());
+                    queue.assert_pushed_where::<SendTelegramMessage>(|job| {
+                        sent.lock().unwrap().push(job.html.clone());
+                        true
+                    });
+                    let sent = sent.into_inner().unwrap().join("\n");
+                    let pending: Vec<(String,)> = db::query!("SELECT html FROM telegram_pending_events")
+                        .select_as()
+                        .await
+                        .expect("the pending events");
+                    for name in first.iter().chain(&later) {
+                        let in_message = sent.matches(name.as_str()).count();
+                        let in_batch = pending.iter().filter(|(html,)| html == name).count();
+                        assert_eq!(
+                            in_message + in_batch,
+                            1,
+                            "round {round}: {name} is in {in_message} messages and {in_batch} batches"
+                        );
+                    }
+                    for name in &first {
+                        assert_eq!(sent.matches(name.as_str()).count(), 1, "round {round}: {name} was due");
+                    }
+                    assert_eq!(pending.len(), 6, "round {round}: the later events start the next batch");
+                    assert_eq!(w.count(sql("SELECT COUNT(*) FROM telegram_batches".to_owned())).await, 1);
+                    eprintln!(
+                        "[real_server] telegram_batch round {round}: {} later events joined the flushed batch, {} started the next one",
+                        later.iter().filter(|name| sent.contains(name.as_str())).count(),
+                        pending.len(),
+                    );
+                    db::query!("DELETE FROM telegram_batches").delete().await.expect("a clean round");
+                }
+            })
+            .await;
+    });
+}

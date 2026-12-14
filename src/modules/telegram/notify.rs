@@ -28,9 +28,9 @@ use super::chat::chat_id;
 use super::format::{self, IssueRef, ProjectRef};
 use super::mentions;
 use super::models::{TelegramBatch, TelegramPendingEvent};
-use crate::actions::deadlocks::{outermost, retrying_deadlocks};
+use crate::actions::deadlocks::{outermost, retrying_conflicts, retrying_deadlocks};
 use crate::config::services::Telegram;
-use crate::core::workspace::{CurrentWorkspace, EventScope};
+use crate::core::workspace::{CurrentWorkspace, EventScope, WorkspaceViolation};
 use crate::mail::layout::app_link;
 use crate::models::User;
 use crate::modules::issues::models::{Comment, Issue, IssueActivity};
@@ -259,8 +259,24 @@ struct Extended {
     chat_id: Sometimes<String>,
 }
 
+/// The door's refusal of a lock on a batch this code read a moment ago: a flush deleted it since.
+fn flushed_since(error: &laravel::Error) -> bool {
+    matches!(
+        error.downcast_ref::<WorkspaceViolation>(),
+        Some(WorkspaceViolation::OutsideWorkspace)
+    )
+}
+
 /// PHP's `TelegramBatcher::enqueue`: one batch per workspace; each event moves its `flush_at` to
 /// `now + window`, never past `first_event_at + max_wait`, and the batch takes the latest chat.
+///
+/// Locks: an event that finds the batch locks that row, as the first statement of its transaction,
+/// and nothing else. Only the event that finds no batch takes the workspace lock, to decide who
+/// creates it (the door's rule for `lock_workspace`: a rare, workspace-wide decision; held on every
+/// event it would stall every insert of the workspace behind the feed). The batch is looked for
+/// before the transaction, so neither lock is preceded by a read that would fix the snapshot. A
+/// batch flushed between that look and the lock is a conflict: the event runs again and starts a
+/// new batch.
 pub async fn enqueue(scope: EventScope, chat: &str, html: &str, mention: Option<&str>) -> laravel::Result<()> {
     let (window, max_wait) = {
         let config = laravel::config();
@@ -269,46 +285,60 @@ pub async fn enqueue(scope: EventScope, chat: &str, html: &str, mention: Option<
     };
     let ws = CurrentWorkspace::for_system(scope);
     let ws = &ws;
-    retrying_deadlocks(|| {
-        db::transaction(async |transaction| {
-            outermost(transaction.level())?;
-            ws.lock_workspace().await?;
-            let now = now();
-            let batch = match ws.query::<TelegramBatch>().first().await? {
-                None => {
-                    ws.create(NewBatch {
-                        chat_id: chat.to_owned(),
-                        first_event_at: now,
-                        flush_at: now + window,
-                    })
-                    .await?
-                }
-                Some(batch) => {
-                    let flush_at = (now + window).min(batch.first_event_at + max_wait);
-                    ws.update(
-                        &batch,
-                        Extended {
-                            flush_at: Sometimes::Present(flush_at),
-                            chat_id: Sometimes::Present(chat.to_owned()),
-                        },
-                    )
-                    .await?
-                }
-            };
-            ws.create(NewEvent {
-                telegram_batch_id: batch.id,
-                html: html.to_owned(),
-                mention: mention.map(str::to_owned),
-            })
-            .await?;
-            // Pushed when this transaction commits.
-            FlushTelegramBatch { batch_id: batch.id }
-                .dispatch()
-                .delay(batch.flush_at)
+    retrying_conflicts(
+        || async move {
+            let seen = ws.query::<TelegramBatch>().first().await?;
+            db::transaction(async |transaction| {
+                outermost(transaction.level())?;
+                let existing = match &seen {
+                    Some(seen) => Some(ws.lock(seen).await?),
+                    None => {
+                        ws.lock_workspace().await?;
+                        match ws.query::<TelegramBatch>().first().await? {
+                            Some(created_meanwhile) => Some(ws.lock(&created_meanwhile).await?),
+                            None => None,
+                        }
+                    }
+                };
+                let now = now();
+                let batch = match existing {
+                    None => {
+                        ws.create(NewBatch {
+                            chat_id: chat.to_owned(),
+                            first_event_at: now,
+                            flush_at: now + window,
+                        })
+                        .await?
+                    }
+                    Some(batch) => {
+                        let flush_at = (now + window).min(batch.first_event_at + max_wait);
+                        ws.update(
+                            &batch,
+                            Extended {
+                                flush_at: Sometimes::Present(flush_at),
+                                chat_id: Sometimes::Present(chat.to_owned()),
+                            },
+                        )
+                        .await?
+                    }
+                };
+                ws.create(NewEvent {
+                    telegram_batch_id: batch.id,
+                    html: html.to_owned(),
+                    mention: mention.map(str::to_owned),
+                })
                 .await?;
-            Ok(())
-        })
-    })
+                // Pushed when this transaction commits.
+                FlushTelegramBatch { batch_id: batch.id }
+                    .dispatch()
+                    .delay(batch.flush_at)
+                    .await?;
+                Ok(())
+            })
+            .await
+        },
+        flushed_since,
+    )
     .await
 }
 
@@ -338,17 +368,24 @@ impl FlushTelegramBatch {
         let ws = CurrentWorkspace::for_system(scope);
         let (ws, workspace_name) = (&ws, workspace_name.as_str());
         let batch_id = self.batch_id;
+        let Some(seen) = ws
+            .query::<TelegramBatch>()
+            .filter(TelegramBatch::id.eq(batch_id))
+            .first()
+            .await?
+        else {
+            return Ok(());
+        };
+        let seen = &seen;
         let flushed = retrying_deadlocks(|| {
             db::transaction(async |transaction| {
                 outermost(transaction.level())?;
-                ws.lock_workspace().await?;
-                let Some(batch) = ws
-                    .query::<TelegramBatch>()
-                    .filter(TelegramBatch::id.eq(batch_id))
-                    .first()
-                    .await?
-                else {
-                    return Ok(Flushed::Gone);
+                // The batch row is the lock, and the first statement: the events read below then see
+                // every event whose enqueue held this lock before.
+                let batch = match ws.lock(seen).await {
+                    Ok(batch) => batch,
+                    Err(error) if flushed_since(&error) => return Ok(Flushed::Gone),
+                    Err(error) => return Err(error),
                 };
                 if laravel::now().timestamp() < batch.flush_at {
                     return Ok(Flushed::NotYet(batch.flush_at));
