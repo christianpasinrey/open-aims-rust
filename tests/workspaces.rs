@@ -794,6 +794,65 @@ async fn editing_merges_into_settings_and_keeps_the_other_keys(app: Application)
     Ok(())
 }
 
+// PHP's `WorkspaceSettingsTelegramTest`, its three cases by name.
+
+#[laravel::test]
+async fn lets_an_owner_enable_telegram_with_a_chat_id(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+
+    edit_as(
+        &app,
+        &a.user,
+        &a.workspace.slug,
+        json!({ "telegram_enabled": true, "telegram_chat_id": "-100ABC" }),
+    )
+    .await
+    .assert_redirect();
+
+    let settings = stored(&a.workspace).await?.settings.unwrap_or_default();
+    assert_eq!(settings["telegram"]["enabled"], true);
+    assert_eq!(settings["telegram"]["chat_id"], "-100ABC");
+    Ok(())
+}
+
+#[laravel::test]
+async fn clears_the_chat_id_when_sent_empty(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    a.door()
+        .await?
+        .update_workspace_with(|locked| SettingsEdit {
+            name: locked.name.clone(),
+            settings: Some(json!({ "telegram": { "enabled": true, "chat_id": "-100OLD" } })),
+        })
+        .await?;
+
+    edit_as(
+        &app,
+        &a.user,
+        &a.workspace.slug,
+        json!({ "telegram_enabled": true, "telegram_chat_id": "" }),
+    )
+    .await;
+
+    let settings = stored(&a.workspace).await?.settings.unwrap_or_default();
+    assert_eq!(settings["telegram"]["enabled"], true);
+    assert!(settings["telegram"].get("chat_id").is_none_or(Value::is_null));
+    Ok(())
+}
+
+#[laravel::test]
+async fn forbids_a_plain_member_from_changing_telegram_settings(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let member = User::factory().create().await?;
+    join(&a.workspace, &member, "member").await?;
+
+    edit_as(&app, &member, &a.workspace.slug, json!({ "telegram_enabled": true }))
+        .await
+        .assert_forbidden();
+    assert_eq!(stored(&a.workspace).await?.settings, a.workspace.settings);
+    Ok(())
+}
+
 #[laravel::test]
 async fn an_edit_that_sends_nothing_leaves_the_row_alone(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;

@@ -2148,6 +2148,62 @@ Issue and project mails (branch `feat/phase-5-task-1`).
 - **Write paths checked to write exactly one activity row per change** (each drives the listener once in `tests/notifications_mail.rs`): web `POST /issues` (`created`), web `PATCH /issues/{id}` (`assigned`, `status_changed` through `write::save_edit`), MCP `issues-create` (`created`), `issues-update` and `issues-transition` (through `save_edit`), `issues-start` (`activity::record`), web `POST /projects` and MCP `projects-create` (`create_project` → `created`), web `PATCH /projects/{slug}` and MCP `projects-update` (`save_project_edit` → `state_changed`). Neither PHP nor the port has a bulk issue update.
 - **Statement budget per mail** (`tests/notifications_mail_queries.rs`): an assignment mail 8 statements (scope 3, issue 1, member ids and users 2, state 1, team key 1) plus the queue's own; a status mail 7; the new project mails 8 for up to 500 recipients, whatever their number, plus one queue write each.
 
+## Phase 5 close-out
+
+Closed on 2026-12-14 on branch `feat/phase-5-task-12` (base `feat/phase-5` at `c7dfbc6`, every task 5.0 to 5.11 merged). Tasks 5.0 and 5.1 were written by agents (5.0 with an independent review and a re-review; 5.1's suite run and review by the controller); **tasks 5.2 to 5.12 were written and reviewed by one author in one thread, with no independent reviewer**, on the owner's instruction to stop using agents. That is the main thing this close-out cannot claim: nobody else has read that code.
+
+**Not run from clean.** To keep the machine's load down, `cargo clean` and a fresh worktree were not used for this close-out, as they were for Phases 2 to 4. The numbers below are from the working checkout, one cargo process at a time (`CARGO_BUILD_JOBS=2`, `--test-threads=2`, `RUST_MIN_STACK=4194304`), with `public/build` absent.
+
+**CI.** Every run on `feat/phase-5` still ends in `failure` after 3 or 4 seconds, before any step runs (read for the heads of Tasks 5.9, 5.10 and 5.11). No green run has been read for any commit of this phase. The local suites are the only gate.
+
+### Results
+
+| Gate | Result | On |
+|---|---|---|
+| `cargo fmt --check` | clean | the close-out head |
+| `cargo clippy --all-targets` | clean | the close-out head |
+| `cargo test` | 87 binaries, 2560 passed, 0 failed, 78 ignored | `8eef591` (Task 5.11) |
+| `cargo test --test workspaces` | 34 passed (the three tests the close-out added) | the close-out head |
+| `cargo test --test real_server -- --ignored --test-threads=1` | 78 passed, 0 failed | `8eef591`; the first whole run since Task 5.0 |
+| PHP dump | the two sections added in this phase's second half (`p5-8`, `p5-10`) each dumped twice, byte-identical, every earlier fixture unchanged | Tasks 5.8, 5.10 |
+
+After `8eef591` only `tests/workspaces.rs` (three tests) and `docs/` changed. `npm run build` was not run in this phase: no frontend file changed.
+
+### What the phase built
+
+Models and door rules for nine tables (5.0); the four issue and project mails (5.1); the Telegram feed, pure core and delivery (5.2, 5.3, locks changed in 5.11); the GitHub App: JWT and API client (5.4), webhook and ingest (5.5), pull request links (5.6), install, sync and reconcile (5.7), the settings page (5.8), links by hand (5.9), the issue and project pages' GitHub props (5.10). Parity: 373 done, 19 partial, 53 todo, 33 n/a of 478 (323 done at the end of Task 5.0).
+
+### What the close-out changed
+
+- PHP's `WorkspaceSettingsTelegramTest` (3 cases) ported by name into `tests/workspaces.rs`; the row of `GithubOAuthTest` (7 cases) closed against `tests/github_oauth.rs`, which already had them (D100).
+- Six stale parity rows of section 6 and 7 closed with the task that did each (install flow, webhook events, team to repository, role check).
+- A read of the phase's modules for what a log line carries (ids, kinds, statuses and an error kind; no body, no URL, no token), for panics in request paths (none; two `expect`s on a constant pattern and on the current second) and for outbound calls without a timeout (none).
+
+### Deviations added in Phase 5
+
+39 lines under "Deliberate deviations", "Phase 5"; the full text is in each task's section under "GitHub, mail and Telegram (Phase 5)". Rulings D84 to D111.
+
+### Holes the tests cannot catch
+
+- **No independent review of Tasks 5.2 to 5.12** (above). The security-sensitive parts are the install callback (D84, D109, D110), the webhook's signature check and unknown installations (D103), the system door (D106) and the feed's chat (D92).
+- **GitHub and Telegram were never called.** Every test fakes them. What GitHub really answers to `GET /user/installations` and `GET /user/memberships/orgs/{org}` for the App's user tokens (D110), and what Telegram answers to a message cut at 4096 code points, is assumed from their documentation.
+- **Tasks 5.5, 5.6, 5.7 and 5.9 have no PHP fixture:** PHP has no test that fakes GitHub and those routes answer redirects or `{"ok":true}`; their expectations are read from the PHP source.
+- **Not probed on a real server:** two deliveries of one webhook at once, a sync racing a delivery, an uninstall racing a link by hand.
+- **The feed's flush job can be lost** (a worker killed between the commit and the push): the batch then waits for the workspace's next event ("Before production" 41).
+
+### What Phase 6 inherits
+
+- `GET /settings/profile` and its update (`ProfileUpdateRequest`): the profile write must store the handle with `TelegramUsername::for_storage` (Task 5.0, m5); `ProfileTelegramUsernameTest` (4) and `ProfileGithubLinkTest` (2) are its tests.
+- `GET /trash`, the MCP resources and prompts, `workspaces-list` and `workspaces-create` (unchanged from the Phase 4 close-out).
+- A link whose source row is gone cannot be removed from the app (Task 5.9); an operator path for it belongs with the trash page's.
+
+### Flags for the owner
+
+- **GitHub Actions does not start jobs** on this repository; an account condition is the working guess.
+- **The GitHub App needs its OAuth client** (`GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, "Request user authorization (OAuth) during installation"), and for organizations probably "Members: read": without them nothing can be installed from the web ("Before production" 42).
+- **The feed needs a real queue worker and a chat per workspace** ("Before production" 41; D92: no global chat).
+- **Findings in the PHP app** that this phase met and did not carry over are listed under "For the owner: findings in the PHP app": the unsigned install callback, reconcile adopting every unclaimed installation, no role check on the App's routes, the global Telegram chat, team keys mapped to repositories across workspaces, a link's source read across workspaces, and the webhook delivery written before its signature is checked.
+
 ## Phase 4 close-out
 
 Run on 2026-12-13 in a fresh worktree (branch `feat/phase-4-task-8`, base `feat/phase-4` at `15b3c85`, every task 4.0 to 4.7 merged): `npm ci`, `cargo clean` before the clean run (an empty `target/`), MySQL 8.4.3, databases `open_aims_rust_p4t8`, `open_aims_rust_test_p4t8*` and `aims_reference_p4t8` created for the run and dropped at the end (the real-server suite makes its own `open_aims_rust_test_p2t9_real_<pid>`, the harness prefix, and drops it). Machine load as ruled: `CARGO_BUILD_JOBS=2`, `--test-threads=2`, `RUST_MIN_STACK=4194304`, one cargo process at a time. Every number below is from the code of `c3fc68e` for the suites, and `3c47219` (fmt and clippy fixes of the close-out's own test) for `fmt`, `clippy` and the `inbox` binary; the commits after it change only `docs/`.
@@ -2639,6 +2695,18 @@ Everything below is about the ORIGINAL app (`open-aims` at `7076386`), collected
 12. **Re-inviting and re-requesting mail without any throttle.** `InvitationWriteController.php:45-58` (`updateOrCreate` then notify) mails the address every time an owner or admin invites it, and `WorkspaceDiscoveryController.php:61-72` resets the request to `pending` and mails every owner and admin every time a user presses join; neither route has a throttle, so an admin can mail-bomb an address and a member can mail-bomb the admins. *Established:* read in code. *Port:* kept as PHP (the mails are queued; a worker, not a limit, bounds them).
 13. **Quirks of the invitation link** (all read in code, kept): `InvitationAcceptController.php:44-62` signs a signed-in user into the new account when the invitation is for an address with no account, silently replacing the identity; for an existing account the "sign in first" answer redirects to `/login`, which bounces a signed-in user away with no message; `GET /invite/{token}` returns `accountExists` to any token holder; an owner or admin may invite an address that is already a member, and an admin may invite admins; joining a private workspace answers `403` and an unknown slug `404`; the ten-workspace limit is a read then an insert without a lock. *Established:* read in code and replayed against the PHP fixtures (`invitations-calls.json`); the race: reported by the port's implementer, not re-verified.
 14. **Remaining items from the Phase 0 final review that may apply to PHP too** (reported by the reviewer for the port; the PHP side was not re-verified): Passport grants and tokens survive a password reset and the activation of two-factor (the port revokes them); the login limiter is keyed by email plus IP (`FortifyServiceProvider.php:85`), so rotating emails pays a bcrypt each time without being limited; Fortify's TOTP replay protection is a global `md5(code)` cache key for 60 seconds, racy (read in the vendor code by the Task 1.2 implementer).
+
+### Security, found in Phase 5 (GitHub App and Telegram; all read in code, none exploited)
+
+- **P5-1. The install callback trusts its query.** `GithubAppController.php:56-58` takes the workspace from `state`, which `install` sets to the workspace slug: unsigned, not tied to the session, not checked against membership. `:72` then `updateOrCreate`s the installation by `installation_id`. A signed-in user who opens the callback URL with another workspace's installation id and their own slug moves that installation, with its repositories, branches and pull requests, to their workspace.
+- **P5-2. Reconcile adopts every installation of the App that no workspace holds** and attaches it to the workspace of whoever presses the button (`GithubAppController@reconcile`).
+- **P5-3. No role check on `gh/install`, `gh/install/callback`, `gh/sync`, `gh/reconcile`:** any member, a guest included, can connect or sync the App.
+- **P5-4. One Telegram chat for every workspace without its own.** A workspace that enables the feed with no `chat_id` falls back to `services.telegram.channel`, so its issue titles and comments are posted to a chat other tenants read.
+- **P5-5. Team keys are mapped to repositories across workspaces** (`GithubAppService::teamRepoMap`, `:452-473`, `withoutGlobalScopes`): a pull request of one workspace's repository can be matched to another workspace's team of the same key, and the settings page shows a team the repository of another workspace's team.
+- **P5-6. A link's branch or pull request is read by id alone** (`IssueDetailController.php:413-420`, the same in `ProjectDetailController`), and `LinkPullRequestAction` finds the pull request row by `node_id` across workspaces: a link naming another workspace's row shows its name, repository and address.
+- **P5-7. `DELETE /github-links/{id}` deletes a link of an unknown `linkable_type` with no workspace check, and answers `404` for another workspace's link** (`GithubLinkController.php:101-114`), which tells the id exists.
+- **P5-8. The webhook stores the delivery before checking its signature** (`GithubAppController@webhook`): anyone can write rows, of up to the request size limit each, into `github_webhook_events`.
+- **P5-9. Owner and repository names from a webhook payload are interpolated into GitHub API paths** unescaped (`GithubAppService`): a name with `..` or `/` walks the path of an authenticated call.
 
 ### Bugs: a request answers `500`, a page does not work, or a form fails
 
