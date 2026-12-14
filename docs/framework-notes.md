@@ -917,6 +917,7 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 - **The install round trip is bound to the session** (Task 5.7, D84): `GET /gh/install` sends GitHub a random `state` kept in the session, and the callback spends it and attaches to the current workspace only. PHP sends the workspace slug and attaches whatever `installation_id` comes back to whatever workspace `state` names, moving an installation another workspace holds.
 - **The callback attaches only an installation GitHub confirms and the installing user sees, and never moves one** (Task 5.7, D84 as revised by D109): the id must be a positive integer the App's JWT can read (`GET /app/installations/{id}`); the `code` GitHub sends back is exchanged with the App's OAuth client and the installing user must see the installation (`GET /user/installations`); one another workspace holds is refused with the same message. Without `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` nothing is attached (fail closed). PHP attaches with `unknown` defaults when GitHub says nothing, and never asks who installs.
 - **The GitHub page's install button is the port's own `/gh/install`, a team shows only its own repository, and deliveries are listed without their payload** (Task 5.8, D84, D89, D111). PHP hands the page GitHub's URL with the slug as state and maps team keys to repositories across workspaces.
+- **A GitHub link this workspace cannot judge is never deleted nor told apart from a missing one** (Task 5.9, D102): `DELETE /github-links/{id}` answers `302` for it. PHP answers `404` for another workspace's and deletes one of an unknown `linkable_type`.
 - **Reconcile adopts nothing** (Task 5.7, D85): it refreshes the metadata of this workspace's installations; `attached` is always `0`. PHP attaches every installation of the App no workspace holds to the current one.
 - **A sync reads at most 100 repositories per installation and stops starting new ones after 60 seconds** (Task 5.7, D88, `REPOS_PER_SYNC`, `SYNC_BUDGET`); a repository whose rows cannot be written (another workspace holds its GitHub id) is skipped and the others go on. PHP has neither cap and lets one failure end the installation's sync.
 - **A sync keeps a pull request's diff statistics** (Task 5.7, D97): GitHub's lists carry none, and PHP's sync writes zeros over what a webhook stored.
@@ -1999,6 +2000,17 @@ Concurrency of the graph writes against the real server (branch `feat/phase-4-ta
 - O1 (the force-delete walk's `FOR SHARE` reads) gained one line under "Before production" 28: same scan risk, not measured.
 
 ## GitHub, mail and Telegram (Phase 5)
+
+### Linking by hand (Task 5.9)
+
+`src/modules/github/links.rs` holds `POST /github-links` and `DELETE /github-links/{id}` (PHP's `GithubLinkController`), for any member, as PHP. PHP has no test for them and they answer a redirect, so there is no fixture: the cases in `tests/github_links.rs` are read from the PHP source.
+
+- **Store:** PHP's order (validation, `404 Target not found in this workspace.`, `404 GitHub source not found in this workspace.`). Both ends are read through the door, so a trashed issue, project or branch is `404`, as PHP's `SoftDeletes` queries. One transaction locks the issue or project first, so two requests for the same link make one row and one history line (PHP's `firstOrCreate` can lose that race to the unique index and answer `500`).
+- **History:** `branch_linked` `{branch_name}` or `pull_request_linked` `{pr_number, pr_title, pr_url, branch_name}` on the issue or the project, with the member as actor, only when the link is new. No mail and no Telegram message follow (neither formatter knows these kinds, as in PHP). MySQL's `JSON` column does not keep key order, in PHP either.
+- **Destroy:** the link is looked for with the trashed sources' ones (a link survives its branch being deleted on GitHub and must still go); a link whose issue or project is trashed is `404 Link target not in this workspace.`, as PHP's.
+- **D102:** a link this workspace cannot judge (another workspace's, one whose two ends are of different workspaces, one whose `linkable_type` is no class, one whose source row is gone) is left alone and answered `302`, like an id that does not exist. PHP answers `404` for another workspace's link, which tells it exists, and deletes a link of an unknown `linkable_type` whoever asks. A link whose source row is gone cannot be removed from here; nothing in the app deletes a branch or pull request row but the uninstall, which deletes their links first (D104).
+- **Seen red once** (three deliberate changes): a trashed branch as a source, the missing "already there" check with the missing live check, and looking the link up without the trashed, each fail a test.
+- **Test hardening of 5.8** rode along: `any_member_may_see_the_page` used a guest whose first workspace was their own, so it did not prove the guest saw this workspace's page; it does now.
 
 ### The GitHub settings page (Task 5.8)
 

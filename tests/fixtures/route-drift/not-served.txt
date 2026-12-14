@@ -1,4 +1,3 @@
-DELETE /github-links/{id}
 DELETE /settings
 DELETE /settings/developer/clients/{clientId}
 DELETE /settings/developer/tokens/{tokenId}
@@ -20,7 +19,6 @@ HEAD /trash
 OPTIONS /settings
 PATCH /settings
 PATCH /settings/profile
-POST /github-links
 POST /settings
 POST /settings/developer/clients/dedupe
 POST /settings/developer/clients/{clientId}/keep-latest

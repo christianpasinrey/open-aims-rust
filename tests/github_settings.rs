@@ -501,20 +501,20 @@ async fn a_workspace_with_nothing_installed_matches_the_php_contract(app: Applic
 #[laravel::test]
 async fn any_member_may_see_the_page(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
-    let guest = support::user_in_workspace().await?;
+    let guest = app::models::User::factory().create().await?;
     join(&a.workspace, &guest, "guest").await?;
     let outsider = support::user_in_workspace().await?;
+    create!(GithubInstallation::factory() { workspace_id: a.workspace.id, installation_id: "8101" }).await?;
 
-    app.get("/workspace/github")
-        .acting_as(&guest)
-        .await
-        .assert_ok()
-        .assert_inertia()
+    let response = app.get("/workspace/github").acting_as(&guest).await;
+    response.assert_ok();
+    let page = response.assert_inertia();
+    let page = page
         .component("workspace/Github")
         .equals("configured", false)
         .equals("installUrl", "/gh/install");
+    assert_eq!(page.page().props["installations"][0]["installation_id"], "8101");
     // The outsider sees their own workspace's page, never this one's rows.
-    create!(GithubInstallation::factory() { workspace_id: a.workspace.id, installation_id: "8101" }).await?;
     app.get("/workspace/github")
         .acting_as(&outsider)
         .await

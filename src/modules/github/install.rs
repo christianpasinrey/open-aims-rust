@@ -360,4 +360,5 @@ pub fn routes(route: &mut Router) {
     route.get("/workspace/github", super::settings::show);
     // PHP's `Route::redirect` answers every verb.
     route.any("/settings/github", super::settings::moved);
+    super::links::routes(route);
 }
