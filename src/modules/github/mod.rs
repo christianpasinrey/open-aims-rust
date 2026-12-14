@@ -4,6 +4,7 @@
 pub mod app;
 pub mod handlers;
 pub mod ingest;
+pub mod install;
 pub mod jwt;
 pub mod link;
 pub mod models;

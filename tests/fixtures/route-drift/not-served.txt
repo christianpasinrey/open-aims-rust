@@ -4,8 +4,6 @@ DELETE /settings/developer/clients/{clientId}
 DELETE /settings/developer/tokens/{tokenId}
 DELETE /settings/github
 DELETE /settings/profile
-GET /gh/install
-GET /gh/install/callback
 GET /settings
 GET /settings/appearance
 GET /settings/developer
@@ -15,8 +13,6 @@ GET /settings/profile
 GET /settings/security
 GET /trash
 GET /workspace/github
-HEAD /gh/install
-HEAD /gh/install/callback
 HEAD /settings
 HEAD /settings/appearance
 HEAD /settings/developer
@@ -31,8 +27,6 @@ OPTIONS /settings/github
 PATCH /settings
 PATCH /settings/github
 PATCH /settings/profile
-POST /gh/reconcile
-POST /gh/sync
 POST /github-links
 POST /settings
 POST /settings/developer/clients/dedupe
