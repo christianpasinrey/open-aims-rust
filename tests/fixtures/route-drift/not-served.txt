@@ -33,7 +33,6 @@ PATCH /settings/github
 PATCH /settings/profile
 POST /gh/reconcile
 POST /gh/sync
-POST /gh/webhook
 POST /github-links
 POST /settings
 POST /settings/developer/clients/dedupe

@@ -907,6 +907,12 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 - **An owner or repository name is percent-encoded in the API path, and a name that is empty or dots only is not asked for** (Task 5.4): PHP interpolates it raw, so a stored `..` or `a/b?x` reaches another endpoint with the installation's token.
 - **A refused GitHub App call is logged by status only** (Task 5.4): PHP logs GitHub's body for the token and installation calls.
 - **The installation token is cached encrypted** (Task 5.4, D94): PHP keeps it in the clear under the same key (`gh:install:{id}`); a clear value PHP left there is a miss.
+- **A webhook delivery is verified before anything is stored** (Task 5.5, D87): a delivery whose signature does not verify answers `401` and leaves no row. PHP stores every delivery first, signed or not (an unauthenticated write per request).
+- **A signed delivery of an installation no workspace has is not stored** (Task 5.5, D103): it would belong to no workspace. PHP stores it with a NULL installation and never reads it again (`process()` finds no installation and derives nothing); the install callback's sync rebuilds the state.
+- **A delivery never re-points another workspace's repository or pull request** (Task 5.5): rows are found by GitHub's id inside the delivery's workspace only; when another workspace holds that id, the insert fails on the unique key, the derivation is rolled back to its savepoint and the delivery records `processing_error`. PHP's `updateOrCreate` is global and moves the row to the delivering installation.
+- **`processing_error` holds the kind of failure** (`database error`, `refused by the workspace boundary`, `error`), never the error's text; PHP stores the first 500 characters of the exception message and logs it.
+- **An uninstall deletes the links of the installation's branches and pull requests first** (Task 5.5, D104), in the same transaction; a link the door cannot judge (its issue or project is not this workspace's) keeps the installation and records the failure, and the answer is still `200`. PHP deletes the installation and leaves the links dangling.
+- **The webhook never answers `500`** (Task 5.5, D87): a failure of ours answers `200 {"ok":true}` and is logged by event type only.
 
 ## Teams (Task 1.6)
 
@@ -1982,6 +1988,18 @@ Concurrency of the graph writes against the real server (branch `feat/phase-4-ta
 - O1 (the force-delete walk's `FOR SHARE` reads) gained one line under "Before production" 28: same scan risk, not measured.
 
 ## GitHub, mail and Telegram (Phase 5)
+
+### GitHub webhook and ingester (Task 5.5)
+
+`POST /gh/webhook` (`github::handlers::webhook`, registered in `routes/oauth.rs`: no session, no CSRF, `LimitBody` 25 MB on this route only, D99) hands the three headers and the body to `github::ingest::receive`.
+
+- **D108: the workspace comes from the installation row.** `EventScope::for_unique(GithubInstallation::installation_id, id)` reads the one row with GitHub's id and opens its scope; `CurrentWorkspace::for_system` (D106) writes. `src/modules/github/ingest.rs` is listed in the arch test's `SCOPE_MODULES` (a module that opens a scope without being a listener) and `SYSTEM_DOOR_MODULES`; both lists are pinned by length, so a new entry is a ruling.
+- **One root per delivery:** an outermost transaction, run again after a deadlock, that locks the installation row first; the delivery row is inserted, the derivation runs in a nested transaction (a savepoint), and `processed_at` or `processing_error` is written after it.
+- **A replayed delivery id** is answered again with no second row and no second derivation (PHP returns the stored row). Deliveries of one installation are serialised by the installation lock, so two concurrent copies cannot both insert.
+- **Task 5.6 hooks in at one place:** after `upsert_pull_request` in `derive` (PHP calls `LinkPullRequestAction` there and again in the handler; D96 makes it once).
+- **`upsert_repo`, `upsert_branch`, `upsert_pull_request` are public** for Task 5.7's sync.
+- **No PHP fixture:** PHP has neither a test nor a dumpable output for the webhook beyond its JSON answer; the expectations in `tests/github_webhook.rs` are read from `GithubWebhookHandler.php` and `GithubEventIngester.php`. A dump section that posts signed payloads to PHP and compares the resulting rows was planned (D101) and not written in this task.
+- **Never list deliveries with their payload in an `ORDER BY`:** MySQL answers "Out of sort memory" when the sorted rows carry a multi-megabyte `payload` (it made `a_large_delivery_is_accepted` fail intermittently until the test counted instead of reading). Task 5.8's settings page must select the columns it shows, not the row. Nothing prunes `github_webhook_events` (PHP neither).
 
 ### GitHub App client (Task 5.4)
 

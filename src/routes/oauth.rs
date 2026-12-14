@@ -1,4 +1,4 @@
-use laravel::http::middleware::Throttle;
+use laravel::http::middleware::{LimitBody, Throttle};
 use laravel::prelude::*;
 
 use crate::oauth::handlers as oauth;
@@ -27,4 +27,11 @@ pub fn routes(route: &mut Router) {
     route
         .post("/oauth/revoke", oauth::revoke)
         .middleware(Throttle::per_minute(600).bucket("oauth-revoke"));
+
+    // PHP's `gh/webhook`, CSRF-exempt and outside the `web` group there too: GitHub calls it, and
+    // the signature header is its credential. D99: a delivery may be as large as GitHub sends them
+    // (25 MB), on this route only.
+    route
+        .post("/gh/webhook", crate::modules::github::handlers::webhook)
+        .middleware(LimitBody::megabytes(25));
 }

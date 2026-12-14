@@ -133,12 +133,16 @@ const OPERATOR_FUNCTIONS: &[&str] = &["list_workspaces_for_operator", "add_membe
 const EVENT_SCOPE_NAMES: &[&str] = &["EventScope", "ReadQuery"];
 
 /// What an `EventScope` may do: open from an event's row, name its workspace, read.
-const EVENT_SCOPE_METHODS: &[&str] = &["for_key", "for_row", "workspace", "query"];
+const EVENT_SCOPE_METHODS: &[&str] = &["for_key", "for_row", "for_unique", "workspace", "query"];
 
 /// The door with no member behind it (D106): `CurrentWorkspace::for_system`. Only the modules that
 /// do the app's own work after a commit or on the queue may name it.
 const SYSTEM_DOOR_FUNCTIONS: &[&str] = &["for_system"];
-const SYSTEM_DOOR_MODULES: &[&str] = &["src/modules/telegram/notify.rs"];
+const SYSTEM_DOOR_MODULES: &[&str] = &["src/modules/telegram/notify.rs", "src/modules/github/ingest.rs"];
+
+/// Modules that open an `EventScope` without being a listener (D108): GitHub's webhook has no
+/// member behind it and takes its workspace from the installation row its payload names.
+const SCOPE_MODULES: &[&str] = &["src/modules/github/ingest.rs"];
 const READ_QUERY_METHODS: &[&str] = &[
     "filter", "order_by", "limit", "get", "first", "exists", "count", "pluck", "value",
 ];
@@ -146,6 +150,9 @@ const READ_QUERY_METHODS: &[&str] = &[
 /// Whether `path` is a listener module, the only files that may hold an `EventScope`:
 /// `src/modules/<module>/notify.rs`.
 fn is_listener_module(path: &str) -> bool {
+    if SCOPE_MODULES.contains(&path) {
+        return true;
+    }
     path.strip_prefix("src/modules/")
         .and_then(|rest| rest.strip_suffix("/notify.rs"))
         .is_some_and(|module| !module.is_empty() && !module.contains('/'))
@@ -1500,6 +1507,12 @@ async fn enqueue(scope: EventScope) -> laravel::Result<()> {
     for path in SYSTEM_DOOR_MODULES {
         assert!(is_listener_module(path), "{path} is not a listener module");
     }
+    assert_eq!(
+        SCOPE_MODULES,
+        ["src/modules/github/ingest.rs"],
+        "a new entry is a ruling"
+    );
+    assert_eq!(SYSTEM_DOOR_MODULES.len(), 2, "a new entry is a ruling");
 }
 
 /// D105: the scope and its query expose reads only and keep their insides private: nothing turns
