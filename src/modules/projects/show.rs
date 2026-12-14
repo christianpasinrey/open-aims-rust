@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::models::php_date::{iso8601, serialize_day};
+use crate::modules::github::models::LINKABLE_PROJECT;
+use crate::modules::github::panel;
 use crate::modules::issues::detail::{only_if_found, payload_id, present};
 use crate::modules::issues::handlers::label_json;
 use crate::modules::issues::models::Issue;
@@ -214,6 +216,8 @@ pub async fn show(
         "plan_too_large": plan_too_large,
     });
 
+    let github = panel::linked(&ws, LINKABLE_PROJECT, project.id).await?;
+
     Ok(inertia::render(
         "projects/Show",
         props! {
@@ -238,9 +242,9 @@ pub async fn show(
             states => states.iter().map(state_json).collect::<Vec<_>>(),
             project => project_json,
             issues => issues.iter().map(|issue| rows.json(issue)).collect::<Vec<_>>(),
-            linked_branches => Vec::<Value>::new(),
-            linked_pull_requests => Vec::<Value>::new(),
-            available_github_sources => Vec::<Value>::new(),
+            linked_branches => github.branches,
+            linked_pull_requests => github.pull_requests,
+            available_github_sources => panel::available(&ws).await?,
         },
     ))
 }
@@ -357,7 +361,10 @@ fn activity_payload(activity: &ProjectActivity, known: &Known) -> Option<Value> 
         | "resource_added"
         | "resource_removed"
         | "trashed"
-        | "restored" => {}
+        | "restored"
+        // What a link by hand wrote: the workspace's own branch or pull request, as it was then.
+        | "branch_linked"
+        | "pull_request_linked" => {}
         // A kind this page does not know may name anything: fail closed, keeping the keys.
         _ => match payload.as_object_mut() {
             Some(fields) => fields.values_mut().for_each(|value| *value = Value::Null),

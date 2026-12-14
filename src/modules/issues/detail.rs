@@ -18,6 +18,8 @@ use crate::core::workspace::{CurrentWorkspace, WorkspaceOwned};
 use crate::models::User;
 use crate::models::php_date::iso8601;
 use crate::modules::cycles::models::Cycle;
+use crate::modules::github::models::LINKABLE_ISSUE;
+use crate::modules::github::panel;
 use crate::modules::issues::handlers::{label_json, project_json};
 use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, Issue, IssueActivity, IssueRelation, IssueResource};
@@ -203,6 +205,8 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         "updated_at": issue.updated_at.as_ref().map(iso8601),
     });
 
+    let github = panel::linked(&ws, LINKABLE_ISSUE, issue.id).await?;
+
     Ok(inertia::render(
         "issues/Show",
         props! {
@@ -222,10 +226,10 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
             cycles => cycles.iter().map(cycle_json).collect::<Vec<_>>(),
             labels => team_labels.iter().map(label_json).collect::<Vec<_>>(),
             projects => projects.iter().map(project_json).collect::<Vec<_>>(),
-            legacy_linked_pull_requests => Vec::<Value>::new(),
-            linked_branches => Vec::<Value>::new(),
-            linked_pull_requests => Vec::<Value>::new(),
-            available_github_sources => Vec::<Value>::new(),
+            legacy_linked_pull_requests => panel::legacy(&ws, issue.id).await?,
+            linked_branches => github.branches,
+            linked_pull_requests => github.pull_requests,
+            available_github_sources => panel::available(&ws).await?,
             activities => activities.iter().map(|activity| json!({
                 "id": activity.id,
                 "kind": activity.kind,
@@ -379,7 +383,12 @@ impl Known {
             | "due_date_changed"
             | "estimate_changed"
             | "resource_added"
-            | "resource_removed" => {}
+            | "resource_removed"
+            // What a link wrote: the name, number, title and address of the workspace's own branch
+            // or pull request, as they were then.
+            | "branch_linked"
+            | "pull_request_linked"
+            | "branch_merged" => {}
             // A kind this page does not know may name anything: fail closed, keeping the keys.
             _ => match payload.as_object_mut() {
                 Some(fields) => fields.values_mut().for_each(|value| *value = Value::Null),

@@ -1,0 +1,297 @@
+{
+    "issue": {
+        "legacy_linked_pull_requests": [
+            {
+                "id": "<id:legacy_linked_pull_request:1>",
+                "number": 22,
+                "title": "Legacy 22",
+                "state": "merged",
+                "url": "https://github.com/acme/api/pull/22",
+                "branch_name": "eng-1-22",
+                "author_login": null,
+                "opened_at": "2026-01-15T11:10:00+00:00",
+                "closed_at": "2026-01-15T11:40:00+00:00",
+                "merged_at": "2026-01-15T11:40:00+00:00"
+            },
+            {
+                "id": "<id:legacy_linked_pull_request:2>",
+                "number": 21,
+                "title": "Legacy 21",
+                "state": "open",
+                "url": "https://github.com/acme/api/pull/21",
+                "branch_name": "eng-1-21",
+                "author_login": "ada",
+                "opened_at": "2026-01-15T11:10:00+00:00",
+                "closed_at": null,
+                "merged_at": null
+            },
+            {
+                "id": "<id:legacy_linked_pull_request:3>",
+                "number": 23,
+                "title": "Legacy 23",
+                "state": "closed",
+                "url": "https://github.com/acme/api/pull/23",
+                "branch_name": "eng-1-23",
+                "author_login": "cleo",
+                "opened_at": null,
+                "closed_at": "2026-01-15T11:41:00+00:00",
+                "merged_at": null
+            }
+        ],
+        "linked_branches": [
+            {
+                "id": "<id:linked_branche:1>",
+                "name": "never-pushed",
+                "head_sha": null,
+                "repo_full_name": "acme/web",
+                "html_url": "https://github.com/acme/web/tree/never-pushed",
+                "last_pushed_at": null,
+                "link_id": "<id:link:1>",
+                "auto": true,
+                "linked_at": "2026-01-15T11:24:00+00:00"
+            },
+            {
+                "id": "<id:linked_branche:2>",
+                "name": "feature/ENG-1 fix ñ+%",
+                "head_sha": "89abcdef0123456789abcdef0123456789abcdef",
+                "repo_full_name": "acme/api",
+                "html_url": "https://github.com/acme/api/tree/feature%2FENG-1%20fix%20%C3%B1%2B%25",
+                "last_pushed_at": "2026-01-15T11:05:00+00:00",
+                "link_id": "<id:link:2>",
+                "auto": false,
+                "linked_at": "2026-01-15T11:20:00+00:00"
+            }
+        ],
+        "linked_pull_requests": [
+            {
+                "id": "<id:linked_pull_request:1>",
+                "number": 3,
+                "title": "Ship <b>the</b> site",
+                "state": "closed",
+                "merged": true,
+                "head_branch_name": "release",
+                "html_url": "https://github.com/acme/web/pull/3",
+                "link_id": "<id:link:3>",
+                "auto": false,
+                "linked_at": "2026-01-15T11:23:00+00:00"
+            },
+            {
+                "id": "<id:linked_pull_request:2>",
+                "number": 12,
+                "title": "ENG-1 fix the login redirect",
+                "state": "open",
+                "merged": false,
+                "head_branch_name": "feature/ENG-1 fix ñ+%",
+                "html_url": "https://github.com/acme/api/pull/12",
+                "link_id": "<id:link:4>",
+                "auto": true,
+                "linked_at": "2026-01-15T11:21:00+00:00"
+            }
+        ],
+        "available_github_sources": [
+            {
+                "kind": "branch",
+                "label": "feature/ENG-1 fix ñ+%",
+                "sublabel": "acme/api",
+                "branch_id": "<id:branch:1>"
+            },
+            {
+                "kind": "branch",
+                "label": "main",
+                "sublabel": "acme/api",
+                "branch_id": "<id:branch:2>"
+            },
+            {
+                "kind": "branch",
+                "label": "never-pushed",
+                "sublabel": "acme/web",
+                "branch_id": "<id:branch:3>"
+            },
+            {
+                "kind": "pull_request",
+                "label": "#12 ENG-1 fix the login redirect",
+                "sublabel": "acme/api · feature/ENG-1 fix ñ+%",
+                "pull_request_id": "<id:pull_request:1>"
+            },
+            {
+                "kind": "pull_request",
+                "label": "#3 Ship <b>the</b> site",
+                "sublabel": "acme/web · release",
+                "pull_request_id": "<id:pull_request:2>"
+            },
+            {
+                "kind": "pull_request",
+                "label": "#1 Never opened",
+                "sublabel": "acme/web · ",
+                "pull_request_id": "<id:pull_request:3>"
+            }
+        ]
+    },
+    "project": {
+        "linked_branches": [
+            {
+                "id": "<id:linked_branche:3>",
+                "name": "main",
+                "head_sha": "0123456789abcdef0123456789abcdef01234567",
+                "repo_full_name": "acme/api",
+                "html_url": "https://github.com/acme/api/tree/main",
+                "last_pushed_at": "2026-01-15T11:00:00+00:00",
+                "link_id": "<id:link:5>",
+                "auto": false,
+                "linked_at": "2026-01-15T11:25:00+00:00"
+            }
+        ],
+        "linked_pull_requests": [
+            {
+                "id": "<id:linked_pull_request:3>",
+                "number": 1,
+                "title": "Never opened",
+                "state": "open",
+                "merged": false,
+                "head_branch_name": null,
+                "html_url": null,
+                "link_id": "<id:link:6>",
+                "auto": true,
+                "linked_at": "2026-01-15T11:26:00+00:00"
+            }
+        ],
+        "available_github_sources": [
+            {
+                "kind": "branch",
+                "label": "feature/ENG-1 fix ñ+%",
+                "sublabel": "acme/api",
+                "branch_id": "<id:branch:1>"
+            },
+            {
+                "kind": "branch",
+                "label": "main",
+                "sublabel": "acme/api",
+                "branch_id": "<id:branch:2>"
+            },
+            {
+                "kind": "branch",
+                "label": "never-pushed",
+                "sublabel": "acme/web",
+                "branch_id": "<id:branch:3>"
+            },
+            {
+                "kind": "pull_request",
+                "label": "#12 ENG-1 fix the login redirect",
+                "sublabel": "acme/api · feature/ENG-1 fix ñ+%",
+                "pull_request_id": "<id:pull_request:1>"
+            },
+            {
+                "kind": "pull_request",
+                "label": "#3 Ship <b>the</b> site",
+                "sublabel": "acme/web · release",
+                "pull_request_id": "<id:pull_request:2>"
+            },
+            {
+                "kind": "pull_request",
+                "label": "#1 Never opened",
+                "sublabel": "acme/web · ",
+                "pull_request_id": "<id:pull_request:3>"
+            }
+        ]
+    },
+    "bare_issue": {
+        "legacy_linked_pull_requests": [],
+        "linked_branches": [],
+        "linked_pull_requests": [],
+        "available_github_sources": [
+            {
+                "kind": "branch",
+                "label": "feature/ENG-1 fix ñ+%",
+                "sublabel": "acme/api",
+                "branch_id": "<id:branch:1>"
+            },
+            {
+                "kind": "branch",
+                "label": "main",
+                "sublabel": "acme/api",
+                "branch_id": "<id:branch:2>"
+            },
+            {
+                "kind": "branch",
+                "label": "never-pushed",
+                "sublabel": "acme/web",
+                "branch_id": "<id:branch:3>"
+            },
+            {
+                "kind": "pull_request",
+                "label": "#12 ENG-1 fix the login redirect",
+                "sublabel": "acme/api · feature/ENG-1 fix ñ+%",
+                "pull_request_id": "<id:pull_request:1>"
+            },
+            {
+                "kind": "pull_request",
+                "label": "#3 Ship <b>the</b> site",
+                "sublabel": "acme/web · release",
+                "pull_request_id": "<id:pull_request:2>"
+            },
+            {
+                "kind": "pull_request",
+                "label": "#1 Never opened",
+                "sublabel": "acme/web · ",
+                "pull_request_id": "<id:pull_request:3>"
+            }
+        ]
+    },
+    "other_workspace": {
+        "legacy_linked_pull_requests": [
+            {
+                "id": "<id:legacy_linked_pull_request:4>",
+                "number": 25,
+                "title": "Legacy 25",
+                "state": "open",
+                "url": "https://github.com/acme/api/pull/25",
+                "branch_name": "eng-1-25",
+                "author_login": "ben",
+                "opened_at": "2026-01-15T11:51:00+00:00",
+                "closed_at": null,
+                "merged_at": null
+            }
+        ],
+        "linked_branches": [
+            {
+                "id": "<id:linked_branche:4>",
+                "name": "beta-only",
+                "head_sha": "eeeeeeeeeeee",
+                "repo_full_name": "beta-works/ops",
+                "html_url": "https://github.com/beta-works/ops/tree/beta-only",
+                "last_pushed_at": "2026-01-15T11:08:00+00:00",
+                "link_id": "<id:link:7>",
+                "auto": false,
+                "linked_at": "2026-01-15T11:28:00+00:00"
+            }
+        ],
+        "linked_pull_requests": [
+            {
+                "id": "<id:linked_pull_request:4>",
+                "number": 7,
+                "title": "Beta only",
+                "state": "open",
+                "merged": false,
+                "head_branch_name": "beta-only",
+                "html_url": null,
+                "link_id": "<id:link:8>",
+                "auto": true,
+                "linked_at": "2026-01-15T11:29:00+00:00"
+            }
+        ],
+        "available_github_sources": [
+            {
+                "kind": "branch",
+                "label": "beta-only",
+                "sublabel": "beta-works/ops",
+                "branch_id": "<id:branch:4>"
+            },
+            {
+                "kind": "pull_request",
+                "label": "#7 Beta only",
+                "sublabel": "beta-works/ops · beta-only",
+                "pull_request_id": "<id:pull_request:4>"
+            }
+        ]
+    }
+}

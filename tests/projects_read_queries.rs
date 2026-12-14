@@ -183,7 +183,8 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
     assert_eq!(one, twenty_one, "the pages' queries depend on the number of rows");
     // Pinned: the list, the project page, the milestone page, the preview. The project page reads its
     // labels once there are any (task 3.3 attaches one), so 34 there.
-    assert_eq!(one, [16, 34, 21, 7], "queries per page: list, show, milestone, preview");
+    // The show page: 41 since task 5.10 (the GitHub panel: links, their sources and the picker).
+    assert_eq!(one, [16, 41, 21, 7], "queries per page: list, show, milestone, preview");
     eprintln!("GET /projects, /projects/pages, milestone, preview: {one:?} queries");
     Ok(())
 }
