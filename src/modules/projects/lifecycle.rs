@@ -13,6 +13,7 @@ use laravel::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::modules::github::models::{GithubLink, LINKABLE_PROJECT};
 use crate::modules::graphs::lifecycle::{GraphOwners, delete_graphs_of};
 use crate::modules::issues::models::Issue;
 use crate::modules::media::files::{delete_media_of, remove_files};
@@ -137,6 +138,16 @@ pub async fn force_delete_project(ws: &CurrentWorkspace, project: &Project) -> l
         // map. The project's issues are released, not deleted, so their graphs stay.
         delete_graphs_of(ws, GraphOwners::Project(locked.id)).await?;
         delete_graphs_of(ws, GraphOwners::MilestonesOfProject(locked.id)).await?;
+        // Its GitHub links go with it too (PHP leaves them naming a project that is gone). A link
+        // the door cannot judge stays, and then the delete below is refused whole.
+        let links = ws
+            .query_with_trashed::<GithubLink>()
+            .filter(GithubLink::linkable_type.eq(LINKABLE_PROJECT) & GithubLink::linkable_id.eq(locked.id))
+            .get()
+            .await?;
+        for link in &links {
+            ws.force_delete(link).await?;
+        }
         ws.force_delete(&locked).await?;
         Ok(media)
     })
