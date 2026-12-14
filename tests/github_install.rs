@@ -83,6 +83,8 @@ fn github_knows(id: u64, login: &str) -> HttpFake {
             "api.github.com/user/installations*",
             json!({ "installations": [{ "id": id }] }),
         )
+        // After the longer `/user/...` patterns: a pattern matches anywhere in the URL.
+        .with("api.github.com/user", json!({ "login": login }))
         .with(
             format!("api.github.com/app/installations/{id}/access_tokens").as_str(),
             json!({ "token": "ghs_t" }),
@@ -360,7 +362,7 @@ async fn an_installation_github_does_not_confirm_or_another_workspace_holds_is_r
 #[laravel::test(app = configured_with_oauth)]
 async fn with_an_oauth_client_the_installer_must_see_the_installation(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
-    let github = |visible: Value| {
+    let github_as = |visible: Value, membership: Value| {
         client::fake()
             .with("github.com/login/oauth/access_token", |request: &Request| {
                 if request.data()["code"] == "good-code" {
@@ -373,6 +375,7 @@ async fn with_an_oauth_client_the_installer_must_see_the_installation(app: Appli
                 "api.github.com/user/installations*",
                 json!({ "installations": visible }),
             )
+            .with("api.github.com/user/memberships/orgs/acme", membership)
             .with(
                 "api.github.com/app/installations/9001/access_tokens",
                 json!({ "token": "ghs_t" }),
@@ -387,6 +390,7 @@ async fn with_an_oauth_client_the_installer_must_see_the_installation(app: Appli
             )
             .prevent_stray_requests()
     };
+    let github = |visible: Value| github_as(visible, json!({ "state": "active", "role": "admin" }));
     let attempt = |code: &'static str| {
         let app = &app;
         let user = &a.user;
@@ -410,6 +414,22 @@ async fn with_an_oauth_client_the_installer_must_see_the_installation(app: Appli
     assert_eq!(error_of(&attempt("good-code").await).as_deref(), refused, "not theirs");
     assert!(installations(&a).await?.is_empty());
     drop(http);
+
+    // D110: seeing the installation is not enough; the installer must administer the organization.
+    for membership in [
+        json!({ "state": "active", "role": "member" }),
+        json!({ "state": "pending", "role": "admin" }),
+        json!({}),
+    ] {
+        let http = github_as(json!([{ "id": 9001 }]), membership.clone());
+        assert_eq!(
+            error_of(&attempt("good-code").await).as_deref(),
+            refused,
+            "{membership}"
+        );
+        drop(http);
+    }
+    assert!(installations(&a).await?.is_empty());
 
     let http = github(json!([{ "id": 5 }, { "id": 9001 }]));
     let attached = attempt("good-code").await;
@@ -442,6 +462,52 @@ async fn without_an_oauth_client_nothing_is_attached(app: Application) -> larave
         error_of(&response)
     );
     assert!(installations(&a).await?.is_empty());
+    Ok(())
+}
+
+/// D110: an installation on a user account is attached only by that user.
+#[laravel::test(app = configured)]
+async fn an_installation_on_a_user_account_is_attached_only_by_that_user(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let query = format!("installation_id=9001&setup_action=install&state={STATE}&code=c");
+    let as_user = |login: &'static str| {
+        client::fake()
+            .with(
+                "github.com/login/oauth/access_token",
+                json!({ "access_token": "ghu_user" }),
+            )
+            .with(
+                "api.github.com/user/installations*",
+                json!({ "installations": [{ "id": 9001 }] }),
+            )
+            .with("api.github.com/user", json!({ "login": login }))
+            .with(
+                "api.github.com/app/installations/9001/access_tokens",
+                json!({ "token": "ghs_t" }),
+            )
+            .with(
+                "api.github.com/app/installations/9001",
+                json!({ "account": { "login": "Octo", "type": "User" }, "repository_selection": "all" }),
+            )
+            .with(
+                "api.github.com/installation/repositories*",
+                json!({ "repositories": [] }),
+            )
+            .prevent_stray_requests()
+    };
+    let http = as_user("a-collaborator");
+    let refused = callback(&app, &a.user, &query, Some(STATE)).await;
+    assert_eq!(
+        error_of(&refused).as_deref(),
+        Some("GitHub did not confirm this installation.")
+    );
+    assert!(installations(&a).await?.is_empty());
+    drop(http);
+
+    let _http = as_user("octo");
+    let attached = callback(&app, &a.user, &query, Some(STATE)).await;
+    assert_eq!(location(&attached), "/workspace/github?status=installed");
+    assert_eq!(installations(&a).await?.len(), 1);
     Ok(())
 }
 

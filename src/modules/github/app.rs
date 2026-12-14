@@ -311,15 +311,25 @@ pub async fn installation_meta(installation_id: u64) -> InstallationMeta {
     }
 }
 
-/// D84: whether the GitHub user who came back from the install page with `code` can see the
-/// installation, asked of GitHub with that user's own token (`GET /user/installations`). `None`
-/// when the App has no OAuth client configured, so the question cannot be asked; `Some(false)` for
-/// a code GitHub refuses or a user who does not see the installation.
-pub async fn installer_sees(code: &str, installation_id: u64) -> Option<bool> {
+/// D84/D109/D110: whether the GitHub user who came back from the install page with `code` may
+/// attach the installation: GitHub, asked with that user's own token, must list the installation
+/// among those the user sees (`GET /user/installations`) AND say the user administers the account
+/// it is installed on: the user is that account (`GET /user`) or an active admin of that
+/// organization (`GET /user/memberships/orgs/{org}`). Seeing an installation is not enough: every
+/// member of an organization with access to one repository sees it.
+///
+/// `None` when the App has no OAuth client configured, so the questions cannot be asked;
+/// `Some(false)` for a code GitHub refuses, or when any answer is missing or says no.
+pub async fn installer_administers(
+    code: &str,
+    installation_id: u64,
+    account_login: &str,
+    account_type: &str,
+) -> Option<bool> {
     let config = config();
     let client_id = config.client_id.filter(|id| !id.is_empty())?;
     let client_secret = config.client_secret.filter(|secret| !secret.is_empty())?;
-    if code.is_empty() {
+    if code.is_empty() || account_login.is_empty() {
         return Some(false);
     }
     let exchanged = answer(
@@ -352,8 +362,29 @@ pub async fn installer_sees(code: &str, installation_id: u64) -> Option<bool> {
         |mut body| array(body.get_mut("installations").map(Value::take).unwrap_or_default()),
     )
     .await;
+    if !seen
+        .iter()
+        .any(|installation| installation.get("id").and_then(Value::as_u64) == Some(installation_id))
+    {
+        return Some(false);
+    }
+    let text_of = |body: &Option<Value>, key: &str| {
+        body.as_ref()
+            .and_then(|body| body.get(key))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    if account_type == "User" {
+        let user = answer("installer", request(format!("{API}/user"), token)).await;
+        return Some(text_of(&user, "login").is_some_and(|login| login.eq_ignore_ascii_case(account_login)));
+    }
+    let membership = answer(
+        "installer membership",
+        request(format!("{API}/user/memberships/orgs/{}", segment(account_login)), token),
+    )
+    .await;
     Some(
-        seen.iter()
-            .any(|installation| installation.get("id").and_then(Value::as_u64) == Some(installation_id)),
+        text_of(&membership, "state").as_deref() == Some("active")
+            && text_of(&membership, "role").as_deref() == Some("admin"),
     )
 }
