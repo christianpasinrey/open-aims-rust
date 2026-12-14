@@ -7,5 +7,6 @@ pub mod ingest;
 pub mod install;
 pub mod jwt;
 pub mod link;
+pub mod links;
 pub mod models;
 pub mod settings;
