@@ -916,6 +916,7 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 - **Only owners and admins install, sync and reconcile the GitHub App** (Task 5.7, D86): `403` for members and guests. PHP lets any member.
 - **The install round trip is bound to the session** (Task 5.7, D84): `GET /gh/install` sends GitHub a random `state` kept in the session, and the callback spends it and attaches to the current workspace only. PHP sends the workspace slug and attaches whatever `installation_id` comes back to whatever workspace `state` names, moving an installation another workspace holds.
 - **The callback attaches only an installation GitHub confirms and the installing user sees, and never moves one** (Task 5.7, D84 as revised by D109): the id must be a positive integer the App's JWT can read (`GET /app/installations/{id}`); the `code` GitHub sends back is exchanged with the App's OAuth client and the installing user must see the installation (`GET /user/installations`); one another workspace holds is refused with the same message. Without `GITHUB_APP_CLIENT_ID` and `GITHUB_APP_CLIENT_SECRET` nothing is attached (fail closed). PHP attaches with `unknown` defaults when GitHub says nothing, and never asks who installs.
+- **The GitHub page's install button is the port's own `/gh/install`, a team shows only its own repository, and deliveries are listed without their payload** (Task 5.8, D84, D89, D111). PHP hands the page GitHub's URL with the slug as state and maps team keys to repositories across workspaces.
 - **Reconcile adopts nothing** (Task 5.7, D85): it refreshes the metadata of this workspace's installations; `attached` is always `0`. PHP attaches every installation of the App no workspace holds to the current one.
 - **A sync reads at most 100 repositories per installation and stops starting new ones after 60 seconds** (Task 5.7, D88, `REPOS_PER_SYNC`, `SYNC_BUDGET`); a repository whose rows cannot be written (another workspace holds its GitHub id) is skipped and the others go on. PHP has neither cap and lets one failure end the installation's sync.
 - **A sync keeps a pull request's diff statistics** (Task 5.7, D97): GitHub's lists carry none, and PHP's sync writes zeros over what a webhook stored.
@@ -1998,6 +1999,18 @@ Concurrency of the graph writes against the real server (branch `feat/phase-4-ta
 - O1 (the force-delete walk's `FOR SHARE` reads) gained one line under "Before production" 28: same scan risk, not measured.
 
 ## GitHub, mail and Telegram (Phase 5)
+
+### The GitHub settings page (Task 5.8)
+
+`src/modules/github/settings.rs` holds `GET /workspace/github` (Inertia `workspace/Github`, any member, read-only) and `/settings/github`, which answers every verb with a redirect to it, as PHP's `Route::redirect`. The page is compared with two PHP fixtures (`inertia-workspace-github.json`, `inertia-workspace-github-empty.json`, section `tools/reference/sections/p5-8-github-page.php`; the world is rebuilt in `tests/github_settings.rs`). The section pins the App's name and removes its key, so the PHP app's own `.env` does not reach a fixture.
+
+- **`installUrl` is `/gh/install`** (D84): the button must go through the route that makes the session state. PHP hands the page GitHub's URL with the workspace slug as the state. The test swaps this one prop of the fixture and checks what it replaces.
+- **A team shows the repository of its own row** (D89). PHP builds one map of team keys across every workspace (`GithubAppService::teamRepoMap`), so a team shows what another workspace's team of the same key was given; `GITHUB_APP_REPO_*` is not read either.
+- **The legacy links are read with the trashed issues' ones** (`query_with_trashed`), and listed with `issue: null`, as PHP's page does; a trashed branch is not listed, as PHP's.
+- **Pull requests of the same `opened_at` are ordered by id, newest first.** PHP leaves them to the database.
+- **D111: a delivery's payload never leaves the database.** A model query reads every column and a delivery can carry megabytes (25 of them is one page), and `db::table` is not allowed outside the door. So the page plucks the ids of the latest 25 deliveries and then each of the eight columns it shows, in the same order, inside one transaction (one snapshot: every column sees the same rows; a mismatch shows no deliveries). Ten small statements for this list. Rejected: a projection method on the door for one page; hydrating the rows.
+- **Caps as PHP's:** 20 legacy links, 50 branches, 50 pull requests, 25 deliveries. Installations, teams and repositories are read whole, as PHP reads them.
+- **Seen red once** (two deliberate changes): reading the links without the trashed issues' ones, and listing trashed branches with the deliveries' tiebreak reversed, each fail the fixture test.
 
 ### Installing and syncing the GitHub App (Task 5.7)
 

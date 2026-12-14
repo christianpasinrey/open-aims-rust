@@ -357,4 +357,7 @@ pub fn routes(route: &mut Router) {
     route.get("/gh/install/callback", callback);
     route.post("/gh/sync", sync);
     route.post("/gh/reconcile", reconcile);
+    route.get("/workspace/github", super::settings::show);
+    // PHP's `Route::redirect` answers every verb.
+    route.any("/settings/github", super::settings::moved);
 }
