@@ -69,6 +69,12 @@ async fn push(
     Ok(())
 }
 
+/// One row the app itself writes for `issue_id`, with no actor (a webhook's pull request link, an
+/// automatic transition), now.
+pub async fn automatic(ws: &CurrentWorkspace, issue_id: u64, kind: &str, payload: Value) -> laravel::Result<()> {
+    push(ws, issue_id, None, now(), kind, Some(payload)).await
+}
+
 fn now() -> Timestamp {
     laravel::now().into()
 }

@@ -913,6 +913,9 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
 - **`processing_error` holds the kind of failure** (`database error`, `refused by the workspace boundary`, `error`), never the error's text; PHP stores the first 500 characters of the exception message and logs it.
 - **An uninstall deletes the links of the installation's branches and pull requests first** (Task 5.5, D104), in the same transaction; a link the door cannot judge (its issue or project is not this workspace's) keeps the installation and records the failure, and the answer is still `200`. PHP deletes the installation and leaves the links dangling.
 - **The webhook never answers `500`** (Task 5.5, D87): a failure of ours answers `200 {"ok":true}` and is logged by event type only.
+- **A pull request delivery links once** (Task 5.6, D96): PHP runs `LinkPullRequestAction` in the ingester and again in the handler for the six linked actions; the second run changes nothing but costs its queries. Here it runs once, after the pull request row is stored, for every action (the ingester's rule).
+- **A branch name links at most 50 issues** (Task 5.6, `ISSUES_PER_BRANCH`): PHP reads every issue whose `git_branch_name` is the branch.
+- **The mirror `github_links` row is looked up inside the workspace** (Task 5.6): PHP finds the pull request row by `node_id` across all workspaces.
 
 ## Teams (Task 1.6)
 
@@ -1988,6 +1991,16 @@ Concurrency of the graph writes against the real server (branch `feat/phase-4-ta
 - O1 (the force-delete walk's `FOR SHARE` reads) gained one line under "Before production" 28: same scan risk, not measured.
 
 ## GitHub, mail and Telegram (Phase 5)
+
+### Pull request links (Task 5.6)
+
+`github::link::link_pull_request(ws, installation, pull)` is PHP's `LinkPullRequestAction`, called from `ingest::derive` and, in Task 5.7, from the sync. It takes the door it is handed, so a branch name can only match issues of the installation's workspace.
+
+- **Kept as PHP, quirks included:** one row per `(installation, pr_node_id)`, so issues that share a `git_branch_name` share the row, which ends on the last of them and logs `branch_linked` only for the first (`issues_that_share_a_branch_share_the_row`); a missing `node_id` is the empty string, so such pull requests of one installation share a row; the first `KEY-N` anywhere in the branch names the issue; trashed issues never match, archived ones do.
+- **The automatic transition** locks the issue, moves it to the team's first `completed` state by position unless it is completed or canceled, keeps a `completed_at` that is set, and logs `status_changed` with no actor and `auto: true, reason: pr_merged`. `started_at` and the other side effects of a member's edit (`save_edit`) are not applied, as PHP's `forceFill` does not. Task 5.1's listener mails the creator with the no-actor wording; Task 5.3's posts it to the feed.
+- **`issues::activity::automatic`** writes a row with no actor; only this module calls it.
+- **Seen red once** (four deliberate changes): the base branch rule, the first-merge rule, the exact-match precedence and the canceled-state rule each fail a test.
+- **Not ported here:** `pruneOrphans` (Task 5.7's sync).
 
 ### GitHub webhook and ingester (Task 5.5)
 
