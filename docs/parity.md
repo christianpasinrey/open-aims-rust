@@ -498,11 +498,11 @@ Covered by PHP `tests/Feature/Notifications/EmailNotificationsTest.php` (8 cases
 |---|---|---|---|---|---|
 | App JWT | `GithubAppService.php:35-59` | RS256 JWT, 10 minute lifetime, signed with the App private key (inline `GITHUB_APP_PRIVATE_KEY` with `\n` normalisation, or a `.pem` path); `Firebase\JWT\JWT`. | `src/modules/github/jwt.rs` | done | Task 5.4: signed with `ring` (already in the tree; D107 revises D93's `jsonwebtoken`); verified in `tests/github_app.rs` against the test key's public half. PHP's note: Rust needs an RS256 signer crate. |
 | Installation token | `GithubAppService.php:106` | JWT -> installation access token, cached 50 minutes. | `src/modules/github/app.rs` (`installation_token`) | done | Task 5.4: kept encrypted in the cache (D94); a value that does not decrypt is a miss. |
-| Install flow | `GithubAppController@install`, `@installCallback` | Redirect to the App install URL with `state` = workspace slug; callback `updateOrCreate`s `github_installations` by `installation_id`, loads metadata with the JWT, runs an initial sync. | - | todo | ⚠ `state` unsigned, no membership check (GithubAppController.php:56-58). No owner/admin role check anywhere in this controller. |
+| Install flow | `GithubAppController@install`, `@installCallback` | Redirect to the App install URL with `state` = workspace slug; callback `updateOrCreate`s `github_installations` by `installation_id`, loads metadata with the JWT, runs an initial sync. | `src/modules/github/install.rs` | done | Task 5.7: the state is a random value of the session, the installer must administer the account, owners and admins only (D84, D86, D109, D110). PHP's note: ⚠ `state` unsigned, no membership check (GithubAppController.php:56-58). No owner/admin role check anywhere in this controller. |
 | Reconcile / sync | `@reconcile`, `@sync` | Pull installations/repos; sync repos, branches, open PRs and link PRs to issues (`LinkPullRequestAction`). | `src/modules/github/install.rs` | done | Task 5.7: reconcile adopts nothing (D85); sync in the request with a repository cap and a time budget (D88). `tests/Feature/Github/GithubAppControllerTest.php` (6), `GithubAppServiceTest.php` (6), `LinkPullRequestActionTest.php` (5). |
 | Webhook endpoint | `POST gh/webhook` -> `GithubWebhookHandler::handle` | Reads `X-GitHub-Event`, `X-GitHub-Delivery` (uuid synthesised when absent), `X-Hub-Signature-256`; HMAC-SHA256 with `services.github_app.webhook_secret`, constant-time compare (`GithubAppService.php:391`); empty secret or header = invalid. Persists the delivery in `github_webhook_events` BEFORE the check (so invalid ones are stored), then 401 `invalid signature` or 422 on other rejects. | `src/modules/github/{handlers,ingest}.rs` | done | Task 5.5: registered in `routes/oauth.rs` outside the `web` group with `LimitBody` 25 MB; D87 verifies before storing; D103 stores nothing for an installation no workspace has; workspace from the installation row (D108), written through the system door (D106). `LinkPullRequestAction` is Task 5.6. `tests/github_webhook.rs` (12), expectations read from PHP's source (PHP has no test or fixture for the webhook). PHP's note: ⚠ Public, no `web` group, CSRF-exempt (bootstrap/app.php:36). In Rust it must be registered outside the `web` group like the OAuth endpoints (framework-notes "OAuth endpoints"). |
-| Webhook events handled | `GithubWebhookHandler.php:58-65` | `installation` (`suspend`, `unsuspend`, `deleted` actions update `github_installations`), `installation_repositories`, `pull_request` (links PR; ignores other actions), `push`/`create`/`delete` (acknowledged; derived data by `GithubEventIngester`), `ping`, anything else `handled=true, reason=ignored`. | - | todo | `GithubEventIngester` derives repos/branches/PRs from the stored payload and can replay history. |
-| Team -> repo mapping | `GithubAppService.php:462,483` | Maps a team key to `github_repo_full_name` across ALL workspaces. | - | todo | ⚠ Cross-workspace read by key (see 7.6): two workspaces with the same team key collide. |
+| Webhook events handled | `GithubWebhookHandler.php:58-65` | `installation` (`suspend`, `unsuspend`, `deleted` actions update `github_installations`), `installation_repositories`, `pull_request` (links PR; ignores other actions), `push`/`create`/`delete` (acknowledged; derived data by `GithubEventIngester`), `ping`, anything else `handled=true, reason=ignored`. | `src/modules/github/ingest.rs`, `link.rs` | done | Tasks 5.5 and 5.6 (D87, D103, D104). PHP's note: `GithubEventIngester` derives repos/branches/PRs from the stored payload and can replay history. |
+| Team -> repo mapping | `GithubAppService.php:462,483` | Maps a team key to `github_repo_full_name` across ALL workspaces. | `Team.github_repo_full_name`, read through the door | done | D89: a team's repository is its own row's, inside its workspace (Tasks 5.6 and 5.8); the config map `GITHUB_APP_REPO_*` is not read. PHP's note: ⚠ Cross-workspace read by key (see 7.6): two workspaces with the same team key collide. |
 | Settings page | `GithubIntegrationSettingsController` (`workspace/github`) | Inertia `workspace/Github` with installations, teams, branches, pulls, events. | `src/modules/github/settings.rs` | done | Task 5.8: two PHP fixtures; a delivery's payload is never read. |
 | Issue links | `GithubLinkController` (`github-links`) | Manual link/unlink of a branch or PR to an issue/project. | `src/modules/github/links.rs` | done | Task 5.9: no PHP test nor fixture (read from the source); D102. |
 
@@ -573,7 +573,7 @@ There are no `Policy` classes and no `Gate::define` calls (`grep` over `app/`). 
 |---|---|---|---|---|
 | Owner/admin only (`in_array($membership->role, ['owner','admin'])`) | `WorkspaceWriteController.php:82`, `InvitationWriteController.php:35`, `JoinRequestController.php:33,78`, `TeamWriteController.php:36`, `TeamMemberWriteController.php:73`, `WorkspaceUserSearchController.php:29` | - | todo | Roles: `owner`, `admin`, `member`, `guest` (invitations accept `admin,member,guest`). Rust offers `#[policy]`. |
 | Membership only (any role, `guest` included) | Issue, project, cycle, initiative, view, favourite, label, graph write controllers; all MCP tools | - | todo | ⚠ No role check found in these controllers, so a `guest` member can write issues, projects, cycles and labels in PHP. Preserve or decide explicitly. The graph routes and tools follow D75 (no role check, kept as PHP; pinned by the role matrices of `tests/graphs_web.rs` and `tests/graphs_map.rs`). |
-| No role check at all | `GithubAppController` (`gh/install`, `gh/reconcile`, `gh/sync`) | - | todo | ⚠ Any member can connect or sync the GitHub App. |
+| No role check at all | `GithubAppController` (`gh/install`, `gh/reconcile`, `gh/sync`) | `github::install::require_admin` | done | D86: owners and admins only (Task 5.7). PHP's note: ⚠ Any member can connect or sync the GitHub App. |
 | Manual membership check on a non-scoped binding | `PlanRawController.php:20-23` | - | todo | `Plan` is bound by id without the workspace scope. |
 | `abort(401)` on null user inside `auth` routes | 22 `abort(403)`/`AccessDeniedHttpException` sites, 5 `abort_if/unless` | - | todo | Defensive; unreachable behind `auth`. |
 
@@ -654,7 +654,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Activity/ActivityRecorderTest.php` | 4 | Issues/Projects activity | `tests/issues_activity.rs` - the two issue cases (`logs_a_created_activity`, `logs_status_changed_and_assigned_from_a_snapshot_record_diff`); the two project cases: `the_recorder_writes_created_and_state_changed` in `tests/projects_write.rs`. | done |
 | `tests/Feature/Auth/AuthenticationTest.php` | 6 | Auth | `tests/auth.rs` + `tests/two_factor.rs` - all 6 (`users_with_two_factor_enabled_are_redirected_to_two_factor_challenge`). | done |
 | `tests/Feature/Auth/EmailVerificationTest.php` | 6 | Auth | `tests/email_verification.rs` - all 6; the `Verified` event assertions are dropped (no listener in PHP, the framework dispatches none). | done |
-| `tests/Feature/Auth/GithubOAuthTest.php` | 7 | Auth | - | todo |
+| `tests/Feature/Auth/GithubOAuthTest.php` | 7 | Auth | `tests/github_oauth.rs` (the seven cases, among its 65) | done |
 | `tests/Feature/Auth/LoginRenderTest.php` | 2 | Auth | `tests/auth.rs` - `login_page_renders_the_vue_login_component` + fixture comparison. | partial |
 | `tests/Feature/Auth/PasswordConfirmationTest.php` | 2 | Auth | `tests/password_confirmation.rs` - both. | done |
 | `tests/Feature/Auth/PasswordResetTest.php` | 5 | Auth | `tests/password_reset.rs` - all 5 (mail fake instead of `Notification::fake`). | done |
@@ -737,7 +737,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | `tests/Feature/Workspaces/WorkspaceJoinTest.php` | 6 | Workspaces | `tests/workspace_invitations.rs`, `tests/invitations_behaviour.rs` | done |
 | `tests/Feature/Workspaces/WorkspaceMembersPageControllerTest.php` | 3 | Workspaces | - | todo |
 | `tests/Feature/Workspaces/WorkspaceSearchTest.php` | 3 | Workspaces | `tests/workspace_invitations.rs`, `tests/invitations_behaviour.rs` | done |
-| `tests/Feature/Workspaces/WorkspaceSettingsTelegramTest.php` | 3 | Settings | - | todo |
+| `tests/Feature/Workspaces/WorkspaceSettingsTelegramTest.php` | 3 | Settings | `tests/workspaces.rs`: `lets_an_owner_enable_telegram_with_a_chat_id`, `clears_the_chat_id_when_sent_empty`, `forbids_a_plain_member_from_changing_telegram_settings` (Task 5.12, D100) | done |
 | `tests/Feature/Workspaces/WorkspaceUserSearchTest.php` | 4 | Workspaces | `tests/workspace_invitations.rs`, `tests/invitations_behaviour.rs` | done |
 | `tests/Feature/Workspaces/WorkspaceWriteControllerTest.php` | 6 | Workspaces | - | todo |
 | `tests/Unit/Core/WorkspaceScopeTest.php` | 5 | Core | `tests/workspace_scope.rs, tests/leaks.rs, tests/arch_workspace_scope.rs` - The Rust design differs (no global scope, a door instead), so the cases are re-expressed, not ported. | partial |
@@ -784,7 +784,7 @@ Related raw-SQL sites a porter should know (not scope bypasses): `DB::table('oau
 | inline `#[test]` in `src/app.rs`, `src/modules/teams/provisioner.rs` | 3 | Boot guards, PHP team-key normalisation |
 
 <!-- parity-tests:start -->
-Total Rust test functions: 2638 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
+Total Rust test functions: 2641 as run by `cargo test` (`tools/reference/parity-check.sh` counts the test attributes in `tests/` and `src/` plus the tests `fixture_cases!` generates).
 <!-- parity-tests:end -->
 
 ## 9. Summary
@@ -801,10 +801,10 @@ Counted from the Status column of every table in sections 1 to 8 (section 3 coun
 | 3. MCP surface (tools, resources, prompts) | 47 | 38 | 0 | 9 | 0 |
 | 4. Models and tables | 53 | 46 | 2 | 0 | 5 |
 | 5. Background work | 23 | 17 | 0 | 0 | 6 |
-| 6. Integrations | 29 | 21 | 0 | 4 | 4 |
-| 7. Middleware and cross-cutting | 40 | 14 | 8 | 12 | 6 |
-| 8. PHP tests (files) | 94 | 74 | 6 | 14 | 0 |
-| **Total** | **478** | **367** | **19** | **59** | **33** |
+| 6. Integrations | 29 | 24 | 0 | 1 | 4 |
+| 7. Middleware and cross-cutting | 40 | 15 | 8 | 11 | 6 |
+| 8. PHP tests (files) | 94 | 76 | 6 | 12 | 0 |
+| **Total** | **478** | **373** | **19** | **53** | **33** |
 <!-- parity-summary:end -->
 
 ### Suggested port order
