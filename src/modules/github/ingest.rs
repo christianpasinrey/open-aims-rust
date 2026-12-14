@@ -22,6 +22,7 @@ use laravel::validation::Sometimes;
 use serde_json::Value;
 
 use super::app::verify_webhook;
+use super::link::link_pull_request;
 use super::models::{
     GithubBranch, GithubInstallation, GithubLink, GithubPullRequest, GithubRepo, GithubWebhookEvent, SOURCE_BRANCH,
     SOURCE_PULL_REQUEST,
@@ -307,8 +308,10 @@ async fn derive(
         }
         "pull_request" => {
             if let (Some(repo), Some(pull)) = (&repo, payload.get("pull_request").filter(|pull| pull.is_object())) {
-                upsert_pull_request(ws, repo, pull).await?;
-                // Task 5.6: `LinkPullRequestAction` for the linked actions goes here.
+                // D96: PHP links here and again in its handler; once is enough.
+                if upsert_pull_request(ws, repo, pull).await?.is_some() {
+                    link_pull_request(ws, installation, pull).await?;
+                }
             }
         }
         "create" | "delete" => {
@@ -676,12 +679,12 @@ pub async fn upsert_pull_request(
 }
 
 /// PHP's `isset($x) ? (string) $x : null` for a scalar; an array or an object reads as unset.
-fn text(value: Option<&Value>) -> Option<String> {
+pub(crate) fn text(value: Option<&Value>) -> Option<String> {
     value.and_then(string_of)
 }
 
 /// PHP's `(int) ($x ?? 0)`.
-fn php_int(value: Option<&Value>) -> i64 {
+pub(crate) fn php_int(value: Option<&Value>) -> i64 {
     match value {
         Some(Value::Number(number)) => number
             .as_i64()
@@ -718,7 +721,7 @@ fn php_bool(value: Option<&Value>, default: bool) -> bool {
 }
 
 /// PHP's `parseTimestamp`: Unix seconds or a date GitHub writes (ISO 8601); anything else is none.
-fn timestamp(value: Option<&Value>) -> Option<Timestamp> {
+pub(crate) fn timestamp(value: Option<&Value>) -> Option<Timestamp> {
     match value? {
         Value::Number(number) => Timestamp::from_second(number.as_i64()?).ok(),
         Value::String(text) if !text.is_empty() => text.parse().ok(),

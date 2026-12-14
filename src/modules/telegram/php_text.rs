@@ -140,6 +140,11 @@ fn width(c: char) -> usize {
 /// Laravel's `Str::limit($s, $limit)`: by display width (`mb_strwidth`), cut with `mb_strimwidth`,
 /// right-trimmed, then `...`.
 pub fn str_limit(text: &str, limit: usize) -> String {
+    str_limit_end(text, limit, "...")
+}
+
+/// `Str::limit($s, $limit, $end)`.
+pub fn str_limit_end(text: &str, limit: usize, end_with: &str) -> String {
     if text.chars().map(width).sum::<usize>() <= limit {
         return text.to_owned();
     }
@@ -152,7 +157,7 @@ pub fn str_limit(text: &str, limit: usize) -> String {
         }
         end = index + c.len_utf8();
     }
-    format!("{}...", text[..end].trim_end_matches(PHP_BLANK))
+    format!("{}{end_with}", text[..end].trim_end_matches(PHP_BLANK))
 }
 
 /// `(string) $value` of a decoded JSON scalar; `None` for `null`. An array or an object also gives
