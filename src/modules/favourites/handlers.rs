@@ -27,7 +27,7 @@ const NOT_FOUND: &str = "Favourite not found.";
 struct ToggleFavourite {
     #[validate(
         required,
-        one_of("view", "issue", "project", "cycle", "team_view", "inbox", "page").message("The selected kind is invalid."),
+        one_of(["view", "issue", "project", "cycle", "team_view", "inbox", "page"]).message("The selected kind is invalid."),
         invalid = "The kind field must be a string."
     )]
     kind: String,

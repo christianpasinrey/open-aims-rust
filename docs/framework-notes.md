@@ -9,7 +9,7 @@ Everything here was run on this machine on 2026-12-10 against the scaffold in th
 | Rust | `rustc 1.100.1 (20ddd0171 2026-11-25)`, host `x86_64-pc-windows-msvc`, via rustup 1.29.3 |
 | MSVC | VS 2022 Build Tools, toolset 14.44.35207, Windows SDK 10.0.26100.0 (the MSVC host needs them to link; the GNU host failed with `dlltool.exe: program not found`) |
 | Laravel CLI | `Laravel CLI 0.5.2` at `~/.laravel/bin/laravel` (installed with `LARAVEL_CLI_NO_MODIFY_PATH=1`, so Composer's `laravel` stays first on PATH; always call the full path, abbreviated `lr` below) |
-| Framework crate | `laravel-rust 0.3.0` (`Cargo.toml`: `version = "0.3"`), `inertia-laravel-rust 0.1.2`, `laravel-vite-rust 0.1.1` |
+| Framework crate | `laravel-rust 0.5.0` since Phase 7 (`Cargo.toml`: `version = "0.5"`; Phases 0 to 6 ran on 0.3.0, so older notes cite 0.3.0 sources), `inertia-laravel-rust 0.1.2`, `laravel-vite-rust 0.1.1` |
 | Frontend | Scaffold shipped Inertia + React; since Task 4 it is Inertia 3 + Vue 3 + TS + Tailwind 4 + Vite Plus (`vp`) |
 | MySQL | Laragon MySQL 8.4.3, `root` with no password, port 3306 |
 
@@ -25,7 +25,7 @@ It takes about 45 s to print `ready for connections` (InnoDB recovery).
 
 ## Database setup (MySQL)
 
-- `Cargo.toml`: `laravel-rust = { version = "0.3", features = ["database-mysql", "redis", "sqs"] }`. The driver is chosen from the URL scheme (`mysql://`).
+- `Cargo.toml`: `laravel-rust = { version = "0.5", features = ["database-mysql", "redis", "sqs"] }`. The driver is chosen from the URL scheme (`mysql://`).
 - `src/config/database.rs` registers a connection named `mysql` (the scaffold had `postgres`). `DB_CONNECTION` selects it, and `.apply_env(env)` lets `DATABASE_URL` override the URL.
 - `.env`: `DB_CONNECTION=mysql`, `DATABASE_URL=mysql://root@127.0.0.1:3306/open_aims_rust`. Sessions, cache and queue were already `database` in the scaffold, and `MAIL_MAILER=log`.
 - Tests: `.env.testing` (gitignored) is a copy of `.env` with `DATABASE_URL=mysql://root@127.0.0.1:3306/open_aims_rust_test`. When `.env.testing` exists, `for_testing` reads it instead of `.env`. `refresh_database()` (in `src/testing.rs`) creates numbered copies `open_aims_rust_test_1`, `_2`, … per parallel test, and I saw them appear in MySQL. The DB user therefore needs `CREATE DATABASE` rights.
@@ -709,7 +709,7 @@ The build tool package `vite` is `@voidzero-dev/vite-plus-core@8.3.8001` (the sc
   - A reset ends the user's other sessions and "remember me" cookies. PHP keeps them (no `AuthenticateSession`; only the rotated `remember_token` stops old remember cookies). The framework's session guard binds every session to a fingerprint of the password hash, whoever writes the hash (`laravel-rust-http` 0.3.0 `auth/guard.rs`, `fingerprint`). `reset_ends_the_users_other_sessions`
   - `password_defaults` keys on `is_production()`: only `APP_ENV=production` gets the strict rule (min 12, mixed case, letters, numbers, symbols); `APP_ENV=staging` (or any other name) gets the lax rule of 8 characters. Use `production` on every environment that holds real accounts. PHP's `Password::defaults` keys on `app()->isProduction()` too.
   - The PHP fixtures in `tests/fixtures/php` carry the source deployment's `APP_NAME` string (in mail subjects, `name` props and the like); tests substitute the running app's name where it matters, but the raw fixture files are not neutral.
-  - `Password::defaults` in production omits PHP's `uncompromised()` (the haveibeenpwned range API): the framework's `PasswordRule` has no such rule and this task adds no HTTP call. The other production rules (min 12, mixed case, letters, numbers, symbols) and their messages are PHP's. `src/app.rs`
+  - **Leaked passwords** (PHP's `uncompromised()`): `NotLeaked` (`src/leaked_password.rs`, Phase 7) asks haveibeenpwned with the first five characters of the SHA-1, in production only. Differences: it waits 5 s, not 30; and a password field stops at its first failing rule (`bail`), so a weak password is never looked up and a wrong confirmation is reported after the strength. The other production rules (min 12, mixed case, letters, numbers, symbols) and their messages are PHP's: `src/app.rs`.
   - Two concurrent resets with the same token: PHP lets both through (it deletes the token after saving the password); here the transaction that saves the password first deletes the row the token was checked against (`DELETE … WHERE email = ? AND token = <the checked hash>`), and only the request whose delete hit a row saves. A token replaced in between (a new link) is not consumed by the old one (`a_replaced_token_cannot_be_claimed`). As with the OAuth concurrency tests, the harness runs every query of a test on one connection, so the test shows the claim itself, not two live requests.
   - Creating a token is one upsert on the `email` primary key (`INSERT … AS new ON DUPLICATE KEY UPDATE`, MySQL 8.0.19+), where PHP deletes then inserts: two first requests at once can neither deadlock nor collide on the key; the later token wins, as in PHP.
   - The token never goes back to the session as old input of a failed form: the form declares it as a `Password` field, which the framework never flashes (scoped to this form; the earlier global `dont_flash(["token"])` is gone, so a future form field named `token`, such as an invitation's, flashes normally). PHP flashes only `email` when the broker refuses, but all input except passwords when the first validation fails, so the token could reach the session store there.
@@ -1181,6 +1181,8 @@ Visible differences, all in `markdown.test.ts`: code-block language classes (`la
 Tests: `npm test` (`vp test run`, the Vitest bundled with vite-plus, with `jsdom` for the DOM), also run in CI after the build. Under Vitest (`process.env.VITEST`), `vite.config.ts` loads none of the app plugins and sets the `@/` alias itself: the Laravel plugin refuses to start under `CI=true` ("You should not run the Vite HMR server in CI environments"). Tests are collected from `resources/js/**/*.test.ts` only, so copies under `.claude/worktrees` are not run. `markdown.legacy-serializer.test.ts` re-serializes every DOMPurify result the way engines did before the 2025 serialization change (`<` and `>` left raw inside attribute values; jsdom and current Chromium and Firefox escape them): it is the only test that fails if either second sanitize pass (after the table wrapper, and per segment) is removed.
 
 ## Before production
+
+The order of the day, with checks and ways back, is in [cutover.md](cutover.md). This is the reasoning behind it.
 
 One ordered checklist for everything Phases 0 to 4 added (groups E, F and G are Phase 2's, H is Phase 3's, I is Phase 4's); each item says why. Do it top to bottom on the cutover day. (Phases 2 to 6 will add rows: attachments disk, Telegram, GitHub App, OAuth prune job.)
 
@@ -2173,6 +2175,27 @@ Issue and project mails (branch `feat/phase-5-task-1`).
 - **The security page** runs Fortify's `ensureStateIsValid`: a two-factor setup begun and not confirmed is dropped the next time the page is opened, but not by the load that shows it.
 - **A changed email is unverified**, and an unverified user opens no invitation (`email_verified_at` is required by the inbox), which closes finding 3 here. No verification mail is sent, as in PHP: the user asks for it.
 - **Deleting the account** relies on the foreign keys, as PHP: see finding 26.
+
+## Upgrade to laravel-rust 0.5.0 (Phase 7)
+
+From 0.3.0 on 2026-12-23, with the crate's own `docs/upgrade.md`. What this application had to change:
+
+- `one_of("a", "b")` is now `one_of(["a", "b"])`; `RequestGuard::user` takes `&mut Request`.
+- **`InputValue` is no longer an enum** (not in the upgrade guide): custom rules read it with `as_str`, `as_number`, `as_bool`, `as_array`, `as_object`.
+- `laravel-rust-console` in `[dev-dependencies]` is pinned to the framework's exact version: raise both together.
+- **New methods, checked against the door.** The database crate's public functions of both versions were compared. `attach_missing` writes join rows, so the architecture test forbids it like `attach`. `load_where`, `with_where`, `with_required`, `with_required_where` and `with_count_where` take a relation path, which the test already accepts only inside `related`.
+
+What changes without touching code:
+
+- **A query is retried once when the connection drops**, writes included, outside a transaction (Laravel PHP does the same). A write committed just before the drop can be applied twice.
+- "Remember me" cookies of earlier versions stop working when the session expires. Nobody in production has one from this app.
+- Guest limits count an IPv6 `/64` as one client. The app's own login and token limits do too (`request.ip_network()`).
+
+## Phase 7 close-out
+
+- **Gates** at `ed6ff19`: `cargo fmt --check` and `cargo clippy --all-targets` clean; 91 test binaries, 2618 passed, 0 failed, 78 ignored (the real-server suite: 78 of 78 at `7765ae2`, the framework upgrade).
+- **Parity:** 442 done, 0 partial, 0 todo, 36 n/a.
+- **Rehearsal and what it left open:** the end of [cutover.md](cutover.md).
 
 ## Phase 6 close-out
 

@@ -110,6 +110,37 @@ async fn login_is_rate_limited(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+/// One IPv6 client owns a whole `/64`: moving inside it must not give five more attempts.
+#[laravel::test]
+async fn login_attempts_count_an_ipv6_network_as_one_client(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let attempt = async |ip: std::net::Ipv6Addr, password: &str| {
+        app.post("/login")
+            .from("/login")
+            .with_ip(ip)
+            .form([("email", user.email.as_str()), ("password", password)])
+            .await
+    };
+
+    for host in 1..=5 {
+        attempt(
+            std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 1, 0, 0, 0, host),
+            "wrong-password",
+        )
+        .await
+        .assert_redirect_back_with_errors(&["email"]);
+    }
+
+    attempt(std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 1, 0, 0, 0, 6), "password")
+        .await
+        .assert_too_many_requests();
+    attempt(std::net::Ipv6Addr::new(0x2001, 0xdb8, 0, 2, 0, 0, 0, 1), "password")
+        .await
+        .assert_redirect_to("/dashboard");
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn logout_ends_the_session(app: Application) -> laravel::Result<()> {
     let user = User::factory().create().await?;

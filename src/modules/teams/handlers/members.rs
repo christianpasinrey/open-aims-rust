@@ -67,7 +67,7 @@ pub async fn index(ws: CurrentWorkspace, Params(key): Params<String>) -> laravel
 struct AddMember {
     #[validate(required, min_value(1))]
     user_id: u64,
-    #[validate(required, one_of("lead", "member"))]
+    #[validate(required, one_of(["lead", "member"]))]
     role: String,
 }
 

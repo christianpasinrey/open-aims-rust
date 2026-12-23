@@ -127,6 +127,34 @@ async fn a_new_account_follows_the_default_password_rule(app: Application) -> la
     Ok(())
 }
 
+fn leak_checked() -> Application {
+    app::testing::configure()
+        .with_services(|app| {
+            app.instance(app::leaked_password::LeakedPasswordCheck { enabled: true });
+        })
+        .create()
+}
+
+#[laravel::test(app = leak_checked)]
+async fn a_new_account_refuses_a_leaked_password(app: Application) -> laravel::Result<()> {
+    use sha1::{Digest, Sha1};
+
+    let suffix = hex::encode_upper(Sha1::digest(STRONG.as_bytes()))[5..].to_owned();
+    let _http = laravel::http::client::fake().with("api.pwnedpasswords.com/*", format!("{suffix}:7"));
+    let (a, _b) = support::two_workspaces(&app).await?;
+    invite_known(&a.door().await?, "new@example.test", "member", 'a').await?;
+    let users = User::query().count().await?;
+
+    app.post(format!("/invite/{}", token('a')))
+        .form(new_account("N", STRONG))
+        .await
+        .assert_invalid(&["password"]);
+
+    assert_eq!(User::query().count().await?, users, "nothing was created");
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn an_existing_account_cannot_be_hijacked_through_the_guest_branch(app: Application) -> laravel::Result<()> {
     let (a, _b) = support::two_workspaces(&app).await?;

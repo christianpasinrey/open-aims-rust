@@ -45,7 +45,7 @@ struct StoreView {
     description: Option<String>,
     #[validate(
         required,
-        one_of("personal", "team", "workspace").message("The selected scope is invalid."),
+        one_of(["personal", "team", "workspace"]).message("The selected scope is invalid."),
         invalid = "The selected scope is invalid."
     )]
     scope: String,
@@ -102,7 +102,7 @@ struct EditView {
     description: Sometimes<Option<String>>,
     #[validate(
         required.message("The selected scope is invalid."),
-        one_of("personal", "team", "workspace").message("The selected scope is invalid."),
+        one_of(["personal", "team", "workspace"]).message("The selected scope is invalid."),
         invalid = "The selected scope is invalid."
     )]
     scope: Sometimes<String>,

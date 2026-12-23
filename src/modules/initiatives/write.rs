@@ -134,7 +134,7 @@ struct StoreInitiative {
     name: String,
     #[validate(invalid = "The description field must be a string.")]
     description: Option<String>,
-    #[validate(one_of("planned", "active", "completed", "canceled"))]
+    #[validate(one_of(["planned", "active", "completed", "canceled"]))]
     state: Option<String>,
     owner_user_id: Option<i64>,
     parent_initiative_id: Option<i64>,
@@ -179,7 +179,7 @@ struct EditInitiative {
     name: Sometimes<String>,
     #[validate(invalid = "The description field must be a string.")]
     description: Sometimes<Option<String>>,
-    #[validate(required.message("The selected state is invalid."), one_of("planned", "active", "completed", "canceled"))]
+    #[validate(required.message("The selected state is invalid."), one_of(["planned", "active", "completed", "canceled"]))]
     state: Sometimes<String>,
     owner_user_id: Sometimes<Option<i64>>,
     parent_initiative_id: Sometimes<Option<i64>>,

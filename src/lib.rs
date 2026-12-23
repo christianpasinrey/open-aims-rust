@@ -5,6 +5,7 @@ mod console;
 pub mod core;
 pub mod guides;
 pub mod http;
+pub mod leaked_password;
 pub mod mail;
 pub mod mcp;
 pub mod models;

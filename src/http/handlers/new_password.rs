@@ -11,6 +11,7 @@ use laravel::validation::{ValidRequest, Validate, invalid};
 
 use crate::actions::password_broker::{self, INVALID_TOKEN, PASSWORD_RESET, Timebox};
 use crate::http::handlers::auth;
+use crate::leaked_password::NotLeaked;
 use crate::oauth::tokens;
 
 #[laravel::query]
@@ -48,7 +49,7 @@ pub struct ResetPassword {
 /// `ResetUserPassword`'s rules (`PasswordValidationRules`), checked once the token is accepted.
 #[derive(Validate)]
 struct NewPassword {
-    #[validate(required, password, confirmed)]
+    #[validate(bail, required, password, NotLeaked, confirmed)]
     password: Password,
     password_confirmation: Option<Password>,
 }

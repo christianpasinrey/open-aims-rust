@@ -233,7 +233,7 @@ pub async fn token(request: Request) -> laravel::Result<Response> {
     }
     let client_id = &params["client_id"];
     // Per client and address, so one noisy sender can't exhaust another client's exchanges...
-    let key = format!("oauth-token:{client_id}|{}", request.ip());
+    let key = format!("oauth-token:{client_id}|{}", request.ip_network());
     rate_limit::attempt(&key, Limit::per_minute(60)).await??;
     let param = |name: &str| params.get(name).map(String::as_str);
     let requester = Requester {

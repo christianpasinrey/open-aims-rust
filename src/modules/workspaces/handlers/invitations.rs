@@ -14,7 +14,7 @@ const ONLY_ADMINS: &str = "Only owners or admins can invite.";
 struct SendInvitation {
     #[validate(required, email, max_length(255))]
     email: String,
-    #[validate(required, one_of("admin", "member", "guest"))]
+    #[validate(required, one_of(["admin", "member", "guest"]))]
     role: String,
 }
 

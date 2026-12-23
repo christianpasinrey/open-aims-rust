@@ -16,6 +16,7 @@ use crate::core::workspace::{
     self, CurrentWorkspace, InvitationError, InvitationPreview, InvitationRef, accept_invitation, invitation_preview,
 };
 use crate::http::handlers::auth as login;
+use crate::leaked_password::NotLeaked;
 use crate::models::User;
 use crate::modules::issues::handlers as issues;
 
@@ -60,7 +61,7 @@ pub async fn show(Params(token): Params<String>) -> laravel::Result<Response> {
 struct NewAccount {
     #[validate(required, max_length(255))]
     name: String,
-    #[validate(required, password, confirmed)]
+    #[validate(bail, required, password, NotLeaked, confirmed)]
     password: Password,
     #[serde(default)]
     password_confirmation: Option<Password>,

@@ -1655,6 +1655,26 @@ async fn explicit_foreign_slug_is_an_error_not_a_fallback(app: Application) -> l
     Ok(())
 }
 
+/// PHP's "surfaces the same slug-listing error from other workspace-scoped tools".
+#[laravel::test]
+async fn another_tool_lists_the_slugs_too_for_a_foreign_one(app: Application) -> laravel::Result<()> {
+    let data = php_dataset(&app).await?;
+
+    let answer = call_tool(
+        &app,
+        &data.a.user,
+        "teams-list",
+        json!({ "workspace_slug": "beta-works" }),
+    )
+    .await;
+
+    assert_eq!(
+        error_text(&answer),
+        "Workspace 'beta-works' not found or you are not a member. Available: alpha-lab."
+    );
+    Ok(())
+}
+
 #[laravel::test]
 async fn no_slug_uses_first_membership_by_id(app: Application) -> laravel::Result<()> {
     let data = php_dataset(&app).await?;

@@ -188,7 +188,7 @@ struct StoreProject {
     #[validate(max_items(100), each(max_length(16)))]
     team_keys: Option<Vec<String>>,
     lead_user_id: Option<u64>,
-    #[validate(one_of("backlog", "planned", "started", "paused", "completed", "canceled"))]
+    #[validate(one_of(["backlog", "planned", "started", "paused", "completed", "canceled"]))]
     state: Option<String>,
     #[validate(max_length(9), invalid = "The color field must be a string.")]
     color: Option<String>,
@@ -291,8 +291,8 @@ pub(crate) struct LooseDate;
 
 impl ValidationRule for LooseDate {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        match field.value {
-            Some(InputValue::String(text)) if loose_timestamp(text).is_some() => Ok(()),
+        match field.value.and_then(InputValue::as_str) {
+            Some(text) if loose_timestamp(text).is_some() => Ok(()),
             _ => Err(field.reject("The :attribute field must be a valid date.")),
         }
     }
@@ -306,7 +306,7 @@ struct EditProject {
     #[validate(invalid = "The description field must be a string.")]
     description: Sometimes<Option<String>>,
     lead_user_id: Sometimes<Option<u64>>,
-    #[validate(required.message("The selected state is invalid."), one_of("backlog", "planned", "started", "paused", "completed", "canceled"))]
+    #[validate(required.message("The selected state is invalid."), one_of(["backlog", "planned", "started", "paused", "completed", "canceled"]))]
     state: Sometimes<String>,
     #[validate(min_value(0).message("The selected priority is invalid."), max_value(4).message("The selected priority is invalid."))]
     priority: Sometimes<i64>,

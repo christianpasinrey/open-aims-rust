@@ -67,8 +67,8 @@ const PIVOT_KINDS: &[&str] = &["belongs_to_many", "morph_to_many", "morphed_by_m
 /// Polymorphic relation kinds, whose rows are found by a key and a type column.
 const MORPH_KINDS: &[&str] = &["morph_to", "morph_one", "morph_many"];
 
-/// The framework's many-to-many writes (`laravel-rust-database` 0.3.0 `model/many_to_many.rs`:
-/// `attach`, `detach`, `sync`, `toggle`, `update_join_row`), plus Laravel's
+/// The framework's many-to-many writes (`laravel-rust-database` 0.5.0 `model/many_to_many.rs`:
+/// `attach`, `attach_missing`, `detach`, `sync`, `toggle`, `update_join_row`), plus Laravel's
 /// `sync_without_detaching` in case a later version adds it.
 /// The join-row writes of the door's `Pivot`, sanctioned only on `ws.pivot(owner, id, related)`
 /// written in the same expression.
@@ -84,6 +84,7 @@ const PIVOT_WRITES: &[&str] = &[
     "toggle",
     "update_join_row",
     "sync_without_detaching",
+    "attach_missing",
 ];
 /// The rules of `scan`.
 const SCAN_RULES: &[&str] = &[
@@ -1811,6 +1812,7 @@ fn the_cross_workspace_invitation_reads_cannot_be_imitated() {
 fn pivot_writes_are_flagged_on_any_receiver() {
     for (source, line) in [
         ("issue.labels().attach(&ids).await?;", "attach"),
+        ("issue.labels().attach_missing(&ids).await?;", "attach_missing"),
         ("user.workspaces().detach(&ids).await?;", "detach"),
         ("relation.sync(&ids).await?;", "sync"),
         ("relation.toggle(&ids).await?;", "toggle"),

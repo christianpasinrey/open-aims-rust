@@ -27,7 +27,7 @@ use crate::modules::projects::models::Project;
 struct NewLinkForm {
     #[validate(
         required,
-        one_of("branch", "pull_request").message("The selected source type is invalid."),
+        one_of(["branch", "pull_request"]).message("The selected source type is invalid."),
         invalid = "The selected source type is invalid."
     )]
     source_type: String,
@@ -35,7 +35,7 @@ struct NewLinkForm {
     source_id: i64,
     #[validate(
         required,
-        one_of("issue", "project").message("The selected linkable type is invalid."),
+        one_of(["issue", "project"]).message("The selected linkable type is invalid."),
         invalid = "The selected linkable type is invalid."
     )]
     linkable_type: String,
