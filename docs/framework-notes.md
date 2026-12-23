@@ -9,7 +9,7 @@ Everything here was run on this machine on 2026-12-10 against the scaffold in th
 | Rust | `rustc 1.100.1 (20ddd0171 2026-11-25)`, host `x86_64-pc-windows-msvc`, via rustup 1.29.3 |
 | MSVC | VS 2022 Build Tools, toolset 14.44.35207, Windows SDK 10.0.26100.0 (the MSVC host needs them to link; the GNU host failed with `dlltool.exe: program not found`) |
 | Laravel CLI | `Laravel CLI 0.5.2` at `~/.laravel/bin/laravel` (installed with `LARAVEL_CLI_NO_MODIFY_PATH=1`, so Composer's `laravel` stays first on PATH; always call the full path, abbreviated `lr` below) |
-| Framework crate | `laravel-rust 0.3.0` (`Cargo.toml`: `version = "0.3"`), `inertia-laravel-rust 0.1.2`, `laravel-vite-rust 0.1.1` |
+| Framework crate | `laravel-rust 0.5.0` since Phase 7 (`Cargo.toml`: `version = "0.5"`; Phases 0 to 6 ran on 0.3.0, so older notes cite 0.3.0 sources), `inertia-laravel-rust 0.1.2`, `laravel-vite-rust 0.1.1` |
 | Frontend | Scaffold shipped Inertia + React; since Task 4 it is Inertia 3 + Vue 3 + TS + Tailwind 4 + Vite Plus (`vp`) |
 | MySQL | Laragon MySQL 8.4.3, `root` with no password, port 3306 |
 
@@ -25,7 +25,7 @@ It takes about 45 s to print `ready for connections` (InnoDB recovery).
 
 ## Database setup (MySQL)
 
-- `Cargo.toml`: `laravel-rust = { version = "0.3", features = ["database-mysql", "redis", "sqs"] }`. The driver is chosen from the URL scheme (`mysql://`).
+- `Cargo.toml`: `laravel-rust = { version = "0.5", features = ["database-mysql", "redis", "sqs"] }`. The driver is chosen from the URL scheme (`mysql://`).
 - `src/config/database.rs` registers a connection named `mysql` (the scaffold had `postgres`). `DB_CONNECTION` selects it, and `.apply_env(env)` lets `DATABASE_URL` override the URL.
 - `.env`: `DB_CONNECTION=mysql`, `DATABASE_URL=mysql://root@127.0.0.1:3306/open_aims_rust`. Sessions, cache and queue were already `database` in the scaffold, and `MAIL_MAILER=log`.
 - Tests: `.env.testing` (gitignored) is a copy of `.env` with `DATABASE_URL=mysql://root@127.0.0.1:3306/open_aims_rust_test`. When `.env.testing` exists, `for_testing` reads it instead of `.env`. `refresh_database()` (in `src/testing.rs`) creates numbered copies `open_aims_rust_test_1`, `_2`, … per parallel test, and I saw them appear in MySQL. The DB user therefore needs `CREATE DATABASE` rights.
@@ -2173,6 +2173,21 @@ Issue and project mails (branch `feat/phase-5-task-1`).
 - **The security page** runs Fortify's `ensureStateIsValid`: a two-factor setup begun and not confirmed is dropped the next time the page is opened, but not by the load that shows it.
 - **A changed email is unverified**, and an unverified user opens no invitation (`email_verified_at` is required by the inbox), which closes finding 3 here. No verification mail is sent, as in PHP: the user asks for it.
 - **Deleting the account** relies on the foreign keys, as PHP: see finding 26.
+
+## Upgrade to laravel-rust 0.5.0 (Phase 7)
+
+From 0.3.0 on 2026-12-23, with the crate's own `docs/upgrade.md`. What this application had to change:
+
+- `one_of("a", "b")` is now `one_of(["a", "b"])`; `RequestGuard::user` takes `&mut Request`.
+- **`InputValue` is no longer an enum** (not in the upgrade guide): custom rules read it with `as_str`, `as_number`, `as_bool`, `as_array`, `as_object`.
+- `laravel-rust-console` in `[dev-dependencies]` is pinned to the framework's exact version: raise both together.
+- **New methods, checked against the door.** The database crate's public functions of both versions were compared. `attach_missing` writes join rows, so the architecture test forbids it like `attach`. `load_where`, `with_where`, `with_required`, `with_required_where` and `with_count_where` take a relation path, which the test already accepts only inside `related`.
+
+What changes without touching code:
+
+- **A query is retried once when the connection drops**, writes included, outside a transaction (Laravel PHP does the same). A write committed just before the drop can be applied twice.
+- "Remember me" cookies of earlier versions stop working when the session expires. Nobody in production has one from this app.
+- Guest limits count an IPv6 `/64` as one client.
 
 ## Phase 6 close-out
 

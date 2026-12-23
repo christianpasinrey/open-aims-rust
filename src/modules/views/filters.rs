@@ -29,7 +29,7 @@ impl ValidationRule for FiltersShape {
         if value.is_null() {
             return Ok(());
         }
-        if !matches!(value, InputValue::Array(_) | InputValue::Object(_)) {
+        if !value.is_array() && !value.is_object() {
             return Err(field.reject("The :attribute field must be an array."));
         }
         let (mut bytes, mut deepest) = (0_usize, 0_usize);
@@ -56,33 +56,32 @@ fn measure(value: &InputValue, depth: usize, bytes: &mut usize, deepest: &mut us
         return;
     }
     let text = |text: &str| serde_json::to_string(text).map_or(0, |json| json.len());
-    match value {
-        InputValue::Array(items) => {
-            *deepest = (*deepest).max(depth);
-            *bytes += 2 + items.len().saturating_sub(1);
-            for item in items {
-                measure(item, depth + 1, bytes, deepest);
-                if *deepest > MAX_DEPTH || *bytes > MAX_BYTES {
-                    return;
-                }
+    if let Some(items) = value.as_array() {
+        *deepest = (*deepest).max(depth);
+        *bytes += 2 + items.len().saturating_sub(1);
+        for item in items {
+            measure(item, depth + 1, bytes, deepest);
+            if *deepest > MAX_DEPTH || *bytes > MAX_BYTES {
+                return;
             }
         }
-        InputValue::Object(map) => {
-            *deepest = (*deepest).max(depth);
-            *bytes += 2 + map.len().saturating_sub(1);
-            for (key, item) in map {
-                *bytes += text(key) + 1;
-                measure(item, depth + 1, bytes, deepest);
-                if *deepest > MAX_DEPTH || *bytes > MAX_BYTES {
-                    return;
-                }
+    } else if let Some(map) = value.as_object() {
+        *deepest = (*deepest).max(depth);
+        *bytes += 2 + map.len().saturating_sub(1);
+        for (key, item) in map {
+            *bytes += text(key) + 1;
+            measure(item, depth + 1, bytes, deepest);
+            if *deepest > MAX_DEPTH || *bytes > MAX_BYTES {
+                return;
             }
         }
-        InputValue::String(string) => *bytes += text(string),
-        InputValue::Number(number) => *bytes += number.as_str().len(),
-        InputValue::Bool(true) => *bytes += 4,
-        InputValue::Bool(false) => *bytes += 5,
-        _ => *bytes += 4,
+    } else if let Some(string) = value.as_str() {
+        *bytes += text(string);
+    } else if let Some(number) = value.as_number() {
+        *bytes += number.as_str().len();
+    } else {
+        // `true` and `null` take four bytes, `false` five.
+        *bytes += if value.as_bool() == Some(false) { 5 } else { 4 };
     }
 }
 
@@ -91,8 +90,8 @@ pub struct MaxBytes(pub usize);
 
 impl ValidationRule for MaxBytes {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        match field.value {
-            Some(InputValue::String(text)) if text.len() > self.0 => Err(field.reject(format!(
+        match field.value.and_then(InputValue::as_str) {
+            Some(text) if text.len() > self.0 => Err(field.reject(format!(
                 "The :attribute field must not be greater than {} bytes.",
                 self.0
             ))),

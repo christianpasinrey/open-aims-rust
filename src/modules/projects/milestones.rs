@@ -10,7 +10,7 @@ use laravel::model::Fill;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
-use laravel::validation::{Field, InputValue, InvalidInput, RuleError, Sometimes, ValidationRule};
+use laravel::validation::{Field, InvalidInput, RuleError, Sometimes, ValidationRule};
 
 use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use crate::http::route_id::route_id_or_404;
@@ -135,12 +135,13 @@ struct PhpBoolean;
 
 impl ValidationRule for PhpBoolean {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let accepted = match field.value {
-            Some(InputValue::Bool(_)) => true,
-            Some(InputValue::Number(number)) => matches!(number.as_i64(), Some(0 | 1)),
-            Some(InputValue::String(text)) => matches!(text.as_str(), "0" | "1"),
-            _ => false,
-        };
+        let accepted = field.value.is_some_and(|value| {
+            value.is_bool()
+                || value
+                    .as_number()
+                    .is_some_and(|number| matches!(number.as_i64(), Some(0 | 1)))
+                || matches!(value.as_str(), Some("0" | "1"))
+        });
         if accepted { Ok(()) } else { Err(field.reject(COMPLETED)) }
     }
 }

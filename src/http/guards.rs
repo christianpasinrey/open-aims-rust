@@ -14,7 +14,7 @@ pub struct McpTokens;
 impl RequestGuard for McpTokens {
     type User = User;
 
-    async fn user(&self, request: &Request) -> laravel::Result<Option<User>> {
+    async fn user(&self, request: &mut Request) -> laravel::Result<Option<User>> {
         match request.bearer_token() {
             Some(token) => oauth::tokens::user_for(token).await,
             None => Ok(None),

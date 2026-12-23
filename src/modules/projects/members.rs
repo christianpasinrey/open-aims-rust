@@ -78,7 +78,7 @@ pub async fn remove_member(ws: &CurrentWorkspace, project: &Project, user_id: u6
 struct AddMember {
     #[validate(required)]
     user_id: i64,
-    #[validate(required.message("The selected role is invalid."), one_of("lead", "contributor"))]
+    #[validate(required.message("The selected role is invalid."), one_of(["lead", "contributor"]))]
     role: Sometimes<String>,
 }
 

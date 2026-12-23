@@ -7,9 +7,7 @@ use laravel::auth::Authenticated;
 use laravel::inertia::{self, Page, props};
 use laravel::model::Fill;
 use laravel::prelude::*;
-use laravel::validation::{
-    Field, InputValue, RuleError, Sometimes, ValidRequest, ValidatesRequest, ValidationRule, invalid,
-};
+use laravel::validation::{Field, RuleError, Sometimes, ValidRequest, ValidatesRequest, ValidationRule, invalid};
 use serde_json::{Map, Value, json};
 
 use crate::core::workspace::{CurrentWorkspace, SESSION_KEY};
@@ -39,7 +37,7 @@ pub async fn onboarding() -> Page {
 pub struct NewWorkspace {
     #[validate(required, max_length(60), invalid = "The name field must be a string.")]
     name: String,
-    #[validate(required.message("The selected join policy is invalid."), one_of("open", "request", "private"))]
+    #[validate(required.message("The selected join policy is invalid."), one_of(["open", "request", "private"]))]
     join_policy: Sometimes<String>,
     #[validate(max_length(80), invalid = "The team name field must be a string.")]
     team_name: Sometimes<Option<String>>,
@@ -141,12 +139,13 @@ struct PhpBoolean;
 
 impl ValidationRule for PhpBoolean {
     async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
-        let accepted = match field.value {
-            Some(InputValue::Bool(_)) => true,
-            Some(InputValue::Number(number)) => matches!(number.as_i64(), Some(0 | 1)),
-            Some(InputValue::String(text)) => matches!(text.as_str(), "0" | "1"),
-            _ => false,
-        };
+        let accepted = field.value.is_some_and(|value| {
+            value.is_bool()
+                || value
+                    .as_number()
+                    .is_some_and(|number| matches!(number.as_i64(), Some(0 | 1)))
+                || matches!(value.as_str(), Some("0" | "1"))
+        });
         if accepted { Ok(()) } else { Err(field.reject(BOOLEAN)) }
     }
 }
