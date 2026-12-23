@@ -167,7 +167,7 @@ struct StoreCycle {
 }
 
 /// A day at midnight UTC, as PHP stores a date it was given without a time.
-fn midnight(day: Date) -> Timestamp {
+pub(crate) fn midnight(day: Date) -> Timestamp {
     format!("{day}T00:00:00Z")
         .parse()
         .expect("a calendar date is a timestamp")

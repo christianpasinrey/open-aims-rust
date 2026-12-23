@@ -16,6 +16,7 @@ pub mod refs;
 pub mod resources;
 pub mod routes;
 pub mod transitions;
+pub mod tree;
 pub mod write;
 
 pub use mcp::tools;
