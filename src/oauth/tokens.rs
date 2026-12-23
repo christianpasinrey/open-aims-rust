@@ -3,7 +3,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use laravel::db;
+use laravel::db::{self, Condition};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -282,17 +282,26 @@ pub async fn revoke_all_for_user(user_id: u64) -> laravel::Result<()> {
     })
     .await?;
 
-    // Twice: every write here is a conditional `UPDATE`, so an exchange or a refresh that claimed its
-    // row first makes the statement wait for it, and the tokens it then inserted may sit where the
-    // waiting statement had already scanned. The second pass starts after that transaction has
-    // committed and sees them. One that claims its row after our statement finds it revoked or used,
-    // and is refused, so no token is issued after this transaction commits.
+    revoke_grants(RefreshToken::user_id.eq(user_id), AccessToken::user_id.eq(user_id)).await
+}
+
+/// Revokes the unrevoked refresh tokens matching `refresh`, then the unrevoked access tokens
+/// matching `access` (the lock order of [`refresh`]).
+///
+/// Twice: every write here is a conditional `UPDATE`, so an exchange or a refresh that claimed its
+/// row first makes the statement wait for it, and the tokens it then inserted may sit where the
+/// waiting statement had already scanned. The second pass starts after that transaction has
+/// committed and sees them. One that claims its row after our statement finds it revoked or used,
+/// and is refused, so no token is issued after this transaction commits.
+async fn revoke_grants(refresh: Condition, access: Condition) -> laravel::Result<()> {
+    let now: Timestamp = laravel::now().timestamp();
+
     for _ in 0..2 {
-        update!(RefreshToken::query().filter(RefreshToken::user_id.eq(user_id) & RefreshToken::revoked_at.is_null()) {
+        update!(RefreshToken::query().filter(refresh.clone() & RefreshToken::revoked_at.is_null()) {
             revoked_at: now,
         })
         .await?;
-        update!(AccessToken::query().filter(AccessToken::user_id.eq(user_id) & AccessToken::revoked_at.is_null()) {
+        update!(AccessToken::query().filter(access.clone() & AccessToken::revoked_at.is_null()) {
             revoked_at: now,
         })
         .await?;
