@@ -2,9 +2,12 @@
 //! clients, the authorization-code grant with mandatory PKCE (S256), refresh-token rotation with
 //! reuse detection, and revocation. Opaque tokens; only their SHA-256 is stored.
 
+pub mod connections;
 pub mod handlers;
 pub mod models;
+pub mod personal_tokens;
 pub mod pkce;
+pub mod prune;
 pub mod redirect_uri;
 pub mod tokens;
 

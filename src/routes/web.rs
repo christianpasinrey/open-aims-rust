@@ -5,8 +5,8 @@ use laravel::prelude::*;
 use crate::actions::github_oauth::CALLBACK_PATH;
 use crate::http::handlers::{
     auth, confirmable_password, confirmed_password_status, confirmed_two_factor_authentication, dashboard,
-    email_verification, github_oauth, new_password, password_reset_link, recovery_codes, two_factor_authentication,
-    two_factor_challenge, two_factor_qr_code, two_factor_secret_key, welcome,
+    email_verification, github_oauth, new_password, password_reset_link, recovery_codes, settings,
+    two_factor_authentication, two_factor_challenge, two_factor_qr_code, two_factor_secret_key, welcome,
 };
 use crate::http::middleware::{require_password, resolve_workspace};
 use crate::modules::cycles::routes as cycles;
@@ -99,7 +99,33 @@ pub fn routes(route: &mut Router) {
         route.post("/user/confirm-password", confirmable_password::store);
         route.get("/user/confirmed-password-status", confirmed_password_status::show);
 
-        // Fortify's `confirmPassword` option puts every two-factor endpoint behind `password.confirm`.
+        // PHP's `routes/settings.php`.
+        route.any("/settings", settings::index);
+        route.get("/settings/profile", settings::profile::edit);
+        route.patch("/settings/profile", settings::profile::update);
+        route.delete("/settings/profile", settings::profile::destroy);
+        route
+            .put("/settings/password", settings::security::update)
+            .middleware(Throttle::per_minute(6));
+        route.get("/settings/appearance", settings::appearance);
+        route.get("/settings/developer", settings::developer::show);
+        route.post("/settings/developer/clients/dedupe", settings::developer::dedupe);
+        route.post(
+            "/settings/developer/clients/{clientId}/keep-latest",
+            settings::developer::keep_latest,
+        );
+        route.delete("/settings/developer/clients/{clientId}", settings::developer::destroy);
+        route.get("/settings/developer/tokens", settings::personal_tokens::index);
+        route
+            .post("/settings/developer/tokens", settings::personal_tokens::store)
+            .middleware(Throttle::per_minute(10));
+        route.delete(
+            "/settings/developer/tokens/{tokenId}",
+            settings::personal_tokens::destroy,
+        );
+
+        // Fortify's `confirmPassword` option puts every two-factor endpoint, and the security
+        // page, behind `password.confirm`.
         route.middleware(require_password).group(|route| {
             route.post("/user/two-factor-authentication", two_factor_authentication::store);
             route.delete("/user/two-factor-authentication", two_factor_authentication::destroy);
@@ -111,6 +137,7 @@ pub fn routes(route: &mut Router) {
             route.get("/user/two-factor-secret-key", two_factor_secret_key::show);
             route.get("/user/two-factor-recovery-codes", recovery_codes::index);
             route.post("/user/two-factor-recovery-codes", recovery_codes::store);
+            route.get("/settings/security", settings::security::edit);
         });
     });
 

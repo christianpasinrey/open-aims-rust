@@ -8,6 +8,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::db::{self, AssertSqlSafe};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use laravel::time::ToSpan;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use url::Url;
@@ -1073,7 +1074,7 @@ async fn tokens_are_stored_hashed(app: Application) -> laravel::Result<()> {
     )
     .select_as::<String>()
     .await?;
-    assert_eq!(tables.len(), 4, "{tables:?}");
+    assert_eq!(tables.len(), 5, "{tables:?}");
 
     for table in &tables {
         let columns = db::query!(
@@ -1712,6 +1713,220 @@ async fn consent_page_and_authorize_redirects_are_not_cacheable(app: Application
     decide(&app, &page, "deny")
         .await
         .assert_header_contains("cache-control", "no-store");
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// Settings → Developer: the connected clients.
+
+async fn connected(app: &Application, user: &User) -> Value {
+    let page = app.get("/settings/developer").acting_as(user).await;
+    page.assert_ok();
+    page.assert_inertia().page().props["mcp"].clone()
+}
+
+#[laravel::test]
+async fn changing_the_password_in_settings_revokes_the_users_grants(app: Application) -> laravel::Result<()> {
+    let user = support::user_in_workspace().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let granted = issue(&app, &user, &client_id).await;
+
+    app.put("/settings/password")
+        .acting_as(&user)
+        .form([
+            ("current_password", "password"),
+            ("password", "a-new-password"),
+            ("password_confirmation", "a-new-password"),
+        ])
+        .await
+        .assert_redirect();
+
+    assert_grants_dead(&app, &client_id, &granted).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn connected_clients_are_listed_with_their_grants(app: Application) -> laravel::Result<()> {
+    let user = support::user_in_workspace().await?;
+    let other = support::user_in_workspace().await?;
+    let first = register(&app, &[REDIRECT]).await;
+    let second = register(&app, &["http://localhost:4000/cb"]).await;
+    issue(&app, &user, &first).await;
+    let refreshed = issue(&app, &user, &first).await;
+    refresh(&app, &first, &refreshed.refresh).await.assert_ok();
+    issue(&app, &other, &first).await;
+    let code = authorization_code(&app, &user, &second, "http://localhost:4000/cb").await;
+    exchange(&app, &second, &code, "http://localhost:4000/cb", VERIFIER)
+        .await
+        .assert_ok();
+
+    let mcp = connected(&app, &user).await;
+    assert_eq!((&mcp["connected"], &mcp["status"]), (&json!(true), &json!("connected")));
+    let clients = mcp["clients"].as_array().unwrap();
+    let keys: Vec<&String> = clients[0].as_object().unwrap().keys().collect();
+    assert_eq!(
+        keys,
+        [
+            "client_id",
+            "name",
+            "kind",
+            "redirect_uri",
+            "platform",
+            "browser",
+            "ip",
+            "token_count",
+            "scopes",
+            "last_authorised_at"
+        ]
+    );
+    let summary: Vec<_> = clients
+        .iter()
+        .map(|client| (&client["client_id"], &client["kind"], &client["token_count"]))
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            (&json!(second), &json!("Claude Code (local)"), &json!(1)),
+            (&json!(first), &json!("MCP client"), &json!(2)),
+        ]
+    );
+    // An access token lasts an hour; the connection lasts as long as its refresh token.
+    app.travel_to(laravel::now().plus(2.hours()));
+    assert_eq!(connected(&app, &user).await["clients"].as_array().unwrap().len(), 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn disconnecting_a_client_ends_the_users_grants_to_it_only(app: Application) -> laravel::Result<()> {
+    let user = support::user_in_workspace().await?;
+    let other = support::user_in_workspace().await?;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let kept_client = register(&app, &[REDIRECT]).await;
+    let ended = issue(&app, &user, &client_id).await;
+    let pending = authorization_code(&app, &user, &client_id, REDIRECT).await;
+    let theirs = issue(&app, &other, &client_id).await;
+    let kept = issue(&app, &user, &kept_client).await;
+
+    app.delete(format!("/settings/developer/clients/{client_id}"))
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/settings/developer");
+
+    assert_grants_dead(&app, &client_id, &ended).await;
+    assert_oauth_error(
+        &exchange(&app, &client_id, &pending, REDIRECT, VERIFIER).await,
+        400,
+        "invalid_grant",
+    );
+    mcp_ping(&app, &theirs.access).await.assert_ok();
+    mcp_ping(&app, &kept.access).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn keep_latest_and_dedupe_end_the_older_grants(app: Application) -> laravel::Result<()> {
+    let user = support::user_in_workspace().await?;
+    let other = support::user_in_workspace().await?;
+    let one = register(&app, &[REDIRECT]).await;
+    let two = register(&app, &[REDIRECT]).await;
+    let theirs = issue(&app, &other, &one).await;
+    let one_old = issue(&app, &user, &one).await;
+    let one_new = issue(&app, &user, &one).await;
+    let two_old = issue(&app, &user, &two).await;
+    let two_new = issue(&app, &user, &two).await;
+
+    app.post(format!("/settings/developer/clients/{one}/keep-latest"))
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/settings/developer");
+    mcp_ping(&app, &one_old.access).await.assert_status(401);
+    mcp_ping(&app, &one_new.access).await.assert_ok();
+    mcp_ping(&app, &two_old.access).await.assert_ok();
+
+    app.post("/settings/developer/clients/dedupe")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/settings/developer");
+    assert_grants_dead(&app, &two, &two_old).await;
+    for live in [&one_new, &two_new, &theirs] {
+        mcp_ping(&app, &live.access).await.assert_ok();
+    }
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------------
+// `oauth:prune`
+
+async fn rows(table: &'static str) -> laravel::Result<u64> {
+    db::table(table).count().await
+}
+
+/// Pruning deletes only what can no longer authenticate, refresh, or reveal a reused token.
+#[laravel::test]
+async fn pruning_keeps_whatever_can_still_be_used_or_reused(app: Application) -> laravel::Result<()> {
+    let user = support::user_in_workspace().await?;
+    let unused = register(&app, &[REDIRECT]).await;
+    let client_id = register(&app, &[REDIRECT]).await;
+    let granted = issue(&app, &user, &client_id).await;
+
+    // Two hours on: the access token expired, its refresh token still renews the grant.
+    app.travel_to(laravel::now().plus(2.hours()));
+    app.command("oauth:prune").await.assert_successful();
+    assert_eq!(rows("oauth_access_tokens").await?, 1);
+    let renewed = tokens(&refresh(&app, &client_id, &granted.refresh).await);
+
+    // The rotated refresh token is kept, so its reuse still ends the whole grant.
+    app.command("oauth:prune").await.assert_successful();
+    assert_oauth_error(&refresh(&app, &client_id, &granted.refresh).await, 400, "invalid_grant");
+    assert_grants_dead(&app, &client_id, &renewed).await;
+    assert_eq!(rows("oauth_clients").await?, 2);
+
+    // A client nobody authorized goes after a month; the one in use stays.
+    app.travel_to(laravel::now().plus((31 * 24).hours()));
+    app.command("oauth:prune").await.assert_successful();
+    let left: Option<String> = db::query!("SELECT id FROM oauth_clients").scalar().await?;
+    assert_eq!(left.as_deref(), Some(client_id.as_str()));
+    assert_ne!(left.as_deref(), Some(unused.as_str()));
+
+    // Long after everything expired, nothing is left.
+    app.travel_to(laravel::now().plus((400 * 24).hours()));
+    app.command("oauth:prune").await.assert_successful();
+    for table in [
+        "oauth_refresh_tokens",
+        "oauth_access_tokens",
+        "oauth_auth_codes",
+        "oauth_clients",
+    ] {
+        assert_eq!(rows(table).await?, 0, "{table}");
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn pruning_is_scheduled(app: Application) {
+    app.command("schedule:list")
+        .await
+        .assert_successful()
+        .assert_output_contains("oauth:prune");
+}
+
+#[laravel::test]
+async fn pruning_deletes_dead_personal_tokens_only(app: Application) -> laravel::Result<()> {
+    let user = support::user_in_workspace().await?;
+    let (_, live) = app::oauth::personal_tokens::issue(user.id, "live").await?;
+    let (revoked, _) = app::oauth::personal_tokens::issue(user.id, "revoked").await?;
+    assert!(app::oauth::personal_tokens::revoke(user.id, revoked.id).await?);
+
+    app.command("oauth:prune").await.assert_successful();
+
+    assert_eq!(rows("oauth_personal_tokens").await?, 1);
+    mcp_ping(&app, &live).await.assert_ok();
 
     Ok(())
 }

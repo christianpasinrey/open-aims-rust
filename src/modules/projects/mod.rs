@@ -16,6 +16,7 @@ pub mod read_routes;
 pub mod resources;
 pub mod routes;
 pub mod show;
+pub mod trash;
 pub mod write;
 
 pub use mcp::tools;

@@ -38,7 +38,7 @@ use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowS
 use app::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
 use app::modules::views::models::IssueView;
 use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
-use app::oauth::models::{AccessToken, AuthCode, Client, RefreshToken};
+use app::oauth::models::{AccessToken, AuthCode, Client, PersonalToken, RefreshToken};
 use laravel::model::Model;
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use syn::spanned::Spanned;
@@ -171,6 +171,7 @@ const KNOWN_NON_WORKSPACE_TABLES: &[&str] = &[
     "oauth_auth_codes",
     "oauth_access_tokens",
     "oauth_refresh_tokens",
+    "oauth_personal_tokens",
 ];
 
 /// The builder methods that take a table (`impl Into<Source>`) or SQL, besides `table` and `query`.
@@ -345,6 +346,7 @@ fn classification() -> (Classified, Classified, Classified) {
             unowned::<AuthCode>(oauth),
             unowned::<AccessToken>(oauth),
             unowned::<RefreshToken>(oauth),
+            unowned::<PersonalToken>(oauth),
         ]),
         BTreeMap::from([unowned::<Workspace>("the workspace itself: every row is a tenant")]),
     )
@@ -1242,7 +1244,7 @@ fn excluded_tables_are_accepted_only_for_known_non_workspace_models() {
     let mut sources = sources(root);
     sources.insert(
         "src/oauth/more.rs".into(),
-        "#[model(table = \"oauth_personal_tokens\")]\npub struct PersonalToken {\n    pub id: u64,\n}\n\n\
+        "#[model(table = \"oauth_device_codes\")]\npub struct DeviceCode {\n    pub id: u64,\n}\n\n\
          #[model(table = \"oauth_clients\")]\npub struct ScopedClient {\n    pub id: u64,\n    pub workspace_id: u64,\n}\n\n\
          #[model(table = \"oauth_auth_codes\")]\npub struct IssueCode {\n    pub id: u64,\n    pub issue_id: u64,\n}\n"
             .into(),
@@ -1257,7 +1259,7 @@ fn excluded_tables_are_accepted_only_for_known_non_workspace_models() {
     assert_eq!(
         flagged,
         vec![
-            ("unknown-table", "PersonalToken".to_owned()),
+            ("unknown-table", "DeviceCode".to_owned()),
             ("unowned-model", "IssueCode".to_owned()),
             ("unowned-model", "ScopedClient".to_owned()),
         ]
