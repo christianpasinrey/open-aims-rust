@@ -1182,6 +1182,8 @@ Tests: `npm test` (`vp test run`, the Vitest bundled with vite-plus, with `jsdom
 
 ## Before production
 
+The order of the day, with checks and ways back, is in [cutover.md](cutover.md). This is the reasoning behind it.
+
 One ordered checklist for everything Phases 0 to 4 added (groups E, F and G are Phase 2's, H is Phase 3's, I is Phase 4's); each item says why. Do it top to bottom on the cutover day. (Phases 2 to 6 will add rows: attachments disk, Telegram, GitHub App, OAuth prune job.)
 
 **A. Environment (the app refuses or misbehaves without these)**
@@ -2188,6 +2190,12 @@ What changes without touching code:
 - **A query is retried once when the connection drops**, writes included, outside a transaction (Laravel PHP does the same). A write committed just before the drop can be applied twice.
 - "Remember me" cookies of earlier versions stop working when the session expires. Nobody in production has one from this app.
 - Guest limits count an IPv6 `/64` as one client. The app's own login and token limits do too (`request.ip_network()`).
+
+## Phase 7 close-out
+
+- **Gates** at `ed6ff19`: `cargo fmt --check` and `cargo clippy --all-targets` clean; 91 test binaries, 2618 passed, 0 failed, 78 ignored (the real-server suite: 78 of 78 at `7765ae2`, the framework upgrade).
+- **Parity:** 442 done, 0 partial, 0 todo, 36 n/a.
+- **Rehearsal and what it left open:** the end of [cutover.md](cutover.md).
 
 ## Phase 6 close-out
 
