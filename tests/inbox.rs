@@ -587,3 +587,18 @@ async fn the_plan_url_of_the_issue_page_is_served_by_the_raw_route(app: Applicat
     assert_eq!(raw.header("content-type"), Some("text/html; charset=UTF-8"));
     Ok(())
 }
+
+/// The page shows what the feed says: a page left on the old props renders, but with nothing to read.
+#[test]
+fn the_page_uses_the_read_state() {
+    let page = include_str!("../resources/js/pages/inbox/Index.vue");
+    for used in [
+        "entry.unread",
+        "entry.summary",
+        "entry.count",
+        "counts.unread",
+        "'/inbox/read'",
+    ] {
+        assert!(page.contains(used), "{used}");
+    }
+}

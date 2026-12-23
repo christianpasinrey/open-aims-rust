@@ -216,6 +216,11 @@ async fn the_onboarding_gate_lets_through_what_php_lets_through(app: Application
         .await
         .assert_redirect_to("/dashboard");
     app.get("/user/confirm-password").acting_as(&cy).await.assert_ok();
+    // Not PHP's: two-factor authentication can be turned on before onboarding (from the fork).
+    let turned_on = app.post("/user/two-factor-authentication").acting_as(&cy).await;
+    let location = turned_on.header("location").unwrap_or_default();
+    assert!(!location.contains("/onboarding"), "{location}");
+    assert!(!turned_on.status().is_server_error(), "{}", turned_on.text());
     app.get("/no-such-page").acting_as(&cy).await.assert_status(404);
     app.get("/workspace/members")
         .header("accept", "application/json")

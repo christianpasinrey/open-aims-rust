@@ -3,16 +3,13 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import {
     ArrowLeft,
     Bell,
-    Check,
+    Bot,
     CheckCheck,
     Filter,
     Inbox,
     Link as LinkIcon,
-    MessageSquare,
     MoreHorizontal,
-    PenSquare,
     Star,
-    UserPlus,
     History,
     Network,
     GitBranch,
@@ -28,8 +25,6 @@ import {
     DropdownMenu,
     DropdownMenuCheckboxItem,
     DropdownMenuContent,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useFavourites } from '@/composables/useFavourites';
@@ -47,9 +42,11 @@ type FeedIssue = {
     state: IssueState | null;
     team: Team | null;
 };
-type EntryKind = 'assigned' | 'created' | 'commented' | 'project_update';
 type Entry = {
-    kind: EntryKind;
+    kind: string;
+    summary: string;
+    count: number;
+    unread: boolean;
     occurred_at: string;
     issue: FeedIssue;
     actor: Actor | null;
@@ -87,7 +84,7 @@ type Preview = {
 
 const props = defineProps<{
     feed: Entry[];
-    counts: { total: number; assigned: number; comments: number };
+    counts: { total: number; unread: number };
     preview: Preview | null;
 }>();
 
@@ -124,9 +121,15 @@ function toggleStar() {
         icon: 'Inbox',
     });
 }
-const filterAssigned = ref(true);
-const filterCreated = ref(true);
-const filterCommented = ref(true);
+const onlyUnread = ref(false);
+
+function markAllRead() {
+    router.post(
+        '/inbox/read',
+        {},
+        { preserveScroll: true, preserveState: true },
+    );
+}
 
 function relativeTime(iso: string | null): string {
     if (!iso) {
@@ -168,50 +171,8 @@ function relativeTime(iso: string | null): string {
     return years === 1 ? '1 año' : `${years} años`;
 }
 
-function actionLabel(e: Entry): string {
-    switch (e.kind) {
-        case 'assigned':
-            return 'te asignó esta tarea';
-        case 'created':
-            return 'actualizó una tarea que creaste';
-        case 'commented':
-            return 'comentó';
-        case 'project_update':
-            return 'publicó una actualización del proyecto';
-        default:
-            return 'actualizó';
-    }
-}
-
-function actionIcon(kind: Entry['kind']) {
-    switch (kind) {
-        case 'assigned':
-            return UserPlus;
-        case 'created':
-            return PenSquare;
-        case 'commented':
-            return MessageSquare;
-        default:
-            return Inbox;
-    }
-}
-
 const filteredFeed = computed<Entry[]>(() =>
-    (props.feed ?? []).filter((e) => {
-        if (e.kind === 'assigned' && !filterAssigned.value) {
-            return false;
-        }
-
-        if (e.kind === 'created' && !filterCreated.value) {
-            return false;
-        }
-
-        if (e.kind === 'commented' && !filterCommented.value) {
-            return false;
-        }
-
-        return true;
-    }),
+    (props.feed ?? []).filter((e) => !onlyUnread.value || e.unread),
 );
 
 const grouped = computed(() => {
@@ -288,49 +249,22 @@ const grouped = computed(() => {
                             </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" class="w-52">
-                            <DropdownMenuLabel
-                                class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
-                            >
-                                Por tipo
-                            </DropdownMenuLabel>
                             <DropdownMenuCheckboxItem
-                                :checked="filterAssigned"
-                                @update:checked="filterAssigned = $event"
+                                :checked="onlyUnread"
+                                @update:checked="onlyUnread = $event"
                                 @select="(e: Event) => e.preventDefault()"
                             >
-                                Asignadas a mí
-                            </DropdownMenuCheckboxItem>
-                            <DropdownMenuCheckboxItem
-                                :checked="filterCreated"
-                                @update:checked="filterCreated = $event"
-                                @select="(e: Event) => e.preventDefault()"
-                            >
-                                Creadas por mí
-                            </DropdownMenuCheckboxItem>
-                            <DropdownMenuCheckboxItem
-                                :checked="filterCommented"
-                                @update:checked="filterCommented = $event"
-                                @select="(e: Event) => e.preventDefault()"
-                            >
-                                Comentadas
-                            </DropdownMenuCheckboxItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuLabel
-                                class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
-                            >
-                                Por estado
-                            </DropdownMenuLabel>
-                            <DropdownMenuCheckboxItem disabled>
-                                Leídas / sin leer (próximamente)
+                                Solo sin leer
                             </DropdownMenuCheckboxItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
 
                     <button
                         type="button"
-                        class="flex items-center gap-1 rounded-md px-2 py-1 text-[12.5px] text-muted-foreground/70"
-                        disabled
-                        title="Marcar todo como leído (próximamente)"
+                        class="flex items-center gap-1 rounded-md px-2 py-1 text-[12.5px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
+                        :disabled="!counts.unread"
+                        title="Marcar todo como leído"
+                        @click="markAllRead"
                     >
                         <CheckCheck class="size-3.5" />
                         <span class="hidden whitespace-nowrap sm:inline"
@@ -352,8 +286,9 @@ const grouped = computed(() => {
                     </div>
                     <h2 class="mt-4 text-base font-medium">Estás al día</h2>
                     <p class="mt-2 text-sm text-muted-foreground">
-                        Aquí aparecerán las notificaciones de las tareas que
-                        tienes asignadas, que has creado o que has comentado.
+                        Aquí aparece lo que otras personas y agentes hacen en
+                        las tareas que creaste, tienes asignadas, comentaste o
+                        sigues.
                     </p>
                 </div>
             </div>
@@ -367,8 +302,8 @@ const grouped = computed(() => {
                     </div>
                     <ul class="divide-y divide-border">
                         <li
-                            v-for="(entry, idx) in group.entries"
-                            :key="`${entry.kind}-${entry.issue.id}-${idx}`"
+                            v-for="entry in group.entries"
+                            :key="entry.issue.id"
                             class="group/row relative"
                         >
                             <button
@@ -392,10 +327,7 @@ const grouped = computed(() => {
                                     v-else
                                     class="flex size-6 items-center justify-center rounded-full bg-muted text-muted-foreground"
                                 >
-                                    <component
-                                        :is="actionIcon(entry.kind)"
-                                        class="size-3"
-                                    />
+                                    <Bot class="size-3" />
                                 </span>
 
                                 <div class="min-w-0 flex-1">
@@ -403,20 +335,36 @@ const grouped = computed(() => {
                                         class="flex items-center gap-2 text-[13px]"
                                     >
                                         <span
-                                            class="font-medium text-foreground"
-                                            >{{
-                                                entry.actor?.name ?? 'Sistema'
+                                            v-if="entry.unread"
+                                            class="size-2 shrink-0 rounded-full bg-brand"
+                                            aria-label="Sin leer"
+                                        />
+                                        <span class="min-w-0 truncate">
+                                            <span
+                                                :class="
+                                                    entry.unread
+                                                        ? 'font-semibold text-foreground'
+                                                        : 'font-medium text-foreground'
+                                                "
+                                                >{{
+                                                    entry.actor?.name ??
+                                                    'Automático'
+                                                }}</span
+                                            >
+                                            <span class="text-muted-foreground">
+                                                {{ ` ${entry.summary}` }}</span
+                                            >
+                                        </span>
+                                        <span
+                                            class="ml-auto shrink-0 text-[12px] whitespace-nowrap text-muted-foreground"
+                                        >
+                                            <template v-if="entry.count > 1"
+                                                >{{ entry.count }} cambios ·
+                                            </template>
+                                            {{
+                                                relativeTime(entry.occurred_at)
                                             }}</span
                                         >
-                                        <span class="text-muted-foreground">{{
-                                            actionLabel(entry)
-                                        }}</span>
-                                        <span class="text-muted-foreground"
-                                            >·</span
-                                        >
-                                        <span class="text-muted-foreground">{{
-                                            relativeTime(entry.occurred_at)
-                                        }}</span>
                                     </div>
 
                                     <div
@@ -444,7 +392,7 @@ const grouped = computed(() => {
                                             :color="entry.issue.state?.color"
                                         />
                                         <span
-                                            class="font-mono text-[11px] text-muted-foreground"
+                                            class="shrink-0 font-mono text-[11px] whitespace-nowrap text-muted-foreground"
                                             >{{ entry.issue.identifier }}</span
                                         >
                                         <span
@@ -460,15 +408,6 @@ const grouped = computed(() => {
                                         {{ entry.snippet }}
                                     </p>
                                 </div>
-                            </button>
-                            <button
-                                type="button"
-                                class="absolute top-3 right-3 hidden items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5 text-[11px] text-muted-foreground group-hover/row:flex hover:bg-accent disabled:opacity-50"
-                                disabled
-                                title="Marcar como leída (próximamente)"
-                            >
-                                <Check class="size-3" />
-                                Marcar leída
                             </button>
                         </li>
                     </ul>
