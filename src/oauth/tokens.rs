@@ -3,14 +3,14 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use laravel::db;
+use laravel::db::{self, Condition};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use sha2::{Digest, Sha256};
 
 use super::models::{AccessToken, AuthCode, Client, RefreshToken};
-use super::{ErrorKind, OAuthError, SCOPE, pkce};
+use super::{ErrorKind, OAuthError, SCOPE, personal_tokens, pkce};
 use crate::models::User;
 
 pub const CODE_LIFETIME_MINUTES: i64 = 10;
@@ -19,7 +19,7 @@ pub const REFRESH_TOKEN_LIFETIME_DAYS: i64 = 30;
 
 /// Lock order is refresh token, then access token, everywhere; a deadlock with another session
 /// (an InnoDB gap lock, say) is still retried rather than surfaced as a 500.
-const DEADLOCK_ATTEMPTS: u32 = 3;
+pub(super) const DEADLOCK_ATTEMPTS: u32 = 3;
 
 /// 32 bytes from the operating system's CSPRNG, base64url without padding.
 pub fn generate() -> String {
@@ -192,7 +192,8 @@ pub async fn revoke(client_id: &str, token: &str) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The user a bearer token stands for: an unrevoked, unexpired access token with scope `mcp`.
+/// The user a bearer token stands for: an unrevoked, unexpired access token with scope `mcp`, or a
+/// personal token.
 pub async fn user_for(bearer: &str) -> laravel::Result<Option<User>> {
     let token = AccessToken::first_where(
         AccessToken::token_hash.eq(hash(bearer))
@@ -201,14 +202,16 @@ pub async fn user_for(bearer: &str) -> laravel::Result<Option<User>> {
             & AccessToken::scope.eq(SCOPE),
     )
     .await?;
-    let Some(token) = token else {
-        return Ok(None);
+    let user_id = match token {
+        Some(token) if !is_active_client(&token.client_id).await? => None,
+        Some(token) => Some(token.user_id),
+        None => personal_tokens::user_id_for(bearer).await?,
     };
-    if !is_active_client(&token.client_id).await? {
-        return Ok(None);
-    }
 
-    User::find(token.user_id).await
+    match user_id {
+        Some(user_id) => User::find(user_id).await,
+        None => Ok(None),
+    }
 }
 
 async fn issue(code: &AuthCode, requester: &Requester) -> laravel::Result<Issued> {
@@ -263,14 +266,17 @@ async fn revoke_family(auth_code_id: u64) -> laravel::Result<()> {
 }
 
 /// Ends every OAuth grant of `user_id`: all their unrevoked refresh tokens, then all their
-/// unrevoked access tokens (the lock order of [`refresh`]). Run it inside the transaction that
-/// changes the credential, so the change and the revocation stand or fall together.
+/// unrevoked access tokens (the lock order of [`refresh`]), and their personal tokens. Run it
+/// inside the transaction that changes the credential, so the change and the revocation stand or
+/// fall together.
 ///
 /// A changed credential must not leave a bearer token that outlives it (PHP/Passport leaves it;
 /// see "Deliberate deviations"). Call sites, so a new credential path does not forget it:
 /// - the password reset (`new_password::store`),
 /// - confirming two-factor and a forced re-enable (`actions::two_factor::confirm` and `enable`),
-/// - NOT YET WIRED, add when the path is ported: settings/password update, account deletion.
+/// - the settings page's password change (`settings::security::update`).
+///
+/// Deleting the account needs no call: the foreign keys delete every row of the user.
 pub async fn revoke_all_for_user(user_id: u64) -> laravel::Result<()> {
     let now: Timestamp = laravel::now().timestamp();
 
@@ -282,17 +288,59 @@ pub async fn revoke_all_for_user(user_id: u64) -> laravel::Result<()> {
     })
     .await?;
 
-    // Twice: every write here is a conditional `UPDATE`, so an exchange or a refresh that claimed its
-    // row first makes the statement wait for it, and the tokens it then inserted may sit where the
-    // waiting statement had already scanned. The second pass starts after that transaction has
-    // committed and sees them. One that claims its row after our statement finds it revoked or used,
-    // and is refused, so no token is issued after this transaction commits.
+    revoke_grants(RefreshToken::user_id.eq(user_id), AccessToken::user_id.eq(user_id)).await?;
+
+    personal_tokens::revoke_all(user_id).await
+}
+
+/// Ends every grant `user_id` gave to `client_id`, as [`revoke_all_for_user`] does for all clients.
+pub(super) async fn revoke_client_for_user(user_id: u64, client_id: &str) -> laravel::Result<()> {
+    update!(
+        AuthCode::query().filter(
+            AuthCode::user_id.eq(user_id) & AuthCode::client_id.eq(client_id) & AuthCode::used_at.is_null()
+        ) {
+            used_at: laravel::now(),
+        }
+    )
+    .await?;
+
+    revoke_grants(
+        RefreshToken::user_id.eq(user_id) & RefreshToken::client_id.eq(client_id),
+        AccessToken::user_id.eq(user_id) & AccessToken::client_id.eq(client_id),
+    )
+    .await
+}
+
+/// Ends the grants rooted at these authorization codes.
+pub(super) async fn revoke_families(auth_code_ids: &[u64]) -> laravel::Result<()> {
+    if auth_code_ids.is_empty() {
+        return Ok(());
+    }
+
+    revoke_grants(
+        RefreshToken::auth_code_id.is_in(auth_code_ids.to_vec()),
+        AccessToken::auth_code_id.is_in(auth_code_ids.to_vec()),
+    )
+    .await
+}
+
+/// Revokes the unrevoked refresh tokens matching `refresh`, then the unrevoked access tokens
+/// matching `access` (the lock order of [`refresh`]).
+///
+/// Twice: every write here is a conditional `UPDATE`, so an exchange or a refresh that claimed its
+/// row first makes the statement wait for it, and the tokens it then inserted may sit where the
+/// waiting statement had already scanned. The second pass starts after that transaction has
+/// committed and sees them. One that claims its row after our statement finds it revoked or used,
+/// and is refused, so no token is issued after this transaction commits.
+async fn revoke_grants(refresh: Condition, access: Condition) -> laravel::Result<()> {
+    let now: Timestamp = laravel::now().timestamp();
+
     for _ in 0..2 {
-        update!(RefreshToken::query().filter(RefreshToken::user_id.eq(user_id) & RefreshToken::revoked_at.is_null()) {
+        update!(RefreshToken::query().filter(refresh.clone() & RefreshToken::revoked_at.is_null()) {
             revoked_at: now,
         })
         .await?;
-        update!(AccessToken::query().filter(AccessToken::user_id.eq(user_id) & AccessToken::revoked_at.is_null()) {
+        update!(AccessToken::query().filter(access.clone() & AccessToken::revoked_at.is_null()) {
             revoked_at: now,
         })
         .await?;

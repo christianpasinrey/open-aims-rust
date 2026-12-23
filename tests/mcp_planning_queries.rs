@@ -229,7 +229,7 @@ async fn the_planning_tools_run_a_fixed_number_of_queries_lock_the_team_first_an
     // The documented numbers (shared middleware included): a change that adds a fixed query shows here.
     assert_eq!(
         counts.iter().map(|(_, one, _)| *one).collect::<Vec<_>>(),
-        [13, 14, 5, 7, 5],
+        [12, 14, 5, 7, 5],
         "the documented query counts: board-overview, cycles-get, cycles-list, initiatives-list, views-list"
     );
 

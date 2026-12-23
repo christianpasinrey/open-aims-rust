@@ -3,6 +3,8 @@ mod current;
 pub mod members;
 pub mod resolve;
 mod search;
+mod workspaces_create;
+mod workspaces_list;
 
 pub use board_overview::{MAX_PROJECTS, MAX_STATES, MAX_TEAMS, MAX_WORKSPACES};
 
@@ -13,6 +15,8 @@ pub fn tools() -> Vec<Box<dyn Tool>> {
     vec![
         Box::new(current::Current),
         Box::new(board_overview::BoardOverview),
+        Box::new(workspaces_list::WorkspacesList),
+        Box::new(workspaces_create::WorkspacesCreate),
         Box::new(search::Search),
     ]
 }

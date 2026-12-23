@@ -9,6 +9,7 @@ pub mod mcp;
 pub mod new_password;
 pub mod password_reset_link;
 pub mod recovery_codes;
+pub mod settings;
 pub mod two_factor_authentication;
 pub mod two_factor_challenge;
 pub mod two_factor_qr_code;

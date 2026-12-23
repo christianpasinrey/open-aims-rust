@@ -1,0 +1,59 @@
+[
+    {
+        "arguments": {
+            "name": "Acme Labs"
+        },
+        "payload": {
+            "id": "<id>",
+            "name": "Acme Labs",
+            "slug": "acme-labs-<suffix>",
+            "join_policy": "request",
+            "role": "owner",
+            "team": {
+                "key": "AL",
+                "name": "Acme Labs"
+            },
+            "next": "Pass workspace_slug='<slug>' on every call meant for this workspace."
+        }
+    },
+    {
+        "arguments": {
+            "name": "  Open Corp ",
+            "join_policy": "open",
+            "team_name": "Engineering",
+            "team_key": "ENG"
+        },
+        "payload": {
+            "id": "<id>",
+            "name": "Open Corp",
+            "slug": "open-corp-<suffix>",
+            "join_policy": "open",
+            "role": "owner",
+            "team": {
+                "key": "ENG",
+                "name": "Engineering"
+            },
+            "next": "Pass workspace_slug='<slug>' on every call meant for this workspace."
+        }
+    },
+    {
+        "arguments": {
+            "name": "Odd Inputs",
+            "join_policy": "",
+            "team_name": "  ",
+            "team_key": 7
+        },
+        "payload": {
+            "id": "<id>",
+            "name": "Odd Inputs",
+            "slug": "odd-inputs-<suffix>",
+            "join_policy": "request",
+            "role": "owner",
+            "team": {
+                "key": "OI",
+                "name": "Odd Inputs"
+            },
+            "next": "Pass workspace_slug='<slug>' on every call meant for this workspace."
+        }
+    }
+]

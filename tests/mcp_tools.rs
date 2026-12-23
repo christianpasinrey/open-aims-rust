@@ -201,6 +201,11 @@ macro_rules! fixture_cases {
 }
 
 fixture_cases![
+    workspaces_list_user_b,
+    workspaces_create_without_a_name,
+    workspaces_create_blank_name,
+    workspaces_create_name_61,
+    workspaces_create_unknown_join_policy,
     current_default,
     current_user_b,
     current_explicit_workspace,

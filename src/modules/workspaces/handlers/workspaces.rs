@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 
 use laravel::auth::Authenticated;
-use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::model::Fill;
 use laravel::prelude::*;
@@ -13,19 +12,17 @@ use laravel::validation::{
 };
 use serde_json::{Map, Value, json};
 
-use crate::actions::deadlocks::{outermost, retrying_deadlocks};
-use crate::core::workspace::{CurrentWorkspace, SESSION_KEY, memberships_of};
+use crate::core::workspace::{CurrentWorkspace, SESSION_KEY};
 use crate::http::handlers::auth::intended_or;
 use crate::http::middleware::workspace_color;
 use crate::models::{User, php_date};
 use crate::modules::issues::handlers as issues;
-use crate::modules::teams::provisioner::{DEFAULT_STATES, DefaultState, NewTeam, create_team_with};
+use crate::modules::teams::provisioner::{DEFAULT_STATES, NewTeam};
 use crate::modules::workspaces::models::{Workspace, WorkspaceMember};
+use crate::modules::workspaces::provisioner::{
+    DEFAULT_JOIN_POLICY, MAX_OWNED_WORKSPACES, create_with_first_team, has_reached_limit,
+};
 
-/// `WorkspaceProvisioner::DEFAULT_JOIN_POLICY`.
-const DEFAULT_JOIN_POLICY: &str = "request";
-/// The workspaces module's `max_workspaces_per_user`.
-const MAX_OWNED_WORKSPACES: usize = 10;
 const NOT_FOUND: &str = "Workspace not found.";
 
 /// The JSON body as sent. The framework reads a number into an `Option<String>` as its text, where
@@ -72,12 +69,7 @@ pub async fn store(
 ) -> laravel::Result<Response> {
     let (form, request) = request.into_parts();
 
-    let owned = memberships_of(user.id)
-        .await?
-        .iter()
-        .filter(|membership| membership.workspace.owner_user_id == user.id)
-        .count();
-    if owned >= MAX_OWNED_WORKSPACES {
+    if has_reached_limit(user.id).await? {
         invalid!(name => format!("You already own the maximum of {MAX_OWNED_WORKSPACES} workspaces."));
     }
 
@@ -107,34 +99,6 @@ pub async fn store(
     request.session()?.put(SESSION_KEY, ws.workspace().id);
 
     Ok(Redirect::route(issues::index, ()).into_response())
-}
-
-/// PHP's `WorkspaceProvisioner::create`: the workspace, its owner membership and its first team with
-/// the default workflow states, in one transaction, so a failure in any step leaves nothing behind.
-/// `states` is a seam for the rollback test; the route passes `DEFAULT_STATES`.
-pub async fn create_with_first_team(
-    owner_user_id: u64,
-    name: &str,
-    join_policy: &str,
-    team: NewTeam,
-    states: &[DefaultState],
-) -> laravel::Result<CurrentWorkspace> {
-    // Run again after a deadlock, as every root of team creation (task 3.11, review I1): the whole
-    // onboarding rolls back and starts again from the same input (a new workspace row and slug); the
-    // session is written by the caller after the commit.
-    retrying_deadlocks(|| {
-        let team = team.clone();
-        async move {
-            db::transaction(async |transaction| {
-                outermost(transaction.level())?;
-                let ws = CurrentWorkspace::create_workspace(owner_user_id, name, join_policy).await?;
-                create_team_with(&ws, team.clone(), states).await?;
-                Ok(ws)
-            })
-            .await
-        }
-    })
-    .await
 }
 
 #[laravel::input]
