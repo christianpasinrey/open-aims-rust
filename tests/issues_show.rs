@@ -576,7 +576,7 @@ fn normalize(document: &Value) -> Value {
 
 thread_local! {
     static HOST: Regex = Regex::new(r"^https?://[^/]+").unwrap();
-    static MEDIA: Regex = Regex::new(r"/storage/\d+/[^/]+$").unwrap();
+    static MEDIA: Regex = Regex::new(r"/(storage/\d+/[^/]+|files/(issue|project)/\d+)$").unwrap();
     static PLAN: Regex = Regex::new(r"/plans/\d+/raw$").unwrap();
 }
 

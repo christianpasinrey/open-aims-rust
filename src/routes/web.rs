@@ -74,6 +74,7 @@ pub fn routes(route: &mut Router) {
         favourites::routes(route);
         views::routes(route);
         plans::routes(route);
+        crate::modules::media::routes(route);
         project_read_routes(route);
         projects::routes(route);
         initiatives::routes(route);

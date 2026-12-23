@@ -618,7 +618,7 @@ fn scrub_media(value: &mut Value) {
         Value::Object(map) => map.values_mut().for_each(scrub_media),
         Value::Array(items) => items.iter_mut().for_each(scrub_media),
         Value::String(text) => {
-            let re = Regex::new(r"^(https?://<host>)(:\d+)?/storage/\d+/[^/]+$").unwrap();
+            let re = Regex::new(r"^(https?://<host>)(:\d+)?/(storage/\d+/[^/]+|files/cycle/\d+)$").unwrap();
             *text = re.replace(text, "$1/storage/<n>/<file>").into_owned();
         }
         _ => {}

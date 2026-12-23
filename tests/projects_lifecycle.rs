@@ -733,7 +733,7 @@ fn first_difference(path: &str, actual: &Value, expected: &Value) -> Option<Stri
 
 #[laravel::test(app = app_named_like_php)]
 async fn the_project_lifecycle_routes_answer_and_write_like_php(app: Application) -> laravel::Result<()> {
-    let _disk = laravel::storage::fake("public")?;
+    let _disk = laravel::storage::fake("local")?;
     let world = World::new(&app).await?;
     let mut restored = RestoredMilestones::new();
 
@@ -1121,7 +1121,7 @@ async fn the_window_is_one_second_either_side_of_the_project(app: Application) -
 #[laravel::test]
 async fn the_force_delete_takes_plans_media_and_files_and_releases_the_issues(app: Application) -> laravel::Result<()> {
     use app::modules::media::files::path_of;
-    let disk = laravel::storage::fake("public")?;
+    let disk = laravel::storage::fake("local")?;
     let (a, b) = two_workspaces(&app).await?;
     let ws = a.door().await?;
     let world = cascade(&a, &b).await?;
@@ -1221,7 +1221,7 @@ async fn a_live_project_is_not_force_deleted(app: Application) -> laravel::Resul
 #[laravel::test]
 async fn a_force_delete_that_would_reach_another_workspace_is_refused_whole(app: Application) -> laravel::Result<()> {
     use app::modules::media::files::path_of;
-    let disk = laravel::storage::fake("public")?;
+    let disk = laravel::storage::fake("local")?;
     let (a, b) = two_workspaces(&app).await?;
     let world = cascade(&a, &b).await?;
     let (_, media) = file_resource(&world.project, "spec").await?;

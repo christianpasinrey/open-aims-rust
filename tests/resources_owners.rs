@@ -86,7 +86,7 @@ struct World {
 
 impl World {
     async fn new(app: &Application) -> laravel::Result<Self> {
-        let disk = storage::fake("public")?;
+        let disk = storage::fake("local")?;
         let (a, b) = php_dump_dataset(app).await?;
         let gus = create!(User::factory() {
             name: "Gus Example",
@@ -589,6 +589,15 @@ async fn replay(app: &Application, owner: Owner) -> laravel::Result<()> {
                 row
             })
             .collect();
+        // PHP kept attachments on the public disk (ruling D126).
+        for row in &mut expected_media {
+            assert_eq!(
+                (&row["disk"], &row["conversions_disk"]),
+                (&json!("public"), &json!("public"))
+            );
+            row["disk"] = json!("local");
+            row["conversions_disk"] = json!("local");
+        }
         match &deviation {
             Some(Deviation::Neutral) => {
                 let php_name = expected_media[0]["file_name"].as_str().unwrap();
@@ -1163,8 +1172,8 @@ async fn an_uploaded_page_is_served_as_a_download_not_as_a_page(app: Application
             let media = media_rows(owner).await?.pop().unwrap();
             assert!(media.file_name.ends_with(".bin"), "{name}: {}", media.file_name);
             assert_eq!(media.mime_type.as_deref(), Some("application/octet-stream"), "{name}");
-            let url = app::modules::media::url(&media)?;
-            let served = app.get(path_of_location(&url)).await;
+            let url = app::modules::media::url(&media).expect("a resource's file has a URL");
+            let served = app.get(path_of_location(&url)).acting_as(&world.a.user).await;
             assert_eq!(served.status().as_u16(), 200, "{name}: {url}");
             assert_eq!(
                 served.header("content-type"),

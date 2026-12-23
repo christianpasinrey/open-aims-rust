@@ -472,7 +472,7 @@ async fn the_issue_tools_name_an_unknown_team_and_issue_the_same_way(app: Applic
 
 #[laravel::test]
 async fn an_upload_is_stored_under_its_media_id_with_a_generated_name(app: Application) -> laravel::Result<()> {
-    let disk = storage::fake("public")?;
+    let disk = storage::fake("local")?;
     let (a, _b) = two_workspaces(&app).await?;
     let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89".to_vec();
     app.post("/issues/AAA-1/resources")
@@ -493,7 +493,7 @@ async fn an_upload_is_stored_under_its_media_id_with_a_generated_name(app: Appli
     assert_eq!(media.model_id, resource.id);
     assert_eq!(
         (media.collection_name.as_str(), media.disk.as_str(), media.order_column),
-        ("attachment", "public", Some(1))
+        ("attachment", "local", Some(1))
     );
     assert_eq!(media.name, "diagram.png");
     assert_eq!(media.mime_type.as_deref(), Some("image/png"));
