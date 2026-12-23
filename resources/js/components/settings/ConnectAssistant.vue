@@ -18,7 +18,8 @@ type Assistant = {
     // Shown in the button and used to name the personal token.
     who: string;
     // OAuth clients discover /.well-known and register themselves; the rest
-    // get a personal bearer token pasted into the prompt.
+    // get a personal bearer token, which goes in the MCP server's settings and
+    // never in the prompt: a prompt ends up in chat history.
     oauth: boolean;
     steps: string[];
     promptHint: string;
@@ -58,11 +59,12 @@ const assistants: Assistant[] = [
         oauth: false,
         steps: [
             'Genera abajo un token para este asistente.',
-            'Copia el prompt completo (ya lleva la URL y el token) y pégaselo a tu bot de Grok o a quien lo configure.',
+            'Configura en el bot un servidor MCP remoto (HTTP) con la URL y la cabecera Authorization. El token va solo ahí, nunca en el chat.',
+            'Copia el prompt y pégaselo al bot.',
             'Si el bot deja de usarse o se compromete, revoca su token en «Tokens personales».',
         ],
         promptHint:
-            'Pégalo en el bot: incluye cómo conectarse (servidor MCP remoto con cabecera Authorization) y cómo trabajar con AIMS.',
+            'Pégalo en las instrucciones del bot: explica cómo trabajar con AIMS. No lleva el token.',
     },
     {
         id: 'other',
@@ -71,11 +73,11 @@ const assistants: Assistant[] = [
         oauth: false,
         steps: [
             'Genera abajo un token para este asistente.',
-            'Configura un servidor MCP remoto (HTTP) con la URL y la cabecera Authorization que aparecen en el prompt.',
+            'Configura un servidor MCP remoto (HTTP) con la URL y la cabecera Authorization. El token va solo ahí, nunca en el chat.',
             'Si deja de usarse, revoca su token en «Tokens personales».',
         ],
         promptHint:
-            'Pégalo en el asistente o en su configuración: incluye la conexión y cómo trabajar con AIMS.',
+            'Pégalo en las instrucciones del asistente: explica cómo trabajar con AIMS. No lleva el token.',
     },
 ];
 
@@ -157,11 +159,9 @@ async function generateToken() {
 
 const usageGuide = `Cómo trabajar con AIMS
 - Antes de crear o cambiar nada, llama a la herramienta \`current\` para saber en qué espacio de trabajo estás.
-- Para ponerte al día, empieza por \`briefing\` y resume su campo \`summary\`.
 - Las tareas se llaman CLAVE-N (por ejemplo DEV-42). Si no sabes la clave, pasa \`query\` con palabras del título. Si hay varias coincidencias, pregúntame cuál; no elijas tú.
 - Los sprints se identifican por equipo y número. Si no digo cuál, usa el sprint actual.
 - Para empezar una tarea usa \`issues-start\`; para cambiarla de estado, \`issues-transition\`.
-- Clientes, ofertas y plan de desarrollo: \`clients-list\`, \`offers-list\`, \`offers-get\`, \`plan-get\`.
 - Antes de borrar algo pídeme confirmación siempre (\`issues-delete\` la exige).
 - Respóndeme en español y de forma breve.`;
 
@@ -175,21 +175,20 @@ const prompt = computed(() => {
         : `Conexión
 - Servidor MCP remoto (transporte HTTP «streamable»): ${props.endpoint}
 - Etiqueta del servidor: aims
-- Autenticación: cabecera HTTP \`Authorization: Bearer ${token.value ?? '<genera el token arriba>'}\`
-- Este token da acceso a mi cuenta de AIMS: guárdalo solo en la configuración del servidor MCP, no lo repitas en respuestas ni lo compartas.`;
+- Autenticación: ya está en la configuración del servidor. Si falla, dímelo; no me pidas el token por aquí.`;
 
-    return `Tienes acceso a AIMS, mi gestor de proyectos (tareas, sprints, backlog, clientes y ofertas), mediante MCP (Model Context Protocol).
+    return `Tienes acceso a AIMS, mi gestor de proyectos (tareas, sprints y proyectos), mediante MCP (Model Context Protocol).
 
 ${connection}
 
 ${usageGuide}`;
 });
 
-const promptReady = computed(
-    () => selected.value.oauth || token.value !== null,
+const authorization = computed(() =>
+    token.value ? `Bearer ${token.value}` : null,
 );
 
-function copyPrompt() {
+function copy(text: string, done: string, onCopied?: () => void) {
     if (!navigator.clipboard) {
         toast.error('El portapapeles no está disponible');
 
@@ -197,20 +196,19 @@ function copyPrompt() {
     }
 
     navigator.clipboard
-        .writeText(prompt.value)
+        .writeText(text)
         .then(() => {
-            copied.value = true;
-            toast.success('Prompt copiado');
-            setTimeout(() => (copied.value = false), 1500);
+            onCopied?.();
+            toast.success(done);
         })
         .catch(() => toast.error('No se ha podido copiar'));
 }
 
-function copyEndpoint() {
-    navigator.clipboard
-        ?.writeText(props.endpoint)
-        .then(() => toast.success('URL copiada'))
-        .catch(() => toast.error('No se ha podido copiar'));
+function copyPrompt() {
+    copy(prompt.value, 'Prompt copiado', () => {
+        copied.value = true;
+        setTimeout(() => (copied.value = false), 1500);
+    });
 }
 </script>
 
@@ -254,7 +252,7 @@ function copyEndpoint() {
                     variant="ghost"
                     size="sm"
                     class="h-7 gap-1 text-[12px]"
-                    @click="copyEndpoint"
+                    @click="copy(endpoint, 'URL copiada')"
                 >
                     <Copy class="size-3.5" />
                     Copiar
@@ -284,6 +282,36 @@ function copyEndpoint() {
             </Button>
         </div>
 
+        <div v-if="authorization" class="space-y-2">
+            <div class="text-[12.5px] font-medium text-foreground">
+                Cabecera Authorization
+            </div>
+            <div
+                class="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-[12.5px]"
+            >
+                <code
+                    class="flex-1 break-all text-foreground"
+                    data-test="connect-assistant-authorization"
+                    >{{ authorization }}</code
+                >
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="h-7 gap-1 text-[12px]"
+                    @click="copy(authorization, 'Cabecera copiada')"
+                >
+                    <Copy class="size-3.5" />
+                    Copiar
+                </Button>
+            </div>
+            <p class="text-[12px] text-warning">
+                Da acceso a tu cuenta: ponla solo en la configuración del
+                servidor MCP, no en el chat. No se volverá a mostrar; si la
+                pierdes, revoca el token y genera otro.
+            </p>
+        </div>
+
         <div class="space-y-2">
             <div class="flex items-center justify-between gap-2">
                 <div class="text-[12.5px] font-medium text-foreground">
@@ -294,7 +322,6 @@ function copyEndpoint() {
                     variant="outline"
                     size="sm"
                     class="h-7 gap-1 text-[12px]"
-                    :disabled="!promptReady"
                     data-test="connect-assistant-copy"
                     @click="copyPrompt"
                 >
@@ -311,13 +338,6 @@ function copyEndpoint() {
                 data-test="connect-assistant-prompt"
                 >{{ prompt }}</pre
             >
-            <p
-                v-if="token"
-                class="text-[12px] text-amber-600 dark:text-amber-400"
-            >
-                El prompt lleva el token y no se volverá a mostrar. Cópialo
-                ahora; si lo pierdes, revócalo y genera otro.
-            </p>
         </div>
     </section>
 </template>
