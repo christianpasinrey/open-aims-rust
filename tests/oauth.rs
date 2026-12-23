@@ -320,6 +320,8 @@ async fn register_rejects_non_https_non_loopback_redirect(app: Application) {
         "http://claude.ai/callback",
         "https://client.example.test/callback",
         "https://claude.ai.evil.test/callback",
+        "https://evilclaude.ai/callback",
+        "https://other.claude.ai/callback",
         "https://chatgpt.com.evil.test/cb",
         "https://claude.ai@evil.test/callback",
         "https://claude.ai:8443/callback",
