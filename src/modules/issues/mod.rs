@@ -1,5 +1,6 @@
 pub mod activity;
 pub mod detail;
+pub mod family;
 pub mod handlers;
 pub mod identifier;
 pub mod inbox;

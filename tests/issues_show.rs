@@ -564,6 +564,11 @@ fn page_document(response: &TestResponse) -> Value {
     let page = page.page();
     let mut props = page.props.clone();
     props.shift_remove("head");
+    // Ours, not PHP's: the epic picker (`tests/epics.rs`).
+    assert!(props.shift_remove("parent_candidates").is_some());
+    if let Some(parent) = props["issue"]["parent"].as_object_mut() {
+        assert!(parent.shift_remove("id").is_some());
+    }
     json!({ "component": page.component, "props": props, "url": page.url })
 }
 
@@ -993,7 +998,7 @@ async fn payload_includes_state_priority_assignee_creator_project_labels_parent_
     assert_eq!(issue["creator"]["id"], a.user.id);
     assert_eq!(issue["project"]["id"], project.id);
     assert_eq!(issue["labels"].as_array().unwrap().len(), 1);
-    assert_eq!(issue["parent"], json!({ "identifier": "AAA-1", "title": "AAA-1" }));
+    assert_eq!(issue["parent"], json!({ "id": a.issues[0].id, "identifier": "AAA-1", "title": "AAA-1" }));
     assert_eq!(
         issue["children"].as_array().unwrap().len(),
         1,
@@ -1135,7 +1140,7 @@ async fn a_parent_of_another_team_keeps_the_shown_teams_key_as_php_does(app: App
     let props = props_of(&app, &a.user, "AAA-2").await;
     assert_eq!(
         props["issue"]["parent"],
-        json!({ "identifier": "AAA-8", "title": "Design parent" }),
+        json!({ "id": parent.id, "identifier": "AAA-8", "title": "Design parent" }),
         "PHP's `team.key-parent.number` with the shown issue's team, not `DSG-8`"
     );
     Ok(())

@@ -22,6 +22,7 @@ import Avatar from '@/components/repo/Avatar.vue';
 import AssigneePicker from '@/components/repo/issues/AssigneePicker.vue';
 import CyclePicker from '@/components/repo/issues/CyclePicker.vue';
 import DueDatePicker from '@/components/repo/issues/DueDatePicker.vue';
+import EpicPicker from '@/components/repo/issues/EpicPicker.vue';
 import EstimatePicker from '@/components/repo/issues/EstimatePicker.vue';
 import InlineDescriptionEditor from '@/components/repo/issues/InlineDescriptionEditor.vue';
 import InlineTitleEditor from '@/components/repo/issues/InlineTitleEditor.vue';
@@ -113,7 +114,7 @@ type Issue = {
     project: Project | null;
     cycle: Cycle | null;
     labels: Label[];
-    parent: { identifier: string; title: string } | null;
+    parent: { id?: number; identifier: string; title: string } | null;
     children: Array<{
         id: number;
         identifier: string;
@@ -221,6 +222,11 @@ type Relations = {
 const props = defineProps<{
     team: { id: number; name: string; key: string; color: string | null };
     issue: Issue;
+    parent_candidates?: Array<{
+        id: number;
+        identifier: string;
+        title: string;
+    }>;
     comments: Comment[];
     states: State[];
     cycles: Cycle[];
@@ -871,6 +877,11 @@ function fmtBytes(bytes: number | null): string {
                             <EstimatePicker
                                 :identifier="issue.identifier"
                                 :current="issue.estimate"
+                            />
+                            <EpicPicker
+                                :identifier="issue.identifier"
+                                :current="issue.parent"
+                                :candidates="parent_candidates ?? []"
                             />
                         </div>
                     </section>

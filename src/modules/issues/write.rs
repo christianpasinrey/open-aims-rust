@@ -13,6 +13,7 @@ use laravel::validation::{InvalidInput, Sometimes};
 
 use crate::core::workspace::{CurrentWorkspace, WorkspaceViolation};
 use crate::modules::cycles::models::Cycle;
+use crate::modules::issues::family::{ParentRefusal, parent_refusal};
 use crate::modules::issues::identifier::IssueCall;
 use crate::modules::issues::models::Issue;
 use crate::modules::issues::{activity, identifier, milestone, transitions};
@@ -129,6 +130,7 @@ struct EditIssue {
     #[validate(min_value(0))]
     estimate: Sometimes<Option<f64>>,
     due_date: Sometimes<Option<Date>>,
+    parent_issue_id: Sometimes<Option<u64>>,
     // At most 100, as the tools' arrays (deviation: PHP has no cap; security review M2).
     #[validate(max_items(100))]
     labels: Sometimes<Vec<u64>>,
@@ -197,6 +199,12 @@ pub async fn update(
     .check(&ws)
     .await?;
 
+    if let Some(parent_id) = present(&form.parent_issue_id)
+        && let Some(refusal) = parent_refusal(&ws, &issue, parent_id).await?
+    {
+        return Err(refused_parent(refusal));
+    }
+
     let new_state = match form.workflow_state_id {
         Sometimes::Present(id) => {
             let state = ws
@@ -230,20 +238,36 @@ pub async fn update(
         cycle_id: form.cycle_id,
         estimate: form.estimate,
         due_date: form.due_date,
+        parent_issue_id: form.parent_issue_id,
         ..IssueEdit::default()
     };
-    save_update(&ws, &issue, edit, new_state.as_ref(), labels.as_deref()).await?;
+    save_update(&ws, &issue, edit, new_state.as_ref(), labels.as_deref())
+        .await
+        .map_err(|error| match error.downcast_ref::<ParentGone>() {
+            Some(_) => refused_parent(ParentRefusal::Missing),
+            None => error,
+        })?;
 
     Ok(Redirect::back())
 }
 
-/// What `PATCH /issues/{identifier}` may set (PHP's validated keys but `labels`, which is no column),
-/// and what the MCP tools set beyond it (`parent_issue_id`, `project_milestone_id`).
+fn refused_parent(refusal: ParentRefusal) -> laravel::Error {
+    let text = match refusal {
+        ParentRefusal::Itself => laravel::lang::get!("An issue cannot be its own epic."),
+        ParentRefusal::Missing => laravel::lang::get!("That epic does not exist in this workspace."),
+        ParentRefusal::Below => {
+            laravel::lang::get!("That issue already hangs from this one; it cannot be its epic.")
+        }
+    };
+    InvalidInput::new().with("parent_issue_id", text).into()
+}
+
+/// What `PATCH /issues/{identifier}` may set (PHP's validated keys but `labels`, which is no column,
+/// plus the fork's `parent_issue_id`), and what only the MCP tools set (`project_milestone_id`).
 #[derive(Clone, Default)]
 pub struct IssueEdit {
     /// MCP only. Set the milestone the caller asks for; the milestone rule still decides what is stored.
     pub project_milestone_id: Sometimes<Option<u64>>,
-    /// MCP only (`issues-update`'s `parent`).
     pub parent_issue_id: Sometimes<Option<u64>>,
     pub title: Sometimes<String>,
     pub description: Sometimes<Option<String>>,
@@ -278,7 +302,7 @@ pub struct MilestoneNotInProject {
 }
 
 /// What [`save_edit`] answers, writing nothing, when the parent the edit sets is not under the pair
-/// lock: the caller read it through this door before the transaction (`issues-update`'s `parent`),
+/// lock: the caller read it through this door before the transaction ([`parent_refusal`]),
 /// so it was trashed or deleted since (a project trash takes its issues).
 #[derive(Debug, thiserror::Error)]
 #[error("the parent issue is gone")]
