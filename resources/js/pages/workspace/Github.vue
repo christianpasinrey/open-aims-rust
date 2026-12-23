@@ -12,6 +12,7 @@ import { computed } from 'vue';
 import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
+import { useWorkspaceRole } from '@/composables/useWorkspaceRole';
 
 type Installation = {
     id: number;
@@ -196,6 +197,8 @@ function relativeTime(iso: string | null): string {
     const yr = Math.floor(day / 365);
     return `${yr}y ago`;
 }
+
+const { isAdmin } = useWorkspaceRole();
 </script>
 
 <template>
@@ -363,7 +366,7 @@ function relativeTime(iso: string | null): string {
                                     </div>
                                 </div>
                             </div>
-                            <div class="flex items-center gap-2">
+                            <div v-if="isAdmin" class="flex items-center gap-2">
                                 <Form
                                     action="/gh/reconcile"
                                     method="post"
@@ -433,6 +436,7 @@ function relativeTime(iso: string | null): string {
                                 </div>
                             </div>
                             <Form
+                                v-if="isAdmin"
                                 action="/gh/sync"
                                 method="post"
                                 v-slot="{ processing }"
