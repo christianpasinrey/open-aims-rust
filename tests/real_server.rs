@@ -7426,3 +7426,551 @@ fn the_doors_key_alone_statements_naming_all_the_callers_rows() {
     });
 }
 // ---- end Phase 4 task 7 ----
+
+// ---- Phase 5 task 0 ----
+
+/// A link row written with raw SQL (the probes' links are of either workspace, whatever the door).
+async fn raw_link(source_type: &str, source_id: u64, linkable_type: &str, linkable_id: u64) {
+    db::query!(
+        "INSERT INTO github_links (source_type, source_id, linkable_type, linkable_id, auto, created_at, updated_at) \
+         VALUES ({source_type}, {source_id}, {linkable_type}, {linkable_id}, 1, NOW(), NOW())"
+    )
+    .update()
+    .await
+    .expect("a link");
+}
+
+/// An installation with one repository of `workspace_id`, written with raw SQL: `(installation, repo)`.
+async fn raw_repo(w: &World, workspace_id: u64, tag: &str) -> (u64, u64) {
+    db::query!(
+        "INSERT INTO github_installations (workspace_id, installation_id, account_login, created_at, updated_at) \
+         VALUES ({workspace_id}, {tag}, {tag}, NOW(), NOW())"
+    )
+    .update()
+    .await
+    .expect("an installation");
+    let installation = w
+        .numbers(sql(format!(
+            "SELECT id AS n FROM github_installations WHERE installation_id = '{tag}'"
+        )))
+        .await[0];
+    let github_id = installation + 1_000_000;
+    db::query!(
+        "INSERT INTO github_repos (installation_id, github_id, full_name, created_at, updated_at) \
+         VALUES ({installation}, {github_id}, {tag}, NOW(), NOW())"
+    )
+    .update()
+    .await
+    .expect("a repository");
+    let repo = w
+        .numbers(sql(format!(
+            "SELECT id AS n FROM github_repos WHERE installation_id = {installation}"
+        )))
+        .await[0];
+    (installation, repo)
+}
+
+/// `count` branches of `repo` named `<prefix>-<n>` in one statement: their ids, ascending.
+async fn raw_branches(w: &World, repo: u64, prefix: &str, count: usize) -> Vec<u64> {
+    let values = (0..count)
+        .map(|n| format!("({repo}, '{prefix}-{n}', NOW(), NOW())"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    db::default_connection()
+        .expect("a connection")
+        .query(sql(format!(
+            "INSERT INTO github_branches (repo_id, name, created_at, updated_at) VALUES {values}"
+        )))
+        .update()
+        .await
+        .expect("branches");
+    w.numbers(sql(format!(
+        "SELECT id AS n FROM github_branches WHERE repo_id = {repo} AND name LIKE '{prefix}-%' ORDER BY id"
+    )))
+    .await
+}
+
+/// A statement as sent and its `EXPLAIN` rows on one table, `(key, access)` each.
+type ExplainedStatement = (String, Vec<(Option<String>, String)>);
+
+/// What one force delete sends to `github_links` and locks there (the force delete runs in a
+/// transaction rolled back afterwards): the polymorphic counts' statements as sent, each `EXPLAIN`ed
+/// (`(key, access)` per plan row) with `values` inlined, and every record lock the transaction holds on
+/// `github_links` (`(index, mode, LOCK_DATA)`), read before the rollback.
+async fn link_count_footprint(
+    delete: impl AsyncFnOnce() -> laravel::Result<()>,
+    mut values: impl FnMut(&str) -> String,
+) -> (Vec<ExplainedStatement>, Vec<(String, String, String)>) {
+    let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let sink = std::sync::Arc::clone(&captured);
+    db::manager().before_executing(move |query| {
+        let text = query.sql.to_lowercase();
+        if text.contains("from `github_links`") && text.contains("share") {
+            sink.lock().unwrap().push(query.sql.clone());
+        }
+        Ok(())
+    });
+    let (tx, rx) = tokio::sync::oneshot::channel::<Vec<HeldLock>>();
+    let ran: laravel::Result<()> = db::transaction(async |_| {
+        let outcome = delete().await;
+        let _ = tx.send(locks_of_thread(this_thread().await).await);
+        outcome?;
+        Err(laravel::Error::msg("roll back"))
+    })
+    .await;
+    let locks = rx.await.unwrap_or_else(|_| panic!("the force delete ran: {ran:?}"));
+    let statements = std::mem::take(&mut *captured.lock().unwrap());
+    let mut plans = Vec::new();
+    for statement in statements {
+        let explained = explained_plans(&statement, "github_links", &mut values).await;
+        plans.push((statement, explained));
+    }
+    let locks = locks
+        .into_iter()
+        .filter(|lock| lock.table == "github_links" && lock.kind == "RECORD")
+        .map(|lock| (lock.index.unwrap_or_default(), lock.mode, lock.data.unwrap_or_default()))
+        .collect();
+    (plans, locks)
+}
+
+/// The `(type, id)` a `github_links` secondary index entry starts with (`LOCK_DATA` `'branch', 7,
+/// 12`: type, id, then the link's key); `None` for the supremum or a `PRIMARY` entry.
+fn link_entry(index: &str, data: &str) -> Option<(String, u64)> {
+    if index == "PRIMARY" || data == "supremum pseudo-record" {
+        return None;
+    }
+    let mut fields = data.split(", ");
+    let kind = fields.next()?.trim_matches('\'').replace("\\\\", "\\");
+    let id = fields.next()?.trim().parse().ok()?;
+    Some((kind, id))
+}
+
+/// Failures of a footprint: a plan that is not a point or range access on a `github_links` index of
+/// `(type, id)`, and a lock that is not a gap or an entry of a named key: a `PRIMARY` lock (the counts
+/// are covering reads), or a next-key or record lock on another key's entry (a scan).
+fn link_count_failures(
+    what: &str,
+    plans: &[ExplainedStatement],
+    locks: &[(String, String, String)],
+    named: &BTreeSet<(String, u64)>,
+    statements: usize,
+) -> Vec<String> {
+    let mut failures = Vec::new();
+    // One statement for the whole chunk (Task 5.0 re-review f1): a count per key would pass the
+    // checks below one by one.
+    if plans.len() != statements {
+        failures.push(format!(
+            "{what}: {} locking counts on github_links, expected {statements}",
+            plans.len()
+        ));
+    }
+    // And it must hold something: with no link naming the keys, the gaps where one would go. An
+    // empty list would pass every check below while protecting nothing.
+    if locks.is_empty() {
+        failures.push(format!("{what}: the count holds no lock on github_links"));
+    }
+    for (statement, rows) in plans {
+        if rows.is_empty() {
+            failures.push(format!("{what}: no plan row for {statement}"));
+        }
+        for (key, access) in rows {
+            let indexed = matches!(
+                key.as_deref(),
+                Some("github_links_linkable_idx" | "github_links_source_idx" | "github_links_source_linkable_unique")
+            );
+            if !indexed || !matches!(access.as_str(), "ref" | "range" | "eq_ref" | "const") {
+                failures.push(format!("{what}: planned `{access}` on {key:?}"));
+            }
+        }
+    }
+    for (index, mode, data) in locks {
+        let gap_only = mode.contains("GAP") && !mode.contains("REC_NOT_GAP");
+        match link_entry(index, data) {
+            _ if index == "PRIMARY" => failures.push(format!("{what}: {mode} on a link row ({index})")),
+            Some(entry) if !gap_only && !named.contains(&entry) => {
+                failures.push(format!("{what}: {mode} on {index} entry of a key not named"))
+            }
+            _ => {}
+        }
+    }
+    failures
+}
+
+/// Review of Task 5.0, I1. `force_delete` counts the `github_links` naming each row it deletes (an
+/// issue, a project, a branch, a pull request), `FOR SHARE`, over indexes not scoped by workspace:
+/// - (a) the statements as sent, `EXPLAIN`ed on a table of links of two workspaces, for a single key
+///   (a project) and for a full chunk of 500 keys (an installation whose 500 branches the walk reaches
+///   in one chunk, with workspace B's linked branches numbered between them): an index of `(type, id)`
+///   with a point or range access, never a scan;
+/// - (b) the locks held after them: no `PRIMARY` row, no next-key or record lock on another key's
+///   entry, only the gaps of the named keys;
+/// - (c) a forced interleaving: A's project force delete held open after its count; B links its own
+///   project whose id follows A's (its index entry lands in the gap A holds): B waits (the accepted
+///   delay, as for graphs), then succeeds once A commits; and a concurrent batch of A's force deletes
+///   against B's link creates: every call succeeds, no deadlock and no lock wait timeout.
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn link_counts_of_a_force_delete_lock_only_the_keys_they_name() {
+    use app::modules::github::models::{GithubLink, LINKABLE_PROJECT, SOURCE_BRANCH};
+    type Labelled<'a> = std::pin::Pin<Box<dyn Future<Output = (String, laravel::Result<()>)> + 'a>>;
+    real_test("link_counts", 0, async |w| {
+        let ws_a = w.door(&w.ada.user).await;
+        let workspace_b = create!(Workspace::factory() { owner: &w.ben.user })
+            .await
+            .expect("workspace B");
+        create!(WorkspaceMember::factory() { workspace: &workspace_b, user: &w.ben.user, role: "owner" })
+            .await
+            .expect("Ben owns B");
+        let ws_b = CurrentWorkspace::for_member(workspace_b.clone(), w.ben.user.id)
+            .await
+            .expect("the door")
+            .expect("Ben is a member of B");
+        let project_of_b = async |slug: String| {
+            create!(Project::factory() {
+                workspace: &workspace_b,
+                name: slug.clone(),
+                slug: slug,
+                creator_user_id: w.ben.user.id,
+            })
+            .await
+            .expect("a project of B")
+        };
+        let escaped = |text: &str| format!("'{}'", text.replace('\\', "\\\\"));
+
+        // B: one repository whose branches are linked to a project of B; A: 500 unlinked branches in
+        // blocks of 20, each block followed by one of B's linked branches (ids interleaved).
+        let (_, repo_b) = raw_repo(w, workspace_b.id, "b-install").await;
+        let (installation_a, repo_a) = raw_repo(w, w.workspace.id, "a-install").await;
+        let b_project = project_of_b("b-linked".to_owned()).await;
+        let mut branches_a: Vec<u64> = Vec::new();
+        for block in 0..25 {
+            branches_a.extend(raw_branches(w, repo_a, &format!("a{block}"), 20).await);
+            let b_branch = raw_branches(w, repo_b, &format!("b{block}"), 1).await[0];
+            raw_link(SOURCE_BRANCH, b_branch, LINKABLE_PROJECT, b_project.id).await;
+        }
+        assert_eq!(branches_a.len(), 500);
+        // Projects: A's and B's interleaved, B's linked to B's branches.
+        let mut projects_a = Vec::new();
+        let first_b_branch = raw_branches(w, repo_b, "c", 1).await[0];
+        for n in 0..30 {
+            projects_a.push(w.project(&format!("a-{n}")).await);
+            let theirs = project_of_b(format!("b-{n}")).await;
+            raw_link(SOURCE_BRANCH, first_b_branch, LINKABLE_PROJECT, theirs.id).await;
+        }
+        db::query!("ANALYZE TABLE github_links, github_branches")
+            .select()
+            .await
+            .expect("statistics");
+
+        let mut failures: Vec<String> = Vec::new();
+        let mut report: BTreeMap<String, String> = BTreeMap::new();
+        // (a) and (b), a single key: A's project.
+        let single = &projects_a[10];
+        let installation = ws_a
+            .query::<app::modules::github::models::GithubInstallation>()
+            .filter(app::modules::github::models::GithubInstallation::id.eq(installation_a))
+            .first()
+            .await
+            .expect("a read")
+            .expect("A's installation");
+        let project_type = escaped(LINKABLE_PROJECT);
+        let (plans, locks) = link_count_footprint(
+            async || ws_a.force_delete(single).await,
+            |before: &str| {
+                if before.ends_with("_type` = ") {
+                    project_type.clone()
+                } else {
+                    single.id.to_string()
+                }
+            },
+        )
+        .await;
+        let named = BTreeSet::from([(LINKABLE_PROJECT.to_owned(), single.id)]);
+        failures.extend(link_count_failures("one project", &plans, &locks, &named, 1));
+        report.insert(
+            "one project".to_owned(),
+            format!(
+                "{} statements, plans {:?}, locks {:?}",
+                plans.len(),
+                plans.iter().map(|(_, rows)| rows.clone()).collect::<Vec<_>>(),
+                locks
+                    .iter()
+                    .map(|(index, mode, _)| format!("{mode} on {index}"))
+                    .collect::<Vec<_>>()
+            ),
+        );
+
+        // (a) and (b), a full chunk: A's installation, whose cascade reaches its 500 branches.
+        let branch_type = escaped(SOURCE_BRANCH);
+        let mut next_key = branches_a.iter().cycle();
+        let (plans, locks) = link_count_footprint(
+            async || ws_a.force_delete(&installation).await,
+            |before: &str| {
+                if before.ends_with("_type` = ") {
+                    branch_type.clone()
+                } else {
+                    // The order the walk binds the keys in is not observable; the plan depends on the
+                    // set, which is every branch of A.
+                    next_key.next().expect("a key").to_string()
+                }
+            },
+        )
+        .await;
+        let named = branches_a
+            .iter()
+            .map(|id| (SOURCE_BRANCH.to_owned(), *id))
+            .collect::<BTreeSet<_>>();
+        failures.extend(link_count_failures("500 branches", &plans, &locks, &named, 1));
+        let mut modes: BTreeMap<String, usize> = BTreeMap::new();
+        for (index, mode, _) in &locks {
+            *modes.entry(format!("{mode} on {index}")).or_default() += 1;
+        }
+        report.insert(
+            "500 branches".to_owned(),
+            format!(
+                "{} statements, plans {:?}, locks {modes:?}",
+                plans.len(),
+                plans
+                    .iter()
+                    .map(|(_, rows)| {
+                        let mut rows = rows.clone();
+                        rows.sort();
+                        rows.dedup();
+                        rows
+                    })
+                    .collect::<Vec<_>>()
+            ),
+        );
+        eprintln!("[real_server] link_counts: {report:#?}");
+        assert!(failures.is_empty(), "{failures:#?}");
+
+        // (c) The order forced: A's force delete of its project held open after its count; B links
+        // the project created right after it (its entry lands in A's gap); B waits, then succeeds.
+        let link_of_b = async |project_id: u64| {
+            ws_b.create(
+                GithubLink::create()
+                    .source_type(SOURCE_BRANCH)
+                    .source_id(first_b_branch)
+                    .linkable_type(LINKABLE_PROJECT)
+                    .linkable_id(project_id)
+                    .auto(false),
+            )
+            .await
+            .map(|_| ())
+        };
+        let held = w.project("held").await;
+        let neighbour = project_of_b("neighbour".to_owned()).await;
+        let before = w.lock_errors().await;
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+        let deleting = db::transaction(async |_| {
+            let thread = this_thread().await;
+            ws_a.force_delete(&held).await?;
+            let _ = ready_tx.send(());
+            Ok(a_waiter_on(thread, Duration::from_secs(3)).await)
+        });
+        let linking = async {
+            ready_rx.await.expect("A's force delete ran");
+            let queued = async {
+                let deadline = Instant::now() + Duration::from_secs(3);
+                let mut queued: Vec<String> = Vec::new();
+                while queued.is_empty() && Instant::now() < deadline {
+                    queued = current_lock_waits()
+                        .await
+                        .into_iter()
+                        .filter(|wait| wait.requesting_table == "github_links")
+                        .map(|wait| format!("{} <- {}", wait.blocking, wait.requesting))
+                        .collect();
+                    laravel::task::sleep(Duration::from_millis(10)).await;
+                }
+                queued
+            };
+            tokio::join!(queued, link_of_b(neighbour.id))
+        };
+        let (waited, (queued, linked)) = tokio::join!(Box::pin(deleting), linking);
+        let waited = waited.expect("A's force delete");
+        eprintln!("[real_server] link_counts: held force delete, B waited {waited}, queued on {queued:?}");
+        assert!(linked.is_ok(), "B's link once A commits: {linked:?}");
+        assert!(
+            waited && !queued.is_empty(),
+            "B's link beside a held force delete did not queue on A"
+        );
+        assert!(
+            queued
+                .iter()
+                .all(|wait| wait.starts_with("github_links.github_links_linkable_idx S")),
+            "B queues only behind A's shared lock on the linkable index: {queued:?}"
+        );
+
+        // Concurrently: five rounds of ten force deletes of A's projects against ten links of B's
+        // projects with interleaved ids.
+        let mut errors: Vec<String> = Vec::new();
+        for round in 0..5 {
+            let (mut mine, mut theirs) = (Vec::new(), Vec::new());
+            for n in 0..10 {
+                mine.push(w.project(&format!("gone-{round}-{n}")).await);
+                theirs.push(project_of_b(format!("linked-{round}-{n}")).await);
+            }
+            let mut calls: Vec<Labelled<'_>> = Vec::new();
+            for (project, owner) in mine.iter().zip(&theirs) {
+                let ws_a = &ws_a;
+                calls.push(Box::pin(async move {
+                    (
+                        format!("force delete {}", project.slug),
+                        ws_a.force_delete(project).await,
+                    )
+                }));
+                let link_of_b = &link_of_b;
+                calls.push(Box::pin(async move {
+                    (format!("link of {}", owner.slug), link_of_b(owner.id).await)
+                }));
+            }
+            let count = calls.len();
+            let outcomes: Vec<(String, laravel::Result<()>)> = stream::iter(calls).buffered(count).collect().await;
+            errors.extend(
+                outcomes
+                    .into_iter()
+                    .filter_map(|(what, outcome)| outcome.err().map(|error| format!("round {round}: {what}: {error}"))),
+            );
+        }
+        let seen = w.lock_errors().await - before;
+        eprintln!(
+            "[real_server] link_counts: concurrent {} failed of 100, deadlocks {}, lock wait timeouts {}, row lock waits {}",
+            errors.len(),
+            seen.deadlocks,
+            seen.timeouts,
+            seen.waits
+        );
+        assert!(errors.is_empty(), "{errors:#?}");
+        assert_eq!(
+            (seen.deadlocks, seen.timeouts),
+            (0, 0),
+            "no deadlock, no lock wait timeout"
+        );
+    });
+}
+// ---- end Phase 5 task 0 ----
+
+// ---------------------------------------------------------------------------------------------
+// The Telegram feed's batch (Phase 5, Task 5.11)
+// ---------------------------------------------------------------------------------------------
+
+/// The feed's batch under real contention. `enqueue` and the flush are called directly on the real
+/// database (the served binary has no bot token, and nothing here reaches Telegram: the messages a
+/// flush would send are pushed to a fake queue and read there).
+/// - Ten events at once on a workspace with no batch: the workspace lock decides who creates it,
+///   so there is one batch with ten events and no call fails (the unique key on `workspace_id` is
+///   never met).
+/// - A due flush and then six more events, all queued for the batch row the test holds: the flush
+///   gets it first, sends the ten and deletes the batch; each of the six finds the batch it looked
+///   at gone (`flushed_since`), runs again and they start the next batch together, one batch with
+///   six events. Every event is in the message or pending, exactly once.
+///
+/// Three rounds. Seen red with the conflict retry removed (the six fail with the door's refusal).
+#[test]
+#[ignore = "real-server suite: cargo test --test real_server -- --ignored --test-threads=1"]
+fn concurrent_feed_events_and_a_flush_lose_no_event() {
+    use app::core::workspace::EventScope;
+    use app::modules::telegram::notify::{FlushTelegramBatch, SendTelegramMessage, enqueue};
+    use laravel::testing::RunsJobs as _;
+
+    real_test("telegram_batch", 1, async |w| {
+        let mut env = w.guard.env.clone();
+        env.push(("TELEGRAM_BOT_TOKEN", "123456:fake-telegram-token-value".to_owned()));
+        let with_token = test_application(&env);
+        let issue = &w.issues[0];
+        with_token
+            .scope(async || {
+                let event = async |name: String| -> laravel::Result<()> {
+                    let scope = EventScope::for_row(issue).await?.expect("the issue's workspace");
+                    enqueue(scope, "-100", &name, None).await
+                };
+                for round in 0..3 {
+                    let queue = laravel::queue::fake();
+                    let first: Vec<String> = (0..10).map(|n| format!("r{round}-a{n};")).collect();
+                    let calls: Vec<_> = first.iter().map(|name| Box::pin(event(name.clone()))).collect();
+                    for answer in stream::iter(calls).buffered(10).collect::<Vec<_>>().await {
+                        answer.unwrap_or_else(|error| panic!("round {round}, first events: {error:#}"));
+                    }
+                    assert_eq!(w.count(sql("SELECT COUNT(*) FROM telegram_batches".to_owned())).await, 1);
+                    assert_eq!(
+                        w.count(sql("SELECT COUNT(*) FROM telegram_pending_events".to_owned())).await,
+                        10,
+                        "round {round}"
+                    );
+
+                    // Long past its maximum wait, so an event that gets the lock before the flush
+                    // cannot move `flush_at` into the future.
+                    db::query!(
+                        "UPDATE telegram_batches SET flush_at = '2020-01-01 00:00:00', first_event_at = '2020-01-01 00:00:00'"
+                    )
+                        .update()
+                        .await
+                        .expect("a due batch");
+                    let batch_id = w.count(sql("SELECT id FROM telegram_batches".to_owned())).await;
+                    let batch_id = u64::try_from(batch_id).expect("an id");
+                    // The order forced: the batch row is held while the flush, and then six events,
+                    // queue for it. InnoDB grants a record lock in the order it was asked for, so the
+                    // flush deletes the batch first and every event finds the row it looked at gone.
+                    let later: Vec<String> = (0..6).map(|n| format!("r{round}-b{n};")).collect();
+                    let (held_tx, held_rx) = tokio::sync::oneshot::channel();
+                    let side = db::transaction(async |_| {
+                        db::query!("SELECT id FROM telegram_batches WHERE id = {batch_id} FOR UPDATE")
+                            .select()
+                            .await?;
+                        let _ = held_tx.send(());
+                        laravel::task::sleep(Duration::from_millis(1200)).await;
+                        Ok(())
+                    });
+                    let calls: Vec<_> = later.iter().map(|name| Box::pin(event(name.clone()))).collect();
+                    let contenders = async {
+                        held_rx.await.expect("the side transaction holds the batch");
+                        tokio::join!(
+                            Box::pin(async { with_token.job(FlushTelegramBatch { batch_id }).await }),
+                            Box::pin(async {
+                                laravel::task::sleep(Duration::from_millis(400)).await;
+                                stream::iter(calls).buffered(6).collect::<Vec<_>>().await
+                            }),
+                        )
+                    };
+                    let (held, (flushed, answers)) = tokio::join!(Box::pin(side), contenders);
+                    held.expect("the side transaction");
+                    flushed.assert_succeeded();
+                    for answer in answers {
+                        answer.unwrap_or_else(|error| panic!("round {round}, later events: {error:#}"));
+                    }
+
+                    let sent = std::sync::Mutex::new(Vec::<String>::new());
+                    queue.assert_pushed_where::<SendTelegramMessage>(|job| {
+                        sent.lock().unwrap().push(job.html.clone());
+                        true
+                    });
+                    let sent = sent.into_inner().unwrap().join("\n");
+                    let pending: Vec<(String,)> = db::query!("SELECT html FROM telegram_pending_events")
+                        .select_as()
+                        .await
+                        .expect("the pending events");
+                    for name in first.iter().chain(&later) {
+                        let in_message = sent.matches(name.as_str()).count();
+                        let in_batch = pending.iter().filter(|(html,)| html == name).count();
+                        assert_eq!(
+                            in_message + in_batch,
+                            1,
+                            "round {round}: {name} is in {in_message} messages and {in_batch} batches"
+                        );
+                    }
+                    for name in &first {
+                        assert_eq!(sent.matches(name.as_str()).count(), 1, "round {round}: {name} was due");
+                    }
+                    assert_eq!(pending.len(), 6, "round {round}: the later events start the next batch");
+                    assert_eq!(w.count(sql("SELECT COUNT(*) FROM telegram_batches".to_owned())).await, 1);
+                    eprintln!(
+                        "[real_server] telegram_batch round {round}: {} later events joined the flushed batch, {} started the next one",
+                        later.iter().filter(|name| sent.contains(name.as_str())).count(),
+                        pending.len(),
+                    );
+                    db::query!("DELETE FROM telegram_batches").delete().await.expect("a clean round");
+                }
+            })
+            .await;
+    });
+}

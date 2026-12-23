@@ -1263,3 +1263,92 @@ async fn the_github_routes_are_not_behind_the_per_address_limit(app: Application
             .assert_redirect_to("/login");
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Phase 5, Task 5.0: the GitHub App and Telegram sections of `config/services`.
+
+/// An app with every GitHub App and Telegram variable set to a recognisable fake.
+fn github_app_and_telegram_configured() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("GITHUB_APP_ID", "123456"),
+            ("GITHUB_APP_NAME", "aims-test-app"),
+            ("GITHUB_APP_CLIENT_ID", "Iv1.fakeclientid"),
+            ("GITHUB_APP_CLIENT_SECRET", "fake-app-client-secret-value"),
+            ("GITHUB_APP_WEBHOOK_SECRET", "fake-webhook-secret-value"),
+            (
+                "GITHUB_APP_PRIVATE_KEY",
+                "-----BEGIN RSA PRIVATE KEY-----\\nfake-key-body\\n-----END RSA PRIVATE KEY-----",
+            ),
+            ("GITHUB_APP_PRIVATE_KEY_PATH", "storage/keys/other.pem"),
+            (
+                "GITHUB_APP_INSTALL_URL",
+                "https://github.com/apps/aims-test-app/installations/new",
+            ),
+            ("TELEGRAM_BOT_TOKEN", "123456:fake-telegram-token-value"),
+            ("TELEGRAM_BATCH_WINDOW", "30"),
+            ("TELEGRAM_BATCH_MAX_WAIT", "120"),
+        ])
+        .create()
+}
+
+/// PHP's `config/services.php` defaults: the key path under `storage/keys`, a 60 s window and a
+/// 300 s maximum wait. The variables PHP leaves blank by default are blank here.
+#[laravel::test(app = configured)]
+async fn the_github_app_and_telegram_sections_default_like_php(app: Application) {
+    use app::config::services::{GithubApp, Telegram};
+
+    let github = app.config().section::<GithubApp>();
+    assert_eq!(github.private_key_path, "storage/keys/github-app.pem");
+    assert_eq!(github.app_id, None);
+    assert_eq!(github.webhook_secret, None);
+    assert_eq!(github.install_url, None);
+
+    let telegram = app.config().section::<Telegram>();
+    assert_eq!(telegram.token, None);
+    assert_eq!(telegram.batch_window, 60);
+    assert_eq!(telegram.batch_max_wait, 300);
+}
+
+#[laravel::test(app = github_app_and_telegram_configured)]
+async fn the_github_app_and_telegram_sections_read_their_variables(app: Application) {
+    use app::config::services::{GithubApp, Telegram};
+
+    let github = app.config().section::<GithubApp>();
+    assert_eq!(github.app_id.as_deref(), Some("123456"));
+    assert_eq!(github.app_name.as_deref(), Some("aims-test-app"));
+    assert_eq!(github.client_id.as_deref(), Some("Iv1.fakeclientid"));
+    assert_eq!(github.private_key_path, "storage/keys/other.pem");
+    assert_eq!(
+        github.install_url.as_deref(),
+        Some("https://github.com/apps/aims-test-app/installations/new")
+    );
+    let telegram = app.config().section::<Telegram>();
+    assert_eq!(telegram.batch_window, 30);
+    assert_eq!(telegram.batch_max_wait, 120);
+}
+
+/// No secret reaches `Debug` output (a log line, a panic message): the webhook secret, the private
+/// key, the App's client secret and the bot token (which Telegram puts in the URL) print as
+/// redacted, while the names that are not secret stay readable.
+#[laravel::test(app = github_app_and_telegram_configured)]
+async fn the_github_app_and_telegram_secrets_never_print(app: Application) {
+    use app::config::services::{GithubApp, Telegram};
+
+    let github = format!("{:?}", app.config().section::<GithubApp>());
+    let telegram = format!("{:?}", app.config().section::<Telegram>());
+    for secret in [
+        "fake-app-client-secret-value",
+        "fake-webhook-secret-value",
+        "fake-key-body",
+        "fake-telegram-token-value",
+        "123456:",
+    ] {
+        assert!(!github.contains(secret), "{github}");
+        assert!(!telegram.contains(secret), "{telegram}");
+    }
+    assert!(github.contains("aims-test-app"), "{github}");
+    assert!(github.contains("[redacted]"), "{github}");
+    assert!(telegram.contains("[redacted]"), "{telegram}");
+    assert!(telegram.contains("batch_window: 30"), "{telegram}");
+}

@@ -29,6 +29,10 @@ use crate::core::text::slug;
 use crate::models::User;
 use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::favourites::models::UserFavourite;
+use crate::modules::github::models::{
+    GithubBranch, GithubInstallation, GithubLink, GithubLinkedPullRequest, GithubPullRequest, GithubRepo,
+    GithubWebhookEvent, LINKABLE_ISSUE, LINKABLE_PROJECT, SOURCE_BRANCH, SOURCE_PULL_REQUEST,
+};
 use crate::modules::graphs::models::{
     Graph, GraphEdge, GraphNode, GraphReference, OWNER_ISSUE, OWNER_MILESTONE, OWNER_PROJECT,
 };
@@ -42,6 +46,7 @@ use crate::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
 };
 use crate::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
+use crate::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
 use crate::modules::views::models::IssueView;
 use crate::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 
@@ -135,6 +140,9 @@ enum Target {
         owns: fn(&'static str, &'static str, u64) -> Condition,
         /// Whether the parent is owned by its own `workspace_id` alone ([`directly_owned`]).
         directly_owned: fn() -> bool,
+        /// The workspaces the parent row with this id may belong to ([`EventScope::for_row`]'s
+        /// candidates; `in_workspace` decides).
+        workspaces: fn(u64, usize) -> Candidates,
     },
     Member,
 }
@@ -163,6 +171,7 @@ impl<M> Reference<M> {
                 all_visible: parents_are_visible::<P>,
                 owns: parent_owns::<P>,
                 directly_owned: directly_owned::<P>,
+                workspaces: parent_workspaces::<P>,
             },
             model: PhantomData,
         }
@@ -656,6 +665,25 @@ where
         _ => parents,
     };
     foreign_key.is_in(parents.select_column(P::META.key))
+}
+
+/// [`owned_through`] a parent named by a NULLABLE column (a GitHub webhook delivery's installation):
+/// a row whose column is NULL belongs to no workspace, so it is never read, written nor deleted
+/// through the door. The explicit `IS NOT NULL` (redundant for reads: `NULL IN (…)` is not true)
+/// also keeps this scope from compiling like the reference's own, so
+/// [`CurrentWorkspace::insert_all`] (whose batch check skips NULL ids) and
+/// [`CurrentWorkspace::force_delete_owned_by`] refuse the model: its rows go through `create`,
+/// whose read-back refuses a NULL owner.
+pub fn owned_through_nullable<M, P>(foreign_key: Column<M, Option<u64>>, workspace_id: u64) -> Condition
+where
+    P: WorkspaceOwned + Model<Key = u64>,
+{
+    let parents = __query::<P>().filter(P::in_workspace(workspace_id));
+    let parents = match P::DELETED_AT {
+        Some(deleted_at) if !TRASHED_PARENTS.with(Cell::get) => parents.filter(deleted_at.is_null()),
+        _ => parents,
+    };
+    foreign_key.is_not_null() & foreign_key.is_in(parents.select_column(P::META.key))
 }
 
 thread_local! {
@@ -1721,6 +1749,188 @@ impl CurrentWorkspace {
             role: membership.role,
         }))
     }
+}
+
+/// The role of the door with no member behind it ([`CurrentWorkspace::for_system`]): none of the
+/// roles a member has, so nothing a role allows is allowed.
+pub const SYSTEM_ROLE: &str = "system";
+
+impl CurrentWorkspace {
+    /// D106: the door of the app's own work in the workspace of `scope` (the Telegram feed's batch,
+    /// written after a commit and flushed from the queue), which no member asked for: `user_id` is
+    /// `0`, which is nobody's, and `role` is [`SYSTEM_ROLE`]. The workspace is the one the scope
+    /// took from a row's own ownership chain, never one a payload names. Only the modules the arch
+    /// rule `system-door` lists may call it.
+    pub fn for_system(scope: EventScope) -> Self {
+        Self {
+            workspace: scope.workspace,
+            user_id: 0,
+            role: SYSTEM_ROLE.to_owned(),
+        }
+    }
+}
+
+/// D105: the read-only door of an after-commit listener, opened from the row a door-dispatched
+/// `Created<M>` event carries (an issue or project activity, a comment). Model events carry no
+/// actor, and a write with no principal (a webhook's) has none to open [`CurrentWorkspace`] with.
+///
+/// [`for_row`](Self::for_row) takes the workspace from the row's own ownership chain only, never
+/// from a payload: the candidates come from the row's `workspace_id` or its typed parents (followed
+/// by key, at most [`EVENT_SCOPE_DEPTH`] levels), and the decision is `M::in_workspace` exactly as
+/// [`CurrentWorkspace::query`] applies it, re-reading the row by key in each candidate. A row that is
+/// gone, under a trashed parent, whose owners disagree, that has no typed parent to start from
+/// (polymorphic rows) or that two workspaces would claim opens nothing.
+///
+/// The scope only reads: [`query`](Self::query) gives a [`ReadQuery`], which has no write, delete or
+/// lock, and only [`CurrentWorkspace::for_system`] (D106, its callers listed by the arch rule
+/// `system-door`) turns a scope into a door. There is no user: whoever the event
+/// concerns is the listener's business, read through the scope (a recipient who is no longer a
+/// `WorkspaceMember` is not one). Only listener modules (`src/modules/*/notify.rs`) may name it
+/// (arch rule `event-scope`).
+#[derive(Debug)]
+pub struct EventScope {
+    workspace: Workspace,
+}
+
+/// How many parents [`EventScope::for_row`] follows to find a row's candidate workspaces (a pull
+/// request: its repository, then the installation).
+pub const EVENT_SCOPE_DEPTH: usize = 4;
+
+type Candidates = Pin<Box<dyn Future<Output = laravel::Result<BTreeSet<u64>>> + Send>>;
+
+impl EventScope {
+    /// The scope of the workspace `row` belongs to now, or `None` (see the type). Plain reads, no
+    /// lock: one per parent followed, one per candidate workspace (one for every row whose owners
+    /// agree), and the workspace row.
+    pub async fn for_row<M: WorkspaceOwned + Model<Key = u64>>(row: &M) -> laravel::Result<Option<Self>> {
+        let key = *M::META.key.get(row);
+        let mut owner = None;
+        for workspace_id in candidate_workspaces(row, 0).await? {
+            let owned = scoped(__query::<M>(), workspace_id)
+                .filter(M::META.key.eq(key))
+                .exists()
+                .await?;
+            if owned && owner.replace(workspace_id).is_some() {
+                return Ok(None);
+            }
+        }
+        let Some(workspace_id) = owner else {
+            return Ok(None);
+        };
+        Ok(Workspace::find(workspace_id).await?.map(|workspace| Self { workspace }))
+    }
+
+    /// [`for_row`](Self::for_row) of the row of `M` with this key, read by key (a queued job carries
+    /// the key, never the row); `None` when it is gone.
+    pub async fn for_key<M: WorkspaceOwned + Model<Key = u64>>(key: u64) -> laravel::Result<Option<Self>> {
+        match __query::<M>().filter(M::META.key.eq(key)).first().await? {
+            Some(row) => Self::for_row(&row).await,
+            None => Ok(None),
+        }
+    }
+
+    /// [`for_row`](Self::for_row) of the one row of `M` whose `column` is `value` (D108: a webhook
+    /// names an installation by GitHub's id, a unique column; the row tells the workspace). `None`
+    /// when no row has it, or more than one.
+    pub async fn for_unique<M, T>(
+        column: Column<M, T>,
+        value: impl laravel::model::ComparableTo<T>,
+    ) -> laravel::Result<Option<Self>>
+    where
+        M: WorkspaceOwned + Model<Key = u64>,
+        T: Send + Sync + 'static,
+    {
+        let mut rows = __query::<M>().filter(column.eq(value)).limit(2).get().await?;
+        match (rows.pop(), rows.pop()) {
+            (Some(row), None) => Self::for_row(&row).await,
+            _ => Ok(None),
+        }
+    }
+
+    pub fn workspace(&self) -> &Workspace {
+        &self.workspace
+    }
+
+    /// `M`'s rows in this workspace, as [`CurrentWorkspace::query`] sees them.
+    pub fn query<M: WorkspaceOwned>(&self) -> ReadQuery<M> {
+        ReadQuery(scoped(__query::<M>(), self.workspace.id))
+    }
+}
+
+/// A query of an [`EventScope`]: filters narrow it (`and`), and it can only be read.
+pub struct ReadQuery<M>(Builder<M>);
+
+impl<M: WorkspaceOwned> ReadQuery<M> {
+    pub fn filter(self, condition: impl db::IntoCondition) -> Self {
+        Self(self.0.filter(condition))
+    }
+
+    pub fn order_by(self, order: impl Into<db::Order>) -> Self {
+        Self(self.0.order_by(order))
+    }
+
+    pub fn limit(self, limit: u64) -> Self {
+        Self(self.0.limit(limit))
+    }
+
+    pub async fn get(&self) -> laravel::Result<Vec<M>> {
+        self.0.get().await
+    }
+
+    pub async fn first(&self) -> laravel::Result<Option<M>> {
+        self.0.first().await
+    }
+
+    pub async fn exists(&self) -> laravel::Result<bool> {
+        self.0.exists().await
+    }
+
+    pub async fn count(&self) -> laravel::Result<u64> {
+        self.0.count().await
+    }
+
+    pub async fn pluck<T: db::Decode + Send + 'static>(&self, column: Column<M, T>) -> laravel::Result<Vec<T>> {
+        self.0.pluck(column).await
+    }
+
+    pub async fn value<T: db::Decode + Send + 'static>(&self, column: Column<M, T>) -> laravel::Result<Option<T>> {
+        self.0.value(column).await
+    }
+}
+
+/// The workspaces `row` may belong to: its own `workspace_id`, or else what its typed parents may
+/// belong to (a parent of its own model aside: a reply's parent comment never decides, its issue
+/// does). Hints only; [`EventScope::for_row`] decides with `in_workspace`.
+async fn candidate_workspaces<M: WorkspaceOwned>(row: &M, depth: usize) -> laravel::Result<BTreeSet<u64>> {
+    if let Some(workspace_id) = M::WORKSPACE_ID {
+        return Ok(BTreeSet::from([*workspace_id.get(row)]));
+    }
+    let mut candidates = BTreeSet::new();
+    if depth >= EVENT_SCOPE_DEPTH {
+        return Ok(candidates);
+    }
+    for reference in M::REFERENCES {
+        let Target::Parent { model, workspaces, .. } = reference.target else {
+            continue;
+        };
+        if model == M::META.name {
+            continue;
+        }
+        if let Some(id) = reference.id(row)? {
+            candidates.extend(workspaces(id, depth + 1).await?);
+        }
+    }
+    Ok(candidates)
+}
+
+/// [`candidate_workspaces`] of the row of `P` with key `id` (none when it is gone), read by key.
+fn parent_workspaces<P: WorkspaceOwned + Model<Key = u64>>(id: u64, depth: usize) -> Candidates {
+    Box::pin(async move {
+        match __query::<P>().filter(P::META.key.eq(id)).first().await? {
+            Some(parent) => candidate_workspaces(&parent, depth).await,
+            None => Ok(BTreeSet::new()),
+        }
+    })
 }
 
 /// The join rows between one owner row and the rows of another column, from
@@ -2894,9 +3104,9 @@ async fn inbound_foreign_keys(table: &str) -> laravel::Result<Vec<Inbound>> {
         .collect())
 }
 
-/// `force_delete` would leave rows of a polymorphic table behind: `media`, `plans` and `graphs` have
-/// no foreign key to their owner, so no `ON DELETE` reaches them. A row (or a row the delete
-/// cascades into) that still owns media, plans or graphs refuses the delete, so the caller deletes
+/// `force_delete` would leave rows of a polymorphic table behind: `media`, `plans`, `graphs` and
+/// `github_links` have no foreign key to their owner, so no `ON DELETE` reaches them. A row (or a row
+/// the delete cascades into) that still owns media, plans, graphs or links refuses the delete, so the caller deletes
 /// those, and the media files, first (PHP's medialibrary deletes them with the model; PHP never
 /// hard-deletes an issue; PHP's project force delete leaves its graphs with a dangling owner, D68).
 async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Result<()> {
@@ -2949,6 +3159,57 @@ async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Re
             .await?;
         if graphs > 0 {
             return refuse(Graph::META.table);
+        }
+    }
+    // `github_links` names its linkable and its source polymorphically, with no foreign key: any
+    // workspace's link naming the row refuses (Phase 5; the callers delete their links first).
+    let linked = [
+        (
+            Issue::META.table,
+            GithubLink::linkable_type,
+            GithubLink::linkable_id,
+            LINKABLE_ISSUE,
+        ),
+        (
+            Project::META.table,
+            GithubLink::linkable_type,
+            GithubLink::linkable_id,
+            LINKABLE_PROJECT,
+        ),
+        (
+            GithubBranch::META.table,
+            GithubLink::source_type,
+            GithubLink::source_id,
+            SOURCE_BRANCH,
+        ),
+        (
+            GithubPullRequest::META.table,
+            GithubLink::source_type,
+            GithubLink::source_id,
+            SOURCE_PULL_REQUEST,
+        ),
+    ];
+    if let Some((_, kind, id, value)) = linked.into_iter().find(|(linked, ..)| *linked == table) {
+        // One statement of point reads, `(SELECT id, id FROM github_links WHERE type = ? AND id = ?
+        // LIMIT 1 FOR SHARE) UNION ALL …`, one per key in ascending order: each is a `ref` lookup on the
+        // `(type, id)` index that locks that key's entries or its gap and nothing else. A single
+        // `type = ? AND id IN (…)` over a full chunk was planned as a scan of that index (`index`),
+        // which S-locked every link of every workspace (Task 5.0 fix round 1, I1; as Task 4.7 found for
+        // the key-alone locks). `LIMIT 1`: one link found is enough to refuse.
+        let mut sorted = keys.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        let branches = sorted.into_iter().map(|key| {
+            __query::<GithubLink>()
+                .filter(kind.eq(value) & id.eq(key))
+                .shared_lock()
+                .select_column(GithubLink::id)
+                .add_select([id.expr()])
+                .limit(1)
+        });
+        let found: Vec<(u64, u64)> = db::union_all(branches).get().await?;
+        if !found.is_empty() {
+            return refuse(GithubLink::META.table);
         }
     }
     Ok(())
@@ -3108,6 +3369,15 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<GraphNode>(),
     owned_table::<GraphReference>(),
     owned_table::<GraphEdge>(),
+    owned_table::<GithubInstallation>(),
+    owned_table::<GithubRepo>(),
+    owned_table::<GithubBranch>(),
+    owned_table::<GithubPullRequest>(),
+    owned_table::<GithubLinkedPullRequest>(),
+    owned_table::<GithubLink>(),
+    owned_table::<GithubWebhookEvent>(),
+    owned_table::<TelegramBatch>(),
+    owned_table::<TelegramPendingEvent>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.

@@ -66,6 +66,7 @@ pub fn routes(route: &mut Router) {
             .post("/logout", auth::destroy)
             .without_middleware::<resolve_workspace>();
         route.delete("/gh/disconnect", github_oauth::disconnect);
+        crate::modules::github::install::routes(route);
         // PHP's `Route::redirect` answers every verb.
         route.any("/dashboard", dashboard::show);
         issues::routes(route);

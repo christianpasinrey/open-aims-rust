@@ -1,6 +1,9 @@
-{#- The PHP app's `emails.notification` layout (Spanish), which its workspace invitation, join request
-    and join decision notifications render: see `src/modules/workspaces/mails.rs`. Only the HTML body
-    exists; PHP sends no plain-text part. -#}
+{#- The PHP app's `emails.notification` layout (Spanish), generated from
+    `resources/views/emails/notification.blade.php` (PHP @ 7076386): each Blade directive is written
+    without the newline after it, because PHP drops the newline that follows a closing `?>`, so the
+    output is byte for byte Blade's. Every value arrives escaped as Blade's `e()` does
+    (`crate::mail::layout::escaped`) and is printed with `safe`. Only the HTML body exists; PHP sends
+    no plain-text part. The extra newline at the end survives the engine's trailing-newline trim. -#}
 <!DOCTYPE html>
 <html lang="es" xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -8,10 +11,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light">
     <meta name="supported-color-schemes" content="light">
-    <title>{{ heading }}</title>
+    <title>{{ heading|safe }}</title>
 </head>
 <body style="margin:0; padding:0; background-color:#f4f5f7; -webkit-font-smoothing:antialiased; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-    <span style="display:none!important; visibility:hidden; opacity:0; color:transparent; height:0; width:0;">{{ heading }} — {{ headline }}</span>
+    <span style="display:none!important; visibility:hidden; opacity:0; color:transparent; height:0; width:0;">{{ heading|safe }} — {{ headline|safe }}</span>
 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f5f7;">
         <tr>
@@ -19,44 +22,50 @@
 
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px; width:100%;">
 
+                    
                     <tr>
                         <td style="padding:0 4px 16px;">
-                            <span style="font-size:15px; font-weight:600; letter-spacing:-0.2px; color:#17181a;">{{ app_name }}</span>
+                            <span style="font-size:15px; font-weight:600; letter-spacing:-0.2px; color:#17181a;">{{ app_name|safe }}</span>
                         </td>
                     </tr>
 
+                    
                     <tr>
                         <td style="background-color:#ffffff; border:1px solid #e6e8eb; border-radius:14px; padding:32px;">
 
-                            <h1 style="margin:0 0 8px; font-size:19px; line-height:1.35; font-weight:600; letter-spacing:-0.3px; color:#17181a;">{{ heading }}</h1>
+                            <h1 style="margin:0 0 8px; font-size:19px; line-height:1.35; font-weight:600; letter-spacing:-0.3px; color:#17181a;">{{ heading|safe }}</h1>
 
-                            {% if intro %}
-                                <p style="margin:0 0 24px; font-size:14px; line-height:1.6; color:#6b7280;">{{ intro }}</p>
+                            {% if intro %}                                <p style="margin:0 0 24px; font-size:14px; line-height:1.6; color:#6b7280;">{{ intro|safe }}</p>
                             {% endif %}
-
+                            
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#fafbfc; border:1px solid #eceef1; border-radius:10px; margin:0 0 24px;">
                                 <tr>
                                     <td style="padding:18px 20px;">
-                                        <div style="font-size:16px; line-height:1.45; font-weight:600; letter-spacing:-0.2px; color:#17181a;">{{ headline }}</div>
-
-                                        {% if meta %}
-                                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 0; border-top:1px solid #eceef1;">
-                                                {% for row in meta %}
-                                                    <tr>
-                                                        <td style="padding:8px 0 0; font-size:13px; color:#9aa1ab; width:42%; vertical-align:top;">{{ row.label }}</td>
-                                                        <td style="padding:8px 0 0; font-size:13px; color:#374151; font-weight:500; text-align:right; vertical-align:top;">{{ row.value }}</td>
-                                                    </tr>
-                                                {% endfor %}
-                                            </table>
+                                        {% if badge %}                                            <span style="display:inline-block; font-family:'SF Mono',ui-monospace,Menlo,Consolas,monospace; font-size:12px; font-weight:600; color:#4b5563; background-color:#eef0f3; border-radius:6px; padding:3px 8px; margin:0 0 10px;">{{ badge|safe }}</span>
                                         {% endif %}
-                                    </td>
+                                        <div style="font-size:16px; line-height:1.45; font-weight:600; letter-spacing:-0.2px; color:#17181a;">{{ headline|safe }}</div>
+
+                                        {% if status_from or status_to %}                                            <div style="margin:14px 0 0;">
+                                                <span style="display:inline-block; font-size:13px; font-weight:500; color:#6b7280; background-color:#eef0f3; border-radius:6px; padding:4px 10px;">{% if status_from is none %}—{% else %}{{ status_from|safe }}{% endif %}</span>
+                                                <span style="display:inline-block; color:#9aa1ab; padding:0 6px; font-size:13px;">&rarr;</span>
+                                                <span style="display:inline-block; font-size:13px; font-weight:600; color:#ffffff; background-color:#6366f1; border-radius:6px; padding:4px 10px;">{% if status_to is none %}—{% else %}{{ status_to|safe }}{% endif %}</span>
+                                            </div>
+                                        {% endif %}
+                                        {% if meta %}                                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0 0; border-top:1px solid #eceef1;">
+                                                {% for row in meta %}                                                    <tr>
+                                                        <td style="padding:8px 0 0; font-size:13px; color:#9aa1ab; width:42%; vertical-align:top;">{{ row.label|safe }}</td>
+                                                        <td style="padding:8px 0 0; font-size:13px; color:#374151; font-weight:500; text-align:right; vertical-align:top;">{{ row.value|safe }}</td>
+                                                    </tr>
+                                                {% endfor %}                                            </table>
+                                        {% endif %}                                    </td>
                                 </tr>
                             </table>
 
+                            
                             <table role="presentation" cellpadding="0" cellspacing="0">
                                 <tr>
                                     <td style="border-radius:8px; background-color:#6366f1;">
-                                        <a href="{{ action_url|safe }}" target="_blank" style="display:inline-block; padding:11px 22px; font-size:14px; font-weight:600; letter-spacing:-0.1px; color:#ffffff; text-decoration:none; border-radius:8px;">{{ action_text }}</a>
+                                        <a href="{{ action_url|safe }}" target="_blank" style="display:inline-block; padding:11px 22px; font-size:14px; font-weight:600; letter-spacing:-0.1px; color:#ffffff; text-decoration:none; border-radius:8px;">{{ action_text|safe }}</a>
                                     </td>
                                 </tr>
                             </table>
@@ -64,15 +73,13 @@
                         </td>
                     </tr>
 
+                    
                     <tr>
                         <td style="padding:20px 4px 0;">
                             <p style="margin:0 0 6px; font-size:12px; line-height:1.5; color:#9aa1ab;">
-                                {% if footnote %}
-                                    {{ footnote }}
-                                {% else %}
-                                    Recibes este correo por tu actividad en {{ app_name }}.
-                                {% endif %}
-                            </p>
+                                {% if footnote %}                                    {{ footnote|safe }}
+                                {% else %}                                    Recibes este correo por tu actividad en {{ app_name|safe }}.
+                                {% endif %}                            </p>
                             <p style="margin:0; font-size:12px; line-height:1.5; color:#c2c7cf;">
                                 Si el botón no funciona, copia este enlace: <span style="color:#9aa1ab;">{{ action_url|safe }}</span>
                             </p>
@@ -86,3 +93,4 @@
     </table>
 </body>
 </html>
+

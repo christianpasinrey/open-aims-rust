@@ -110,7 +110,7 @@ pub fn url_for(app_url: &str, id: u64, file_name: &str) -> String {
 }
 
 /// PHP's `rawurlencode`: every byte but `A-Z a-z 0-9 - _ . ~` as `%XX` (upper case).
-fn rawurlencode(segment: &str) -> String {
+pub fn rawurlencode(segment: &str) -> String {
     segment
         .bytes()
         .map(|byte| match byte {

@@ -1,6 +1,8 @@
 //! The auth mails, worded and laid out as the PHP app sends them: Laravel's `ResetPassword` and
 //! `VerifyEmail` notifications rendered by its `notifications::email` template (English).
 
+pub mod layout;
+
 use laravel::mail::{Mailable, Message};
 use laravel::view::{data, view};
 

@@ -3042,6 +3042,7 @@ dependencies = [
  "proc-macro2",
  "qrcode",
  "regex",
+ "ring",
  "serde",
  "serde_json",
  "serde_urlencoded",

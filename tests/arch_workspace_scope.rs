@@ -20,6 +20,10 @@ use app::core::workspace::WorkspaceOwned;
 use app::models::User;
 use app::modules::cycles::models::{Cycle, CycleResource};
 use app::modules::favourites::models::UserFavourite;
+use app::modules::github::models::{
+    GithubBranch, GithubInstallation, GithubLink, GithubLinkedPullRequest, GithubPullRequest, GithubRepo,
+    GithubWebhookEvent,
+};
 use app::modules::graphs::models::{Graph, GraphEdge, GraphNode, GraphReference};
 use app::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use app::modules::issues::models::{
@@ -31,6 +35,7 @@ use app::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
 };
 use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
+use app::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
 use app::modules::views::models::IssueView;
 use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 use app::oauth::models::{AccessToken, AuthCode, Client, RefreshToken};
@@ -102,6 +107,8 @@ const SCAN_RULES: &[&str] = &[
     "console-module",
     "testing-facade",
     "command-runner",
+    "event-scope",
+    "system-door",
 ];
 
 /// What the framework's `laravel::testing` exports that runs a command in-process or hands out a
@@ -120,6 +127,36 @@ const CRATE_ROOTS: &[&str] = &["src/lib.rs", "src/main.rs"];
 /// The door's console-only functions: a cross-tenant read and a membership write with no
 /// `CurrentWorkspace` behind them. Only `src/console/**` may name them.
 const OPERATOR_FUNCTIONS: &[&str] = &["list_workspaces_for_operator", "add_member_as_operator"];
+
+/// The door's read-only scope for after-commit listeners (D105) and its query type: only listener
+/// modules may name them.
+const EVENT_SCOPE_NAMES: &[&str] = &["EventScope", "ReadQuery"];
+
+/// What an `EventScope` may do: open from an event's row, name its workspace, read.
+const EVENT_SCOPE_METHODS: &[&str] = &["for_key", "for_row", "for_unique", "workspace", "query"];
+
+/// The door with no member behind it (D106): `CurrentWorkspace::for_system`. Only the modules that
+/// do the app's own work after a commit or on the queue may name it.
+const SYSTEM_DOOR_FUNCTIONS: &[&str] = &["for_system"];
+const SYSTEM_DOOR_MODULES: &[&str] = &["src/modules/telegram/notify.rs", "src/modules/github/ingest.rs"];
+
+/// Modules that open an `EventScope` without being a listener (D108): GitHub's webhook has no
+/// member behind it and takes its workspace from the installation row its payload names.
+const SCOPE_MODULES: &[&str] = &["src/modules/github/ingest.rs"];
+const READ_QUERY_METHODS: &[&str] = &[
+    "filter", "order_by", "limit", "get", "first", "exists", "count", "pluck", "value",
+];
+
+/// Whether `path` is a listener module, the only files that may hold an `EventScope`:
+/// `src/modules/<module>/notify.rs`.
+fn is_listener_module(path: &str) -> bool {
+    if SCOPE_MODULES.contains(&path) {
+        return true;
+    }
+    path.strip_prefix("src/modules/")
+        .and_then(|rest| rest.strip_suffix("/notify.rs"))
+        .is_some_and(|module| !module.is_empty() && !module.contains('/'))
+}
 
 /// The rules of `unowned_models`.
 const MODEL_RULES: &[&str] = &["unowned-model", "unknown-table", "unowned-relation", "unowned-pivot"];
@@ -288,6 +325,19 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<GraphNode>(),
             owned::<GraphReference>(),
             owned::<GraphEdge>(),
+            // Phase 5: an installation and a Telegram batch by `workspace_id`; a repository through its
+            // installation, its branches and pull requests through it, a pending event through its
+            // batch; a delivery through its NULLABLE installation; a legacy pull request link through
+            // its issue AND its installation; a link through its polymorphic linkable AND source.
+            owned::<GithubInstallation>(),
+            owned::<GithubRepo>(),
+            owned::<GithubBranch>(),
+            owned::<GithubPullRequest>(),
+            owned::<GithubLinkedPullRequest>(),
+            owned::<GithubLink>(),
+            owned::<GithubWebhookEvent>(),
+            owned::<TelegramBatch>(),
+            owned::<TelegramPendingEvent>(),
         ]),
         BTreeMap::from([
             unowned::<User>("an account, which belongs to workspaces through workspace_members"),
@@ -617,6 +667,18 @@ fn raw_sql_is_driven_by_the_schema() {
     assert_quiet(
         "let page = inertia::render(\"issues/Index\", props! { url => \"/issues\", list => \"projects-list\" });",
     );
+}
+
+/// An owned model's table is a workspace table for the raw-SQL rule even when the schema cannot
+/// tell: polymorphic tables with no foreign key to their owner (`github_links`, `media`, `plans`).
+#[test]
+fn raw_sql_on_an_owned_table_the_schema_cannot_tie_to_a_workspace_is_flagged() {
+    for table in ["github_links", "media", "plans"] {
+        assert_flags(
+            &format!("let rows = db::query!(\"DELETE FROM {table} WHERE id = {{id}}\").statement().await?;"),
+            &[("raw-sql", table)],
+        );
+    }
 }
 
 // --- Integration round: unowned inserts, database entry points, hardening. ---
@@ -1365,6 +1427,145 @@ async fn run() -> laravel::Result<()> {
     ] {
         assert_flags(source, &[("operator-only", "operator")]);
     }
+}
+
+/// D105: only listener modules name the door's `EventScope` (or its `ReadQuery`), and nothing else
+/// reaches into a listener module.
+#[test]
+fn only_listener_modules_open_an_event_scope() {
+    let listener = "use crate::core::workspace::{EventScope, ReadQuery};
+use crate::modules::issues::models::IssueActivity;
+async fn mail(activity: &IssueActivity) -> laravel::Result<()> {
+    let Some(scope) = EventScope::for_row(activity).await? else { return Ok(()) };
+    let _ = scope.query::<IssueActivity>().count().await?;
+    Ok(())
+}
+";
+    assert_eq!(rules_hit_in("src/modules/issues/notify.rs", listener), []);
+    for path in [
+        "src/modules/issues/handlers.rs",
+        "src/modules/issues/notify/mod.rs",
+        "src/modules/notify.rs",
+        "src/http/handlers/notify.rs",
+        "src/modules/issues/mcp/notify.rs",
+    ] {
+        let hits = rules_hit_in(path, listener)
+            .into_iter()
+            .filter(|(rule, _)| *rule == "event-scope")
+            .count();
+        assert!(hits >= 2, "{path}: the use and the call, got {hits}");
+    }
+    for source in [
+        "let scope = crate::core::workspace::EventScope::for_row(&row).await?;",
+        "use crate::core::workspace::EventScope as Scope;",
+        "fn take(query: ReadQuery<Issue>) {}",
+        "my_macro!(EventScope::for_row(&row));",
+        "crate::modules::issues::notify::scope_of(&row).await?;",
+        "use crate::modules::issues::notify::{self};",
+        "use crate::modules::issues::notify as n;",
+        "use super::notify::*;",
+    ] {
+        assert_flags(source, &[("event-scope", "")]);
+    }
+    // `notify` as a plain name is not a module path.
+    assert_quiet("for admin in notify { let _ = admin; }");
+}
+
+/// D106: only the listed modules open the door with no member behind it.
+#[test]
+fn only_the_listed_modules_open_the_system_door() {
+    let source = "use crate::core::workspace::{CurrentWorkspace, EventScope};
+async fn enqueue(scope: EventScope) -> laravel::Result<()> {
+    let ws = CurrentWorkspace::for_system(scope);
+    let _ = ws.workspace();
+    Ok(())
+}
+";
+    let system = |path: &str| {
+        rules_hit_in(path, source)
+            .into_iter()
+            .filter(|(rule, _)| *rule == "system-door")
+            .count()
+    };
+    assert_eq!(system("src/modules/telegram/notify.rs"), 0);
+    for path in [
+        "src/modules/issues/notify.rs",
+        "src/modules/telegram/jobs.rs",
+        "src/modules/issues/handlers.rs",
+        "src/http/handlers/dashboard.rs",
+        "src/console/workspaces.rs",
+    ] {
+        assert!(system(path) >= 1, "{path}");
+    }
+    for source in [
+        "let ws = crate::core::workspace::CurrentWorkspace::for_system(scope);",
+        "let open = CurrentWorkspace::for_system;",
+        "my_macro!(CurrentWorkspace::for_system(scope));",
+    ] {
+        assert_flags(source, &[("system-door", "for_system")]);
+    }
+    for path in SYSTEM_DOOR_MODULES {
+        assert!(is_listener_module(path), "{path} is not a listener module");
+    }
+    assert_eq!(
+        SCOPE_MODULES,
+        ["src/modules/github/ingest.rs"],
+        "a new entry is a ruling"
+    );
+    assert_eq!(SYSTEM_DOOR_MODULES.len(), 2, "a new entry is a ruling");
+}
+
+/// D105: the scope and its query expose reads only and keep their insides private: nothing turns
+/// a scope into a door, or a query into a builder that writes or locks.
+#[test]
+fn an_event_scope_can_only_read() {
+    let source = std::fs::read_to_string(root().join(DOOR)).expect("the door");
+    let file = syn::parse_file(&source).expect("the door parses");
+    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for item in &file.items {
+        match item {
+            syn::Item::Struct(item) if EVENT_SCOPE_NAMES.contains(&item.ident.to_string().as_str()) => {
+                assert!(
+                    item.fields
+                        .iter()
+                        .all(|field| matches!(field.vis, syn::Visibility::Inherited)),
+                    "`{}` has a public field",
+                    item.ident
+                );
+            }
+            syn::Item::Impl(item) => {
+                let syn::Type::Path(self_type) = &*item.self_ty else {
+                    continue;
+                };
+                let Some(name) = last_ident(&self_type.path) else {
+                    continue;
+                };
+                if !EVENT_SCOPE_NAMES.contains(&name.as_str()) {
+                    continue;
+                }
+                assert!(item.trait_.is_none(), "`{name}` implements a trait");
+                for member in &item.items {
+                    if let syn::ImplItem::Fn(function) = member {
+                        found
+                            .entry(name.clone())
+                            .or_default()
+                            .push(function.sig.ident.to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let sorted = |list: &[&str]| {
+        let mut list = list.iter().map(|name| (*name).to_owned()).collect::<Vec<_>>();
+        list.sort();
+        list
+    };
+    for list in found.values_mut() {
+        list.sort();
+    }
+    assert_eq!(found.get("EventScope"), Some(&sorted(EVENT_SCOPE_METHODS)));
+    assert_eq!(found.get("ReadQuery"), Some(&sorted(READ_QUERY_METHODS)));
 }
 
 #[test]
@@ -2179,10 +2380,15 @@ impl World {
                 );
                 fields
             }),
-            owned,
             columns,
             relations,
-            workspace_tables: workspace_tables(schema),
+            // An owned model's table is a workspace table even when the schema cannot tell (a
+            // polymorphic owner with no foreign key: `media`, `plans`, `github_links`).
+            workspace_tables: workspace_tables(schema)
+                .into_iter()
+                .chain(owned.values().cloned())
+                .collect(),
+            owned,
         }
     }
 
@@ -2571,6 +2777,64 @@ fn the_doors_owned_tables_are_the_classified_owned_models() {
     let mut classified = owned.into_values().collect::<Vec<_>>();
     classified.sort();
     assert_eq!(registry, classified);
+}
+
+/// The force-delete walk answers `Unjudged` for a row of a table outside the door's registry that
+/// points at the row being deleted. That branch is fail-closed code no real table reaches since Task
+/// 5.0; this keeps it so (review m6): every table of the schema with a foreign key into a table of the
+/// registry is itself in the registry. Stricter than "classified": an unowned model's table would
+/// still be unjudged by the walk, so it is refused too. A new table with such a key fails here first.
+#[test]
+fn every_table_pointing_at_an_owned_table_is_classified() {
+    let registry = app::core::workspace::__owned_tables()
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>();
+    let schema = schema(root());
+    let mut unjudged = Vec::new();
+    for (table, definition) in schema.as_object().unwrap() {
+        for foreign_key in definition["foreign_keys"].as_array().unwrap() {
+            let target = foreign_key["references_table"].as_str().unwrap();
+            if registry.contains(target) && !registry.contains(table) {
+                unjudged.push(format!(
+                    "{table}.{} -> {target}",
+                    foreign_key["columns"][0].as_str().unwrap_or("?")
+                ));
+            }
+        }
+    }
+    assert!(
+        unjudged.is_empty(),
+        "tables the force-delete walk would answer `Unjudged` for (declare their models owned): {unjudged:#?}"
+    );
+}
+
+/// The nine Phase 5 tables are owned models in the door's registry, including the two the schema
+/// alone cannot tie to a workspace: `github_links` (no foreign key to its owners) and
+/// `github_webhook_events` (a nullable one). Their names pass the door's `quotable` check, so its
+/// key-alone statements may name them.
+#[test]
+fn the_github_and_telegram_tables_are_owned() {
+    let registry = app::core::workspace::__owned_tables();
+    let schema = schema(root());
+    for table in [
+        "github_installations",
+        "github_repos",
+        "github_branches",
+        "github_pull_requests",
+        "github_linked_pull_requests",
+        "github_links",
+        "github_webhook_events",
+        "telegram_batches",
+        "telegram_pending_events",
+    ] {
+        assert!(registry.contains(&table), "{table} is not in the door's registry");
+        assert!(schema.get(table).is_some(), "{table} is not in the schema");
+        assert!(
+            table.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_'),
+            "{table}"
+        );
+    }
 }
 
 fn models(sources: &BTreeMap<String, String>) -> Vec<ModelStruct> {
@@ -2999,6 +3263,29 @@ impl Scanner<'_> {
     fn check_operator_name(&mut self, line: usize, name: &str) {
         if OPERATOR_FUNCTIONS.contains(&name) && !self.path.starts_with("src/console/") {
             self.flag(line, "operator-only", name);
+        }
+        if EVENT_SCOPE_NAMES.contains(&name) && !is_listener_module(self.path) {
+            self.flag(line, "event-scope", name);
+        }
+        if SYSTEM_DOOR_FUNCTIONS.contains(&name) && !SYSTEM_DOOR_MODULES.contains(&self.path) {
+            self.flag(line, "system-door", name);
+        }
+    }
+
+    /// A path through a listener module (`notify::x`, `use ..::notify::{..}`, `use ..::notify as n`)
+    /// outside one: whatever a listener module exposes stays in listener modules. `in_use` counts
+    /// the last segment of a `use` too (a rename or a re-export of the module itself).
+    fn check_listener_module_path(&mut self, line: usize, segments: &[String], in_use: bool) {
+        if is_listener_module(self.path) {
+            return;
+        }
+        let modules = if in_use {
+            segments.len()
+        } else {
+            segments.len().saturating_sub(1)
+        };
+        if segments[..modules].iter().any(|segment| segment == "notify") {
+            self.flag(line, "event-scope", "notify");
         }
     }
 
@@ -3845,6 +4132,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
     fn visit_path(&mut self, path: &'ast syn::Path) {
         let segments = idents(path);
         let line = path.span().start().line;
+        self.check_listener_module_path(line, &segments, false);
         self.check_console_path(line, &segments);
         self.check_testing_facade(line, &segments);
         self.check_schedule_path(line, &segments);
@@ -3904,6 +4192,7 @@ impl<'ast> Visit<'ast> for Scanner<'_> {
             self.flag(line, "testing-facade", "laravel as");
         }
         for path in found {
+            self.check_listener_module_path(line, &path, true);
             self.check_console_path(line, &path);
             self.check_testing_facade(line, &path);
             self.check_schedule_path(line, &path);

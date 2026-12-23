@@ -2,7 +2,6 @@ use laravel::auth::{Authenticatable, MustVerifyEmail, RememberToken};
 use laravel::hash::PasswordHash;
 use laravel::model::{Faker, IntoCreate, create, factory, model};
 use laravel::time::Timestamp;
-use serde::Serializer;
 
 #[model]
 // `MustVerifyEmail` gives the methods PHP's `User` inherits from Laravel's base class; nothing
@@ -12,7 +11,7 @@ pub struct User {
     pub id: u64,
     pub name: String,
     pub email: String,
-    #[serde(serialize_with = "telegram_handle")]
+    #[serde(serialize_with = "super::telegram_username::serialize")]
     pub telegram_username: Option<String>,
     #[serde(serialize_with = "super::php_date::serialize")]
     pub email_verified_at: Option<Timestamp>,
@@ -33,14 +32,6 @@ pub struct User {
     pub created_at: Option<Timestamp>,
     #[serde(serialize_with = "super::php_date::serialize")]
     pub updated_at: Option<Timestamp>,
-}
-
-/// The column holds the handle without its `@`; PHP's `TelegramUsername` value object renders it with one.
-fn telegram_handle<S: Serializer>(handle: &Option<String>, serializer: S) -> Result<S::Ok, S::Error> {
-    match handle {
-        Some(handle) => serializer.collect_str(&format_args!("@{handle}")),
-        None => serializer.serialize_none(),
-    }
 }
 
 #[factory(User)]

@@ -1,5 +1,6 @@
 pub mod cycles;
 pub mod favourites;
+pub mod github;
 pub mod graphs;
 pub mod initiatives;
 pub mod issues;
@@ -7,5 +8,6 @@ pub mod media;
 pub mod plans;
 pub mod projects;
 pub mod teams;
+pub mod telegram;
 pub mod views;
 pub mod workspaces;

@@ -1,0 +1,288 @@
+{
+    "component": "workspace/Github",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": {
+                "id": "<id:user:1>",
+                "name": "Ada Example",
+                "email": "p58-ada@example.test",
+                "telegram_username": null,
+                "email_verified_at": "2026-01-15T09:01:00.000000Z",
+                "github_id": null,
+                "github_login": null,
+                "github_avatar_url": null,
+                "two_factor_confirmed_at": null,
+                "created_at": "2026-01-15T09:01:00.000000Z",
+                "updated_at": "2026-01-15T09:01:00.000000Z"
+            }
+        },
+        "workspace": {
+            "id": "<id:workspace:1>",
+            "name": "Alpha Lab",
+            "slug": "p58-alpha-lab",
+            "color": "#6366f1",
+            "logo_url": null,
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Docs",
+                    "key": "DOC",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": null,
+                    "upcoming_cycle_number": null
+                },
+                {
+                    "id": "<id:team:2>",
+                    "name": "Engineering",
+                    "key": "ENG",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": 1,
+                    "upcoming_cycle_number": null
+                }
+            ],
+            "favourites": []
+        },
+        "user_workspaces": [
+            {
+                "id": "<id:user_workspace:1>",
+                "name": "Alpha Lab",
+                "slug": "p58-alpha-lab",
+                "color": "#6366f1",
+                "logo_url": null,
+                "role": "owner"
+            }
+        ],
+        "sidebarOpen": true,
+        "configured": false,
+        "installUrl": "https://github.com/apps/aims-fixture/installations/new?state=p58-alpha-lab",
+        "appName": "aims-fixture",
+        "installations": [
+            {
+                "id": "<id:installation:1>",
+                "installation_id": "7001",
+                "account_login": "acme",
+                "account_type": "Organization",
+                "repository_selection": "all",
+                "suspended_at": null,
+                "created_at": "2026-01-15T10:02:00+00:00"
+            },
+            {
+                "id": "<id:installation:2>",
+                "installation_id": "7002",
+                "account_login": "ada-example",
+                "account_type": "User",
+                "repository_selection": "selected",
+                "suspended_at": "2026-01-15T10:30:00+00:00",
+                "created_at": "2026-01-15T10:03:00+00:00"
+            }
+        ],
+        "teams": [
+            {
+                "id": "<id:team:1>",
+                "key": "DOC",
+                "name": "Docs",
+                "color": "#6366f1",
+                "repo_full_name": "acme/docs"
+            },
+            {
+                "id": "<id:team:2>",
+                "key": "ENG",
+                "name": "Engineering",
+                "color": "#6366f1",
+                "repo_full_name": null
+            }
+        ],
+        "recentPullRequests": [
+            {
+                "id": "<id:recentPullRequest:1>",
+                "number": 13,
+                "title": "Linked 13",
+                "state": "merged",
+                "url": "https://github.com/acme/api/pull/13",
+                "branch_name": "eng-2-guide",
+                "author_login": "cleo",
+                "opened_at": "2026-01-15T11:15:00+00:00",
+                "issue": null
+            },
+            {
+                "id": "<id:recentPullRequest:2>",
+                "number": 14,
+                "title": "Linked 14",
+                "state": "open",
+                "url": "https://github.com/acme/api/pull/14",
+                "branch_name": "eng-3-again",
+                "author_login": "ada",
+                "opened_at": "2026-01-15T11:10:00+00:00",
+                "issue": {
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect"
+                }
+            },
+            {
+                "id": "<id:recentPullRequest:3>",
+                "number": 12,
+                "title": "Linked 12",
+                "state": "open",
+                "url": "https://github.com/acme/api/pull/12",
+                "branch_name": "feature/ENG-1 fix login",
+                "author_login": "ada",
+                "opened_at": "2026-01-15T11:10:00+00:00",
+                "issue": {
+                    "identifier": "ENG-1",
+                    "title": "Set up CI pipeline"
+                }
+            },
+            {
+                "id": "<id:recentPullRequest:4>",
+                "number": 1,
+                "title": "Linked 1",
+                "state": "closed",
+                "url": "https://github.com/acme/api/pull/1",
+                "branch_name": "eng-3-redirect",
+                "author_login": null,
+                "opened_at": null,
+                "issue": {
+                    "identifier": "ENG-3",
+                    "title": "Fix login redirect"
+                }
+            }
+        ],
+        "branches": [
+            {
+                "id": "<id:branche:1>",
+                "name": "feature/ENG-1 fix login",
+                "head_sha": "abc",
+                "repo_full_name": "acme/api",
+                "last_pusher_login": "ada",
+                "last_pushed_at": "2026-01-15T11:05:00+00:00",
+                "html_url": "https://github.com/acme/api/tree/feature%2FENG-1%20fix%20login"
+            },
+            {
+                "id": "<id:branche:2>",
+                "name": "main",
+                "head_sha": "01234567",
+                "repo_full_name": "acme/api",
+                "last_pusher_login": "ada",
+                "last_pushed_at": "2026-01-15T11:00:00+00:00",
+                "html_url": "https://github.com/acme/api/tree/main"
+            },
+            {
+                "id": "<id:branche:3>",
+                "name": "fix/ñandú+100%",
+                "head_sha": "89abcdef",
+                "repo_full_name": "acme/web",
+                "last_pusher_login": "cleo",
+                "last_pushed_at": "2026-01-15T10:50:00+00:00",
+                "html_url": "https://github.com/acme/web/tree/fix%2F%C3%B1and%C3%BA%2B100%25"
+            },
+            {
+                "id": "<id:branche:4>",
+                "name": "never-pushed-later",
+                "head_sha": null,
+                "repo_full_name": "acme/web",
+                "last_pusher_login": null,
+                "last_pushed_at": null,
+                "html_url": "https://github.com/acme/web/tree/never-pushed-later"
+            },
+            {
+                "id": "<id:branche:5>",
+                "name": "never-pushed",
+                "head_sha": null,
+                "repo_full_name": "acme/web",
+                "last_pusher_login": null,
+                "last_pushed_at": null,
+                "html_url": "https://github.com/acme/web/tree/never-pushed"
+            }
+        ],
+        "pulls": [
+            {
+                "id": "<id:pull:1>",
+                "number": 12,
+                "title": "ENG-1 fix the login redirect",
+                "state": "open",
+                "merged": false,
+                "draft": true,
+                "head_branch_name": "feature/ENG-1 fix login",
+                "base_ref": "main",
+                "html_url": "https://github.com/acme/api/pull/12",
+                "author_login": "ada",
+                "opened_at": "2026-01-15T11:10:00+00:00",
+                "closed_at": null,
+                "merged_at": null,
+                "repo_full_name": "acme/api"
+            },
+            {
+                "id": "<id:pull:2>",
+                "number": 3,
+                "title": "Ship <b>the</b> site",
+                "state": "closed",
+                "merged": true,
+                "draft": false,
+                "head_branch_name": "fix/ñandú+100%",
+                "base_ref": "main",
+                "html_url": "https://github.com/acme/web/pull/3",
+                "author_login": "cleo",
+                "opened_at": "2026-01-15T11:00:00+00:00",
+                "closed_at": "2026-01-15T11:30:00+00:00",
+                "merged_at": "2026-01-15T11:30:00+00:00",
+                "repo_full_name": "acme/web"
+            },
+            {
+                "id": "<id:pull:3>",
+                "number": 1,
+                "title": "Never opened",
+                "state": "open",
+                "merged": false,
+                "draft": false,
+                "head_branch_name": null,
+                "base_ref": null,
+                "html_url": null,
+                "author_login": null,
+                "opened_at": null,
+                "closed_at": null,
+                "merged_at": null,
+                "repo_full_name": "ada-example/notes"
+            }
+        ],
+        "events": [
+            {
+                "id": "<id:event:1>",
+                "event_type": "installation",
+                "action": "suspend",
+                "repository_full_name": null,
+                "sender_login": null,
+                "signature_ok": false,
+                "processed_at": "2026-01-15T11:10:01+00:00",
+                "processing_error": null,
+                "received_at": "2026-01-15T11:10:00+00:00"
+            },
+            {
+                "id": "<id:event:2>",
+                "event_type": "pull_request",
+                "action": "opened",
+                "repository_full_name": "acme/api",
+                "sender_login": "ada",
+                "signature_ok": true,
+                "processed_at": null,
+                "processing_error": "boom",
+                "received_at": "2026-01-15T11:10:00+00:00"
+            },
+            {
+                "id": "<id:event:3>",
+                "event_type": "push",
+                "action": null,
+                "repository_full_name": "acme/api",
+                "sender_login": "ada",
+                "signature_ok": true,
+                "processed_at": "2026-01-15T11:00:05+00:00",
+                "processing_error": null,
+                "received_at": "2026-01-15T11:00:00+00:00"
+            }
+        ]
+    },
+    "url": "/workspace/github"
+}
