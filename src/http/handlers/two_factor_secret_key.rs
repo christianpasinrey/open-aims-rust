@@ -10,7 +10,11 @@ use crate::models::User;
 
 pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
     let Some(secret) = two_factor::secret(&user)? else {
-        laravel::abort!(404, "Two factor authentication has not been enabled.");
+        laravel::abort!(
+            404,
+            "{}",
+            laravel::lang::get!("Two factor authentication has not been enabled.")
+        );
     };
 
     Ok(no_store(Json(json!({ "secretKey": secret })).into_response()))

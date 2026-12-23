@@ -11,6 +11,7 @@ pub mod mcp;
 pub mod models;
 pub mod modules;
 pub mod oauth;
+pub mod palette;
 pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;

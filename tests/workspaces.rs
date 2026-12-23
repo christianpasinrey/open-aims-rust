@@ -972,7 +972,7 @@ fn fixture(name: &str) -> Value {
 /// `<id:{kind}:{n}>` (see `tools/reference/README.md`).
 fn normalize(document: &Value) -> Value {
     let mut ids = HashMap::new();
-    walk(document, None, "root", &mut ids)
+    walk(&support::normalize::with_php_colors(document), None, "root", &mut ids)
 }
 
 fn walk(value: &Value, key: Option<&str>, parent_name: &str, ids: &mut HashMap<String, Vec<i64>>) -> Value {

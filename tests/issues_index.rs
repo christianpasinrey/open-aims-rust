@@ -114,7 +114,7 @@ async fn shared_props_have_the_php_shape(app: Application) -> laravel::Result<()
                 "id": a.workspace.id,
                 "name": "Alpha Lab",
                 "slug": "alpha-lab",
-                "color": "#6366f1",
+                "color": app::palette::ENTITY,
                 "logo_url": null,
                 "teams": [
                     {
@@ -142,7 +142,7 @@ async fn shared_props_have_the_php_shape(app: Application) -> laravel::Result<()
         .equals(
             "user_workspaces",
             json!([
-                { "id": a.workspace.id, "name": "Alpha Lab", "slug": "alpha-lab", "color": "#6366f1", "logo_url": null, "role": "owner" },
+                { "id": a.workspace.id, "name": "Alpha Lab", "slug": "alpha-lab", "color": app::palette::ENTITY, "logo_url": null, "role": "owner" },
                 { "id": b.workspace.id, "name": "Beta Works", "slug": "beta-works", "color": "#ff0000", "logo_url": null, "role": "member" },
             ]),
         )
@@ -515,7 +515,7 @@ fn fixture(name: &str) -> Value {
 /// `<id:{kind}:{n}>` (see `tools/reference/README.md`). Nothing else in an Inertia page is normalised.
 fn normalize(document: &Value) -> Value {
     let mut ids = HashMap::new();
-    walk(document, None, "root", &mut ids)
+    walk(&support::normalize::with_php_colors(document), None, "root", &mut ids)
 }
 
 fn walk(value: &Value, key: Option<&str>, parent_name: &str, ids: &mut HashMap<String, Vec<i64>>) -> Value {

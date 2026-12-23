@@ -136,7 +136,7 @@ pub fn error_text(result: &Value) -> &str {
 /// PHP dump's fresh database produced.
 pub fn normalize(payload: &Value, root_kind: &str) -> Value {
     let mut ids = HashMap::new();
-    let normalized = walk(payload, None, root_kind, &mut ids);
+    let normalized = walk(&super::normalize::with_php_colors(payload), None, root_kind, &mut ids);
     replace_plan_ids(normalized, &ids)
 }
 

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::core::workspace::CurrentWorkspace;
 use crate::models::php_date;
 use crate::modules::issues::models::Issue;
-use crate::modules::issues::priority::PRIORITIES;
+use crate::modules::issues::priority::{is_priority, priority_names};
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use crate::modules::workspaces::members::member_users;
@@ -72,7 +72,7 @@ pub async fn index(ws: CurrentWorkspace, Query(query): Query<IssueListQuery>) ->
             labels => labels.iter().map(label_json).collect::<Vec<_>>(),
             projects => projects.iter().map(project_json).collect::<Vec<_>>(),
             issues => issues,
-            priorities => PRIORITIES,
+            priorities => priority_names(),
             filters => filters.to_json(Some(&team.key)),
         },
     ))
@@ -89,7 +89,7 @@ fn empty_page(filters: Filters) -> Page {
             labels => Vec::<Value>::new(),
             projects => Vec::<Value>::new(),
             team => Value::Null,
-            priorities => PRIORITIES,
+            priorities => priority_names(),
             filters => filters.to_json(team_key.as_deref()),
         },
     )
@@ -284,7 +284,7 @@ impl Filters {
                 .as_deref()
                 .and_then(php_int)
                 .and_then(|priority| u8::try_from(priority).ok())
-                .filter(|priority| usize::from(*priority) < PRIORITIES.len()),
+                .filter(|priority| is_priority(*priority)),
             project: query.project.as_deref().and_then(php_int),
             labels,
             group: one_of(query.group, &GROUPS),

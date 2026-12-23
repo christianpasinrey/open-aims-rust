@@ -51,8 +51,12 @@ struct ForeignKeyRow {
 
 #[laravel::test]
 async fn schema_matches_the_php_reference(_app: Application) -> laravel::Result<()> {
-    let expected: Map<String, Value> =
+    let mut expected: Map<String, Value> =
         serde_json::from_str(include_str!("fixtures/php/schema.json")).expect("valid schema.json");
+    // The tables this application adds to PHP's.
+    let ours: Map<String, Value> =
+        serde_json::from_str(include_str!("fixtures/schema-additions.json")).expect("valid schema-additions.json");
+    expected.extend(ours);
     let actual = dump_schema().await?;
 
     let mut differences = Vec::new();

@@ -341,7 +341,7 @@ async fn duplicate_names_follow_the_unique_index(app: Application) -> laravel::R
         )
         .await;
         again.assert_status(201).assert_json_path("id", id);
-        again.assert_json_path("color", "#64748b");
+        again.assert_json_path("color", app::palette::LABEL);
     }
     let spikes = ws.query::<Label>().filter(Label::name.eq("spike")).get().await?;
     assert_eq!(spikes.len(), 1);
@@ -602,7 +602,12 @@ fn normalize(document: &Value) -> Value {
 /// `normalize_document` of `tools/reference/dump-contract.php`: integer `id`/`*_id` values become
 /// `<id:{kind}:{n}>`; a bare `id` at the root is of kind `root_kind`.
 fn normalize_as(document: &Value, root_kind: &str) -> Value {
-    walk(document, None, root_kind, &mut HashMap::new())
+    walk(
+        &support::normalize::with_php_colors(document),
+        None,
+        root_kind,
+        &mut HashMap::new(),
+    )
 }
 
 fn walk(value: &Value, key: Option<&str>, parent_name: &str, ids: &mut HashMap<String, Vec<i64>>) -> Value {

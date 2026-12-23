@@ -621,7 +621,7 @@ async fn an_initiative_made_by_the_tool_has_its_own_slug_and_never_a_completion_
         .await?
         .unwrap();
     assert_eq!((row.state.as_str(), row.completed_at.is_none()), ("completed", true));
-    assert_eq!(row.color, "#6366f1");
+    assert_eq!(row.color, app::palette::ENTITY);
     Ok(())
 }
 

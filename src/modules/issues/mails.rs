@@ -12,7 +12,7 @@ pub struct IssueAssignedMail {
     /// `TEAM-N` (PHP's `Issue::identifier()`).
     pub identifier: String,
     pub title: String,
-    /// The name of who assigned it; `None` reads "Se te ha asignado esta incidencia.".
+    /// The name of who assigned it; `None` reads "Se te ha asignado esta tarea.".
     pub actor_name: Option<String>,
     /// The issue's workflow state, shown as `Estado` when there is one.
     pub state_name: Option<String>,
@@ -29,17 +29,17 @@ impl Mailable for IssueAssignedMail {
         }
         Layout {
             subject: format!("Se te ha asignado {}: {}", self.identifier, self.title),
-            heading: "Se te ha asignado una incidencia",
+            heading: "Se te ha asignado una tarea",
             intro: match &self.actor_name {
-                Some(actor) => format!("{actor} te ha asignado esta incidencia."),
-                None => "Se te ha asignado esta incidencia.".to_owned(),
+                Some(actor) => format!("{actor} te ha asignado esta tarea."),
+                None => "Se te ha asignado esta tarea.".to_owned(),
             },
             badge: Some(&self.identifier),
             headline: &self.title,
             meta,
             status: None,
             action_url: app_link(&format!("/issues/{}", self.identifier)),
-            action_text: "Ver incidencia",
+            action_text: "Ver tarea",
             footnote: None,
         }
         .message()
@@ -68,13 +68,13 @@ impl Mailable for IssueStatusChangedMail {
         Layout {
             subject: format!("Cambio de estado en {}: {}", self.identifier, self.title),
             heading: "Cambio de estado",
-            intro: "El estado de una incidencia que creaste ha cambiado.".to_owned(),
+            intro: "El estado de una tarea que creaste ha cambiado.".to_owned(),
             badge: Some(&self.identifier),
             headline: &self.title,
             meta,
             status: Some((self.from_state.as_deref(), self.to_state.as_deref())),
             action_url: app_link(&format!("/issues/{}", self.identifier)),
-            action_text: "Ver incidencia",
+            action_text: "Ver tarea",
             footnote: None,
         }
         .message()

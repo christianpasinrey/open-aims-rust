@@ -38,7 +38,7 @@ pub fn configure() -> ApplicationBuilder {
             app.instance(mcp_registry());
             let production = app.config().app.env.is_production();
             app.instance(password_defaults(production));
-            app.instance(Theme::load(&app.config().section::<ThemeSettings>()));
+            app.instance(Theme::load(app.config().section::<ThemeSettings>()));
             app.instance(LeakedPasswordCheck { enabled: production });
         })
         .with_middleware(|middleware, config| {

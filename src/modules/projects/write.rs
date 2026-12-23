@@ -23,8 +23,7 @@ use crate::modules::projects::lookup::{lock_project, project_by_slug};
 use crate::modules::projects::models::{Project, ProjectTeam};
 use crate::modules::teams::models::Team;
 use crate::modules::workspaces::models::WorkspaceMember;
-
-const DEFAULT_COLOR: &str = "#6366f1";
+use crate::palette;
 
 /// How a new project's slug is made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,7 +132,7 @@ pub async fn create_project(ws: &CurrentWorkspace, input: NewProjectInput) -> la
             creator_user_id: Some(creator),
             start_date: input.start_date,
             target_date: input.target_date,
-            color: input.color.unwrap_or_else(|| DEFAULT_COLOR.to_owned()),
+            color: input.color.unwrap_or_else(|| palette::ENTITY.to_owned()),
             icon: input.icon,
             completed_at,
         })
@@ -259,7 +258,10 @@ async fn check_lead(ws: &CurrentWorkspace, lead: Option<u64>) -> laravel::Result
         Ok(())
     } else {
         Err(InvalidInput::new()
-            .with("lead_user_id", "The selected lead user id is invalid.")
+            .with(
+                "lead_user_id",
+                laravel::lang::get!("The selected lead user id is invalid."),
+            )
             .into())
     }
 }

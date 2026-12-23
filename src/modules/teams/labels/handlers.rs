@@ -15,8 +15,6 @@ use crate::modules::issues::models::Issue;
 use crate::modules::teams::handlers::team_by_key;
 use crate::modules::teams::models::{IssueLabel, Label, Team};
 
-/// The column default of `labels.color`, which PHP's `store` writes explicitly.
-pub const DEFAULT_COLOR: &str = "#64748b";
 /// Laravel's `validation.unique` for the `name` attribute.
 const NAME_TAKEN: &str = "The name has already been taken.";
 
@@ -116,7 +114,7 @@ async fn first_or_create(ws: &CurrentWorkspace, team: &Team, form: &StoreLabel) 
                     .color
                     .present()
                     .cloned()
-                    .unwrap_or_else(|| DEFAULT_COLOR.to_string()),
+                    .unwrap_or_else(|| crate::palette::LABEL.to_string()),
                 description: form.description.present().cloned().flatten(),
             })
             .await
@@ -145,11 +143,11 @@ pub async fn update(ws: CurrentWorkspace, Params(id): Params<u64>, request: Requ
             .exists()
             .await?;
         if taken {
-            invalid!(name => NAME_TAKEN);
+            invalid!(name => laravel::lang::get!(NAME_TAKEN));
         }
     }
     match ws.update(&label, input).await {
-        Err(error) if db::is_unique_violation(&error) => invalid!(name => NAME_TAKEN),
+        Err(error) if db::is_unique_violation(&error) => invalid!(name => laravel::lang::get!(NAME_TAKEN)),
         result => result?,
     };
 
@@ -187,7 +185,7 @@ async fn resolve_label(ws: &CurrentWorkspace, id: u64) -> laravel::Result<Label>
         .filter(Label::id.eq(id))
         .first()
         .await?
-        .ok_or_else(|| laravel::abort_with(404, "Label not found."))
+        .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!("Label not found.")))
 }
 
 /// PHP's `withCount('issues')`: per label, the issues of this workspace that are not soft-deleted.

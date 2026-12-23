@@ -25,7 +25,7 @@ pub async fn store(
     if !two_factor::confirm(&mut user, form.code.as_ref().map(Password::as_str)).await? {
         // The Security page's setup modal reads this error bag...
         let errors = InvalidInput::new()
-            .with("code", two_factor::INVALID_CODE)
+            .with("code", laravel::lang::get!(two_factor::INVALID_CODE))
             .for_form("confirmTwoFactorAuthentication");
         return Err(errors.into());
     }

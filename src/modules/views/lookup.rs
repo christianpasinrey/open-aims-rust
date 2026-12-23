@@ -10,7 +10,7 @@ use crate::modules::views::models::IssueView;
 pub const NOT_FOUND: &str = "View not found.";
 
 pub fn not_found() -> laravel::Error {
-    laravel::abort_with(404, NOT_FOUND)
+    laravel::abort_with(404, laravel::lang::get!(NOT_FOUND))
 }
 
 /// The door's refusal of a call on the row this request just read through the same door

@@ -160,7 +160,9 @@ pub async fn update(ws: CurrentWorkspace, Params(key): Params<String>, request: 
         Sometimes::Missing => Sometimes::Missing,
         // `nullable` in PHP's rules, but the column is not: PHP fails saving it (a 500). A validation error here.
         Sometimes::Present(None) => {
-            return Err(InvalidInput::new().with("color", "The color field is required.").into());
+            return Err(InvalidInput::new()
+                .with("color", laravel::lang::get!("The color field is required."))
+                .into());
         }
         Sometimes::Present(Some(color)) if color.is_empty() || color.starts_with('#') => Sometimes::Present(color),
         Sometimes::Present(Some(color)) => Sometimes::Present(format!("#{color}")),

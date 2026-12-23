@@ -37,7 +37,7 @@ pub async fn store(
         None => false,
     };
     if !confirmed {
-        invalid!(password => "The provided password was incorrect.");
+        invalid!(password => laravel::lang::get!("The provided password was incorrect."));
     }
 
     request

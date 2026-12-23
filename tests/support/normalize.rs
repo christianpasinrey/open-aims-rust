@@ -9,7 +9,45 @@ use serde_json::{Map, Value};
 
 pub fn normalize(document: &Value) -> Value {
     let mut ids = HashMap::new();
-    walk(document, None, "root", &mut ids)
+    walk(&with_php_colors(document), None, "root", &mut ids)
+}
+
+/// `document` with the default colours of this application (the fork's palette) as PHP's, so that a
+/// row nobody gave a colour compares equal to PHP's. `tests/spanish.rs` fixes the new ones.
+pub fn with_php_colors(document: &Value) -> Value {
+    match document {
+        Value::Object(map) => {
+            let unstarted = map.get("type").is_some_and(|kind| kind == "unstarted");
+            Value::Object(
+                map.iter()
+                    .map(|(key, value)| {
+                        let php = match value.as_str().filter(|_| key.ends_with("color")) {
+                            Some("#c2552d") => "#6366f1",
+                            Some("#8a837d") if unstarted => "#475569",
+                            Some("#8a837d") => "#64748b",
+                            Some("#e09a1a") => "#94a3b8",
+                            Some("#a8a29e") => "#64748b",
+                            Some("#d97706") => "#facc15",
+                            Some("#3f8f5f") => "#10b981",
+                            Some("#b0a59c") => "#ef4444",
+                            _ => return (key.clone(), with_php_colors(value)),
+                        };
+                        (key.clone(), Value::from(php))
+                    })
+                    .collect(),
+            )
+        }
+        Value::Array(items) => Value::Array(items.iter().map(with_php_colors).collect()),
+        _ => document.clone(),
+    }
+}
+
+/// A mail or a Telegram message of PHP's in the words and the colour this application uses.
+pub fn in_our_words(php: &str) -> String {
+    php.replace("incidencia", "tarea")
+        .replace("Ciclo:", "Sprint:")
+        .replace("del ciclo", "del sprint")
+        .replace("#6366f1", "#c2552d")
 }
 
 fn walk(value: &Value, key: Option<&str>, parent_name: &str, ids: &mut HashMap<String, Vec<i64>>) -> Value {

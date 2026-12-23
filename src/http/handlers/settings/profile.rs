@@ -55,7 +55,7 @@ impl ValidatesRequest for EditProfile {
             .json::<Value>()
             .is_ok_and(|body| body["telegram_username"].is_number())
         {
-            invalid!(telegram_username => "The telegram username field must be a string.");
+            invalid!(telegram_username => laravel::lang::get!("The telegram username field must be a string."));
         }
         Ok(true)
     }
@@ -86,7 +86,10 @@ pub async fn update(
     })
     .await?;
 
-    inertia::flash("toast", json!({ "type": "success", "message": "Profile updated." }))?;
+    inertia::flash(
+        "toast",
+        json!({ "type": "success", "message": laravel::lang::get!("Profile updated.") }),
+    )?;
 
     Ok(Redirect::route(edit, ()))
 }

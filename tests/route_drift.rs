@@ -35,6 +35,7 @@ const RUST_ONLY: &[(&str, &str, &str)] = &[
         "/settings/developer/confirm-password",
         "confirms the password before a personal token is created (ruling D124)",
     ),
+    ("POST", "/inbox/read", "marks the whole inbox as read (from the fork)"),
     ("GET", "/files/{kind}/{id}", "private attachments (ruling D126)"),
     ("HEAD", "/files/{kind}/{id}", "private attachments (ruling D126)"),
     ("POST", "/broadcasting/auth", "framework-provided channel authorisation"),

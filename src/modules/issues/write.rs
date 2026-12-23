@@ -68,7 +68,7 @@ pub async fn store(ws: CurrentWorkspace, request: Request) -> laravel::Result<Re
 
     let key = form.team_key.to_ascii_uppercase();
     let Some(team) = ws.query::<Team>().filter(Team::key.eq(key)).first().await? else {
-        return Err(laravel::abort_with(404, "Team not found."));
+        return Err(laravel::abort_with(404, laravel::lang::get!("Team not found.")));
     };
 
     let state_id = match form.state_id {
@@ -81,7 +81,9 @@ pub async fn store(ws: CurrentWorkspace, request: Request) -> laravel::Result<Re
             .value(WorkflowState::id)
             .await?
             // PHP inserts state `0`, which the foreign key refuses (a 500).
-            .ok_or_else(|| InvalidInput::new().with("state_id", "This team has no workflow states."))?,
+            .ok_or_else(|| {
+                InvalidInput::new().with("state_id", laravel::lang::get!("This team has no workflow states."))
+            })?,
     };
 
     let user_id = ws.user_id();
@@ -204,7 +206,12 @@ pub async fn update(
                 .await?;
             match state {
                 Some(state) if state.team_id == issue.team_id => Some(state),
-                _ => return Err(laravel::abort_with(422, "Invalid state for this team.")),
+                _ => {
+                    return Err(laravel::abort_with(
+                        422,
+                        laravel::lang::get!("Invalid state for this team."),
+                    ));
+                }
             }
         }
         Sometimes::Missing => None,
@@ -541,7 +548,10 @@ impl References<'_> {
         refused.sort_by_key(|(rank, ..)| *rank);
         let mut errors = InvalidInput::new();
         for (_, field, label) in refused {
-            errors.add(field, format!("The selected {label} is invalid."));
+            errors.add(
+                field,
+                laravel::lang::get!("The selected :label is invalid.", label = laravel::lang::get!(&label)),
+            );
         }
         if errors.is_empty() { Ok(()) } else { Err(errors.into()) }
     }

@@ -152,7 +152,10 @@ pub(crate) fn in_range(day: Date) -> bool {
 
 /// The message of a day out of [`in_range`], for the field labelled `label` (`starts at`).
 pub(crate) fn out_of_range_text(label: &str) -> String {
-    format!("The {label} field must be a valid date.")
+    laravel::lang::get!(
+        "The :label field must be a valid date.",
+        label = laravel::lang::get!(label)
+    )
 }
 
 fn out_of_range(field: &str, label: &str) -> laravel::Error {
@@ -189,10 +192,10 @@ pub async fn store(
     match created {
         Ok(cycle) => Ok(Redirect::to(format!("/cycles/{}?team={}", cycle.number, team.key))),
         Err(NewCycleError::NoNumberLeft) => Err(InvalidInput::new()
-            .with("team", "No cycle number is left for this team.")
+            .with("team", laravel::lang::get!("No cycle number is left for this team."))
             .into()),
         Err(NewCycleError::NumberTaken) => Err(InvalidInput::new()
-            .with("number", "The number has already been taken.")
+            .with("number", laravel::lang::get!("The number has already been taken."))
             .into()),
     }
 }

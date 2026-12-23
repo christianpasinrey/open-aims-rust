@@ -39,7 +39,12 @@ pub async fn store(
     match kind.kind.as_ref().and_then(Value::as_str) {
         Some("link") => add_link(&ws, &issue, request.validate().await?).await?,
         Some("file") => add_file(&ws, &issue, request.validate().await?).await?,
-        _ => return Err(laravel::abort_with(422, r#"Resource type must be "file" or "link"."#)),
+        _ => {
+            return Err(laravel::abort_with(
+                422,
+                laravel::lang::get!(r#"Resource type must be "file" or "link"."#),
+            ));
+        }
     }
 
     Ok(Redirect::back())
@@ -120,7 +125,7 @@ pub async fn destroy(
             .first()
             .await?
         else {
-            return Err(laravel::abort_with(404, "Resource not found."));
+            return Err(laravel::abort_with(404, laravel::lang::get!("Resource not found.")));
         };
         let media = files::delete_media_of(&ws, &resource).await?;
         ws.force_delete(&resource).await?;

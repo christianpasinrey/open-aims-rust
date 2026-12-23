@@ -1,0 +1,125 @@
+{
+    "inbox_reads": {
+        "columns": [
+            {
+                "name": "id",
+                "type": "bigint unsigned",
+                "nullable": false,
+                "default": null,
+                "extra": "auto_increment"
+            },
+            {
+                "name": "user_id",
+                "type": "bigint unsigned",
+                "nullable": false,
+                "default": null,
+                "extra": ""
+            },
+            {
+                "name": "workspace_id",
+                "type": "bigint unsigned",
+                "nullable": false,
+                "default": null,
+                "extra": ""
+            },
+            {
+                "name": "issue_id",
+                "type": "bigint unsigned",
+                "nullable": true,
+                "default": null,
+                "extra": ""
+            },
+            {
+                "name": "read_at",
+                "type": "timestamp",
+                "nullable": false,
+                "default": null,
+                "extra": ""
+            },
+            {
+                "name": "created_at",
+                "type": "timestamp",
+                "nullable": true,
+                "default": null,
+                "extra": ""
+            },
+            {
+                "name": "updated_at",
+                "type": "timestamp",
+                "nullable": true,
+                "default": null,
+                "extra": ""
+            }
+        ],
+        "indexes": [
+            {
+                "name": "inbox_reads_issue_id_foreign",
+                "unique": false,
+                "columns": [
+                    "issue_id"
+                ]
+            },
+            {
+                "name": "inbox_reads_user_id_workspace_id_issue_id_unique",
+                "unique": true,
+                "columns": [
+                    "user_id",
+                    "workspace_id",
+                    "issue_id"
+                ]
+            },
+            {
+                "name": "inbox_reads_workspace_id_foreign",
+                "unique": false,
+                "columns": [
+                    "workspace_id"
+                ]
+            },
+            {
+                "name": "PRIMARY",
+                "unique": true,
+                "columns": [
+                    "id"
+                ]
+            }
+        ],
+        "foreign_keys": [
+            {
+                "name": "inbox_reads_issue_id_foreign",
+                "columns": [
+                    "issue_id"
+                ],
+                "references_table": "issues",
+                "references_columns": [
+                    "id"
+                ],
+                "on_update": "NO ACTION",
+                "on_delete": "CASCADE"
+            },
+            {
+                "name": "inbox_reads_user_id_foreign",
+                "columns": [
+                    "user_id"
+                ],
+                "references_table": "users",
+                "references_columns": [
+                    "id"
+                ],
+                "on_update": "NO ACTION",
+                "on_delete": "CASCADE"
+            },
+            {
+                "name": "inbox_reads_workspace_id_foreign",
+                "columns": [
+                    "workspace_id"
+                ],
+                "references_table": "workspaces",
+                "references_columns": [
+                    "id"
+                ],
+                "on_update": "NO ACTION",
+                "on_delete": "CASCADE"
+            }
+        ]
+    }
+}

@@ -51,7 +51,7 @@ async fn lock_with_trashed(ws: &CurrentWorkspace, project: &Project) -> laravel:
         .lock_for_update()
         .first()
         .await?
-        .ok_or_else(|| laravel::abort_with(404, NOT_FOUND))
+        .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!(NOT_FOUND)))
 }
 
 /// Brings `project` back from the trash with the issues and milestones trashed within a second of it
@@ -112,7 +112,7 @@ pub async fn force_delete_project(ws: &CurrentWorkspace, project: &Project) -> l
         }
         let locked = lock_with_trashed(ws, project).await?;
         if locked.deleted_at.is_none() {
-            return Err(laravel::abort_with(404, NOT_FOUND));
+            return Err(laravel::abort_with(404, laravel::lang::get!(NOT_FOUND)));
         }
         // The project is in the trash, so its resources and plans are only reached with trashed
         // parents included.
@@ -179,7 +179,7 @@ pub async fn force_destroy(ws: CurrentWorkspace, Params(slug): Params<String>) -
     ws.require_admin("Solo los administradores pueden eliminar un proyecto para siempre.")?;
     let project = trashed_or_live_project_by_slug(&ws, &slug).await?;
     if project.deleted_at.is_none() {
-        return Err(laravel::abort_with(404, NOT_FOUND));
+        return Err(laravel::abort_with(404, laravel::lang::get!(NOT_FOUND)));
     }
     force_delete_project(&ws, &project).await?;
     Ok(Redirect::to("/trash"))

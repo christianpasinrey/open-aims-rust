@@ -317,8 +317,7 @@ impl IssueResourceFactory {
     }
 }
 
-/// PHP's `IssueSubscription`: dead in PHP (no reader or writer). Declared only so `force_delete`
-/// can judge the table (decision D16); nothing writes it through the generic door.
+/// PHP's `IssueSubscription`: nothing writes it (decision D16); the inbox reads it.
 #[model]
 pub struct IssueSubscription {
     pub id: u64,
@@ -352,6 +351,48 @@ pub struct IssueSubscriptionFactory;
 impl IssueSubscriptionFactory {
     fn definition(_fake: &mut Faker) -> impl IntoCreate<IssueSubscription> {
         create!(IssueSubscription { .. })
+    }
+}
+
+/// What a user has read of their inbox: the issue they opened from it, or everything up to `read_at`
+/// when there is no issue. Not in PHP; the table is ours.
+#[model]
+pub struct InboxRead {
+    pub id: u64,
+    pub user_id: u64,
+    pub workspace_id: u64,
+    pub issue_id: Option<u64>,
+    #[serde(serialize_with = "crate::models::php_date::serialize_required")]
+    pub read_at: Timestamp,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for InboxRead {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = Some(InboxRead::workspace_id);
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Issue, _>(InboxRead::issue_id),
+        Reference::member(InboxRead::user_id),
+    ];
+    const IMMUTABLE: &'static [&'static str] = &[InboxRead::user_id.name(), InboxRead::issue_id.name()];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        InboxRead::workspace_id.eq(workspace_id)
+    }
+}
+
+/// Pass `workspace_id` and `user_id`; without `issue_id` it reads everything.
+#[factory(InboxRead)]
+pub struct InboxReadFactory;
+
+impl InboxReadFactory {
+    fn definition(_fake: &mut Faker) -> impl IntoCreate<InboxRead> {
+        create!(InboxRead {
+            read_at: laravel::now(),
+            ..
+        })
     }
 }
 

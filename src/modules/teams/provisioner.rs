@@ -13,14 +13,14 @@ use laravel::validation::InvalidInput;
 use crate::actions::deadlocks::{outermost, retrying_deadlocks};
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::teams::models::{Team, WorkflowState};
+use crate::palette;
 
-/// The colour PHP gives a team created without one.
-const DEFAULT_COLOR: &str = "#6366f1";
 /// `teams.key` is `varchar(8)`.
 const KEY_LENGTH: usize = 8;
 
 /// A workflow state a new team starts with.
 pub struct DefaultState {
+    /// The English name, stored in the installation's language.
     pub name: &'static str,
     pub kind: &'static str,
     pub color: &'static str,
@@ -31,32 +31,32 @@ pub const DEFAULT_STATES: [DefaultState; 6] = [
     DefaultState {
         name: "Triage",
         kind: "triage",
-        color: "#94a3b8",
+        color: "#e09a1a",
     },
     DefaultState {
         name: "Backlog",
         kind: "backlog",
-        color: "#64748b",
+        color: "#a8a29e",
     },
     DefaultState {
         name: "Todo",
         kind: "unstarted",
-        color: "#475569",
+        color: "#8a837d",
     },
     DefaultState {
         name: "In Progress",
         kind: "started",
-        color: "#facc15",
+        color: "#d97706",
     },
     DefaultState {
         name: "Done",
         kind: "completed",
-        color: "#10b981",
+        color: "#3f8f5f",
     },
     DefaultState {
         name: "Canceled",
         kind: "canceled",
-        color: "#ef4444",
+        color: "#b0a59c",
     },
 ];
 
@@ -125,7 +125,8 @@ pub async fn create_team_with(ws: &CurrentWorkspace, input: NewTeam, states: &[D
     db::transaction(async |_| {
         ws.lock_workspace().await?;
         let name = php_trim(&input.name);
-        let name = if name.is_empty() { "Team" } else { name };
+        let team = &laravel::lang::get!("Team");
+        let name = if name.is_empty() { team } else { name };
         let key = match input.key.as_deref() {
             Some(key) if !key.is_empty() => normalize_key(key),
             _ => unique_key(ws, &generate_key(name)).await?,
@@ -137,7 +138,7 @@ pub async fn create_team_with(ws: &CurrentWorkspace, input: NewTeam, states: &[D
                 color: input
                     .color
                     .filter(|color| !color.is_empty())
-                    .unwrap_or_else(|| DEFAULT_COLOR.to_owned()),
+                    .unwrap_or_else(|| palette::ENTITY.to_owned()),
                 icon: input.icon,
             })
             .await;
@@ -168,7 +169,7 @@ pub fn key_taken(errors: Option<InvalidInput>) -> InvalidInput {
             }
         }
         if field == "key" {
-            merged.add("key", "The key has already been taken.");
+            merged.add("key", laravel::lang::get!("The key has already been taken."));
         }
     }
     merged
@@ -183,7 +184,7 @@ async fn provision_with(ws: &CurrentWorkspace, team: &Team, states: &[DefaultSta
     for (position, state) in (0_u16..).zip(states) {
         ws.create(StateRow {
             team_id: team.id,
-            name: state.name.to_owned(),
+            name: laravel::lang::get!(state.name),
             kind: state.kind.to_owned(),
             color: state.color.to_owned(),
             position,

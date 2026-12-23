@@ -36,7 +36,7 @@ pub async fn project_by_slug(ws: &CurrentWorkspace, slug: &str) -> laravel::Resu
         .filter(Project::slug.eq(slug))
         .first()
         .await?
-        .ok_or_else(|| laravel::abort_with(404, PROJECT_NOT_FOUND))
+        .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!(PROJECT_NOT_FOUND)))
 }
 
 /// A project of the workspace, trashed or not (PHP's `resolveTrashedProject`: restore, force
@@ -47,7 +47,7 @@ pub async fn trashed_or_live_project_by_slug(ws: &CurrentWorkspace, slug: &str) 
         .filter(Project::slug.eq(slug))
         .first()
         .await?
-        .ok_or_else(|| laravel::abort_with(404, PROJECT_NOT_FOUND))
+        .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!(PROJECT_NOT_FOUND)))
 }
 
 /// The live project's row read again and locked (`FOR UPDATE`) until the caller's transaction ends:
@@ -59,7 +59,7 @@ pub async fn lock_project(ws: &CurrentWorkspace, project: &Project) -> laravel::
         .lock_for_update()
         .first()
         .await?
-        .ok_or_else(|| laravel::abort_with(404, PROJECT_NOT_FOUND))
+        .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!(PROJECT_NOT_FOUND)))
 }
 
 pub fn user_json(user: &User) -> Value {

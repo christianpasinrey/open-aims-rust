@@ -24,8 +24,7 @@ use crate::modules::projects::write::{
     CompletionRule, LooseDate, SlugStyle, completion_stamp, loose_timestamp, unique_slug,
 };
 use crate::modules::workspaces::models::WorkspaceMember;
-
-const DEFAULT_COLOR: &str = "#6366f1";
+use crate::palette;
 
 #[derive(Clone, Debug)]
 pub struct NewInitiativeInput {
@@ -81,7 +80,7 @@ pub async fn create_initiative(ws: &CurrentWorkspace, input: NewInitiativeInput)
         state,
         owner_user_id: input.owner_user_id,
         parent_initiative_id: input.parent_initiative_id,
-        color: input.color.unwrap_or_else(|| DEFAULT_COLOR.to_owned()),
+        color: input.color.unwrap_or_else(|| palette::ENTITY.to_owned()),
         icon: input.icon,
         start_date: input.start_date,
         target_date: input.target_date,
@@ -105,7 +104,10 @@ async fn check_owner(ws: &CurrentWorkspace, owner: Option<i64>) -> laravel::Resu
     };
     member.map(Some).ok_or_else(|| {
         InvalidInput::new()
-            .with("owner_user_id", "The selected owner user id is invalid.")
+            .with(
+                "owner_user_id",
+                laravel::lang::get!("The selected owner user id is invalid."),
+            )
             .into()
     })
 }
@@ -284,7 +286,7 @@ async fn lock_with_parent(
     let locked = rows
         .into_iter()
         .find(|row| row.id == initiative.id)
-        .ok_or_else(|| laravel::abort_with(404, "Initiative not found."))?;
+        .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!("Initiative not found.")))?;
     Ok((locked, Sometimes::Present(kept.then_some(other))))
 }
 
@@ -326,7 +328,7 @@ pub async fn attach_project(
             Ok(id) => ws.query::<Project>().filter(Project::id.eq(id)).first().await?,
             Err(_) => None,
         }
-        .ok_or_else(|| laravel::abort_with(404, "Project not found."))?;
+        .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!("Project not found.")))?;
 
         let links = ws
             .query::<InitiativeProject>()
@@ -353,9 +355,10 @@ pub async fn attach_project(
             .unwrap_or(0)
             .checked_add(1)
             .ok_or_else(|| {
-                laravel::Error::from(
-                    InvalidInput::new().with("project_id", "The initiative cannot hold another project."),
-                )
+                laravel::Error::from(InvalidInput::new().with(
+                    "project_id",
+                    laravel::lang::get!("The initiative cannot hold another project."),
+                ))
             })?;
         match links.iter().find(|link| link.project_id == project.id) {
             Some(link) => {

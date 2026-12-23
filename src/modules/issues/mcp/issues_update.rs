@@ -20,7 +20,6 @@ use crate::modules::issues::write::{IssueEdit, MilestoneNotInProject, ParentGone
 use crate::modules::plans::attach::PlanDraft;
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::projects::models::Project;
-use crate::modules::teams::models::WorkflowState;
 use crate::modules::workspaces::mcp::members::workspace_member;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
@@ -231,13 +230,7 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         && !state.is_null()
     {
         let name = php_string(state);
-        let Some(found) = ws
-            .query::<WorkflowState>()
-            .filter(WorkflowState::team_id.eq(team.id) & WorkflowState::name.eq(&name))
-            .order_by(WorkflowState::id)
-            .first()
-            .await?
-        else {
+        let Some(found) = lookup::state(&ws, team.id, &name).await? else {
             return Err(ToolError::message(format!("State '{name}' not found in team {key}.")));
         };
         edit.workflow_state_id = Sometimes::Present(found.id);

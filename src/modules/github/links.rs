@@ -127,10 +127,16 @@ pub async fn store(ws: CurrentWorkspace, request: Request) -> laravel::Result<Re
 
     db::transaction(async |_| {
         let Some(linkable) = locked_linkable(&ws, &form.linkable_type, linkable_id).await? else {
-            return Err(laravel::abort_with(404, "Target not found in this workspace."));
+            return Err(laravel::abort_with(
+                404,
+                laravel::lang::get!("Target not found in this workspace."),
+            ));
         };
         let Some(payload) = source_payload(&ws, source_type, source_id).await? else {
-            return Err(laravel::abort_with(404, "GitHub source not found in this workspace."));
+            return Err(laravel::abort_with(
+                404,
+                laravel::lang::get!("GitHub source not found in this workspace."),
+            ));
         };
         let there = ws
             .query::<GithubLink>()
@@ -197,7 +203,10 @@ pub async fn destroy(ws: CurrentWorkspace, Params(id): Params<String>) -> larave
                 .await?
         };
         if !live {
-            return Err(laravel::abort_with(404, "Link target not in this workspace."));
+            return Err(laravel::abort_with(
+                404,
+                laravel::lang::get!("Link target not in this workspace."),
+            ));
         }
         ws.force_delete(&link).await
     })

@@ -52,10 +52,10 @@ impl ValidatesRequest for NewWorkspace {
         }
         let body = raw_body(request);
         if body["team_name"].is_number() {
-            invalid!(team_name => "The team name field must be a string.");
+            invalid!(team_name => laravel::lang::get!("The team name field must be a string."));
         }
         if body["team_key"].is_number() {
-            invalid!(team_key => "The team key field must be a string.");
+            invalid!(team_key => laravel::lang::get!("The team key field must be a string."));
         }
         Ok(true)
     }
@@ -68,11 +68,12 @@ pub async fn store(
     let (form, request) = request.into_parts();
 
     if has_reached_limit(user.id).await? {
-        invalid!(name => format!("You already own the maximum of {MAX_OWNED_WORKSPACES} workspaces."));
+        invalid!(name => laravel::lang::get!("You already own the maximum of :max workspaces.", max = MAX_OWNED_WORKSPACES));
     }
 
     let name = form.name.trim();
-    let name = if name.is_empty() { "Workspace" } else { name };
+    let workspace = &laravel::lang::get!("Workspace");
+    let name = if name.is_empty() { workspace } else { name };
     let policy = match &form.join_policy {
         Sometimes::Present(policy) => policy.as_str(),
         Sometimes::Missing => DEFAULT_JOIN_POLICY,
@@ -115,10 +116,10 @@ pub async fn switch(Authenticated(user): Authenticated<User>, request: Request) 
         None => request.parse::<SwitchInput>()?.workspace,
     };
     let Some(slug) = slug.filter(|slug| !slug.is_empty()) else {
-        return Err(laravel::abort_with(404, "Missing workspace slug."));
+        return Err(laravel::abort_with(404, laravel::lang::get!("Missing workspace slug.")));
     };
     let Some(ws) = CurrentWorkspace::for_member_by_slug(&slug, user.id).await? else {
-        return Err(laravel::abort_with(404, NOT_FOUND));
+        return Err(laravel::abort_with(404, laravel::lang::get!(NOT_FOUND)));
     };
 
     request.session()?.put(SESSION_KEY, ws.workspace().id);
@@ -177,10 +178,10 @@ impl ValidatesRequest for EditWorkspace {
         editable_workspace(request).await?;
         let body = raw_body(request);
         if body["color"].is_number() {
-            invalid!(color => "The color field must be a string.");
+            invalid!(color => laravel::lang::get!("The color field must be a string."));
         }
         if body["telegram_chat_id"].is_number() {
-            invalid!(telegram_chat_id => "The telegram chat id field must be a string.");
+            invalid!(telegram_chat_id => laravel::lang::get!("The telegram chat id field must be a string."));
         }
         Ok(true)
     }
@@ -194,12 +195,12 @@ async fn editable_workspace(request: &Request) -> laravel::Result<CurrentWorkspa
         None => None,
     };
     let Some(ws) = ws else {
-        return Err(laravel::abort_with(404, NOT_FOUND));
+        return Err(laravel::abort_with(404, laravel::lang::get!(NOT_FOUND)));
     };
     if !matches!(ws.role(), "owner" | "admin") {
         return Err(laravel::abort_with(
             403,
-            "Only owners or admins can edit the workspace.",
+            laravel::lang::get!("Only owners or admins can edit the workspace."),
         ));
     }
     Ok(ws)

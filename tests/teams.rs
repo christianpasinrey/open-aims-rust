@@ -215,7 +215,11 @@ async fn the_write_routes_answer_like_php(app: Application) -> laravel::Result<(
         assert_same_answer(name, &response, case);
         if let Some(of) = case.get("snapshot_of") {
             let actual = snapshot(&world, of[0].as_str().unwrap(), of[1].as_str().unwrap()).await?;
-            assert_eq!(actual, case["snapshot"], "{name}: the team afterwards");
+            assert_eq!(
+                support::normalize::with_php_colors(&actual),
+                case["snapshot"],
+                "{name}: the team afterwards"
+            );
         }
     }
 
@@ -256,7 +260,11 @@ async fn the_json_list_and_the_pages_match_php(app: Application) -> laravel::Res
     for case in fixture("teams-json.json").as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         let response = send(&app, &world, case).await;
-        assert_eq!(response.json(), case["response"], "{name}");
+        assert_eq!(
+            support::normalize::with_php_colors(&response.json()),
+            case["response"],
+            "{name}"
+        );
     }
 
     for (file, who) in [
@@ -319,7 +327,7 @@ fn page_document(response: &TestResponse) -> Value {
 /// `normalize_document` of `tools/reference/dump-contract.php` (see `tools/reference/README.md`).
 fn normalize(document: &Value) -> Value {
     let mut ids = HashMap::new();
-    walk(document, None, "root", &mut ids)
+    walk(&support::normalize::with_php_colors(document), None, "root", &mut ids)
 }
 
 fn walk(value: &Value, key: Option<&str>, parent_name: &str, ids: &mut HashMap<String, Vec<i64>>) -> Value {
@@ -398,7 +406,7 @@ async fn create_team_provisions_exactly_the_php_default_states(app: Application)
         .unwrap()["snapshot"]
         .clone();
     let actual = snapshot(&world, "a", &team.key).await?;
-    assert_eq!(actual, expected);
+    assert_eq!(support::normalize::with_php_colors(&actual), expected);
     assert_eq!(team.workspace_id, world.a.workspace.id);
     assert_eq!(team.issue_counter, 0);
 

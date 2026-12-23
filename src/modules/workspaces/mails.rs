@@ -39,8 +39,11 @@ impl Mailable for WorkspaceInvitationMail {
         let by = format!("{} te ha invitado", self.inviter_name);
         Layout {
             subject: format!("Invitación a {} en {app}", self.workspace_name),
-            heading: "Te han invitado a un workspace",
-            intro: format!("{by} a unirte al workspace «{}» en {app}.", self.workspace_name),
+            heading: "Te han invitado a un espacio de trabajo",
+            intro: format!(
+                "{by} a unirte al espacio de trabajo «{}» en {app}.",
+                self.workspace_name
+            ),
             headline: &self.workspace_name,
             badge: None,
             meta: vec![
@@ -69,7 +72,7 @@ impl Mailable for WorkspaceJoinRequestMail {
             subject: format!("Solicitud para unirse a {}", self.workspace_name),
             heading: "Nueva solicitud de acceso",
             intro: format!(
-                "{} ha solicitado unirse al workspace «{}».",
+                "{} ha solicitado unirse al espacio de trabajo «{}».",
                 self.requester_name, self.workspace_name
             ),
             headline: &self.workspace_name,
@@ -78,7 +81,7 @@ impl Mailable for WorkspaceJoinRequestMail {
             status: None,
             action_url: app_link("/workspace/members"),
             action_text: "Revisar solicitudes",
-            footnote: Some("Recibes este correo porque administras este workspace."),
+            footnote: Some("Recibes este correo porque administras este espacio de trabajo."),
         }
         .message()
     }
@@ -97,7 +100,7 @@ impl Mailable for WorkspaceJoinDecisionMail {
             Layout {
                 subject: format!("Aceptado en {}", self.workspace_name),
                 heading: "Solicitud aprobada",
-                intro: format!("Ya formas parte del workspace «{}».", self.workspace_name),
+                intro: format!("Ya formas parte del espacio de trabajo «{}».", self.workspace_name),
                 headline: &self.workspace_name,
                 badge: None,
                 meta: Vec::new(),
@@ -119,7 +122,7 @@ impl Mailable for WorkspaceJoinDecisionMail {
                 meta: Vec::new(),
                 status: None,
                 action_url: app_link("/onboarding"),
-                action_text: "Explorar workspaces",
+                action_text: "Explorar espacios de trabajo",
                 footnote: None,
             }
         };

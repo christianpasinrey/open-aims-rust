@@ -42,14 +42,19 @@ pub(crate) fn file_display_name(form: &FileForm) -> laravel::Result<String> {
     // PHP's multipart parser drops a part sent with `filename=""` (`UPLOAD_ERR_NO_FILE`), so the
     // request carries no file at all. The framework keeps the part; it is refused the same way.
     if form.file.client_name().is_empty() {
-        return Err(InvalidInput::new().with("file", "The file field is required.").into());
+        return Err(InvalidInput::new()
+            .with("file", laravel::lang::get!("The file field is required."))
+            .into());
     }
     // PHP stores a name that long in `media.name` too and fails there with a 500.
     if form.file.client_name().chars().count() > MEDIA_NAME_LENGTH {
         return Err(InvalidInput::new()
             .with(
                 "file",
-                format!("The file name must not be greater than {MEDIA_NAME_LENGTH} characters."),
+                laravel::lang::get!(
+                    "The file name must not be greater than :max characters.",
+                    max = MEDIA_NAME_LENGTH
+                ),
             )
             .into());
     }
@@ -57,7 +62,7 @@ pub(crate) fn file_display_name(form: &FileForm) -> laravel::Result<String> {
         Sometimes::Present(Some(name)) => Ok(name.clone()),
         // PHP's `sometimes|string`: a name that was sent blank is null, which is not a string.
         Sometimes::Present(None) => Err(InvalidInput::new()
-            .with("name", "The name field must be a string.")
+            .with("name", laravel::lang::get!("The name field must be a string."))
             .into()),
         Sometimes::Missing => Ok(form.file.client_name().chars().take(NAME_LENGTH).collect()),
     }

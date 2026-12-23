@@ -10,5 +10,5 @@ pub async fn initiative_by_slug(ws: &CurrentWorkspace, slug: &str) -> laravel::R
         .filter(Initiative::slug.eq(slug))
         .first()
         .await?
-        .ok_or_else(|| laravel::abort_with(404, "Initiative not found."))
+        .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!("Initiative not found.")))
 }

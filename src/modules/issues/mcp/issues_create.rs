@@ -4,6 +4,7 @@
 
 use std::sync::LazyLock;
 
+use super::lookup;
 use async_trait::async_trait;
 use laravel::db;
 use laravel::model::Fill;
@@ -263,13 +264,16 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     };
 
     let state = args.filled("state").map(php_string);
-    let states = ws.query::<WorkflowState>().filter(WorkflowState::team_id.eq(team.id));
     let state_id = match &state {
-        Some(name) => states.filter(WorkflowState::name.eq(name)).order_by(WorkflowState::id),
-        None => states.order_by(WorkflowState::position),
-    }
-    .value(WorkflowState::id)
-    .await?;
+        Some(name) => lookup::state(&ws, team.id, name).await?.map(|state| state.id),
+        None => {
+            ws.query::<WorkflowState>()
+                .filter(WorkflowState::team_id.eq(team.id))
+                .order_by(WorkflowState::position)
+                .value(WorkflowState::id)
+                .await?
+        }
+    };
     let Some(state_id) = state_id else {
         // PHP reads `$data['state']` here, a warning (so a failure) when the field is absent.
         let state = args
