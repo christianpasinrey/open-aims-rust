@@ -94,7 +94,7 @@ Three permanent processes, or four with a separate web server:
 | Process | Command | Without it |
 | --- | --- | --- |
 | Web | `./open-aims-rust` | Nothing works |
-| Queue | `./open-aims-rust queue:work` | No invitation email leaves [17] |
+| Queue | `./open-aims-rust queue:work` | No invitation or password reset email leaves [17] |
 | Scheduler, every minute | `./open-aims-rust schedule:run` | Expired tokens pile up [43] |
 
 **Check:** `GET /up` answers 200 from the server itself. **Way back:** stop the processes; PHP has not been touched.

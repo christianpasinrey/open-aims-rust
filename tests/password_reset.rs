@@ -4,6 +4,7 @@
 
 mod support;
 
+use app::http::handlers::password_reset_link::SendResetLink;
 use app::mail::ResetPasswordMail;
 use app::models::User;
 use laravel::db;
@@ -18,7 +19,6 @@ use serde_json::Value;
 use support::mail::{assert_same_html, normalized, php_mail};
 
 const LINK_SENT: &str = "We have emailed your password reset link.";
-const UNKNOWN_USER: &str = "We can't find a user with that email address.";
 const INVALID_TOKEN: &str = "This password reset token is invalid.";
 const RESET: &str = "Your password has been reset.";
 
@@ -35,7 +35,7 @@ async fn reset_token(app: &Application, mail: &mail::MailFake, email: &str) -> S
         .await
         .assert_redirect_back_without_errors();
 
-    let sent = mail.sent::<ResetPasswordMail>();
+    let sent = mail.queued::<ResetPasswordMail>();
     let url = &sent.last().expect("a reset mail was sent").mailable().url;
     token_of(url)
 }
@@ -85,8 +85,8 @@ async fn reset_password_link_can_be_requested(app: Application) -> laravel::Resu
         .form([("email", user.email.as_str())])
         .await;
 
-    mail.assert_sent_times::<ResetPasswordMail>(1);
-    mail.assert_sent_where::<ResetPasswordMail>(|sent| sent.has_to(&user.email));
+    mail.assert_queued_times::<ResetPasswordMail>(1);
+    mail.assert_queued_where::<ResetPasswordMail>(|sent| sent.has_to(&user.email));
 
     Ok(())
 }
@@ -188,7 +188,7 @@ async fn reset_mail_matches_php_fixture(app: Application) -> laravel::Result<()>
 
     app.post("/forgot-password").form([("email", "ada@example.test")]).await;
 
-    let sent = mail.sent::<ResetPasswordMail>();
+    let sent = mail.queued::<ResetPasswordMail>();
     assert_eq!(sent.len(), 1);
     let rust = normalized(&sent[0], user.id);
     let php = php_mail("mail-password-reset.json");
@@ -236,6 +236,23 @@ async fn unknown_email_gets_the_answer_of_a_known_one(app: Application) {
     mail.assert_nothing_sent();
 }
 
+/// The request does the same for every address, so its duration tells nothing either.
+#[laravel::test]
+async fn a_link_request_only_queues_a_job(app: Application) -> laravel::Result<()> {
+    let queue = laravel::queue::fake();
+    let user = User::factory().create().await?;
+
+    for email in [user.email.as_str(), "nobody@example.test"] {
+        app.post("/forgot-password").form([("email", email)]).await;
+        queue.assert_pushed_where::<SendResetLink>(|job| job.email == email);
+    }
+
+    queue.assert_pushed_times::<SendResetLink>(2);
+    app.assert_database_count("password_reset_tokens", 0).await;
+
+    Ok(())
+}
+
 #[laravel::test]
 async fn five_link_requests_a_minute_per_address(app: Application) {
     let ask = async |ip: [u8; 4], n: usize| {
@@ -280,11 +297,11 @@ async fn reset_link_requests_are_throttled_for_60_seconds(app: Application) -> l
         .await
         .assert_redirect_back_without_errors()
         .assert_session_has("status", LINK_SENT);
-    mail.assert_sent_times::<ResetPasswordMail>(1);
+    mail.assert_queued_times::<ResetPasswordMail>(1);
 
     app.travel(61.seconds());
     let second = reset_token(&app, &mail, &user.email).await;
-    mail.assert_sent_times::<ResetPasswordMail>(2);
+    mail.assert_queued_times::<ResetPasswordMail>(2);
 
     reset(&app, &first, &user.email, "new-password")
         .await
@@ -546,10 +563,10 @@ async fn reset_request_validation_runs_first(app: Application) {
 }
 
 #[laravel::test]
-async fn unknown_email_on_reset_is_the_php_error(app: Application) {
+async fn unknown_email_on_reset_reads_like_a_wrong_token(app: Application) {
     reset(&app, &"a".repeat(64), "nobody@example.test", "new-password")
         .await
-        .assert_invalid_messages(&[("email", UNKNOWN_USER)]);
+        .assert_invalid_messages(&[("email", INVALID_TOKEN)]);
 }
 
 /// The test harness refuses `APP_ENV=production` (it drops tables), so the production rule is
@@ -676,7 +693,7 @@ async fn reset_link_ignores_the_request_host(app: Application) -> laravel::Resul
         .await
         .assert_redirect();
 
-    let sent = mail.sent::<ResetPasswordMail>();
+    let sent = mail.queued::<ResetPasswordMail>();
     assert_eq!(sent.len(), 2);
     for email in &sent {
         let url = &email.mailable().url;

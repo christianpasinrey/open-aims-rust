@@ -38,6 +38,11 @@ async fn it_sets_the_password_and_ends_every_session_and_token(app: Application)
             .await
     };
     call().await.assert_ok();
+    app.post("/forgot-password")
+        .form([("email", "ada@example.test")])
+        .await
+        .assert_redirect();
+    app.assert_database_count("password_reset_tokens", 1).await;
 
     let result = app
         .command("user:password ada@example.test")
@@ -52,6 +57,7 @@ async fn it_sets_the_password_and_ends_every_session_and_token(app: Application)
         .assert_error_output_missing(PASSWORD);
 
     call().await.assert_status(401);
+    app.assert_database_count("password_reset_tokens", 0).await;
     app.get("/settings/profile")
         .with_cookies_from(&signed_in)
         .await

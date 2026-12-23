@@ -25,31 +25,21 @@ const RESEND_AFTER_SECONDS: i64 = 60;
 const TIMEBOX: Duration = Duration::from_millis(200);
 
 pub const LINK_SENT: &str = "We have emailed your password reset link.";
-pub const INVALID_USER: &str = "We can't find a user with that email address.";
 pub const INVALID_TOKEN: &str = "This password reset token is invalid.";
 pub const PASSWORD_RESET: &str = "Your password has been reset.";
 
-/// Creates a token for the user with `email` and hands it to `send`, unless there is no such user
-/// or their last link is under a minute old.
-pub async fn send_reset_link<F>(email: &str, send: F) -> laravel::Result<()>
-where
-    F: AsyncFnOnce(&User, &str) -> laravel::Result<()>,
-{
-    let timebox = Timebox::start();
-    let sent = async {
-        let Some(user) = User::first_where(User::email.eq(email)).await? else {
-            return Ok(());
-        };
-        if recently_created(&user).await? {
-            return Ok(());
-        }
-        let token = create_token(&user).await?;
-        send(&user, &token).await?;
-        Ok(())
+/// A new token for the user with `email`, or `None` when there is no such user or their last link
+/// is under a minute old.
+pub async fn new_token(email: &str) -> laravel::Result<Option<(User, String)>> {
+    let Some(user) = User::first_where(User::email.eq(email)).await? else {
+        return Ok(None);
+    };
+    if recently_created(&user).await? {
+        return Ok(None);
     }
-    .await;
-    timebox.finish().await;
-    sent
+    let token = create_token(&user).await?;
+
+    Ok(Some((user, token)))
 }
 
 /// A token [`validate_reset`] accepted: the user, and the stored row it matched.
@@ -58,17 +48,24 @@ pub struct CheckedToken {
     hash: String,
 }
 
-/// The token a reset may proceed with, or the message of the `email` error PHP answers with.
+/// The token a reset may proceed with, or the message of the `email` error. An unknown address gets
+/// the answer of a wrong token, after the same bcrypt work (PHP says there is no such user).
 pub async fn validate_reset(email: &str, token: &str) -> laravel::Result<Result<CheckedToken, &'static str>> {
     let Some(user) = User::first_where(User::email.eq(email)).await? else {
-        return Ok(Err(INVALID_USER));
+        hash::make(token).await?;
+        return Ok(Err(INVALID_TOKEN));
     };
     match token_row(&user).await? {
-        Some((hash, created_at)) if !is_expired(created_at) && hash::check(token, &hash).await => {
-            Ok(Ok(CheckedToken { user, hash }))
+        Some((hash, created_at)) if !is_expired(created_at) => {
+            if hash::check(token, &hash).await {
+                return Ok(Ok(CheckedToken { user, hash }));
+            }
         }
-        _ => Ok(Err(INVALID_TOKEN)),
+        _ => {
+            hash::make(token).await?;
+        }
     }
+    Ok(Err(INVALID_TOKEN))
 }
 
 /// Deletes the row `checked` matched; `false` when it is gone or was replaced since (a concurrent
@@ -82,11 +79,15 @@ pub async fn claim_token(checked: &CheckedToken) -> laravel::Result<bool> {
 }
 
 /// Gives `user` the password `hash` was made from and ends every access they had: their sessions
-/// (each is tied to the password), their remember cookies and their OAuth and personal tokens.
+/// (each is tied to the password), their remember cookies, their OAuth and personal tokens and any
+/// reset link already mailed.
 /// Run it in a transaction.
 pub async fn set_password(user: &User, hash: &PasswordHash) -> laravel::Result<()> {
     // The grants first: a code exchange locks its code before it reads the user row.
     tokens::revoke_all_for_user(user.id).await?;
+    db::query!("DELETE FROM password_reset_tokens WHERE email = {user.email}")
+        .delete()
+        .await?;
     let mut user = user.clone();
     update!(user {
         password: hash.clone(),

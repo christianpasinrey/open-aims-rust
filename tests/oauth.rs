@@ -1543,12 +1543,9 @@ async fn resetting_the_password_revokes_the_users_grants(app: Application) -> la
     let unrelated = issue(&app, &other, &client_id).await;
     mcp_ping(&app, &theirs.access).await.assert_ok();
 
-    let mut token = String::new();
-    app::actions::password_broker::send_reset_link(&user.email, async |_, plain| {
-        token = plain.to_owned();
-        Ok(())
-    })
-    .await?;
+    let (_, token) = app::actions::password_broker::new_token(&user.email)
+        .await?
+        .expect("a first link");
     app.post("/reset-password")
         .from("/reset-password")
         .form([
@@ -1621,12 +1618,9 @@ async fn a_forced_two_factor_re_enable_revokes_the_users_grants(app: Application
 }
 
 async fn reset_password_of(app: &Application, user: &User) -> laravel::Result<()> {
-    let mut token = String::new();
-    app::actions::password_broker::send_reset_link(&user.email, async |_, plain| {
-        token = plain.to_owned();
-        Ok(())
-    })
-    .await?;
+    let (_, token) = app::actions::password_broker::new_token(&user.email)
+        .await?
+        .expect("a first link");
     app.post("/reset-password")
         .from("/reset-password")
         .form([
