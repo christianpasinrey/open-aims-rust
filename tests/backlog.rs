@@ -124,6 +124,21 @@ async fn open_work_is_grouped_by_epic_and_story(app: Application) -> laravel::Re
     Ok(())
 }
 
+/// An epic only groups its own project's work: an issue under one of another project is a loose task.
+#[laravel::test]
+async fn an_epic_of_another_project_does_not_hide_its_issues(app: Application) -> laravel::Result<()> {
+    let (a, _b) = two_workspaces(&app).await?;
+    let (web, shop) = (project_of(&a, "web").await?, project_of(&a, "shop").await?);
+    let epic = Work { a: &a, project: &shop }.issue(10, "Epic", TODO, None).await?;
+    let work = Work { a: &a, project: &web };
+    work.issue(11, "Elsewhere", TODO, Some(&epic)).await?;
+
+    let props = page(&app, &a, "web").await;
+    assert_eq!(titles(&props["epics"]), [""; 0]);
+    assert_eq!(titles(&props["tasks"]), ["Elsewhere"]);
+    Ok(())
+}
+
 /// Older data can hold a loop of parents; nothing in it may vanish from the backlog.
 #[laravel::test]
 async fn a_loop_of_parents_is_still_listed(app: Application) -> laravel::Result<()> {
@@ -143,10 +158,10 @@ async fn a_loop_of_parents_is_still_listed(app: Application) -> laravel::Result<
     Ok(())
 }
 
-/// Nothing limits how deep issues hang: sixteen thousand levels must not overflow the server's stack.
+/// Nothing limits how deep issues hang: sixty-five thousand levels must not overflow the server's stack.
 #[laravel::test]
 async fn a_very_deep_chain_is_listed(app: Application) -> laravel::Result<()> {
-    const LEVELS: u64 = 16_384;
+    const LEVELS: u64 = 65_536;
     let (a, _b) = two_workspaces(&app).await?;
     let web = project_of(&a, "web").await?;
     let work = Work { a: &a, project: &web };

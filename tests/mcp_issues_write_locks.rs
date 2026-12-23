@@ -67,9 +67,9 @@ fn assert_issue_lock_comes_first(statements: &[String], what: &str) {
 #[laravel::test]
 async fn issues_update_with_a_parent_locks_both_issues_in_ascending_id_order(app: Application) -> laravel::Result<()> {
     let data = php_dataset(&app).await?;
-    // Two issues, one lower and one higher than the other whichever the order they are named in.
+    // Two pairs of issues, in each one lower and one higher than the other whichever the order they are named in.
     let todo = data.a.state("Todo").clone();
-    for number in [50, 51] {
+    for number in [50, 51, 52, 53] {
         Issue::factory()
             .in_team(&data.a.team, &todo, &data.a.user)
             .create()
@@ -92,8 +92,8 @@ async fn issues_update_with_a_parent_locks_both_issues_in_ascending_id_order(app
         Ok(())
     });
 
-    // The parent has the higher id, then the lower one.
-    for (number, parent) in [(50, "ENG-51"), (51, "ENG-50")] {
+    // The parent has the higher id, then the lower one. Two pairs: one alone would close a loop.
+    for (number, parent) in [(50, "ENG-51"), (53, "ENG-52")] {
         STATEMENTS.lock().unwrap().clear();
         let reply = call_tool(
             &app,

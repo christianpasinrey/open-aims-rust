@@ -634,6 +634,22 @@ fn normalized_payload(tool: &str, reply: &Value) -> Option<Value> {
     Some(normalized)
 }
 
+/// PHP's default name for a cycle, `Cycle N`, is `Sprint N` here (ruling D134). `Cycle 1` is not a
+/// default: the dataset names it.
+fn name_as_sprints(value: &mut Value) {
+    match value {
+        Value::Object(map) => map.values_mut().for_each(name_as_sprints),
+        Value::Array(items) => items.iter_mut().for_each(name_as_sprints),
+        Value::String(text) => {
+            let number = text.strip_prefix("Cycle ").and_then(|n| n.parse::<u64>().ok());
+            if let Some(number) = number.filter(|number| *number != 1) {
+                *text = format!("Sprint {number}");
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Runs fixture case `name` of `mcp-calls-planning.json` after replaying the cases before it (one
 /// world, file order) and compares the answer and the database effects with PHP's.
 pub async fn assert_planning_case(app: &Application, cases: &[Value], name: &str) -> laravel::Result<()> {
@@ -676,6 +692,7 @@ pub async fn assert_planning_case(app: &Application, cases: &[Value], name: &str
         match serde_json::from_str::<Value>(&expected_text) {
             Ok(mut expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
                 adjust_for_leavers(&mut expected_payload);
+                name_as_sprints(&mut expected_payload);
                 if tool == "cycles-get" {
                     merge_leaver_group(&mut expected_payload);
                 }
@@ -697,9 +714,11 @@ pub async fn assert_planning_case(app: &Application, cases: &[Value], name: &str
         }
         return Ok(());
     }
+    let mut effects = case["effects"].clone();
+    name_as_sprints(&mut effects);
     assert_eq!(
         super::normalize::with_php_colors(&outcome.effects),
-        case["effects"],
+        effects,
         "{name}: the database effects"
     );
     Ok(())
