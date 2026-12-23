@@ -2,6 +2,7 @@
 import { Link } from '@inertiajs/vue3';
 import { Diamond, Plus } from 'lucide-vue-next';
 import { computed } from 'vue';
+import { ENTITY_COLOR } from '@/lib/palette';
 
 export type ProjectMilestone = {
     id: number;
@@ -22,14 +23,14 @@ const props = defineProps<{
 
 const emit = defineEmits<{ create: [] }>();
 
-const accent = computed(() => props.color || '#6366f1');
+const accent = computed(() => props.color || ENTITY_COLOR);
 
 function fmtDate(iso: string | null): string {
     if (!iso) {
         return '';
     }
 
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString('es-ES', {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
@@ -76,7 +77,7 @@ const rows = computed(() =>
             <h2
                 class="text-[12px] font-medium tracking-wide text-muted-foreground uppercase"
             >
-                Milestones
+                Hitos
                 <span class="ml-1 tabular-nums">{{ milestones.length }}</span>
             </h2>
             <button
@@ -85,7 +86,7 @@ const rows = computed(() =>
                 @click="emit('create')"
             >
                 <Plus class="size-3.5" />
-                New milestone
+                Nuevo hito
             </button>
         </div>
 
@@ -131,7 +132,7 @@ const rows = computed(() =>
                             :aria-valuenow="ms.percent"
                             aria-valuemin="0"
                             aria-valuemax="100"
-                            :aria-label="`${ms.name} progress`"
+                            :aria-label="`Progreso de ${ms.name}`"
                         >
                             <div
                                 class="h-full rounded-full"
@@ -153,15 +154,15 @@ const rows = computed(() =>
                         <span
                             v-if="ms.status === 'completed'"
                             class="text-emerald-500"
-                            >Completed</span
+                            >Completado</span
                         >
                         <span
                             v-else-if="ms.status === 'done'"
                             class="text-emerald-500"
-                            >All issues done</span
+                            >Todas las tareas hechas</span
                         >
                         <template v-else-if="ms.status === 'overdue'">
-                            <span class="text-rose-400">Overdue</span>
+                            <span class="text-rose-400">Vencido</span>
                             <span class="text-muted-foreground">{{
                                 fmtDate(ms.target_date)
                             }}</span>
@@ -172,7 +173,7 @@ const rows = computed(() =>
                             >{{ fmtDate(ms.target_date) }}</span
                         >
                         <span v-else class="text-muted-foreground"
-                            >No target date</span
+                            >Sin fecha objetivo</span
                         >
                     </div>
                 </Link>
@@ -184,8 +185,8 @@ const rows = computed(() =>
             class="rounded-md border border-dashed border-border px-6 py-10 text-center"
         >
             <p class="text-[13px] text-muted-foreground">
-                No milestones yet. Break the project into milestones to track
-                progress in stages.
+                Aún no hay hitos. Divide el proyecto en hitos para seguir su
+                progreso por etapas.
             </p>
             <button
                 type="button"
@@ -193,7 +194,7 @@ const rows = computed(() =>
                 @click="emit('create')"
             >
                 <Plus class="size-3.5" />
-                New milestone
+                Nuevo hito
             </button>
         </div>
     </div>

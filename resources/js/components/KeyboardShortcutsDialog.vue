@@ -17,20 +17,20 @@ type ShortcutGroup = {
 
 const groups: ShortcutGroup[] = [
     {
-        title: 'Navigation',
+        title: 'Navegación',
         items: [
-            { keys: ['G', 'I'], label: 'Go to issues' },
-            { keys: ['G', 'P'], label: 'Go to projects' },
-            { keys: ['G', 'C'], label: 'Go to cycles' },
-            { keys: ['G', 'H'], label: 'Go home' },
+            { keys: ['G', 'I'], label: 'Ir a tareas' },
+            { keys: ['G', 'P'], label: 'Ir a proyectos' },
+            { keys: ['G', 'C'], label: 'Ir a sprints' },
+            { keys: ['G', 'H'], label: 'Ir al inicio' },
         ],
     },
     {
-        title: 'Actions',
+        title: 'Acciones',
         items: [
-            { keys: ['C'], label: 'Create new issue' },
-            { keys: ['Ctrl', 'K'], label: 'Open search palette' },
-            { keys: ['?'], label: 'Show keyboard shortcuts' },
+            { keys: ['C'], label: 'Crear tarea' },
+            { keys: ['Ctrl', 'K'], label: 'Abrir la búsqueda' },
+            { keys: ['?'], label: 'Ver atajos de teclado' },
         ],
     },
 ];
@@ -40,9 +40,9 @@ const groups: ShortcutGroup[] = [
     <Dialog :open="open" @update:open="$emit('update:open', $event)">
         <DialogContent class="sm:max-w-md">
             <DialogHeader>
-                <DialogTitle>Keyboard shortcuts</DialogTitle>
+                <DialogTitle>Atajos de teclado</DialogTitle>
                 <DialogDescription>
-                    Move faster around the workspace.
+                    Muévete más rápido por el espacio de trabajo.
                 </DialogDescription>
             </DialogHeader>
 

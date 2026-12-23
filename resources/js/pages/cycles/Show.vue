@@ -17,6 +17,14 @@ import {
     Upload,
     X,
 } from 'lucide-vue-next';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { toast } from 'vue-sonner';
+import Avatar from '@/components/repo/Avatar.vue';
+import LabelBadge from '@/components/repo/LabelBadge.vue';
+import PriorityIcon from '@/components/repo/PriorityIcon.vue';
+import ProjectChip from '@/components/repo/ProjectChip.vue';
+import ProjectIcon from '@/components/repo/ProjectIcon.vue';
+import StatusIcon from '@/components/repo/StatusIcon.vue';
 import {
     Dialog,
     DialogClose,
@@ -33,16 +41,9 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { toast } from 'vue-sonner';
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import Avatar from '@/components/repo/Avatar.vue';
-import LabelBadge from '@/components/repo/LabelBadge.vue';
-import PriorityIcon from '@/components/repo/PriorityIcon.vue';
-import ProjectChip from '@/components/repo/ProjectChip.vue';
-import ProjectIcon from '@/components/repo/ProjectIcon.vue';
-import StatusIcon from '@/components/repo/StatusIcon.vue';
 import { useFavourites } from '@/composables/useFavourites';
 import { safeHref } from '@/lib/safeHref';
+import { ENTITY_COLOR } from '@/lib/palette';
 import { startedProgressByState } from '@/lib/states';
 
 type Team = { id: number; name: string; key: string; color: string | null };
@@ -186,6 +187,12 @@ const startedProgress = computed(() => startedProgressByState(props.states));
 const activeRailTab = ref<'assignees' | 'labels' | 'priority' | 'projects'>(
     'assignees',
 );
+const RAIL_TAB_LABEL: Record<string, string> = {
+    assignees: 'Responsables',
+    labels: 'Etiquetas',
+    priority: 'Prioridad',
+    projects: 'Proyectos',
+};
 
 // ─── Date helpers ───────────────────────────────────────────────────────
 function fmtShort(iso: string | null): string {
@@ -193,7 +200,7 @@ function fmtShort(iso: string | null): string {
         return '';
     }
 
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString('es-ES', {
         month: 'short',
         day: 'numeric',
     });
@@ -203,7 +210,7 @@ function relativeTime(iso: string | null): string {
         return '';
     }
 
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString('es-ES', {
         month: 'short',
         day: 'numeric',
     });
@@ -243,11 +250,11 @@ function ringDashOffsetFor(percent: number): number {
 }
 function ringStrokeFor(percent: number): string {
     if (percent >= 100) {
-        return '#10b981';
+        return '#3f8f5f';
     }
 
     if (percent > 0) {
-        return '#6366f1';
+        return '#c2552d';
     }
 
     return '#a1a1aa';
@@ -353,7 +360,7 @@ function toggleFav() {
     toggleFavServer({
         kind: 'cycle',
         href,
-        label: props.cycle.name || `Cycle ${props.cycle.number}`,
+        label: props.cycle.name || `Sprint ${props.cycle.number}`,
         icon: 'CalendarRange',
         color: props.team.color ?? null,
         target_type: 'App\\Modules\\Cycles\\Models\\Cycle',
@@ -439,6 +446,7 @@ function pickFile() {
 function onResourceFile(e: Event) {
     const target = e.target as HTMLInputElement;
     const file = target.files?.[0];
+
     if (!file) {
         return;
     }
@@ -451,16 +459,18 @@ function onResourceFile(e: Event) {
             preserveScroll: true,
             forceFormData: true,
             onSuccess: () => {
-                toast.success(`Uploaded "${file.name}"`);
+                toast.success(`«${file.name}» subido`);
             },
             onError: (errors) => {
                 const first = Object.values(errors)[0];
                 toast.error(
-                    (first as string | undefined) ?? 'Could not upload file',
+                    (first as string | undefined) ??
+                        'No se pudo subir el archivo',
                 );
             },
             onFinish: () => {
                 resourceUploading.value = false;
+
                 if (resourceFileInput.value) {
                     resourceFileInput.value.value = '';
                 }
@@ -482,10 +492,13 @@ function openLinkDialog() {
 function submitLink() {
     const name = linkForm.value.name.trim();
     const url = linkForm.value.url.trim();
+
     if (!name || !url) {
-        linkError.value = 'Name and URL are required.';
+        linkError.value = 'El nombre y la URL son obligatorios.';
+
         return;
     }
+
     linkSubmitting.value = true;
     router.post(
         `/cycles/${props.cycle.number}/resources?team=${encodeURIComponent(props.team.key)}`,
@@ -494,12 +507,12 @@ function submitLink() {
             preserveScroll: true,
             onSuccess: () => {
                 linkDialogOpen.value = false;
-                toast.success(`Saved "${name}"`);
+                toast.success(`«${name}» guardado`);
             },
             onError: (errors) => {
                 linkError.value =
                     (Object.values(errors)[0] as string | undefined) ??
-                    'Could not save link.';
+                    'No se pudo guardar el enlace.';
             },
             onFinish: () => {
                 linkSubmitting.value = false;
@@ -514,7 +527,7 @@ function deleteResource(id: number, name: string) {
         {
             preserveScroll: true,
             onSuccess: () => {
-                toast.success(`Removed "${name}"`);
+                toast.success(`«${name}» eliminado`);
             },
         },
     );
@@ -524,28 +537,36 @@ function fmtBytes(bytes: number | null | undefined): string {
     if (bytes === null || bytes === undefined) {
         return '';
     }
+
     if (bytes < 1024) {
         return `${bytes} B`;
     }
+
     const kb = bytes / 1024;
+
     if (kb < 1024) {
         return `${kb.toFixed(1)} KB`;
     }
+
     return `${(kb / 1024).toFixed(1)} MB`;
 }
 
 onMounted(() => {
     collapsed.value = readCollapsed();
+
     try {
         const raw = localStorage.getItem(RAIL_KEY);
+
         if (raw) {
             const parsed = JSON.parse(raw) as {
                 collapsed?: boolean;
                 progress?: boolean;
             };
+
             if (typeof parsed.collapsed === 'boolean') {
                 railCollapsed.value = parsed.collapsed;
             }
+
             if (typeof parsed.progress === 'boolean') {
                 progressCollapsed.value = parsed.progress;
             }
@@ -681,17 +702,15 @@ function priorityRowColor(p: number): string {
                 >
                     <span
                         class="flex size-4 items-center justify-center rounded-md text-[9px] font-semibold text-white"
-                        :style="{ backgroundColor: team.color || '#6366f1' }"
+                        :style="{ backgroundColor: team.color || ENTITY_COLOR }"
                     >
                         {{ team.key.charAt(0) }}
                     </span>
                     <span>{{ team.name }}</span>
                 </Link>
                 <span class="text-muted-foreground">›</span>
-                <Play
-                    class="size-3.5 shrink-0 fill-indigo-500 text-indigo-500"
-                />
-                <span class="text-foreground">Cycle {{ cycle.number }}</span>
+                <Play class="size-3.5 shrink-0 fill-primary text-primary" />
+                <span class="text-foreground">Sprint {{ cycle.number }}</span>
                 <button
                     type="button"
                     :class="[
@@ -700,7 +719,9 @@ function priorityRowColor(p: number): string {
                             ? 'text-amber-400 hover:text-amber-500'
                             : 'text-muted-foreground hover:text-foreground',
                     ]"
-                    :aria-label="cycleFav ? 'Unfavourite' : 'Favourite'"
+                    :aria-label="
+                        cycleFav ? 'Quitar de favoritos' : 'Añadir a favoritos'
+                    "
                     @click="toggleFav"
                 >
                     <Star
@@ -713,8 +734,8 @@ function priorityRowColor(p: number): string {
                 <Link
                     href="/inbox"
                     class="rounded-md p-1.5 transition-colors hover:bg-accent hover:text-foreground"
-                    aria-label="Inbox"
-                    title="Inbox"
+                    aria-label="Bandeja"
+                    title="Bandeja"
                 >
                     <Bell class="size-3.5" />
                 </Link>
@@ -722,10 +743,14 @@ function priorityRowColor(p: number): string {
                     type="button"
                     class="rounded-md p-1.5 transition-colors hover:bg-accent hover:text-foreground"
                     :aria-label="
-                        railCollapsed ? 'Show right rail' : 'Hide right rail'
+                        railCollapsed
+                            ? 'Mostrar panel lateral'
+                            : 'Ocultar panel lateral'
                     "
                     :title="
-                        railCollapsed ? 'Show right rail' : 'Hide right rail'
+                        railCollapsed
+                            ? 'Mostrar panel lateral'
+                            : 'Ocultar panel lateral'
                     "
                     @click="toggleRail"
                 >
@@ -737,8 +762,8 @@ function priorityRowColor(p: number): string {
                 <button
                     type="button"
                     class="rounded-md p-1.5 transition-colors hover:bg-accent hover:text-foreground"
-                    aria-label="More"
-                    title="More"
+                    aria-label="Más"
+                    title="Más"
                 >
                     <MoreHorizontal class="size-3.5" />
                 </button>
@@ -747,7 +772,7 @@ function priorityRowColor(p: number): string {
 
         <!-- Subtitle: count -->
         <div class="shrink-0 px-4 py-2 text-[12px] text-muted-foreground">
-            {{ progress.total }} {{ progress.total === 1 ? 'issue' : 'issues' }}
+            {{ progress.total }} {{ progress.total === 1 ? 'tarea' : 'tareas' }}
         </div>
 
         <!-- Body: split with right rail -->
@@ -759,7 +784,7 @@ function priorityRowColor(p: number): string {
                     class="flex h-full items-center justify-center px-6 py-12 text-center"
                 >
                     <p class="text-sm text-muted-foreground">
-                        No issues in this cycle.
+                        No hay tareas en este sprint.
                     </p>
                 </div>
 
@@ -792,7 +817,7 @@ function priorityRowColor(p: number): string {
                         }}</span>
                         <span
                             class="ml-auto rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                            aria-label="New issue in this status"
+                            aria-label="Nueva tarea en este estado"
                             @click.stop="openComposer(group.state.id)"
                         >
                             <Plus class="size-3.5" />
@@ -813,7 +838,7 @@ function priorityRowColor(p: number): string {
                             ref="composerInputRef"
                             v-model="composerTitle"
                             type="text"
-                            placeholder="Issue title"
+                            placeholder="Título de la tarea"
                             class="min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground"
                             @keydown.enter.prevent="
                                 submitComposer(group.state.id)
@@ -825,17 +850,17 @@ function priorityRowColor(p: number): string {
                             class="rounded-md px-2 py-0.5 text-[11.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
                             @click="cancelComposer"
                         >
-                            Cancel
+                            Cancelar
                         </button>
                         <button
                             type="button"
-                            class="rounded-md bg-indigo-500 px-2 py-0.5 text-[11.5px] font-medium text-white transition-colors hover:bg-indigo-600 disabled:opacity-50"
+                            class="rounded-md bg-primary px-2 py-0.5 text-[11.5px] font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
                             :disabled="
                                 composerSubmitting || !composerTitle.trim()
                             "
                             @click="submitComposer(group.state.id)"
                         >
-                            {{ composerSubmitting ? 'Saving…' : 'Create' }}
+                            {{ composerSubmitting ? 'Guardando…' : 'Crear' }}
                         </button>
                     </div>
 
@@ -921,8 +946,8 @@ function priorityRowColor(p: number): string {
                                 <span
                                     v-else
                                     class="flex size-5 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground"
-                                    title="Unassigned"
-                                    aria-label="Unassigned"
+                                    title="Sin asignar"
+                                    aria-label="Sin asignar"
                                 ></span>
                             </Link>
                         </li>
@@ -941,8 +966,8 @@ function priorityRowColor(p: number): string {
                         type="button"
                         class="inline-flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-[12px] font-medium text-foreground"
                     >
-                        <Play class="size-3 fill-indigo-500 text-indigo-500" />
-                        Current
+                        <Play class="size-3 fill-primary text-primary" />
+                        Actual
                     </button>
                     <span
                         v-if="dateRangeLabel"
@@ -954,13 +979,13 @@ function priorityRowColor(p: number): string {
 
                 <!-- Cycle title block -->
                 <div class="mt-5 flex items-center gap-2">
-                    <Play class="size-4 fill-indigo-500 text-indigo-500" />
+                    <Play class="size-4 fill-primary text-primary" />
                     <input
                         v-if="editingName"
                         ref="nameInputRef"
                         v-model="nameDraft"
                         type="text"
-                        class="min-w-0 flex-1 rounded-sm bg-transparent text-[14px] font-semibold text-foreground ring-1 ring-indigo-500/40 ring-offset-1 ring-offset-background outline-none"
+                        class="min-w-0 flex-1 rounded-sm bg-transparent text-[14px] font-semibold text-foreground ring-1 ring-primary/40 ring-offset-1 ring-offset-background outline-none"
                         @blur="commitEditName"
                         @keydown.enter.prevent="commitEditName"
                         @keydown.escape="cancelEditName"
@@ -982,7 +1007,7 @@ function priorityRowColor(p: number): string {
                                 ? 'text-amber-400 hover:text-amber-500'
                                 : 'text-muted-foreground hover:text-foreground',
                         ]"
-                        aria-label="Favourite"
+                        aria-label="Favorito"
                         @click="toggleFav"
                     >
                         <Star
@@ -993,7 +1018,7 @@ function priorityRowColor(p: number): string {
                     <button
                         type="button"
                         class="text-muted-foreground hover:text-foreground"
-                        aria-label="More"
+                        aria-label="Más"
                     >
                         <MoreHorizontal class="size-3.5" />
                     </button>
@@ -1006,10 +1031,11 @@ function priorityRowColor(p: number): string {
                     "
                     class="mt-1 text-[12px] text-muted-foreground"
                 >
-                    {{ cycle.weekdays_left }} weekday{{
-                        cycle.weekdays_left === 1 ? '' : 's'
+                    {{
+                        cycle.weekdays_left === 1
+                            ? 'Queda 1 día laborable'
+                            : `Quedan ${cycle.weekdays_left} días laborables`
                     }}
-                    left
                 </div>
 
                 <input
@@ -1063,8 +1089,8 @@ function priorityRowColor(p: number): string {
                         <button
                             type="button"
                             class="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-accent hover:text-rose-400"
-                            :aria-label="`Remove ${r.name}`"
-                            :title="`Remove ${r.name}`"
+                            :aria-label="`Quitar ${r.name}`"
+                            :title="`Quitar ${r.name}`"
                             @click="deleteResource(r.id, r.name)"
                         >
                             <X class="size-3.5" />
@@ -1085,19 +1111,19 @@ function priorityRowColor(p: number): string {
                             <Plus v-else class="size-3.5" />
                             {{
                                 resourceUploading
-                                    ? 'Uploading…'
-                                    : 'Add document or link…'
+                                    ? 'Subiendo…'
+                                    : 'Añadir documento o enlace…'
                             }}
                         </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" class="w-52">
                         <DropdownMenuItem @select="pickFile">
                             <Upload class="size-3.5" />
-                            Upload file
+                            Subir archivo
                         </DropdownMenuItem>
                         <DropdownMenuItem @select="openLinkDialog">
                             <LinkIcon class="size-3.5" />
-                            Add link
+                            Añadir enlace
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
@@ -1114,7 +1140,7 @@ function priorityRowColor(p: number): string {
                             :is="progressCollapsed ? ChevronRight : ChevronDown"
                             class="size-3"
                         />
-                        Progress
+                        Progreso
                     </button>
 
                     <div v-show="!progressCollapsed">
@@ -1129,7 +1155,7 @@ function priorityRowColor(p: number): string {
                                     <span
                                         class="size-1.5 rounded-full bg-zinc-500"
                                     ></span>
-                                    Scope
+                                    Alcance
                                 </div>
                                 <div
                                     class="mt-1 text-[16px] font-semibold text-foreground tabular-nums"
@@ -1154,7 +1180,7 @@ function priorityRowColor(p: number): string {
                                     <span
                                         class="size-1.5 rounded-full bg-amber-400"
                                     ></span>
-                                    Started
+                                    Empezadas
                                 </div>
                                 <div
                                     class="mt-1 text-[16px] font-semibold text-foreground tabular-nums"
@@ -1174,9 +1200,9 @@ function priorityRowColor(p: number): string {
                                     class="flex items-center gap-1.5 text-[11px] text-muted-foreground"
                                 >
                                     <span
-                                        class="size-1.5 rounded-full bg-indigo-500"
+                                        class="size-1.5 rounded-full bg-primary"
                                     ></span>
-                                    Completed
+                                    Completadas
                                 </div>
                                 <div
                                     class="mt-1 text-[16px] font-semibold text-foreground tabular-nums"
@@ -1255,7 +1281,7 @@ function priorityRowColor(p: number): string {
                                     v-if="actualPath"
                                     :points="actualPath"
                                     fill="none"
-                                    stroke="#6366f1"
+                                    stroke="#c2552d"
                                     stroke-width="1.5"
                                     stroke-linecap="round"
                                     stroke-linejoin="round"
@@ -1267,7 +1293,7 @@ function priorityRowColor(p: number): string {
                                     :cx="p.x"
                                     :cy="p.y"
                                     r="1.5"
-                                    fill="#6366f1"
+                                    fill="#c2552d"
                                 />
                             </svg>
                             <div
@@ -1301,7 +1327,7 @@ function priorityRowColor(p: number): string {
                         ]"
                         @click="activeRailTab = t"
                     >
-                        <span class="capitalize">{{ t }}</span>
+                        <span>{{ RAIL_TAB_LABEL[t] }}</span>
                     </button>
                 </div>
 
@@ -1314,7 +1340,7 @@ function priorityRowColor(p: number): string {
                         v-if="!assignees.length"
                         class="text-[12px] text-muted-foreground"
                     >
-                        No assignees yet.
+                        Aún no hay responsables.
                     </div>
                     <div
                         v-for="(row, idx) in assignees"
@@ -1330,17 +1356,17 @@ function priorityRowColor(p: number): string {
                         <span
                             v-else
                             class="flex size-5 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground"
-                            aria-label="Unassigned"
+                            aria-label="Sin asignar"
                         ></span>
                         <span
                             class="min-w-0 flex-1 truncate text-[12.5px] text-foreground"
                         >
-                            {{ row.user?.name ?? 'Unassigned' }}
+                            {{ row.user?.name ?? 'Sin asignar' }}
                         </span>
                         <span
                             class="text-[11px] text-muted-foreground tabular-nums"
                         >
-                            {{ row.percent }}% of {{ row.total }}
+                            {{ row.percent }}% de {{ row.total }}
                         </span>
                         <svg
                             width="14"
@@ -1382,7 +1408,7 @@ function priorityRowColor(p: number): string {
                         v-if="!labels_breakdown.length"
                         class="text-[12px] text-muted-foreground"
                     >
-                        No labelled issues.
+                        No hay tareas con etiquetas.
                     </div>
                     <div
                         v-for="row in labels_breakdown"
@@ -1396,7 +1422,7 @@ function priorityRowColor(p: number): string {
                         <span
                             class="ml-auto text-[11px] text-muted-foreground tabular-nums"
                         >
-                            {{ row.percent }}% of {{ row.total }}
+                            {{ row.percent }}% de {{ row.total }}
                         </span>
                         <svg
                             width="14"
@@ -1438,7 +1464,7 @@ function priorityRowColor(p: number): string {
                         v-if="!priority_breakdown.length"
                         class="text-[12px] text-muted-foreground"
                     >
-                        No issues.
+                        No hay tareas.
                     </div>
                     <div
                         v-for="row in priority_breakdown"
@@ -1454,7 +1480,7 @@ function priorityRowColor(p: number): string {
                         <span
                             class="text-[11px] text-muted-foreground tabular-nums"
                         >
-                            {{ row.percent }}% of {{ row.total }}
+                            {{ row.percent }}% de {{ row.total }}
                         </span>
                         <svg
                             width="14"
@@ -1493,7 +1519,7 @@ function priorityRowColor(p: number): string {
                         v-if="!projects_breakdown.length"
                         class="text-[12px] text-muted-foreground"
                     >
-                        No projects.
+                        No hay proyectos.
                     </div>
                     <div
                         v-for="(row, idx) in projects_breakdown"
@@ -1514,12 +1540,12 @@ function priorityRowColor(p: number): string {
                         <span
                             class="min-w-0 flex-1 truncate text-[12.5px] text-foreground"
                         >
-                            {{ row.project?.name ?? 'No project' }}
+                            {{ row.project?.name ?? 'Sin proyecto' }}
                         </span>
                         <span
                             class="text-[11px] text-muted-foreground tabular-nums"
                         >
-                            {{ row.percent }}% of {{ row.total }}
+                            {{ row.percent }}% de {{ row.total }}
                         </span>
                         <svg
                             width="14"
@@ -1558,9 +1584,9 @@ function priorityRowColor(p: number): string {
         <Dialog v-model:open="linkDialogOpen">
             <DialogContent class="sm:max-w-[460px]">
                 <DialogHeader>
-                    <DialogTitle>Add link</DialogTitle>
+                    <DialogTitle>Añadir enlace</DialogTitle>
                     <DialogDescription>
-                        Save an external URL alongside this cycle.
+                        Guarda una URL externa junto a este sprint.
                     </DialogDescription>
                 </DialogHeader>
                 <form class="space-y-4" @submit.prevent="submitLink">
@@ -1568,13 +1594,13 @@ function priorityRowColor(p: number): string {
                         <label
                             class="text-[12px] font-medium text-foreground"
                             for="cyc-link-name"
-                            >Name</label
+                            >Nombre</label
                         >
                         <Input
                             id="cyc-link-name"
                             v-model="linkForm.name"
                             type="text"
-                            placeholder="e.g. Sprint plan"
+                            placeholder="p. ej., Plan del sprint"
                             class="h-8 text-[13px]"
                             autofocus
                         />
@@ -1600,7 +1626,7 @@ function priorityRowColor(p: number): string {
                         <DialogClose
                             class="rounded-md px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                         >
-                            Cancel
+                            Cancelar
                         </DialogClose>
                         <button
                             type="submit"
@@ -1611,7 +1637,9 @@ function priorityRowColor(p: number): string {
                                 v-if="linkSubmitting"
                                 class="size-3.5 animate-spin"
                             />
-                            {{ linkSubmitting ? 'Saving…' : 'Save link' }}
+                            {{
+                                linkSubmitting ? 'Guardando…' : 'Guardar enlace'
+                            }}
                         </button>
                     </DialogFooter>
                 </form>

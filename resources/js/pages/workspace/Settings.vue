@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
+import { ENTITY_COLOR } from '@/lib/palette';
 
 type Workspace = {
     id: number;
@@ -21,12 +22,12 @@ const props = defineProps<{ ws: Workspace | null }>();
 
 const sidebarNavItems = [
     { title: 'General', href: '/workspace/settings' },
-    { title: 'Members', href: '/workspace/members' },
+    { title: 'Miembros', href: '/workspace/members' },
     { title: 'GitHub', href: '/workspace/github' },
 ];
 
 const name = ref<string>(props.ws?.name ?? '');
-const color = ref<string>(props.ws?.color ?? '#6366f1');
+const color = ref<string>(props.ws?.color ?? ENTITY_COLOR);
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
 const successMessage = ref<string | null>(null);
@@ -38,15 +39,17 @@ watch(
     () => props.ws,
     (next) => {
         name.value = next?.name ?? '';
-        color.value = next?.color ?? '#6366f1';
+        color.value = next?.color ?? ENTITY_COLOR;
         telegramEnabled.value = next?.telegram?.enabled ?? false;
         telegramChatId.value = next?.telegram?.chat_id ?? '';
     },
 );
 
 const slug = computed(() => props.ws?.slug ?? '');
-const canManage = computed(() =>
-    props.ws?.current_role === 'owner' || props.ws?.current_role === 'admin',
+const canManage = computed(
+    () =>
+        props.ws?.current_role === 'owner' ||
+        props.ws?.current_role === 'admin',
 );
 
 function save() {
@@ -66,11 +69,11 @@ function save() {
                 submitting.value = false;
             },
             onSuccess: () => {
-                successMessage.value = 'Saved.';
+                successMessage.value = 'Guardado.';
             },
             onError: (errors) => {
                 errorMessage.value =
-                    Object.values(errors)[0] ?? 'Could not save.';
+                    Object.values(errors)[0] ?? 'No se ha podido guardar.';
             },
         },
     );
@@ -78,19 +81,19 @@ function save() {
 </script>
 
 <template>
-    <Head title="Workspace settings" />
+    <Head title="Ajustes del espacio de trabajo" />
 
     <div class="px-4 py-6">
         <Heading
-            title="Workspace settings"
-            description="Manage your workspace and how it appears to teammates."
+            title="Ajustes del espacio de trabajo"
+            description="Gestiona tu espacio de trabajo y cómo lo ven tus compañeros."
         />
 
         <div class="flex flex-col lg:flex-row lg:space-x-12">
             <aside class="w-full max-w-xl lg:w-48">
                 <nav
                     class="flex flex-col space-y-1"
-                    aria-label="Workspace settings"
+                    aria-label="Ajustes del espacio de trabajo"
                 >
                     <Link
                         v-for="item in sidebarNavItems"
@@ -113,17 +116,19 @@ function save() {
             <div class="flex-1 md:max-w-2xl">
                 <section class="max-w-xl space-y-12">
                     <div v-if="!ws" class="text-sm text-muted-foreground">
-                        No active workspace.
+                        No hay ningún espacio de trabajo activo.
                     </div>
                     <div v-else class="flex flex-col space-y-6">
                         <Heading
                             variant="small"
                             title="General"
-                            description="Workspace name and identity."
+                            description="Nombre e identidad del espacio de trabajo."
                         />
                         <form class="space-y-6" @submit.prevent="save">
                             <div class="grid gap-2">
-                                <Label for="ws-name">Workspace name</Label>
+                                <Label for="ws-name"
+                                    >Nombre del espacio de trabajo</Label
+                                >
                                 <Input
                                     id="ws-name"
                                     v-model="name"
@@ -135,7 +140,7 @@ function save() {
                             </div>
 
                             <div class="grid gap-2">
-                                <Label for="ws-slug">URL slug</Label>
+                                <Label for="ws-slug">Slug de la URL</Label>
                                 <Input
                                     id="ws-slug"
                                     :model-value="slug"
@@ -144,13 +149,13 @@ function save() {
                                     class="font-mono text-[12.5px] text-muted-foreground"
                                 />
                                 <p class="text-[12px] text-muted-foreground">
-                                    The slug appears in URLs and cannot be
-                                    changed.
+                                    El slug aparece en las URL y no se puede
+                                    cambiar.
                                 </p>
                             </div>
 
                             <div class="grid gap-2">
-                                <Label for="ws-color">Accent color</Label>
+                                <Label for="ws-color">Color de acento</Label>
                                 <div class="flex items-center gap-3">
                                     <input
                                         id="ws-color"
@@ -185,7 +190,7 @@ function save() {
 
                             <div class="flex items-center gap-4">
                                 <Button :disabled="submitting" type="submit"
-                                    >Save</Button
+                                    >Guardar</Button
                                 >
                             </div>
                         </form>
@@ -195,7 +200,7 @@ function save() {
                         <Heading
                             variant="small"
                             title="Logo"
-                            description="A small image used in place of the workspace initial."
+                            description="Una imagen pequeña que sustituye a la inicial del espacio de trabajo."
                         />
                         <div class="grid gap-2">
                             <input
@@ -205,7 +210,8 @@ function save() {
                                 class="block w-full rounded-md border border-input bg-transparent px-3 py-2 text-[12.5px] text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-[12.5px] file:text-muted-foreground"
                             />
                             <p class="text-[12px] text-muted-foreground">
-                                Uploads aren&rsquo;t wired up yet. Coming soon.
+                                La subida de archivos aún no está disponible.
+                                Próximamente.
                             </p>
                         </div>
 
@@ -215,7 +221,7 @@ function save() {
                             <Heading
                                 variant="small"
                                 title="Telegram"
-                                description="Publicación de actividad del workspace en Telegram."
+                                description="Publicación de la actividad del espacio de trabajo en Telegram."
                             />
                             <div class="space-y-6">
                                 <div class="grid gap-2">
@@ -226,17 +232,25 @@ function save() {
                                             type="checkbox"
                                             class="h-4 w-4 cursor-pointer rounded border border-input accent-primary"
                                         />
-                                        <Label for="tg-enabled" class="cursor-pointer">
-                                            Enviar la actividad de este workspace a Telegram
+                                        <Label
+                                            for="tg-enabled"
+                                            class="cursor-pointer"
+                                        >
+                                            Enviar la actividad de este espacio
+                                            de trabajo a Telegram
                                         </Label>
                                     </div>
-                                    <p class="text-[12px] text-muted-foreground">
-                                        Si está desactivado, la actividad de este workspace no se publica en el canal de Telegram.
+                                    <p
+                                        class="text-[12px] text-muted-foreground"
+                                    >
+                                        Si está desactivado, la actividad de
+                                        este espacio de trabajo no se publica en
+                                        el canal de Telegram.
                                     </p>
                                 </div>
 
                                 <div class="grid gap-2">
-                                    <Label for="tg-chat-id">Chat ID</Label>
+                                    <Label for="tg-chat-id">ID del chat</Label>
                                     <Input
                                         id="tg-chat-id"
                                         v-model="telegramChatId"
@@ -244,8 +258,11 @@ function save() {
                                         placeholder="–100123456789"
                                         class="font-mono text-[12.5px]"
                                     />
-                                    <p class="text-[12px] text-muted-foreground">
-                                        Déjalo vacío para usar el canal por defecto.
+                                    <p
+                                        class="text-[12px] text-muted-foreground"
+                                    >
+                                        Déjalo vacío para usar el canal por
+                                        defecto.
                                     </p>
                                 </div>
 
@@ -256,8 +273,10 @@ function save() {
                                             router.patch(
                                                 `/workspace/${ws!.slug}`,
                                                 {
-                                                    telegram_enabled: telegramEnabled,
-                                                    telegram_chat_id: telegramChatId,
+                                                    telegram_enabled:
+                                                        telegramEnabled,
+                                                    telegram_chat_id:
+                                                        telegramChatId,
                                                 },
                                                 { preserveScroll: true },
                                             )
@@ -273,8 +292,8 @@ function save() {
 
                         <Heading
                             variant="small"
-                            title="Danger zone"
-                            description="Irreversible actions for this workspace."
+                            title="Zona de peligro"
+                            description="Acciones irreversibles para este espacio de trabajo."
                         />
                         <div
                             class="rounded-md border border-destructive/30 bg-destructive/5 p-4"
@@ -284,17 +303,17 @@ function save() {
                             >
                                 <div>
                                     <p class="text-[13px] font-medium">
-                                        Delete workspace
+                                        Eliminar espacio de trabajo
                                     </p>
                                     <p
                                         class="text-[12px] text-muted-foreground"
                                     >
-                                        Permanently removes the workspace and
-                                        all of its data.
+                                        Elimina de forma permanente el espacio
+                                        de trabajo y todos sus datos.
                                     </p>
                                 </div>
                                 <Button variant="destructive" disabled
-                                    >Delete</Button
+                                    >Eliminar</Button
                                 >
                             </div>
                         </div>

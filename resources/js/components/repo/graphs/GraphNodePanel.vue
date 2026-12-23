@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { Check, Copy, X } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
-import { nodeColor } from '@/lib/graphs';
+import {
+    CHANGE_LABELS,
+    CONTEXT_LABELS,
+    enumLabel,
+    KIND_LABELS,
+    nodeColor,
+} from '@/lib/graphs';
 import type { GraphNodeData } from '@/lib/graphs';
 
 const props = defineProps<{ node: GraphNodeData }>();
@@ -19,26 +25,31 @@ const CHANGE_CLASSES: Record<string, string> = {
 
 const facts = computed(() =>
     [
-        ['File', props.node.file],
+        ['Archivo', props.node.file],
         ['Namespace', props.node.namespace],
         [
-            'Class',
+            'Clase',
             props.node.class
                 ? `${props.node.class}${props.node.class_type ? ` (${props.node.class_type})` : ''}`
                 : null,
         ],
-        ['Function', props.node.function],
-        ['Signature', props.node.signature],
-        ['Visibility', props.node.visibility],
+        ['Función', props.node.function],
+        ['Firma', props.node.signature],
+        ['Visibilidad', props.node.visibility],
         [
-            'Resource',
+            'Recurso',
             props.node.resource_type
                 ? `${props.node.resource_type} · ${props.node.resource_name}`
                 : null,
         ],
-        ['Context', props.node.context],
-        ['Role', props.node.role],
-        ['Graphs', props.node.graphs > 0 ? String(props.node.graphs) : null],
+        [
+            'Contexto',
+            props.node.context
+                ? enumLabel(CONTEXT_LABELS, props.node.context)
+                : null,
+        ],
+        ['Rol', props.node.role],
+        ['Grafos', props.node.graphs > 0 ? String(props.node.graphs) : null],
     ].filter(
         (row): row is [string, string] => row[1] !== null && row[1] !== '',
     ),
@@ -58,7 +69,7 @@ async function copyKey(): Promise<void> {
 <template>
     <aside
         class="flex max-h-full flex-col overflow-hidden rounded-lg border border-border bg-background/95 shadow-lg backdrop-blur"
-        aria-label="Node details"
+        aria-label="Detalles del nodo"
     >
         <header
             class="flex items-start gap-2 border-b border-border px-3 py-2.5"
@@ -72,19 +83,19 @@ async function copyKey(): Promise<void> {
                     {{ node.label }}
                 </p>
                 <p class="text-[11.5px] text-muted-foreground">
-                    {{ node.kind }}
+                    {{ enumLabel(KIND_LABELS, node.kind) }}
                     <span
                         v-if="node.change"
                         :class="CHANGE_CLASSES[node.change]"
                     >
-                        · {{ node.change }}</span
+                        · {{ enumLabel(CHANGE_LABELS, node.change) }}</span
                     >
                 </p>
             </div>
             <button
                 type="button"
                 class="rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                aria-label="Close node details"
+                aria-label="Cerrar detalles del nodo"
                 @click="emit('close')"
             >
                 <X class="size-3.5" />
@@ -95,7 +106,7 @@ async function copyKey(): Promise<void> {
             <button
                 type="button"
                 class="flex w-full items-center gap-1.5 rounded-md border border-border px-2 py-1 text-left font-mono text-[11px] break-all text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                :title="copied ? 'Copied' : 'Copy canonical key'"
+                :title="copied ? 'Copiado' : 'Copiar clave canónica'"
                 @click="copyKey"
             >
                 <component
@@ -120,7 +131,7 @@ async function copyKey(): Promise<void> {
                 <p
                     class="text-[11px] tracking-wide text-muted-foreground uppercase"
                 >
-                    Description
+                    Descripción
                 </p>
                 <p class="text-foreground">{{ node.description }}</p>
             </div>
@@ -128,7 +139,7 @@ async function copyKey(): Promise<void> {
                 <p
                     class="text-[11px] tracking-wide text-muted-foreground uppercase"
                 >
-                    Purpose
+                    Propósito
                 </p>
                 <p class="text-foreground">{{ node.purpose }}</p>
             </div>
@@ -136,7 +147,7 @@ async function copyKey(): Promise<void> {
                 <p
                     class="text-[11px] tracking-wide text-muted-foreground uppercase"
                 >
-                    Summary
+                    Resumen
                 </p>
                 <p class="text-foreground">{{ node.summary }}</p>
             </div>

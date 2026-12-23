@@ -122,8 +122,8 @@ function add(candidate: Candidate) {
             <DialogHeader>
                 <DialogTitle>Añadir miembro</DialogTitle>
                 <DialogDescription>
-                    Elige un miembro del workspace y asígnale un rol en el
-                    equipo.
+                    Elige un miembro del espacio de trabajo y asígnale un rol en
+                    el equipo.
                 </DialogDescription>
             </DialogHeader>
 
@@ -170,7 +170,7 @@ function add(candidate: Candidate) {
                         class="rounded-md border border-border bg-card px-2 py-1 text-[12px] outline-none"
                     >
                         <option value="member">Miembro</option>
-                        <option value="lead">Lead</option>
+                        <option value="lead">Responsable</option>
                     </select>
                     <Button
                         size="sm"
@@ -190,7 +190,7 @@ function add(candidate: Candidate) {
                 v-else
                 class="py-8 text-center text-[13px] text-muted-foreground"
             >
-                No hay miembros del workspace disponibles para añadir.
+                No hay miembros del espacio de trabajo disponibles para añadir.
             </p>
         </DialogContent>
     </Dialog>

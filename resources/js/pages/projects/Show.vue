@@ -61,6 +61,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { useFavourites } from '@/composables/useFavourites';
 import { safeHref } from '@/lib/safeHref';
+import { ENTITY_COLOR } from '@/lib/palette';
 import { startedProgressByState } from '@/lib/states';
 
 type Project = {
@@ -235,11 +236,11 @@ const PROJECT_STATES = [
 ] as const;
 const STATE_LABELS: Record<string, string> = {
     backlog: 'Backlog',
-    planned: 'Planned',
-    started: 'In progress',
-    paused: 'Paused',
-    completed: 'Completed',
-    canceled: 'Canceled',
+    planned: 'Planificado',
+    started: 'En curso',
+    paused: 'En pausa',
+    completed: 'Completado',
+    canceled: 'Cancelado',
 };
 
 const TYPE_RANK: Record<string, number> = {
@@ -322,7 +323,7 @@ function fmtDate(iso: string | null): string {
         return '—';
     }
 
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString('es-ES', {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
@@ -333,7 +334,7 @@ function fmtShort(iso: string | null): string {
         return '';
     }
 
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString('es-ES', {
         month: 'short',
         day: 'numeric',
     });
@@ -409,6 +410,11 @@ function projectStateLabel() {
 
 // ---- Right-rail Progress > tabs ----
 const progressTab = ref<'assignees' | 'labels' | 'cycles'>('assignees');
+const PROGRESS_TAB_LABELS: Record<'assignees' | 'labels' | 'cycles', string> = {
+    assignees: 'Responsables',
+    labels: 'Etiquetas',
+    cycles: 'Sprints',
+};
 
 const burndownIdealPoints = '12,18 244,122';
 const burndownActualPoints = computed<string>(() => {
@@ -448,7 +454,7 @@ function donutStroke(percent: number): string {
     }
 
     if (percent > 0) {
-        return '#6366f1';
+        return ENTITY_COLOR;
     }
 
     return '#a1a1aa';
@@ -479,11 +485,11 @@ function setLead(userId: number | null) {
     patchProject({ lead_user_id: userId });
 }
 const PRIORITY_LABELS: Record<number, string> = {
-    0: 'No priority',
-    1: 'Urgent',
-    2: 'High',
-    3: 'Medium',
-    4: 'Low',
+    0: 'Sin prioridad',
+    1: 'Urgente',
+    2: 'Alta',
+    3: 'Media',
+    4: 'Baja',
 };
 const PRIORITY_ORDER = [1, 2, 3, 4, 0];
 function setPriority(p: number) {
@@ -585,7 +591,7 @@ async function quickCreateLabel() {
             const err = await res.json().catch(() => ({}));
             toast.error(
                 (err?.message as string | undefined) ??
-                    'Could not create label',
+                    'No se pudo crear la etiqueta',
             );
 
             return;
@@ -600,12 +606,14 @@ async function quickCreateLabel() {
             {
                 preserveScroll: true,
                 onSuccess: () => {
-                    toast.success(`Created and attached "${created.name}"`);
+                    toast.success(
+                        `Etiqueta «${created.name}» creada y añadida`,
+                    );
                 },
             },
         );
     } catch {
-        toast.error('Could not create label');
+        toast.error('No se pudo crear la etiqueta');
     } finally {
         labelCreating.value = false;
     }
@@ -640,7 +648,7 @@ const planUploadedLabel = computed<string | null>(() => {
     }
 
     try {
-        return new Date(at).toLocaleString();
+        return new Date(at).toLocaleString('es-ES');
     } catch {
         return at;
     }
@@ -668,12 +676,13 @@ function onResourceFile(e: Event) {
             preserveScroll: true,
             forceFormData: true,
             onSuccess: () => {
-                toast.success(`Uploaded "${file.name}"`);
+                toast.success(`«${file.name}» subido`);
             },
             onError: (errors) => {
                 const first = Object.values(errors)[0];
                 toast.error(
-                    (first as string | undefined) ?? 'Could not upload file',
+                    (first as string | undefined) ??
+                        'No se pudo subir el archivo',
                 );
             },
             onFinish: () => {
@@ -702,7 +711,7 @@ function submitLink() {
     const url = linkForm.value.url.trim();
 
     if (!name || !url) {
-        linkError.value = 'Name and URL are required.';
+        linkError.value = 'El nombre y la URL son obligatorios.';
 
         return;
     }
@@ -715,12 +724,12 @@ function submitLink() {
             preserveScroll: true,
             onSuccess: () => {
                 linkDialogOpen.value = false;
-                toast.success(`Saved "${name}"`);
+                toast.success(`«${name}» guardado`);
             },
             onError: (errors) => {
                 linkError.value =
                     (Object.values(errors)[0] as string | undefined) ??
-                    'Could not save link.';
+                    'No se pudo guardar el enlace.';
             },
             onFinish: () => {
                 linkSubmitting.value = false;
@@ -733,7 +742,7 @@ function deleteResource(id: number, name: string) {
     router.delete(`/projects/${props.project.slug}/resources/${id}`, {
         preserveScroll: true,
         onSuccess: () => {
-            toast.success(`Removed "${name}"`);
+            toast.success(`«${name}» eliminado`);
         },
     });
 }
@@ -976,7 +985,7 @@ function openMilestoneDialog() {
 }
 function submitMilestone() {
     if (!milestoneForm.value.name.trim()) {
-        milestoneError.value = 'Name is required.';
+        milestoneError.value = 'El nombre es obligatorio.';
 
         return;
     }
@@ -999,12 +1008,12 @@ function submitMilestone() {
         preserveScroll: true,
         onSuccess: () => {
             milestoneDialogOpen.value = false;
-            toast.success('Milestone created');
+            toast.success('Hito creado');
         },
         onError: (errors) => {
             const first = Object.values(errors)[0];
             milestoneError.value =
-                (first as string | undefined) ?? 'Could not create milestone.';
+                (first as string | undefined) ?? 'No se pudo crear el hito.';
         },
         onFinish: () => {
             milestoneSubmitting.value = false;
@@ -1028,10 +1037,10 @@ function confirmDelete() {
         preserveScroll: false,
         onSuccess: () => {
             deleteDialogOpen.value = false;
-            toast.success(`Moved "${props.project.name}" to Trash`);
+            toast.success(`«${props.project.name}» movido a la papelera`);
         },
         onError: () => {
-            toast.error('Could not delete project');
+            toast.error('No se pudo eliminar el proyecto');
         },
         onFinish: () => {
             deleteSubmitting.value = false;
@@ -1151,7 +1160,7 @@ watch(
                         class="flex size-4 items-center justify-center rounded-md text-[9px] font-semibold text-white"
                         :style="{
                             backgroundColor:
-                                teamForBreadcrumb.color || '#6366f1',
+                                teamForBreadcrumb.color || ENTITY_COLOR,
                         }"
                     >
                         {{ teamForBreadcrumb.key.charAt(0) }}
@@ -1174,8 +1183,16 @@ watch(
                             ? 'text-amber-400'
                             : 'text-muted-foreground hover:text-foreground',
                     ]"
-                    :aria-label="isFavourite ? 'Unfavourite' : 'Favourite'"
-                    :title="isFavourite ? 'Unfavourite' : 'Favourite'"
+                    :aria-label="
+                        isFavourite
+                            ? 'Quitar de favoritos'
+                            : 'Añadir a favoritos'
+                    "
+                    :title="
+                        isFavourite
+                            ? 'Quitar de favoritos'
+                            : 'Añadir a favoritos'
+                    "
                     @click="toggleFavourite"
                 >
                     <Star
@@ -1188,8 +1205,8 @@ watch(
                 <button
                     type="button"
                     class="rounded-md p-1.5 hover:bg-accent hover:text-foreground"
-                    aria-label="Copy link"
-                    title="Copy link"
+                    aria-label="Copiar enlace"
+                    title="Copiar enlace"
                     @click="copyLink"
                 >
                     <LinkIcon class="size-3.5" />
@@ -1197,7 +1214,7 @@ watch(
                 <button
                     type="button"
                     class="rounded-md p-1.5 hover:bg-accent hover:text-foreground"
-                    aria-label="Notifications"
+                    aria-label="Notificaciones"
                 >
                     <Bell class="size-3.5" />
                 </button>
@@ -1205,10 +1222,14 @@ watch(
                     type="button"
                     class="rounded-md p-1.5 hover:bg-accent hover:text-foreground"
                     :aria-label="
-                        railCollapsed ? 'Show right rail' : 'Hide right rail'
+                        railCollapsed
+                            ? 'Mostrar panel lateral'
+                            : 'Ocultar panel lateral'
                     "
                     :title="
-                        railCollapsed ? 'Show right rail' : 'Hide right rail'
+                        railCollapsed
+                            ? 'Mostrar panel lateral'
+                            : 'Ocultar panel lateral'
                     "
                     @click="toggleRail"
                 >
@@ -1222,21 +1243,21 @@ watch(
                         <button
                             type="button"
                             class="rounded-md p-1.5 hover:bg-accent hover:text-foreground"
-                            aria-label="More"
+                            aria-label="Más"
                         >
                             <MoreHorizontal class="size-3.5" />
                         </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" class="w-48">
-                        <DropdownMenuItem disabled>Duplicate</DropdownMenuItem>
-                        <DropdownMenuItem disabled>Archive</DropdownMenuItem>
+                        <DropdownMenuItem disabled>Duplicar</DropdownMenuItem>
+                        <DropdownMenuItem disabled>Archivar</DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
                             class="text-rose-400 focus:text-rose-400"
                             @select="openDeleteDialog"
                         >
                             <Trash2 class="size-3.5" />
-                            Delete project
+                            Eliminar proyecto
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
@@ -1247,7 +1268,9 @@ watch(
         <div
             class="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4"
         >
-            <nav class="flex items-center gap-1 py-2 text-[12.5px]">
+            <nav
+                class="-mx-4 flex min-w-0 items-center gap-1 overflow-x-auto px-4 py-2 text-[12.5px] whitespace-nowrap"
+            >
                 <Link
                     :href="tabHref('overview')"
                     :class="[
@@ -1256,7 +1279,7 @@ watch(
                             ? 'bg-accent text-foreground'
                             : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
                     ]"
-                    >Overview</Link
+                    >Resumen</Link
                 >
                 <Link
                     :href="tabHref('activity')"
@@ -1266,7 +1289,7 @@ watch(
                             ? 'bg-accent text-foreground'
                             : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
                     ]"
-                    >Activity</Link
+                    >Actividad</Link
                 >
                 <Link
                     :href="tabHref('issues')"
@@ -1276,7 +1299,7 @@ watch(
                             ? 'bg-accent text-foreground'
                             : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
                     ]"
-                    >Issues</Link
+                    >Tareas</Link
                 >
                 <Link
                     :href="tabHref('milestones')"
@@ -1286,7 +1309,7 @@ watch(
                             ? 'bg-accent text-foreground'
                             : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
                     ]"
-                    >Milestones</Link
+                    >Hitos</Link
                 >
                 <Link
                     :href="tabHref('graphs')"
@@ -1296,7 +1319,7 @@ watch(
                             ? 'bg-accent text-foreground'
                             : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
                     ]"
-                    >Graphs</Link
+                    >Grafos</Link
                 >
             </nav>
         </div>
@@ -1348,7 +1371,7 @@ watch(
                     <div
                         class="mt-6 flex flex-wrap items-center gap-2 text-[12.5px]"
                     >
-                        <span class="text-muted-foreground">Properties</span>
+                        <span class="text-muted-foreground">Propiedades</span>
 
                         <!-- Status chip -->
                         <DropdownMenu>
@@ -1365,7 +1388,7 @@ watch(
                             </DropdownMenuTrigger>
                             <DropdownMenuContent class="w-44">
                                 <DropdownMenuLabel
-                                    >Set status</DropdownMenuLabel
+                                    >Cambiar estado</DropdownMenuLabel
                                 >
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem
@@ -1408,14 +1431,16 @@ watch(
                                         class="size-3.5 rounded-full border border-dashed border-border"
                                     ></span>
                                     <span>{{
-                                        project.lead?.name ?? 'No lead'
+                                        project.lead?.name ?? 'Sin responsable'
                                     }}</span>
                                 </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent
                                 class="max-h-72 w-56 overflow-y-auto"
                             >
-                                <DropdownMenuLabel>Set lead</DropdownMenuLabel>
+                                <DropdownMenuLabel
+                                    >Elegir responsable</DropdownMenuLabel
+                                >
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem @select="setLead(null)">
                                     <span
@@ -1424,7 +1449,7 @@ watch(
                                         <span
                                             class="size-3.5 rounded-full border border-dashed border-border"
                                         ></span>
-                                        No lead
+                                        Sin responsable
                                     </span>
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
@@ -1452,7 +1477,7 @@ watch(
                                     "
                                     disabled
                                 >
-                                    No workspace members
+                                    No hay miembros en el espacio de trabajo
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
@@ -1474,7 +1499,7 @@ watch(
                                     <span v-if="project.target_date">{{
                                         fmtDate(project.target_date)
                                     }}</span>
-                                    <span v-else>Set dates</span>
+                                    <span v-else>Fijar fechas</span>
                                 </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent
@@ -1485,7 +1510,7 @@ watch(
                                     <div class="space-y-1">
                                         <label
                                             class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
-                                            >Start</label
+                                            >Fecha de inicio</label
                                         >
                                         <input
                                             type="date"
@@ -1504,7 +1529,7 @@ watch(
                                     <div class="space-y-1">
                                         <label
                                             class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
-                                            >Target</label
+                                            >Fecha objetivo</label
                                         >
                                         <input
                                             type="date"
@@ -1529,11 +1554,11 @@ watch(
                             v-for="t in project.teams"
                             :key="t.id"
                             class="inline-flex items-center gap-1 rounded-md border border-border bg-card px-2 py-0.5 text-[12px]"
-                            :title="`${t.name} (read-only — TODO: edit teams endpoint)`"
+                            :title="`${t.name} (solo lectura)`"
                         >
                             <Package
                                 class="size-3"
-                                :style="{ color: t.color || '#6366f1' }"
+                                :style="{ color: t.color || ENTITY_COLOR }"
                             />
                             <span class="text-foreground">{{ t.key }}</span>
                         </span>
@@ -1550,7 +1575,7 @@ watch(
                                 class="inline-flex items-center gap-1 rounded border border-border bg-card px-1.5 py-0.5 text-[10px] tracking-normal text-muted-foreground normal-case"
                                 :title="
                                     planUploadedLabel
-                                        ? `Uploaded ${planUploadedLabel}`
+                                        ? `Subido el ${planUploadedLabel}`
                                         : undefined
                                 "
                             >
@@ -1564,8 +1589,8 @@ watch(
                             v-if="!project.latest_plan"
                             class="rounded-md border border-dashed border-border px-3 py-3 text-[12.5px] text-muted-foreground"
                         >
-                            No plan attached yet. Plans are uploaded by Claude
-                            through MCP.
+                            Aún no hay ningún plan. Claude sube los planes a
+                            través de MCP.
                         </div>
 
                         <div
@@ -1588,7 +1613,7 @@ watch(
                                     rel="noopener noreferrer"
                                     class="text-[11.5px] hover:text-foreground hover:underline"
                                 >
-                                    Download
+                                    Descargar
                                 </a>
                             </div>
 
@@ -1607,7 +1632,7 @@ watch(
                         <div
                             class="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                         >
-                            Resources
+                            Recursos
                         </div>
                         <input
                             ref="resourceFileInput"
@@ -1660,8 +1685,8 @@ watch(
                                 <button
                                     type="button"
                                     class="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-accent hover:text-rose-400"
-                                    :aria-label="`Remove ${r.name}`"
-                                    :title="`Remove ${r.name}`"
+                                    :aria-label="`Quitar ${r.name}`"
+                                    :title="`Quitar ${r.name}`"
                                     @click="deleteResource(r.id, r.name)"
                                 >
                                     <X class="size-3.5" />
@@ -1682,19 +1707,19 @@ watch(
                                     <Plus v-else class="size-3.5" />
                                     {{
                                         resourceUploading
-                                            ? 'Uploading…'
-                                            : 'Add document or link…'
+                                            ? 'Subiendo…'
+                                            : 'Añadir documento o enlace…'
                                     }}
                                 </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="start" class="w-52">
                                 <DropdownMenuItem @select="pickFile">
                                     <Upload class="size-3.5" />
-                                    Upload file
+                                    Subir archivo
                                 </DropdownMenuItem>
                                 <DropdownMenuItem @select="openLinkDialog">
                                     <LinkIcon class="size-3.5" />
-                                    Add link
+                                    Añadir enlace
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
@@ -1704,7 +1729,7 @@ watch(
                     <div
                         class="mt-6 flex items-center justify-center rounded-md border border-border bg-muted/30 px-4 py-6 text-[13px] text-muted-foreground"
                     >
-                        Write first project update
+                        Escribe la primera actualización del proyecto
                     </div>
 
                     <!-- Description -->
@@ -1712,13 +1737,13 @@ watch(
                         <div
                             class="mb-3 flex items-center gap-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                         >
-                            Description <ChevronDown class="size-3" />
+                            Descripción <ChevronDown class="size-3" />
                         </div>
                         <template v-if="editingDesc">
                             <RichEditor
                                 ref="descEditorRef"
                                 v-model="descDraft"
-                                placeholder="Describe the project…"
+                                placeholder="Describe el proyecto…"
                                 autofocus
                                 @blur="commitDesc"
                                 @submit="commitDesc"
@@ -1732,10 +1757,11 @@ watch(
                                         class="font-mono"
                                         >Enter</kbd
                                     >
-                                    to save
+                                    para guardar
                                 </span>
                                 <span>
-                                    <kbd class="font-mono">Esc</kbd> to cancel
+                                    <kbd class="font-mono">Esc</kbd> para
+                                    cancelar
                                 </span>
                                 <span
                                     v-if="descSaving"
@@ -1744,7 +1770,7 @@ watch(
                                     <span
                                         class="size-1.5 animate-pulse rounded-full bg-muted-foreground"
                                     ></span>
-                                    Saving…
+                                    Guardando…
                                 </span>
                             </div>
                         </template>
@@ -1760,7 +1786,7 @@ watch(
                             class="-mx-3 w-[calc(100%+1.5rem)] rounded-md px-3 py-2 text-left text-[14px] text-muted-foreground italic transition-colors hover:bg-accent/40"
                             @click="startEditDesc"
                         >
-                            Add a description…
+                            Añade una descripción…
                         </button>
                     </section>
 
@@ -1770,13 +1796,13 @@ watch(
                             <h3
                                 class="text-[12px] font-medium tracking-wide text-muted-foreground uppercase"
                             >
-                                Milestones
+                                Hitos
                             </h3>
                             <button
                                 type="button"
                                 class="rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                                aria-label="New milestone"
-                                title="New milestone"
+                                aria-label="Nuevo hito"
+                                title="Nuevo hito"
                                 @click="openMilestoneDialog"
                             >
                                 <Plus class="size-3.5" />
@@ -1802,10 +1828,10 @@ watch(
                                                 :style="{
                                                     color:
                                                         project.color ||
-                                                        '#6366f1',
+                                                        ENTITY_COLOR,
                                                     fill:
                                                         project.color ||
-                                                        '#6366f1',
+                                                        ENTITY_COLOR,
                                                 }"
                                             />
                                             <span
@@ -1835,8 +1861,8 @@ watch(
                             </li>
                         </ul>
                         <p v-else class="text-[12.5px] text-muted-foreground">
-                            Break the project into milestones to track progress
-                            in stages.
+                            Divide el proyecto en hitos para seguir su progreso
+                            por etapas.
                         </p>
                     </section>
                 </div>
@@ -1850,13 +1876,13 @@ watch(
                         <h2
                             class="mb-3 text-[12px] font-medium tracking-wide text-muted-foreground uppercase"
                         >
-                            Activity
+                            Actividad
                         </h2>
                         <div
                             v-if="!activities.length"
                             class="text-[13px] text-muted-foreground"
                         >
-                            No activity yet.
+                            Aún no hay actividad.
                         </div>
                         <ul v-else class="flex flex-col">
                             <ProjectActivityRow
@@ -1896,7 +1922,7 @@ watch(
                         class="flex h-full items-center justify-center px-6 py-12 text-center"
                     >
                         <p class="text-sm text-muted-foreground">
-                            No issues in this project.
+                            No hay tareas en este proyecto.
                         </p>
                     </div>
                     <section v-for="group in grouped" :key="group.state.name">
@@ -1931,8 +1957,8 @@ watch(
                             }}</span>
                             <span
                                 class="ml-auto rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                                aria-label="New issue"
-                                title="New issue"
+                                aria-label="Nueva tarea"
+                                title="Nueva tarea"
                                 @click.stop="openComposer(group.state.name)"
                             >
                                 <Plus class="size-3.5" />
@@ -1961,7 +1987,7 @@ watch(
                                     ref="composerInput"
                                     v-model="composerTitle"
                                     type="text"
-                                    placeholder="Issue title"
+                                    placeholder="Título de la tarea"
                                     class="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
                                     :disabled="composerSubmitting"
                                     @keydown.escape="cancelComposer"
@@ -1971,7 +1997,7 @@ watch(
                                     class="rounded-md px-2 py-0.5 text-[11.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
                                     @click="cancelComposer"
                                 >
-                                    Cancel
+                                    Cancelar
                                 </button>
                                 <button
                                     type="submit"
@@ -1981,7 +2007,7 @@ watch(
                                         composerSubmitting
                                     "
                                 >
-                                    Create
+                                    Crear
                                 </button>
                             </form>
                         </div>
@@ -2058,7 +2084,7 @@ watch(
                                 :aria-expanded="!sectionCollapsed.properties"
                                 @click="toggleSection('properties')"
                             >
-                                Properties
+                                Propiedades
                                 <component
                                     :is="
                                         sectionCollapsed.properties
@@ -2071,7 +2097,7 @@ watch(
                             <button
                                 type="button"
                                 class="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                                aria-label="Add property"
+                                aria-label="Añadir propiedad"
                             >
                                 <Plus class="size-3" />
                             </button>
@@ -2082,7 +2108,7 @@ watch(
                         >
                             <!-- Status -->
                             <dt class="text-[12.5px] text-muted-foreground">
-                                Status
+                                Estado
                             </dt>
                             <dd>
                                 <DropdownMenu>
@@ -2121,7 +2147,7 @@ watch(
 
                             <!-- Priority -->
                             <dt class="text-[12.5px] text-muted-foreground">
-                                Priority
+                                Prioridad
                             </dt>
                             <dd>
                                 <DropdownMenu>
@@ -2141,7 +2167,7 @@ watch(
                                             <span>{{
                                                 PRIORITY_LABELS[
                                                     project.priority
-                                                ] ?? 'No priority'
+                                                ] ?? 'Sin prioridad'
                                             }}</span>
                                         </button>
                                     </DropdownMenuTrigger>
@@ -2167,7 +2193,7 @@ watch(
 
                             <!-- Lead -->
                             <dt class="text-[12.5px] text-muted-foreground">
-                                Lead
+                                Responsable
                             </dt>
                             <dd>
                                 <DropdownMenu>
@@ -2196,7 +2222,7 @@ watch(
                                             >
                                                 {{
                                                     project.lead?.name ??
-                                                    'No lead'
+                                                    'Sin responsable'
                                                 }}
                                             </span>
                                         </button>
@@ -2213,7 +2239,7 @@ watch(
                                                 <span
                                                     class="size-3.5 rounded-full border border-dashed border-border"
                                                 ></span>
-                                                No lead
+                                                Sin responsable
                                             </span>
                                         </DropdownMenuItem>
                                         <DropdownMenuItem
@@ -2240,7 +2266,7 @@ watch(
 
                             <!-- Members -->
                             <dt class="text-[12.5px] text-muted-foreground">
-                                Members
+                                Miembros
                             </dt>
                             <dd>
                                 <DropdownMenu>
@@ -2288,7 +2314,7 @@ watch(
                                                 />
                                                 <span
                                                     class="text-muted-foreground"
-                                                    >Add members</span
+                                                    >Añadir miembros</span
                                                 >
                                             </template>
                                         </button>
@@ -2297,7 +2323,8 @@ watch(
                                         class="max-h-72 w-60 overflow-y-auto"
                                     >
                                         <DropdownMenuLabel
-                                            >Project members</DropdownMenuLabel
+                                            >Miembros del
+                                            proyecto</DropdownMenuLabel
                                         >
                                         <DropdownMenuSeparator />
                                         <DropdownMenuItem
@@ -2319,7 +2346,7 @@ watch(
                                             </span>
                                             <span
                                                 class="ml-2 text-[11px] text-muted-foreground"
-                                                >Remove</span
+                                                >Quitar</span
                                             >
                                         </DropdownMenuItem>
                                         <template
@@ -2330,7 +2357,8 @@ watch(
                                         >
                                             <DropdownMenuSeparator />
                                             <DropdownMenuLabel
-                                                >Add member</DropdownMenuLabel
+                                                >Añadir
+                                                miembro</DropdownMenuLabel
                                             >
                                             <DropdownMenuItem
                                                 v-for="u in available_members"
@@ -2355,7 +2383,8 @@ watch(
                                             v-else-if="!project.members.length"
                                             disabled
                                         >
-                                            No workspace members
+                                            No hay miembros en el espacio de
+                                            trabajo
                                         </DropdownMenuItem>
                                     </DropdownMenuContent>
                                 </DropdownMenu>
@@ -2363,7 +2392,7 @@ watch(
 
                             <!-- Dates: 📅 start → 🚩 target -->
                             <dt class="text-[12.5px] text-muted-foreground">
-                                Dates
+                                Fechas
                             </dt>
                             <dd>
                                 <DropdownMenu>
@@ -2388,7 +2417,7 @@ watch(
                                                 class="inline-flex items-center gap-1 rounded-md border border-dashed border-border px-1.5 py-0.5 text-muted-foreground"
                                             >
                                                 <Calendar class="size-3" />
-                                                Start
+                                                Inicio
                                             </span>
                                             <span class="text-muted-foreground"
                                                 >→</span
@@ -2411,7 +2440,7 @@ watch(
                                                 class="inline-flex items-center gap-1 rounded-md border border-dashed border-border px-1.5 py-0.5 text-muted-foreground"
                                             >
                                                 <Flag class="size-3" />
-                                                Target
+                                                Fecha objetivo
                                             </span>
                                         </button>
                                     </DropdownMenuTrigger>
@@ -2420,7 +2449,7 @@ watch(
                                             <div class="space-y-1">
                                                 <label
                                                     class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
-                                                    >Start</label
+                                                    >Fecha de inicio</label
                                                 >
                                                 <input
                                                     type="date"
@@ -2441,7 +2470,7 @@ watch(
                                             <div class="space-y-1">
                                                 <label
                                                     class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
-                                                    >Target</label
+                                                    >Fecha objetivo</label
                                                 >
                                                 <input
                                                     type="date"
@@ -2467,11 +2496,11 @@ watch(
 
                             <!-- Teams (read-only) -->
                             <dt class="text-[12.5px] text-muted-foreground">
-                                Teams
+                                Equipos
                             </dt>
                             <dd
                                 class="flex flex-wrap gap-1"
-                                title="TODO: edit teams endpoint not implemented yet"
+                                title="Los equipos aún no se pueden editar desde aquí"
                             >
                                 <span
                                     v-for="t in project.teams"
@@ -2480,7 +2509,9 @@ watch(
                                 >
                                     <Package
                                         class="size-3"
-                                        :style="{ color: t.color || '#6366f1' }"
+                                        :style="{
+                                            color: t.color || ENTITY_COLOR,
+                                        }"
                                     />
                                     <span class="text-foreground">{{
                                         t.key
@@ -2490,7 +2521,7 @@ watch(
 
                             <!-- Labels -->
                             <dt class="text-[12.5px] text-muted-foreground">
-                                Labels
+                                Etiquetas
                             </dt>
                             <dd>
                                 <DropdownMenu v-model:open="labelMenuOpen">
@@ -2513,7 +2544,7 @@ watch(
                                                 />
                                                 <span
                                                     class="text-muted-foreground"
-                                                    >Add label</span
+                                                    >Añadir etiqueta</span
                                                 >
                                             </template>
                                         </button>
@@ -2522,7 +2553,7 @@ watch(
                                         <div class="border-b border-border p-2">
                                             <Input
                                                 v-model="labelQuery"
-                                                placeholder="Search or create…"
+                                                placeholder="Buscar o crear…"
                                                 class="h-7 text-[12.5px]"
                                                 @keydown.enter.prevent="
                                                     quickCreateLabel
@@ -2545,7 +2576,7 @@ watch(
                                                 />
                                                 <span
                                                     class="text-[11px] text-muted-foreground"
-                                                    >Remove</span
+                                                    >Quitar</span
                                                 >
                                             </button>
                                             <div
@@ -2579,7 +2610,7 @@ watch(
                                             >
                                                 <Plus class="size-3.5" />
                                                 <span>
-                                                    Create label
+                                                    Crear etiqueta
                                                     <span class="font-medium"
                                                         >“{{
                                                             labelQuery.trim()
@@ -2595,8 +2626,8 @@ watch(
                                                 "
                                                 class="px-2 py-2 text-[12px] text-muted-foreground"
                                             >
-                                                No labels yet — type a name to
-                                                create one.
+                                                Aún no hay etiquetas: escribe un
+                                                nombre para crear una.
                                             </p>
                                         </div>
                                     </DropdownMenuContent>
@@ -2616,7 +2647,7 @@ watch(
                                 :aria-expanded="!sectionCollapsed.github"
                                 @click="toggleSection('github')"
                             >
-                                Linked branches &amp; PRs
+                                Ramas y PR vinculados
                                 <component
                                     :is="
                                         sectionCollapsed.github
@@ -2649,7 +2680,7 @@ watch(
                                 :aria-expanded="!sectionCollapsed.milestones"
                                 @click="toggleSection('milestones')"
                             >
-                                Milestones
+                                Hitos
                                 <component
                                     :is="
                                         sectionCollapsed.milestones
@@ -2662,8 +2693,8 @@ watch(
                             <button
                                 type="button"
                                 class="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-                                aria-label="Add milestone"
-                                title="Add milestone"
+                                aria-label="Añadir hito"
+                                title="Añadir hito"
                                 @click="openMilestoneDialog"
                             >
                                 <Plus class="size-3" />
@@ -2685,8 +2716,9 @@ watch(
                                     <Diamond
                                         class="size-3 shrink-0"
                                         :style="{
-                                            color: project.color || '#6366f1',
-                                            fill: project.color || '#6366f1',
+                                            color:
+                                                project.color || ENTITY_COLOR,
+                                            fill: project.color || ENTITY_COLOR,
                                         }"
                                     />
                                     <div class="min-w-0 flex-1">
@@ -2698,7 +2730,7 @@ watch(
                                         <div
                                             class="text-[11px] text-muted-foreground"
                                         >
-                                            {{ ms.percent }}% of
+                                            {{ ms.percent }}% de
                                             {{ ms.issue_count }}
                                         </div>
                                     </div>
@@ -2716,8 +2748,8 @@ watch(
                             v-else-if="!sectionCollapsed.milestones"
                             class="text-[12.5px] leading-[18px] text-muted-foreground"
                         >
-                            Add milestones to organize work within your project
-                            and break it into more granular stages.
+                            Añade hitos para organizar el trabajo del proyecto y
+                            dividirlo en etapas más concretas.
                         </p>
                     </section>
 
@@ -2732,7 +2764,7 @@ watch(
                                 :aria-expanded="!sectionCollapsed.progress"
                                 @click="toggleSection('progress')"
                             >
-                                Progress
+                                Progreso
                                 <component
                                     :is="
                                         sectionCollapsed.progress
@@ -2756,7 +2788,7 @@ watch(
                                         <span
                                             class="size-1.5 rounded-sm bg-zinc-500"
                                         ></span>
-                                        Scope
+                                        Alcance
                                     </div>
                                     <div
                                         class="mt-1 text-[16px] font-semibold tabular-nums"
@@ -2773,7 +2805,7 @@ watch(
                                         <span
                                             class="size-1.5 rounded-sm bg-amber-400"
                                         ></span>
-                                        Started
+                                        En curso
                                     </div>
                                     <div
                                         class="mt-1 text-[16px] font-semibold tabular-nums"
@@ -2788,9 +2820,9 @@ watch(
                                         class="flex items-center gap-1.5 text-[11px] text-muted-foreground"
                                     >
                                         <span
-                                            class="size-1.5 rounded-sm bg-indigo-500"
+                                            class="size-1.5 rounded-sm bg-primary"
                                         ></span>
-                                        Done
+                                        Hecho
                                     </div>
                                     <div
                                         class="mt-1 text-[16px] font-semibold tabular-nums"
@@ -2848,7 +2880,7 @@ watch(
                                     <polyline
                                         :points="burndownActualPoints"
                                         fill="none"
-                                        stroke="#6366f1"
+                                        :stroke="ENTITY_COLOR"
                                         stroke-width="1.5"
                                         stroke-linecap="round"
                                         stroke-linejoin="round"
@@ -2882,13 +2914,13 @@ watch(
                                     type="button"
                                     @click="progressTab = t"
                                     :class="[
-                                        'rounded-md px-2 py-1 text-[12px] capitalize transition-colors',
+                                        'rounded-md px-2 py-1 text-[12px] transition-colors',
                                         progressTab === t
                                             ? 'bg-accent text-foreground'
                                             : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
                                     ]"
                                 >
-                                    {{ t }}
+                                    {{ PROGRESS_TAB_LABELS[t] }}
                                 </button>
                             </div>
 
@@ -2901,7 +2933,7 @@ watch(
                                         v-if="!assignees.length"
                                         class="text-[12.5px] text-muted-foreground"
                                     >
-                                        No assignees yet.
+                                        Aún no hay responsables.
                                     </li>
                                     <li
                                         v-for="(row, i) in assignees"
@@ -2927,7 +2959,7 @@ watch(
                                                 {{
                                                     row.user
                                                         ? row.user.name
-                                                        : 'Unassigned'
+                                                        : 'Sin asignar'
                                                 }}
                                             </span>
                                         </div>
@@ -2937,7 +2969,7 @@ watch(
                                             <span
                                                 class="text-[11px] text-muted-foreground tabular-nums"
                                             >
-                                                {{ row.percent }}% of
+                                                {{ row.percent }}% de
                                                 {{ row.total }}
                                             </span>
                                             <svg
@@ -2977,7 +3009,7 @@ watch(
                                     v-else
                                     class="text-[12.5px] text-muted-foreground"
                                 >
-                                    Coming soon
+                                    Próximamente
                                 </p>
                             </div>
 
@@ -2985,7 +3017,7 @@ watch(
                                 class="mt-3 flex items-center justify-between gap-2 border-t border-border pt-2"
                             >
                                 <span class="text-[12px] text-muted-foreground"
-                                    >{{ progress.percent }}% complete</span
+                                    >{{ progress.percent }}% completado</span
                                 >
                                 <svg
                                     width="14"
@@ -3024,10 +3056,10 @@ watch(
         <Dialog v-model:open="milestoneDialogOpen">
             <DialogContent class="sm:max-w-[480px]">
                 <DialogHeader>
-                    <DialogTitle>New milestone</DialogTitle>
+                    <DialogTitle>Nuevo hito</DialogTitle>
                     <DialogDescription>
-                        Break the project into milestones to track progress in
-                        stages.
+                        Divide el proyecto en hitos para seguir su progreso por
+                        etapas.
                     </DialogDescription>
                 </DialogHeader>
                 <form class="space-y-4" @submit.prevent="submitMilestone">
@@ -3035,13 +3067,13 @@ watch(
                         <label
                             class="text-[12px] font-medium text-foreground"
                             for="ms-name"
-                            >Name</label
+                            >Nombre</label
                         >
                         <Input
                             id="ms-name"
                             v-model="milestoneForm.name"
                             type="text"
-                            placeholder="e.g. v1 launch"
+                            placeholder="p. ej., Lanzamiento de la v1"
                             class="h-8 text-[13px]"
                             autofocus
                         />
@@ -3050,21 +3082,21 @@ watch(
                         <label
                             class="text-[12px] font-medium text-foreground"
                             for="ms-desc"
-                            >Description</label
+                            >Descripción</label
                         >
                         <textarea
                             id="ms-desc"
                             v-model="milestoneForm.description"
                             rows="3"
                             class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                            placeholder="What is delivered at this milestone?"
+                            placeholder="¿Qué se entrega en este hito?"
                         />
                     </div>
                     <div class="space-y-1">
                         <label
                             class="text-[12px] font-medium text-foreground"
                             for="ms-target"
-                            >Target date</label
+                            >Fecha objetivo</label
                         >
                         <input
                             id="ms-target"
@@ -3080,7 +3112,7 @@ watch(
                         <DialogClose
                             class="rounded-md px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                         >
-                            Cancel
+                            Cancelar
                         </DialogClose>
                         <button
                             type="submit"
@@ -3093,9 +3125,7 @@ watch(
                                 aria-hidden="true"
                             />
                             {{
-                                milestoneSubmitting
-                                    ? 'Creating…'
-                                    : 'Create milestone'
+                                milestoneSubmitting ? 'Creando…' : 'Crear hito'
                             }}
                         </button>
                     </DialogFooter>
@@ -3107,9 +3137,9 @@ watch(
         <Dialog v-model:open="linkDialogOpen">
             <DialogContent class="sm:max-w-[460px]">
                 <DialogHeader>
-                    <DialogTitle>Add link</DialogTitle>
+                    <DialogTitle>Añadir enlace</DialogTitle>
                     <DialogDescription>
-                        Save an external URL alongside this project.
+                        Guarda una URL externa junto a este proyecto.
                     </DialogDescription>
                 </DialogHeader>
                 <form class="space-y-4" @submit.prevent="submitLink">
@@ -3117,13 +3147,13 @@ watch(
                         <label
                             class="text-[12px] font-medium text-foreground"
                             for="link-name"
-                            >Name</label
+                            >Nombre</label
                         >
                         <Input
                             id="link-name"
                             v-model="linkForm.name"
                             type="text"
-                            placeholder="e.g. Design spec"
+                            placeholder="p. ej., Especificación de diseño"
                             class="h-8 text-[13px]"
                             autofocus
                         />
@@ -3149,7 +3179,7 @@ watch(
                         <DialogClose
                             class="rounded-md px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                         >
-                            Cancel
+                            Cancelar
                         </DialogClose>
                         <button
                             type="submit"
@@ -3160,7 +3190,9 @@ watch(
                                 v-if="linkSubmitting"
                                 class="size-3.5 animate-spin"
                             />
-                            {{ linkSubmitting ? 'Saving…' : 'Save link' }}
+                            {{
+                                linkSubmitting ? 'Guardando…' : 'Guardar enlace'
+                            }}
                         </button>
                     </DialogFooter>
                 </form>
@@ -3171,20 +3203,20 @@ watch(
         <Dialog v-model:open="deleteDialogOpen">
             <DialogContent class="sm:max-w-[460px]">
                 <DialogHeader>
-                    <DialogTitle>Delete project?</DialogTitle>
+                    <DialogTitle>¿Eliminar el proyecto?</DialogTitle>
                     <DialogDescription>
                         <strong class="text-foreground">{{
                             project.name
                         }}</strong>
-                        and all of its issues, milestones and activity will be
-                        moved to Trash. You can restore them later.
+                        y todas sus tareas, hitos y actividad se moverán a la
+                        papelera. Podrás restaurarlos más adelante.
                     </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                     <DialogClose
                         class="rounded-md px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                     >
-                        Cancel
+                        Cancelar
                     </DialogClose>
                     <button
                         type="button"
@@ -3198,7 +3230,11 @@ watch(
                             aria-hidden="true"
                         />
                         <Trash2 v-else class="size-3.5" aria-hidden="true" />
-                        {{ deleteSubmitting ? 'Deleting…' : 'Move to Trash' }}
+                        {{
+                            deleteSubmitting
+                                ? 'Eliminando…'
+                                : 'Mover a la papelera'
+                        }}
                     </button>
                 </DialogFooter>
             </DialogContent>

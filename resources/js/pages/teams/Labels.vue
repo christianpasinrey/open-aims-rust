@@ -16,6 +16,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label as UILabel } from '@/components/ui/label';
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole';
+import { ENTITY_COLOR } from '@/lib/palette';
 
 type Label = {
     id: number;
@@ -36,9 +37,11 @@ const search = ref<string>('');
 
 const filtered = computed<Label[]>(() => {
     const q = search.value.trim().toLowerCase();
+
     if (!q) {
         return props.labels;
     }
+
     return props.labels.filter((l) => l.name.toLowerCase().includes(q));
 });
 
@@ -46,22 +49,24 @@ const filtered = computed<Label[]>(() => {
 const createOpen = ref<boolean>(false);
 const createForm = ref<{ name: string; color: string; description: string }>({
     name: '',
-    color: '#6366f1',
+    color: ENTITY_COLOR,
     description: '',
 });
 const createSubmitting = ref<boolean>(false);
 const createError = ref<string | null>(null);
 
 function openCreate() {
-    createForm.value = { name: '', color: '#6366f1', description: '' };
+    createForm.value = { name: '', color: ENTITY_COLOR, description: '' };
     createError.value = null;
     createOpen.value = true;
 }
 function submitCreate() {
     if (!createForm.value.name.trim()) {
-        createError.value = 'Name is required.';
+        createError.value = 'El nombre es obligatorio.';
+
         return;
     }
+
     createSubmitting.value = true;
     router.post(
         `/teams/${props.team.key}/labels`,
@@ -74,12 +79,14 @@ function submitCreate() {
             preserveScroll: true,
             onSuccess: () => {
                 createOpen.value = false;
-                toast.success(`Created "${createForm.value.name.trim()}"`);
+                toast.success(
+                    `Etiqueta «${createForm.value.name.trim()}» creada`,
+                );
             },
             onError: (errors) => {
                 createError.value =
                     (Object.values(errors)[0] as string | undefined) ??
-                    'Could not create label.';
+                    'No se ha podido crear la etiqueta.';
             },
             onFinish: () => {
                 createSubmitting.value = false;
@@ -93,7 +100,7 @@ const editOpen = ref<boolean>(false);
 const editTarget = ref<Label | null>(null);
 const editForm = ref<{ name: string; color: string; description: string }>({
     name: '',
-    color: '#6366f1',
+    color: ENTITY_COLOR,
     description: '',
 });
 const editSubmitting = ref<boolean>(false);
@@ -103,7 +110,7 @@ function openEdit(label: Label) {
     editTarget.value = label;
     editForm.value = {
         name: label.name,
-        color: label.color ?? '#6366f1',
+        color: label.color ?? ENTITY_COLOR,
         description: label.description ?? '',
     };
     editError.value = null;
@@ -111,13 +118,17 @@ function openEdit(label: Label) {
 }
 function submitEdit() {
     const target = editTarget.value;
+
     if (!target) {
         return;
     }
+
     if (!editForm.value.name.trim()) {
-        editError.value = 'Name is required.';
+        editError.value = 'El nombre es obligatorio.';
+
         return;
     }
+
     editSubmitting.value = true;
     router.patch(
         `/labels/${target.id}`,
@@ -130,12 +141,14 @@ function submitEdit() {
             preserveScroll: true,
             onSuccess: () => {
                 editOpen.value = false;
-                toast.success(`Updated "${editForm.value.name.trim()}"`);
+                toast.success(
+                    `Etiqueta «${editForm.value.name.trim()}» actualizada`,
+                );
             },
             onError: (errors) => {
                 editError.value =
                     (Object.values(errors)[0] as string | undefined) ??
-                    'Could not update label.';
+                    'No se ha podido actualizar la etiqueta.';
             },
             onFinish: () => {
                 editSubmitting.value = false;
@@ -155,18 +168,20 @@ function askDelete(label: Label) {
 }
 function confirmDelete() {
     const target = deleteTarget.value;
+
     if (!target) {
         return;
     }
+
     deleteSubmitting.value = true;
     router.delete(`/labels/${target.id}`, {
         preserveScroll: true,
         onSuccess: () => {
             deleteOpen.value = false;
-            toast.success(`Deleted "${target.name}"`);
+            toast.success(`Etiqueta «${target.name}» eliminada`);
         },
         onError: () => {
-            toast.error('Could not delete label');
+            toast.error('No se ha podido eliminar la etiqueta');
         },
         onFinish: () => {
             deleteSubmitting.value = false;
@@ -176,7 +191,7 @@ function confirmDelete() {
 </script>
 
 <template>
-    <Head :title="`${team.name} · Labels`" />
+    <Head :title="`${team.name} · Etiquetas`" />
 
     <div class="flex h-full flex-1 flex-col overflow-hidden">
         <header
@@ -184,25 +199,25 @@ function confirmDelete() {
         >
             <span
                 class="flex size-6 items-center justify-center rounded-md text-[10px] font-semibold text-white uppercase"
-                :style="{ backgroundColor: team.color || '#6366f1' }"
+                :style="{ backgroundColor: team.color || ENTITY_COLOR }"
             >
                 {{ team.key.charAt(0) }}
             </span>
             <h1 class="text-[13px] font-medium">{{ team.name }}</h1>
             <span class="text-[12px] text-muted-foreground uppercase"
-                >Labels</span
+                >Etiquetas</span
             >
             <Link
                 :href="`/teams/${team.key}/settings`"
                 class="ml-auto rounded-md px-2.5 py-1 text-[12.5px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-                Settings
+                Ajustes
             </Link>
             <Link
                 :href="`/teams/${team.key}/members`"
                 class="rounded-md px-2.5 py-1 text-[12.5px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >
-                Members
+                Miembros
             </Link>
         </header>
 
@@ -211,7 +226,7 @@ function confirmDelete() {
                 <div class="flex items-center justify-between gap-2">
                     <Input
                         v-model="search"
-                        placeholder="Search labels…"
+                        placeholder="Buscar etiquetas…"
                         class="h-9 max-w-sm text-[13px]"
                     />
                     <button
@@ -220,7 +235,7 @@ function confirmDelete() {
                         @click="openCreate"
                     >
                         <Plus class="size-3.5" />
-                        New label
+                        Nueva etiqueta
                     </button>
                 </div>
 
@@ -232,8 +247,8 @@ function confirmDelete() {
                     <p class="text-[13px] text-muted-foreground">
                         {{
                             search.trim()
-                                ? 'No labels match your search.'
-                                : 'No labels yet — create your first one.'
+                                ? 'Ninguna etiqueta coincide con tu búsqueda.'
+                                : 'Todavía no hay etiquetas. Crea la primera.'
                         }}
                     </p>
                 </div>
@@ -259,9 +274,8 @@ function confirmDelete() {
                         <span
                             class="text-[11.5px] text-muted-foreground tabular-nums"
                         >
-                            {{ l.issues_count }} issue{{
-                                l.issues_count === 1 ? '' : 's'
-                            }}
+                            {{ l.issues_count }}
+                            {{ l.issues_count === 1 ? 'tarea' : 'tareas' }}
                         </span>
                         <template v-if="isAdmin">
                             <button
@@ -270,7 +284,7 @@ function confirmDelete() {
                                 @click="openEdit(l)"
                             >
                                 <Pencil class="size-3" />
-                                Edit
+                                Editar
                             </button>
                             <button
                                 type="button"
@@ -278,7 +292,7 @@ function confirmDelete() {
                                 @click="askDelete(l)"
                             >
                                 <Trash2 class="size-3" />
-                                Delete
+                                Eliminar
                             </button>
                         </template>
                     </li>
@@ -290,20 +304,20 @@ function confirmDelete() {
         <Dialog v-model:open="createOpen">
             <DialogContent class="sm:max-w-[460px]">
                 <DialogHeader>
-                    <DialogTitle>New label</DialogTitle>
+                    <DialogTitle>Nueva etiqueta</DialogTitle>
                     <DialogDescription
-                        >Labels in {{ team.name }} apply to issues in this
-                        team.</DialogDescription
+                        >Las etiquetas de {{ team.name }} se aplican a las
+                        tareas de este equipo.</DialogDescription
                     >
                 </DialogHeader>
                 <form class="space-y-4" @submit.prevent="submitCreate">
                     <div class="grid gap-2">
-                        <UILabel for="cl-name">Name</UILabel>
+                        <UILabel for="cl-name">Nombre</UILabel>
                         <Input
                             id="cl-name"
                             v-model="createForm.name"
                             maxlength="80"
-                            placeholder="e.g. bug"
+                            placeholder="p. ej. bug"
                             autofocus
                         />
                     </div>
@@ -327,7 +341,7 @@ function confirmDelete() {
                         </div>
                     </div>
                     <div class="grid gap-2">
-                        <UILabel for="cl-desc">Description</UILabel>
+                        <UILabel for="cl-desc">Descripción</UILabel>
                         <textarea
                             id="cl-desc"
                             v-model="createForm.description"
@@ -343,7 +357,7 @@ function confirmDelete() {
                         <DialogClose
                             class="rounded-md px-3 py-1.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
-                            Cancel
+                            Cancelar
                         </DialogClose>
                         <button
                             type="submit"
@@ -355,7 +369,7 @@ function confirmDelete() {
                                 class="size-3.5 animate-spin"
                             />
                             {{
-                                createSubmitting ? 'Creating…' : 'Create label'
+                                createSubmitting ? 'Creando…' : 'Crear etiqueta'
                             }}
                         </button>
                     </DialogFooter>
@@ -367,11 +381,11 @@ function confirmDelete() {
         <Dialog v-model:open="editOpen">
             <DialogContent class="sm:max-w-[460px]">
                 <DialogHeader>
-                    <DialogTitle>Edit label</DialogTitle>
+                    <DialogTitle>Editar etiqueta</DialogTitle>
                 </DialogHeader>
                 <form class="space-y-4" @submit.prevent="submitEdit">
                     <div class="grid gap-2">
-                        <UILabel for="el-name">Name</UILabel>
+                        <UILabel for="el-name">Nombre</UILabel>
                         <Input
                             id="el-name"
                             v-model="editForm.name"
@@ -398,7 +412,7 @@ function confirmDelete() {
                         </div>
                     </div>
                     <div class="grid gap-2">
-                        <UILabel for="el-desc">Description</UILabel>
+                        <UILabel for="el-desc">Descripción</UILabel>
                         <textarea
                             id="el-desc"
                             v-model="editForm.description"
@@ -414,7 +428,7 @@ function confirmDelete() {
                         <DialogClose
                             class="rounded-md px-3 py-1.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
-                            Cancel
+                            Cancelar
                         </DialogClose>
                         <button
                             type="submit"
@@ -425,7 +439,7 @@ function confirmDelete() {
                                 v-if="editSubmitting"
                                 class="size-3.5 animate-spin"
                             />
-                            {{ editSubmitting ? 'Saving…' : 'Save' }}
+                            {{ editSubmitting ? 'Guardando…' : 'Guardar' }}
                         </button>
                     </DialogFooter>
                 </form>
@@ -436,22 +450,25 @@ function confirmDelete() {
         <Dialog v-model:open="deleteOpen">
             <DialogContent class="sm:max-w-[440px]">
                 <DialogHeader>
-                    <DialogTitle>Delete label?</DialogTitle>
+                    <DialogTitle>¿Eliminar la etiqueta?</DialogTitle>
                     <DialogDescription>
                         <strong class="text-foreground">{{
                             deleteTarget?.name
                         }}</strong>
-                        will be removed from
-                        {{ deleteTarget?.issues_count ?? 0 }} issue{{
-                            deleteTarget?.issues_count === 1 ? '' : 's'
-                        }}. This cannot be undone.
+                        se quitará de
+                        {{ deleteTarget?.issues_count ?? 0 }}
+                        {{
+                            deleteTarget?.issues_count === 1
+                                ? 'tarea'
+                                : 'tareas'
+                        }}. Esta acción no se puede deshacer.
                     </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                     <DialogClose
                         class="rounded-md px-3 py-1.5 text-[13px] text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
-                        Cancel
+                        Cancelar
                     </DialogClose>
                     <button
                         type="button"
@@ -464,7 +481,7 @@ function confirmDelete() {
                             class="size-3.5 animate-spin"
                         />
                         <Trash2 v-else class="size-3.5" />
-                        {{ deleteSubmitting ? 'Deleting…' : 'Delete' }}
+                        {{ deleteSubmitting ? 'Eliminando…' : 'Eliminar' }}
                     </button>
                 </DialogFooter>
             </DialogContent>

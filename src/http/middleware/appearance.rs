@@ -5,6 +5,7 @@ use laravel::prelude::*;
 /// The cookie is attacker-controlled, so it only selects one of three fixed strings.
 #[middleware]
 pub async fn handle_appearance(request: Request, next: Next) -> Response {
+    laravel::view::share("locale", laravel::lang::locale().replace('_', "-"));
     laravel::view::share("appearance", appearance(request.cookie("appearance").as_deref()));
 
     next.run(request).await

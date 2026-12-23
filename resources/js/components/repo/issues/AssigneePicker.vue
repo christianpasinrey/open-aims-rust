@@ -95,7 +95,7 @@ function pick(userId: number | null): void {
 <template>
     <DropdownMenu v-model:open="open">
         <DropdownMenuTrigger as-child>
-            <PropertyRow :empty="!current" label="Assignee">
+            <PropertyRow :empty="!current" label="Responsable">
                 <template v-if="current">
                     <Avatar
                         :name="current.name"
@@ -108,7 +108,7 @@ function pick(userId: number | null): void {
                     <span
                         class="size-3.5 rounded-full border border-dashed border-border"
                     ></span>
-                    <span>Unassigned</span>
+                    <span>Sin asignar</span>
                 </template>
             </PropertyRow>
         </DropdownMenuTrigger>
@@ -118,7 +118,7 @@ function pick(userId: number | null): void {
                     ref="searchEl"
                     v-model="query"
                     type="text"
-                    placeholder="Assign to…"
+                    placeholder="Asignar a…"
                     class="w-full rounded bg-transparent px-1.5 py-1 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none"
                     @keydown.stop
                 />
@@ -128,7 +128,7 @@ function pick(userId: number | null): void {
                     <span
                         class="size-4 rounded-full border border-dashed border-border"
                     ></span>
-                    <span class="flex-1">Unassigned</span>
+                    <span class="flex-1">Sin asignar</span>
                     <Check v-if="!current" class="size-3.5 text-foreground" />
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
@@ -136,7 +136,7 @@ function pick(userId: number | null): void {
                     v-if="!loaded"
                     class="px-2 py-1.5 text-xs text-muted-foreground"
                 >
-                    Loading…
+                    Cargando…
                 </div>
                 <template v-else>
                     <DropdownMenuItem
@@ -161,7 +161,7 @@ function pick(userId: number | null): void {
                         v-if="filtered.length === 0"
                         class="px-2 py-1.5 text-xs text-muted-foreground"
                     >
-                        No matches
+                        Sin resultados
                     </div>
                 </template>
             </div>

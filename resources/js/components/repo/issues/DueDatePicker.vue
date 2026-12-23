@@ -41,22 +41,24 @@ const display = computed(() => {
     );
 
     if (diffDays === 0) {
-        return 'Today';
+        return 'Hoy';
     }
 
     if (diffDays === 1) {
-        return 'Tomorrow';
+        return 'Mañana';
     }
 
     if (diffDays === -1) {
-        return 'Yesterday';
+        return 'Ayer';
     }
 
     if (diffDays > 1 && diffDays < 7) {
-        return target.toLocaleDateString(undefined, { weekday: 'long' });
+        const weekday = target.toLocaleDateString('es-ES', { weekday: 'long' });
+
+        return weekday.charAt(0).toUpperCase() + weekday.slice(1);
     }
 
-    return target.toLocaleDateString(undefined, {
+    return target.toLocaleDateString('es-ES', {
         month: 'short',
         day: 'numeric',
         ...(target.getFullYear() === today.getFullYear()
@@ -98,7 +100,7 @@ function onDateInput(e: Event): void {
                           ? 'text-foreground hover:bg-accent/60'
                           : 'text-muted-foreground hover:bg-accent/60'
                 "
-                aria-label="Due date"
+                aria-label="Fecha límite"
             >
                 <Calendar
                     class="size-3.5 shrink-0"
@@ -107,7 +109,7 @@ function onDateInput(e: Event): void {
                 <span v-if="current">{{ display }}</span>
                 <span v-else class="inline-flex items-center gap-1">
                     <Plus class="size-3" />
-                    <span>Set due date</span>
+                    <span>Fijar fecha límite</span>
                 </span>
             </button>
         </DropdownMenuTrigger>
@@ -115,7 +117,7 @@ function onDateInput(e: Event): void {
             <label
                 class="mb-1 block text-[11px] tracking-wide text-muted-foreground uppercase"
             >
-                Due date
+                Fecha límite
             </label>
             <input
                 v-model="localValue"
@@ -126,7 +128,7 @@ function onDateInput(e: Event): void {
             <DropdownMenuSeparator class="my-2" />
             <DropdownMenuItem :disabled="!current" @select="commit(null)">
                 <X class="size-3.5" />
-                <span>Clear</span>
+                <span>Quitar</span>
             </DropdownMenuItem>
         </DropdownMenuContent>
     </DropdownMenu>

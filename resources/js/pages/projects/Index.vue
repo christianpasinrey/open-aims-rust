@@ -17,7 +17,6 @@ import { toast } from 'vue-sonner';
 import Avatar from '@/components/repo/Avatar.vue';
 import ProjectIcon from '@/components/repo/ProjectIcon.vue';
 import StatusIcon from '@/components/repo/StatusIcon.vue';
-import { useFavourites } from '@/composables/useFavourites';
 import {
     Dialog,
     DialogClose,
@@ -42,6 +41,8 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { useFavourites } from '@/composables/useFavourites';
+import { ENTITY_COLOR } from '@/lib/palette';
 
 type Member = { id: number; name: string };
 type Project = {
@@ -99,11 +100,11 @@ const workspaceTeams = computed<WorkspaceTeam[]>(
 
 const STATE_LABELS: Record<string, string> = {
     backlog: 'Backlog',
-    planned: 'Planned',
-    started: 'In progress',
-    paused: 'Paused',
-    completed: 'Completed',
-    canceled: 'Canceled',
+    planned: 'Planificado',
+    started: 'En curso',
+    paused: 'En pausa',
+    completed: 'Completado',
+    canceled: 'Cancelado',
 };
 const STATE_ORDER = [
     'backlog',
@@ -133,14 +134,14 @@ function projectStatusType(
 
 const headerTitle = computed<string>(() => {
     if (props.team) {
-        return `${props.team.name} · Projects`;
+        return `${props.team.name} · Proyectos`;
     }
 
     if (favouritesView.value) {
-        return 'Favourite projects';
+        return 'Proyectos favoritos';
     }
 
-    return 'Projects';
+    return 'Proyectos';
 });
 
 function fmtDate(iso: string | null): string {
@@ -148,7 +149,7 @@ function fmtDate(iso: string | null): string {
         return '';
     }
 
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString('es-ES', {
         month: 'short',
         day: 'numeric',
     });
@@ -330,7 +331,9 @@ const grouped = computed<Group[]>(() => {
     return Array.from(buckets.entries()).map(([key, arr]) => ({
         key,
         label:
-            key === 'no-lead' ? 'No lead' : (arr[0]?.lead?.name ?? 'Unknown'),
+            key === 'no-lead'
+                ? 'Sin responsable'
+                : (arr[0]?.lead?.name ?? 'Desconocido'),
         projects: arr,
     }));
 });
@@ -396,7 +399,7 @@ function toggleNewTeam(key: string) {
 
 function submitNew() {
     if (!newForm.value.name.trim()) {
-        newError.value = 'Name is required.';
+        newError.value = 'El nombre es obligatorio.';
 
         return;
     }
@@ -432,13 +435,14 @@ function submitNew() {
         onSuccess: () => {
             newDialogOpen.value = false;
             newSubmitting.value = false;
-            toast.success('Project created');
+            toast.success('Proyecto creado');
         },
         onError: (errors) => {
             newSubmitting.value = false;
             const first = Object.values(errors)[0];
             newError.value =
-                (first as string | undefined) ?? 'Could not create project.';
+                (first as string | undefined) ??
+                'No se pudo crear el proyecto.';
         },
         onFinish: () => {
             newSubmitting.value = false;
@@ -472,7 +476,7 @@ const activeFilterCount = computed<number>(() => {
                 <span
                     v-if="team"
                     class="flex size-5 items-center justify-center rounded-md text-[10px] font-semibold text-white"
-                    :style="{ backgroundColor: team.color || '#6366f1' }"
+                    :style="{ backgroundColor: team.color || ENTITY_COLOR }"
                 >
                     {{ team.key.charAt(0) }}
                 </span>
@@ -481,8 +485,8 @@ const activeFilterCount = computed<number>(() => {
             <button
                 type="button"
                 class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                aria-label="New project"
-                title="New project"
+                aria-label="Nuevo proyecto"
+                title="Nuevo proyecto"
                 @click="openNew"
             >
                 <Plus class="size-3.5" />
@@ -503,7 +507,7 @@ const activeFilterCount = computed<number>(() => {
                     ]"
                     @click="applyParams({ fav: null })"
                 >
-                    All projects
+                    Todos los proyectos
                 </button>
                 <button
                     type="button"
@@ -516,7 +520,7 @@ const activeFilterCount = computed<number>(() => {
                     @click="applyParams({ fav: '1' })"
                 >
                     <Star class="size-3" />
-                    Favourites
+                    Favoritos
                 </button>
             </nav>
             <div class="flex items-center gap-1 text-muted-foreground">
@@ -528,8 +532,8 @@ const activeFilterCount = computed<number>(() => {
                                 'flex items-center gap-1 rounded-md p-1.5 transition-colors hover:bg-accent hover:text-foreground',
                                 activeFilterCount > 0 && 'text-foreground',
                             ]"
-                            aria-label="Filter"
-                            title="Filter"
+                            aria-label="Filtrar"
+                            title="Filtrar"
                         >
                             <SlidersHorizontal class="size-3.5" />
                             <span
@@ -540,11 +544,11 @@ const activeFilterCount = computed<number>(() => {
                         </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" class="w-56">
-                        <DropdownMenuLabel>Filter by</DropdownMenuLabel>
+                        <DropdownMenuLabel>Filtrar por</DropdownMenuLabel>
                         <DropdownMenuSeparator />
                         <DropdownMenuSub>
                             <DropdownMenuSubTrigger
-                                >Status</DropdownMenuSubTrigger
+                                >Estado</DropdownMenuSubTrigger
                             >
                             <DropdownMenuSubContent class="w-48">
                                 <DropdownMenuCheckboxItem
@@ -574,7 +578,7 @@ const activeFilterCount = computed<number>(() => {
                         </DropdownMenuSub>
                         <DropdownMenuSub>
                             <DropdownMenuSubTrigger
-                                >Lead</DropdownMenuSubTrigger
+                                >Responsable</DropdownMenuSubTrigger
                             >
                             <DropdownMenuSubContent
                                 class="max-h-72 w-56 overflow-y-auto"
@@ -611,7 +615,7 @@ const activeFilterCount = computed<number>(() => {
                                     v-if="!members.length"
                                     disabled
                                 >
-                                    No members
+                                    Sin miembros
                                 </DropdownMenuItem>
                             </DropdownMenuSubContent>
                         </DropdownMenuSub>
@@ -620,7 +624,7 @@ const activeFilterCount = computed<number>(() => {
                             :disabled="activeFilterCount === 0"
                             @select="clearFilters"
                         >
-                            Clear filters
+                            Quitar filtros
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
@@ -629,14 +633,14 @@ const activeFilterCount = computed<number>(() => {
                         <button
                             type="button"
                             class="rounded-md p-1.5 transition-colors hover:bg-accent hover:text-foreground"
-                            aria-label="Display"
-                            title="Display"
+                            aria-label="Visualización"
+                            title="Visualización"
                         >
                             <LayoutGrid class="size-3.5" />
                         </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" class="w-56">
-                        <DropdownMenuLabel>Group by</DropdownMenuLabel>
+                        <DropdownMenuLabel>Agrupar por</DropdownMenuLabel>
                         <DropdownMenuRadioGroup
                             :model-value="props.filters.group"
                             @update:model-value="
@@ -644,17 +648,17 @@ const activeFilterCount = computed<number>(() => {
                             "
                         >
                             <DropdownMenuRadioItem value="none"
-                                >None</DropdownMenuRadioItem
+                                >Ninguno</DropdownMenuRadioItem
                             >
                             <DropdownMenuRadioItem value="status"
-                                >Status</DropdownMenuRadioItem
+                                >Estado</DropdownMenuRadioItem
                             >
                             <DropdownMenuRadioItem value="lead"
-                                >Lead</DropdownMenuRadioItem
+                                >Responsable</DropdownMenuRadioItem
                             >
                         </DropdownMenuRadioGroup>
                         <DropdownMenuSeparator />
-                        <DropdownMenuLabel>Sort by</DropdownMenuLabel>
+                        <DropdownMenuLabel>Ordenar por</DropdownMenuLabel>
                         <DropdownMenuRadioGroup
                             :model-value="props.filters.sort"
                             @update:model-value="
@@ -662,16 +666,16 @@ const activeFilterCount = computed<number>(() => {
                             "
                         >
                             <DropdownMenuRadioItem value="status"
-                                >Status</DropdownMenuRadioItem
+                                >Estado</DropdownMenuRadioItem
                             >
                             <DropdownMenuRadioItem value="name"
-                                >Name</DropdownMenuRadioItem
+                                >Nombre</DropdownMenuRadioItem
                             >
                             <DropdownMenuRadioItem value="target"
-                                >Target date</DropdownMenuRadioItem
+                                >Fecha objetivo</DropdownMenuRadioItem
                             >
                             <DropdownMenuRadioItem value="issues"
-                                >Issues count</DropdownMenuRadioItem
+                                >Número de tareas</DropdownMenuRadioItem
                             >
                         </DropdownMenuRadioGroup>
                     </DropdownMenuContent>
@@ -691,14 +695,16 @@ const activeFilterCount = computed<number>(() => {
                 </div>
                 <h2 class="mt-4 text-base font-medium text-foreground">
                     {{
-                        favouritesView ? 'No favourites yet' : 'No projects yet'
+                        favouritesView
+                            ? 'Aún no hay favoritos'
+                            : 'Aún no hay proyectos'
                     }}
                 </h2>
                 <p class="mt-2 text-sm text-muted-foreground">
                     {{
                         favouritesView
-                            ? 'Star projects to find them quickly here.'
-                            : 'Group related issues into a project to plan and ship work together.'
+                            ? 'Marca proyectos con una estrella para encontrarlos aquí rápidamente.'
+                            : 'Agrupa tareas relacionadas en un proyecto para planificar y entregar el trabajo en conjunto.'
                     }}
                 </p>
                 <button
@@ -708,7 +714,7 @@ const activeFilterCount = computed<number>(() => {
                     @click="openNew"
                 >
                     <Plus class="size-3.5" />
-                    New project
+                    Nuevo proyecto
                 </button>
             </div>
         </div>
@@ -716,15 +722,15 @@ const activeFilterCount = computed<number>(() => {
         <div v-else class="flex-1 overflow-y-auto">
             <!-- Column header row -->
             <div
-                class="sticky top-0 z-10 grid grid-cols-[1fr_120px_64px_180px_110px_70px_80px] items-center gap-4 border-b border-border bg-background px-4 py-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+                class="sticky top-0 z-10 grid grid-cols-[1fr_auto_auto] items-center gap-4 border-b border-border bg-background px-4 py-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase md:grid-cols-[1fr_120px_64px_180px_110px_70px_80px]"
             >
-                <span>Name</span>
-                <span>Health</span>
-                <span></span>
-                <span>Lead</span>
-                <span>Target date</span>
-                <span class="text-right">Issues</span>
-                <span class="text-right">Status</span>
+                <span>Nombre</span>
+                <span class="hidden md:inline">Salud</span>
+                <span class="hidden md:inline"></span>
+                <span class="hidden md:inline">Responsable</span>
+                <span class="hidden md:inline">Fecha objetivo</span>
+                <span class="text-right">Tareas</span>
+                <span class="text-right">Estado</span>
             </div>
 
             <section v-for="group in grouped" :key="group.key">
@@ -762,7 +768,7 @@ const activeFilterCount = computed<number>(() => {
                     >
                         <Link
                             :href="`/projects/${project.slug}`"
-                            class="grid grid-cols-[1fr_120px_64px_180px_110px_70px_80px] items-center gap-4 px-4 py-2 hover:bg-accent/40"
+                            class="grid grid-cols-[1fr_auto_auto] items-center gap-4 px-4 py-2 hover:bg-accent/40 md:grid-cols-[1fr_120px_64px_180px_110px_70px_80px]"
                         >
                             <div class="flex min-w-0 items-center gap-2.5">
                                 <ProjectIcon
@@ -777,19 +783,19 @@ const activeFilterCount = computed<number>(() => {
                             </div>
 
                             <span
-                                class="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"
+                                class="hidden items-center gap-1.5 text-[12px] text-muted-foreground md:inline-flex"
                             >
                                 <span
                                     class="size-1.5 rounded-full bg-zinc-500"
                                 ></span>
-                                No updates
+                                Sin actualizaciones
                             </span>
 
-                            <span></span>
+                            <span class="hidden md:block"></span>
 
                             <div
                                 v-if="project.lead"
-                                class="flex min-w-0 items-center gap-2 text-[12.5px]"
+                                class="hidden min-w-0 items-center gap-2 text-[12.5px] md:flex"
                             >
                                 <Avatar
                                     :name="project.lead.name"
@@ -802,17 +808,17 @@ const activeFilterCount = computed<number>(() => {
                             </div>
                             <div
                                 v-else
-                                class="flex items-center gap-2 text-[12px] text-muted-foreground"
+                                class="hidden items-center gap-2 text-[12px] text-muted-foreground md:flex"
                             >
                                 <span
                                     class="flex size-[18px] items-center justify-center rounded-full border border-dashed border-border"
                                 ></span>
-                                <span>No lead</span>
+                                <span>Sin responsable</span>
                             </div>
 
                             <span
                                 v-if="project.target_date"
-                                class="inline-flex items-center gap-1 text-[12px]"
+                                class="hidden items-center gap-1 text-[12px] md:inline-flex"
                                 :class="
                                     isOverdue(
                                         project.target_date,
@@ -827,7 +833,7 @@ const activeFilterCount = computed<number>(() => {
                             </span>
                             <span
                                 v-else
-                                class="text-[12px] text-muted-foreground"
+                                class="hidden text-[12px] text-muted-foreground md:inline"
                                 >—</span
                             >
 
@@ -889,18 +895,20 @@ const activeFilterCount = computed<number>(() => {
                                     : 'text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-accent hover:text-foreground',
                             ]"
                             :aria-label="
-                                isFav(project) ? 'Unfavourite' : 'Favourite'
+                                isFav(project)
+                                    ? 'Quitar de favoritos'
+                                    : 'Añadir a favoritos'
                             "
                             :title="
-                                isFav(project) ? 'Unfavourite' : 'Favourite'
+                                isFav(project)
+                                    ? 'Quitar de favoritos'
+                                    : 'Añadir a favoritos'
                             "
                             @click.stop="toggleFav(project, $event)"
                         >
                             <Star
                                 class="size-3.5"
-                                :fill="
-                                    isFav(project) ? 'currentColor' : 'none'
-                                "
+                                :fill="isFav(project) ? 'currentColor' : 'none'"
                             />
                         </button>
                     </li>
@@ -912,9 +920,9 @@ const activeFilterCount = computed<number>(() => {
         <Dialog v-model:open="newDialogOpen">
             <DialogContent class="sm:max-w-[520px]">
                 <DialogHeader>
-                    <DialogTitle>New project</DialogTitle>
+                    <DialogTitle>Nuevo proyecto</DialogTitle>
                     <DialogDescription>
-                        Create a project to organise issues across teams.
+                        Crea un proyecto para organizar tareas entre equipos.
                     </DialogDescription>
                 </DialogHeader>
                 <form class="space-y-4" @submit.prevent="submitNew">
@@ -922,13 +930,13 @@ const activeFilterCount = computed<number>(() => {
                         <label
                             class="text-[12px] font-medium text-foreground"
                             for="np-name"
-                            >Name</label
+                            >Nombre</label
                         >
                         <Input
                             id="np-name"
                             v-model="newForm.name"
                             type="text"
-                            placeholder="e.g. Q3 onboarding overhaul"
+                            placeholder="p. ej., Rediseño del onboarding del T3"
                             class="h-8 text-[13px]"
                             autofocus
                         />
@@ -937,14 +945,14 @@ const activeFilterCount = computed<number>(() => {
                         <label
                             class="text-[12px] font-medium text-foreground"
                             for="np-desc"
-                            >Description</label
+                            >Descripción</label
                         >
                         <textarea
                             id="np-desc"
                             v-model="newForm.description"
                             rows="3"
                             class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                            placeholder="Why this project exists, what success looks like…"
+                            placeholder="Por qué existe este proyecto, cómo se ve el éxito…"
                         />
                     </div>
                     <div class="grid grid-cols-2 gap-3">
@@ -952,7 +960,7 @@ const activeFilterCount = computed<number>(() => {
                             <label
                                 class="text-[12px] font-medium text-foreground"
                                 for="np-status"
-                                >Status</label
+                                >Estado</label
                             >
                             <select
                                 id="np-status"
@@ -972,14 +980,14 @@ const activeFilterCount = computed<number>(() => {
                             <label
                                 class="text-[12px] font-medium text-foreground"
                                 for="np-lead"
-                                >Lead</label
+                                >Responsable</label
                             >
                             <select
                                 id="np-lead"
                                 v-model="newForm.lead_user_id"
                                 class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-[13px]"
                             >
-                                <option :value="null">No lead</option>
+                                <option :value="null">Sin responsable</option>
                                 <option
                                     v-for="m in members"
                                     :key="m.id"
@@ -992,7 +1000,7 @@ const activeFilterCount = computed<number>(() => {
                     </div>
                     <div class="space-y-1">
                         <span class="text-[12px] font-medium text-foreground"
-                            >Teams</span
+                            >Equipos</span
                         >
                         <div class="flex flex-wrap gap-1.5">
                             <button
@@ -1014,7 +1022,8 @@ const activeFilterCount = computed<number>(() => {
                                 <span
                                     class="flex size-3.5 items-center justify-center rounded-sm text-[9px] font-semibold text-white"
                                     :style="{
-                                        backgroundColor: t.color || '#6366f1',
+                                        backgroundColor:
+                                            t.color || ENTITY_COLOR,
                                     }"
                                 >
                                     {{ t.key.charAt(0) }}
@@ -1025,7 +1034,7 @@ const activeFilterCount = computed<number>(() => {
                                 v-if="!workspaceTeams.length"
                                 class="text-[12px] text-muted-foreground"
                             >
-                                No teams in this workspace.
+                                No hay equipos en este espacio de trabajo.
                             </span>
                         </div>
                     </div>
@@ -1034,7 +1043,7 @@ const activeFilterCount = computed<number>(() => {
                             <label
                                 class="text-[12px] font-medium text-foreground"
                                 for="np-start"
-                                >Start date</label
+                                >Fecha de inicio</label
                             >
                             <input
                                 id="np-start"
@@ -1047,7 +1056,7 @@ const activeFilterCount = computed<number>(() => {
                             <label
                                 class="text-[12px] font-medium text-foreground"
                                 for="np-target"
-                                >Target date</label
+                                >Fecha objetivo</label
                             >
                             <input
                                 id="np-target"
@@ -1064,7 +1073,7 @@ const activeFilterCount = computed<number>(() => {
                         <DialogClose
                             class="rounded-md px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                         >
-                            Cancel
+                            Cancelar
                         </DialogClose>
                         <button
                             type="submit"
@@ -1076,7 +1085,7 @@ const activeFilterCount = computed<number>(() => {
                                 class="size-3.5 animate-spin"
                                 aria-hidden="true"
                             />
-                            {{ newSubmitting ? 'Creating…' : 'Create project' }}
+                            {{ newSubmitting ? 'Creando…' : 'Crear proyecto' }}
                         </button>
                     </DialogFooter>
                 </form>

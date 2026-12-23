@@ -35,7 +35,7 @@ function pick(p: number): void {
 <template>
     <DropdownMenu>
         <DropdownMenuTrigger as-child>
-            <PropertyRow :empty="current === 0" label="Priority">
+            <PropertyRow :empty="current === 0" label="Prioridad">
                 <PriorityIcon :priority="current" :size="14" />
                 <span>{{ currentLabel }}</span>
             </PropertyRow>

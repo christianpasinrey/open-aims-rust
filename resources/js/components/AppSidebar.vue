@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ENTITY_COLOR } from '@/lib/palette';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import * as LucideIcons from 'lucide-vue-next';
 import {
@@ -30,9 +31,7 @@ import {
     Layers,
     Star,
 } from 'lucide-vue-next';
-import { resolveEmoji } from '@/lib/emoji';
 import { favouriteLink } from '@/lib/safeHref';
-import type { Favourite, FavouriteKind } from '@/composables/useFavourites';
 import {
     computed,
     defineAsyncComponent,
@@ -87,6 +86,8 @@ import {
     SidebarMenuSubButton,
     SidebarMenuSubItem,
 } from '@/components/ui/sidebar';
+import type { Favourite, FavouriteKind } from '@/composables/useFavourites';
+import { resolveEmoji } from '@/lib/emoji';
 
 type WorkspaceTeam = {
     id: number;
@@ -162,9 +163,11 @@ type IconMap = Record<string, unknown>;
 function favouriteIconComponent(fav: Favourite): unknown | null {
     const raw = fav.icon ?? KIND_DEFAULT_ICON[fav.kind] ?? 'Star';
     const map = LucideIcons as unknown as IconMap;
+
     if (raw && Object.prototype.hasOwnProperty.call(map, raw)) {
         return map[raw];
     }
+
     return Star;
 }
 
@@ -172,6 +175,7 @@ function favouriteEmoji(fav: Favourite): string | null {
     if (!fav.icon) {
         return null;
     }
+
     return resolveEmoji(fav.icon);
 }
 
@@ -249,14 +253,26 @@ type SearchItem = {
     color?: string | null;
 };
 const staticPages: SearchItem[] = [
-    { label: 'Inbox', href: '/inbox', kind: 'Page' },
-    { label: 'My issues', href: '/issues?assignee=me', kind: 'Page' },
-    { label: 'Projects', href: '/projects', kind: 'Page' },
-    { label: 'Cycles', href: '/cycles', kind: 'Page' },
-    { label: 'Workspace settings', href: '/workspace/settings', kind: 'Page' },
-    { label: 'Workspace members', href: '/workspace/members', kind: 'Page' },
-    { label: 'Trash', href: '/trash', kind: 'Page' },
+    { label: 'Bandeja', href: '/inbox', kind: 'Page' },
+    { label: 'Mis tareas', href: '/issues?assignee=me', kind: 'Page' },
+    { label: 'Proyectos', href: '/projects', kind: 'Page' },
+    { label: 'Sprints', href: '/cycles', kind: 'Page' },
+    {
+        label: 'Ajustes del espacio de trabajo',
+        href: '/workspace/settings',
+        kind: 'Page',
+    },
+    {
+        label: 'Miembros del espacio de trabajo',
+        href: '/workspace/members',
+        kind: 'Page',
+    },
+    { label: 'Papelera', href: '/trash', kind: 'Page' },
 ];
+const KIND_LABEL: Record<string, string> = {
+    Page: 'Página',
+    Team: 'Equipo',
+};
 const searchResults = computed<SearchItem[]>(() => {
     const q = searchQuery.value.trim().toLowerCase();
     const teamItems: SearchItem[] = teams.value.map((t) => ({
@@ -325,7 +341,7 @@ function submitNewIssue() {
     const title = newIssueTitle.value.trim();
 
     if (!title || !newIssueTeam.value) {
-        newIssueError.value = 'Title and team are required.';
+        newIssueError.value = 'El título y el equipo son obligatorios.';
 
         return;
     }
@@ -344,7 +360,8 @@ function submitNewIssue() {
             },
             onError: (errors) => {
                 newIssueError.value =
-                    Object.values(errors)[0] ?? 'Could not create issue.';
+                    Object.values(errors)[0] ??
+                    'No se ha podido crear la tarea.';
             },
         },
     );
@@ -365,13 +382,18 @@ function switchTo(slug: string) {
 function logout() {
     router.post('/logout');
 }
+
+const appVersion = import.meta.env.VITE_APP_VERSION || 'dev';
+const appVersionDate = import.meta.env.VITE_APP_VERSION_DATE || '';
 </script>
 
 <template>
     <Sidebar collapsible="icon" variant="inset">
         <SidebarHeader>
             <SidebarMenu>
-                <SidebarMenuItem class="flex items-center gap-1">
+                <SidebarMenuItem
+                    class="flex items-center gap-1 group-data-[collapsible=icon]:flex-col"
+                >
                     <DropdownMenu>
                         <DropdownMenuTrigger as-child>
                             <SidebarMenuButton
@@ -394,10 +416,10 @@ function logout() {
                                     :href="'/workspace/settings'"
                                     class="flex w-full cursor-pointer items-center justify-between"
                                 >
-                                    <span>Settings</span>
+                                    <span>Ajustes</span>
                                     <span
                                         class="font-mono text-[11px] text-muted-foreground"
-                                        >G then S</span
+                                        >G luego S</span
                                     >
                                 </Link>
                             </DropdownMenuItem>
@@ -406,7 +428,7 @@ function logout() {
                                     :href="'/workspace/members'"
                                     class="flex w-full cursor-pointer items-center"
                                 >
-                                    Invite and manage members
+                                    Invitar y gestionar miembros
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
@@ -415,11 +437,13 @@ function logout() {
                                     class="flex w-full items-center justify-between"
                                 >
                                     <span class="flex items-center gap-2">
-                                        <span>Switch workspace</span>
+                                        <span
+                                            >Cambiar de espacio de trabajo</span
+                                        >
                                     </span>
                                     <span
                                         class="ml-auto pr-1 font-mono text-[11px] text-muted-foreground"
-                                        >O then W</span
+                                        >O luego W</span
                                     >
                                 </DropdownMenuSubTrigger>
                                 <DropdownMenuSubContent
@@ -442,7 +466,7 @@ function logout() {
                                             class="flex size-5 shrink-0 items-center justify-center rounded-full text-[9.5px] font-semibold tracking-tight text-white uppercase"
                                             :style="{
                                                 backgroundColor:
-                                                    ws.color || '#6366f1',
+                                                    ws.color || ENTITY_COLOR,
                                             }"
                                         >
                                             {{
@@ -474,21 +498,22 @@ function logout() {
                                     <DropdownMenuLabel
                                         class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                     >
-                                        Account
+                                        Cuenta
                                     </DropdownMenuLabel>
                                     <DropdownMenuItem as-child>
                                         <Link
                                             href="/onboarding"
                                             class="flex w-full cursor-pointer items-center"
                                         >
-                                            Create or join a workspace…
+                                            Crear o unirse a un espacio de
+                                            trabajo…
                                         </Link>
                                     </DropdownMenuItem>
                                     <DropdownMenuItem
                                         disabled
                                         class="cursor-pointer"
                                     >
-                                        Add an account…
+                                        Añadir una cuenta…
                                     </DropdownMenuItem>
                                 </DropdownMenuSubContent>
                             </DropdownMenuSub>
@@ -496,7 +521,7 @@ function logout() {
                                 class="flex cursor-pointer items-center justify-between"
                                 @click="logout"
                             >
-                                <span>Log out</span>
+                                <span>Cerrar sesión</span>
                                 <span
                                     class="font-mono text-[11px] text-muted-foreground"
                                     >Alt ⇧ Q</span
@@ -505,13 +530,15 @@ function logout() {
                         </DropdownMenuContent>
                     </DropdownMenu>
 
-                    <div class="ml-auto flex items-center gap-0.5">
+                    <div
+                        class="ml-auto flex items-center gap-0.5 group-data-[collapsible=icon]:ml-0 group-data-[collapsible=icon]:flex-col"
+                    >
                         <InvitationsBell />
                         <button
                             type="button"
                             class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
-                            aria-label="Search"
-                            title="Search (Ctrl+K)"
+                            aria-label="Buscar"
+                            title="Buscar (Ctrl+K)"
                             @click="openSearch"
                         >
                             <Search class="size-3.5" />
@@ -519,8 +546,8 @@ function logout() {
                         <button
                             type="button"
                             class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground"
-                            aria-label="New issue"
-                            title="New issue"
+                            aria-label="Nueva tarea"
+                            title="Nueva tarea"
                             @click="newIssueOpen = true"
                         >
                             <PenSquare class="size-3.5" />
@@ -537,11 +564,11 @@ function logout() {
                         <SidebarMenuButton
                             as-child
                             :is-active="isInboxActive"
-                            tooltip="Inbox"
+                            tooltip="Bandeja"
                         >
                             <Link :href="'/inbox'">
                                 <Inbox />
-                                <span>Inbox</span>
+                                <span>Bandeja</span>
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -549,11 +576,11 @@ function logout() {
                         <SidebarMenuButton
                             as-child
                             :is-active="isMyIssuesActive"
-                            tooltip="My Issues"
+                            tooltip="Mis tareas"
                         >
                             <Link :href="'/issues?assignee=me'">
                                 <CheckCircle2 />
-                                <span>My issues</span>
+                                <span>Mis tareas</span>
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -563,25 +590,25 @@ function logout() {
             <SidebarGroup class="px-2 py-0">
                 <button
                     type="button"
-                    class="flex w-full items-center gap-1 px-2 py-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase transition-colors hover:text-foreground"
+                    class="flex w-full items-center gap-1 px-2 py-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase transition-colors group-data-[collapsible=icon]:hidden hover:text-foreground"
                     @click="workspaceOpen = !workspaceOpen"
                 >
                     <ChevronRight
                         class="size-3 transition-transform"
                         :class="{ 'rotate-90': workspaceOpen }"
                     />
-                    Workspace
+                    Espacio de trabajo
                 </button>
                 <SidebarMenu v-show="workspaceOpen">
                     <SidebarMenuItem>
                         <SidebarMenuButton
                             as-child
                             :is-active="isInitiativesActive"
-                            tooltip="Initiatives"
+                            tooltip="Objetivos"
                         >
                             <Link :href="'/initiatives'">
                                 <Target />
-                                <span>Initiatives</span>
+                                <span>Objetivos</span>
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -589,11 +616,11 @@ function logout() {
                         <SidebarMenuButton
                             as-child
                             :is-active="isProjectsActive"
-                            tooltip="Projects"
+                            tooltip="Proyectos"
                         >
                             <Link :href="'/projects'">
                                 <FolderKanban />
-                                <span>Projects</span>
+                                <span>Proyectos</span>
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -601,11 +628,11 @@ function logout() {
                         <SidebarMenuButton
                             as-child
                             :is-active="currentPath === '/map'"
-                            tooltip="Map"
+                            tooltip="Mapa"
                         >
                             <Link :href="'/map'">
                                 <Waypoints />
-                                <span>Map</span>
+                                <span>Mapa</span>
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -613,11 +640,11 @@ function logout() {
                         <SidebarMenuButton
                             as-child
                             :is-active="isViewsActive"
-                            tooltip="Views"
+                            tooltip="Vistas"
                         >
                             <Link :href="'/views'">
                                 <Layers />
-                                <span>Views</span>
+                                <span>Vistas</span>
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -637,11 +664,11 @@ function logout() {
                         <SidebarMenuButton
                             as-child
                             :is-active="isTrashActive"
-                            tooltip="Trash"
+                            tooltip="Papelera"
                         >
                             <Link :href="'/trash'">
                                 <Trash2 />
-                                <span>Trash</span>
+                                <span>Papelera</span>
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -658,7 +685,7 @@ function logout() {
                         class="size-3 transition-transform"
                         :class="{ 'rotate-90': favouritesOpen }"
                     />
-                    Favourites
+                    Favoritos
                 </button>
                 <SidebarMenu v-show="favouritesOpen">
                     <SidebarMenuItem v-for="fav in favourites" :key="fav.id">
@@ -695,7 +722,7 @@ function logout() {
             </SidebarGroup>
 
             <SidebarGroup v-if="teams.length" class="px-2 py-0">
-                <SidebarGroupLabel>Your teams</SidebarGroupLabel>
+                <SidebarGroupLabel>Tus equipos</SidebarGroupLabel>
                 <SidebarMenu>
                     <SidebarMenuItem
                         v-for="team in teams"
@@ -705,6 +732,7 @@ function logout() {
                         <SidebarMenuButton
                             as-child
                             :tooltip="team.name"
+                            class="pr-8"
                             :is-active="
                                 isTeamIssuesActive(team.key) ||
                                 isTeamProjectsActive(team.key) ||
@@ -726,9 +754,9 @@ function logout() {
                             <DropdownMenuTrigger as-child>
                                 <button
                                     type="button"
-                                    class="absolute top-1.5 right-1.5 flex rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover/team:opacity-100 hover:bg-sidebar-accent hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100"
-                                    aria-label="Team menu"
-                                    title="Team menu"
+                                    class="absolute top-1.5 right-1.5 flex rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover/team:opacity-100 group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent hover:text-foreground focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"
+                                    aria-label="Menú del equipo"
+                                    title="Menú del equipo"
                                 >
                                     <MoreHorizontal class="size-3.5" />
                                 </button>
@@ -745,7 +773,7 @@ function logout() {
                                         class="flex w-full cursor-pointer items-center"
                                     >
                                         <Settings class="mr-2 size-3.5" />
-                                        Team settings
+                                        Ajustes del equipo
                                     </Link>
                                 </DropdownMenuItem>
                                 <DropdownMenuItem as-child>
@@ -754,7 +782,7 @@ function logout() {
                                         class="flex w-full cursor-pointer items-center"
                                     >
                                         <Users class="mr-2 size-3.5" />
-                                        Members
+                                        Miembros
                                     </Link>
                                 </DropdownMenuItem>
                                 <DropdownMenuItem as-child>
@@ -763,7 +791,7 @@ function logout() {
                                         class="flex w-full cursor-pointer items-center"
                                     >
                                         <TagIcon class="mr-2 size-3.5" />
-                                        Labels
+                                        Etiquetas
                                     </Link>
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
@@ -776,7 +804,7 @@ function logout() {
                                 >
                                     <Link :href="`/issues?team=${team.key}`">
                                         <LayoutGrid class="size-3.5" />
-                                        <span>Issues</span>
+                                        <span>Tareas</span>
                                     </Link>
                                 </SidebarMenuSubButton>
                             </SidebarMenuSubItem>
@@ -787,10 +815,15 @@ function logout() {
                                 >
                                     <Link :href="`/cycles?team=${team.key}`">
                                         <CalendarRange class="size-3.5" />
-                                        <span>Cycles</span>
+                                        <span>Sprints</span>
                                     </Link>
                                 </SidebarMenuSubButton>
-                                <SidebarMenuSub>
+                                <SidebarMenuSub
+                                    v-if="
+                                        team.current_cycle_number ||
+                                        team.upcoming_cycle_number
+                                    "
+                                >
                                     <SidebarMenuSubItem
                                         v-if="team.current_cycle_number"
                                     >
@@ -798,7 +831,7 @@ function logout() {
                                             <Link
                                                 :href="`/cycles/${team.current_cycle_number}?team=${team.key}`"
                                             >
-                                                <span>Current</span>
+                                                <span>Actual</span>
                                             </Link>
                                         </SidebarMenuSubButton>
                                     </SidebarMenuSubItem>
@@ -809,7 +842,7 @@ function logout() {
                                             <Link
                                                 :href="`/cycles/${team.upcoming_cycle_number}?team=${team.key}`"
                                             >
-                                                <span>Upcoming</span>
+                                                <span>Próximo</span>
                                             </Link>
                                         </SidebarMenuSubButton>
                                     </SidebarMenuSubItem>
@@ -822,7 +855,7 @@ function logout() {
                                 >
                                     <Link :href="`/projects?team=${team.key}`">
                                         <FolderKanban class="size-3.5" />
-                                        <span>Projects</span>
+                                        <span>Proyectos</span>
                                     </Link>
                                 </SidebarMenuSubButton>
                             </SidebarMenuSubItem>
@@ -835,7 +868,7 @@ function logout() {
                                         :href="`/views?scope=team&team=${team.key}`"
                                     >
                                         <Layers class="size-3.5" />
-                                        <span>Views</span>
+                                        <span>Vistas</span>
                                     </Link>
                                 </SidebarMenuSubButton>
                             </SidebarMenuSubItem>
@@ -846,7 +879,7 @@ function logout() {
                                 >
                                     <Link :href="`/teams/${team.key}/members`">
                                         <Users class="size-3.5" />
-                                        <span>Members</span>
+                                        <span>Miembros</span>
                                     </Link>
                                 </SidebarMenuSubButton>
                             </SidebarMenuSubItem>
@@ -864,7 +897,7 @@ function logout() {
                         <DropdownMenuTrigger as-child>
                             <SidebarMenuButton
                                 size="lg"
-                                tooltip="Account"
+                                tooltip="Cuenta"
                                 class="gap-2"
                             >
                                 <Avatar
@@ -917,38 +950,38 @@ function logout() {
                             <DropdownMenuItem as-child>
                                 <Link :href="'/settings/profile'">
                                     <UserCircle class="size-3.5" />
-                                    <span>Profile</span>
+                                    <span>Perfil</span>
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem as-child>
                                 <Link :href="'/settings/security'">
                                     <KeyRound class="size-3.5" />
-                                    <span>Security & password</span>
+                                    <span>Seguridad y contraseña</span>
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem as-child>
                                 <Link :href="'/settings/appearance'">
                                     <SunMoon class="size-3.5" />
-                                    <span>Appearance</span>
+                                    <span>Apariencia</span>
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem as-child>
                                 <Link :href="'/workspace/settings'">
                                     <Settings class="size-3.5" />
-                                    <span>Workspace settings</span>
+                                    <span>Ajustes del espacio de trabajo</span>
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem as-child>
                                 <Link :href="'/settings/github'">
                                     <Github class="size-3.5" />
-                                    <span>GitHub integration</span>
+                                    <span>Integración con GitHub</span>
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuItem as-child>
                                 <Link :href="'/settings/developer'">
                                     <Terminal class="size-3.5" />
-                                    <span>Connect Claude (MCP)</span>
+                                    <span>Conectar asistentes (MCP)</span>
                                 </Link>
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
@@ -957,21 +990,29 @@ function logout() {
                                 @select="signOut"
                             >
                                 <LogOut class="size-3.5" />
-                                <span>Sign out</span>
+                                <span>Cerrar sesión</span>
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
                 </SidebarMenuItem>
             </SidebarMenu>
+            <div
+                class="px-2 pb-0.5 font-mono text-[10.5px] text-muted-foreground/70 group-data-[collapsible=icon]:hidden"
+                :title="`Versión ${appVersion}${appVersionDate ? ' · ' + appVersionDate : ''}`"
+                data-test="app-version"
+            >
+                AIMS {{ appVersion
+                }}<span v-if="appVersionDate"> · {{ appVersionDate }}</span>
+            </div>
         </SidebarFooter>
 
         <!-- Search dialog -->
         <Dialog v-model:open="searchOpen">
             <DialogContent class="overflow-hidden p-0 sm:max-w-xl">
                 <DialogHeader class="sr-only">
-                    <DialogTitle>Search</DialogTitle>
+                    <DialogTitle>Buscar</DialogTitle>
                     <DialogDescription>
-                        Find a team or jump to a page.
+                        Busca un equipo o ve a una página.
                     </DialogDescription>
                 </DialogHeader>
                 <div
@@ -982,7 +1023,7 @@ function logout() {
                         v-model="searchQuery"
                         autofocus
                         type="text"
-                        placeholder="Search pages, teams…"
+                        placeholder="Buscar páginas, equipos…"
                         class="flex-1 bg-transparent text-[13.5px] outline-none placeholder:text-muted-foreground"
                         @keydown.enter.prevent="
                             searchResults[0] && gotoSearchItem(searchResults[0])
@@ -1011,7 +1052,7 @@ function logout() {
                                 v-if="item.kind === 'Team'"
                                 class="flex size-4 shrink-0 items-center justify-center rounded text-[9px] font-semibold text-white uppercase"
                                 :style="{
-                                    backgroundColor: item.color || '#6366f1',
+                                    backgroundColor: item.color || ENTITY_COLOR,
                                 }"
                                 >{{ item.label.charAt(0) }}</span
                             >
@@ -1024,7 +1065,7 @@ function logout() {
                             }}</span>
                             <span
                                 class="text-[11px] tracking-wide text-muted-foreground uppercase"
-                                >{{ item.kind }}</span
+                                >{{ KIND_LABEL[item.kind] ?? item.kind }}</span
                             >
                         </button>
                     </li>
@@ -1033,7 +1074,7 @@ function logout() {
                     v-else
                     class="px-4 py-6 text-center text-[12.5px] text-muted-foreground"
                 >
-                    No matches.
+                    Sin resultados.
                 </div>
 
                 <!-- Workspace search group (only when user has typed a query) -->
@@ -1041,7 +1082,7 @@ function logout() {
                     <div
                         class="border-t border-border px-3 pt-2.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                     >
-                        Workspaces
+                        Espacios de trabajo
                     </div>
                     <div class="px-3 pb-3">
                         <WorkspaceJoinSearch @joined="searchOpen = false" />
@@ -1054,25 +1095,25 @@ function logout() {
         <Dialog v-model:open="newIssueOpen">
             <DialogContent class="sm:max-w-lg">
                 <DialogHeader>
-                    <DialogTitle>New issue</DialogTitle>
+                    <DialogTitle>Nueva tarea</DialogTitle>
                     <DialogDescription>
-                        Quickly create an issue. You can flesh it out from the
-                        issue page.
+                        Crea una tarea rápidamente. Podrás completarla desde su
+                        página.
                     </DialogDescription>
                 </DialogHeader>
                 <form class="space-y-4" @submit.prevent="submitNewIssue">
                     <div class="grid gap-2">
-                        <Label for="ni-title">Title</Label>
+                        <Label for="ni-title">Título</Label>
                         <Input
                             id="ni-title"
                             v-model="newIssueTitle"
-                            placeholder="What needs to be done?"
+                            placeholder="¿Qué hay que hacer?"
                             autofocus
                             required
                         />
                     </div>
                     <div class="grid gap-2">
-                        <Label for="ni-team">Team</Label>
+                        <Label for="ni-team">Equipo</Label>
                         <select
                             id="ni-team"
                             v-model="newIssueTeam"
@@ -1100,11 +1141,11 @@ function logout() {
                             variant="ghost"
                             @click="newIssueOpen = false"
                         >
-                            Cancel
+                            Cancelar
                         </Button>
                         <Button type="submit" :disabled="newIssueSubmitting">
                             <Plus class="mr-1 size-3.5" />
-                            Create issue
+                            Crear tarea
                         </Button>
                     </DialogFooter>
                 </form>

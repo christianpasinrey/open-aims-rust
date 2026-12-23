@@ -4,6 +4,7 @@ import { Search, UserPlus, X } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, ref } from 'vue';
 import Avatar from '@/components/repo/Avatar.vue';
 import { Button } from '@/components/ui/button';
+import { ENTITY_COLOR } from '@/lib/palette';
 
 const AddMemberDialog = defineAsyncComponent(
     () => import('@/pages/teams/partials/AddMemberDialog.vue'),
@@ -29,7 +30,7 @@ const canManage = computed(
 );
 
 const roleLabels: Record<string, string> = {
-    lead: 'Lead',
+    lead: 'Responsable',
     member: 'Miembro',
 };
 
@@ -71,7 +72,7 @@ function removeMember(m: Member) {
         >
             <span
                 class="flex size-6 items-center justify-center rounded-md text-[10px] font-semibold text-white uppercase"
-                :style="{ backgroundColor: team.color || '#6366f1' }"
+                :style="{ backgroundColor: team.color || ENTITY_COLOR }"
             >
                 {{ team.key.charAt(0) }}
             </span>
@@ -87,13 +88,13 @@ function removeMember(m: Member) {
                     :href="`/teams/${team.key}/labels`"
                     class="rounded-md px-2.5 py-1 text-[12.5px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 >
-                    Labels
+                    Etiquetas
                 </Link>
                 <Link
                     :href="`/teams/${team.key}/settings`"
                     class="rounded-md px-2.5 py-1 text-[12.5px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 >
-                    Settings
+                    Ajustes
                 </Link>
                 <Button v-if="canManage" size="sm" @click="addOpen = true">
                     <UserPlus class="mr-1 size-3.5" />
@@ -109,7 +110,7 @@ function removeMember(m: Member) {
             <input
                 v-model="query"
                 type="text"
-                placeholder="Filter members…"
+                placeholder="Filtrar miembros…"
                 class="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
             />
         </div>
@@ -150,7 +151,9 @@ function removeMember(m: Member) {
             </li>
         </ul>
         <div v-else class="flex flex-1 items-center justify-center px-6 py-12">
-            <p class="text-sm text-muted-foreground">Sin miembros que coincidan.</p>
+            <p class="text-sm text-muted-foreground">
+                No hay miembros que coincidan.
+            </p>
         </div>
 
         <AddMemberDialog

@@ -35,6 +35,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { ENTITY_COLOR } from '@/lib/palette';
 import { startedProgressByState } from '@/lib/states';
 
 const MarkdownContent = defineAsyncComponent(
@@ -118,7 +119,7 @@ const props = defineProps<{
     issues: Issue[];
 }>();
 
-const accent = computed(() => props.project.color || '#6366f1');
+const accent = computed(() => props.project.color || ENTITY_COLOR);
 const team = computed(() => props.project.teams[0] ?? null);
 const projectMilestonesHref = computed(
     () => `/projects/${props.project.slug}?tab=milestones`,
@@ -130,11 +131,11 @@ const startedProgress = computed(() => startedProgressByState(props.states));
 const isCompleted = computed(() => props.milestone.completed_at !== null);
 
 const STATUS_LABEL: Record<MilestoneStatus, string> = {
-    completed: 'Completed',
-    done: 'All issues done',
-    overdue: 'Overdue',
-    on_track: 'In progress',
-    unscheduled: 'No target date',
+    completed: 'Completado',
+    done: 'Todas las tareas hechas',
+    overdue: 'Vencido',
+    on_track: 'En curso',
+    unscheduled: 'Sin fecha objetivo',
 };
 const STATUS_CLASS: Record<MilestoneStatus, string> = {
     completed: 'text-emerald-500',
@@ -149,7 +150,7 @@ function fmtDate(iso: string | null): string {
         return '—';
     }
 
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString('es-ES', {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
@@ -161,7 +162,7 @@ function fmtShort(iso: string | null): string {
         return '';
     }
 
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString('es-ES', {
         month: 'short',
         day: 'numeric',
     });
@@ -180,12 +181,12 @@ const scheduleNote = computed(() => {
     }
 
     if (days === 0) {
-        return 'Due today';
+        return 'Vence hoy';
     }
 
     return days > 0
-        ? `${days} day${days === 1 ? '' : 's'} left`
-        : `${Math.abs(days)} day${days === -1 ? '' : 's'} late`;
+        ? `${days === 1 ? 'Queda' : 'Quedan'} ${days} ${days === 1 ? 'día' : 'días'}`
+        : `${Math.abs(days)} ${days === -1 ? 'día' : 'días'} de retraso`;
 });
 
 const grouped = computed(() => {
@@ -258,11 +259,11 @@ function toggleCompleted() {
             preserveScroll: true,
             onSuccess: () => {
                 toast.success(
-                    completing ? 'Milestone completed' : 'Milestone reopened',
+                    completing ? 'Hito completado' : 'Hito reabierto',
                 );
             },
             onError: () => {
-                toast.error('Could not update the milestone.');
+                toast.error('No se pudo actualizar el hito.');
             },
             onFinish: () => {
                 togglingCompleted.value = false;
@@ -289,7 +290,7 @@ function openEdit() {
 
 function submitEdit() {
     if (!editForm.value.name.trim()) {
-        editError.value = 'Name is required.';
+        editError.value = 'El nombre es obligatorio.';
 
         return;
     }
@@ -308,12 +309,12 @@ function submitEdit() {
             preserveScroll: true,
             onSuccess: () => {
                 editOpen.value = false;
-                toast.success('Milestone updated');
+                toast.success('Hito actualizado');
             },
             onError: (errors) => {
                 editError.value =
                     Object.values(errors)[0] ??
-                    'Could not update the milestone.';
+                    'No se pudo actualizar el hito.';
             },
             onFinish: () => {
                 editSubmitting.value = false;
@@ -332,7 +333,7 @@ function submitEdit() {
         >
             <nav
                 class="flex min-w-0 items-center gap-2 text-[12.5px]"
-                aria-label="Breadcrumb"
+                aria-label="Ruta de navegación"
             >
                 <Link
                     v-if="team"
@@ -341,7 +342,7 @@ function submitEdit() {
                 >
                     <span
                         class="flex size-4 items-center justify-center rounded-md text-[9px] font-semibold text-white"
-                        :style="{ backgroundColor: team.color || '#6366f1' }"
+                        :style="{ backgroundColor: team.color || ENTITY_COLOR }"
                     >
                         {{ team.key.charAt(0) }}
                     </span>
@@ -417,7 +418,7 @@ function submitEdit() {
                     @click="openEdit"
                 >
                     <Pencil class="size-3.5" />
-                    <span class="hidden sm:inline">Edit</span>
+                    <span class="hidden sm:inline">Editar</span>
                 </button>
                 <button
                     type="button"
@@ -433,7 +434,7 @@ function submitEdit() {
                     <RotateCcw v-else-if="isCompleted" class="size-3.5" />
                     <CheckCircle2 v-else class="size-3.5 text-emerald-500" />
                     <span>{{
-                        isCompleted ? 'Reopen' : 'Mark as completed'
+                        isCompleted ? 'Reabrir' : 'Marcar como completado'
                     }}</span>
                 </button>
             </div>
@@ -474,7 +475,7 @@ function submitEdit() {
                             <CheckCircle2
                                 class="size-4 shrink-0 text-emerald-500"
                             />
-                            All issues in this milestone are done.
+                            Todas las tareas de este hito están hechas.
                         </span>
                         <button
                             type="button"
@@ -482,7 +483,7 @@ function submitEdit() {
                             :disabled="togglingCompleted"
                             @click="toggleCompleted"
                         >
-                            Mark as completed
+                            Marcar como completado
                         </button>
                     </div>
 
@@ -495,11 +496,11 @@ function submitEdit() {
                                     class="font-medium text-foreground tabular-nums"
                                     >{{ progress.completed }}</span
                                 >
-                                of
+                                de
                                 <span class="tabular-nums">{{
                                     progress.total
                                 }}</span>
-                                issues done
+                                tareas hechas
                             </span>
                             <span
                                 class="font-medium text-foreground tabular-nums"
@@ -512,7 +513,7 @@ function submitEdit() {
                             :aria-valuenow="progress.percent"
                             aria-valuemin="0"
                             aria-valuemax="100"
-                            aria-label="Milestone progress"
+                            aria-label="Progreso del hito"
                         >
                             <div
                                 class="h-full rounded-full transition-[width]"
@@ -532,10 +533,10 @@ function submitEdit() {
                     <div
                         class="rounded-md border border-dashed border-border px-6 py-10 text-center text-[13px] text-muted-foreground"
                     >
-                        No issues in this milestone yet. Set the milestone from
-                        an issue's properties, or pass
-                        <code class="font-mono text-[12px]">milestone</code> to
-                        issues-update over MCP.
+                        Aún no hay tareas en este hito. Asigna el hito desde las
+                        propiedades de una tarea o pasa
+                        <code class="font-mono text-[12px]">milestone</code> a
+                        issues-update por MCP.
                     </div>
                 </div>
 
@@ -644,19 +645,19 @@ function submitEdit() {
                     <h3
                         class="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                     >
-                        Properties
+                        Propiedades
                     </h3>
                     <dl
                         class="grid grid-cols-[76px_1fr] items-start gap-x-3 gap-y-2"
                     >
                         <dt class="text-[12px] text-muted-foreground">
-                            Status
+                            Estado
                         </dt>
                         <dd :class="STATUS_CLASS[milestone.status]">
                             {{ STATUS_LABEL[milestone.status] }}
                         </dd>
                         <dt class="text-[12px] text-muted-foreground">
-                            Target
+                            Fecha objetivo
                         </dt>
                         <dd class="min-w-0 tabular-nums">
                             <span
@@ -680,7 +681,7 @@ function submitEdit() {
                         </dd>
                         <template v-if="milestone.completed_at">
                             <dt class="text-[12px] text-muted-foreground">
-                                Completed
+                                Completado
                             </dt>
                             <dd class="whitespace-nowrap tabular-nums">
                                 {{ fmtDate(milestone.completed_at) }}
@@ -695,7 +696,7 @@ function submitEdit() {
                     <h3
                         class="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                     >
-                        By status
+                        Por estado
                     </h3>
                     <ul v-if="state_breakdown.length" class="space-y-1.5">
                         <li
@@ -714,7 +715,7 @@ function submitEdit() {
                         </li>
                     </ul>
                     <p v-else class="text-[12.5px] text-muted-foreground">
-                        No issues yet.
+                        Aún no hay tareas.
                     </p>
                 </section>
 
@@ -725,7 +726,7 @@ function submitEdit() {
                     <h3
                         class="mb-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                     >
-                        Assignees
+                        Responsables
                     </h3>
                     <ul class="space-y-1.5">
                         <li
@@ -744,7 +745,7 @@ function submitEdit() {
                                 class="size-[18px] shrink-0 rounded-full border border-dashed border-border"
                             ></span>
                             <span class="min-w-0 flex-1 truncate">{{
-                                row.user?.name ?? 'Unassigned'
+                                row.user?.name ?? 'Sin asignar'
                             }}</span>
                             <span
                                 class="text-[12px] text-muted-foreground tabular-nums"
@@ -759,10 +760,10 @@ function submitEdit() {
         <Dialog v-model:open="editOpen">
             <DialogContent class="sm:max-w-[480px]">
                 <DialogHeader>
-                    <DialogTitle>Edit milestone</DialogTitle>
+                    <DialogTitle>Editar hito</DialogTitle>
                     <DialogDescription>
-                        Change the name, description or target date. The
-                        description supports markdown.
+                        Cambia el nombre, la descripción o la fecha objetivo. La
+                        descripción admite Markdown.
                     </DialogDescription>
                 </DialogHeader>
                 <form class="space-y-4" @submit.prevent="submitEdit">
@@ -770,7 +771,7 @@ function submitEdit() {
                         <label
                             class="text-[12px] font-medium text-foreground"
                             for="ms-edit-name"
-                            >Name</label
+                            >Nombre</label
                         >
                         <Input
                             id="ms-edit-name"
@@ -783,21 +784,21 @@ function submitEdit() {
                         <label
                             class="text-[12px] font-medium text-foreground"
                             for="ms-edit-desc"
-                            >Description</label
+                            >Descripción</label
                         >
                         <textarea
                             id="ms-edit-desc"
                             v-model="editForm.description"
                             rows="6"
                             class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-[13px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                            placeholder="What is delivered at this milestone?"
+                            placeholder="¿Qué se entrega en este hito?"
                         />
                     </div>
                     <div class="space-y-1">
                         <label
                             class="text-[12px] font-medium text-foreground"
                             for="ms-edit-target"
-                            >Target date</label
+                            >Fecha objetivo</label
                         >
                         <input
                             id="ms-edit-target"
@@ -813,7 +814,7 @@ function submitEdit() {
                         <DialogClose
                             class="rounded-md px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                         >
-                            Cancel
+                            Cancelar
                         </DialogClose>
                         <button
                             type="submit"
@@ -825,7 +826,11 @@ function submitEdit() {
                                 class="size-3.5 animate-spin"
                                 aria-hidden="true"
                             />
-                            {{ editSubmitting ? 'Saving…' : 'Save changes' }}
+                            {{
+                                editSubmitting
+                                    ? 'Guardando…'
+                                    : 'Guardar cambios'
+                            }}
                         </button>
                     </DialogFooter>
                 </form>

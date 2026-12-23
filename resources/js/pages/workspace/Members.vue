@@ -63,6 +63,17 @@ const filtered = computed<Member[]>(() => {
     );
 });
 
+const ROLE_LABELS: Record<string, string> = {
+    owner: 'Propietario',
+    admin: 'Administrador',
+    member: 'Miembro',
+    guest: 'Invitado',
+};
+
+function roleLabel(role: string): string {
+    return ROLE_LABELS[role] ?? role;
+}
+
 function formatDate(iso: string | null): string {
     if (!iso) {
         return '—';
@@ -74,7 +85,7 @@ function formatDate(iso: string | null): string {
         return '—';
     }
 
-    return d.toLocaleDateString(undefined, {
+    return d.toLocaleDateString('es-ES', {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
@@ -88,7 +99,11 @@ const inviteTab = ref<'search' | 'email'>('search');
 const inviteEmail = ref('');
 const inviteRole = ref<'admin' | 'member' | 'guest'>('member');
 const inviteProcessing = ref(false);
-const inviteErrors = ref<{ email?: string; role?: string; invitation?: string }>({});
+const inviteErrors = ref<{
+    email?: string;
+    role?: string;
+    invitation?: string;
+}>({});
 
 function submitInvite(): void {
     inviteProcessing.value = true;
@@ -122,25 +137,25 @@ function openInviteDialog(): void {
 </script>
 
 <template>
-    <Head title="Workspace members" />
+    <Head title="Miembros del espacio de trabajo" />
 
     <div class="flex h-full flex-1 flex-col overflow-hidden">
         <header
             class="flex shrink-0 items-center gap-3 border-b border-border px-5 py-3"
         >
             <Users class="size-4 text-muted-foreground" />
-            <h1 class="text-[13px] font-medium">Members</h1>
+            <h1 class="text-[13px] font-medium">Miembros</h1>
             <span class="text-[12px] text-muted-foreground">{{ count }}</span>
             <div class="ml-auto flex items-center gap-2">
                 <Link
                     :href="'/workspace/settings'"
                     class="rounded-md px-2.5 py-1 text-[12.5px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 >
-                    Settings
+                    Ajustes
                 </Link>
                 <Button v-if="canInvite" size="sm" @click="openInviteDialog">
                     <UserPlus class="mr-1 size-3.5" />
-                    Invite
+                    Invitar
                 </Button>
             </div>
         </header>
@@ -152,7 +167,7 @@ function openInviteDialog(): void {
             <input
                 v-model="query"
                 type="text"
-                placeholder="Filter members…"
+                placeholder="Filtrar miembros…"
                 class="flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
             />
         </div>
@@ -165,10 +180,10 @@ function openInviteDialog(): void {
             <div
                 class="sticky top-0 z-10 grid grid-cols-[1fr_2fr_120px_120px] gap-3 border-b border-border bg-muted/40 px-5 py-1.5 text-[11px] font-medium tracking-wide text-muted-foreground uppercase backdrop-blur"
             >
-                <span>Name</span>
-                <span>Email</span>
-                <span>Role</span>
-                <span>Joined</span>
+                <span>Nombre</span>
+                <span>Correo</span>
+                <span>Rol</span>
+                <span>Fecha de alta</span>
             </div>
             <ul class="divide-y divide-border">
                 <li
@@ -192,7 +207,7 @@ function openInviteDialog(): void {
                     >
                     <span
                         class="text-[12px] text-muted-foreground capitalize"
-                        >{{ m.role }}</span
+                        >{{ roleLabel(m.role) }}</span
                     >
                     <span class="text-[12px] text-muted-foreground">{{
                         formatDate(m.joined_at)
@@ -201,7 +216,9 @@ function openInviteDialog(): void {
             </ul>
         </div>
         <div v-else class="flex flex-1 items-center justify-center px-6 py-12">
-            <p class="text-sm text-muted-foreground">No matching members.</p>
+            <p class="text-sm text-muted-foreground">
+                No hay miembros que coincidan.
+            </p>
         </div>
 
         <!-- Invite dialog — only rendered/usable when canInvite is true -->
@@ -210,18 +227,23 @@ function openInviteDialog(): void {
                 <DialogHeader>
                     <DialogTitle>Invitar miembro</DialogTitle>
                     <DialogDescription>
-                        Busca un usuario registrado o envía una invitación por email.
+                        Busca un usuario registrado o envía una invitación por
+                        correo.
                     </DialogDescription>
                 </DialogHeader>
 
                 <!-- Tab switcher -->
-                <div class="flex gap-1 rounded-md border border-border bg-muted/40 p-1">
+                <div
+                    class="flex gap-1 rounded-md border border-border bg-muted/40 p-1"
+                >
                     <button
                         type="button"
                         class="flex-1 rounded px-3 py-1.5 text-[12.5px] font-medium transition-colors"
-                        :class="inviteTab === 'search'
-                            ? 'bg-background text-foreground shadow-sm'
-                            : 'text-muted-foreground hover:text-foreground'"
+                        :class="
+                            inviteTab === 'search'
+                                ? 'bg-background text-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground'
+                        "
                         @click="inviteTab = 'search'"
                     >
                         Buscar usuario registrado
@@ -229,12 +251,14 @@ function openInviteDialog(): void {
                     <button
                         type="button"
                         class="flex-1 rounded px-3 py-1.5 text-[12.5px] font-medium transition-colors"
-                        :class="inviteTab === 'email'
-                            ? 'bg-background text-foreground shadow-sm'
-                            : 'text-muted-foreground hover:text-foreground'"
+                        :class="
+                            inviteTab === 'email'
+                                ? 'bg-background text-foreground shadow-sm'
+                                : 'text-muted-foreground hover:text-foreground'
+                        "
                         @click="inviteTab = 'email'"
                     >
-                        Invitar por email
+                        Invitar por correo
                     </button>
                 </div>
 
@@ -254,31 +278,47 @@ function openInviteDialog(): void {
                             placeholder="compañero@empresa.com"
                             required
                             :disabled="inviteProcessing"
-                            :class="{ 'border-destructive': inviteErrors.email }"
+                            :class="{
+                                'border-destructive': inviteErrors.email,
+                            }"
                         />
-                        <p v-if="inviteErrors.email" class="text-[12px] text-destructive">
+                        <p
+                            v-if="inviteErrors.email"
+                            class="text-[12px] text-destructive"
+                        >
                             {{ inviteErrors.email }}
                         </p>
                     </div>
 
                     <div class="grid gap-1.5">
                         <Label for="invite-role">Rol</Label>
-                        <Select v-model="inviteRole" :disabled="inviteProcessing">
+                        <Select
+                            v-model="inviteRole"
+                            :disabled="inviteProcessing"
+                        >
                             <SelectTrigger id="invite-role">
                                 <SelectValue placeholder="Selecciona un rol" />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="admin">Administrador</SelectItem>
+                                <SelectItem value="admin"
+                                    >Administrador</SelectItem
+                                >
                                 <SelectItem value="member">Miembro</SelectItem>
                                 <SelectItem value="guest">Invitado</SelectItem>
                             </SelectContent>
                         </Select>
-                        <p v-if="inviteErrors.role" class="text-[12px] text-destructive">
+                        <p
+                            v-if="inviteErrors.role"
+                            class="text-[12px] text-destructive"
+                        >
                             {{ inviteErrors.role }}
                         </p>
                     </div>
 
-                    <p v-if="inviteErrors.invitation" class="text-[12px] text-destructive">
+                    <p
+                        v-if="inviteErrors.invitation"
+                        class="text-[12px] text-destructive"
+                    >
                         {{ inviteErrors.invitation }}
                     </p>
 
@@ -292,7 +332,10 @@ function openInviteDialog(): void {
                             Cancelar
                         </Button>
                         <Button type="submit" :disabled="inviteProcessing">
-                            <Loader2 v-if="inviteProcessing" class="mr-1 size-3.5 animate-spin" />
+                            <Loader2
+                                v-if="inviteProcessing"
+                                class="mr-1 size-3.5 animate-spin"
+                            />
                             {{ inviteProcessing ? 'Enviando…' : 'Invitar' }}
                         </Button>
                     </DialogFooter>

@@ -17,28 +17,38 @@ function handleAction(slug: string): void {
         <input
             v-model="query"
             type="text"
-            placeholder="Buscar workspace por nombre…"
+            placeholder="Buscar espacio de trabajo por nombre…"
             class="h-10 w-full rounded-md border border-border bg-card px-3 text-[14px] text-foreground placeholder:text-muted-foreground/60 focus:border-ring focus:ring-2 focus:ring-ring/30 focus:outline-none"
         />
 
-        <div v-if="loading" class="flex items-center gap-2 px-1 py-2 text-[12.5px] text-muted-foreground">
+        <div
+            v-if="loading"
+            class="flex items-center gap-2 px-1 py-2 text-[12.5px] text-muted-foreground"
+        >
             <Loader2 class="size-3.5 animate-spin" />
             <span>Buscando…</span>
         </div>
 
-        <ul v-else-if="results.length" class="divide-y divide-border rounded-md border border-border">
+        <ul
+            v-else-if="results.length"
+            class="divide-y divide-border rounded-md border border-border"
+        >
             <li
                 v-for="ws in results"
                 :key="ws.slug"
                 class="flex items-center justify-between gap-3 px-3 py-2.5 text-[13px]"
             >
-                <span class="min-w-0 flex-1 truncate font-medium text-foreground">
+                <span
+                    class="min-w-0 flex-1 truncate font-medium text-foreground"
+                >
                     {{ ws.name }}
                 </span>
 
                 <!-- member -->
                 <template v-if="ws.relationship === 'member'">
-                    <span class="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    <span
+                        class="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                    >
                         Miembro
                     </span>
                     <button
@@ -74,7 +84,9 @@ function handleAction(slug: string): void {
 
                 <!-- pending -->
                 <template v-else-if="ws.relationship === 'pending'">
-                    <span class="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    <span
+                        class="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground"
+                    >
                         Pendiente
                     </span>
                 </template>

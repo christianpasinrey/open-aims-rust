@@ -58,10 +58,15 @@ function buildEditor(): void {
                 autolink: true,
                 HTMLAttributes: { class: 'tt-link' },
             }),
-            Placeholder.configure({ placeholder: props.placeholder ?? 'Add a description…' }),
+            Placeholder.configure({
+                placeholder: props.placeholder ?? 'Añade una descripción…',
+            }),
             TaskList,
             TaskItem.configure({ nested: true }),
-            Table.configure({ resizable: true, HTMLAttributes: { class: 'tt-table' } }),
+            Table.configure({
+                resizable: true,
+                HTMLAttributes: { class: 'tt-table' },
+            }),
             TableRow,
             TableHeader,
             TableCell,
@@ -80,7 +85,10 @@ function buildEditor(): void {
         ],
         onUpdate: ({ editor: e }) => {
             // tiptap-markdown adds .storage.markdown.getMarkdown()
-            const md = (e.storage as { markdown?: { getMarkdown: () => string } }).markdown?.getMarkdown() ?? '';
+            const md =
+                (
+                    e.storage as { markdown?: { getMarkdown: () => string } }
+                ).markdown?.getMarkdown() ?? '';
             emit('update:modelValue', md);
         },
         onBlur: () => emit('blur'),
@@ -124,7 +132,10 @@ watch(
         if (!ed) {
             return;
         }
-        const current = (ed.storage as { markdown?: { getMarkdown: () => string } }).markdown?.getMarkdown() ?? '';
+        const current =
+            (
+                ed.storage as { markdown?: { getMarkdown: () => string } }
+            ).markdown?.getMarkdown() ?? '';
         if ((next ?? '') !== current) {
             ed.commands.setContent(next ?? '', false);
         }
@@ -187,73 +198,104 @@ defineExpose({
         <div ref="bubbleEl" class="tt-bubble">
             <button
                 type="button"
-                :class="['tt-bbtn', isActive('heading', { level: 2 }) && 'tt-bbtn-active']"
-                title="Heading 2"
+                :class="[
+                    'tt-bbtn',
+                    isActive('heading', { level: 2 }) && 'tt-bbtn-active',
+                ]"
+                title="Encabezado 2"
                 @click="setHeading(2)"
-            ><Heading2 class="size-3.5" /></button>
+            >
+                <Heading2 class="size-3.5" />
+            </button>
             <button
                 type="button"
-                :class="['tt-bbtn', isActive('heading', { level: 3 }) && 'tt-bbtn-active']"
-                title="Heading 3"
+                :class="[
+                    'tt-bbtn',
+                    isActive('heading', { level: 3 }) && 'tt-bbtn-active',
+                ]"
+                title="Encabezado 3"
                 @click="setHeading(3)"
-            ><Heading3 class="size-3.5" /></button>
+            >
+                <Heading3 class="size-3.5" />
+            </button>
             <span class="tt-divider"></span>
             <button
                 type="button"
                 :class="['tt-bbtn', isActive('bold') && 'tt-bbtn-active']"
-                title="Bold ⌘B"
+                title="Negrita ⌘B"
                 @click="toggle('bold')"
-            ><Bold class="size-3.5" /></button>
+            >
+                <Bold class="size-3.5" />
+            </button>
             <button
                 type="button"
                 :class="['tt-bbtn', isActive('italic') && 'tt-bbtn-active']"
-                title="Italic ⌘I"
+                title="Cursiva ⌘I"
                 @click="toggle('italic')"
-            ><Italic class="size-3.5" /></button>
+            >
+                <Italic class="size-3.5" />
+            </button>
             <button
                 type="button"
                 :class="['tt-bbtn', isActive('strike') && 'tt-bbtn-active']"
-                title="Strike"
+                title="Tachado"
                 @click="toggle('strike')"
-            ><Strikethrough class="size-3.5" /></button>
+            >
+                <Strikethrough class="size-3.5" />
+            </button>
             <button
                 type="button"
                 :class="['tt-bbtn', isActive('code') && 'tt-bbtn-active']"
-                title="Inline code"
+                title="Código en línea"
                 @click="toggle('code')"
-            ><Code class="size-3.5" /></button>
+            >
+                <Code class="size-3.5" />
+            </button>
             <span class="tt-divider"></span>
             <button
                 type="button"
                 :class="['tt-bbtn', isActive('link') && 'tt-bbtn-active']"
-                title="Link"
+                title="Enlace"
                 @click="setLink"
-            ><LinkIcon class="size-3.5" /></button>
+            >
+                <LinkIcon class="size-3.5" />
+            </button>
             <button
                 type="button"
                 :class="['tt-bbtn', isActive('blockquote') && 'tt-bbtn-active']"
-                title="Quote"
+                title="Cita"
                 @click="blockquote"
-            ><Quote class="size-3.5" /></button>
+            >
+                <Quote class="size-3.5" />
+            </button>
             <span class="tt-divider"></span>
             <button
                 type="button"
                 :class="['tt-bbtn', isActive('bulletList') && 'tt-bbtn-active']"
-                title="Bullet list"
+                title="Lista con viñetas"
                 @click="bullet"
-            ><List class="size-3.5" /></button>
+            >
+                <List class="size-3.5" />
+            </button>
             <button
                 type="button"
-                :class="['tt-bbtn', isActive('orderedList') && 'tt-bbtn-active']"
-                title="Ordered list"
+                :class="[
+                    'tt-bbtn',
+                    isActive('orderedList') && 'tt-bbtn-active',
+                ]"
+                title="Lista numerada"
                 @click="ordered"
-            ><ListOrdered class="size-3.5" /></button>
+            >
+                <ListOrdered class="size-3.5" />
+            </button>
             <button
                 type="button"
                 :class="['tt-bbtn', isActive('taskList') && 'tt-bbtn-active']"
-                title="Task list"
+                title="Lista de tareas"
                 @click="task"
-            ><ListTodo class="size-3.5" /></button>
+            >
+                <ListTodo class="size-3.5" />
+            </button>
         </div>
 
         <EditorContent :editor="editor" />

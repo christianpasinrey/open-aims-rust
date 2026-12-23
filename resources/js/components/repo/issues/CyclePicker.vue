@@ -37,25 +37,23 @@ function pick(id: number | null): void {
 }
 
 function cycleTitle(c: Cycle): string {
-    return c.name ?? `Cycle ${c.number}`;
+    return c.name ?? `Sprint ${c.number}`;
 }
 </script>
 
 <template>
     <DropdownMenu>
         <DropdownMenuTrigger as-child>
-            <PropertyRow :empty="!current" label="Cycle">
+            <PropertyRow :empty="!current" label="Sprint">
                 <template v-if="current">
-                    <Play
-                        class="size-3.5 shrink-0 fill-indigo-400 text-indigo-400"
-                    />
+                    <Play class="size-3.5 shrink-0 fill-primary text-primary" />
                     <span>{{ cycleTitle(current) }}</span>
                 </template>
                 <template v-else>
                     <span
                         class="size-3.5 rounded-full border border-dashed border-border"
                     ></span>
-                    <span>No cycle</span>
+                    <span>Sin sprint</span>
                 </template>
             </PropertyRow>
         </DropdownMenuTrigger>
@@ -67,7 +65,7 @@ function cycleTitle(c: Cycle): string {
                 <span
                     class="size-3.5 rounded-full border border-dashed border-border"
                 ></span>
-                <span class="flex-1">No cycle</span>
+                <span class="flex-1">Sin sprint</span>
                 <Check v-if="!current" class="size-3.5 text-foreground" />
             </DropdownMenuItem>
             <DropdownMenuSeparator v-if="cycles.length" />
@@ -76,9 +74,7 @@ function cycleTitle(c: Cycle): string {
                 :key="c.id"
                 @select="pick(c.id)"
             >
-                <Play
-                    class="size-3.5 shrink-0 fill-indigo-400 text-indigo-400"
-                />
+                <Play class="size-3.5 shrink-0 fill-primary text-primary" />
                 <span class="flex-1 truncate">{{ cycleTitle(c) }}</span>
                 <Check
                     v-if="current?.id === c.id"

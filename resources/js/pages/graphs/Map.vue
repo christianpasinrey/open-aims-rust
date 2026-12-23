@@ -2,7 +2,7 @@
 import { Head, router } from '@inertiajs/vue3';
 import { Waypoints } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
-import { getJson } from '@/lib/graphs';
+import { CONTEXT_LABELS, getJson } from '@/lib/graphs';
 import type { MapResponse } from '@/lib/graphs';
 
 const GraphExplorer = defineAsyncComponent(
@@ -67,7 +67,7 @@ async function load(): Promise<void> {
         error.value =
             caught instanceof Error
                 ? caught.message
-                : 'Could not load the map.';
+                : 'No se pudo cargar el mapa.';
     } finally {
         loading.value = false;
     }
@@ -95,7 +95,7 @@ watch(query, load);
 </script>
 
 <template>
-    <Head title="Map" />
+    <Head title="Mapa" />
 
     <div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
         <header
@@ -105,17 +105,20 @@ watch(query, load);
                 class="inline-flex items-center gap-2 text-[13px] text-foreground"
             >
                 <Waypoints class="size-4 text-muted-foreground" />
-                Map
+                Mapa
                 <span
                     v-if="map"
                     class="text-[12px] text-muted-foreground tabular-nums"
                 >
-                    {{ map.stats.graphs }} graphs · {{ map.stats.nodes }} nodes
+                    {{ map.stats.graphs }}
+                    {{ map.stats.graphs === 1 ? 'grafo' : 'grafos' }} ·
+                    {{ map.stats.nodes }}
+                    {{ map.stats.nodes === 1 ? 'nodo' : 'nodos' }}
                 </span>
             </h1>
 
             <div class="flex flex-wrap items-center gap-2">
-                <label class="sr-only" for="map-project">Project</label>
+                <label class="sr-only" for="map-project">Proyecto</label>
                 <select
                     id="map-project"
                     :value="filters.project ?? ''"
@@ -127,7 +130,7 @@ watch(query, load);
                         )
                     "
                 >
-                    <option value="">All projects</option>
+                    <option value="">Todos los proyectos</option>
                     <option
                         v-for="project in projects"
                         :key="project.slug"
@@ -137,7 +140,7 @@ watch(query, load);
                     </option>
                 </select>
 
-                <label class="sr-only" for="map-context">Context</label>
+                <label class="sr-only" for="map-context">Contexto</label>
                 <select
                     id="map-context"
                     :value="filters.context ?? ''"
@@ -149,13 +152,13 @@ watch(query, load);
                         )
                     "
                 >
-                    <option value="">All contexts</option>
+                    <option value="">Todos los contextos</option>
                     <option
                         v-for="context in contexts"
                         :key="context"
                         :value="context"
                     >
-                        {{ context }}
+                        {{ CONTEXT_LABELS[context] ?? context }}
                     </option>
                 </select>
             </div>
@@ -166,21 +169,21 @@ watch(query, load);
                 v-if="loading && !map"
                 class="text-[12.5px] text-muted-foreground"
             >
-                Loading the map…
+                Cargando el mapa…
             </p>
 
             <p v-else-if="error" class="text-[12.5px] text-rose-400">
-                Could not load the map ({{ error }}).
+                No se pudo cargar el mapa ({{ error }}).
             </p>
 
             <div
                 v-else-if="map && map.stats.graphs === 0"
                 class="mx-auto mt-10 max-w-md rounded-md border border-dashed border-border px-6 py-10 text-center text-[13px] text-muted-foreground"
             >
-                No graphs in this view yet. Every graph Claude attaches to an
-                issue, milestone or project with
-                <code class="font-mono text-[12px]">graphs-attach</code> joins
-                this map.
+                Aún no hay grafos en esta vista. Cada grafo que Claude adjunta a
+                una tarea, hito o proyecto con
+                <code class="font-mono text-[12px]">graphs-attach</code> se suma
+                a este mapa.
             </div>
 
             <GraphExplorer

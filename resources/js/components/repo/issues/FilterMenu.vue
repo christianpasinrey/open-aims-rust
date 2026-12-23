@@ -215,8 +215,8 @@ const activeFilterCount = computed(() => {
                         ? 'text-foreground'
                         : 'text-muted-foreground'
                 "
-                aria-label="Filter"
-                title="Filter"
+                aria-label="Filtrar"
+                title="Filtrar"
             >
                 <SlidersHorizontal class="size-3.5" />
                 <span
@@ -227,12 +227,12 @@ const activeFilterCount = computed(() => {
             </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-52">
-            <DropdownMenuLabel>Filter by</DropdownMenuLabel>
+            <DropdownMenuLabel>Filtrar por</DropdownMenuLabel>
             <DropdownMenuSeparator />
 
             <!-- Status -->
             <DropdownMenuSub>
-                <DropdownMenuSubTrigger>Status</DropdownMenuSubTrigger>
+                <DropdownMenuSubTrigger>Estado</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent class="max-h-72 w-56 overflow-y-auto">
                     <DropdownMenuItem
                         v-for="s in orderedStates"
@@ -256,14 +256,14 @@ const activeFilterCount = computed(() => {
                         :disabled="!filters.state"
                         @select="navigate({ state: null })"
                     >
-                        <span class="text-muted-foreground">Clear</span>
+                        <span class="text-muted-foreground">Quitar</span>
                     </DropdownMenuItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
             <!-- Priority -->
             <DropdownMenuSub>
-                <DropdownMenuSubTrigger>Priority</DropdownMenuSubTrigger>
+                <DropdownMenuSubTrigger>Prioridad</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent class="w-56">
                     <DropdownMenuItem
                         v-for="p in priorityOrder"
@@ -284,7 +284,7 @@ const activeFilterCount = computed(() => {
                         :disabled="filters.priority === null"
                         @select="navigate({ priority: null })"
                     >
-                        <span class="text-muted-foreground">Clear</span>
+                        <span class="text-muted-foreground">Quitar</span>
                     </DropdownMenuItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
@@ -295,7 +295,7 @@ const activeFilterCount = computed(() => {
                     @pointerdown="loadMembers"
                     @pointerover="loadMembers"
                 >
-                    Assignee
+                    Responsable
                 </DropdownMenuSubTrigger>
                 <DropdownMenuSubContent class="max-h-72 w-60 overflow-y-auto">
                     <DropdownMenuItem @select="navigate({ assignee: 'me' })">
@@ -303,7 +303,7 @@ const activeFilterCount = computed(() => {
                             class="flex size-4 items-center justify-center rounded-full bg-muted text-[10px]"
                             >M</span
                         >
-                        <span class="flex-1">Just me</span>
+                        <span class="flex-1">Solo yo</span>
                         <Check
                             v-if="filters.assignee === 'me'"
                             class="size-3.5 text-foreground"
@@ -315,7 +315,7 @@ const activeFilterCount = computed(() => {
                         <span
                             class="size-3.5 rounded-full border border-dashed border-border"
                         ></span>
-                        <span class="flex-1">Unassigned</span>
+                        <span class="flex-1">Sin asignar</span>
                         <Check
                             v-if="filters.assignee === 'unassigned'"
                             class="size-3.5 text-foreground"
@@ -327,7 +327,9 @@ const activeFilterCount = computed(() => {
                         class="px-2 py-1.5 text-xs text-muted-foreground"
                     >
                         {{
-                            membersLoading ? 'Loading…' : 'Open to load members'
+                            membersLoading
+                                ? 'Cargando…'
+                                : 'Abre para cargar los miembros'
                         }}
                     </div>
                     <template v-else>
@@ -353,14 +355,14 @@ const activeFilterCount = computed(() => {
                         :disabled="!filters.assignee"
                         @select="navigate({ assignee: null })"
                     >
-                        <span class="text-muted-foreground">Clear</span>
+                        <span class="text-muted-foreground">Quitar</span>
                     </DropdownMenuItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
             <!-- Label -->
             <DropdownMenuSub v-if="labels.length">
-                <DropdownMenuSubTrigger>Label</DropdownMenuSubTrigger>
+                <DropdownMenuSubTrigger>Etiqueta</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent class="max-h-72 w-56 overflow-y-auto">
                     <DropdownMenuItem
                         v-for="l in labels"
@@ -382,14 +384,14 @@ const activeFilterCount = computed(() => {
                         :disabled="!filters.labels.length"
                         @select="navigate({ labels: null })"
                     >
-                        <span class="text-muted-foreground">Clear</span>
+                        <span class="text-muted-foreground">Quitar</span>
                     </DropdownMenuItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
             <!-- Project -->
             <DropdownMenuSub v-if="projects.length">
-                <DropdownMenuSubTrigger>Project</DropdownMenuSubTrigger>
+                <DropdownMenuSubTrigger>Proyecto</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent class="max-h-72 w-60 overflow-y-auto">
                     <DropdownMenuItem
                         v-for="p in projects"
@@ -412,7 +414,7 @@ const activeFilterCount = computed(() => {
                         :disabled="filters.project === null"
                         @select="navigate({ project: null })"
                     >
-                        <span class="text-muted-foreground">Clear</span>
+                        <span class="text-muted-foreground">Quitar</span>
                     </DropdownMenuItem>
                 </DropdownMenuSubContent>
             </DropdownMenuSub>

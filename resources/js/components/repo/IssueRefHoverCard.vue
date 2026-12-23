@@ -36,7 +36,11 @@ watch(
 </script>
 
 <template>
-    <HoverCard :open-delay="200" :close-delay="80" @update:open="handleOpenChange">
+    <HoverCard
+        :open-delay="200"
+        :close-delay="80"
+        @update:open="handleOpenChange"
+    >
         <HoverCardTrigger as-child>
             <Link
                 v-if="!plain"
@@ -53,28 +57,37 @@ watch(
             </span>
         </HoverCardTrigger>
 
-        <HoverCardContent
-            :side-offset="6"
-            class="w-80"
-        >
-            <template v-if="entry.status === 'loading' || entry.status === 'idle'">
+        <HoverCardContent :side-offset="6" class="w-80">
+            <template
+                v-if="entry.status === 'loading' || entry.status === 'idle'"
+            >
                 <div class="flex items-center gap-2 text-muted-foreground">
-                    <span class="size-3.5 animate-pulse rounded-full bg-muted"></span>
+                    <span
+                        class="size-3.5 animate-pulse rounded-full bg-muted"
+                    ></span>
                     <span class="font-mono text-[12px]">{{ identifier }}</span>
                 </div>
-                <div class="mt-2 h-3 w-3/4 animate-pulse rounded bg-muted"></div>
-                <div class="mt-1.5 h-3 w-1/2 animate-pulse rounded bg-muted"></div>
+                <div
+                    class="mt-2 h-3 w-3/4 animate-pulse rounded bg-muted"
+                ></div>
+                <div
+                    class="mt-1.5 h-3 w-1/2 animate-pulse rounded bg-muted"
+                ></div>
             </template>
 
             <template v-else-if="entry.status === 'error'">
                 <div class="text-muted-foreground">
                     <span class="font-mono text-[12px]">{{ identifier }}</span>
-                    <p class="mt-1 text-[12px]">Could not load preview.</p>
+                    <p class="mt-1 text-[12px]">
+                        No se pudo cargar la vista previa.
+                    </p>
                 </div>
             </template>
 
             <template v-else-if="entry.status === 'ready'">
-                <div class="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <div
+                    class="flex items-center justify-between gap-2 text-[11px] text-muted-foreground"
+                >
                     <span class="font-mono">{{ entry.data.identifier }}</span>
                     <span
                         v-if="entry.data.assignee"
@@ -85,27 +98,39 @@ watch(
                             :email="entry.data.assignee.email"
                             :size="14"
                         />
-                        <span class="text-[12px]">{{ entry.data.assignee.name }}</span>
+                        <span class="text-[12px]">{{
+                            entry.data.assignee.name
+                        }}</span>
                     </span>
                 </div>
-                <div class="mt-1.5 text-[13px] font-medium leading-snug text-foreground">
+                <div
+                    class="mt-1.5 text-[13px] leading-snug font-medium text-foreground"
+                >
                     {{ entry.data.title }}
                 </div>
                 <div class="mt-2 space-y-1 text-[12px] text-foreground">
-                    <div v-if="entry.data.state" class="flex items-center gap-2">
+                    <div
+                        v-if="entry.data.state"
+                        class="flex items-center gap-2"
+                    >
                         <StatusIcon
                             :type="entry.data.state.type"
                             :color="entry.data.state.color"
                         />
                         <span>{{ entry.data.state.name }}</span>
                     </div>
-                    <div v-if="entry.data.project" class="flex items-center gap-2">
+                    <div
+                        v-if="entry.data.project"
+                        class="flex items-center gap-2"
+                    >
                         <ProjectIcon
                             :color="entry.data.project.color"
                             :icon="entry.data.project.icon"
                             :size="14"
                         />
-                        <span class="min-w-0 truncate">{{ entry.data.project.name }}</span>
+                        <span class="min-w-0 truncate">{{
+                            entry.data.project.name
+                        }}</span>
                     </div>
                     <div class="flex items-center gap-2">
                         <PriorityIcon :priority="entry.data.priority" />

@@ -5,8 +5,8 @@ import type { Appearance } from '@/composables/useAppearance';
 const { appearance, updateAppearance } = useAppearance();
 
 const options: { value: Appearance; label: string }[] = [
-    { value: 'light', label: 'L' },
-    { value: 'dark', label: 'D' },
+    { value: 'light', label: 'C' },
+    { value: 'dark', label: 'O' },
     { value: 'system', label: 'A' },
 ];
 
@@ -20,12 +20,12 @@ const handleSelect = (value: Appearance) => {
         class="inline-flex items-center gap-2 text-[10px] tracking-[0.2em] uppercase"
         style="font-family: 'IBM Plex Mono', ui-monospace, monospace"
         role="radiogroup"
-        aria-label="Theme preference"
+        aria-label="Preferencia de tema"
     >
         <span
             class="text-[#1A1A1A]/40 dark:text-[#F4EFE6]/40"
             aria-hidden="true"
-            >Theme</span
+            >Tema</span
         >
         <div class="flex items-center">
             <button
@@ -36,10 +36,10 @@ const handleSelect = (value: Appearance) => {
                 :aria-checked="appearance === opt.value"
                 :aria-label="
                     opt.value === 'light'
-                        ? 'Light mode'
+                        ? 'Modo claro'
                         : opt.value === 'dark'
-                          ? 'Dark mode'
-                          : 'Auto (system)'
+                          ? 'Modo oscuro'
+                          : 'Automático (sistema)'
                 "
                 @click="handleSelect(opt.value)"
                 :class="[

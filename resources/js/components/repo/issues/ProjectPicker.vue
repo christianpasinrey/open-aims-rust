@@ -44,7 +44,7 @@ function pick(id: number | null): void {
             <button
                 type="button"
                 class="flex w-full items-center gap-2 rounded text-left text-[13px]"
-                aria-label="Project"
+                aria-label="Proyecto"
             >
                 <ProjectChip
                     v-if="current"
@@ -58,7 +58,7 @@ function pick(id: number | null): void {
                     class="inline-flex items-center gap-1.5 rounded-md border border-dashed border-border px-2 py-1 text-[12px] text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
                 >
                     <Plus class="size-3" />
-                    <span>Add to project</span>
+                    <span>Añadir a proyecto</span>
                 </span>
             </button>
         </DropdownMenuTrigger>
@@ -70,7 +70,7 @@ function pick(id: number | null): void {
                 <span
                     class="size-3.5 rounded-full border border-dashed border-border"
                 ></span>
-                <span class="flex-1">No project</span>
+                <span class="flex-1">Sin proyecto</span>
                 <Check v-if="!current" class="size-3.5 text-foreground" />
             </DropdownMenuItem>
             <DropdownMenuSeparator v-if="projects.length" />

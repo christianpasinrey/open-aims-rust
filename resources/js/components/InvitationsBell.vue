@@ -13,6 +13,7 @@ import { useInvitations } from '@/composables/useInvitations';
 const { items, count, accept, decline, start, stop } = useInvitations();
 
 const ROLE_LABELS: Record<string, string> = {
+    owner: 'Propietario',
     admin: 'Administrador',
     member: 'Miembro',
     guest: 'Invitado',
@@ -42,19 +43,17 @@ onBeforeUnmount(() => stop());
                 <Bell class="size-3.5" />
                 <span
                     v-if="count > 0"
-                    class="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-brand text-[9px] font-bold leading-none text-brand-foreground"
+                    class="absolute -top-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-brand text-[9px] leading-none font-bold text-brand-foreground"
                 >
                     {{ count > 9 ? '9+' : count }}
                 </span>
             </button>
         </DropdownMenuTrigger>
 
-        <DropdownMenuContent
-            align="end"
-            :side-offset="6"
-            class="w-80"
-        >
-            <DropdownMenuLabel class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        <DropdownMenuContent align="end" :side-offset="6" class="w-80">
+            <DropdownMenuLabel
+                class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+            >
                 Invitaciones pendientes
             </DropdownMenuLabel>
 

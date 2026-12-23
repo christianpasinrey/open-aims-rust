@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { CONTEXT_COLORS, RESOURCE_COLOR } from '@/lib/graphs';
+import { CONTEXT_COLORS, CONTEXT_LABELS, RESOURCE_COLOR } from '@/lib/graphs';
 import type { GraphNodeData } from '@/lib/graphs';
 
 const props = defineProps<{ nodes: GraphNodeData[] }>();
@@ -25,7 +25,7 @@ const hasResources = computed(() =>
 <template>
     <div
         class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-background/90 px-2.5 py-1.5 text-[11px] text-muted-foreground backdrop-blur"
-        aria-label="Graph legend"
+        aria-label="Leyenda del grafo"
     >
         <span
             v-for="context in contexts"
@@ -36,17 +36,17 @@ const hasResources = computed(() =>
                 class="size-2 rounded-full"
                 :style="{ backgroundColor: CONTEXT_COLORS[context] }"
             ></span>
-            {{ context }}
+            {{ CONTEXT_LABELS[context] ?? context }}
         </span>
         <span v-if="hasResources" class="inline-flex items-center gap-1">
             <span
                 class="size-2 rounded-full"
                 :style="{ backgroundColor: RESOURCE_COLOR }"
             ></span>
-            resource
+            recurso
         </span>
         <span class="text-muted-foreground/80"
-            >size: file › class › function</span
+            >tamaño: archivo › clase › función</span
         >
     </div>
 </template>

@@ -57,7 +57,7 @@ const branchName = computed(() => {
 
 function copy(text: string, message: string): void {
     if (typeof navigator === 'undefined' || !navigator.clipboard) {
-        toast.error('Clipboard not available');
+        toast.error('Portapapeles no disponible');
 
         return;
     }
@@ -65,7 +65,7 @@ function copy(text: string, message: string): void {
     navigator.clipboard
         .writeText(text)
         .then(() => toast.success(message))
-        .catch(() => toast.error('Could not copy'));
+        .catch(() => toast.error('No se pudo copiar'));
 }
 
 function copyLink(): void {
@@ -73,13 +73,13 @@ function copyLink(): void {
         typeof window !== 'undefined'
             ? `${window.location.origin}/issues/${props.identifier}`
             : `/issues/${props.identifier}`;
-    copy(url, 'Link copied');
+    copy(url, 'Enlace copiado');
 }
 function copyId(): void {
-    copy(props.identifier, `Copied ${props.identifier}`);
+    copy(props.identifier, `${props.identifier} copiado`);
 }
 function copyBranch(): void {
-    copy(branchName.value, 'Branch name copied');
+    copy(branchName.value, 'Nombre de rama copiado');
 }
 
 const archiving = ref(false);
@@ -94,8 +94,8 @@ function archiveIssue(): void {
         {},
         {
             preserveScroll: true,
-            onSuccess: () => toast.success(`${props.identifier} archived`),
-            onError: () => toast.error('Could not archive'),
+            onSuccess: () => toast.success(`${props.identifier} archivada`),
+            onError: () => toast.error('No se pudo archivar'),
             onFinish: () => {
                 archiving.value = false;
             },
@@ -108,8 +108,8 @@ function deleteIssue(): void {
     deleting.value = true;
     router.delete(`/issues/${props.identifier}`, {
         preserveScroll: false,
-        onSuccess: () => toast.success(`${props.identifier} deleted`),
-        onError: () => toast.error('Could not delete'),
+        onSuccess: () => toast.success(`${props.identifier} eliminada`),
+        onError: () => toast.error('No se pudo eliminar'),
         onFinish: () => {
             deleting.value = false;
             confirmDeleteOpen.value = false;
@@ -123,8 +123,8 @@ function deleteIssue(): void {
         <button
             type="button"
             class="inline-flex size-7 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground"
-            aria-label="Copy link"
-            title="Copy link"
+            aria-label="Copiar enlace"
+            title="Copiar enlace"
             @click="copyLink"
         >
             <LinkIcon class="size-4" />
@@ -132,8 +132,8 @@ function deleteIssue(): void {
         <button
             type="button"
             class="inline-flex size-7 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground"
-            aria-label="Copy ID"
-            title="Copy ID"
+            aria-label="Copiar ID"
+            title="Copiar ID"
             @click="copyId"
         >
             <Copy class="size-4" />
@@ -141,8 +141,8 @@ function deleteIssue(): void {
         <button
             type="button"
             class="inline-flex size-7 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground"
-            aria-label="Copy branch name"
-            title="Copy branch name"
+            aria-label="Copiar nombre de rama"
+            title="Copiar nombre de rama"
             @click="copyBranch"
         >
             <GitBranch class="size-4" />
@@ -153,14 +153,14 @@ function deleteIssue(): void {
                 <button
                     type="button"
                     class="inline-flex size-7 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground"
-                    aria-label="Mark as duplicate"
-                    title="Relations"
+                    aria-label="Marcar como duplicada"
+                    title="Relaciones"
                 >
                     <Network class="size-4" />
                 </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" class="w-72">
-                <DropdownMenuLabel>Mark as duplicate of…</DropdownMenuLabel>
+                <DropdownMenuLabel>Marcar como duplicada de…</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <template v-if="related && related.length">
                     <DropdownMenuItem
@@ -183,7 +183,7 @@ function deleteIssue(): void {
                     </DropdownMenuItem>
                 </template>
                 <DropdownMenuItem v-else disabled
-                    >No suggestions</DropdownMenuItem
+                    >Sin sugerencias</DropdownMenuItem
                 >
             </DropdownMenuContent>
         </DropdownMenu>
@@ -193,8 +193,8 @@ function deleteIssue(): void {
                 <button
                     type="button"
                     class="ml-1 inline-flex size-7 items-center justify-center rounded-md transition-colors hover:bg-accent hover:text-foreground"
-                    aria-label="More"
-                    title="More"
+                    aria-label="Más"
+                    title="Más"
                 >
                     <ChevronDown class="size-4" />
                 </button>
@@ -202,14 +202,16 @@ function deleteIssue(): void {
             <DropdownMenuContent align="end" class="w-44">
                 <DropdownMenuItem :disabled="archiving" @select="archiveIssue">
                     <Archive class="size-3.5" />
-                    <span>{{ archiving ? 'Archiving…' : 'Archive issue' }}</span>
+                    <span>{{
+                        archiving ? 'Archivando…' : 'Archivar tarea'
+                    }}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem
                     variant="destructive"
                     @select="confirmDeleteOpen = true"
                 >
                     <Trash2 class="size-3.5" />
-                    <span>Delete issue</span>
+                    <span>Eliminar tarea</span>
                 </DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
@@ -217,10 +219,10 @@ function deleteIssue(): void {
         <Dialog v-model:open="confirmDeleteOpen">
             <DialogContent class="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Delete {{ identifier }}?</DialogTitle>
+                    <DialogTitle>¿Eliminar {{ identifier }}?</DialogTitle>
                     <DialogDescription>
-                        This permanently removes the issue, its comments and
-                        any linked PRs. This action cannot be undone.
+                        Se eliminarán para siempre la tarea, sus comentarios y
+                        las PR vinculadas. Esta acción no se puede deshacer.
                     </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
@@ -229,14 +231,14 @@ function deleteIssue(): void {
                         :disabled="deleting"
                         @click="confirmDeleteOpen = false"
                     >
-                        Cancel
+                        Cancelar
                     </Button>
                     <Button
                         variant="destructive"
                         :disabled="deleting"
                         @click="deleteIssue"
                     >
-                        {{ deleting ? 'Deleting…' : 'Delete issue' }}
+                        {{ deleting ? 'Eliminando…' : 'Eliminar tarea' }}
                     </Button>
                 </DialogFooter>
             </DialogContent>

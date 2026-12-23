@@ -77,7 +77,7 @@ const filtered = computed<AvailableSource[]>(() => {
 });
 
 const linkableLabel = computed<string>(() =>
-    props.linkableType === 'issue' ? 'issue' : 'project',
+    props.linkableType === 'issue' ? 'esta tarea' : 'este proyecto',
 );
 
 function add(src: AvailableSource): void {
@@ -98,12 +98,16 @@ function add(src: AvailableSource): void {
             preserveState: false,
             onSuccess: () => {
                 toast.success(
-                    src.kind === 'branch' ? 'Branch linked' : 'Pull request linked',
+                    src.kind === 'branch' ? 'Rama vinculada' : 'PR vinculada',
                 );
                 search.value = '';
             },
             onError: () => {
-                toast.error(`Failed to link ${src.kind.replace('_', ' ')}`);
+                toast.error(
+                    src.kind === 'branch'
+                        ? 'No se pudo vincular la rama'
+                        : 'No se pudo vincular la PR',
+                );
             },
             onFinish: () => {
                 submitting.value = false;
@@ -122,11 +126,15 @@ function remove(linkId: number, kind: 'branch' | 'pull_request'): void {
         preserveState: false,
         onSuccess: () => {
             toast.success(
-                kind === 'branch' ? 'Branch unlinked' : 'Pull request unlinked',
+                kind === 'branch' ? 'Rama desvinculada' : 'PR desvinculada',
             );
         },
         onError: () => {
-            toast.error(`Failed to unlink ${kind.replace('_', ' ')}`);
+            toast.error(
+                kind === 'branch'
+                    ? 'No se pudo desvincular la rama'
+                    : 'No se pudo desvincular la PR',
+            );
         },
         onFinish: () => {
             submitting.value = false;
@@ -177,15 +185,15 @@ const totalLinked = computed<number>(
                 <span
                     v-if="b.auto"
                     class="hidden shrink-0 rounded px-1 py-px text-[9px] font-medium tracking-wide text-muted-foreground uppercase ring-1 ring-border group-hover:hidden"
-                    :title="`Auto-linked from PR matcher`"
+                    title="Vinculada automáticamente al detectar la PR"
                 >
                     Auto
                 </span>
                 <button
                     type="button"
-                    class="hidden size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground group-hover:inline-flex"
-                    :aria-label="`Unlink branch ${b.name}`"
-                    :title="`Unlink branch`"
+                    class="hidden size-5 shrink-0 items-center justify-center rounded text-muted-foreground group-hover:inline-flex hover:bg-accent hover:text-foreground"
+                    :aria-label="`Desvincular la rama ${b.name}`"
+                    title="Desvincular rama"
                     :disabled="submitting"
                     @click.prevent="remove(b.link_id, 'branch')"
                 >
@@ -197,10 +205,7 @@ const totalLinked = computed<number>(
                 :key="`p-${pr.link_id}`"
                 class="group flex min-h-[34px] items-center gap-2 rounded px-1 py-1 text-[13px] text-foreground transition-colors hover:bg-accent/60"
             >
-                <GitPullRequest
-                    class="size-3.5 shrink-0"
-                    :class="prTone(pr)"
-                />
+                <GitPullRequest class="size-3.5 shrink-0" :class="prTone(pr)" />
                 <span
                     class="font-mono text-[11px] text-muted-foreground tabular-nums"
                 >
@@ -222,15 +227,15 @@ const totalLinked = computed<number>(
                 <span
                     v-if="pr.auto"
                     class="hidden shrink-0 rounded px-1 py-px text-[9px] font-medium tracking-wide text-muted-foreground uppercase ring-1 ring-border group-hover:hidden"
-                    title="Auto-linked from PR matcher"
+                    title="Vinculada automáticamente al detectar la PR"
                 >
                     Auto
                 </span>
                 <button
                     type="button"
-                    class="hidden size-5 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground group-hover:inline-flex"
-                    :aria-label="`Unlink PR #${pr.number}`"
-                    title="Unlink pull request"
+                    class="hidden size-5 shrink-0 items-center justify-center rounded text-muted-foreground group-hover:inline-flex hover:bg-accent hover:text-foreground"
+                    :aria-label="`Desvincular la PR #${pr.number}`"
+                    title="Desvincular PR"
                     :disabled="submitting"
                     @click.prevent="remove(pr.link_id, 'pull_request')"
                 >
@@ -239,11 +244,8 @@ const totalLinked = computed<number>(
             </li>
         </ul>
 
-        <p
-            v-else
-            class="px-1 py-1 text-[12.5px] text-muted-foreground"
-        >
-            No linked branches or PRs.
+        <p v-else class="px-1 py-1 text-[12.5px] text-muted-foreground">
+            No hay ramas ni PR vinculadas.
         </p>
 
         <DropdownMenu>
@@ -251,10 +253,10 @@ const totalLinked = computed<number>(
                 <button
                     type="button"
                     class="inline-flex w-full items-center gap-1.5 rounded px-1 py-1 text-[12.5px] text-muted-foreground hover:bg-accent/60 hover:text-foreground"
-                    :aria-label="`Link a branch or PR to this ${linkableLabel}`"
+                    :aria-label="`Vincular una rama o PR a ${linkableLabel}`"
                 >
                     <Plus class="size-3.5" />
-                    <span>Add</span>
+                    <span>Añadir</span>
                 </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -264,7 +266,7 @@ const totalLinked = computed<number>(
             >
                 <Input
                     v-model="search"
-                    placeholder="Search branches and PRs..."
+                    placeholder="Buscar ramas y PR…"
                     autofocus
                     class="mb-2 h-8 text-[12.5px]"
                 />
@@ -274,15 +276,12 @@ const totalLinked = computed<number>(
                 >
                     {{
                         available.length === 0
-                            ? 'No GitHub sources available. Sync the integration first.'
-                            : 'No matches.'
+                            ? 'No hay fuentes de GitHub disponibles. Sincroniza antes la integración.'
+                            : 'Sin resultados.'
                     }}
                 </div>
                 <ul v-else class="max-h-[280px] overflow-y-auto">
-                    <li
-                        v-for="src in filtered"
-                        :key="`${src.kind}-${src.id}`"
-                    >
+                    <li v-for="src in filtered" :key="`${src.kind}-${src.id}`">
                         <button
                             type="button"
                             class="flex w-full items-start gap-2 rounded px-2 py-1.5 text-left transition-colors hover:bg-accent/60 disabled:opacity-50"
@@ -306,8 +305,7 @@ const totalLinked = computed<number>(
                                 <div
                                     class="truncate text-[12.5px] text-foreground"
                                     :class="{
-                                        'font-mono':
-                                            src.kind === 'branch',
+                                        'font-mono': src.kind === 'branch',
                                     }"
                                 >
                                     {{ src.label }}

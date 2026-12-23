@@ -2,6 +2,9 @@
 
 @import 'tw-animate-css';
 
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
 
@@ -9,8 +12,11 @@
 
 @theme inline {
     --font-sans:
-        'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-        'Segoe UI', Roboto, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+        'Geist Variable', ui-sans-serif, system-ui, -apple-system,
+        BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif, 'Apple Color Emoji',
+        'Segoe UI Emoji';
+    --font-mono:
+        'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
 
     --radius-lg: var(--radius);
     --radius-md: calc(var(--radius) - 2px);
@@ -73,95 +79,84 @@
     }
 }
 
-@layer utilities {
-    body,
-    html {
-        --font-sans:
-            'Inter', ui-sans-serif, system-ui, -apple-system,
-            BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif,
-            'Apple Color Emoji', 'Segoe UI Emoji';
-        font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'ss01', 'ss03';
-    }
-}
-
+/* Identidad AIMS: terracota sobre neutros cálidos (hueso en claro,
+   grafito en oscuro). Evita el índigo frío habitual en los SaaS. */
 :root {
-    --background: hsl(0 0% 100%);
-    --foreground: hsl(222 14% 12%);
+    --background: hsl(40 23% 98%);
+    --foreground: hsl(24 12% 12%);
     --card: hsl(0 0% 100%);
-    --card-foreground: hsl(222 14% 12%);
+    --card-foreground: hsl(24 12% 12%);
     --popover: hsl(0 0% 100%);
-    --popover-foreground: hsl(222 14% 12%);
-    --primary: hsl(232 54% 60%);
+    --popover-foreground: hsl(24 12% 12%);
+    --primary: hsl(16 68% 46%);
     --primary-foreground: hsl(0 0% 100%);
-    --secondary: hsl(220 13% 95%);
-    --secondary-foreground: hsl(222 14% 16%);
-    --muted: hsl(220 13% 96%);
-    --muted-foreground: hsl(220 9% 46%);
-    --accent: hsl(220 13% 95%);
-    --accent-foreground: hsl(222 14% 16%);
-    --destructive: hsl(0 72% 51%);
+    --secondary: hsl(36 18% 93%);
+    --secondary-foreground: hsl(24 12% 16%);
+    --muted: hsl(36 18% 94%);
+    --muted-foreground: hsl(25 8% 42%);
+    --accent: hsl(30 25% 92%);
+    --accent-foreground: hsl(24 12% 16%);
+    --destructive: hsl(0 68% 48%);
     --destructive-foreground: hsl(0 0% 100%);
-    --border: hsl(220 13% 90%);
-    --input: hsl(220 13% 92%);
-    --ring: hsl(232 54% 60%);
-    --brand: hsl(232 54% 60%);
+    --border: hsl(32 15% 88%);
+    --input: hsl(32 15% 86%);
+    --ring: hsl(16 70% 52%);
+    --brand: hsl(16 70% 50%);
     --brand-foreground: hsl(0 0% 100%);
-    --chart-1: hsl(232 54% 60%);
-    --chart-2: hsl(173 58% 39%);
-    --chart-3: hsl(43 74% 66%);
-    --chart-4: hsl(280 65% 60%);
-    --chart-5: hsl(340 75% 55%);
-    --radius: 0.5rem;
-    --sidebar-background: hsl(220 13% 97%);
-    --sidebar-foreground: hsl(222 14% 22%);
-    --sidebar-primary: hsl(232 54% 60%);
+    --chart-1: hsl(16 70% 50%);
+    --chart-2: hsl(150 25% 40%);
+    --chart-3: hsl(38 80% 50%);
+    --chart-4: hsl(205 35% 45%);
+    --chart-5: hsl(330 35% 48%);
+    --radius: 0.625rem;
+    --sidebar-background: hsl(36 22% 95%);
+    --sidebar-foreground: hsl(24 10% 22%);
+    --sidebar-primary: hsl(16 68% 46%);
     --sidebar-primary-foreground: hsl(0 0% 100%);
-    --sidebar-accent: hsl(220 13% 92%);
-    --sidebar-accent-foreground: hsl(222 14% 16%);
-    --sidebar-border: hsl(220 13% 90%);
-    --sidebar-ring: hsl(232 54% 60%);
-    --sidebar: hsl(220 13% 97%);
+    --sidebar-accent: hsl(32 22% 89%);
+    --sidebar-accent-foreground: hsl(24 12% 14%);
+    --sidebar-border: hsl(32 15% 88%);
+    --sidebar-ring: hsl(16 70% 52%);
+    --sidebar: hsl(36 22% 95%);
 }
 
 .dark {
-    /* repo palette: sidebar near-black, main content slightly lighter dark
-       gray, very subtle borders. Match the in-app feel of the app. */
-    --background: hsl(225 7% 11%);          /* main content surface */
-    --foreground: hsl(220 11% 92%);
-    --card: hsl(225 7% 13%);                /* cards / popovers slightly raised */
-    --card-foreground: hsl(220 11% 92%);
-    --popover: hsl(225 7% 13%);
-    --popover-foreground: hsl(220 11% 92%);
-    --primary: hsl(232 54% 67%);
-    --primary-foreground: hsl(0 0% 100%);
-    --secondary: hsl(225 7% 16%);
-    --secondary-foreground: hsl(220 11% 92%);
-    --muted: hsl(225 6% 17%);
-    --muted-foreground: hsl(220 7% 60%);
-    --accent: hsl(225 7% 18%);
-    --accent-foreground: hsl(220 11% 92%);
-    --destructive: hsl(0 70% 55%);
+    /* Grafito cálido: la barra lateral algo más oscura que el contenido. */
+    --background: hsl(30 6% 10%);
+    --foreground: hsl(36 15% 90%);
+    --card: hsl(30 6% 12.5%);
+    --card-foreground: hsl(36 15% 90%);
+    --popover: hsl(30 6% 12.5%);
+    --popover-foreground: hsl(36 15% 90%);
+    --primary: hsl(18 75% 60%);
+    --primary-foreground: hsl(24 20% 8%);
+    --secondary: hsl(30 6% 16%);
+    --secondary-foreground: hsl(36 15% 90%);
+    --muted: hsl(30 5% 17%);
+    --muted-foreground: hsl(32 8% 62%);
+    --accent: hsl(30 6% 18%);
+    --accent-foreground: hsl(36 15% 92%);
+    --destructive: hsl(0 65% 55%);
     --destructive-foreground: hsl(0 0% 100%);
-    --border: hsl(225 6% 18%);
-    --input: hsl(225 6% 17%);
-    --ring: hsl(232 54% 67%);
-    --brand: hsl(232 54% 67%);
-    --brand-foreground: hsl(0 0% 100%);
-    --chart-1: hsl(232 54% 67%);
-    --chart-2: hsl(160 60% 45%);
-    --chart-3: hsl(30 80% 55%);
-    --chart-4: hsl(280 65% 60%);
-    --chart-5: hsl(340 75% 55%);
-    /* Sidebar = pure-ish black, distinct from the gray content surface. */
-    --sidebar-background: hsl(225 8% 6%);
-    --sidebar-foreground: hsl(220 7% 70%);
-    --sidebar-primary: hsl(232 54% 67%);
-    --sidebar-primary-foreground: hsl(0 0% 100%);
-    --sidebar-accent: hsl(225 7% 14%);
-    --sidebar-accent-foreground: hsl(220 11% 92%);
-    --sidebar-border: hsl(225 7% 12%);
-    --sidebar-ring: hsl(232 54% 67%);
-    --sidebar: hsl(225 8% 6%);
+    --border: hsl(30 6% 19%);
+    --input: hsl(30 6% 18%);
+    --ring: hsl(18 75% 60%);
+    --brand: hsl(18 75% 60%);
+    --brand-foreground: hsl(24 20% 8%);
+    --chart-1: hsl(18 75% 60%);
+    --chart-2: hsl(150 28% 52%);
+    --chart-3: hsl(38 80% 58%);
+    --chart-4: hsl(205 40% 60%);
+    --chart-5: hsl(330 40% 62%);
+    --sidebar-background: hsl(30 7% 7%);
+    --sidebar-foreground: hsl(34 8% 72%);
+    --sidebar-primary: hsl(18 75% 60%);
+    --sidebar-primary-foreground: hsl(24 20% 8%);
+    --sidebar-accent: hsl(30 6% 14%);
+    --sidebar-accent-foreground: hsl(36 15% 92%);
+    --sidebar-border: hsl(30 6% 13%);
+    --sidebar-ring: hsl(18 75% 60%);
+    --sidebar: hsl(30 7% 7%);
 }
 
 @layer base {
@@ -320,8 +315,8 @@
         border-color: var(--ring);
     }
     .markdown-body input[type='checkbox']:checked {
-        background: var(--brand, #6366f1);
-        border-color: var(--brand, #6366f1);
+        background: var(--brand);
+        border-color: var(--brand);
     }
     .markdown-body input[type='checkbox']:checked::after {
         content: '';
@@ -335,8 +330,7 @@
         transform: rotate(45deg);
     }
     .markdown-body code {
-        font-family:
-            'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-family: var(--font-mono);
         font-size: 0.875em;
         padding: 0.18em 0.45em;
         border-radius: 5px;
@@ -346,8 +340,7 @@
         white-space: nowrap;
     }
     .markdown-body pre {
-        font-family:
-            'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-family: var(--font-mono);
         font-size: 13px;
         line-height: 1.6;
         padding: 0.95em 1.1em;

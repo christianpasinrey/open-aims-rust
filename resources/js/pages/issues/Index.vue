@@ -7,14 +7,15 @@ import Avatar from '@/components/repo/Avatar.vue';
 import DisplayMenu from '@/components/repo/issues/DisplayMenu.vue';
 import FilterMenu from '@/components/repo/issues/FilterMenu.vue';
 import InlineComposer from '@/components/repo/issues/InlineComposer.vue';
-import SaveViewButton from '@/components/repo/views/SaveViewButton.vue';
 import LabelBadge from '@/components/repo/LabelBadge.vue';
 import PriorityIcon from '@/components/repo/PriorityIcon.vue';
 import ProjectChip from '@/components/repo/ProjectChip.vue';
 import ProjectIcon from '@/components/repo/ProjectIcon.vue';
 import StatusIcon from '@/components/repo/StatusIcon.vue';
-import { startedProgressByState } from '@/lib/states';
+import SaveViewButton from '@/components/repo/views/SaveViewButton.vue';
 import { useFavourites } from '@/composables/useFavourites';
+import { ENTITY_COLOR } from '@/lib/palette';
+import { startedProgressByState } from '@/lib/states';
 
 type State = {
     id: number;
@@ -80,9 +81,18 @@ const safeFilters = computed(() => ({
 }));
 
 const workspacePage = usePage<{
-    workspace: { teams: Array<{ id: number; name: string; key: string; color: string | null }> } | null;
+    workspace: {
+        teams: Array<{
+            id: number;
+            name: string;
+            key: string;
+            color: string | null;
+        }>;
+    } | null;
 }>();
-const workspaceTeams = computed(() => workspacePage.props.workspace?.teams ?? []);
+const workspaceTeams = computed(
+    () => workspacePage.props.workspace?.teams ?? [],
+);
 
 const TYPE_RANK: Record<string, number> = {
     triage: 0,
@@ -175,7 +185,7 @@ const grouped = computed<GroupBucket[]>(() => {
         for (const [k, v] of assigned) {
             out.push({
                 key: `assignee:${k}`,
-                title: v.assignee?.name ?? 'Unknown',
+                title: v.assignee?.name ?? 'Desconocido',
                 count: v.issues.length,
                 issues: v.issues,
                 assignee: v.assignee,
@@ -186,7 +196,7 @@ const grouped = computed<GroupBucket[]>(() => {
             const v = buckets.get('none')!;
             out.push({
                 key: 'assignee:none',
-                title: 'Unassigned',
+                title: 'Sin asignar',
                 count: v.issues.length,
                 issues: v.issues,
                 assignee: null,
@@ -233,7 +243,7 @@ const grouped = computed<GroupBucket[]>(() => {
             const v = buckets.get('none')!;
             out.push({
                 key: 'project:none',
-                title: 'No project',
+                title: 'Sin proyecto',
                 count: v.issues.length,
                 issues: v.issues,
                 project: null,
@@ -273,14 +283,14 @@ const totalIssues = computed(() => (props.issues ?? []).length);
 
 const headerLabel = computed<string>(() => {
     if (safeFilters.value.assignee === 'me') {
-        return 'My Issues';
+        return 'Mis tareas';
     }
 
     if (safeFilters.value.assignee === 'unassigned') {
-        return 'Unassigned';
+        return 'Sin asignar';
     }
 
-    return 'All issues';
+    return 'Todas las tareas';
 });
 
 // ------- Tabs ------------------------------------------------------------
@@ -288,10 +298,10 @@ const tabs = computed(() => {
     const base = props.team ? `?team=${props.team.key}` : '';
 
     return [
-        { key: null, label: 'All issues', href: `/issues${base}` },
+        { key: null, label: 'Todas', href: `/issues${base}` },
         {
             key: 'active',
-            label: 'Active',
+            label: 'Activas',
             href: `/issues${base}${base ? '&' : '?'}state=started`,
         },
         {
@@ -322,7 +332,7 @@ function relativeTime(iso: string | null): string {
 
     const d = new Date(iso);
 
-    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    return d.toLocaleDateString('es-ES', { month: 'short', day: 'numeric' });
 }
 
 // ------- Collapse persisted in localStorage -----------------------------
@@ -464,8 +474,8 @@ function onIdentifierClick(e: MouseEvent, identifier: string): void {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
         navigator.clipboard
             .writeText(identifier)
-            .then(() => toast.success(`Copied ${identifier}`))
-            .catch(() => toast.error('Could not copy'));
+            .then(() => toast.success(`${identifier} copiado`))
+            .catch(() => toast.error('No se pudo copiar'));
     }
 }
 </script>
@@ -482,7 +492,7 @@ function onIdentifierClick(e: MouseEvent, identifier: string): void {
                 <span
                     v-if="team"
                     class="flex size-5 items-center justify-center rounded-md text-[10px] font-semibold text-white"
-                    :style="{ backgroundColor: team.color || '#6366f1' }"
+                    :style="{ backgroundColor: team.color || ENTITY_COLOR }"
                 >
                     {{ team.key.charAt(0) }}
                 </span>
@@ -497,7 +507,7 @@ function onIdentifierClick(e: MouseEvent, identifier: string): void {
                             ? 'text-amber-400 hover:text-amber-300'
                             : 'text-muted-foreground hover:text-foreground'
                     "
-                    aria-label="Favourite"
+                    aria-label="Favorito"
                     @click="toggleFavourite"
                 >
                     <Star
@@ -505,12 +515,15 @@ function onIdentifierClick(e: MouseEvent, identifier: string): void {
                         :fill="favourited ? 'currentColor' : 'none'"
                     />
                 </button>
-                <SaveViewButton :filters="safeFilters" :teams="workspaceTeams" />
+                <SaveViewButton
+                    :filters="safeFilters"
+                    :teams="workspaceTeams"
+                />
             </div>
             <Link
                 href="/inbox"
                 class="text-muted-foreground transition-colors hover:text-foreground"
-                aria-label="Notifications"
+                aria-label="Notificaciones"
             >
                 <Bell class="size-3.5" />
             </Link>
@@ -555,15 +568,15 @@ function onIdentifierClick(e: MouseEvent, identifier: string): void {
         >
             <div class="max-w-sm">
                 <h2 class="text-base font-medium text-foreground">
-                    No issues yet
+                    Aún no hay tareas
                 </h2>
                 <p class="mt-2 text-sm text-muted-foreground">
-                    Press
+                    Pulsa
                     <kbd
                         class="rounded bg-muted px-1.5 py-0.5 font-mono text-[12px]"
                         >C</kbd
                     >
-                    to create your first issue.
+                    para crear tu primera tarea.
                 </p>
             </div>
         </div>
@@ -643,7 +656,7 @@ function onIdentifierClick(e: MouseEvent, identifier: string): void {
                         v-if="team"
                         type="button"
                         class="rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                        aria-label="New issue in this group"
+                        aria-label="Nueva tarea en este grupo"
                         @click.stop="openComposer(group.key)"
                     >
                         <Plus class="size-3.5" />
@@ -665,7 +678,7 @@ function onIdentifierClick(e: MouseEvent, identifier: string): void {
                     <li v-for="issue in group.issues" :key="issue.id">
                         <Link
                             :href="`/issues/${issue.identifier}`"
-                            class="grid grid-cols-[auto_auto_64px_1fr_auto_auto_42px_24px] items-center gap-2 px-4 py-1.5 hover:bg-accent/40"
+                            class="grid grid-cols-[auto_auto_1fr_auto_24px] items-center gap-2 px-4 py-2.5 hover:bg-accent/40 md:grid-cols-[auto_56px_auto_1fr_auto_auto_auto_24px] md:py-1.5"
                         >
                             <PriorityIcon
                                 :priority="issue.priority"
@@ -673,7 +686,7 @@ function onIdentifierClick(e: MouseEvent, identifier: string): void {
                             />
 
                             <span
-                                class="font-mono text-[11px] text-muted-foreground tabular-nums"
+                                class="hidden font-mono text-[11px] text-muted-foreground tabular-nums md:inline"
                                 @click="
                                     onIdentifierClick($event, issue.identifier)
                                 "
@@ -687,41 +700,53 @@ function onIdentifierClick(e: MouseEvent, identifier: string): void {
                                 :size="14"
                             />
 
+                            <!-- Phones: the title wraps to two lines and carries
+                                 the key; identifier, labels and project have
+                                 their own columns from md up. -->
                             <span
-                                class="min-w-0 truncate text-[13px] text-foreground"
+                                class="line-clamp-2 min-w-0 text-[14px] leading-snug text-foreground md:line-clamp-none md:truncate md:text-[13px]"
+                                ><span
+                                    class="mr-1.5 font-mono text-[11px] text-muted-foreground md:hidden"
+                                    >{{ issue.identifier }}</span
                                 >{{ issue.title }}</span
                             >
 
                             <div
-                                v-if="issue.labels.length"
-                                class="hidden shrink-0 items-center gap-1 lg:flex"
+                                class="hidden shrink-0 items-center gap-1 md:flex"
                             >
-                                <LabelBadge
-                                    v-for="label in issue.labels.slice(0, 3)"
-                                    :key="label.id"
-                                    :name="label.name"
-                                    :color="label.color"
-                                />
                                 <span
-                                    v-if="issue.labels.length > 3"
-                                    class="text-[11px] text-muted-foreground"
-                                    >+{{ issue.labels.length - 3 }}</span
+                                    v-if="issue.labels.length"
+                                    class="hidden items-center gap-1 lg:flex"
                                 >
+                                    <LabelBadge
+                                        v-for="label in issue.labels.slice(
+                                            0,
+                                            3,
+                                        )"
+                                        :key="label.id"
+                                        :name="label.name"
+                                        :color="label.color"
+                                    />
+                                    <span
+                                        v-if="issue.labels.length > 3"
+                                        class="text-[11px] text-muted-foreground"
+                                        >+{{ issue.labels.length - 3 }}</span
+                                    >
+                                </span>
                             </div>
-                            <span v-else></span>
 
-                            <ProjectChip
-                                v-if="issue.project"
-                                :name="issue.project.name"
-                                :color="issue.project.color"
-                                :icon="issue.project.icon"
-                                :slug="issue.project.slug"
-                                class="hidden md:inline-flex"
-                            />
-                            <span v-else></span>
+                            <div class="hidden md:block">
+                                <ProjectChip
+                                    v-if="issue.project"
+                                    :name="issue.project.name"
+                                    :color="issue.project.color"
+                                    :icon="issue.project.icon"
+                                    :slug="issue.project.slug"
+                                />
+                            </div>
 
                             <span
-                                class="text-right text-[11px] text-muted-foreground tabular-nums"
+                                class="text-right text-[11px] whitespace-nowrap text-muted-foreground tabular-nums"
                             >
                                 {{ relativeTime(issue.updated_at) }}
                             </span>
@@ -735,8 +760,8 @@ function onIdentifierClick(e: MouseEvent, identifier: string): void {
                             <span
                                 v-else
                                 class="flex size-5 items-center justify-center rounded-full border border-dashed border-border text-muted-foreground"
-                                title="Unassigned"
-                                aria-label="Unassigned"
+                                title="Sin asignar"
+                                aria-label="Sin asignar"
                             ></span>
                         </Link>
                     </li>

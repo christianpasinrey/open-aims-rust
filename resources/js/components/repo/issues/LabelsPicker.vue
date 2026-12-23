@@ -107,7 +107,7 @@ async function quickCreate(): Promise<void> {
             const err = await res.json().catch(() => ({}));
             toast.error(
                 (err?.message as string | undefined) ??
-                    'Could not create label',
+                    'No se pudo crear la etiqueta',
             );
             return;
         }
@@ -115,7 +115,7 @@ async function quickCreate(): Promise<void> {
         query.value = '';
         toggle(created.id);
     } catch {
-        toast.error('Could not create label');
+        toast.error('No se pudo crear la etiqueta');
     } finally {
         creating.value = false;
     }
@@ -129,7 +129,7 @@ async function quickCreate(): Promise<void> {
                 <button
                     type="button"
                     class="flex w-full items-center gap-1.5 rounded text-left"
-                    aria-label="Labels"
+                    aria-label="Etiquetas"
                 >
                     <template v-if="current.length">
                         <div class="flex flex-wrap items-center gap-1.5">
@@ -141,7 +141,7 @@ async function quickCreate(): Promise<void> {
                             />
                             <span
                                 class="inline-flex size-[18px] items-center justify-center rounded-full border border-dashed border-border text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
-                                aria-label="Add label"
+                                aria-label="Añadir etiqueta"
                             >
                                 <Plus class="size-3" />
                             </span>
@@ -152,7 +152,7 @@ async function quickCreate(): Promise<void> {
                         class="inline-flex items-center gap-1.5 rounded-full border border-dashed border-border px-2 py-px text-[11px] leading-[16px] text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
                     >
                         <Plus class="size-3" />
-                        <span>Add label</span>
+                        <span>Añadir etiqueta</span>
                     </span>
                 </button>
             </DropdownMenuTrigger>
@@ -161,7 +161,7 @@ async function quickCreate(): Promise<void> {
                     <input
                         v-model="query"
                         type="text"
-                        placeholder="Search labels…"
+                        placeholder="Buscar etiquetas…"
                         class="w-full rounded bg-transparent px-1.5 py-1 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none"
                         @keydown.stop
                     />
@@ -195,7 +195,7 @@ async function quickCreate(): Promise<void> {
                         />
                         <Plus v-else class="size-3.5" />
                         <span>
-                            Create label
+                            Crear etiqueta
                             <span class="font-medium"
                                 >“{{ query.trim() }}”</span
                             >
@@ -205,7 +205,7 @@ async function quickCreate(): Promise<void> {
                         v-else-if="filtered.length === 0"
                         class="px-2 py-1.5 text-xs text-muted-foreground"
                     >
-                        No labels
+                        Sin etiquetas
                     </div>
                 </div>
             </DropdownMenuContent>
