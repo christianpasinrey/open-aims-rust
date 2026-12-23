@@ -277,6 +277,10 @@ pub struct IssueResource {
     #[column("type")]
     #[serde(rename = "type")]
     pub kind: String,
+    /// What a link is for: `probar` (try the work), `diseno` or `documento`. The column is the fork's `kind`.
+    #[column("kind")]
+    #[serde(rename = "kind")]
+    pub purpose: Option<String>,
     #[default]
     pub is_plan: bool,
     pub name: String,

@@ -254,6 +254,7 @@ Two numbers must reconcile with `route:list`:
 - `POST /oauth/revoke` (RFC 7009), `GET /.well-known/*` extra keys: additions documented in framework-notes ("Additions with no PHP counterpart").
 - `GET|PUT|PATCH|DELETE /mcp` answers 405 for the non-POST methods in one handler; PHP lists `GET` and `DELETE` separately.
 - `GET /settings/developer/confirm-password` and `GET /files/{kind}/{id}`: from HaTRuM's fork (rulings D124 and D126).
+- `POST /cycles/{number}/close`, `GET /projects/{slug}/backlog` and `PUT /projects/{slug}/backlog/order`: from HaTRuM's fork (rulings D134 and D136).
 - `GET /up` is registered by `.health("/up")` (`src/app.rs`) and is absent from `route:list`.
 - `GET /{fallback}` (`src/routes/web.rs`): any unmatched web route aborts 404 (rendered as the Inertia `Error` page, `resources/js/pages/Error.vue`); `resources/js/pages/oauth/Authorize.vue` is the Inertia consent page that replaces laravel/mcp's Blade view.
 

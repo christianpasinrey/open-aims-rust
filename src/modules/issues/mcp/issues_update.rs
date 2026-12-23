@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
+use crate::modules::issues::family::{ParentRefusal, parent_refusal};
 use crate::modules::issues::refs::{
     find_issue_by_identifier, issue_not_found_text, milestone_not_found, project_milestone, team_labels,
 };
@@ -268,10 +269,23 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
                 let found = find_issue_by_identifier(&ws, &php_string(parent))
                     .await?
                     .map_err(|error| ToolError::message(format!("Parent issue: {error}")))?;
-                if found.id == issue.id {
-                    return Err(ToolError::message("An issue cannot be its own parent."));
+                match parent_refusal(&ws, &issue, found.id).await? {
+                    None => Some(found.id),
+                    Some(ParentRefusal::Itself) => {
+                        return Err(ToolError::message("An issue cannot be its own parent."));
+                    }
+                    Some(ParentRefusal::Below) => {
+                        return Err(ToolError::message(
+                            "That issue already hangs from this one; it cannot be its parent.",
+                        ));
+                    }
+                    Some(ParentRefusal::Missing) => {
+                        return Err(ToolError::Message(format!(
+                            "Parent issue: {}",
+                            issue_not_found_text(&php_string(parent))
+                        )));
+                    }
                 }
-                Some(found.id)
             }
         };
         edit.parent_issue_id = Sometimes::Present(parent_id);

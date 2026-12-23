@@ -123,8 +123,9 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
     assert_eq!(one, twenty_one, "the page's queries depend on the number of rows");
     // 31 since task 3.1: the shared `member_users` reads members and users in one query. 39 since
     // task 5.10: the GitHub panel reads the legacy rows, the links, their branches, pull requests
-    // and repositories, and the picker's branches, pull requests and repositories.
-    assert_eq!(one, 39, "the page runs {one} queries");
+    // and repositories, and the picker's branches, pull requests and repositories. 40 with the fork's
+    // epic picker.
+    assert_eq!(one, 40, "the page runs {one} queries");
     eprintln!("GET /issues/AAA-1 with every section filled: {one} queries");
     Ok(())
 }

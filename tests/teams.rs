@@ -279,7 +279,14 @@ async fn the_json_list_and_the_pages_match_php(app: Application) -> laravel::Res
         let uri = uri.as_str();
         let response = app.get(uri).acting_as(world.user(who)).await;
         response.assert_ok();
-        let actual = normalize(&page_document(&response));
+        let mut actual = normalize(&page_document(&response));
+        if file == "inertia-teams-settings.json" {
+            // Ours, not PHP's: the sprint cadence (`tests/sprints.rs`).
+            let team = actual["props"]["team"].as_object_mut().unwrap();
+            for key in ["sprint_length_weeks", "sprint_start_weekday"] {
+                assert!(team.remove(key).is_some(), "{key}");
+            }
+        }
         let mut differences = Vec::new();
         differences_between("", &actual, &expected, &mut differences);
         assert!(

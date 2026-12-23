@@ -33,6 +33,7 @@ use crate::modules::workspaces::members::member_users;
 /// Plans bigger than this are not sent inline (`plan_too_large`).
 const PLAN_INLINE_LIMIT: usize = 200 * 1024;
 const CYCLE_LIMIT: u64 = 50;
+const PARENT_CANDIDATE_LIMIT: u64 = 300;
 
 pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> laravel::Result<Page> {
     let (team, issue) = identifier::resolve(&ws, &identifier).await??;
@@ -90,6 +91,24 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         Some(id) => ws.query::<Issue>().filter(Issue::id.eq(id)).first().await?,
         None => None,
     };
+    // The epic picker's options (the fork's): the team's open issues, newest first.
+    let open_states = team_states
+        .iter()
+        .filter(|state| !matches!(state.kind.as_str(), "completed" | "canceled"))
+        .map(|state| state.id);
+    let not_offered = children.iter().map(|child| child.id).chain([issue.id]);
+    let parent_candidates = ws
+        .query::<Issue>()
+        .filter(
+            Issue::team_id.eq(team.id)
+                & Issue::archived_at.is_null()
+                & Issue::workflow_state_id.is_in(open_states.collect::<Vec<_>>())
+                & Issue::id.is_not_in(not_offered.collect::<Vec<_>>()),
+        )
+        .order_by(Issue::number.desc())
+        .limit(PARENT_CANDIDATE_LIMIT)
+        .get()
+        .await?;
     let labels = labels_of(&ws, &issue).await?;
     let cycle = match issue.cycle_id {
         Some(id) => match cycles.iter().find(|cycle| cycle.id == id) {
@@ -152,6 +171,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         resource_rows.push(json!({
             "id": resource.id,
             "type": resource.kind,
+            "kind": resource.purpose,
             "is_plan": resource.is_plan,
             "name": resource.name,
             "url": url,
@@ -183,6 +203,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         "cycle": cycle.as_ref().map(cycle_json),
         "labels": labels.iter().map(label_json).collect::<Vec<_>>(),
         "parent": parent.as_ref().map(|parent| json!({
+            "id": parent.id,
             "identifier": format!("{}-{}", team.key, parent.number),
             "title": parent.title,
         })),
@@ -223,6 +244,11 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
                 "id": state.id, "name": state.name, "type": state.kind, "color": state.color, "position": state.position,
             })).collect::<Vec<_>>(),
             priorities => priority_names(),
+            parent_candidates => parent_candidates.iter().map(|candidate| json!({
+                "id": candidate.id,
+                "identifier": format!("{}-{}", team.key, candidate.number),
+                "title": candidate.title,
+            })).collect::<Vec<_>>(),
             cycles => cycles.iter().map(cycle_json).collect::<Vec<_>>(),
             labels => team_labels.iter().map(label_json).collect::<Vec<_>>(),
             projects => projects.iter().map(project_json).collect::<Vec<_>>(),

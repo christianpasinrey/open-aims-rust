@@ -11,6 +11,7 @@ pub fn routes(route: &mut Router) {
     route.post("/cycles", write::store);
     route.get("/cycles/{number}", show::show);
     route.patch("/cycles/{number}", write::update);
+    route.post("/cycles/{number}/close", write::close);
 
     // An upload route: the same body limit and timeout as the issue resources (see `media::files`).
     route

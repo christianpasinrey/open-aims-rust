@@ -1321,6 +1321,11 @@ watch(
                     ]"
                     >Grafos</Link
                 >
+                <Link
+                    :href="`/projects/${project.slug}/backlog`"
+                    class="rounded-md px-2 py-1 text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+                    >Backlog</Link
+                >
             </nav>
         </div>
 

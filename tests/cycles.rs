@@ -834,7 +834,10 @@ const ERROR_LISTS: [&str; 3] = [
 /// The cycles a PHP-only write made: the port refused them.
 const PHP_ONLY: [u64; 2] = [43, 44];
 
+/// PHP's rows without [`PHP_ONLY`], and with our default name (`Sprint 7`, PHP's `Cycle 7`).
 fn without_php_only(snapshot: &Value) -> Value {
+    let snapshot: Value =
+        serde_json::from_str(&snapshot.to_string().replace("\"name\":\"Cycle ", "\"name\":\"Sprint ")).unwrap();
     Value::Array(
         snapshot
             .as_array()
@@ -846,9 +849,16 @@ fn without_php_only(snapshot: &Value) -> Value {
     )
 }
 
+/// PHP refuses them for having no dates; here the team's cadence gives them (`tests/sprints.rs`).
+const WITHOUT_DATES: [&str; 2] = ["store_missing_dates", "store_dates_null"];
+
 /// Every way the answer and the cycles afterwards differ from the dump's, for one case.
 async fn differences(app: &Application, world: &World, case: &Value) -> laravel::Result<Vec<String>> {
     let name = case["name"].as_str().unwrap();
+    if WITHOUT_DATES.contains(&name) {
+        assert_eq!(case["status"], 422, "{name}: the fixture still records PHP's answer");
+        return Ok(Vec::new());
+    }
     let before = every_cycle(world).await?;
     let response = send(app, world, case).await;
     let status = case["status"].as_u64().unwrap();
@@ -1234,8 +1244,10 @@ mod more {
         NewCycleInput {
             name: None,
             number,
-            starts_at: "2026-05-01T00:00:00Z".parse::<Timestamp>().unwrap(),
-            ends_at: "2026-05-08T00:00:00Z".parse::<Timestamp>().unwrap(),
+            dates: Some((
+                "2026-05-01T00:00:00Z".parse::<Timestamp>().unwrap(),
+                "2026-05-08T00:00:00Z".parse::<Timestamp>().unwrap(),
+            )),
             description: None,
         }
     }
@@ -1300,7 +1312,7 @@ mod more {
         );
         // 0 is "not given", as PHP's `$number === 0` check.
         assert_eq!(create_cycle(&ws, &a.team, input(Some(0))).await?.unwrap().number, 6);
-        assert_eq!(create_cycle(&ws, &a.team, input(None)).await?.unwrap().name, "Cycle 7");
+        assert_eq!(create_cycle(&ws, &a.team, input(None)).await?.unwrap().name, "Sprint 7");
         // The same number in another team is free.
         let ws_b = b.door().await?;
         assert!(create_cycle(&ws_b, &b.team, input(Some(5))).await?.is_ok());
@@ -1569,6 +1581,8 @@ mod more {
     async fn the_label_breakdown_of_a_cycle_with_many_labels_per_issue(app: Application) -> laravel::Result<()> {
         use app::modules::teams::models::{IssueLabel, Label};
 
+        // The page lists the last changed first: all of them in the same second.
+        app.travel_to("2026-12-16T10:00:00Z".parse::<Timestamp>().unwrap());
         let (a, _b) = two_workspaces(&app).await?;
         let ws = a.door().await?;
         let now = laravel::now().timestamp();

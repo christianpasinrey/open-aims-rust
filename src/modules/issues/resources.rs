@@ -6,6 +6,7 @@
 use laravel::db;
 use laravel::model::Fill;
 use laravel::prelude::*;
+use laravel::validation::Sometimes;
 use serde_json::Value;
 
 use crate::core::workspace::CurrentWorkspace;
@@ -21,9 +22,25 @@ use crate::modules::media::forms::{FileForm, Kind, LinkForm, file_display_name};
 struct NewResource {
     issue_id: u64,
     kind: String,
+    purpose: Option<String>,
     name: String,
     url: Option<String>,
     created_by_user_id: u64,
+}
+
+/// What an issue's link takes beyond the name and URL every link has.
+#[laravel::input]
+#[validate(authenticated)]
+struct PurposeForm {
+    #[validate(one_of(["probar", "diseno", "documento"]))]
+    kind: Option<String>,
+}
+
+#[derive(Fill)]
+#[fills(IssueResource)]
+struct LeftAgain {
+    name: String,
+    purpose: Sometimes<Option<String>>,
 }
 
 /// `POST /issues/{identifier}/resources`.
@@ -37,7 +54,11 @@ pub async fn store(
     request.load_input().await?;
     let kind: Kind = request.parse()?;
     match kind.kind.as_ref().and_then(Value::as_str) {
-        Some("link") => add_link(&ws, &issue, request.validate().await?).await?,
+        Some("link") => {
+            let link: LinkForm = request.validate().await?;
+            let purpose: PurposeForm = request.validate().await?;
+            save_link(&ws, &issue, link, purpose.kind).await?;
+        }
         Some("file") => add_file(&ws, &issue, request.validate().await?).await?,
         _ => {
             return Err(laravel::abort_with(
@@ -50,13 +71,40 @@ pub async fn store(
     Ok(Redirect::back())
 }
 
-async fn add_link(ws: &CurrentWorkspace, issue: &Issue, form: LinkForm) -> laravel::Result<()> {
+/// The fork's `IssueLinks::save`: a URL the issue already has is updated instead of repeated, so an
+/// agent can leave it again on every round. Without a purpose it keeps the one it had.
+async fn save_link(
+    ws: &CurrentWorkspace,
+    issue: &Issue,
+    form: LinkForm,
+    purpose: Option<String>,
+) -> laravel::Result<()> {
     let user_id = ws.user_id();
     db::transaction(async |_| {
+        // Two saves of the same URL at once: the second waits here and finds the first one's row.
+        ws.lock(issue)
+            .await
+            .map_err(|error| identifier::gone_since_read(IssueCall::Row, error))?;
+        let links = ws
+            .query::<IssueResource>()
+            .filter(IssueResource::issue_id.eq(issue.id) & IssueResource::kind.eq("link"))
+            .get()
+            .await?;
+        // Compared here: the column's collation takes `/A` for `/a`.
+        if let Some(link) = links.iter().find(|link| link.url.as_ref() == Some(&form.url)) {
+            let again = LeftAgain {
+                name: form.name,
+                purpose: purpose.map_or(Sometimes::Missing, |purpose| Sometimes::Present(Some(purpose))),
+            };
+            ws.update(link, again).await?;
+            return Ok(());
+        }
+
         let resource = ws
             .create(NewResource {
                 issue_id: issue.id,
                 kind: "link".to_owned(),
+                purpose,
                 name: form.name,
                 url: Some(form.url),
                 created_by_user_id: user_id,
@@ -86,6 +134,7 @@ async fn add_file(ws: &CurrentWorkspace, issue: &Issue, form: FileForm) -> larav
             .create(NewResource {
                 issue_id: issue.id,
                 kind: "file".to_owned(),
+                purpose: None,
                 name: display_name,
                 url: None,
                 created_by_user_id: user_id,

@@ -18,10 +18,11 @@ type Team = {
     description: string | null;
     private: boolean;
     github_repo_full_name: string | null;
+    sprint_length_weeks: number;
+    sprint_start_weekday: number;
 };
 
 const props = defineProps<{ team: Team }>();
-
 const { isAdmin } = useWorkspaceRole();
 
 const name = ref<string>(props.team.name);
@@ -29,6 +30,17 @@ const color = ref<string>(props.team.color ?? ENTITY_COLOR);
 const icon = ref<string>(props.team.icon ?? '');
 const description = ref<string>(props.team.description ?? '');
 const githubRepo = ref<string>(props.team.github_repo_full_name ?? '');
+const sprintWeeks = ref<number>(props.team.sprint_length_weeks ?? 2);
+const sprintWeekday = ref<number>(props.team.sprint_start_weekday ?? 1);
+const WEEKDAYS = [
+    'lunes',
+    'martes',
+    'miércoles',
+    'jueves',
+    'viernes',
+    'sábado',
+    'domingo',
+];
 const submitting = ref(false);
 const errorMessage = ref<string | null>(null);
 const successMessage = ref<string | null>(null);
@@ -41,6 +53,8 @@ watch(
         icon.value = next.icon ?? '';
         description.value = next.description ?? '';
         githubRepo.value = next.github_repo_full_name ?? '';
+        sprintWeeks.value = next.sprint_length_weeks ?? 2;
+        sprintWeekday.value = next.sprint_start_weekday ?? 1;
     },
 );
 
@@ -60,6 +74,8 @@ function save() {
             icon: icon.value || null,
             description: description.value || null,
             github_repo_full_name: githubRepo.value.trim() || null,
+            sprint_length_weeks: sprintWeeks.value,
+            sprint_start_weekday: sprintWeekday.value,
         },
         {
             preserveScroll: true,
@@ -207,6 +223,43 @@ function save() {
                             vacío para desactivar la vinculación.
                         </p>
                     </div>
+
+                    <fieldset class="grid gap-2">
+                        <legend class="text-sm font-medium">Sprints</legend>
+                        <div
+                            class="flex flex-wrap items-center gap-2 text-[13px]"
+                        >
+                            <span>Duran</span>
+                            <select
+                                v-model.number="sprintWeeks"
+                                aria-label="Duración del sprint"
+                                class="rounded-md border border-input px-2 py-1"
+                            >
+                                <option v-for="w in 8" :key="w" :value="w">
+                                    {{ w }} {{ w === 1 ? 'semana' : 'semanas' }}
+                                </option>
+                            </select>
+                            <span>y empiezan en</span>
+                            <select
+                                v-model.number="sprintWeekday"
+                                aria-label="Día de inicio del sprint"
+                                class="rounded-md border border-input px-2 py-1"
+                            >
+                                <option
+                                    v-for="(d, i) in WEEKDAYS"
+                                    :key="d"
+                                    :value="i + 1"
+                                >
+                                    {{ d }}
+                                </option>
+                            </select>
+                        </div>
+                        <p class="text-[12px] text-muted-foreground">
+                            «Nuevo sprint» usa esta cadencia. Al cerrar un
+                            sprint, lo no terminado pasa al siguiente o vuelve
+                            al backlog.
+                        </p>
+                    </fieldset>
 
                     <p
                         v-if="errorMessage"

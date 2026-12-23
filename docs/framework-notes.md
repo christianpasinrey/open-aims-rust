@@ -2826,3 +2826,13 @@ From `HaTRuM/project-manager` at `5a676da`. Not brought, by the owner's decision
 - **D132, two-factor before onboarding.** The onboarding gate lets all of `/user/*` through. PHP lets only `/user/confirm-password`, so someone without a workspace could not turn 2FA on.
 - **D133, no token in the assistant's prompt.** The text to copy when connecting an assistant never carries the personal token.
 - **Postponed:** the assistant's guide does not mention `briefing`, `plan-get`, `clients-list`, `offers-list` nor `offers-get` until those tools exist (phases 4 and 5).
+
+## HaTRuM's fork, phase 3: planning
+
+From `HaTRuM/project-manager` at `5a676da`: sprint cadence and closing, epics and stories, the product backlog and the purpose of a link. What depends on offers, clients or variants waits for its phase.
+
+- **D134, sprints.** A sprint without a name is `Sprint N` (PHP: `Cycle N`), for `cycles-create` too. `POST /cycles` without dates follows the team's cadence; PHP answers `422`. A whole sprint that would already be over is skipped, where the fork creates it in the past. `POST /cycles/{number}/close` moves what is unfinished to the next open sprint, created if there is none, or to the backlog; like the fork it writes no activity on the issues. The rule for blocked offer packages comes with phase 5.
+- **D135, no loops of parents.** An issue cannot hang from one that already hangs from it, on the page and in `issues-update` (PHP refuses only itself). It is read before the write, not under its lock, so two edits at once can still close a loop, and older data may hold one: `WorkTree` drops one link of it, and nothing disappears from the backlog. The depth has no limit, so nothing that walks parents or children may recurse.
+- **D136, product backlog.** A task only offers its own team's sprints (the fork offers every team's), and a sprint that is over but not closed still shows as the current choice. Ordering takes at most 5,000 ids and writes only the issues that change place.
+- **D137, links.** `issue_resources.kind` says what a link is for (`probar`, `diseno`, `documento`); the Rust field is `purpose`, because `kind` already names the column `type`. The same URL on the same issue is updated, not repeated.
+- **Known and kept:** `ends_at` is midnight of the last day, and the status compares it with the current time, as PHP does: during its last day a sprint already counts as past and no sprint is current.

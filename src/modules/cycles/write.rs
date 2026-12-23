@@ -1,4 +1,4 @@
-//! PHP's `CycleWriteController`: create a cycle and edit one. Any member may write, a guest too (no
+//! PHP's `CycleWriteController`: create a cycle and edit one, and the fork's: close one. Any member may write, a guest too (no
 //! policy in PHP, decision D21); neither route records activity.
 //!
 //! Numbering. PHP reads `max(number) + 1` in a transaction with no lock, so two creates at once, or
@@ -8,15 +8,19 @@
 //! (a `422` on `number`). The unique key stays as the backstop and its refusal is mapped to the same error.
 
 use laravel::db;
+use laravel::inertia;
 use laravel::model::Fill;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
+use laravel::time::tz::TimeZone;
 use laravel::validation::{InvalidInput, Sometimes};
+use serde_json::json;
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::cycles::lookup::{self, route_number, team_from_query};
 use crate::modules::cycles::models::Cycle;
+use crate::modules::cycles::planner::{self, CarryTo, CloseError, Closed, next_dates};
 use crate::modules::teams::models::Team;
 
 /// The dates a `timestamp` column holds: `1970-01-02` (the column refuses the epoch itself) to
@@ -29,15 +33,16 @@ pub struct TeamQuery {
     pub team: Option<String>,
 }
 
-/// What a new cycle is made of.
+/// What a new cycle is made of; the default is the team's next sprint.
+#[derive(Default)]
 pub struct NewCycleInput {
-    /// `None` is "Cycle N"; a blank string is kept as it is (the tool's PHP stores it). The page never passes
+    /// `None` is "Sprint N"; a blank string is kept as it is (the tool's PHP stores it). The page never passes
     /// one: the request middleware turns "" and whitespace into null before the handler reads it, so a new caller
     /// that skips that middleware must decide for itself.
     pub name: Option<String>,
     pub number: Option<u32>,
-    pub starts_at: Timestamp,
-    pub ends_at: Timestamp,
+    /// First and last day; `None` follows the team's cadence ([`next_dates`]).
+    pub dates: Option<(Timestamp, Timestamp)>,
     pub description: Option<String>,
 }
 
@@ -47,6 +52,8 @@ pub enum NewCycleError {
     NumberTaken,
     /// The team already holds the last number a cycle can have (PHP: a `500` from the insert).
     NoNumberLeft,
+    /// The team's cadence reaches past the last day a cycle can have.
+    NoDatesLeft,
 }
 
 #[derive(Fill)]
@@ -61,7 +68,7 @@ struct NewCycle {
 }
 
 /// Creates a cycle of `team`: its number is `max(number) + 1` unless one is given (`0` counts as
-/// not given, as PHP's), its name `Cycle N` unless one is given (a blank one is kept: the page never
+/// not given, as PHP's), its name `Sprint N` unless one is given (a blank one is kept: the page never
 /// passes one, the request middleware turns "" into null, and the tool's PHP stores `""`). Joins the
 /// caller's transaction
 /// (or opens one); the team row is locked first, so the highest number is read behind every create
@@ -102,15 +109,22 @@ pub async fn create_cycle(
                 }
             }
         };
-        let name = input.name.unwrap_or_else(|| format!("Cycle {number}"));
+        let (starts_at, ends_at) = match input.dates {
+            Some(dates) => dates,
+            None => match cadence_dates(ws, &team).await? {
+                Some((first, last)) => (midnight(first), midnight(last)),
+                None => return Ok(Err(NewCycleError::NoDatesLeft)),
+            },
+        };
+        let name = input.name.unwrap_or_else(|| format!("Sprint {number}"));
         let created = ws
             .create(NewCycle {
                 team_id: team.id,
                 name,
                 number,
                 description: input.description,
-                starts_at: input.starts_at,
-                ends_at: input.ends_at,
+                starts_at,
+                ends_at,
             })
             .await;
         match created {
@@ -122,6 +136,23 @@ pub async fn create_cycle(
     .await
 }
 
+/// The days of the team's next sprint, after the one that ends last.
+async fn cadence_dates(ws: &CurrentWorkspace, team: &Team) -> laravel::Result<Option<(Date, Date)>> {
+    let last_end = ws
+        .query::<Cycle>()
+        .filter(Cycle::team_id.eq(team.id))
+        .order_by(Cycle::ends_at.desc())
+        .value(Cycle::ends_at)
+        .await?;
+    Ok(next_dates(
+        last_end.map(|end| end.to_zoned_datetime(TimeZone::UTC).date()),
+        laravel::now().date(),
+        team.sprint_length_weeks,
+        team.sprint_start_weekday,
+    ))
+}
+
+/// Without dates the team's sprint cadence decides them; one date alone is refused.
 #[laravel::input]
 #[validate(authenticated)]
 struct StoreCycle {
@@ -129,15 +160,14 @@ struct StoreCycle {
     name: Option<String>,
     #[validate(min_value(1), max_value(4_294_967_295))]
     number: Option<i64>,
-    #[validate(required)]
-    starts_at: Date,
-    #[validate(required, after_or_equal(starts_at))]
-    ends_at: Date,
+    starts_at: Option<Date>,
+    #[validate(after_or_equal(starts_at))]
+    ends_at: Option<Date>,
     description: Option<String>,
 }
 
 /// A day at midnight UTC, as PHP stores a date it was given without a time.
-fn midnight(day: Date) -> Timestamp {
+pub(crate) fn midnight(day: Date) -> Timestamp {
     format!("{day}T00:00:00Z")
         .parse()
         .expect("a calendar date is a timestamp")
@@ -158,6 +188,15 @@ pub(crate) fn out_of_range_text(label: &str) -> String {
     )
 }
 
+fn required_with(field: &str, label: &str, other: &str) -> laravel::Error {
+    let text = laravel::lang::get!(
+        "The :attribute field is required when :values is present.",
+        attribute = laravel::lang::get!(label),
+        values = laravel::lang::get!(other)
+    );
+    InvalidInput::new().with(field, text).into()
+}
+
 fn out_of_range(field: &str, label: &str) -> laravel::Error {
     InvalidInput::new().with(field, out_of_range_text(label)).into()
 }
@@ -170,12 +209,14 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     let team = team_from_query(&ws, query.team.as_deref()).await??;
     let form: StoreCycle = request.validate().await?;
-    if !in_range(form.starts_at) {
-        return Err(out_of_range("starts_at", "starts at"));
-    }
-    if !in_range(form.ends_at) {
-        return Err(out_of_range("ends_at", "ends at"));
-    }
+    let dates = match (form.starts_at, form.ends_at) {
+        (None, None) => None,
+        (None, Some(_)) => return Err(required_with("starts_at", "starts at", "ends at")),
+        (Some(_), None) => return Err(required_with("ends_at", "ends at", "starts at")),
+        (Some(first), _) if !in_range(first) => return Err(out_of_range("starts_at", "starts at")),
+        (_, Some(last)) if !in_range(last) => return Err(out_of_range("ends_at", "ends at")),
+        (Some(first), Some(last)) => Some((midnight(first), midnight(last))),
+    };
 
     let created = create_cycle(
         &ws,
@@ -183,21 +224,85 @@ pub async fn store(
         NewCycleInput {
             name: form.name,
             number: form.number.and_then(|number| u32::try_from(number).ok()),
-            starts_at: midnight(form.starts_at),
-            ends_at: midnight(form.ends_at),
+            dates,
             description: form.description,
         },
     )
     .await?;
-    match created {
-        Ok(cycle) => Ok(Redirect::to(format!("/cycles/{}?team={}", cycle.number, team.key))),
-        Err(NewCycleError::NoNumberLeft) => Err(InvalidInput::new()
-            .with("team", laravel::lang::get!("No cycle number is left for this team."))
-            .into()),
-        Err(NewCycleError::NumberTaken) => Err(InvalidInput::new()
-            .with("number", laravel::lang::get!("The number has already been taken."))
-            .into()),
+    let cycle = created.map_err(refused)?;
+    Ok(Redirect::to(format!("/cycles/{}?team={}", cycle.number, team.key)))
+}
+
+fn refused(error: NewCycleError) -> laravel::Error {
+    let (field, message) = match error {
+        NewCycleError::NumberTaken => ("number", laravel::lang::get!("The number has already been taken.")),
+        NewCycleError::NoNumberLeft => ("team", laravel::lang::get!("No cycle number is left for this team.")),
+        NewCycleError::NoDatesLeft => (
+            "team",
+            laravel::lang::get!("No dates are left for this team's next sprint."),
+        ),
+    };
+    InvalidInput::new().with(field, message).into()
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+struct CloseCycle {
+    #[validate(required, one_of(["next", "backlog"]))]
+    carry_to: String,
+}
+
+/// `POST /cycles/{number}/close?team=KEY` (from the fork): any member may, as with the other writes.
+pub async fn close(
+    ws: CurrentWorkspace,
+    Params(number): Params<String>,
+    Query(query): Query<TeamQuery>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let number = route_number(&number)?;
+    let (team, cycle) = lookup::resolve(&ws, query.team.as_deref(), number).await??;
+    let form: CloseCycle = request.validate().await?;
+    let carry_to = if form.carry_to == "next" {
+        CarryTo::Next
+    } else {
+        CarryTo::Backlog
+    };
+
+    let closed = match planner::close(&ws, &team, &cycle, carry_to).await? {
+        Ok(closed) => closed,
+        Err(CloseError::AlreadyClosed) => {
+            return Err(laravel::abort_with(
+                409,
+                laravel::lang::get!("This sprint is already closed."),
+            ));
+        }
+        Err(CloseError::NoNextSprint(error)) => return Err(refused(error)),
+    };
+    inertia::flash(
+        "toast",
+        json!({ "type": "success", "message": closed_text(&cycle, &closed) }),
+    )?;
+
+    Ok(Redirect::back())
+}
+
+fn closed_text(cycle: &Cycle, closed: &Closed) -> String {
+    let mut text = laravel::lang::get!(":name closed.", name = cycle.name);
+    if let Some(next) = &closed.next {
+        text.push(' ');
+        text.push_str(&match closed.moved {
+            1 => laravel::lang::get!("1 issue moves to :next.", next = next.name),
+            count => laravel::lang::get!(":count issues move to :next.", count = count, next = next.name),
+        });
     }
+    if closed.to_backlog > 0 {
+        text.push(' ');
+        text.push_str(&match closed.to_backlog {
+            1 => laravel::lang::get!("1 issue goes back to the backlog."),
+            count => laravel::lang::get!(":count issues go back to the backlog.", count = count),
+        });
+    }
+    text
 }
 
 #[laravel::input]

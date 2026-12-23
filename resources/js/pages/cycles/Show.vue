@@ -355,6 +355,26 @@ const startedPercent = computed<number>(() => {
 // ─── Favourites (server-side) ───────────────────────────────────────────
 const { isFavourited, toggle: toggleFavServer } = useFavourites();
 const cycleFav = computed<boolean>(() => isFavourited('cycle', props.cycle.id));
+const STATUS_LABEL: Record<Cycle['status'], string> = {
+    current: 'Actual',
+    upcoming: 'Próximo',
+    past: 'Pasado',
+    completed: 'Cerrado',
+};
+
+// Unfinished tasks go to the next sprint (created if needed) or back to
+// the backlog.
+const closeOpen = ref(false);
+
+function closeSprint(carry: 'next' | 'backlog'): void {
+    closeOpen.value = false;
+    router.post(
+        `/cycles/${props.cycle.number}/close?team=${props.team.key}`,
+        { carry_to: carry },
+        { preserveScroll: true },
+    );
+}
+
 function toggleFav() {
     const href = `/cycles/${props.cycle.number}?team=${props.team.key}`;
     toggleFavServer({
@@ -731,6 +751,43 @@ function priorityRowColor(p: number): string {
                 </button>
             </nav>
             <div class="flex items-center gap-1 text-muted-foreground">
+                <div v-if="!cycle.completed_at" class="relative mr-1">
+                    <button
+                        type="button"
+                        class="rounded-md border border-border px-2 py-1 text-[12px] text-foreground transition-colors hover:bg-accent"
+                        :aria-expanded="closeOpen"
+                        @click="closeOpen = !closeOpen"
+                    >
+                        Cerrar sprint
+                    </button>
+                    <div
+                        v-if="closeOpen"
+                        class="absolute right-0 z-20 mt-1 w-64 rounded-md border border-border bg-popover p-1 text-[12.5px] text-foreground shadow-md"
+                    >
+                        <p class="px-2 py-1.5 text-muted-foreground">
+                            ¿Qué hacemos con lo no terminado?
+                        </p>
+                        <button
+                            type="button"
+                            class="block w-full rounded px-2 py-1.5 text-left hover:bg-accent"
+                            @click="closeSprint('next')"
+                        >
+                            Pasarlo al siguiente sprint
+                        </button>
+                        <button
+                            type="button"
+                            class="block w-full rounded px-2 py-1.5 text-left hover:bg-accent"
+                            @click="closeSprint('backlog')"
+                        >
+                            Devolverlo al backlog
+                        </button>
+                    </div>
+                </div>
+                <span
+                    v-else
+                    class="mr-1 rounded bg-muted px-1.5 py-0.5 text-[11px]"
+                    >Cerrado</span
+                >
                 <Link
                     href="/inbox"
                     class="rounded-md p-1.5 transition-colors hover:bg-accent hover:text-foreground"
@@ -967,7 +1024,7 @@ function priorityRowColor(p: number): string {
                         class="inline-flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-[12px] font-medium text-foreground"
                     >
                         <Play class="size-3 fill-primary text-primary" />
-                        Actual
+                        {{ STATUS_LABEL[cycle.status] }}
                     </button>
                     <span
                         v-if="dateRangeLabel"

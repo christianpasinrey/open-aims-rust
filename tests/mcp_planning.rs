@@ -535,7 +535,7 @@ async fn a_cycle_made_by_the_tool_and_one_made_by_the_page_are_the_same_row(app:
     let rows = Cycle::query().order_by(Cycle::number).get().await?;
     assert_eq!(rows.len(), 2);
     assert_eq!((rows[0].number, rows[1].number), (1, 2), "one numbering for both");
-    assert_eq!((rows[0].name.as_str(), rows[1].name.as_str()), ("Cycle 1", "Cycle 2"));
+    assert_eq!((rows[0].name.as_str(), rows[1].name.as_str()), ("Sprint 1", "Sprint 2"));
     assert_eq!(rows[0].description, rows[1].description);
     assert_eq!(rows[0].starts_at.to_string(), "2026-08-03T00:00:00Z");
     Ok(())

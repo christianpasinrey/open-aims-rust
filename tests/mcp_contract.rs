@@ -70,6 +70,10 @@ async fn ported_tools_match_the_php_contract(app: Application) -> laravel::Resul
             );
             expected["description"] = tool["description"].clone();
         }
+        if name(tool) == "cycles-create" {
+            // A sprint without a name is "Sprint N", on the page too (ruling D134).
+            expected = serde_json::from_str(&expected.to_string().replace("Cycle N", "Sprint N")).unwrap();
+        }
         let expected = &expected;
         assert_eq!(tool, expected, "`{}` differs from the PHP contract", name(tool));
         assert_eq!(keys(tool), keys(expected), "`{}`: key order", name(tool));

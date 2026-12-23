@@ -66,6 +66,8 @@ pub async fn settings(ws: CurrentWorkspace, Params(key): Params<String>) -> lara
                 "description": team.description,
                 "private": team.private,
                 "github_repo_full_name": team.github_repo_full_name,
+                "sprint_length_weeks": team.sprint_length_weeks,
+                "sprint_start_weekday": team.sprint_start_weekday,
             }),
         },
     ))
@@ -137,6 +139,10 @@ struct EditTeam {
     description: Sometimes<Option<String>>,
     #[validate(max_length(200), regex(r"\A[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\z"))]
     github_repo_full_name: Sometimes<Option<String>>,
+    #[validate(required, between(1, 8))]
+    sprint_length_weeks: Sometimes<u8>,
+    #[validate(required, between(1, 7))]
+    sprint_start_weekday: Sometimes<u8>,
 }
 
 #[derive(Fill)]
@@ -147,9 +153,11 @@ struct TeamChanges {
     icon: Sometimes<Option<String>>,
     description: Sometimes<Option<String>>,
     github_repo_full_name: Sometimes<Option<String>>,
+    sprint_length_weeks: Sometimes<u8>,
+    sprint_start_weekday: Sometimes<u8>,
 }
 
-/// `PATCH /teams/{key}`: any member of the workspace may (PHP checks no role here). The key never
+/// `PATCH /teams/{key}`: owners and admins only (ruling D121). The key never
 /// changes: it is part of every issue's identifier.
 pub async fn update(ws: CurrentWorkspace, Params(key): Params<String>, request: Request) -> laravel::Result<Redirect> {
     ws.require_admin("Solo los administradores pueden cambiar los ajustes del equipo.")?;
@@ -175,6 +183,8 @@ pub async fn update(ws: CurrentWorkspace, Params(key): Params<String>, request: 
             icon: form.icon,
             description: form.description,
             github_repo_full_name: form.github_repo_full_name,
+            sprint_length_weeks: form.sprint_length_weeks,
+            sprint_start_weekday: form.sprint_start_weekday,
         },
     )
     .await?;

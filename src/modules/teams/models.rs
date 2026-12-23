@@ -22,6 +22,11 @@ pub struct Team {
     #[default]
     pub private: bool,
     pub github_repo_full_name: Option<String>,
+    /// The sprint cadence: 1 to 8 weeks, starting on an ISO weekday (1 = Monday).
+    #[default]
+    pub sprint_length_weeks: u8,
+    #[default]
+    pub sprint_start_weekday: u8,
     #[serde(serialize_with = "crate::models::php_date::serialize")]
     pub created_at: Option<Timestamp>,
     #[serde(serialize_with = "crate::models::php_date::serialize")]

@@ -24,7 +24,7 @@ const DESCRIPTION: &str = "Create a new cycle for a team. A CYCLE IS A SPRINT: a
      attach issues to it with `issues-create` or `issues-update` passing `cycle_number` (plus the same \
      `team_key`) — cycles are addressed as (team_key, number), never by id. Use `cycles-get` for sprint review \
      and planning: it returns progress totals, per-assignee breakdown and the issues in the cycle. \
-     Auto-numbers within the team if no number is supplied. Defaults the name to \"Cycle N\" if missing.";
+     Auto-numbers within the team if no number is supplied. Defaults the name to \"Sprint N\" if missing.";
 
 const RULES: Rules = &[
     ("team_key", "required|string|max:16"),
@@ -53,7 +53,7 @@ impl Tool for CyclesCreate {
                 "team_key": { "description": "Team the sprint belongs to, e.g. \"ENG\".", "type": "string" },
                 "starts_at": { "description": "YYYY-MM-DD. First day of the sprint window.", "type": "string" },
                 "ends_at": { "description": "YYYY-MM-DD. Last day of the sprint window.", "type": "string" },
-                "name": { "description": "Defaults to \"Cycle N\".", "type": "string" },
+                "name": { "description": "Defaults to \"Sprint N\".", "type": "string" },
                 "number": {
                     "description": "Sprint number within the team. Auto-incremented if omitted. This is the \
                                     `cycle_number` you pass to `issues-create` / `issues-update` to attach issues.",
@@ -115,8 +115,7 @@ async fn cycles_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         NewCycleInput {
             name: args.get("name").map(php_string),
             number,
-            starts_at: instant("starts_at")?,
-            ends_at: instant("ends_at")?,
+            dates: Some((instant("starts_at")?, instant("ends_at")?)),
             description: args.get("description").map(php_string),
         },
     )
@@ -130,5 +129,6 @@ async fn cycles_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         })),
         Err(NewCycleError::NumberTaken) => Err(ToolError::message("The number has already been taken.")),
         Err(NewCycleError::NoNumberLeft) => Err(ToolError::message("No cycle number is left for this team.")),
+        Err(NewCycleError::NoDatesLeft) => Err(ToolError::message("No dates are left for this team's next sprint.")),
     }
 }
