@@ -108,6 +108,7 @@ async fn guests_are_sent_to_the_login_page(app: Application) {
 async fn save_profile(app: &Application, user: &User, form: &[(&str, &str)]) -> TestResponse {
     app.patch("/settings/profile")
         .acting_as(user)
+        .with_session(confirmed_session())
         .from("/settings/profile")
         .form(form.to_vec())
         .await
@@ -136,6 +137,31 @@ async fn the_profile_can_be_updated_and_a_new_email_is_unverified(app: Applicati
         ("Test User", "test@example.com")
     );
     assert!(user.email_verified_at.is_none());
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_the_email_asks_for_the_password_and_the_rest_does_not(app: Application) -> laravel::Result<()> {
+    let user = user_in_workspace().await?;
+    let save = async |name: &'static str, email: String| {
+        app.patch("/settings/profile")
+            .acting_as(&user)
+            .from("/settings/profile")
+            .form([("name", name.to_owned()), ("email", email)])
+            .await
+    };
+
+    save("Thief", "thief@example.test".to_owned())
+        .await
+        .assert_redirect_to("/user/confirm-password");
+    let stored = User::find_or_fail(user.id).await?;
+    assert_eq!((&stored.name, &stored.email), (&user.name, &user.email));
+
+    save("Renamed", user.email.clone())
+        .await
+        .assert_redirect_to("/settings/profile");
+    assert_eq!(User::find_or_fail(user.id).await?.name, "Renamed");
 
     Ok(())
 }

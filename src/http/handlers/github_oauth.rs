@@ -211,7 +211,9 @@ struct Account {
 /// The user this GitHub account signs in as, never a new one.
 ///
 /// The account already linked to the GitHub id; else the one whose email is the one GitHub has
-/// verified as primary, and only if it is not linked to a GitHub account yet (PHP would relink it).
+/// verified as primary, and only if it is not linked to a GitHub account yet (PHP would relink it)
+/// and its own email is verified: anyone can type another person's address in their profile, and
+/// must not receive that person's sign-in.
 /// Nothing is written here.
 async fn account_of(profile: &Profile) -> laravel::Result<Option<Account>> {
     let mut linked = User::query()
@@ -234,7 +236,7 @@ async fn account_of(profile: &Profile) -> laravel::Result<Option<Account>> {
     let Some(user) = User::first_where(User::email.eq(email)).await? else {
         return Ok(None);
     };
-    if user.github_id.is_some() || !user.email.eq_ignore_ascii_case(email) {
+    if user.github_id.is_some() || user.email_verified_at.is_none() || !user.email.eq_ignore_ascii_case(email) {
         return Ok(None);
     }
 

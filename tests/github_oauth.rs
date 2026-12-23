@@ -453,6 +453,24 @@ async fn a_verified_primary_email_adopts_the_account_whatever_its_case(app: Appl
     Ok(())
 }
 
+/// Anyone can put another person's address in their own profile, where it stays unverified.
+#[laravel::test(app = configured)]
+async fn an_account_with_an_unverified_email_is_not_adopted(app: Application) -> laravel::Result<()> {
+    let _http = github(octocat(), verified_primary("ada.example@example.test"));
+    let user = create!(User::factory() {
+        email: "ada.example@example.test",
+        email_verified_at: None,
+    })
+    .await?;
+
+    let response = call_back(&app, "login").await;
+
+    response.assert_redirect_to("/login").assert_guest();
+    assert!(reload(&user).await?.github_id.is_none());
+
+    Ok(())
+}
+
 #[laravel::test(app = configured)]
 async fn an_email_github_has_not_verified_adopts_nothing(app: Application) -> laravel::Result<()> {
     let user = create!(User::factory() { email: "ada@example.test" }).await?;

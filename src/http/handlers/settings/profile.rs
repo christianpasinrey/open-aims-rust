@@ -1,16 +1,19 @@
 //! The signed-in user's profile, as PHP's `ProfileController`.
 
 use laravel::auth::{Auth, Authenticated};
+use laravel::config::Section;
 use laravel::db;
 use laravel::hash::Password;
 use laravel::inertia::{self, Page, props};
 use laravel::model::update;
 use laravel::prelude::*;
-use laravel::validation::{Valid, ValidatesRequest, invalid};
+use laravel::validation::{Valid, ValidRequest, ValidatesRequest, invalid};
 use serde_json::{Value, json};
 
+use crate::config::auth::PasswordConfirmation;
 use crate::http::handlers::auth::flashed_status;
 use crate::http::handlers::confirmable_password::count_password_attempt;
+use crate::http::middleware::password_confirmation::{is_confirmed, redirect_to_confirmation};
 use crate::models::User;
 use crate::models::telegram_username::TelegramUsername;
 
@@ -60,8 +63,17 @@ impl ValidatesRequest for EditProfile {
 
 pub async fn update(
     Authenticated(mut user): Authenticated<User>,
-    Valid(form): Valid<EditProfile>,
+    confirmation: Section<PasswordConfirmation>,
+    input: ValidRequest<EditProfile>,
 ) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
+
+    // The email is where a password reset goes, so changing it needs the password again (PHP asks
+    // for nothing); a session left open must not be enough to take the account...
+    if form.email != user.email && !is_confirmed(request.session()?, confirmation.timeout_seconds) {
+        return Ok(redirect_to_confirmation(&request, request.session()?));
+    }
+
     let telegram_username = TelegramUsername::for_storage(form.telegram_username.as_deref())?;
     // Only a verified email opens the invitations sent to it, so a changed one starts unverified...
     let email_verified_at = user.email_verified_at.filter(|_| form.email == user.email);
