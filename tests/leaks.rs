@@ -2222,7 +2222,7 @@ mod inbox_and_raw_plans {
     use app::modules::projects::models::Project;
     use app::modules::teams::models::{IssueLabel, Label};
     use laravel::db;
-    use laravel::model::create;
+    use laravel::model::{create, update};
     use laravel::testing::prelude::*;
     use serde_json::{Value, json};
 

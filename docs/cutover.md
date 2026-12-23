@@ -49,6 +49,9 @@ What people will notice, and should be told beforehand:
 - Guests can no longer delete issues or graphs, nor trash or restore projects. Only owners and admins edit or delete
   labels, change a team's settings or delete a project for good.
 - Searching people to invite finds only members of one's other workspaces; anyone else is invited by exact email.
+- The interface, the mails and the Telegram messages are in Spanish (`APP_LOCALE=es`), with new colours. Default state
+  names and default colours change in the data too; names and colours somebody chose stay.
+- The inbox starts over: it shows what others did, one row per issue, with read and unread.
 
 ## 2. Look at the server (changes nothing)
 
@@ -77,8 +80,9 @@ cargo build --release --locked
 `npm ci` fails on Linux: the lockfile was written on Windows and leaves out optional packages. The assets do not depend
 on the platform, so `public/build` may also be built on Windows and copied.
 
-The server needs the binary `target/release/open-aims-rust`, plus `public/`, `resources/views/` and a writable
-`storage/`. Migrations are inside the binary.
+The server needs the binary `target/release/open-aims-rust`, plus `public/`, `resources/views/`, `lang/` and a writable
+`storage/`. Migrations are inside the binary. The translations are not: without `lang/es.json` everything the server
+says is in English.
 
 **Check:** the binary starts on the server and prints its commands with `./open-aims-rust list`.
 **Way back:** delete the directory.

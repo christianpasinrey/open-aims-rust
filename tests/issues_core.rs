@@ -349,7 +349,7 @@ async fn a_member_who_left_is_null_on_every_page_and_tool(app: Application) -> l
     let leaver = User::factory().create().await?;
     join(&a.workspace, &leaver, "member").await?;
     // Assigned to the leaver, so the issue lists and pages name them; created by the leaver and
-    // assigned to the owner, so the owner's inbox names them.
+    // assigned to the owner, so the owner's inbox names them (the feed reads the activity).
     Issue::factory()
         .in_team(&a.team, &a.states[1], &a.user)
         .create()
@@ -364,6 +364,11 @@ async fn a_member_who_left_is_null_on_every_page_and_tool(app: Application) -> l
         .title("created by the leaver")
         .assignee_user_id(a.user.id)
         .await?;
+    let created = Issue::query()
+        .filter(Issue::title.eq("created by the leaver"))
+        .first_or_fail()
+        .await?;
+    create!(IssueActivity::factory() { issue_id: created.id, kind: "created", actor_user_id: leaver.id }).await?;
 
     // While a member, every loader shows them; once gone, none does.
     let before = shown_people(&app, &a.user).await;
@@ -398,8 +403,8 @@ async fn shown_people(app: &Application, user: &User) -> Vec<(&'static str, Valu
         .as_array()
         .unwrap()
         .iter()
-        .find(|entry| entry["kind"] == "assigned" && entry["issue"]["identifier"] == "AAA-11")
-        .expect("the assigned entry")["actor"]
+        .find(|entry| entry["issue"]["identifier"] == "AAA-11")
+        .expect("the entry of the leaver's issue")["actor"]
         .clone();
     let index = props_of(app, user, "/issues").await;
     let row = index["issues"]

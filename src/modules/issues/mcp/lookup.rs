@@ -73,28 +73,6 @@ pub fn not_found_since_lookup(error: laravel::Error, not_found: impl FnOnce() ->
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::not_found_since_lookup;
-    use crate::mcp::ToolError;
-    use crate::modules::issues::identifier::IssueNotFound;
-
-    #[test]
-    fn only_an_issue_gone_since_the_lookup_is_the_tools_not_found() {
-        let gone = not_found_since_lookup(IssueNotFound::Issue.into(), || "Issue ENG-1 not found.".to_owned());
-        assert!(matches!(gone, ToolError::Message(text) if text == "Issue ENG-1 not found."));
-        for other in [
-            laravel::Error::from(IssueNotFound::Team),
-            laravel::Error::msg("connection lost"),
-        ] {
-            assert!(matches!(
-                not_found_since_lookup(other, String::new),
-                ToolError::Failed(_)
-            ));
-        }
-    }
-}
-
 /// The team's state called `typed` (the column ignores case and accents), or else its first state of
 /// the kind that word means: a team whose states are in Spanish still understands "Done", and one with
 /// its own names "hecha". The team's own names always win.
@@ -132,4 +110,26 @@ fn kind_meant_by(word: &str) -> Option<&'static str> {
         "cancelado" | "cancelada" | "canceled" | "cancelled" => "canceled",
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::not_found_since_lookup;
+    use crate::mcp::ToolError;
+    use crate::modules::issues::identifier::IssueNotFound;
+
+    #[test]
+    fn only_an_issue_gone_since_the_lookup_is_the_tools_not_found() {
+        let gone = not_found_since_lookup(IssueNotFound::Issue.into(), || "Issue ENG-1 not found.".to_owned());
+        assert!(matches!(gone, ToolError::Message(text) if text == "Issue ENG-1 not found."));
+        for other in [
+            laravel::Error::from(IssueNotFound::Team),
+            laravel::Error::msg("connection lost"),
+        ] {
+            assert!(matches!(
+                not_found_since_lookup(other, String::new),
+                ToolError::Failed(_)
+            ));
+        }
+    }
 }

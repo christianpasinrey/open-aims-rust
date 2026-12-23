@@ -48,6 +48,9 @@ pub fn in_our_words(php: &str) -> String {
         .replace("Ciclo:", "Sprint:")
         .replace("del ciclo", "del sprint")
         .replace("#6366f1", "#c2552d")
+        // With the space: `/workspace/...` in a link stays.
+        .replace(" workspaces", " espacios de trabajo")
+        .replace(" workspace", " espacio de trabajo")
 }
 
 fn walk(value: &Value, key: Option<&str>, parent_name: &str, ids: &mut HashMap<String, Vec<i64>>) -> Value {
