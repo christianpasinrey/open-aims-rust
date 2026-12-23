@@ -152,6 +152,7 @@ struct TeamChanges {
 /// `PATCH /teams/{key}`: any member of the workspace may (PHP checks no role here). The key never
 /// changes: it is part of every issue's identifier.
 pub async fn update(ws: CurrentWorkspace, Params(key): Params<String>, request: Request) -> laravel::Result<Redirect> {
+    ws.require_admin("Solo los administradores pueden cambiar los ajustes del equipo.")?;
     let team = team_by_key(&ws, &key).await?;
     let form: EditTeam = request.validate().await?;
 

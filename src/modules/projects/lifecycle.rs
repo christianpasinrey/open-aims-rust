@@ -158,6 +158,7 @@ pub async fn force_delete_project(ws: &CurrentWorkspace, project: &Project) -> l
 
 /// `DELETE /projects/{slug}`.
 pub async fn destroy(ws: CurrentWorkspace, Params(slug): Params<String>) -> laravel::Result<Redirect> {
+    ws.require_editor("Los invitados no pueden mover proyectos a la papelera.")?;
     let project = project_by_slug(&ws, &slug).await?;
     trash_project(&ws, &project).await?;
     Ok(Redirect::to("/projects"))
@@ -165,6 +166,7 @@ pub async fn destroy(ws: CurrentWorkspace, Params(slug): Params<String>) -> lara
 
 /// `POST /projects/{slug}/restore`: a project that is not in the trash just goes to its page.
 pub async fn restore(ws: CurrentWorkspace, Params(slug): Params<String>) -> laravel::Result<Redirect> {
+    ws.require_editor("Los invitados no pueden restaurar proyectos.")?;
     let project = trashed_or_live_project_by_slug(&ws, &slug).await?;
     if project.deleted_at.is_some() {
         restore_project(&ws, &project).await?;
@@ -174,6 +176,7 @@ pub async fn restore(ws: CurrentWorkspace, Params(slug): Params<String>) -> lara
 
 /// `DELETE /projects/{slug}/force`: back to the trash page (Phase 6, decision D28).
 pub async fn force_destroy(ws: CurrentWorkspace, Params(slug): Params<String>) -> laravel::Result<Redirect> {
+    ws.require_admin("Solo los administradores pueden eliminar un proyecto para siempre.")?;
     let project = trashed_or_live_project_by_slug(&ws, &slug).await?;
     if project.deleted_at.is_none() {
         return Err(laravel::abort_with(404, NOT_FOUND));

@@ -471,9 +471,9 @@ async fn deleting_a_label_a_project_uses_cascades_its_project_labels(app: Applic
     Ok(())
 }
 
-/// PHP has no role check on labels: a guest member can write them. Kept as is (a recorded quirk).
+/// Anyone may create a label from an issue; editing or deleting one is for admins (`workspace_roles.rs`).
 #[laravel::test]
-async fn a_guest_member_can_write_labels_as_in_php(app: Application) -> laravel::Result<()> {
+async fn a_guest_member_creates_labels_but_edits_none(app: Application) -> laravel::Result<()> {
     let state = labelled(&app).await?;
     let guest = User::factory().create().await?;
     join(&state.a.workspace, &guest, "guest").await?;
@@ -498,10 +498,10 @@ async fn a_guest_member_can_write_labels_as_in_php(app: Application) -> laravel:
         &json!({ "color": "#123456" }),
     )
     .await
-    .assert_redirect();
+    .assert_forbidden();
     send(&app, &guest, "json", "DELETE", &format!("/labels/{id}"), &Value::Null)
         .await
-        .assert_redirect();
+        .assert_forbidden();
 
     Ok(())
 }

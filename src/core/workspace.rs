@@ -2532,6 +2532,7 @@ pub struct JoinDecision {
 }
 
 const ADMIN_ROLES: [&str; 2] = ["owner", "admin"];
+const EDITOR_ROLES: [&str; 3] = ["owner", "admin", "member"];
 
 /// The invitation behind a usable token, for the guest invitation page: the invited email, the
 /// workspace's public fields and whether an account exists; `None` when the token is unknown or the
@@ -2990,6 +2991,20 @@ impl CurrentWorkspace {
         } else {
             Err(laravel::abort_with(403, message))
         }
+    }
+
+    /// Everyone but a guest, else a `403` with `message`.
+    pub fn require_editor(&self, message: &'static str) -> laravel::Result<()> {
+        if self.is_editor() {
+            Ok(())
+        } else {
+            Err(laravel::abort_with(403, message))
+        }
+    }
+
+    /// Whether the user is an owner, an admin or a member: anyone but a guest.
+    pub fn is_editor(&self) -> bool {
+        EDITOR_ROLES.contains(&self.role.as_str())
     }
 
     /// PHP's `workspace/users/search`, for an owner or admin of this workspace (anyone else is a

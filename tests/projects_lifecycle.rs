@@ -578,11 +578,14 @@ enum Deviation {
     /// D23 as ruled: a user who exists but is not a member of the workspace is refused like an id
     /// nobody has (PHP: 403 "User is not a member of this workspace.", which tells that the id exists).
     NonMemberIsInvalid,
+    /// A guest neither trashes nor restores a project (the fork's `WorkspaceRole`).
+    GuestIsForbidden,
 }
 
 fn deviation(name: &str) -> Option<Deviation> {
     match name {
         "force_a_live_project_php_deletes_it" => Some(Deviation::LiveForceIsNotFound),
+        "destroy_as_guest" | "restore_as_guest" => Some(Deviation::GuestIsForbidden),
         "label_attach_label_of_another_workspace_is_a_403_in_php" => Some(Deviation::ForeignLabelIsInvalid),
         "member_add_existing_user_not_a_member"
         | "member_add_user_of_another_workspace"
@@ -782,6 +785,12 @@ async fn the_project_lifecycle_routes_answer_and_write_like_php(app: Application
                     assert_eq!(response.status().as_u16(), 422, "{name}");
                     assert_eq!(response.json()["errors"], invalid, "{name}");
                 }
+                assert_eq!(all_rows().await?, before, "{name}: nothing changes");
+                continue;
+            }
+            Some(Deviation::GuestIsForbidden) => {
+                assert_eq!(status, 302, "{name}: PHP lets a guest");
+                assert_eq!(response.status().as_u16(), 403, "{name}");
                 assert_eq!(all_rows().await?, before, "{name}: nothing changes");
                 continue;
             }
@@ -1395,7 +1404,7 @@ async fn adding_one_member_twice_makes_one_row_and_one_activity(app: Application
 }
 
 #[laravel::test]
-async fn every_role_may_call_every_lifecycle_route_as_php(app: Application) -> laravel::Result<()> {
+async fn each_role_may_call_its_lifecycle_routes(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
     let label = create!(Label::factory() { team: &a.team, name: "roles" }).await?;
     for role in ["owner", "admin", "member", "guest"] {
@@ -1439,9 +1448,19 @@ async fn every_role_may_call_every_lifecycle_route_as_php(app: Application) -> l
         ];
         for (what, request) in requests {
             let response = request.acting_as(&user).from(&format!("/projects/{slug}")).await;
-            assert_eq!(response.status().as_u16(), 302, "{role}: {what}");
+            let allowed = match what {
+                "force" => matches!(role, "owner" | "admin"),
+                "destroy" | "restore" | "destroy again" => role != "guest",
+                _ => true,
+            };
+            let expected = if allowed { 302 } else { 403 };
+            assert_eq!(response.status().as_u16(), expected, "{role}: {what}");
         }
-        assert!(project_row(project.id).await?.is_none(), "{role}: deleted for good");
+        assert_eq!(
+            project_row(project.id).await?.is_none(),
+            matches!(role, "owner" | "admin"),
+            "{role}: deleted for good"
+        );
     }
     Ok(())
 }

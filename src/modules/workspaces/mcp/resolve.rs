@@ -37,6 +37,15 @@ pub async fn resolve_workspace(ctx: &McpContext, slug: Option<&str>) -> Result<C
         .ok_or_else(|| ToolError::message("No active workspace for this user."))
 }
 
+/// The web's rule for destructive actions, as a tool error: everyone but a guest.
+pub fn require_editor(ws: &CurrentWorkspace) -> Result<(), ToolError> {
+    if ws.is_editor() {
+        Ok(())
+    } else {
+        Err(ToolError::message("Los invitados no pueden hacer esto."))
+    }
+}
+
 /// `workspace_slug` as PHP's tools read it. PHP declares the parameter `?string` under strict
 /// types, so any other JSON type is a type error there: it fails the call here too.
 pub fn workspace_slug(arguments: &Value) -> Result<Option<&str>, ToolError> {
