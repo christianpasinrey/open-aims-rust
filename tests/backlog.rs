@@ -6,6 +6,7 @@ use app::modules::cycles::models::Cycle;
 use app::modules::issues::models::Issue;
 use app::modules::projects::models::Project;
 use app::modules::teams::models::{IssueLabel, Label};
+use laravel::db;
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -139,6 +140,43 @@ async fn a_loop_of_parents_is_still_listed(app: Application) -> laravel::Result<
     let props = page(&app, &a, "web").await;
     assert_eq!(titles(&props["epics"]), ["Two"]);
     assert_eq!(titles(&props["epics"][0]["children"]), ["One"]);
+    Ok(())
+}
+
+/// Nothing limits how deep issues hang: sixteen thousand levels must not overflow the server's stack.
+#[laravel::test]
+async fn a_very_deep_chain_is_listed(app: Application) -> laravel::Result<()> {
+    const LEVELS: u64 = 16_384;
+    let (a, _b) = two_workspaces(&app).await?;
+    let web = project_of(&a, "web").await?;
+    let work = Work { a: &a, project: &web };
+    work.issue(100, "Deep", TODO, None).await?;
+    let mut levels = 1_u64;
+    while levels < LEVELS {
+        db::query!(
+            "INSERT INTO issues (workspace_id, team_id, project_id, number, title, workflow_state_id, creator_user_id)
+             SELECT workspace_id, team_id, project_id, number + {levels}, title, workflow_state_id, creator_user_id
+             FROM issues WHERE project_id = {web.id}"
+        )
+        .insert()
+        .await?;
+        levels *= 2;
+    }
+    db::query!(
+        "UPDATE issues c JOIN issues p ON p.team_id = c.team_id AND p.number = c.number - 1
+         SET c.parent_issue_id = p.id WHERE c.number > 100"
+    )
+    .update()
+    .await?;
+
+    let props = page(&app, &a, "web").await;
+    let epics = props["epics"].as_array().unwrap();
+    assert_eq!(epics.len() as u64, LEVELS - 1);
+    assert_eq!(epics[0]["identifier"], "AAA-100");
+    assert_eq!(
+        epics.last().unwrap()["children"][0]["identifier"],
+        format!("AAA-{}", 99 + LEVELS)
+    );
     Ok(())
 }
 

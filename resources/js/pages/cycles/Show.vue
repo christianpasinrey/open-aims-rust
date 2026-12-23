@@ -355,8 +355,15 @@ const startedPercent = computed<number>(() => {
 // ─── Favourites (server-side) ───────────────────────────────────────────
 const { isFavourited, toggle: toggleFavServer } = useFavourites();
 const cycleFav = computed<boolean>(() => isFavourited('cycle', props.cycle.id));
+const STATUS_LABEL: Record<Cycle['status'], string> = {
+    current: 'Actual',
+    upcoming: 'Próximo',
+    past: 'Pasado',
+    completed: 'Cerrado',
+};
+
 // Unfinished tasks go to the next sprint (created if needed) or back to
-// the backlog; tasks blocked by an offer package always go to the backlog.
+// the backlog.
 const closeOpen = ref(false);
 
 function closeSprint(carry: 'next' | 'backlog'): void {
@@ -1017,7 +1024,7 @@ function priorityRowColor(p: number): string {
                         class="inline-flex items-center gap-1.5 rounded-md bg-accent px-2 py-1 text-[12px] font-medium text-foreground"
                     >
                         <Play class="size-3 fill-primary text-primary" />
-                        Actual
+                        {{ STATUS_LABEL[cycle.status] }}
                     </button>
                     <span
                         v-if="dateRangeLabel"

@@ -20,14 +20,17 @@ pub struct WorkTree<'a> {
 impl<'a> WorkTree<'a> {
     pub fn new(issues: &'a [Issue], labelled_stories: HashSet<u64>) -> Self {
         let by_id: HashMap<u64, &Issue> = issues.iter().map(|issue| (issue.id, issue)).collect();
-        let mut parents: HashMap<u64, &Issue> = HashMap::new();
+        let mut parents: HashMap<u64, &Issue> = issues
+            .iter()
+            .filter_map(|issue| {
+                let parent = by_id.get(&issue.parent_issue_id?).copied()?;
+                (parent.project_id == issue.project_id).then_some((issue.id, parent))
+            })
+            .collect();
+        break_loops(issues, &mut parents);
         let mut children: HashMap<u64, Vec<&Issue>> = HashMap::new();
         for issue in issues {
-            let parent = issue.parent_issue_id.and_then(|id| by_id.get(&id).copied());
-            if let Some(parent) = parent.filter(|parent| parent.project_id == issue.project_id)
-                && !closes_a_loop(issue.id, parent.id, &parents)
-            {
-                parents.insert(issue.id, parent);
+            if let Some(parent) = parents.get(&issue.id) {
                 children.entry(parent.id).or_default().push(issue);
             }
         }
@@ -62,15 +65,23 @@ impl<'a> WorkTree<'a> {
     }
 }
 
-/// Data older than the check on parents can hold a loop: the link that would close it is dropped, so
-/// every issue still hangs from a root.
-fn closes_a_loop(issue: u64, parent: u64, parents: &HashMap<u64, &Issue>) -> bool {
-    let mut above = Some(parent);
-    while let Some(id) = above {
-        if id == issue {
-            return true;
+/// Data older than the check on parents can hold a loop: one of its links is dropped, so every issue
+/// still hangs from a root. Each issue is walked once.
+fn break_loops(issues: &[Issue], parents: &mut HashMap<u64, &Issue>) {
+    // The issue whose walk up reached each one.
+    let mut reached_from: HashMap<u64, u64> = HashMap::new();
+    for issue in issues {
+        let mut at = issue.id;
+        while !reached_from.contains_key(&at) {
+            reached_from.insert(at, issue.id);
+            let Some(above) = parents.get(&at).map(|parent| parent.id) else {
+                break;
+            };
+            if reached_from.get(&above) == Some(&issue.id) {
+                parents.remove(&at);
+                break;
+            }
+            at = above;
         }
-        above = parents.get(&id).map(|issue| issue.id);
     }
-    false
 }

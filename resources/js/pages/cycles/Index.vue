@@ -86,7 +86,7 @@ const rows = computed<Row[]>(() => {
             const gapMs =
                 new Date(sorted[i].starts_at as string).getTime() -
                 new Date(next.ends_at as string).getTime();
-            const days = Math.round(gapMs / 86_400_000);
+            const days = Math.round(gapMs / 86_400_000) - 1;
 
             if (days > 0) {
                 out.push({ kind: 'cooldown', days });

@@ -91,9 +91,7 @@ pub async fn show(ws: CurrentWorkspace, Params(slug): Params<String>) -> laravel
     };
     let tree = WorkTree::new(&issues, labelled_stories(&ws, &issues).await?);
     let roots: Vec<&Issue> = tree.roots().collect();
-    let mut groups = Vec::new();
-    push_groups(&tree, &roots, &mut groups);
-    let epics: Vec<Value> = groups
+    let epics: Vec<Value> = groups_of(&tree, &roots)
         .into_iter()
         .map(|epic| {
             let mut epic_row = row(epic);
@@ -126,12 +124,18 @@ fn tasks_of<'a>(tree: &WorkTree<'a>, issues: &[&'a Issue]) -> impl Iterator<Item
     issues.iter().copied().filter(|issue| tree.is_task(issue))
 }
 
-/// The epics and stories among `issues`, each followed by those inside it.
-fn push_groups<'a>(tree: &WorkTree<'a>, issues: &[&'a Issue], groups: &mut Vec<&'a Issue>) {
-    for issue in issues.iter().copied().filter(|issue| !tree.is_task(issue)) {
-        groups.push(issue);
-        push_groups(tree, tree.children(issue), groups);
+/// The epics and stories among `issues`, each followed by those inside it. A list of what is left,
+/// not a recursion: nothing limits how deep issues hang, and an overflowed stack ends the process.
+fn groups_of<'a>(tree: &WorkTree<'a>, issues: &[&'a Issue]) -> Vec<&'a Issue> {
+    let mut groups = Vec::new();
+    let mut left: Vec<&Issue> = issues.iter().rev().copied().collect();
+    while let Some(issue) = left.pop() {
+        if !tree.is_task(issue) {
+            groups.push(issue);
+            left.extend(tree.children(issue).iter().rev().copied());
+        }
     }
+    groups
 }
 
 async fn labelled_stories(ws: &CurrentWorkspace, issues: &[Issue]) -> laravel::Result<HashSet<u64>> {
