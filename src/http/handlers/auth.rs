@@ -44,7 +44,7 @@ pub(crate) fn flashed_status(request: &Request) -> Option<String> {
 
 pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Result<Response> {
     // Fortify's `throttle:login` route middleware counts every request, successful ones too...
-    let key = format!("login:{}|{}", login.email, login.request().ip());
+    let key = format!("login:{}|{}", login.email, login.request().ip_network());
     rate_limit::attempt(&key, Limit::per_minute(5)).await??;
 
     // Not `auth.attempt` or `auth.validate`: both store a new hash when its cost differs from
