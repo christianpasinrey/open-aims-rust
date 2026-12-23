@@ -561,6 +561,18 @@ impl World {
         body["access_token"].as_str().expect("an access token").to_owned()
     }
 
+    /// Another member of the workspace, with 120 calls a minute to `/mcp` of their own: a test that
+    /// makes more than that takes one per round.
+    async fn new_member(&self) -> Member {
+        let user = User::factory().create().await.expect("a user");
+        create!(WorkspaceMember::factory() { workspace: &self.workspace, user: &user, role: "member" })
+            .await
+            .expect("their membership");
+        let client_id = self.register_client().await;
+        let token = self.access_token(&client_id, user.id).await;
+        Member { user, token }
+    }
+
     fn issue(&self, number: u64) -> &Issue {
         &self.issues[usize::try_from(number - 1).expect("a small number")]
     }
@@ -4522,6 +4534,7 @@ fn first_label_edits_on_many_label_less_issues_never_fail() {
         let mut failures: Vec<String> = Vec::new();
         for round in 0..2 * ROUNDS {
             let through_tool = round >= ROUNDS;
+            let caller = w.new_member().await;
             let issues: Vec<&Issue> = (1..=AT_ONCE).map(|n| w.issue(round * AT_ONCE + n)).collect();
             let calls: Vec<Call<'_>> = issues
                 .iter()
@@ -4529,7 +4542,7 @@ fn first_label_edits_on_many_label_less_issues_never_fail() {
                     if through_tool {
                         call(
                             w,
-                            &w.ada,
+                            &caller,
                             "issues-update",
                             json!({ "identifier": identifier(issue), "labels": [label.name], "skip_plan": true }),
                         )
@@ -6038,6 +6051,7 @@ fn attaches_sharing_fifty_new_nodes_never_fail_and_reads_alongside_never_fail() 
         let mut failures: Vec<String> = Vec::new();
         let mut round_times = Vec::new();
         for round in 0..SHARING_ROUNDS {
+            let reader = w.new_member().await;
             let issues: Vec<&Issue> = (1..=SHARING_ATTACHES)
                 .map(|n| w.issue(round * SHARING_ATTACHES + n))
                 .collect();
@@ -6063,14 +6077,14 @@ fn attaches_sharing_fifty_new_nodes_never_fail_and_reads_alongside_never_fail() 
                             get(w, &web, format!("/graphs/{read_graph}")),
                             call(
                                 w,
-                                &w.ada,
+                                &reader,
                                 "graphs-map",
                                 json!({ "mode": "neighbors", "key": neighbour, "depth": 2 }),
                             ),
-                            call(w, &w.ada, "graphs-map", json!({ "mode": "hotspots" })),
+                            call(w, &reader, "graphs-map", json!({ "mode": "hotspots" })),
                             call(
                                 w,
-                                &w.ada,
+                                &reader,
                                 "graphs-impact",
                                 json!({ "graph_id": read_graph, "depth": 3 }),
                             ),
