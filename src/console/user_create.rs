@@ -5,6 +5,7 @@ use laravel::model::create;
 use laravel::validation::{Validate, ValidationError};
 
 use crate::core::workspace::{Operator, OperatorRole, add_member_as_operator, list_workspaces_for_operator};
+use crate::leaked_password::NotLeaked;
 use crate::models::User;
 
 /// Create a user account interactively (registration is disabled by design).
@@ -81,7 +82,7 @@ struct EmailRules {
 
 #[derive(Validate)]
 struct PasswordRules {
-    #[validate(required, password)]
+    #[validate(bail, required, password, NotLeaked)]
     password: Password,
 }
 

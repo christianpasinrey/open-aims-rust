@@ -9,6 +9,7 @@ use laravel::validation::Valid;
 use serde_json::{Value, json};
 
 use crate::actions::two_factor;
+use crate::leaked_password::NotLeaked;
 use crate::models::User;
 use crate::oauth::tokens;
 
@@ -60,7 +61,7 @@ async fn drop_abandoned_two_factor(user: &mut User, request: &Request) -> larave
 pub struct ChangePassword {
     #[validate(required, current_password)]
     current_password: Password,
-    #[validate(required, password, confirmed)]
+    #[validate(bail, required, password, NotLeaked, confirmed)]
     password: Password,
     #[serde(default)]
     #[allow(dead_code)]

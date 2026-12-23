@@ -8,6 +8,7 @@ use laravel::cookie::EncryptCookies;
 use crate::http::middleware::{
     HandleInertiaRequests, handle_appearance, require_workspace, resolve_workspace, share_workspace,
 };
+use crate::leaked_password::LeakedPasswordCheck;
 use crate::mcp::Registry;
 use crate::models::User;
 use crate::{guides, modules, routes};
@@ -32,8 +33,9 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_services(|app| {
             app.instance(mcp_registry());
-            let rule = password_defaults(app.config().app.env.is_production());
-            app.instance(rule);
+            let production = app.config().app.env.is_production();
+            app.instance(password_defaults(production));
+            app.instance(LeakedPasswordCheck { enabled: production });
         })
         .with_middleware(|middleware, config| {
             let proxies = config.section::<Proxies>().list();
@@ -69,7 +71,7 @@ pub fn create() -> Application {
 }
 
 /// PHP's `Password::defaults`: strict in production only, Laravel's minimum of 8 elsewhere. PHP's
-/// production rule also has `uncompromised()` (haveibeenpwned), which the framework does not offer.
+/// `uncompromised()` is [`crate::leaked_password::NotLeaked`].
 pub fn password_defaults(production: bool) -> PasswordRule {
     if production {
         PasswordRule::min(12).mixed_case().letters().numbers().symbols()
