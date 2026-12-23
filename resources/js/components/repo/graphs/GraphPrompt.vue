@@ -8,7 +8,8 @@ import { toast } from 'vue-sonner';
  * to give an agent working in the repository so it draws one.
  */
 const props = defineProps<{
-    // "el proyecto «AIMS»", "la tarea LAM-12"…; null = let the reader pick.
+    // "el proyecto aims-x1", "la tarea LAM-12"…; null = let the reader pick.
+    // Identifiers only: a name is someone else's text, and this is an order to an agent.
     target: string | null;
     compact?: boolean;
 }>();

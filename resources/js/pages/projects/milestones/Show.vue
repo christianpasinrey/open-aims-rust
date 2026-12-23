@@ -632,7 +632,7 @@ function submitEdit() {
                         owner-type="milestone"
                         :owner-id="milestone.id"
                         :map-href="`/map?milestone=${milestone.id}`"
-                        :prompt-target="`el hito «${milestone.name}»`"
+                        :prompt-target="`el hito ${milestone.id} del proyecto ${project.slug}`"
                     />
                 </div>
             </main>

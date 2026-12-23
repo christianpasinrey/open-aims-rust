@@ -30,7 +30,7 @@ const map = ref<MapResponse | null>(null);
 const graphTarget = computed(() => {
     const p = props.projects.find((x) => x.slug === props.filters.project);
 
-    return p ? `el proyecto «${p.name}»` : null;
+    return p ? `el proyecto ${p.slug}` : null;
 });
 const loading = ref(true);
 const error = ref<string | null>(null);
