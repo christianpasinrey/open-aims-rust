@@ -1847,7 +1847,7 @@ async fn leak_issue_writes_with_ids_of_another_workspace(app: Application) -> la
 // Task 1.5: invitations, join requests, discovery, user search
 
 use app::core::workspace::InviteRole;
-use app::modules::workspaces::models::{WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
+use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 use laravel::model::update;
 
 /// B's workspace with an `invitee` it invited, and an A that has nothing to do with either.
@@ -1973,6 +1973,10 @@ async fn leak_user_search_flags_only_this_workspaces_invitations(app: Applicatio
     })
     .await?;
     b_invites(&b, "targeted@example.test").await?;
+    let shared = create!(Workspace::factory() { owner: &a.user }).await?;
+    for user in [&a.user, &target] {
+        support::join(&shared, user, "member").await?;
+    }
 
     let found = app
         .get("/workspace/users/search?q=targeted")

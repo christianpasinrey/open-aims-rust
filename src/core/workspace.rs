@@ -3008,8 +3008,8 @@ impl CurrentWorkspace {
     }
 
     /// PHP's `workspace/users/search`, for an owner or admin of this workspace (anyone else is a
-    /// `403`, checked here): up to ten users of the whole instance who are not members, whose name
-    /// or email contains `query` (trimmed; fewer than two characters finds nothing; wildcards not
+    /// `403`, checked here): up to ten people the searcher shares another workspace with who are not
+    /// members here (PHP searched every account of the instance), whose name or email contains `query` (trimmed; fewer than two characters finds nothing; wildcards not
     /// escaped, as PHP), by name, each with whether a usable invitation to their email exists here.
     /// It returns id, name and email only, as PHP.
     pub async fn users_to_invite(&self, query: &str) -> laravel::Result<Vec<InviteCandidate>> {
@@ -3025,8 +3025,16 @@ impl CurrentWorkspace {
             .into_iter()
             .map(|membership| membership.user_id)
             .collect::<Vec<_>>();
+        // The searcher's own memberships: the only rows read outside this workspace.
+        let mine = WorkspaceMember::query()
+            .filter(WorkspaceMember::user_id.eq(self.user_id))
+            .select_column(WorkspaceMember::workspace_id);
+        let known = WorkspaceMember::query()
+            .filter(WorkspaceMember::workspace_id.is_in(mine))
+            .select_column(WorkspaceMember::user_id);
         let pattern = format!("%{query}%");
         let users = User::query()
+            .filter(User::id.is_in(known))
             .filter(User::id.is_not_in(members))
             .filter(User::name.like(&pattern) | User::email.like(&pattern))
             .order_by(User::name)
