@@ -73,12 +73,12 @@ pub async fn store(
 
 /// The fork's `IssueLinks::save`: a URL the issue already has is updated instead of repeated, so an
 /// agent can leave it again on every round. Without a purpose it keeps the one it had.
-async fn save_link(
+pub(crate) async fn save_link(
     ws: &CurrentWorkspace,
     issue: &Issue,
     form: LinkForm,
     purpose: Option<String>,
-) -> laravel::Result<()> {
+) -> laravel::Result<IssueResource> {
     let user_id = ws.user_id();
     db::transaction(async |_| {
         // Two saves of the same URL at once: the second waits here and finds the first one's row.
@@ -96,8 +96,7 @@ async fn save_link(
                 name: form.name,
                 purpose: purpose.map_or(Sometimes::Missing, |purpose| Sometimes::Present(Some(purpose))),
             };
-            ws.update(link, again).await?;
-            return Ok(());
+            return ws.update(link, again).await;
         }
 
         let resource = ws
@@ -120,7 +119,8 @@ async fn save_link(
             &resource.name,
             resource.url.as_deref(),
         )
-        .await
+        .await?;
+        Ok(resource)
     })
     .await
 }
@@ -148,12 +148,6 @@ async fn add_file(ws: &CurrentWorkspace, issue: &Issue, form: FileForm) -> larav
 }
 
 /// `DELETE /issues/{identifier}/resources/{id}`: the resource must be this issue's.
-///
-/// The issue is locked first and the resource read inside that transaction, after the lock (the
-/// project and cycle pattern, task 3.5): of two deletes of one resource the second waits for the
-/// first and answers `404`, with no second `resource_removed` (D76; Phase 2's M8 had accepted PHP's
-/// two). The issue's lock is a direct record lock (no subquery), so the plain read after it sees
-/// every delete committed before the lock was granted.
 pub async fn destroy(
     ws: CurrentWorkspace,
     Params((identifier, id)): Params<(String, String)>,
@@ -161,28 +155,38 @@ pub async fn destroy(
     // Digits only, as PHP's `whereNumber('id')` (a `u64` parse would also take `+5`).
     let id = route_id_or_404(&id)?;
     let (_, issue) = identifier::resolve(&ws, &identifier).await??;
+    remove(&ws, &issue, id.unwrap_or(0)).await?;
+    Ok(Redirect::back())
+}
 
+/// Removes the resource `id` of `issue`, its files and all, and records it.
+///
+/// The issue is locked first and the resource read inside that transaction, after the lock (the
+/// project and cycle pattern, task 3.5): of two deletes of one resource the second waits for the
+/// first and answers `404`, with no second `resource_removed` (D76; Phase 2's M8 had accepted PHP's
+/// two). The issue's lock is a direct record lock (no subquery), so the plain read after it sees
+/// every delete committed before the lock was granted.
+pub(crate) async fn remove(ws: &CurrentWorkspace, issue: &Issue, id: u64) -> laravel::Result<()> {
     let user_id = ws.user_id();
     let removed = db::transaction(async |_| {
         let locked = ws
-            .lock(&issue)
+            .lock(issue)
             .await
             .map_err(|error| identifier::gone_since_read(IssueCall::Row, error))?;
         let Some(resource) = ws
             .query::<IssueResource>()
-            .filter(IssueResource::issue_id.eq(locked.id) & IssueResource::id.eq(id.unwrap_or(0)))
+            .filter(IssueResource::issue_id.eq(locked.id) & IssueResource::id.eq(id))
             .first()
             .await?
         else {
             return Err(laravel::abort_with(404, laravel::lang::get!("Resource not found.")));
         };
-        let media = files::delete_media_of(&ws, &resource).await?;
+        let media = files::delete_media_of(ws, &resource).await?;
         ws.force_delete(&resource).await?;
-        activity::resource_removed(&ws, &locked, Some(user_id), &resource.kind, &resource.name).await?;
+        activity::resource_removed(ws, &locked, Some(user_id), &resource.kind, &resource.name).await?;
         Ok(media)
     })
     .await?;
     files::remove_files(&removed).await;
-
-    Ok(Redirect::back())
+    Ok(())
 }
