@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use laravel::validation::{InvalidInput, Sometimes, ValidationError};
 use serde_json::json;
 
-use super::{require_admin, team_by_key};
+use super::team_by_key;
 use crate::core::workspace::CurrentWorkspace;
 use crate::modules::issues::models::Issue;
 use crate::modules::teams::models::{Team, TeamMember};
@@ -95,7 +95,7 @@ struct KeyProbe {
 /// `POST /teams`: owners and admins only. The key is unique per workspace (checked on what is
 /// stored: the normalised key, which PHP does not check, see the deviation in the notes).
 pub async fn store(ws: CurrentWorkspace, request: Request) -> laravel::Result<Redirect> {
-    require_admin(&ws, "Only owners or admins can create teams.")?;
+    ws.require_admin("Only owners or admins can create teams.")?;
 
     let probe: KeyProbe = request.parse()?;
     let taken = match probe.key.as_deref() {

@@ -8,7 +8,7 @@ use laravel::prelude::*;
 use laravel::validation::invalid;
 use serde_json::json;
 
-use super::{require_admin, team_by_key};
+use super::team_by_key;
 use crate::core::workspace::CurrentWorkspace;
 use crate::models::User;
 use crate::modules::teams::models::{Team, TeamMember};
@@ -82,7 +82,7 @@ struct NewMember {
 /// `POST /teams/{key}/members`: owners and admins only. Adding someone already on the team changes
 /// nothing (PHP's `firstOrCreate`): their role stays what it was.
 pub async fn store(ws: CurrentWorkspace, Params(key): Params<String>, request: Request) -> laravel::Result<Redirect> {
-    require_admin(&ws, MANAGE)?;
+    ws.require_admin(MANAGE)?;
     let team = team_by_key(&ws, &key).await?;
     let form: AddMember = request.validate().await?;
 
@@ -129,7 +129,7 @@ async fn add_member(ws: &CurrentWorkspace, team: &Team, user_id: u64, role: Stri
 /// `DELETE /teams/{key}/members/{userId}`: owners and admins only. Removing someone who is not on
 /// the team does nothing; so does removing the last member, or yourself.
 pub async fn destroy(ws: CurrentWorkspace, Params((key, user_id)): Params<(String, u64)>) -> laravel::Result<Redirect> {
-    require_admin(&ws, MANAGE)?;
+    ws.require_admin(MANAGE)?;
     let team = team_by_key(&ws, &key).await?;
 
     ws.pivot(TeamMember::team_id, team.id, TeamMember::user_id)

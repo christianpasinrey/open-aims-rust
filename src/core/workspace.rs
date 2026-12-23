@@ -2983,7 +2983,8 @@ impl CurrentWorkspace {
     }
 
     /// Refused unless this door's member is an `owner` or `admin`, with PHP's message.
-    fn require_admin(&self, message: &'static str) -> laravel::Result<()> {
+    /// Owners and admins only, else a `403` with `message`.
+    pub fn require_admin(&self, message: &'static str) -> laravel::Result<()> {
         if ADMIN_ROLES.contains(&self.role.as_str()) {
             Ok(())
         } else {
