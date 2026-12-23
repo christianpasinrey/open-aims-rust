@@ -19,7 +19,6 @@ use support::mail::{assert_same_html, normalized, php_mail};
 
 const LINK_SENT: &str = "We have emailed your password reset link.";
 const UNKNOWN_USER: &str = "We can't find a user with that email address.";
-const THROTTLED: &str = "Please wait before retrying.";
 const INVALID_TOKEN: &str = "This password reset token is invalid.";
 const RESET: &str = "Your password has been reset.";
 
@@ -221,22 +220,37 @@ async fn known_email_gets_the_sent_status(app: Application) -> laravel::Result<(
     Ok(())
 }
 
-/// PHP parity, not a choice: Fortify answers an unknown address with a validation error, so the
-/// page tells whether an account exists ("PHP quirks carried over" in docs/framework-notes.md).
+/// The answer to an unknown address is the one a known address gets, so the page does not tell
+/// whether an account exists (PHP's own answer was a validation error).
 #[laravel::test]
-async fn unknown_email_gets_the_php_validation_error(app: Application) {
+async fn unknown_email_gets_the_answer_of_a_known_one(app: Application) {
     let mail = mail::fake();
 
     app.post("/forgot-password")
         .from("/forgot-password")
         .form([("email", "nobody@example.test")])
         .await
-        .assert_redirect_back_with_errors(&["email"])
-        .assert_invalid_messages(&[("email", UNKNOWN_USER)])
-        .assert_session_has_input("email", "nobody@example.test")
-        .assert_session_missing("status");
+        .assert_redirect_back_without_errors()
+        .assert_session_has("status", LINK_SENT);
 
     mail.assert_nothing_sent();
+}
+
+#[laravel::test]
+async fn five_link_requests_a_minute_per_address(app: Application) {
+    let ask = async |ip: [u8; 4], n: usize| {
+        let email = format!("rotating{n}@example.test");
+        app.post("/forgot-password")
+            .with_ip(ip)
+            .form([("email", email.as_str())])
+            .await
+    };
+    app.travel_to(laravel::now().timestamp());
+    for n in 0..5 {
+        ask([203, 0, 113, 60], n).await.assert_redirect();
+    }
+    ask([203, 0, 113, 60], 5).await.assert_too_many_requests();
+    ask([203, 0, 113, 61], 6).await.assert_redirect();
 }
 
 #[laravel::test]
@@ -264,8 +278,8 @@ async fn reset_link_requests_are_throttled_for_60_seconds(app: Application) -> l
         .from("/forgot-password")
         .form([("email", user.email.as_str())])
         .await
-        .assert_redirect_back_with_errors(&["email"])
-        .assert_invalid_messages(&[("email", THROTTLED)]);
+        .assert_redirect_back_without_errors()
+        .assert_session_has("status", LINK_SENT);
     mail.assert_sent_times::<ResetPasswordMail>(1);
 
     app.travel(61.seconds());

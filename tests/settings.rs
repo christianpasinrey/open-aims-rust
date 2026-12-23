@@ -458,6 +458,7 @@ struct NewToken {
 async fn create_token(app: &Application, user: &User, name: &str) -> TestResponse {
     app.post("/settings/developer/tokens")
         .acting_as(user)
+        .with_session(json!({ "auth": { "password_confirmed_at": laravel::now().timestamp().as_second() } }))
         .json(json!({ "name": name }))
         .await
 }
@@ -569,6 +570,32 @@ async fn token_names_are_validated(app: Application) -> laravel::Result<()> {
         assert!(response.json()["errors"]["name"].is_array(), "{name:?}");
     }
     create_token(&app, &user, &"ñ".repeat(60)).await.assert_status(201);
+
+    Ok(())
+}
+
+/// The form calls the endpoint with `fetch()`, which gets a 423; it then sends the browser through
+/// the confirmation, which comes back to the page.
+#[laravel::test]
+async fn creating_a_token_needs_a_recent_password_confirmation(app: Application) -> laravel::Result<()> {
+    let user = user_in_workspace().await?;
+
+    app.post("/settings/developer/tokens")
+        .acting_as(&user)
+        .json(json!({ "name": "laptop" }))
+        .await
+        .assert_status(423);
+    assert!(tokens_of(&app, &user).await.is_empty());
+
+    app.get("/settings/developer/confirm-password")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to("/user/confirm-password");
+    app.get("/settings/developer/confirm-password")
+        .acting_as(&user)
+        .with_session(json!({ "auth": { "password_confirmed_at": laravel::now().timestamp().as_second() } }))
+        .await
+        .assert_redirect_to("/settings/developer");
 
     Ok(())
 }

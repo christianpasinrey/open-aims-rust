@@ -789,10 +789,18 @@ async fn every_role_may_call_the_five_tools(app: Application) -> laravel::Result
             json!({ "identifier": doomed.1, "confirm": true }),
         )
         .await;
-        assert_eq!(payload(&deleted)["deleted"], true, "{role}");
+        if role == "guest" {
+            assert_eq!(error_text(&deleted), "Los invitados no pueden hacer esto.");
+        } else {
+            assert_eq!(payload(&deleted)["deleted"], true, "{role}");
+        }
 
         assert!(reload(&ws, live.0).await?.archived_at.is_some(), "{role}");
-        assert!(reload(&ws, doomed.0).await?.deleted_at.is_some(), "{role}");
+        assert_eq!(
+            reload(&ws, doomed.0).await?.deleted_at.is_some(),
+            role != "guest",
+            "{role}"
+        );
     }
     Ok(())
 }

@@ -6,7 +6,8 @@ use crate::config::proxies::Proxies;
 use laravel::cookie::EncryptCookies;
 
 use crate::http::middleware::{
-    HandleInertiaRequests, handle_appearance, require_workspace, resolve_workspace, share_workspace,
+    HandleInertiaRequests, handle_appearance, pin_https, require_workspace, resolve_workspace, security_headers,
+    share_workspace,
 };
 use crate::leaked_password::LeakedPasswordCheck;
 use crate::mcp::Registry;
@@ -41,6 +42,10 @@ pub fn configure() -> ApplicationBuilder {
             let proxies = config.section::<Proxies>().list();
             if !proxies.is_empty() {
                 middleware.trust_proxies(proxies);
+            }
+            middleware.append(security_headers);
+            if config.app.env.is_production() {
+                middleware.append(pin_https);
             }
             // PHP's `encryptCookies(except: [...])`: the frontend writes both cookies itself...
             middleware.replace(EncryptCookies::except(["appearance", "sidebar_state"]));

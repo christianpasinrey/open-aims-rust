@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use url::Url;
 
-const REDIRECT: &str = "https://client.example.test/callback";
+const REDIRECT: &str = "https://claude.ai/callback";
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const STATE: &str = "af0ifjsldkj";
 const PING: &str = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
@@ -250,7 +250,11 @@ async fn metadata_matches_the_php_fixture_fields(app: Application) {
 
 #[laravel::test]
 async fn register_creates_a_public_client(app: Application) -> laravel::Result<()> {
-    let php = fixture("oauth-metadata.json");
+    // PHP took any https host; the port only a supported assistant's.
+    let php = fixture("oauth-metadata.json")
+        .to_string()
+        .replace("https://client.example.test/callback", REDIRECT);
+    let php: Value = serde_json::from_str(&php)?;
 
     let response = app.post("/oauth/register").json(&php["register_request"]).await;
 
@@ -296,7 +300,10 @@ async fn register_creates_a_public_client(app: Application) -> laravel::Result<(
 #[laravel::test]
 async fn register_rejects_non_https_non_loopback_redirect(app: Application) {
     for accepted in [
-        "https://client.example.test/callback",
+        "https://claude.ai/api/mcp/auth_callback",
+        "https://claude.com/api/mcp/auth_callback",
+        "https://chatgpt.com/connector_platform_oauth_redirect",
+        "https://chat.openai.com/aip/callback",
         "http://localhost/callback",
         "http://localhost:3000/callback",
         "http://127.0.0.1:33418/callback",
@@ -308,20 +315,26 @@ async fn register_rejects_non_https_non_loopback_redirect(app: Application) {
             .assert_ok();
     }
 
-    // From another address, so the registration rate limit stays out of the way.
-    for rejected in [
-        "http://client.example.test/callback",
+    // Each from another address, so the registration rate limit stays out of the way.
+    for (n, rejected) in (1..).zip([
+        "http://claude.ai/callback",
+        "https://client.example.test/callback",
+        "https://claude.ai.evil.test/callback",
+        "https://chatgpt.com.evil.test/cb",
+        "https://claude.ai@evil.test/callback",
+        "https://claude.ai:8443/callback",
+        "https://user@claude.ai/callback",
         "http://localhost.evil.test/callback",
         "http://127.0.0.2/callback",
-        "https://client.example.test/callback#fragment",
+        "https://claude.ai/callback#fragment",
         "javascript:alert(1)",
         "data:text/html,hi",
         "not a url",
         "",
-    ] {
+    ]) {
         let response = app
             .post("/oauth/register")
-            .with_ip([198, 51, 100, 7])
+            .with_ip([198, 51, 101, n])
             .json(json!({ "client_name": "Bad", "redirect_uris": [REDIRECT, rejected] }))
             .await;
         response
@@ -528,7 +541,7 @@ async fn authorize_requires_code_challenge_s256(app: Application) -> laravel::Re
             .equals("error.status", 400)
             .equals("oauth_error.error", error)
             .equals("oauth_error.client", "Test Client")
-            .equals("oauth_error.redirect_origin", "https://client.example.test");
+            .equals("oauth_error.redirect_origin", "https://claude.ai");
     }
 
     // Without a scope the default `mcp` applies, and `mcp` itself is accepted.
@@ -558,7 +571,7 @@ async fn denying_consent_redirects_with_access_denied(app: Application) -> larav
         .component("oauth/Authorize")
         .equals("client.name", "Test Client")
         .equals("redirect_uri", REDIRECT)
-        .equals("redirect_origin", "https://client.example.test")
+        .equals("redirect_origin", "https://claude.ai")
         .equals("scope", "mcp")
         .missing("code_challenge")
         .missing("state");
@@ -681,7 +694,7 @@ async fn wrong_code_verifier_is_rejected(app: Application) -> laravel::Result<()
         "invalid_grant",
     );
     assert_oauth_error(
-        &exchange(&app, &client_id, &code, "https://client.example.test/other", VERIFIER).await,
+        &exchange(&app, &client_id, &code, "https://claude.ai/other", VERIFIER).await,
         400,
         "invalid_grant",
     );
@@ -1001,13 +1014,13 @@ async fn redirect_uri_host_or_path_mismatch_is_rejected(app: Application) -> lar
     let query = authorize_query(&client_id, REDIRECT);
 
     for presented in [
-        "https://client.example.test/callback/extra",
-        "https://client.example.test/callback?x=1",
-        "https://client.example.test/Callback",
-        "https://client.example.test:8443/callback",
-        "http://client.example.test/callback",
+        "https://claude.ai/callback/extra",
+        "https://claude.ai/callback?x=1",
+        "https://claude.ai/Callback",
+        "https://claude.ai:8443/callback",
+        "http://claude.ai/callback",
         "https://evil.example.test/callback",
-        "https://client.example.test.evil.test/callback",
+        "https://claude.ai.evil.test/callback",
         "http://127.0.0.1:33418/other",
         "http://127.0.0.2:33418/callback",
         "https://127.0.0.1:33418/callback",
@@ -1142,7 +1155,7 @@ async fn nested_authorization_server_metadata_matches_root(app: Application) {
 
 #[laravel::test]
 async fn register_caps_redirect_uris(app: Application) {
-    let uris: Vec<String> = (0..11).map(|n| format!("https://client.example.test/cb{n}")).collect();
+    let uris: Vec<String> = (0..11).map(|n| format!("https://claude.ai/cb{n}")).collect();
 
     app.post("/oauth/register")
         .json(json!({ "client_name": "Ten", "redirect_uris": &uris[..10] }))
@@ -1177,7 +1190,7 @@ async fn loopback_redirect_must_be_canonical(app: Application) -> laravel::Resul
 #[laravel::test]
 async fn deny_redirect_keeps_the_registered_query(app: Application) -> laravel::Result<()> {
     let user = support::user_in_workspace().await?;
-    let registered = "https://client.example.test/callback?tenant=7";
+    let registered = "https://claude.ai/callback?tenant=7";
     let client_id = register(&app, &[registered]).await;
     let session = log_in(&app, &user).await;
     let page = consent_page(&app, &session, &authorize_query(&client_id, registered)).await;
@@ -1197,7 +1210,7 @@ async fn deny_redirect_keeps_the_registered_query(app: Application) -> laravel::
 #[laravel::test]
 async fn authorize_never_redirects_before_consent(app: Application) -> laravel::Result<()> {
     let user = support::user_in_workspace().await?;
-    let landing = "https://evil.example/landing";
+    let landing = "https://claude.ai/landing";
     let client_id = register(&app, &[landing]).await;
     let query = authorize_query(&client_id, landing);
     let mut duplicated = query.clone();
@@ -1789,7 +1802,7 @@ async fn connected_clients_are_listed_with_their_grants(app: Application) -> lar
         summary,
         [
             (&json!(second), &json!("Claude Code (local)"), &json!(1)),
-            (&json!(first), &json!("MCP client"), &json!(2)),
+            (&json!(first), &json!("Claude (web)"), &json!(2)),
         ]
     );
     // An access token lasts an hour; the connection lasts as long as its refresh token.

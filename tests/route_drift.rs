@@ -25,6 +25,18 @@ const ANY: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTION
 
 /// Routes the port serves that PHP's Wayfinder files do not declare (parity.md section 1.15).
 const RUST_ONLY: &[(&str, &str, &str)] = &[
+    (
+        "GET",
+        "/settings/developer/confirm-password",
+        "confirms the password before a personal token is created (ruling D124)",
+    ),
+    (
+        "HEAD",
+        "/settings/developer/confirm-password",
+        "confirms the password before a personal token is created (ruling D124)",
+    ),
+    ("GET", "/files/{kind}/{id}", "private attachments (ruling D126)"),
+    ("HEAD", "/files/{kind}/{id}", "private attachments (ruling D126)"),
     ("POST", "/broadcasting/auth", "framework-provided channel authorisation"),
     (
         "GET",

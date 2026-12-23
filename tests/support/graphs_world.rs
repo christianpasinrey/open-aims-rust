@@ -574,7 +574,16 @@ pub async fn replay_read(app: &Application, cases: &[Value]) -> laravel::Result<
         let tool = case["tool"].as_str().unwrap();
         let arguments = resolve_graphs(&graphs, &resolve(&world, &case["arguments"]));
         let user = world.user(case["as"].as_str().unwrap());
-        let mut reply = Box::pin(call(app, user, tool, arguments)).await;
+        let mut reply = Box::pin(call(app, user, tool, arguments.clone())).await;
+        if case["name"] == "graphs_delete_as_a_guest" {
+            // PHP lets a guest delete; the port refuses (ruling D121). An owner then deletes the
+            // graph, so the later cases see the rows PHP left.
+            assert_eq!(
+                super::mcp::error_text(&reply["result"]),
+                "Los invitados no pueden hacer esto."
+            );
+            reply = Box::pin(call(app, world.user("user_a"), tool, arguments)).await;
+        }
         let effects = json!({ "counts": counts(world.workspaces()).await? });
         if let Some(text) = reply["result"]["content"][0]["text"].as_str().map(str::to_owned) {
             if tool == "graphs-attach" && reply["result"]["isError"] == false {

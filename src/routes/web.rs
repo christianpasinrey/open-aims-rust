@@ -39,7 +39,7 @@ pub fn routes(route: &mut Router) {
         route.get("/forgot-password", password_reset_link::create);
         route
             .post("/forgot-password", password_reset_link::store)
-            .middleware(per_address());
+            .middleware((per_address(), Throttle::per_minute(5).bucket("forgot-password")));
         route.get("/reset-password/{token}", new_password::create);
         route
             .post("/reset-password", new_password::store)
@@ -118,7 +118,12 @@ pub fn routes(route: &mut Router) {
         route.get("/settings/developer/tokens", settings::personal_tokens::index);
         route
             .post("/settings/developer/tokens", settings::personal_tokens::store)
-            .middleware(Throttle::per_minute(10));
+            .middleware((require_password, Throttle::per_minute(10)));
+        // The token forms call the endpoint with `fetch()`, which gets a 423: they send the browser
+        // here, which confirms the password and comes back to the page.
+        route
+            .get("/settings/developer/confirm-password", settings::developer::confirmed)
+            .middleware(require_password);
         route.delete(
             "/settings/developer/tokens/{tokenId}",
             settings::personal_tokens::destroy,

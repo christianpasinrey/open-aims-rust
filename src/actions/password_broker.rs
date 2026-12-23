@@ -8,10 +8,12 @@
 use std::time::{Duration, Instant};
 
 use laravel::db;
-use laravel::hash;
+use laravel::hash::{self, PasswordHash};
+use laravel::model::update;
 use laravel::time::{Timestamp, ToSpan};
 
 use crate::models::User;
+use crate::oauth::tokens;
 
 /// `passwords.users.expire`.
 pub const TOKEN_LIFETIME_MINUTES: i64 = 60;
@@ -22,49 +24,32 @@ const RESEND_AFTER_SECONDS: i64 = 60;
 /// `auth.timebox_duration`: broker calls take at least this long, as in PHP.
 const TIMEBOX: Duration = Duration::from_millis(200);
 
-/// What became of a request for a reset link, with Laravel's `passwords.*` message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LinkStatus {
-    Sent,
-    InvalidUser,
-    Throttled,
-}
-
-impl LinkStatus {
-    pub const fn message(self) -> &'static str {
-        match self {
-            Self::Sent => "We have emailed your password reset link.",
-            Self::InvalidUser => INVALID_USER,
-            Self::Throttled => "Please wait before retrying.",
-        }
-    }
-}
-
+pub const LINK_SENT: &str = "We have emailed your password reset link.";
 pub const INVALID_USER: &str = "We can't find a user with that email address.";
 pub const INVALID_TOKEN: &str = "This password reset token is invalid.";
 pub const PASSWORD_RESET: &str = "Your password has been reset.";
 
 /// Creates a token for the user with `email` and hands it to `send`, unless there is no such user
 /// or their last link is under a minute old.
-pub async fn send_reset_link<F>(email: &str, send: F) -> laravel::Result<LinkStatus>
+pub async fn send_reset_link<F>(email: &str, send: F) -> laravel::Result<()>
 where
     F: AsyncFnOnce(&User, &str) -> laravel::Result<()>,
 {
     let timebox = Timebox::start();
-    let status = async {
+    let sent = async {
         let Some(user) = User::first_where(User::email.eq(email)).await? else {
-            return Ok(LinkStatus::InvalidUser);
+            return Ok(());
         };
         if recently_created(&user).await? {
-            return Ok(LinkStatus::Throttled);
+            return Ok(());
         }
         let token = create_token(&user).await?;
         send(&user, &token).await?;
-        Ok(LinkStatus::Sent)
+        Ok(())
     }
     .await;
     timebox.finish().await;
-    status
+    sent
 }
 
 /// A token [`validate_reset`] accepted: the user, and the stored row it matched.
@@ -94,6 +79,21 @@ pub async fn claim_token(checked: &CheckedToken) -> laravel::Result<bool> {
             .delete()
             .await?;
     Ok(deleted > 0)
+}
+
+/// Gives `user` the password `hash` was made from and ends every access they had: their sessions
+/// (each is tied to the password), their remember cookies and their OAuth and personal tokens.
+/// Run it in a transaction.
+pub async fn set_password(user: &User, hash: &PasswordHash) -> laravel::Result<()> {
+    // The grants first: a code exchange locks its code before it reads the user row.
+    tokens::revoke_all_for_user(user.id).await?;
+    let mut user = user.clone();
+    update!(user {
+        password: hash.clone(),
+        remember_token: laravel::str::random(60)
+    })
+    .await?;
+    Ok(())
 }
 
 /// PHP's `Timebox`: the call takes at least [`TIMEBOX`] unless it returns early.
