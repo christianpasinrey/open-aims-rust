@@ -36,7 +36,8 @@ const REDESCRIBED: [(&str, &str); 1] = [("inbox-list", "The caller's own changes
 
 /// Tools whose arguments the fork extends (ruling D138). What PHP's callers send still works: every
 /// argument keeps its name and type, and nothing new is required.
-const EXTENDED: [&str; 8] = [
+const EXTENDED: [&str; 9] = [
+    "cycles-get",
     "issues-archive",
     "issues-comment",
     "issues-create",
@@ -48,7 +49,31 @@ const EXTENDED: [&str; 8] = [
 ];
 
 /// Tools PHP does not have.
-const FROM_THE_FORK: [&str; 1] = ["issues-resources"];
+const FROM_THE_FORK: [&str; 23] = [
+    "backlog-reorder",
+    "cycles-close",
+    "cycles-resources",
+    "cycles-update",
+    "initiatives-projects",
+    "initiatives-update",
+    "issues-resources",
+    "labels-delete",
+    "labels-update",
+    "milestones-update",
+    "projects-delete",
+    "projects-labels",
+    "projects-members",
+    "projects-resources",
+    "projects-restore",
+    "projects-trash",
+    "teams-members",
+    "teams-update",
+    "views-delete",
+    "views-save",
+    "workspace-invite",
+    "workspace-requests",
+    "workspace-update",
+];
 
 fn assert_still_takes_what_php_takes(tool: &Value, php: &Value) {
     let (schema, php_schema) = (&tool["inputSchema"], &php["inputSchema"]);

@@ -14,6 +14,14 @@ pub fn expected_response(case: &Value) -> Value {
     if name == "issues_delete_confirm_string_one" {
         return success(json!({ "identifier": "ENG-15", "deleted": true }));
     }
+    // ENG-15 is in the trash by then.
+    if name == "read_back_board" {
+        let mut board: Value = serde_json::from_str(response["content"][0]["text"].as_str().unwrap()).unwrap();
+        let issues = board["issues"].as_array_mut().unwrap();
+        issues.retain(|issue| issue["identifier"] != "ENG-15");
+        board["count"] = json!(issues.len());
+        return success(board);
+    }
     let instead = match name {
         "issues_archive_again" => "ENG-10 is already archived. Nothing has changed.",
         // Deleted by the case above, which PHP refused.

@@ -352,6 +352,44 @@ pub async fn attach_project(
     Ok(Redirect::back())
 }
 
+/// Links `projects` to `initiative`, last and in order, or unlinks them, all or none. The ids of those
+/// that changed: one already as asked keeps its place.
+pub(crate) async fn change_projects(
+    ws: &CurrentWorkspace,
+    initiative: &Initiative,
+    projects: &[Project],
+    link: bool,
+) -> laravel::Result<Vec<u64>> {
+    db::transaction(async |_| {
+        let locked = ws.lock(initiative).await?;
+        let linked = ws
+            .query::<InitiativeProject>()
+            .filter(InitiativeProject::initiative_id.eq(locked.id))
+            .pluck(InitiativeProject::project_id)
+            .await?;
+        let changing: Vec<&Project> = projects
+            .iter()
+            .filter(|project| linked.contains(&project.id) != link)
+            .collect();
+        let ids: Vec<u64> = changing.iter().map(|project| project.id).collect();
+        if link {
+            for project in changing {
+                link_last(ws, &locked, project).await?;
+            }
+        } else {
+            ws.pivot(
+                InitiativeProject::initiative_id,
+                locked.id,
+                InitiativeProject::project_id,
+            )
+            .detach(&ids)
+            .await?;
+        }
+        Ok(ids)
+    })
+    .await
+}
+
 /// Puts `project` last in `initiative`, whose row the caller has locked.
 pub(crate) async fn link_last(
     ws: &CurrentWorkspace,

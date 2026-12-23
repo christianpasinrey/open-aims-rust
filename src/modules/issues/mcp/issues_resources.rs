@@ -10,6 +10,7 @@ use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::issues::models::IssueResource;
 use crate::modules::issues::resources::{remove, save_link};
 use crate::modules::media::forms::LinkForm;
+use crate::modules::media::mcp::{Resource, named_resource};
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "List, add or remove the LINKS of an issue. Leave here, as soon as you have it, the \
@@ -116,12 +117,23 @@ async fn issues_resources(ctx: &McpContext, arguments: &Value) -> Result<Value, 
                     identifier = identifier
                 )));
             }
-            let link = link_to_remove(&ws, &named, php_trim(&text("resource"))).await?;
+            let all: Vec<Resource> = resources_of(&ws, &named)
+                .await?
+                .into_iter()
+                .map(|row| Resource {
+                    id: row.id,
+                    kind: row.kind,
+                    name: row.name,
+                    url: row.url,
+                })
+                .collect();
+            let link = named_resource(&all, php_trim(&text("resource")), &identifier)?;
+            link.require_link()?;
             remove(&ws, &named.issue, link.id).await.map_err(gone)?;
             laravel::lang::get!(
                 "Link “:link” (:url) removed from :identifier.",
                 link = link.name,
-                url = link.url.unwrap_or_default(),
+                url = link.url.as_deref().unwrap_or_default(),
                 identifier = identifier
             )
         }
@@ -159,44 +171,4 @@ async fn resources_of(ws: &CurrentWorkspace, named: &Named) -> laravel::Result<V
         .order_by(IssueResource::id)
         .get()
         .await
-}
-
-/// The one link `reference` names, by its name, URL or id.
-async fn link_to_remove(ws: &CurrentWorkspace, named: &Named, reference: &str) -> Result<IssueResource, ToolError> {
-    let all = resources_of(ws, named).await?;
-    let listed = |resources: &[&IssueResource]| {
-        resources
-            .iter()
-            .map(|resource| format!("#{} {}", resource.id, resource.name))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let wanted = reference.to_lowercase();
-    let matches: Vec<&IssueResource> = all
-        .iter()
-        .filter(|resource| {
-            resource.id.to_string() == reference
-                || resource.name.to_lowercase() == wanted
-                || resource.url.as_deref() == Some(reference)
-        })
-        .collect();
-
-    match matches.as_slice() {
-        [] => Err(ToolError::message(laravel::lang::get!(
-            ":identifier has no resource “:resource”. Resources: :resources.",
-            identifier = named.identifier(),
-            resource = reference,
-            resources = listed(&all.iter().collect::<Vec<_>>())
-        ))),
-        [link] if link.kind == "link" => Ok((*link).clone()),
-        [file] => Err(ToolError::message(laravel::lang::get!(
-            "“:resource” is a file: files are removed on the web. Nothing has been removed.",
-            resource = file.name
-        ))),
-        several => Err(ToolError::message(laravel::lang::get!(
-            "Several resources match “:resource”: :resources. Repeat with resource = its id. Nothing has been removed.",
-            resource = reference,
-            resources = listed(several)
-        ))),
-    }
 }

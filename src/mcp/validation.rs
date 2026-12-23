@@ -16,6 +16,7 @@
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
+use laravel::time::civil::Date;
 use regex::Regex;
 use serde_json::Value;
 
@@ -230,6 +231,27 @@ impl<'a> Validated<'a> {
             _ => Vec::new(),
         }
     }
+}
+
+/// The day of an argument that passed the `date` rule.
+pub fn date_of(value: &Value) -> Option<Date> {
+    value.as_str()?.get(..10)?.parse().ok()
+}
+
+/// Whether the caller sent `confirm: true`. The tools that delete or send mail do nothing without
+/// it and say what they would do.
+pub fn confirmed(args: &Validated<'_>) -> bool {
+    args.get("confirm").is_some_and(php_bool)
+}
+
+/// The text of a nullable field: blank clears it.
+pub fn text_or_null(value: &Value) -> Option<String> {
+    Some(php_trim(&php_string(value)).to_owned()).filter(|text| !text.is_empty())
+}
+
+/// A colour that passed the hex rule, with its `#`.
+pub fn hex_color(value: &Value) -> String {
+    format!("#{}", php_string(value).trim_start_matches('#'))
 }
 
 /// `regex:` keeps its whole argument (it may hold commas); other rules split theirs on commas.

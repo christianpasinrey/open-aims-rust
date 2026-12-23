@@ -1548,7 +1548,7 @@ async fn issues_create_requires_plan_unless_skipped(app: Application) -> laravel
     let refused = call_tool(&app, &data.a.user, "issues-create", arguments(json!({}))).await;
     assert_eq!(
         error_text(&refused),
-        "Plan is required. Pass plan_content (markdown or HTML) or skip_plan=true."
+        "Plan is required. Pass plan_content (markdown or HTML), acceptance_criteria, or skip_plan=true."
     );
     let blank = call_tool(
         &app,

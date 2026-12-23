@@ -6,6 +6,10 @@
 //! only while members (decision D46). At most [`MAX_VIEWS`] views are listed: past it `count` is still the number of visible views and
 //! `truncated: true` is added (PHP lists them all).
 
+mod named;
+mod views_delete;
+mod views_save;
+
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
@@ -23,7 +27,11 @@ const DESCRIPTION: &str = "List saved issue views (repo-style saved searches). I
 
 /// The view tools, in PHP's listing order.
 pub fn tools() -> Vec<Box<dyn Tool>> {
-    vec![Box::new(ViewsList)]
+    vec![
+        Box::new(ViewsList),
+        Box::new(views_save::ViewsSave),
+        Box::new(views_delete::ViewsDelete),
+    ]
 }
 
 pub struct ViewsList;

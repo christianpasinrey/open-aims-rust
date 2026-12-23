@@ -13,10 +13,10 @@ use async_trait::async_trait;
 use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
-use super::{cycle_url, team_by_key};
+use super::{cycle_url, not_created, team_by_key};
 use crate::mcp::validation::{Rules, php_int, php_string, validate, wall_clock_timestamp};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
-use crate::modules::cycles::write::{NewCycleError, NewCycleInput, create_cycle, in_range, out_of_range_text};
+use crate::modules::cycles::write::{NewCycleInput, create_cycle, in_range, out_of_range_text};
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "Create a new cycle for a team. A CYCLE IS A SPRINT: a fixed time window (starts_at → \
@@ -127,8 +127,6 @@ async fn cycles_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
             "name": cycle.name,
             "url": cycle_url(cycle.number, &team.key),
         })),
-        Err(NewCycleError::NumberTaken) => Err(ToolError::message("The number has already been taken.")),
-        Err(NewCycleError::NoNumberLeft) => Err(ToolError::message("No cycle number is left for this team.")),
-        Err(NewCycleError::NoDatesLeft) => Err(ToolError::message("No dates are left for this team's next sprint.")),
+        Err(error) => Err(not_created(error)),
     }
 }

@@ -13,7 +13,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
-use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
+use crate::mcp::validation::{Rules, date_of, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::activity;
@@ -376,7 +376,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         cycle_id,
         parent_issue_id: parent_id,
         estimate: args.get("estimate").map(php_float),
-        due_date: args.get("due_date").and_then(lookup::date_of),
+        due_date: args.get("due_date").and_then(date_of),
     };
     let plan = plan_content
         .filter(|content| !content.is_empty())

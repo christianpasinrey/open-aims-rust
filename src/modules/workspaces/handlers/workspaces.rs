@@ -217,7 +217,7 @@ pub async fn update(request: ValidRequest<EditWorkspace>) -> laravel::Result<Res
 
 #[derive(Fill)]
 #[fills(Workspace)]
-struct WorkspaceEdit {
+pub(crate) struct WorkspaceEdit {
     name: String,
     settings: Option<Value>,
 }
@@ -225,7 +225,7 @@ struct WorkspaceEdit {
 impl EditWorkspace {
     /// The workspace as PHP's `update` leaves it: only the keys the request sent change, and the
     /// rest of `settings` stays.
-    fn apply(self, locked: &Workspace) -> WorkspaceEdit {
+    pub(crate) fn apply(self, locked: &Workspace) -> WorkspaceEdit {
         let name = match self.name {
             Sometimes::Present(name) => name,
             Sometimes::Missing => locked.name.clone(),

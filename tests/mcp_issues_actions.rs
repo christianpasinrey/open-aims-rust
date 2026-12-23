@@ -355,7 +355,10 @@ async fn archive_and_unarchive_leave_their_trail(app: Application) -> laravel::R
     let id = a.issues[0].id;
 
     let archived = payload(&call_tool(&app, &a.user, "issues-archive", json!({ "identifier": "aaa-1" })).await);
-    assert_eq!((&archived["identifier"], &archived["archived"]), (&json!("AAA-1"), &json!(true)));
+    assert_eq!(
+        (&archived["identifier"], &archived["archived"]),
+        (&json!("AAA-1"), &json!(true))
+    );
     assert!(reload(&ws, id).await?.archived_at.is_some());
 
     let back = payload(
@@ -367,7 +370,10 @@ async fn archive_and_unarchive_leave_their_trail(app: Application) -> laravel::R
         )
         .await,
     );
-    assert_eq!((&back["identifier"], &back["archived"]), (&json!("AAA-1"), &json!(false)));
+    assert_eq!(
+        (&back["identifier"], &back["archived"]),
+        (&json!("AAA-1"), &json!(false))
+    );
     assert_eq!(reload(&ws, id).await?.archived_at, None);
 
     assert_eq!(

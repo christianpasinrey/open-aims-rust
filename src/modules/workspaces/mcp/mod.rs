@@ -3,6 +3,9 @@ mod current;
 pub mod members;
 pub mod resolve;
 mod search;
+mod workspace_invite;
+mod workspace_requests;
+mod workspace_update;
 mod workspaces_create;
 mod workspaces_list;
 
@@ -18,5 +21,8 @@ pub fn tools() -> Vec<Box<dyn Tool>> {
         Box::new(workspaces_list::WorkspacesList),
         Box::new(workspaces_create::WorkspacesCreate),
         Box::new(search::Search),
+        Box::new(workspace_update::WorkspaceUpdate),
+        Box::new(workspace_invite::WorkspaceInvite),
+        Box::new(workspace_requests::WorkspaceRequests),
     ]
 }

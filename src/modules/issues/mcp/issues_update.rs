@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use laravel::validation::Sometimes;
 use serde_json::{Value, json};
 
-use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
+use crate::mcp::validation::{Rules, date_of, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::family::{ParentRefusal, parent_refusal};
@@ -220,7 +220,7 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     }
     if let Some(due_date) = args.present("due_date") {
         blank_due_date = is_blank(due_date);
-        edit.due_date = Sometimes::Present(lookup::date_of(due_date));
+        edit.due_date = Sometimes::Present(date_of(due_date));
         updated.push("due_date");
     }
 

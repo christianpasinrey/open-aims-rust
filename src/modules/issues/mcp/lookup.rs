@@ -3,13 +3,11 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-use laravel::time::civil::Date;
 use regex::Regex;
-use serde_json::Value;
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::ToolError;
-use crate::mcp::validation::{Validated, php_bool, php_string, php_trim};
+use crate::mcp::validation::{Validated, php_string, php_trim};
 use crate::modules::issues::identifier;
 use crate::modules::issues::models::Issue;
 use crate::modules::teams::models::{Team, WorkflowState};
@@ -195,15 +193,14 @@ async fn issue_by_title(ws: &CurrentWorkspace, text: &str, guess: Guess) -> Resu
     )))
 }
 
-/// The day of an argument that passed the `date` rule.
-pub fn date_of(value: &Value) -> Option<Date> {
-    value.as_str()?.get(..10)?.parse().ok()
-}
-
-/// Whether the caller sent `confirm: true`. The tools that delete or send mail do nothing without
-/// it and say what they would do.
-pub fn confirmed(args: &Validated<'_>) -> bool {
-    args.get("confirm").is_some_and(php_bool)
+/// `ENG-3` for a strict identifier or one as speech is transcribed ("ENG 3", "eng3").
+pub fn spoken_identifier(text: &str) -> Option<String> {
+    let text = php_trim(text);
+    if IDENTIFIER.is_match(text) {
+        return Some(text.to_owned());
+    }
+    let parts = SPOKEN.captures(text)?;
+    Some(format!("{}-{}", &parts[1], &parts[2]))
 }
 
 /// The team the key of `typed` names in the workspace and its live issue. Both lookups go through

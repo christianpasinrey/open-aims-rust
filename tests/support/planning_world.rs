@@ -525,6 +525,8 @@ pub async fn snapshot(
 /// The tool answers this error text (an `isError` result) instead of PHP's answer.
 pub fn deviation(case: &str) -> Option<&'static str> {
     Some(match case {
+        // The team is optional with a single one (ruling D138).
+        "cycles_get_team_missing" => "Pass team_key. Teams of this workspace: DES, ENG.",
         // PHP: JSON-RPC -32603 (the unique key refuses the insert); here the validation-style error.
         "cycles_create_number_taken" => "The number has already been taken.",
         // PHP stores up to 32 characters in a column of 9 (decision D30): -32603 from 10 characters.
@@ -664,6 +666,13 @@ pub async fn assert_planning_case(app: &Application, cases: &[Value], name: &str
     let (reply, expected) = (&outcome.reply, &case["response"]);
     assert_eq!(reply["jsonrpc"], "2.0", "{name}");
 
+    // Without a number it is the sprint under way (ruling D138); PHP asks for one.
+    if name == "cycles_get_number_missing" {
+        let text = reply["result"]["content"][0]["text"].as_str().unwrap();
+        let sprint: Value = serde_json::from_str(text).unwrap();
+        assert_eq!((&sprint["number"], &sprint["is_current"]), (&json!(4), &json!(true)));
+        return Ok(());
+    }
     if let Some(text) = deviation(name) {
         assert_eq!(reply["result"]["isError"], true, "{name}: {reply}");
         assert_eq!(

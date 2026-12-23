@@ -4,8 +4,8 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::lookup::{Guess, IDENTIFIER_RULE, QUERY_RULE, confirmed, named_issue, not_found_since_lookup};
-use crate::mcp::validation::{Rules, validate};
+use super::lookup::{Guess, IDENTIFIER_RULE, QUERY_RULE, named_issue, not_found_since_lookup};
+use crate::mcp::validation::{Rules, confirmed, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::issues::write::trash_issue;
 use crate::modules::workspaces::mcp::resolve::{require_editor, resolve_workspace, workspace_slug};

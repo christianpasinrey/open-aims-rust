@@ -5,6 +5,7 @@
 //! [`Registry::new`] in `src/app.rs`.
 
 mod handler;
+pub mod names;
 mod prompt;
 mod protocol;
 mod registry;
