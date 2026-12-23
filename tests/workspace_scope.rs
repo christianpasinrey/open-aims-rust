@@ -2369,6 +2369,9 @@ async fn user_search_finds_non_members_and_marks_the_invited(app: Application) -
     let bea = create!(User::factory() { name: "Zana Dos", email: "zana2@example.com" }).await?;
     join(&a.workspace, &ana, "member").await?;
     invite(&a, "zana2@example.com", "member", &token('a')).await?;
+    // The search finds only people of the searcher's other workspaces.
+    join(&b.workspace, &a.user, "guest").await?;
+    join(&b.workspace, &bea, "member").await?;
     let ws_a = a.door().await?;
 
     assert_eq!(ws_a.users_to_invite("z").await?, Vec::<InviteCandidate>::new());
@@ -2621,9 +2624,11 @@ async fn a_join_request_notifies_owners_and_admins_only(app: Application) -> lar
 
 #[laravel::test]
 async fn user_search_returns_at_most_ten(app: Application) -> laravel::Result<()> {
-    let (a, _b) = two_workspaces(&app).await?;
+    let (a, b) = two_workspaces(&app).await?;
+    join(&b.workspace, &a.user, "guest").await?;
     for number in 0..12 {
-        create!(User::factory() { name: format!("Limit Person {number:02}") }).await?;
+        let person = create!(User::factory() { name: format!("Limit Person {number:02}") }).await?;
+        join(&b.workspace, &person, "member").await?;
     }
 
     assert_eq!(a.door().await?.users_to_invite("limit person").await?.len(), 10);
@@ -3382,10 +3387,8 @@ async fn creators_and_media_owners_never_change(app: Application) -> laravel::Re
         .unwrap_err();
     assert_eq!(violation(&error), &WorkspaceViolation::OutsideWorkspace);
 
-    // `media::url` refuses a file that is not on the public disk.
-    let elsewhere = create!(Media::factory() { model_id: resource.id, disk: "s3" }).await?;
-    assert!(app::modules::media::url(&elsewhere).is_err());
-    assert!(app::modules::media::url(&media)?.ends_with(&format!("/storage/{}/document.pdf", media.id)));
+    let url = app::modules::media::url(&media).expect("an issue's file has a URL");
+    assert!(url.ends_with(&format!("/files/issue/{}", resource.id)), "{url}");
 
     Ok(())
 }

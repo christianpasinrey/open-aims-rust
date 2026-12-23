@@ -3009,9 +3009,10 @@ impl CurrentWorkspace {
 
     /// PHP's `workspace/users/search`, for an owner or admin of this workspace (anyone else is a
     /// `403`, checked here): up to ten people the searcher shares another workspace with who are not
-    /// members here (PHP searched every account of the instance), whose name or email contains `query` (trimmed; fewer than two characters finds nothing; wildcards not
-    /// escaped, as PHP), by name, each with whether a usable invitation to their email exists here.
-    /// It returns id, name and email only, as PHP.
+    /// members here (PHP searched every account of the instance), whose name or email contains
+    /// `query` (trimmed; fewer than two characters finds nothing; wildcards not escaped, as PHP), by
+    /// name, each with whether a usable invitation to their email exists here. It returns id, name
+    /// and email only, as PHP.
     pub async fn users_to_invite(&self, query: &str) -> laravel::Result<Vec<InviteCandidate>> {
         self.require_admin("Only owners or admins can search users.")?;
         let query = query.trim();
