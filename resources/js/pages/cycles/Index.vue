@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Head, Link } from '@inertiajs/vue3';
-import { MoreHorizontal, Pause, Play, Star } from 'lucide-vue-next';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { MoreHorizontal, Pause, Play, Plus, Star } from 'lucide-vue-next';
 import { computed } from 'vue';
 import BurndownChart from '@/components/repo/cycles/BurndownChart.vue';
 import { useFavourites } from '@/composables/useFavourites';
@@ -47,6 +47,11 @@ const props = defineProps<{
 // ---- Favourites
 const { isFavourited, toggle } = useFavourites();
 const teamKey = computed<string>(() => props.team?.key ?? '');
+
+// Dates come from the team's sprint cadence (Ajustes del equipo).
+function newSprint(): void {
+    router.post(`/cycles?team=${teamKey.value}`, {});
+}
 const favouriteHref = computed<string>(() =>
     teamKey.value ? `/cycles?team=${teamKey.value}` : '/cycles',
 );
@@ -217,6 +222,15 @@ function scopeDeltaSign(burndown: NonNullable<Burndown>): string {
                     />
                 </button>
             </div>
+            <button
+                v-if="teamKey"
+                type="button"
+                class="ml-auto inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-[12.5px] font-medium text-primary-foreground hover:bg-primary/90"
+                title="Crea el siguiente sprint con la duración y el día de inicio del equipo"
+                @click="newSprint"
+            >
+                <Plus class="size-3.5" /> Nuevo sprint
+            </button>
         </header>
 
         <!-- Empty state -->

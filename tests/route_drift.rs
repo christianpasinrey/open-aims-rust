@@ -26,6 +26,11 @@ const ANY: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTION
 /// Routes the port serves that PHP's Wayfinder files do not declare (parity.md section 1.15).
 const RUST_ONLY: &[(&str, &str, &str)] = &[
     (
+        "POST",
+        "/cycles/{number}/close",
+        "closes a sprint (HaTRuM's fork, ruling D134)",
+    ),
+    (
         "GET",
         "/settings/developer/confirm-password",
         "confirms the password before a personal token is created (ruling D124)",

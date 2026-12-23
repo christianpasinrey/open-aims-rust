@@ -3673,6 +3673,8 @@ mod phase_3_cycles {
             ("POST", "/cycles?team=NOPE"),
             ("PATCH", "/cycles/7?team=BBB"),
             ("PATCH", "/cycles/7?team=NOPE"),
+            ("POST", "/cycles/7/close?team=BBB"),
+            ("POST", "/cycles/7/close?team=NOPE"),
         ] {
             let (status, body) = answer(&app, &a.user, method, uri, dates.clone()).await;
             assert_eq!(
@@ -3682,8 +3684,13 @@ mod phase_3_cycles {
             );
         }
         // B's number on A's team is a number that names nothing.
-        for (method, uri) in [("GET", "/cycles/7?team=AAA"), ("PATCH", "/cycles/7?team=AAA")] {
-            let (status, body) = answer(&app, &a.user, method, uri, json!({ "name": "stolen" })).await;
+        for (method, uri) in [
+            ("GET", "/cycles/7?team=AAA"),
+            ("PATCH", "/cycles/7?team=AAA"),
+            ("POST", "/cycles/7/close?team=AAA"),
+        ] {
+            let stolen = json!({ "name": "stolen", "carry_to": "backlog" });
+            let (status, body) = answer(&app, &a.user, method, uri, stolen).await;
             assert_eq!(
                 (status, &body["message"]),
                 (404, &json!("Cycle not found.")),
