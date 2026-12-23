@@ -15,5 +15,6 @@ pub mod routes;
 #[path = "../database/seeders/mod.rs"]
 pub mod seeders;
 pub mod testing;
+pub mod theme;
 
 pub use app::{configure, create, mcp_registry, password_defaults};

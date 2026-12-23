@@ -288,7 +288,7 @@ function confirmDelete() {
                             </button>
                             <button
                                 type="button"
-                                class="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-[12px] text-rose-400 hover:bg-rose-500/20"
+                                class="inline-flex items-center gap-1 rounded-md border border-destructive/30 bg-destructive/10 px-2 py-1 text-[12px] text-destructive hover:bg-destructive/20"
                                 @click="askDelete(l)"
                             >
                                 <Trash2 class="size-3" />
@@ -350,7 +350,7 @@ function confirmDelete() {
                             class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-[13px] outline-none focus-visible:border-ring"
                         />
                     </div>
-                    <p v-if="createError" class="text-[12px] text-rose-400">
+                    <p v-if="createError" class="text-[12px] text-destructive">
                         {{ createError }}
                     </p>
                     <DialogFooter>
@@ -421,7 +421,7 @@ function confirmDelete() {
                             class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-[13px] outline-none focus-visible:border-ring"
                         />
                     </div>
-                    <p v-if="editError" class="text-[12px] text-rose-400">
+                    <p v-if="editError" class="text-[12px] text-destructive">
                         {{ editError }}
                     </p>
                     <DialogFooter>
@@ -473,7 +473,7 @@ function confirmDelete() {
                     <button
                         type="button"
                         :disabled="deleteSubmitting"
-                        class="inline-flex items-center gap-1.5 rounded-md bg-rose-500/90 px-3 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                        class="inline-flex items-center gap-1.5 rounded-md bg-destructive/90 px-3 py-1.5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50"
                         @click="confirmDelete"
                     >
                         <Loader2

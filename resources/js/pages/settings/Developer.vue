@@ -59,7 +59,10 @@ const clients = computed<ConnectedClient[]>(() =>
 );
 
 function fmtDate(iso: string | null): string {
-    if (!iso) return '—';
+    if (!iso) {
+        return '—';
+    }
+
     return new Date(iso).toLocaleString('es-ES', {
         year: 'numeric',
         month: 'short',
@@ -77,6 +80,7 @@ function revokeClient(clientId: string, kind: string) {
     ) {
         return;
     }
+
     router.delete(
         `/settings/developer/clients/${encodeURIComponent(clientId)}`,
         {
@@ -98,8 +102,10 @@ function dedupeAll() {
         !confirm(
             '¿Conservar solo el token más reciente de cada cliente y revocar el resto?',
         )
-    )
+    ) {
         return;
+    }
+
     router.post(
         '/settings/developer/clients/dedupe',
         {},
@@ -115,8 +121,10 @@ const copied = ref<string | null>(null);
 function copy(value: string, label: string) {
     if (typeof navigator === 'undefined' || !navigator.clipboard) {
         toast.error('El portapapeles no está disponible');
+
         return;
     }
+
     navigator.clipboard
         .writeText(value)
         .then(() => {
@@ -166,9 +174,9 @@ const claudeCodeCli = `claude mcp add --transport http aims ${props.mcp.endpoint
         <!-- Status banner -->
         <div
             v-if="mcp.status !== 'connected'"
-            class="flex items-start gap-3 rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[13px]"
+            class="flex items-start gap-3 rounded-md border border-warning/30 bg-warning/10 px-4 py-3 text-[13px]"
         >
-            <AlertTriangle class="mt-0.5 size-4 shrink-0 text-amber-500" />
+            <AlertTriangle class="mt-0.5 size-4 shrink-0 text-warning" />
             <div class="space-y-1">
                 <div class="font-medium text-foreground">Sin conectar</div>
                 <p class="text-muted-foreground">
@@ -180,10 +188,10 @@ const claudeCodeCli = `claude mcp add --transport http aims ${props.mcp.endpoint
         </div>
         <div
             v-else
-            class="space-y-3 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-[13px]"
+            class="space-y-3 rounded-md border border-success/30 bg-success/10 px-4 py-3 text-[13px]"
         >
             <div class="flex items-start gap-3">
-                <Terminal class="mt-0.5 size-4 shrink-0 text-emerald-500" />
+                <Terminal class="mt-0.5 size-4 shrink-0 text-success" />
                 <div class="space-y-1">
                     <div class="font-medium text-foreground">
                         Conectado · {{ clients.length }}
@@ -225,7 +233,7 @@ const claudeCodeCli = `claude mcp add --transport http aims ${props.mcp.endpoint
                     class="flex items-center gap-3 px-3 py-2.5 text-[12.5px]"
                 >
                     <span
-                        class="size-2 shrink-0 rounded-full bg-emerald-500"
+                        class="size-2 shrink-0 rounded-full bg-success"
                     ></span>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2 text-foreground">
@@ -243,7 +251,7 @@ const claudeCodeCli = `claude mcp add --transport http aims ${props.mcp.endpoint
                             </span>
                             <span
                                 v-if="c.token_count > 1"
-                                class="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10.5px] tracking-wide text-amber-500 uppercase"
+                                class="rounded-full border border-warning/30 bg-warning/10 px-2 py-0.5 text-[10.5px] tracking-wide text-warning uppercase"
                             >
                                 {{ c.token_count }} tokens
                             </span>

@@ -463,7 +463,7 @@ defineExpose({ openNewWithPreset });
                             class="absolute top-1/2 right-9 -translate-y-1/2 rounded p-1 transition-opacity"
                             :class="[
                                 isViewFavourited(v)
-                                    ? 'text-amber-400 opacity-100 hover:bg-accent'
+                                    ? 'text-warning opacity-100 hover:bg-accent'
                                     : 'text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-accent hover:text-foreground',
                             ]"
                             :aria-label="
@@ -500,7 +500,7 @@ defineExpose({ openNewWithPreset });
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem
-                                    class="text-rose-400"
+                                    class="text-destructive"
                                     @select="deleteView(v)"
                                 >
                                     Eliminar vista
@@ -627,7 +627,7 @@ defineExpose({ openNewWithPreset });
                             </li>
                         </ul>
                     </div>
-                    <p v-if="newError" class="text-[12px] text-rose-400">
+                    <p v-if="newError" class="text-[12px] text-destructive">
                         {{ newError }}
                     </p>
                     <DialogFooter>

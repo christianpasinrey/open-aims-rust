@@ -55,17 +55,23 @@ function relativeTime(iso: string | null): string {
 
     const diff = Math.max(0, Date.now() - new Date(iso).getTime());
     const m = Math.floor(diff / 60000);
+
     if (m < 60) {
         return `hace ${m} min`;
     }
+
     const h = Math.floor(m / 60);
+
     if (h < 24) {
         return `hace ${h} h`;
     }
+
     const days = Math.floor(h / 24);
+
     if (days < 30) {
         return `hace ${days} d`;
     }
+
     return fmtDate(iso);
 }
 
@@ -100,6 +106,7 @@ function askForceDelete(p: TrashedProject) {
 }
 function confirmForceDelete() {
     const p = forceTarget.value;
+
     if (!p) {
         return;
     }
@@ -210,7 +217,7 @@ function confirmForceDelete() {
                     <button
                         v-if="isAdmin"
                         type="button"
-                        class="inline-flex items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[12.5px] text-rose-400 transition-colors hover:bg-rose-500/20"
+                        class="inline-flex items-center gap-1.5 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1 text-[12.5px] text-destructive transition-colors hover:bg-destructive/20"
                         @click="askForceDelete(p)"
                     >
                         <Trash2 class="size-3.5" />
@@ -245,7 +252,7 @@ function confirmForceDelete() {
                     <button
                         type="button"
                         :disabled="forceSubmitting"
-                        class="inline-flex items-center gap-1.5 rounded-md bg-rose-500/90 px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                        class="inline-flex items-center gap-1.5 rounded-md bg-destructive/90 px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                         @click="confirmForceDelete"
                     >
                         <Loader2

@@ -205,7 +205,7 @@ onMounted(load);
 
         <div
             v-if="freshToken"
-            class="space-y-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-4 py-3"
+            class="space-y-2 rounded-md border border-success/30 bg-success/10 px-4 py-3"
             data-test="personal-token-secret"
         >
             <div class="text-[13px] font-medium text-foreground">

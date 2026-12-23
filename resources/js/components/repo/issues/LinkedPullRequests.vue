@@ -44,11 +44,11 @@ async function copyBranch(): Promise<void> {
 function pillClass(state: string): string {
     switch (state) {
         case 'merged':
-            return 'bg-purple-500/15 text-purple-400 ring-1 ring-purple-500/30';
+            return 'bg-agent/15 text-agent ring-1 ring-agent/30';
         case 'closed':
-            return 'bg-rose-500/15 text-rose-400 ring-1 ring-rose-500/30';
+            return 'bg-destructive/15 text-destructive ring-1 ring-destructive/30';
         default:
-            return 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30';
+            return 'bg-success/15 text-success ring-1 ring-success/30';
     }
 }
 
@@ -89,10 +89,10 @@ function pillLabel(state: string): string {
                         class="size-3.5 shrink-0"
                         :class="
                             pr.state === 'merged'
-                                ? 'text-purple-400'
+                                ? 'text-agent'
                                 : pr.state === 'closed'
-                                  ? 'text-rose-400'
-                                  : 'text-emerald-400'
+                                  ? 'text-destructive'
+                                  : 'text-success'
                         "
                     />
                     <span class="font-mono text-[11px] text-muted-foreground"
@@ -135,7 +135,7 @@ function pillLabel(state: string): string {
                     :aria-label="copied ? 'Copiado' : 'Copiar comando'"
                     @click="copyBranch"
                 >
-                    <Check v-if="copied" class="size-3.5 text-emerald-400" />
+                    <Check v-if="copied" class="size-3.5 text-success" />
                     <Copy v-else class="size-3.5" />
                 </button>
             </div>

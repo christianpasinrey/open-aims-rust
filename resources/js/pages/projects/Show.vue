@@ -1180,7 +1180,7 @@ watch(
                     :class="[
                         'transition-colors',
                         isFavourite
-                            ? 'text-amber-400'
+                            ? 'text-warning'
                             : 'text-muted-foreground hover:text-foreground',
                     ]"
                     :aria-label="
@@ -1253,7 +1253,7 @@ watch(
                         <DropdownMenuItem disabled>Archivar</DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem
-                            class="text-rose-400 focus:text-rose-400"
+                            class="text-destructive focus:text-destructive"
                             @select="openDeleteDialog"
                         >
                             <Trash2 class="size-3.5" />
@@ -1684,7 +1684,7 @@ watch(
                                 <span v-else></span>
                                 <button
                                     type="button"
-                                    class="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-accent hover:text-rose-400"
+                                    class="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-accent hover:text-destructive"
                                     :aria-label="`Quitar ${r.name}`"
                                     :title="`Quitar ${r.name}`"
                                     @click="deleteResource(r.id, r.name)"
@@ -1912,6 +1912,7 @@ watch(
                         owner-type="project"
                         :owner-id="project.id"
                         :map-href="`/map?project=${project.slug}`"
+                        :prompt-target="`el proyecto «${project.name}»`"
                     />
                 </div>
 
@@ -2803,7 +2804,7 @@ watch(
                                         class="flex items-center gap-1.5 text-[11px] text-muted-foreground"
                                     >
                                         <span
-                                            class="size-1.5 rounded-sm bg-amber-400"
+                                            class="size-1.5 rounded-sm bg-warning"
                                         ></span>
                                         En curso
                                     </div>
@@ -3105,7 +3106,10 @@ watch(
                             class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-[13px]"
                         />
                     </div>
-                    <p v-if="milestoneError" class="text-[12px] text-rose-400">
+                    <p
+                        v-if="milestoneError"
+                        class="text-[12px] text-destructive"
+                    >
                         {{ milestoneError }}
                     </p>
                     <DialogFooter>
@@ -3172,7 +3176,7 @@ watch(
                             class="h-8 text-[13px]"
                         />
                     </div>
-                    <p v-if="linkError" class="text-[12px] text-rose-400">
+                    <p v-if="linkError" class="text-[12px] text-destructive">
                         {{ linkError }}
                     </p>
                     <DialogFooter>
@@ -3221,7 +3225,7 @@ watch(
                     <button
                         type="button"
                         :disabled="deleteSubmitting"
-                        class="inline-flex items-center gap-1.5 rounded-md bg-rose-500/90 px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                        class="inline-flex items-center gap-1.5 rounded-md bg-destructive/90 px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                         @click="confirmDelete"
                     >
                         <Loader2

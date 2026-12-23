@@ -57,17 +57,21 @@ const filtered = computed<AvailableSource[]>(() => {
     const q = search.value.trim().toLowerCase();
     const linkedBranchIds = new Set(props.branches.map((b) => b.id));
     const linkedPrIds = new Set(props.pullRequests.map((p) => p.id));
+
     return props.available
         .filter((src) => {
             if (src.kind === 'branch' && linkedBranchIds.has(src.id)) {
                 return false;
             }
+
             if (src.kind === 'pull_request' && linkedPrIds.has(src.id)) {
                 return false;
             }
+
             if (q === '') {
                 return true;
             }
+
             return (
                 src.label.toLowerCase().includes(q) ||
                 src.sublabel.toLowerCase().includes(q)
@@ -84,6 +88,7 @@ function add(src: AvailableSource): void {
     if (submitting.value) {
         return;
     }
+
     submitting.value = true;
     router.post(
         '/github-links',
@@ -120,6 +125,7 @@ function remove(linkId: number, kind: 'branch' | 'pull_request'): void {
     if (submitting.value) {
         return;
     }
+
     submitting.value = true;
     router.delete(`/github-links/${linkId}`, {
         preserveScroll: true,
@@ -144,12 +150,14 @@ function remove(linkId: number, kind: 'branch' | 'pull_request'): void {
 
 function prTone(pr: LinkedPullRequest): string {
     if (pr.merged) {
-        return 'text-purple-400';
+        return 'text-agent';
     }
+
     if (pr.state === 'closed') {
-        return 'text-rose-400';
+        return 'text-destructive';
     }
-    return 'text-emerald-400';
+
+    return 'text-success';
 }
 
 const totalLinked = computed<number>(
@@ -165,7 +173,7 @@ const totalLinked = computed<number>(
                 :key="`b-${b.link_id}`"
                 class="group flex min-h-[34px] items-center gap-2 rounded px-1 py-1 text-[13px] text-foreground transition-colors hover:bg-accent/60"
             >
-                <GitBranch class="size-3.5 shrink-0 text-sky-400" />
+                <GitBranch class="size-3.5 shrink-0 text-info" />
                 <a
                     v-if="b.html_url"
                     :href="b.html_url"
@@ -297,8 +305,8 @@ const totalLinked = computed<number>(
                                 class="mt-0.5 size-3.5 shrink-0"
                                 :class="
                                     src.kind === 'branch'
-                                        ? 'text-sky-400'
-                                        : 'text-emerald-400'
+                                        ? 'text-info'
+                                        : 'text-success'
                                 "
                             />
                             <div class="min-w-0 flex-1">

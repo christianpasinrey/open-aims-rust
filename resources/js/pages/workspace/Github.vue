@@ -143,9 +143,9 @@ function pillClass(state: string): string {
         case 'merged':
             return 'bg-primary/15 text-primary ring-1 ring-primary/30';
         case 'closed':
-            return 'bg-rose-500/15 text-rose-400 ring-1 ring-rose-500/30';
+            return 'bg-destructive/15 text-destructive ring-1 ring-destructive/30';
         default:
-            return 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30';
+            return 'bg-success/15 text-success ring-1 ring-success/30';
     }
 }
 function pillLabel(state: string): string {
@@ -276,13 +276,13 @@ const { isAdmin } = useWorkspaceRole();
                     </p>
                     <p
                         v-if="flashStatus === 'installed'"
-                        class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[12.5px] text-emerald-400"
+                        class="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-[12.5px] text-success"
                     >
                         GitHub App instalada.
                     </p>
                     <p
                         v-else-if="flashStatus === 'reconciled'"
-                        class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[12.5px] text-emerald-400"
+                        class="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-[12.5px] text-success"
                     >
                         Sincronización de instalaciones completada.
                         <span v-if="attachedCount !== null"
@@ -297,7 +297,7 @@ const { isAdmin } = useWorkspaceRole();
                     </p>
                     <p
                         v-else-if="flashStatus === 'synced'"
-                        class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[12.5px] text-emerald-400"
+                        class="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-[12.5px] text-success"
                     >
                         <span
                             v-if="branchesCount !== null && pullsCount !== null"
@@ -335,7 +335,7 @@ const { isAdmin } = useWorkspaceRole();
                             </h2>
                             <span
                                 v-if="!configured"
-                                class="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium tracking-wide text-amber-400 uppercase ring-1 ring-amber-500/30"
+                                class="inline-flex items-center gap-1 rounded bg-warning/15 px-2 py-0.5 text-[10px] font-medium tracking-wide text-warning uppercase ring-1 ring-warning/30"
                             >
                                 <TriangleAlert class="size-3" />
                                 App sin configurar
@@ -457,7 +457,7 @@ const { isAdmin } = useWorkspaceRole();
                                         >
                                         <span
                                             v-if="install.suspended_at"
-                                            class="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-amber-400 uppercase ring-1 ring-amber-500/30"
+                                            class="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-warning uppercase ring-1 ring-warning/30"
                                             >Suspendida</span
                                         >
                                     </div>
@@ -1001,13 +1001,13 @@ const { isAdmin } = useWorkspaceRole();
                                         <td class="h-9 px-3 py-1.5">
                                             <span
                                                 v-if="evt.signature_ok"
-                                                class="font-mono text-[12px] text-emerald-400"
+                                                class="font-mono text-[12px] text-success"
                                                 aria-label="Firma correcta"
                                                 >✓</span
                                             >
                                             <span
                                                 v-else
-                                                class="font-mono text-[12px] text-rose-400"
+                                                class="font-mono text-[12px] text-destructive"
                                                 aria-label="Firma no válida"
                                                 >✗</span
                                             >
@@ -1020,8 +1020,8 @@ const { isAdmin } = useWorkspaceRole();
                                                     class="text-[11.5px]"
                                                     :class="
                                                         evt.processed_at
-                                                            ? 'text-emerald-400'
-                                                            : 'text-amber-400'
+                                                            ? 'text-success'
+                                                            : 'text-warning'
                                                     "
                                                 >
                                                     {{

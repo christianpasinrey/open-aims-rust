@@ -271,7 +271,7 @@ const grouped = computed(() => {
                 >
                     <Star
                         class="size-3.5"
-                        :class="{ 'fill-yellow-400 text-yellow-400': starred }"
+                        :class="{ 'fill-warning text-warning': starred }"
                     />
                 </button>
 

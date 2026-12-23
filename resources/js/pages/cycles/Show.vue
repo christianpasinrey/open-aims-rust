@@ -716,7 +716,7 @@ function priorityRowColor(p: number): string {
                     :class="[
                         'transition-colors',
                         cycleFav
-                            ? 'text-amber-400 hover:text-amber-500'
+                            ? 'text-warning hover:text-warning'
                             : 'text-muted-foreground hover:text-foreground',
                     ]"
                     :aria-label="
@@ -1004,7 +1004,7 @@ function priorityRowColor(p: number): string {
                         :class="[
                             'transition-colors',
                             cycleFav
-                                ? 'text-amber-400 hover:text-amber-500'
+                                ? 'text-warning hover:text-warning'
                                 : 'text-muted-foreground hover:text-foreground',
                         ]"
                         aria-label="Favorito"
@@ -1088,7 +1088,7 @@ function priorityRowColor(p: number): string {
                         <span v-else></span>
                         <button
                             type="button"
-                            class="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-accent hover:text-rose-400"
+                            class="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-accent hover:text-destructive"
                             :aria-label="`Quitar ${r.name}`"
                             :title="`Quitar ${r.name}`"
                             @click="deleteResource(r.id, r.name)"
@@ -1178,7 +1178,7 @@ function priorityRowColor(p: number): string {
                                     class="flex items-center gap-1.5 text-[11px] text-muted-foreground"
                                 >
                                     <span
-                                        class="size-1.5 rounded-full bg-amber-400"
+                                        class="size-1.5 rounded-full bg-warning"
                                     ></span>
                                     Empezadas
                                 </div>
@@ -1619,7 +1619,7 @@ function priorityRowColor(p: number): string {
                             class="h-8 text-[13px]"
                         />
                     </div>
-                    <p v-if="linkError" class="text-[12px] text-rose-400">
+                    <p v-if="linkError" class="text-[12px] text-destructive">
                         {{ linkError }}
                     </p>
                     <DialogFooter>

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { router } from '@inertiajs/vue3';
 import type { FormDataConvertible } from '@inertiajs/core';
+import { router } from '@inertiajs/vue3';
 import { Bookmark } from 'lucide-vue-next';
+import { computed, ref } from 'vue';
 import {
     Dialog,
     DialogClose,
@@ -38,6 +38,7 @@ const props = defineProps<{
 
 const isDefault = computed<boolean>(() => {
     const f = props.filters;
+
     return (
         !f.assignee &&
         !f.state &&
@@ -79,8 +80,10 @@ function openDialog() {
 function submit() {
     if (!form.value.name.trim()) {
         error.value = 'El nombre es obligatorio.';
+
         return;
     }
+
     submitting.value = true;
     error.value = null;
     const payload: Record<string, FormDataConvertible> = {
@@ -89,20 +92,35 @@ function submit() {
         grouping: props.filters.group ?? 'status',
         sorting: props.filters.sort ?? 'priority',
     };
+
     if (form.value.description.trim() !== '') {
         payload.description = form.value.description.trim();
     }
+
     if (form.value.scope === 'team' && form.value.team_key !== '') {
         payload.team_key = form.value.team_key;
     }
-    if (props.filters.team) payload['filters[team]'] = props.filters.team;
-    if (props.filters.assignee)
+
+    if (props.filters.team) {
+        payload['filters[team]'] = props.filters.team;
+    }
+
+    if (props.filters.assignee) {
         payload['filters[assignee]'] = props.filters.assignee;
-    if (props.filters.state) payload['filters[state]'] = props.filters.state;
-    if (props.filters.priority !== null)
+    }
+
+    if (props.filters.state) {
+        payload['filters[state]'] = props.filters.state;
+    }
+
+    if (props.filters.priority !== null) {
         payload['filters[priority]'] = props.filters.priority;
-    if (props.filters.project !== null)
+    }
+
+    if (props.filters.project !== null) {
         payload['filters[project]'] = props.filters.project;
+    }
+
     if (props.filters.labels && props.filters.labels.length > 0) {
         for (let i = 0; i < props.filters.labels.length; i++) {
             payload[`filters[labels][${i}]`] = props.filters.labels[
@@ -110,6 +128,7 @@ function submit() {
             ] as number;
         }
     }
+
     router.post('/views', payload, {
         onSuccess: () => {
             open.value = false;
@@ -269,7 +288,7 @@ function submit() {
                         </li>
                     </ul>
                 </div>
-                <p v-if="error" class="text-[12px] text-rose-400">
+                <p v-if="error" class="text-[12px] text-destructive">
                     {{ error }}
                 </p>
                 <DialogFooter>

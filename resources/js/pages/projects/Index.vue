@@ -824,7 +824,7 @@ const activeFilterCount = computed<number>(() => {
                                         project.target_date,
                                         project.completed_at,
                                     )
-                                        ? 'text-rose-400'
+                                        ? 'text-destructive'
                                         : 'text-muted-foreground'
                                 "
                             >
@@ -891,7 +891,7 @@ const activeFilterCount = computed<number>(() => {
                             class="absolute top-1/2 right-1 -translate-y-1/2 rounded p-1 transition-opacity"
                             :class="[
                                 isFav(project)
-                                    ? 'text-amber-400 opacity-100 hover:bg-accent'
+                                    ? 'text-warning opacity-100 hover:bg-accent'
                                     : 'text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-accent hover:text-foreground',
                             ]"
                             :aria-label="
@@ -1066,7 +1066,7 @@ const activeFilterCount = computed<number>(() => {
                             />
                         </div>
                     </div>
-                    <p v-if="newError" class="text-[12px] text-rose-400">
+                    <p v-if="newError" class="text-[12px] text-destructive">
                         {{ newError }}
                     </p>
                     <DialogFooter>

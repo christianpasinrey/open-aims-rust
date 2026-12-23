@@ -2,10 +2,8 @@
 import { router } from '@inertiajs/vue3';
 import { Loader2 } from 'lucide-vue-next';
 import { ref } from 'vue';
-import {
-    useUserSearch,
-    type UserSearchResult,
-} from '@/composables/useUserSearch';
+import { useUserSearch } from '@/composables/useUserSearch';
+import type { UserSearchResult } from '@/composables/useUserSearch';
 
 const { query, results, loading } = useUserSearch();
 
@@ -22,7 +20,9 @@ function isInvited(row: UserSearchResult): boolean {
 }
 
 function invite(row: UserSearchResult): void {
-    if (isInvited(row)) return;
+    if (isInvited(row)) {
+        return;
+    }
 
     router.post(
         '/workspace/invitations',
@@ -125,7 +125,7 @@ function invite(row: UserSearchResult): void {
         </p>
 
         <!-- Invite error feedback -->
-        <p v-if="errorMessage" class="text-sm text-red-500">
+        <p v-if="errorMessage" class="text-sm text-destructive">
             {{ errorMessage }}
         </p>
     </div>

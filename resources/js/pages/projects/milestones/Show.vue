@@ -138,9 +138,9 @@ const STATUS_LABEL: Record<MilestoneStatus, string> = {
     unscheduled: 'Sin fecha objetivo',
 };
 const STATUS_CLASS: Record<MilestoneStatus, string> = {
-    completed: 'text-emerald-500',
-    done: 'text-emerald-500',
-    overdue: 'text-rose-400',
+    completed: 'text-success',
+    done: 'text-success',
+    overdue: 'text-destructive',
     on_track: 'text-foreground',
     unscheduled: 'text-muted-foreground',
 };
@@ -432,7 +432,7 @@ function submitEdit() {
                         aria-hidden="true"
                     />
                     <RotateCcw v-else-if="isCompleted" class="size-3.5" />
-                    <CheckCircle2 v-else class="size-3.5 text-emerald-500" />
+                    <CheckCircle2 v-else class="size-3.5 text-success" />
                     <span>{{
                         isCompleted ? 'Reabrir' : 'Marcar como completado'
                     }}</span>
@@ -469,11 +469,11 @@ function submitEdit() {
 
                     <div
                         v-if="milestone.status === 'done'"
-                        class="mt-5 flex flex-col gap-3 rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2.5 text-[13px] sm:flex-row sm:items-center sm:justify-between"
+                        class="mt-5 flex flex-col gap-3 rounded-md border border-success/30 bg-success/5 px-3 py-2.5 text-[13px] sm:flex-row sm:items-center sm:justify-between"
                     >
                         <span class="flex items-center gap-2 text-foreground">
                             <CheckCircle2
-                                class="size-4 shrink-0 text-emerald-500"
+                                class="size-4 shrink-0 text-success"
                             />
                             Todas las tareas de este hito están hechas.
                         </span>
@@ -632,6 +632,7 @@ function submitEdit() {
                         owner-type="milestone"
                         :owner-id="milestone.id"
                         :map-href="`/map?milestone=${milestone.id}`"
+                        :prompt-target="`el hito «${milestone.name}»`"
                     />
                 </div>
             </main>
@@ -673,7 +674,7 @@ function submitEdit() {
                                 class="mt-0.5 block text-[11.5px]"
                                 :class="
                                     milestone.status === 'overdue'
-                                        ? 'text-rose-400'
+                                        ? 'text-destructive'
                                         : 'text-muted-foreground'
                                 "
                                 >{{ scheduleNote }}</span
@@ -807,7 +808,7 @@ function submitEdit() {
                             class="h-8 w-full rounded-md border border-input bg-transparent px-2 text-[13px]"
                         />
                     </div>
-                    <p v-if="editError" class="text-[12px] text-rose-400">
+                    <p v-if="editError" class="text-[12px] text-destructive">
                         {{ editError }}
                     </p>
                     <DialogFooter>

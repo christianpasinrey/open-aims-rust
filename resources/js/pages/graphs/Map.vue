@@ -2,6 +2,7 @@
 import { Head, router } from '@inertiajs/vue3';
 import { Waypoints } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
+import GraphPrompt from '@/components/repo/graphs/GraphPrompt.vue';
 import { CONTEXT_LABELS, getJson } from '@/lib/graphs';
 import type { MapResponse } from '@/lib/graphs';
 
@@ -25,6 +26,12 @@ const props = defineProps<{
 }>();
 
 const map = ref<MapResponse | null>(null);
+
+const graphTarget = computed(() => {
+    const p = props.projects.find((x) => x.slug === props.filters.project);
+
+    return p ? `el proyecto «${p.name}»` : null;
+});
 const loading = ref(true);
 const error = ref<string | null>(null);
 
@@ -172,19 +179,15 @@ watch(query, load);
                 Cargando el mapa…
             </p>
 
-            <p v-else-if="error" class="text-[12.5px] text-rose-400">
+            <p v-else-if="error" class="text-[12.5px] text-destructive">
                 No se pudo cargar el mapa ({{ error }}).
             </p>
 
-            <div
+            <GraphPrompt
                 v-else-if="map && map.stats.graphs === 0"
-                class="mx-auto mt-10 max-w-md rounded-md border border-dashed border-border px-6 py-10 text-center text-[13px] text-muted-foreground"
-            >
-                Aún no hay grafos en esta vista. Cada grafo que Claude adjunta a
-                una tarea, hito o proyecto con
-                <code class="font-mono text-[12px]">graphs-attach</code> se suma
-                a este mapa.
-            </div>
+                class="mx-auto mt-10 max-w-2xl"
+                :target="graphTarget"
+            />
 
             <GraphExplorer
                 v-else-if="map"

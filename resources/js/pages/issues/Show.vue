@@ -616,7 +616,7 @@ function fmtBytes(bytes: number | null): string {
                 :class="[
                     'transition-colors',
                     isStarred
-                        ? 'text-amber-400 hover:text-amber-500'
+                        ? 'text-warning hover:text-warning'
                         : 'text-muted-foreground hover:text-foreground',
                 ]"
                 :aria-label="
@@ -742,6 +742,7 @@ function fmtBytes(bytes: number | null): string {
                         owner-type="issue"
                         :owner-id="issue.id"
                         map-href="/map"
+                        :prompt-target="`la tarea ${issue.identifier}`"
                     />
 
                     <section class="mt-10">
@@ -1008,7 +1009,7 @@ function fmtBytes(bytes: number | null): string {
                                     <span v-else></span>
                                     <button
                                         type="button"
-                                        class="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-accent hover:text-rose-400"
+                                        class="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:bg-accent hover:text-destructive"
                                         :aria-label="`Quitar ${r.name}`"
                                         :title="`Quitar ${r.name}`"
                                         @click="deleteResource(r.id, r.name)"
@@ -1220,7 +1221,7 @@ function fmtBytes(bytes: number | null): string {
                             class="h-8 text-[13px]"
                         />
                     </div>
-                    <p v-if="linkError" class="text-[12px] text-rose-400">
+                    <p v-if="linkError" class="text-[12px] text-destructive">
                         {{ linkError }}
                     </p>
                     <DialogFooter>

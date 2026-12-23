@@ -1,0 +1,15 @@
+{
+    "light": {
+        "paper": "#F4F5F2",
+        "text": "#1C2333",
+        "accent": "#1D2B64",
+        "success": "#2E7D4F",
+        "warning": "#A15C07",
+        "danger": "#B3261E",
+        "agent": "#0F766E",
+        "info": "#1D4ED8"
+    },
+    "dark": {
+        "accent": "#8FA3E8"
+    }
+}

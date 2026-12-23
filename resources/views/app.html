@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ locale }}"{% if appearance == 'dark' %} class="dark"{% endif %}>
+<html lang="{{ locale }}"{% if appearance == 'dark' %} class="dark"{% endif %} style="{{ theme }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,11 +21,11 @@
 
         <style>
             html {
-                background-color: hsl(40 23% 98%);
+                background-color: var(--t-paper-light);
             }
 
             html.dark {
-                background-color: hsl(30 6% 10%);
+                background-color: var(--t-paper-dark);
             }
         </style>
 

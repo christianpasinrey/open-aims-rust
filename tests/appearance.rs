@@ -3,8 +3,8 @@
 
 use laravel::testing::prelude::*;
 
-const DARK_HTML: &str = r#"<html lang="en" class="dark">"#;
-const PLAIN_HTML: &str = r#"<html lang="en">"#;
+const DARK_HTML: &str = r#"<html lang="en" class="dark" style="#;
+const PLAIN_HTML: &str = r#"<html lang="en" style="#;
 const MEDIA_QUERY: &str = "window.matchMedia('(prefers-color-scheme: dark)')";
 
 #[laravel::test]

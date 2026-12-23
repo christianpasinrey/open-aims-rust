@@ -53,6 +53,16 @@
     --color-brand: var(--brand);
     --color-brand-foreground: var(--brand-foreground);
 
+    /* Status colours, from the installation's theme (app/Core/Theme). */
+    --color-success: var(--success);
+    --color-success-foreground: var(--success-foreground);
+    --color-warning: var(--warning);
+    --color-warning-foreground: var(--warning-foreground);
+    --color-agent: var(--agent);
+    --color-agent-foreground: var(--agent-foreground);
+    --color-info: var(--info);
+    --color-info-foreground: var(--info-foreground);
+
     --color-chart-1: var(--chart-1);
     --color-chart-2: var(--chart-2);
     --color-chart-3: var(--chart-3);
@@ -79,84 +89,104 @@
     }
 }
 
-/* Identidad AIMS: terracota sobre neutros cálidos (hueso en claro,
-   grafito en oscuro). Evita el índigo frío habitual en los SaaS. */
+/*
+ * Colours. The installation chooses a handful of base colours per mode
+ * (config/theme.php → <html style="--t-…-light / --t-…-dark">); every token
+ * below is derived from them, so changing the theme never means touching
+ * components. The fallbacks are the default preset (terracota).
+ */
 :root {
-    --background: hsl(40 23% 98%);
-    --foreground: hsl(24 12% 12%);
-    --card: hsl(0 0% 100%);
-    --card-foreground: hsl(24 12% 12%);
-    --popover: hsl(0 0% 100%);
-    --popover-foreground: hsl(24 12% 12%);
-    --primary: hsl(16 68% 46%);
-    --primary-foreground: hsl(0 0% 100%);
-    --secondary: hsl(36 18% 93%);
-    --secondary-foreground: hsl(24 12% 16%);
-    --muted: hsl(36 18% 94%);
-    --muted-foreground: hsl(25 8% 42%);
-    --accent: hsl(30 25% 92%);
-    --accent-foreground: hsl(24 12% 16%);
-    --destructive: hsl(0 68% 48%);
-    --destructive-foreground: hsl(0 0% 100%);
-    --border: hsl(32 15% 88%);
-    --input: hsl(32 15% 86%);
-    --ring: hsl(16 70% 52%);
-    --brand: hsl(16 70% 50%);
-    --brand-foreground: hsl(0 0% 100%);
-    --chart-1: hsl(16 70% 50%);
-    --chart-2: hsl(150 25% 40%);
-    --chart-3: hsl(38 80% 50%);
-    --chart-4: hsl(205 35% 45%);
-    --chart-5: hsl(330 35% 48%);
-    --radius: 0.625rem;
-    --sidebar-background: hsl(36 22% 95%);
-    --sidebar-foreground: hsl(24 10% 22%);
-    --sidebar-primary: hsl(16 68% 46%);
-    --sidebar-primary-foreground: hsl(0 0% 100%);
-    --sidebar-accent: hsl(32 22% 89%);
-    --sidebar-accent-foreground: hsl(24 12% 14%);
-    --sidebar-border: hsl(32 15% 88%);
-    --sidebar-ring: hsl(16 70% 52%);
-    --sidebar: hsl(36 22% 95%);
+    --t-paper: var(--t-paper-light, #fbfaf9);
+    --t-text: var(--t-text-light, #221e1b);
+    --t-accent: var(--t-accent-light, #c55026);
+    --t-accent-fg: var(--t-accent-fg-light, #ffffff);
+    --t-success: var(--t-success-light, #15803d);
+    --t-success-fg: var(--t-success-fg-light, #ffffff);
+    --t-warning: var(--t-warning-light, #a16207);
+    --t-warning-fg: var(--t-warning-fg-light, #ffffff);
+    --t-danger: var(--t-danger-light, #ce2727);
+    --t-danger-fg: var(--t-danger-fg-light, #ffffff);
+    --t-agent: var(--t-agent-light, #6d28d9);
+    --t-agent-fg: var(--t-agent-fg-light, #ffffff);
+    --t-info: var(--t-info-light, #0369a1);
+    --t-info-fg: var(--t-info-fg-light, #ffffff);
+
+    /* Surfaces lift towards white in light mode. */
+    --card: color-mix(in oklch, var(--t-paper), #fff 70%);
+    --sidebar-background: color-mix(in oklch, var(--t-paper), var(--t-text) 3.5%);
+    --muted: color-mix(in oklch, var(--t-paper), var(--t-text) 5%);
+    --accent: color-mix(in oklch, var(--t-paper), var(--t-text) 7%);
+    --sidebar-accent: color-mix(in oklch, var(--t-paper), var(--t-text) 9%);
+    --border: color-mix(in oklch, var(--t-paper), var(--t-text) 12%);
+    --input: color-mix(in oklch, var(--t-paper), var(--t-text) 15%);
+    --muted-foreground: color-mix(in oklch, var(--t-text), var(--t-paper) 38%);
 }
 
 .dark {
-    /* Grafito cálido: la barra lateral algo más oscura que el contenido. */
-    --background: hsl(30 6% 10%);
-    --foreground: hsl(36 15% 90%);
-    --card: hsl(30 6% 12.5%);
-    --card-foreground: hsl(36 15% 90%);
-    --popover: hsl(30 6% 12.5%);
-    --popover-foreground: hsl(36 15% 90%);
-    --primary: hsl(18 75% 60%);
-    --primary-foreground: hsl(24 20% 8%);
-    --secondary: hsl(30 6% 16%);
-    --secondary-foreground: hsl(36 15% 90%);
-    --muted: hsl(30 5% 17%);
-    --muted-foreground: hsl(32 8% 62%);
-    --accent: hsl(30 6% 18%);
-    --accent-foreground: hsl(36 15% 92%);
-    --destructive: hsl(0 65% 55%);
-    --destructive-foreground: hsl(0 0% 100%);
-    --border: hsl(30 6% 19%);
-    --input: hsl(30 6% 18%);
-    --ring: hsl(18 75% 60%);
-    --brand: hsl(18 75% 60%);
-    --brand-foreground: hsl(24 20% 8%);
-    --chart-1: hsl(18 75% 60%);
-    --chart-2: hsl(150 28% 52%);
-    --chart-3: hsl(38 80% 58%);
-    --chart-4: hsl(205 40% 60%);
-    --chart-5: hsl(330 40% 62%);
-    --sidebar-background: hsl(30 7% 7%);
-    --sidebar-foreground: hsl(34 8% 72%);
-    --sidebar-primary: hsl(18 75% 60%);
-    --sidebar-primary-foreground: hsl(24 20% 8%);
-    --sidebar-accent: hsl(30 6% 14%);
-    --sidebar-accent-foreground: hsl(36 15% 92%);
-    --sidebar-border: hsl(30 6% 13%);
-    --sidebar-ring: hsl(18 75% 60%);
-    --sidebar: hsl(30 7% 7%);
+    --t-paper: var(--t-paper-dark, #1b1a18);
+    --t-text: var(--t-text-dark, #e9e6e2);
+    --t-accent: var(--t-accent-dark, #e67a4c);
+    --t-accent-fg: var(--t-accent-fg-dark, #1b1a18);
+    --t-success: var(--t-success-dark, #4ade80);
+    --t-success-fg: var(--t-success-fg-dark, #1b1a18);
+    --t-warning: var(--t-warning-dark, #fbbf24);
+    --t-warning-fg: var(--t-warning-fg-dark, #1b1a18);
+    --t-danger: var(--t-danger-dark, #f87171);
+    --t-danger-fg: var(--t-danger-fg-dark, #1b1a18);
+    --t-agent: var(--t-agent-dark, #a78bfa);
+    --t-agent-fg: var(--t-agent-fg-dark, #1b1a18);
+    --t-info: var(--t-info-dark, #38bdf8);
+    --t-info-fg: var(--t-info-fg-dark, #1b1a18);
+
+    /* Surfaces lift towards the text colour in dark mode; the sidebar sinks. */
+    --card: color-mix(in oklch, var(--t-paper), var(--t-text) 4%);
+    --sidebar-background: color-mix(in oklch, var(--t-paper), #000 30%);
+    --muted: color-mix(in oklch, var(--t-paper), var(--t-text) 8%);
+    --accent: color-mix(in oklch, var(--t-paper), var(--t-text) 10%);
+    --sidebar-accent: color-mix(in oklch, var(--t-paper), var(--t-text) 8%);
+    --border: color-mix(in oklch, var(--t-paper), var(--t-text) 11%);
+    --input: color-mix(in oklch, var(--t-paper), var(--t-text) 12%);
+    --muted-foreground: color-mix(in oklch, var(--t-text), var(--t-paper) 35%);
+}
+
+:root,
+.dark {
+    --background: var(--t-paper);
+    --foreground: var(--t-text);
+    --card-foreground: var(--t-text);
+    --popover: var(--card);
+    --popover-foreground: var(--t-text);
+    --primary: var(--t-accent);
+    --primary-foreground: var(--t-accent-fg);
+    --secondary: var(--muted);
+    --secondary-foreground: var(--t-text);
+    --accent-foreground: var(--t-text);
+    --destructive: var(--t-danger);
+    --destructive-foreground: var(--t-danger-fg);
+    --ring: var(--t-accent);
+    --brand: var(--t-accent);
+    --brand-foreground: var(--t-accent-fg);
+    --success: var(--t-success);
+    --success-foreground: var(--t-success-fg);
+    --warning: var(--t-warning);
+    --warning-foreground: var(--t-warning-fg);
+    --agent: var(--t-agent);
+    --agent-foreground: var(--t-agent-fg);
+    --info: var(--t-info);
+    --info-foreground: var(--t-info-fg);
+    --chart-1: var(--t-accent);
+    --chart-2: var(--t-success);
+    --chart-3: var(--t-warning);
+    --chart-4: var(--t-info);
+    --chart-5: var(--t-agent);
+    --radius: 0.625rem;
+    --sidebar: var(--sidebar-background);
+    --sidebar-foreground: color-mix(in oklch, var(--t-text), var(--sidebar-background) 15%);
+    --sidebar-primary: var(--t-accent);
+    --sidebar-primary-foreground: var(--t-accent-fg);
+    --sidebar-accent-foreground: var(--t-text);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--t-accent);
 }
 
 @layer base {

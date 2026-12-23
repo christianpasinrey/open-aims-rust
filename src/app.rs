@@ -3,6 +3,7 @@ use laravel::validation::PasswordRule;
 use laravel::{Application, inertia, model};
 
 use crate::config::proxies::Proxies;
+use crate::config::theme::ThemeSettings;
 use laravel::cookie::EncryptCookies;
 
 use crate::http::middleware::{
@@ -12,6 +13,7 @@ use crate::http::middleware::{
 use crate::leaked_password::LeakedPasswordCheck;
 use crate::mcp::Registry;
 use crate::models::User;
+use crate::theme::Theme;
 use crate::{guides, modules, routes};
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -36,6 +38,7 @@ pub fn configure() -> ApplicationBuilder {
             app.instance(mcp_registry());
             let production = app.config().app.env.is_production();
             app.instance(password_defaults(production));
+            app.instance(Theme::load(&app.config().section::<ThemeSettings>()));
             app.instance(LeakedPasswordCheck { enabled: production });
         })
         .with_middleware(|middleware, config| {

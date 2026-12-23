@@ -95,7 +95,7 @@ function onDateInput(e: Event): void {
                 class="flex w-full items-center gap-2 rounded px-1 py-1 text-left text-[13px]"
                 :class="
                     overdue
-                        ? 'text-red-400 hover:bg-red-500/10'
+                        ? 'text-destructive hover:bg-destructive/10'
                         : current
                           ? 'text-foreground hover:bg-accent/60'
                           : 'text-muted-foreground hover:bg-accent/60'
@@ -104,7 +104,9 @@ function onDateInput(e: Event): void {
             >
                 <Calendar
                     class="size-3.5 shrink-0"
-                    :class="overdue ? 'text-red-400' : 'text-muted-foreground'"
+                    :class="
+                        overdue ? 'text-destructive' : 'text-muted-foreground'
+                    "
                 />
                 <span v-if="current">{{ display }}</span>
                 <span v-else class="inline-flex items-center gap-1">

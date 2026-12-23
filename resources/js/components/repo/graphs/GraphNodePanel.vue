@@ -17,9 +17,9 @@ const emit = defineEmits<{ close: [] }>();
 const copied = ref(false);
 
 const CHANGE_CLASSES: Record<string, string> = {
-    added: 'text-emerald-500',
-    modified: 'text-amber-500',
-    removed: 'text-rose-400',
+    added: 'text-success',
+    modified: 'text-warning',
+    removed: 'text-destructive',
     read: 'text-muted-foreground',
 };
 

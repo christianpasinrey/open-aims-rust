@@ -129,7 +129,7 @@ function stateBadgeClass(state: Cycle['state']): string {
         planned: 'text-muted-foreground',
         upcoming: 'text-primary',
         current: 'text-foreground',
-        completed: 'text-emerald-300',
+        completed: 'text-success',
     }[state];
 }
 function ringStrokeFor(percent: number): string {
@@ -203,7 +203,7 @@ function scopeDeltaSign(burndown: NonNullable<Burndown>): string {
                     :class="[
                         'transition-colors',
                         isStarred
-                            ? 'text-amber-400 hover:text-amber-500'
+                            ? 'text-warning hover:text-warning'
                             : 'text-muted-foreground hover:text-foreground',
                     ]"
                     :aria-label="
@@ -343,7 +343,7 @@ function scopeDeltaSign(burndown: NonNullable<Burndown>): string {
                                                 :class="[
                                                     'font-medium',
                                                     row.cycle.of_capacity > 100
-                                                        ? 'text-red-400'
+                                                        ? 'text-destructive'
                                                         : 'text-foreground',
                                                 ]"
                                                 >{{
@@ -403,8 +403,8 @@ function scopeDeltaSign(burndown: NonNullable<Burndown>): string {
                                                     scopeDeltaSign(
                                                         row.cycle.burndown,
                                                     ).startsWith('-')
-                                                        ? 'ml-1 text-emerald-400'
-                                                        : 'ml-1 text-red-400'
+                                                        ? 'ml-1 text-success'
+                                                        : 'ml-1 text-destructive'
                                                 "
                                                 >{{
                                                     scopeDeltaSign(
@@ -421,7 +421,7 @@ function scopeDeltaSign(burndown: NonNullable<Burndown>): string {
                                             class="flex items-center gap-2 text-muted-foreground"
                                         >
                                             <span
-                                                class="size-2 rounded-sm bg-[#d97706]"
+                                                class="size-2 rounded-sm bg-warning"
                                             ></span>
                                             Empezadas
                                         </span>

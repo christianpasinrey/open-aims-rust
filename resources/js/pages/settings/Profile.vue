@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { Form, Head, Link, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import DeleteUser from '@/components/DeleteUser.vue';
 import Heading from '@/components/Heading.vue';
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import { edit } from '@/routes/profile';
 import { send } from '@/routes/verification';
 
@@ -113,7 +113,7 @@ const githubError = computed(
 
                 <div
                     v-if="status === 'verification-link-sent'"
-                    class="mt-2 text-sm font-medium text-green-600"
+                    class="mt-2 text-sm font-medium text-success"
                 >
                     Te hemos enviado un nuevo enlace de verificación a tu
                     correo.
@@ -200,10 +200,7 @@ const githubError = computed(
                 </Button>
             </Form>
         </div>
-        <p
-            v-if="status === 'github-linked'"
-            class="text-[12px] text-emerald-500"
-        >
+        <p v-if="status === 'github-linked'" class="text-[12px] text-success">
             GitHub conectado.
         </p>
         <p

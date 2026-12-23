@@ -153,16 +153,16 @@ const rows = computed(() =>
                     >
                         <span
                             v-if="ms.status === 'completed'"
-                            class="text-emerald-500"
+                            class="text-success"
                             >Completado</span
                         >
                         <span
                             v-else-if="ms.status === 'done'"
-                            class="text-emerald-500"
+                            class="text-success"
                             >Todas las tareas hechas</span
                         >
                         <template v-else-if="ms.status === 'overdue'">
-                            <span class="text-rose-400">Vencido</span>
+                            <span class="text-destructive">Vencido</span>
                             <span class="text-muted-foreground">{{
                                 fmtDate(ms.target_date)
                             }}</span>

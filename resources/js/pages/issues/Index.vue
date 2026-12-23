@@ -504,7 +504,7 @@ function onIdentifierClick(e: MouseEvent, identifier: string): void {
                     class="transition-colors"
                     :class="
                         favourited
-                            ? 'text-amber-400 hover:text-amber-300'
+                            ? 'text-warning hover:text-warning'
                             : 'text-muted-foreground hover:text-foreground'
                     "
                     aria-label="Favorito"

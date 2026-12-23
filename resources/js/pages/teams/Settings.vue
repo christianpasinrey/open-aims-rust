@@ -214,10 +214,7 @@ function save() {
                     >
                         {{ errorMessage }}
                     </p>
-                    <p
-                        v-if="successMessage"
-                        class="text-[12.5px] text-green-600"
-                    >
+                    <p v-if="successMessage" class="text-[12.5px] text-success">
                         {{ successMessage }}
                     </p>
 

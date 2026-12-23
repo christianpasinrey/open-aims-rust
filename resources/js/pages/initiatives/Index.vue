@@ -455,7 +455,7 @@ const colorPalette = ENTITY_SWATCHES;
                                     initiative.target_date,
                                     initiative.completed_at,
                                 )
-                                    ? 'text-rose-400'
+                                    ? 'text-destructive'
                                     : 'text-muted-foreground'
                             "
                         >
@@ -667,7 +667,7 @@ const colorPalette = ENTITY_SWATCHES;
                             />
                         </div>
                     </div>
-                    <p v-if="newError" class="text-[12px] text-rose-400">
+                    <p v-if="newError" class="text-[12px] text-destructive">
                         {{ newError }}
                     </p>
                     <DialogFooter>
