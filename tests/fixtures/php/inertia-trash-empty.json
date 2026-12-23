@@ -1,0 +1,54 @@
+{
+    "component": "trash/Index",
+    "props": {
+        "errors": {},
+        "name": "Dermolinear",
+        "auth": {
+            "user": {
+                "id": "<id:user:1>",
+                "name": "Ben Example",
+                "email": "p61-ben@example.test",
+                "telegram_username": null,
+                "email_verified_at": "2026-01-15T09:05:00.000000Z",
+                "github_id": null,
+                "github_login": null,
+                "github_avatar_url": null,
+                "two_factor_confirmed_at": null,
+                "created_at": "2026-01-15T09:05:00.000000Z",
+                "updated_at": "2026-01-15T09:05:00.000000Z"
+            }
+        },
+        "workspace": {
+            "id": "<id:workspace:1>",
+            "name": "Beta Works",
+            "slug": "p61-beta-works",
+            "color": "#6366f1",
+            "logo_url": null,
+            "teams": [
+                {
+                    "id": "<id:team:1>",
+                    "name": "Operations",
+                    "key": "OPS",
+                    "icon": null,
+                    "color": "#6366f1",
+                    "current_cycle_number": 1,
+                    "upcoming_cycle_number": null
+                }
+            ],
+            "favourites": []
+        },
+        "user_workspaces": [
+            {
+                "id": "<id:user_workspace:1>",
+                "name": "Beta Works",
+                "slug": "p61-beta-works",
+                "color": "#6366f1",
+                "logo_url": null,
+                "role": "owner"
+            }
+        ],
+        "sidebarOpen": true,
+        "projects": []
+    },
+    "url": "/trash"
+}

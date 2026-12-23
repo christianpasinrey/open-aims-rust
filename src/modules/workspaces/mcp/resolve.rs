@@ -2,11 +2,11 @@
 //!
 //! An explicit slug goes through `CurrentWorkspace::for_member_by_slug`, which cannot tell an
 //! unknown slug from another member's workspace; the rest comes from the caller's own
-//! memberships (`memberships_of`, keyed by the token's user). `Workspace` is never queried here.
+//! memberships (`memberships_of` and `workspaces_of`, keyed by the token's user). `Workspace` is never queried here.
 
 use serde_json::Value;
 
-use crate::core::workspace::{CurrentWorkspace, memberships_of};
+use crate::core::workspace::{CurrentWorkspace, memberships_of, workspaces_of};
 use crate::mcp::{McpContext, ToolError};
 use crate::modules::workspaces::models::Workspace;
 
@@ -24,7 +24,7 @@ pub async fn resolve_workspace(ctx: &McpContext, slug: Option<&str>) -> Result<C
             Some(door) => Ok(door),
             None => Err(ToolError::message(format!(
                 "Workspace '{slug}' not found or you are not a member. Available: {}.",
-                available_slugs(member_workspaces(ctx).await?)
+                available_slugs(&available_workspaces(ctx).await?)
             ))),
         };
     }
@@ -51,13 +51,7 @@ pub fn workspace_slug(arguments: &Value) -> Result<Option<&str>, ToolError> {
 
 /// Every workspace the caller is a member of, ordered by name (PHP: `orderBy('name')`).
 pub async fn available_workspaces(ctx: &McpContext) -> laravel::Result<Vec<Workspace>> {
-    Ok(by_name(member_workspaces(ctx).await?))
-}
-
-/// MySQL orders `name` case-insensitively (`utf8mb4_unicode_ci`); ties keep membership order.
-fn by_name(mut workspaces: Vec<Workspace>) -> Vec<Workspace> {
-    workspaces.sort_by_key(|workspace| workspace.name.to_lowercase());
-    workspaces
+    workspaces_of(ctx.user.id).await
 }
 
 /// The caller's workspaces, oldest membership first.
@@ -69,11 +63,11 @@ async fn member_workspaces(ctx: &McpContext) -> laravel::Result<Vec<Workspace>> 
         .collect())
 }
 
-fn available_slugs(workspaces: Vec<Workspace>) -> String {
+fn available_slugs(workspaces: &[Workspace]) -> String {
     if workspaces.is_empty() {
         return "(none)".to_owned();
     }
-    by_name(workspaces)
+    workspaces
         .iter()
         .map(|workspace| workspace.slug.as_str())
         .collect::<Vec<_>>()

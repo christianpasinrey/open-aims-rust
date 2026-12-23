@@ -227,6 +227,10 @@ fn production_tools_declare_exactly_their_schema_properties() {
 /// tool gives itself (`isError: true` from its own checks) counts.
 const LENIENT: &[(&str, &str)] = &[
     (
+        "workspaces_create_without_a_name",
+        "no validator: the tool itself answers `name is required.`",
+    ),
+    (
         "teams_create_numeric_key",
         "teams-create runs no Validator: a key that is not a string is ignored and generated",
     ),

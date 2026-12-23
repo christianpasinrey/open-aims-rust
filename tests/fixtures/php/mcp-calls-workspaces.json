@@ -1,0 +1,84 @@
+[
+    {
+        "name": "workspaces_list_user_b",
+        "tool": "workspaces-list",
+        "as": "user_b",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "{\"data\":[{\"id\":\"<id:data:1>\",\"name\":\"Beta Works\",\"slug\":\"beta-works\",\"role\":\"owner\",\"member_count\":1}]}"
+                }
+            ],
+            "isError": false
+        }
+    },
+    {
+        "name": "workspaces_create_without_a_name",
+        "tool": "workspaces-create",
+        "as": "user_a",
+        "arguments": {},
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "name is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "workspaces_create_blank_name",
+        "tool": "workspaces-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "   "
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "name is required."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "workspaces_create_name_61",
+        "tool": "workspaces-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "ñññññññññññññññññññññññññññññññññññññññññññññññññññññññññññññ"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "name must be 60 characters or fewer."
+                }
+            ],
+            "isError": true
+        }
+    },
+    {
+        "name": "workspaces_create_unknown_join_policy",
+        "tool": "workspaces-create",
+        "as": "user_a",
+        "arguments": {
+            "name": "Bad Corp",
+            "join_policy": "superadmin"
+        },
+        "response": {
+            "content": [
+                {
+                    "type": "text",
+                    "text": "Unknown join_policy 'superadmin'. Use one of: open, request, private."
+                }
+            ],
+            "isError": true
+        }
+    }
+]

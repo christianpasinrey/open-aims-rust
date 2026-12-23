@@ -7,7 +7,7 @@
 //! point on these models outside this file.
 
 use std::cell::Cell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::marker::PhantomData;
 use std::panic::Location;
 use std::pin::Pin;
@@ -3414,6 +3414,37 @@ pub async fn memberships_of(user_id: u64) -> laravel::Result<Vec<WorkspaceMember
         .order_by(WorkspaceMember::id)
         .get()
         .await
+}
+
+/// Every workspace `user_id` is a member of, by name in the database's order, for the MCP tools.
+/// `user_id` must be the authenticated principal, as in [`memberships_of`].
+pub async fn workspaces_of(user_id: u64) -> laravel::Result<Vec<Workspace>> {
+    let mine = WorkspaceMember::query()
+        .filter(WorkspaceMember::user_id.eq(user_id))
+        .select_column(WorkspaceMember::workspace_id);
+    Workspace::query()
+        .filter(Workspace::id.is_in(mine))
+        .order_by(Workspace::name)
+        .order_by(Workspace::id)
+        .get()
+        .await
+}
+
+/// How many members each workspace of `user_id` has, by workspace id, in one query. `user_id` must
+/// be the authenticated principal, as in [`memberships_of`].
+pub async fn member_counts_of(user_id: u64) -> laravel::Result<HashMap<u64, u64>> {
+    let mine = WorkspaceMember::query()
+        .filter(WorkspaceMember::user_id.eq(user_id))
+        .select_column(WorkspaceMember::workspace_id);
+    let members = WorkspaceMember::query()
+        .filter(WorkspaceMember::workspace_id.is_in(mine))
+        .pluck(WorkspaceMember::workspace_id)
+        .await?;
+    let mut counts = HashMap::new();
+    for workspace_id in members {
+        *counts.entry(workspace_id).or_default() += 1;
+    }
+    Ok(counts)
 }
 
 /// What [`resolve_workspace`] left in the request for the [`CurrentWorkspace`] extractor.
