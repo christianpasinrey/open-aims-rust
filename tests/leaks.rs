@@ -1484,7 +1484,7 @@ mod issue_show {
         assert_eq!(page["resources"][0]["creator"], Value::Null);
         assert_eq!(
             page["resources"][0]["url"].as_str().unwrap().rsplit('/').next(),
-            Some("a-file.pdf"),
+            Some(a_resource.id.to_string().as_str()),
             "A's own file"
         );
 
@@ -1847,7 +1847,7 @@ async fn leak_issue_writes_with_ids_of_another_workspace(app: Application) -> la
 // Task 1.5: invitations, join requests, discovery, user search
 
 use app::core::workspace::InviteRole;
-use app::modules::workspaces::models::{WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
+use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 use laravel::model::update;
 
 /// B's workspace with an `invitee` it invited, and an A that has nothing to do with either.
@@ -1973,6 +1973,10 @@ async fn leak_user_search_flags_only_this_workspaces_invitations(app: Applicatio
     })
     .await?;
     b_invites(&b, "targeted@example.test").await?;
+    let shared = create!(Workspace::factory() { owner: &a.user }).await?;
+    for user in [&a.user, &target] {
+        support::join(&shared, user, "member").await?;
+    }
 
     let found = app
         .get("/workspace/users/search?q=targeted")
@@ -2135,7 +2139,7 @@ async fn p24_state(disk: &laravel::storage::FakeDisk) -> laravel::Result<serde_j
 async fn leak_issue_resources_with_identifiers_and_ids_of_another_workspace(app: Application) -> laravel::Result<()> {
     use app::modules::media::models::Media;
     use laravel::http::client::Attachment;
-    let disk = laravel::storage::fake("public")?;
+    let disk = laravel::storage::fake("local")?;
     let (a, b) = two_workspaces(&app).await?;
     let foreign = p24_foreign(&b, &disk).await?;
     let before = p24_state(&disk).await?;
@@ -2389,7 +2393,12 @@ mod inbox_and_raw_plans {
             assert_eq!(response.status().as_u16(), 404);
             assert_eq!(response.status(), unknown.status());
             assert!(!response.text().contains("secret of B") && !response.text().contains("B project plan"));
-            assert!(response.header("content-security-policy").is_none());
+            let policy = "content-security-policy";
+            assert_eq!(
+                response.header(policy),
+                unknown.header(policy),
+                "not the plan's own policy"
+            );
         }
         // B's plans stay as they were.
         let still = Plan::query()
@@ -4935,7 +4944,7 @@ mod resources_leaks {
     /// one, B's ids like ids that do not exist, and no row or file of B changes.
     #[laravel::test]
     async fn leak_project_resources_with_slugs_and_ids_of_another_workspace(app: Application) -> laravel::Result<()> {
-        let disk = laravel::storage::fake("public")?;
+        let disk = laravel::storage::fake("local")?;
         let (a, b) = two_workspaces(&app).await?;
         let own = create!(Project::factory() { workspace: &a.workspace, slug: "mine" }).await?;
         create!(Project::factory() { workspace: &b.workspace, slug: "theirs" }).await?;
@@ -5021,7 +5030,7 @@ mod resources_leaks {
     async fn leak_cycle_resources_with_team_keys_numbers_and_ids_of_another_workspace(
         app: Application,
     ) -> laravel::Result<()> {
-        let disk = laravel::storage::fake("public")?;
+        let disk = laravel::storage::fake("local")?;
         let (a, b) = two_workspaces(&app).await?;
         let own = create!(Cycle::factory() { team: &a.team, number: 1_u32 }).await?;
         create!(Cycle::factory() { team: &b.team, number: 1_u32 }).await?;

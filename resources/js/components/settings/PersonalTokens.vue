@@ -47,6 +47,19 @@ function writeHeaders(): Record<string, string> {
     };
 }
 
+/**
+ * Creating a token needs a recent password confirmation. The endpoint answers
+ * 423 until then: send the browser to confirm it and back to this page.
+ */
+function confirmPasswordFirst() {
+    toast.info('Confirma tu contraseña para crear el token.');
+    window.setTimeout(
+        () =>
+            window.location.assign('/settings/developer/confirm-password'),
+        1200,
+    );
+}
+
 function formatDate(iso: string | null): string {
     if (!iso) {
         return '—';
@@ -96,6 +109,12 @@ async function generate() {
             headers: writeHeaders(),
             body: JSON.stringify({ name: name.value }),
         });
+
+        if (res.status === 423) {
+            confirmPasswordFirst();
+
+            return;
+        }
 
         if (res.status === 422) {
             const json = await res.json();

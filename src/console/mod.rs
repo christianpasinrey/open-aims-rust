@@ -1,5 +1,6 @@
 mod oauth_prune;
 mod user_create;
+mod user_password;
 
 use laravel::schedule::{self, Schedule};
 

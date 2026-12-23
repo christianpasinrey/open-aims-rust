@@ -435,7 +435,7 @@ async fn resources_of(ws: &CurrentWorkspace, cycle: &Cycle) -> laravel::Result<V
         let url = if resource.kind == "link" {
             resource.url.clone()
         } else {
-            file.map(media_url).transpose()?
+            file.and_then(media_url)
         };
         rows.push(json!({
             "id": resource.id,

@@ -23,7 +23,7 @@ pub async fn create_user(console: &mut Console) -> laravel::Result<u8> {
     let Asked::Value(email) = ask_email(console).await? else {
         return Ok(1);
     };
-    let Asked::Value(password) = ask_password(console).await? else {
+    let Asked::Value(password) = ask_password(console, "Contraseña").await? else {
         return Ok(1);
     };
 
@@ -61,7 +61,7 @@ pub async fn create_user(console: &mut Console) -> laravel::Result<u8> {
     Ok(0)
 }
 
-enum Asked {
+pub(super) enum Asked {
     Value(String),
     /// The answer failed the rules and nobody can retype it; the error is already printed.
     Abort,
@@ -112,9 +112,13 @@ async fn ask_email(console: &mut Console) -> laravel::Result<Asked> {
     }
 }
 
-async fn ask_password(console: &mut Console) -> laravel::Result<Asked> {
+pub(super) async fn ask_password(console: &mut Console, label: &str) -> laravel::Result<Asked> {
     let password = loop {
-        let password = console.password("Contraseña").await?;
+        let password = match console.password(label).await {
+            Ok(password) => password,
+            Err(PromptError::NonInteractive(_)) => return Ok(Asked::NoTerminal),
+            Err(error) => return Err(error.into()),
+        };
         let verdict = PasswordRules {
             password: Password::from(password.clone()),
         }
@@ -162,7 +166,7 @@ fn must_stop(console: &mut Console, message: &str) -> bool {
 }
 
 /// PHP's `components->info` writes to stdout, where scripts parse it; the framework's `info` goes to stderr.
-fn info(console: &mut Console, message: &str) {
+pub(super) fn info(console: &mut Console, message: &str) {
     console.line(format!("  INFO  {message}"));
 }
 

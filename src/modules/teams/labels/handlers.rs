@@ -134,6 +134,7 @@ async fn first_or_create(ws: &CurrentWorkspace, team: &Team, form: &StoreLabel) 
 /// team has is a validation error on `name` (PHP lets the unique index fail with a `500`); the
 /// index stays the backstop for two renames racing, mapped to the same error.
 pub async fn update(ws: CurrentWorkspace, Params(id): Params<u64>, request: Request) -> laravel::Result<Redirect> {
+    ws.require_admin("Solo los administradores pueden editar etiquetas.")?;
     let label = resolve_label(&ws, id).await?;
     let input: EditLabel = request.validate().await?;
 
@@ -156,6 +157,7 @@ pub async fn update(ws: CurrentWorkspace, Params(id): Params<u64>, request: Requ
 }
 
 pub async fn destroy(ws: CurrentWorkspace, Params(id): Params<u64>) -> laravel::Result<Redirect> {
+    ws.require_admin("Solo los administradores pueden eliminar etiquetas.")?;
     let label = resolve_label(&ws, id).await?;
     ws.force_delete(&label).await?;
 

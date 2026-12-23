@@ -1,6 +1,7 @@
 //! What spatie/laravel-medialibrary does for PHP's resources (`IssueResource` today; the project and
 //! cycle resources implement [`Mediable`] too): a `media` row in the `attachment` collection and the
-//! file under `{media.id}/{file_name}` on the `public` disk.
+//! file under `{media.id}/{file_name}` on the private disk
+//! (PHP kept them on the public one; ruling D126).
 //!
 //! The stored name is generated (40 random characters and an extension chosen from the file's
 //! contents), never derived from what the client called the file; the client's name is only
@@ -36,7 +37,8 @@ pub const UPLOAD_LIMIT_MB: usize = 26;
 /// framework-notes.
 pub const UPLOAD_TIMEOUT_SECONDS: i64 = 300;
 
-pub const DISK: &str = "public";
+/// The private disk: a file is only served by `media::handlers::show`.
+pub const DISK: &str = "local";
 pub const ATTACHMENT: &str = "attachment";
 
 const SNIFFED: usize = 8192;
@@ -50,7 +52,7 @@ const MARKUP: [&str; 6] = ["<!doctype html", "<html", "<svg", "<?xml", "<script"
 /// A model that owns media rows: PHP's `HasMedia`, whose class name is the rows' `model_type`.
 /// `Media::in_workspace` and `MEDIA_OWNERS` must list the same class: [`attach`] and
 /// [`delete_media_of`] refuse any other, since the door could never find its rows and a delete would
-/// silently leave them and their public files behind.
+/// silently leave them and their files behind.
 pub trait Mediable {
     const MORPH_CLASS: &'static str;
 
@@ -269,7 +271,7 @@ impl Drop for Written {
     }
 }
 
-/// PHP's `$resource->addMedia(..)->usingFileName($upload->hashName())->usingName($original)->toMediaCollection('attachment', 'public')`:
+/// PHP's `$resource->addMedia(..)->usingFileName($upload->hashName())->usingName($original)->toMediaCollection('attachment', ..)`:
 /// the row first (it gives the id), then the file at `{id}/{file_name}`. Call inside the caller's
 /// transaction and `discard` `written` if it is undone.
 pub async fn attach<R: Mediable>(

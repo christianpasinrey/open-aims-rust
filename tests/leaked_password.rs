@@ -124,7 +124,7 @@ async fn a_reset_refuses_a_leaked_password(app: Application) -> laravel::Result<
     let mail = mail::fake();
     let user = User::factory().create().await?;
     app.post("/forgot-password").form([("email", &user.email)]).await;
-    let sent = mail.sent::<ResetPasswordMail>();
+    let sent = mail.queued::<ResetPasswordMail>();
     let path = sent[0].mailable().url.split('?').next().unwrap();
     let token = path.rsplit('/').next().unwrap();
 

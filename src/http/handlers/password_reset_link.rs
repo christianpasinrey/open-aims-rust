@@ -3,9 +3,10 @@
 use laravel::inertia::{self, Page, props};
 use laravel::mail;
 use laravel::prelude::*;
-use laravel::validation::{ValidRequest, invalid};
+use laravel::queue::{Queueable, job};
+use laravel::validation::ValidRequest;
 
-use crate::actions::password_broker::{self, LinkStatus};
+use crate::actions::password_broker::{self, LINK_SENT};
 use crate::http::handlers::auth::flashed_status;
 use crate::http::handlers::new_password;
 use crate::mail::ResetPasswordMail;
@@ -23,20 +24,34 @@ pub async fn create(request: Request) -> Page {
 }
 
 pub async fn store(form: ValidRequest<ForgotPassword>) -> laravel::Result<Redirect> {
-    // Laravel's `ResetPassword` notification is not queued: PHP sends it during the request...
-    let status = password_broker::send_reset_link(&form.email, async |user, token| {
-        let url = reset_link(token, &user.email)?;
-        mail::to(user.email.as_str()).send(ResetPasswordMail { url }).await?;
-        Ok(())
-    })
+    // The same answer and the same work whether the address is known, unknown or asked too recently:
+    // Fortify's own errors, or the time a mail takes, tell whether an account exists.
+    SendResetLink {
+        email: form.email.clone(),
+    }
+    .dispatch()
     .await?;
 
-    // Fortify answers an unknown address and a throttled one with an error on `email`...
-    if status != LinkStatus::Sent {
-        invalid!(email => status.message());
-    }
+    Ok(Redirect::back().with("status", LINK_SENT))
+}
 
-    Ok(Redirect::back().with("status", status.message()))
+/// Mails a reset link to the account with this email, if there is one.
+#[derive(Queueable)]
+pub struct SendResetLink {
+    pub email: String,
+}
+
+#[job]
+impl SendResetLink {
+    async fn handle(self) -> laravel::Result<()> {
+        let Some((user, token)) = password_broker::new_token(&self.email).await? else {
+            return Ok(());
+        };
+        let url = reset_link(&token, &user.email)?;
+        mail::to(user.email.as_str()).queue(ResetPasswordMail { url }).await?;
+
+        Ok(())
+    }
 }
 
 /// The reset page's URL on `APP_URL`, never on the request's host: `route!` takes the origin from

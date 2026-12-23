@@ -4,7 +4,8 @@
 //! one), then `confirm`, which must be JSON `true` exactly (D74, PHP's strict `!== true`: `1` and
 //! `"1"` pass the `boolean` rule and still get the confirmation text). The write is
 //! [`delete_graph`]: one root transaction that locks the graph first; a graph deleted since the
-//! read answers `Graph {id} not found.` and nothing is written. No role check (D75).
+//! read answers `Graph {id} not found.` and nothing is written. Guests are
+//! refused before anything is read.
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -13,7 +14,7 @@ use super::graphs_get::{found_graph, not_found};
 use crate::mcp::validation::{Rules, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::graphs::lifecycle::delete_graph;
-use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
+use crate::modules::workspaces::mcp::resolve::{require_editor, resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "Delete a graph with its references and edges. Canonical nodes stay, \
      because other graphs may still use them. Requires confirm=true.";
@@ -59,6 +60,7 @@ impl Tool for GraphsDelete {
 
 async fn graphs_delete(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
+    require_editor(&ws)?;
     let args = validate(&GraphsDelete, arguments)?;
     let graph = found_graph(&ws, args.get("id")).await?;
     if args.get("confirm") != Some(&Value::Bool(true)) {

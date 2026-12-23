@@ -41,16 +41,7 @@ const SETTINGS: &str = "/workspace/github";
 pub const REPOS_PER_SYNC: usize = 100;
 const SYNC_BUDGET: Duration = Duration::from_secs(60);
 
-fn require_admin(ws: &CurrentWorkspace) -> laravel::Result<()> {
-    if matches!(ws.role(), "owner" | "admin") {
-        Ok(())
-    } else {
-        Err(laravel::abort_with(
-            403,
-            "Only workspace owners and admins can manage the GitHub App.",
-        ))
-    }
-}
+const ADMINS_ONLY: &str = "Only workspace owners and admins can manage the GitHub App.";
 
 fn back_with(message: &str) -> Redirect {
     Redirect::to(SETTINGS).with_errors(InvalidInput::new().with("github_app", message))
@@ -58,7 +49,7 @@ fn back_with(message: &str) -> Redirect {
 
 /// `GET /gh/install`: to GitHub's install page, with a state only this session knows.
 pub async fn install(ws: CurrentWorkspace, request: Request) -> laravel::Result<Redirect> {
-    require_admin(&ws)?;
+    ws.require_admin(ADMINS_ONLY)?;
     let state = new_state();
     request.session()?.put(STATE, state.as_str());
     Ok(Redirect::to(app::install_url(Some(&state))))
@@ -97,7 +88,7 @@ pub async fn callback(
     Query(query): Query<CallbackQuery>,
     request: Request,
 ) -> laravel::Result<Redirect> {
-    require_admin(&ws)?;
+    ws.require_admin(ADMINS_ONLY)?;
     // Single use: whatever happens next, this state is spent.
     let expected: Option<String> = request.session()?.pull(STATE);
     let external = query.installation_id.unwrap_or_default();
@@ -195,7 +186,7 @@ pub struct Synced {
 /// `POST /gh/sync`: reads every active installation's repositories, branches and pull requests
 /// from GitHub and brings the rows up to date.
 pub async fn sync(ws: CurrentWorkspace) -> laravel::Result<Redirect> {
-    require_admin(&ws)?;
+    ws.require_admin(ADMINS_ONLY)?;
     let installations = ws
         .query::<GithubInstallation>()
         .filter(GithubInstallation::suspended_at.is_null())
@@ -315,7 +306,7 @@ async fn refresh_meta(
 /// installation of the App that this workspace does not hold is left alone, so `attached` is
 /// always `0`.
 pub async fn reconcile(ws: CurrentWorkspace) -> laravel::Result<Redirect> {
-    require_admin(&ws)?;
+    ws.require_admin(ADMINS_ONLY)?;
     let Some(remote) = app::list_installations().await else {
         return Ok(back_with(
             "GitHub App is not configured (missing app id or private key).",

@@ -120,7 +120,7 @@ async fn a_failure_after_the_first_write_leaves_nothing_of_the_request(app: Appl
 
     // Task 3.3: members, labels, trash and restore write their rows before the activity; the force
     // delete removes the media rows and plans before the project.
-    let disk = laravel::storage::fake("public")?;
+    let disk = laravel::storage::fake("local")?;
     let ws = a.door().await?;
     ws.pivot(ProjectTeam::project_id, project.id, ProjectTeam::team_id)
         .attach(&[a.team.id])

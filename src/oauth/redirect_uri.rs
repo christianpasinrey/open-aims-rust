@@ -8,8 +8,8 @@ use crate::config::mcp::MCP_OAUTH;
 
 const MAX_LENGTH: usize = 2000;
 
-/// PHP's rules (`https` anywhere, `http` on a loopback host, the configured custom schemes with a
-/// host), tightened by RFC 9700: no plain `http` beyond loopback and no fragment.
+/// `https` on a supported assistant's host, `http` on a loopback host with any port, or a configured
+/// custom scheme with a host. Never with a fragment (RFC 9700).
 pub fn is_registrable(uri: &str) -> bool {
     if uri.is_empty() || uri.len() > MAX_LENGTH || uri.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return false;
@@ -22,10 +22,19 @@ pub fn is_registrable(uri: &str) -> bool {
     }
 
     match url.scheme() {
-        "https" => url.host().is_some(),
+        "https" => is_supported_assistant(&url),
         "http" => matches!(url.host(), Some(Host::Domain("localhost"))) || is_loopback_ip(&url),
         scheme => MCP_OAUTH.custom_schemes.contains(&scheme) && url.host_str().is_some_and(|host| !host.is_empty()),
     }
+}
+
+fn is_supported_assistant(url: &Url) -> bool {
+    let host_only = url.port().is_none() && url.username().is_empty() && url.password().is_none();
+
+    host_only
+        && url
+            .host_str()
+            .is_some_and(|host| MCP_OAUTH.redirect_hosts.contains(&host))
 }
 
 /// Exact string comparison with a registered URI, except that a loopback IP redirect may use any

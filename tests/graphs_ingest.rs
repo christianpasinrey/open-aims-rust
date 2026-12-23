@@ -859,7 +859,7 @@ async fn graphs_tools_do_not_reach_graphs_of_another_workspace(app: Application)
 
 /// D75: PHP checks no role: an owner, an admin, a member and a guest each list, get and delete.
 #[laravel::test]
-async fn every_role_may_list_get_and_delete_graphs(app: Application) -> laravel::Result<()> {
+async fn every_role_may_list_and_get_graphs_and_all_but_guests_delete_them(app: Application) -> laravel::Result<()> {
     let (a, _b) = two_workspaces(&app).await?;
     let identifier = format!("{}-{}", a.team.key, a.issues[0].number);
     for role in ["owner", "admin", "member", "guest"] {
@@ -883,8 +883,13 @@ async fn every_role_may_list_get_and_delete_graphs(app: Application) -> laravel:
         let got = call_tool(&app, &user, "graphs-get", json!({ "id": id })).await;
         assert_eq!(payload(&got)["id"], id, "{role}: {got}");
         let deleted = call_tool(&app, &user, "graphs-delete", json!({ "id": id, "confirm": true })).await;
-        assert_eq!(payload(&deleted)["deleted"], true, "{role}: {deleted}");
-        assert_eq!(Graph::query().count().await?, 0, "{role}");
+        if role == "guest" {
+            assert_eq!(error_text(&deleted), "Los invitados no pueden hacer esto.");
+            assert_eq!(Graph::query().count().await?, 1, "{role}");
+        } else {
+            assert_eq!(payload(&deleted)["deleted"], true, "{role}: {deleted}");
+            assert_eq!(Graph::query().count().await?, 0, "{role}");
+        }
     }
     Ok(())
 }

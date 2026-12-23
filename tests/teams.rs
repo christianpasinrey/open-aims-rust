@@ -192,13 +192,26 @@ fn assert_same_answer(name: &str, response: &TestResponse, case: &Value) {
     }
 }
 
+/// Sends a write case. PHP lets any member edit a team; the port refuses (ruling D121), and an owner
+/// then sends the same edit, so the later cases see the rows PHP left.
+async fn send_write(app: &Application, world: &World, case: &Value) -> TestResponse {
+    let response = send(app, world, case).await;
+    if case["name"] != "update_as_plain_member" {
+        return response;
+    }
+    response.assert_status(403);
+    let mut as_owner = case.clone();
+    as_owner["as"] = json!("ada");
+    send(app, world, &as_owner).await
+}
+
 #[laravel::test(app = app_named_like_php)]
 async fn the_write_routes_answer_like_php(app: Application) -> laravel::Result<()> {
     let world = World::new(&app).await?;
 
     for case in fixture("teams-write.json").as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
-        let response = send(&app, &world, case).await;
+        let response = send_write(&app, &world, case).await;
         assert_same_answer(name, &response, case);
         if let Some(of) = case.get("snapshot_of") {
             let actual = snapshot(&world, of[0].as_str().unwrap(), of[1].as_str().unwrap()).await?;
@@ -236,7 +249,7 @@ async fn prepare_pages(app: &Application, world: &World) -> laravel::Result<()> 
 async fn the_json_list_and_the_pages_match_php(app: Application) -> laravel::Result<()> {
     let world = World::new(&app).await?;
     for case in fixture("teams-write.json").as_array().unwrap() {
-        send(&app, &world, case).await;
+        send_write(&app, &world, case).await;
     }
     prepare_pages(&app, &world).await?;
 
@@ -516,11 +529,10 @@ async fn adding_a_member_who_is_not_in_the_workspace_is_refused_by_the_door_too(
     Ok(())
 }
 
-/// Who may do what, per role, as PHP's controllers decide it: create a team and manage its members
-/// are owner/admin only; editing a team has no role check at all (any member of the workspace, a
-/// guest too), which is a PHP quirk kept as is.
+/// Who may do what, per role: creating a team, managing its members and editing it are owner/admin
+/// only (PHP had no role check on the edit; ruling D121).
 #[laravel::test]
-async fn the_write_routes_by_role_follow_php(app: Application) -> laravel::Result<()> {
+async fn the_write_routes_by_role(app: Application) -> laravel::Result<()> {
     let world = World::new(&app).await?;
     let target = create!(User::factory() { email_verified_at: laravel::now() }).await?;
     join(&world.a.workspace, &target, "member").await?;
@@ -577,15 +589,23 @@ async fn the_write_routes_by_role_follow_php(app: Application) -> laravel::Resul
                 .await?;
         }
 
-        // No gate in PHP: every role edits the team, including the GitHub repository it points at.
+        let before = Team::find_or_fail(world.a.team.id).await?;
         app.patch("/teams/ENG")
             .acting_as(user)
             .json(json!({ "name": format!("Edited by {role}"), "github_repo_full_name": format!("acme/{role}") }))
             .await
-            .assert_status(302);
+            .assert_status(expect(manages));
         let team = Team::find_or_fail(world.a.team.id).await?;
-        assert_eq!(team.name, format!("Edited by {role}"));
-        assert_eq!(team.github_repo_full_name, Some(format!("acme/{role}")));
+        let (name, repo) = if manages {
+            (format!("Edited by {role}"), Some(format!("acme/{role}")))
+        } else {
+            (before.name, before.github_repo_full_name)
+        };
+        assert_eq!(
+            (team.name, team.github_repo_full_name),
+            (name, repo),
+            "{role}: team edited"
+        );
     }
 
     Ok(())

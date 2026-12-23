@@ -554,6 +554,11 @@ async fn the_routes_answer_like_php(app: Application) -> laravel::Result<()> {
                     }
                 }
             }
+            // The port searches only people of the searcher's other workspaces, and nobody in this
+            // cast shares one (PHP searched every account): `invitations_behaviour.rs` has the rest.
+            200 if name.starts_with("users_search") => {
+                assert_eq!(response.json(), json!({ "data": [] }), "{name}")
+            }
             200 if unverified_inbox => assert_eq!(response.json(), json!({ "data": [] }), "{name}"),
             200 => {
                 assert_eq!(normalize(&response.json()), case["response"], "{name}: body");

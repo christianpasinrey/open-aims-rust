@@ -39,7 +39,7 @@ struct World {
 
 impl World {
     async fn new(app: &Application) -> laravel::Result<Self> {
-        let disk = storage::fake("public")?;
+        let disk = storage::fake("local")?;
         let (a, b) = php_dump_dataset(app).await?;
         let gus = create!(User::factory() {
             name: "Gus Example",
@@ -405,6 +405,15 @@ async fn the_resource_routes_answer_and_write_like_php(app: Application) -> lara
                 row
             })
             .collect();
+        // PHP kept attachments on the public disk (ruling D126).
+        for row in &mut expected_media {
+            assert_eq!(
+                (&row["disk"], &row["conversions_disk"]),
+                (&json!("public"), &json!("public"))
+            );
+            row["disk"] = json!("local");
+            row["conversions_disk"] = json!("local");
+        }
         // Only the stored name and type differ from PHP's in these cases, and they are pinned here.
         match &deviation {
             Some(Deviation::Neutral) => {
@@ -953,8 +962,8 @@ async fn an_uploaded_page_is_served_as_a_download_not_as_a_page(app: Application
                 media.file_name
             );
         }
-        let url = app::modules::media::url(&media)?;
-        let served = app.get(path_of_location(&url)).await;
+        let url = app::modules::media::url(&media).expect("a resource's file has a URL");
+        let served = app.get(path_of_location(&url)).acting_as(&world.a.user).await;
         assert_eq!(served.status().as_u16(), 200, "{name}: {url}");
         let content_type = served.header("content-type").unwrap_or_default().to_owned();
         assert!(

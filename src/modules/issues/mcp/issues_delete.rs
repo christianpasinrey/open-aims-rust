@@ -8,6 +8,7 @@ use super::lookup::{IDENTIFIER_RULE, not_found_since_lookup, resolve_or_no_activ
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::issues::write::trash_issue;
+use crate::modules::workspaces::mcp::resolve::require_editor;
 
 const DESCRIPTION: &str = "Permanently delete an issue. Requires `confirm: true` to prevent accidents \
      — without it the call returns an error.";
@@ -56,6 +57,7 @@ impl Tool for IssuesDelete {
 
 async fn issues_delete(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_or_no_active_workspace(ctx, arguments).await?;
+    require_editor(&ws)?;
     let args = validate(&IssuesDelete, arguments)?;
 
     // PHP's strict `!== true && !== 1`: the validator accepts `"1"` and `1.0` as booleans too.

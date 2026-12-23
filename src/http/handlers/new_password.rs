@@ -5,14 +5,12 @@ use laravel::db;
 use laravel::hash::{self, Password};
 use laravel::http::{HeaderValue, header};
 use laravel::inertia::{self, props};
-use laravel::model::update;
 use laravel::prelude::*;
 use laravel::validation::{ValidRequest, Validate, invalid};
 
 use crate::actions::password_broker::{self, INVALID_TOKEN, PASSWORD_RESET, Timebox};
 use crate::http::handlers::auth;
 use crate::leaked_password::NotLeaked;
-use crate::oauth::tokens;
 
 #[laravel::query]
 pub struct ResetLink {
@@ -76,21 +74,13 @@ pub async fn store(form: ValidRequest<ResetPassword>) -> laravel::Result<Redirec
     }
 
     let hash = hash::make(&rules.password).await?;
-    let remember_token = laravel::str::random(60);
     // PHP deletes the token after saving; claiming the checked row first, in one transaction, lets
     // only one reset follow one check...
     let reset = db::transaction(async |_| {
         if !password_broker::claim_token(&checked).await? {
             return Ok(false);
         }
-        let mut user: crate::models::User = checked.user.clone();
-        update!(user {
-            password: hash.clone(),
-            remember_token: remember_token.clone()
-        })
-        .await?;
-        // A reset is a credential change: the user's OAuth grants end with it...
-        tokens::revoke_all_for_user(user.id).await?;
+        password_broker::set_password(&checked.user, &hash).await?;
         Ok(true)
     })
     .await?;

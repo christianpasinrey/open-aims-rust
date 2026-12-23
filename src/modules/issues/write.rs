@@ -457,6 +457,7 @@ pub async fn write_archived(ws: &CurrentWorkspace, issue: &Issue, at: Option<Tim
 
 /// `DELETE /issues/{identifier}`: a soft delete, with no activity (as PHP).
 pub async fn destroy(ws: CurrentWorkspace, Params(identifier): Params<String>) -> laravel::Result<Redirect> {
+    ws.require_editor("Los invitados no pueden eliminar tareas.")?;
     let (team, issue) = identifier::resolve(&ws, &identifier).await??;
     trash_issue(&ws, &issue).await?;
     Ok(Redirect::to(format!("/issues?team={}", team.key)))

@@ -163,7 +163,7 @@ pub async fn show(
         let url = if resource.kind == "link" {
             resource.url.clone()
         } else {
-            file.map(media_url).transpose()?
+            file.and_then(media_url)
         };
         resource_rows.push(json!({
             "id": resource.id,

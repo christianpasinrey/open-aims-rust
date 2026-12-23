@@ -35,6 +35,11 @@ pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<P
     ))
 }
 
+/// Reached with the password just confirmed: back to the page that needed it.
+pub async fn confirmed() -> laravel::Result<Redirect> {
+    Ok(Redirect::route(show, ()))
+}
+
 pub async fn destroy(
     Authenticated(user): Authenticated<User>,
     Params(client_id): Params<String>,

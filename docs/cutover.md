@@ -28,11 +28,10 @@ None of these is a bug in the port. Each keeps the PHP behaviour, or a safer def
 
 | Decision | Today | Recommendation |
 | --- | --- | --- |
-| User search [13] | Any owner or admin of a workspace can list the name and email of every user of the instance, and anyone can create a workspace. Same as PHP. | Limit it to people who share a workspace, plus an exact email. Do it before opening registration to strangers (HaTRuM's fork of the PHP app already does, commit `331e9c4`). |
 | Unverified emails [11] | People without a verified email see an empty invitation inbox until they verify it. | Accept it, and tell them. |
 | Page lists without a limit [25] | Views, projects and initiatives load every row. Same as PHP. | Accept it while the instance is small. |
 | Row lock wait [21] | 5 seconds. | Keep it. |
-| Content-Security-Policy [F] | Pages send none. Markdown is sanitized. | Start in report-only mode after the cutover, not on the day. |
+| Content-Security-Policy [F] | Pages forbid framing by other sites, plugins, a foreign `<base>` and images from other sites. Scripts are not restricted. | Add a script policy in report-only mode after the cutover, not on the day. |
 | HTML plans in their frame [F] | A plan may send data out with `fetch`. | Label the frame as untrusted content. |
 | Deleting a project for good [23, 34] | Also deletes its plans, files and graphs; PHP left them behind. | Accept it, and tell the workspace owners. |
 
@@ -41,6 +40,15 @@ What people will notice, and should be told beforehand:
 - Everybody signs in again.
 - Two-factor authentication has to be set up again [10].
 - MCP clients connect again, and personal tokens are generated again [14, 44].
+- Only Claude and ChatGPT (`claude.ai`, `claude.com`, `chatgpt.com`, `chat.openai.com`) and apps on one's own machine can
+  connect as MCP clients. The list is `src/config/mcp.rs`.
+- Generating a personal token asks for the password first.
+- Attached files are downloaded, never opened in the browser, and only by members of the workspace. Old `/storage/...`
+  links stop working.
+- Images from other sites inside a description or a comment are no longer shown.
+- Guests can no longer delete issues or graphs, nor trash or restore projects. Only owners and admins edit or delete
+  labels, change a team's settings or delete a project for good.
+- Searching people to invite finds only members of one's other workspaces; anyone else is invited by exact email.
 
 ## 2. Look at the server (changes nothing)
 
@@ -86,7 +94,7 @@ Three permanent processes, or four with a separate web server:
 | Process | Command | Without it |
 | --- | --- | --- |
 | Web | `./open-aims-rust` | Nothing works |
-| Queue | `./open-aims-rust queue:work` | No invitation email leaves [17] |
+| Queue | `./open-aims-rust queue:work` | No invitation or password reset email leaves [17] |
 | Scheduler, every minute | `./open-aims-rust schedule:run` | Expired tokens pile up [43] |
 
 **Check:** `GET /up` answers 200 from the server itself. **Way back:** stop the processes; PHP has not been touched.
@@ -122,7 +130,7 @@ Write down how long the copy takes: that is the length of the maintenance window
 | 2 | Put PHP in maintenance (`php artisan down`) and stop its queue and cron | The site shows the maintenance page; the `jobs` table is empty | `php artisan up`, start queue and cron |
 | 3 | Back up the PHP database and `storage/app/public` | The backup restores somewhere else | As 2 |
 | 4 | Run the copy of section 5 | Equal row counts, audit at 0 | As 2: the PHP database was only read |
-| 5 | Copy `storage/app/public/` with the same directory names | As many directories as rows in `media` | As 2 |
+| 5 | Copy PHP's `storage/app/public/` into this app's **`storage/app/private/`**, with the same directory names, and run `migrate` (it marks the rows as private) | As many directories as rows in `media`; `storage/app/public/` stays empty | As 2 |
 | 6 | Start the three processes, still private | `GET /up` is 200 | Stop them, then as 2 |
 | 7 | Go through the private checks below | All of them pass | Stop them, then as 2 |
 | 8 | Send the public traffic to the new app | The public address answers and a new sign-in works | Send it back to PHP, then as 2 |
@@ -133,6 +141,9 @@ back:** there is no copy in the other direction. Agree beforehand who takes that
 Private checks for step 7: sign in; open the board, an issue with files, a project, a cycle, the map and the settings;
 download a file; create an issue and a comment, then delete them; send an invitation to an address of your own and
 open its link; connect an MCP client and list issues; watch the log for errors meanwhile.
+
+**Someone cannot sign in:** besides the reset email, `user:password <email>` on the server sets a new password and ends
+that account's sessions and tokens. It asks for the password, so it never lands in the shell history.
 
 ## 7. Afterwards
 

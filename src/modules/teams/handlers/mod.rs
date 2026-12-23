@@ -23,12 +23,3 @@ pub(in crate::modules::teams) async fn team_by_key(ws: &CurrentWorkspace, key: &
         .await?
         .ok_or_else(|| laravel::abort_with(404, "Team not found."))
 }
-
-/// PHP's `in_array($membership->role, ['owner', 'admin'])`.
-fn require_admin(ws: &CurrentWorkspace, message: &'static str) -> laravel::Result<()> {
-    if matches!(ws.role(), "owner" | "admin") {
-        Ok(())
-    } else {
-        Err(laravel::abort_with(403, message))
-    }
-}

@@ -6,7 +6,7 @@ mod support;
 use app::core::workspace::{CurrentWorkspace, InviteRole, SESSION_KEY};
 use app::models::User;
 use app::modules::workspaces::mails::{WorkspaceInvitationMail, WorkspaceJoinDecisionMail, WorkspaceJoinRequestMail};
-use app::modules::workspaces::models::{WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
+use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
 use laravel::mail;
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
@@ -792,6 +792,51 @@ async fn the_allow_listed_routes_stay_reachable_for_a_browser_without_a_workspac
         .acting_as(&drifter)
         .await
         .assert_redirect_to("/issues");
+
+    Ok(())
+}
+
+/// The search is no directory of the instance: it finds only people the searcher shares another
+/// workspace with, up to ten, by name. Anyone else is invited by exact email.
+#[laravel::test]
+async fn the_user_search_finds_only_people_of_the_searchers_other_workspaces(app: Application) -> laravel::Result<()> {
+    let (a, b) = support::two_workspaces(&app).await?;
+    let shared = create!(Workspace::factory() { owner: &b.user }).await?;
+    support::join(&shared, &a.user, "guest").await?;
+    let member_of_both = user("Findable Zero", "zero@example.test", true).await?;
+    support::join(&shared, &member_of_both, "member").await?;
+    support::join(&a.workspace, &member_of_both, "member").await?;
+    let stranger = user("Findable Stranger", "stranger@example.test", true).await?;
+    support::join(&b.workspace, &stranger, "member").await?;
+    user("Findable Nobody", "nobody@example.test", true).await?;
+
+    let search = async |query: &str| {
+        let found = app
+            .get(format!("/workspace/users/search?q={query}"))
+            .acting_as(&a.user)
+            .await
+            .json();
+        found["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(search("findable").await, Vec::<String>::new());
+
+    for number in (1..=11).rev() {
+        let known = user(
+            &format!("Findable {number:02}"),
+            &format!("known{number:02}@example.test"),
+            true,
+        )
+        .await?;
+        support::join(&shared, &known, "member").await?;
+    }
+    let expected: Vec<_> = (1..=10).map(|number| format!("Findable {number:02}")).collect();
+    assert_eq!(search("findable").await, expected);
+    assert_eq!(search("known11@").await, ["Findable 11"], "by email too");
 
     Ok(())
 }

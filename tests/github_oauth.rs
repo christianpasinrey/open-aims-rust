@@ -1076,7 +1076,7 @@ async fn the_link_writes_refuse_an_id_another_user_holds(_app: Application) -> l
 // ---------------------------------------------------------------------------------------------
 // A new way to sign in ends the user's OAuth grants (`oauth::tokens::revoke_all_for_user`)
 
-const GRANT_REDIRECT: &str = "https://client.example.test/callback";
+const GRANT_REDIRECT: &str = "https://claude.ai/callback";
 const GRANT_VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const PING: &str = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
 

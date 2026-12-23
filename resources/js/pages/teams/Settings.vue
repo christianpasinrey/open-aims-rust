@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
+import { useWorkspaceRole } from '@/composables/useWorkspaceRole';
 
 type Team = {
     id: number;
@@ -19,6 +20,8 @@ type Team = {
 };
 
 const props = defineProps<{ team: Team }>();
+
+const { isAdmin } = useWorkspaceRole();
 
 const name = ref<string>(props.team.name);
 const color = ref<string>(props.team.color ?? '#6366f1');
@@ -112,7 +115,11 @@ function save() {
                     title="General"
                     description="Name, key, color, and icon."
                 />
-                <form class="space-y-6" @submit.prevent="save">
+                <form
+                    class="space-y-6"
+                    :inert="!isAdmin"
+                    @submit.prevent="save"
+                >
                     <div class="grid gap-2">
                         <Label for="t-name">Team name</Label>
                         <Input
@@ -212,11 +219,15 @@ function save() {
                         {{ successMessage }}
                     </p>
 
-                    <div class="flex items-center gap-4">
+                    <div v-if="isAdmin" class="flex items-center gap-4">
                         <Button :disabled="submitting" type="submit"
                             >Save</Button
                         >
                     </div>
+                    <p v-else class="text-[12.5px] text-muted-foreground">
+                        Solo los administradores pueden cambiar los ajustes del
+                        equipo.
+                    </p>
                 </form>
 
                 <Separator />

@@ -98,6 +98,9 @@ pub async fn call(app: &Application, user: &User, tool: &str, arguments: Value) 
         "method": "tools/call",
         "params": { "name": tool, "arguments": arguments },
     });
+    // The replays make hundreds of calls as one user at a frozen time: a fresh count for each, or
+    // the 120 a minute of `/mcp` (`mcp_throttle.rs`) would answer them.
+    laravel::cache::flush().await.expect("the test cache is in memory");
     let response = app
         .post("/mcp")
         .acting_as(user)

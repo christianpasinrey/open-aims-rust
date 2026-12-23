@@ -77,8 +77,8 @@ impl MediaFactory {
             name: "document",
             file_name: "document.pdf",
             mime_type: "application/pdf",
-            disk: "public",
-            conversions_disk: "public",
+            disk: "local",
+            conversions_disk: "local",
             size: 1024_u64,
             manipulations: serde_json::json!([]),
             custom_properties: serde_json::json!([]),
@@ -89,24 +89,29 @@ impl MediaFactory {
     }
 }
 
-/// PHP's `$media->getFullUrl()` for a file on the `public` disk: `{APP_URL}/storage/{id}/{file_name}`,
-/// each path segment `rawurlencode`d (medialibrary's `DefaultPathGenerator` with no `MEDIA_PREFIX`,
-/// and its `DefaultUrlGenerator` on a local disk whose `url` is `APP_URL/storage`). A file on any
-/// other disk is an error: its URL is not this one (PHP stores every issue file on `public`).
-pub fn url(media: &Media) -> laravel::Result<String> {
-    if media.disk != "public" {
-        return Err(laravel::Error::msg(format!(
-            "media #{} is on the `{}` disk; only `public` has a URL here",
-            media.id, media.disk
-        )));
-    }
-    Ok(url_for(&laravel::config().app.url, media.id, &media.file_name))
+/// The `{kind}` of each owner class in `/files/{kind}/{id}`.
+const KINDS: [(&str, &str); 3] = [
+    ("issue", ISSUE_RESOURCE_MEDIA),
+    ("project", PROJECT_RESOURCE_MEDIA),
+    ("cycle", CYCLE_RESOURCE_MEDIA),
+];
+
+/// The class of the resources `kind` names in a file's URL.
+pub fn owner_class(kind: &str) -> Option<&'static str> {
+    KINDS.iter().find(|(name, _)| *name == kind).map(|(_, class)| *class)
 }
 
-/// [`url`] from its parts, for tests: `app_url`, the media's id and its `file_name`.
-pub fn url_for(app_url: &str, id: u64, file_name: &str) -> String {
-    let file = file_name.split('/').map(rawurlencode).collect::<Vec<_>>().join("/");
-    format!("{}/storage/{id}/{file}", app_url.trim_end_matches('/'))
+/// Where the UI downloads the file from: `{APP_URL}/files/{kind}/{resource id}`. `None` for an owner
+/// class that has no such route.
+pub fn url(media: &Media) -> Option<String> {
+    let (kind, _) = KINDS.iter().find(|(_, class)| *class == media.model_type)?;
+    let app_url = &laravel::config().app.url;
+
+    Some(format!(
+        "{}/files/{kind}/{}",
+        app_url.trim_end_matches('/'),
+        media.model_id
+    ))
 }
 
 /// PHP's `rawurlencode`: every byte but `A-Z a-z 0-9 - _ . ~` as `%XX` (upper case).
@@ -118,21 +123,4 @@ pub fn rawurlencode(segment: &str) -> String {
             other => format!("%{other:02X}"),
         })
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::url_for;
-
-    #[test]
-    fn the_url_is_phps_get_full_url_on_the_public_disk() {
-        assert_eq!(
-            url_for("https://aims.example/", 42, "Informe final (v2).pdf"),
-            "https://aims.example/storage/42/Informe%20final%20%28v2%29.pdf"
-        );
-        assert_eq!(
-            url_for("http://localhost", 7, "año_ñ~x-y.txt"),
-            "http://localhost/storage/7/a%C3%B1o_%C3%B1~x-y.txt"
-        );
-    }
 }

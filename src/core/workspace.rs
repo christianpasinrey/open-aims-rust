@@ -2532,6 +2532,7 @@ pub struct JoinDecision {
 }
 
 const ADMIN_ROLES: [&str; 2] = ["owner", "admin"];
+const EDITOR_ROLES: [&str; 3] = ["owner", "admin", "member"];
 
 /// The invitation behind a usable token, for the guest invitation page: the invited email, the
 /// workspace's public fields and whether an account exists; `None` when the token is unknown or the
@@ -2983,7 +2984,8 @@ impl CurrentWorkspace {
     }
 
     /// Refused unless this door's member is an `owner` or `admin`, with PHP's message.
-    fn require_admin(&self, message: &'static str) -> laravel::Result<()> {
+    /// Owners and admins only, else a `403` with `message`.
+    pub fn require_admin(&self, message: &'static str) -> laravel::Result<()> {
         if ADMIN_ROLES.contains(&self.role.as_str()) {
             Ok(())
         } else {
@@ -2991,11 +2993,26 @@ impl CurrentWorkspace {
         }
     }
 
+    /// Everyone but a guest, else a `403` with `message`.
+    pub fn require_editor(&self, message: &'static str) -> laravel::Result<()> {
+        if self.is_editor() {
+            Ok(())
+        } else {
+            Err(laravel::abort_with(403, message))
+        }
+    }
+
+    /// Whether the user is an owner, an admin or a member: anyone but a guest.
+    pub fn is_editor(&self) -> bool {
+        EDITOR_ROLES.contains(&self.role.as_str())
+    }
+
     /// PHP's `workspace/users/search`, for an owner or admin of this workspace (anyone else is a
-    /// `403`, checked here): up to ten users of the whole instance who are not members, whose name
-    /// or email contains `query` (trimmed; fewer than two characters finds nothing; wildcards not
-    /// escaped, as PHP), by name, each with whether a usable invitation to their email exists here.
-    /// It returns id, name and email only, as PHP.
+    /// `403`, checked here): up to ten people the searcher shares another workspace with who are not
+    /// members here (PHP searched every account of the instance), whose name or email contains
+    /// `query` (trimmed; fewer than two characters finds nothing; wildcards not escaped, as PHP), by
+    /// name, each with whether a usable invitation to their email exists here. It returns id, name
+    /// and email only, as PHP.
     pub async fn users_to_invite(&self, query: &str) -> laravel::Result<Vec<InviteCandidate>> {
         self.require_admin("Only owners or admins can search users.")?;
         let query = query.trim();
@@ -3009,8 +3026,16 @@ impl CurrentWorkspace {
             .into_iter()
             .map(|membership| membership.user_id)
             .collect::<Vec<_>>();
+        // The searcher's own memberships: the only rows read outside this workspace.
+        let mine = WorkspaceMember::query()
+            .filter(WorkspaceMember::user_id.eq(self.user_id))
+            .select_column(WorkspaceMember::workspace_id);
+        let known = WorkspaceMember::query()
+            .filter(WorkspaceMember::workspace_id.is_in(mine))
+            .select_column(WorkspaceMember::user_id);
         let pattern = format!("%{query}%");
         let users = User::query()
+            .filter(User::id.is_in(known))
             .filter(User::id.is_not_in(members))
             .filter(User::name.like(&pattern) | User::email.like(&pattern))
             .order_by(User::name)
