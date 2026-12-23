@@ -396,6 +396,7 @@ async fn the_password_can_be_updated(app: Application) -> laravel::Result<()> {
     let user = user_in_workspace().await?;
     let token = new_token(&app, &user, "laptop").await;
     mcp_status(&app, &token.secret, 200).await;
+    app::actions::password_broker::new_token(&user.email).await?;
 
     change_password(&app, &user, "password", "new-password", "new-password")
         .await
@@ -403,8 +404,9 @@ async fn the_password_can_be_updated(app: Application) -> laravel::Result<()> {
 
     let user = User::find_or_fail(user.id).await?;
     assert!(hash::check("new-password", &user.password).await);
-    // A changed credential leaves no bearer token that outlives it (stricter than PHP).
+    // A changed credential leaves no bearer token or reset link that outlives it (stricter than PHP).
     mcp_status(&app, &token.secret, 401).await;
+    app.assert_database_count("password_reset_tokens", 0).await;
 
     Ok(())
 }

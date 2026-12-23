@@ -78,16 +78,22 @@ pub async fn claim_token(checked: &CheckedToken) -> laravel::Result<bool> {
     Ok(deleted > 0)
 }
 
-/// Gives `user` the password `hash` was made from and ends every access they had: their sessions
-/// (each is tied to the password), their remember cookies, their OAuth and personal tokens and any
-/// reset link already mailed.
-/// Run it in a transaction.
-pub async fn set_password(user: &User, hash: &PasswordHash) -> laravel::Result<()> {
-    // The grants first: a code exchange locks its code before it reads the user row.
+/// Ends what outlives a password: the user's OAuth and personal tokens and any reset link already
+/// mailed. Run it in the transaction that changes the password, before the change: a code exchange
+/// locks its code before it reads the user row.
+pub async fn revoke_access(user: &User) -> laravel::Result<()> {
     tokens::revoke_all_for_user(user.id).await?;
     db::query!("DELETE FROM password_reset_tokens WHERE email = {user.email}")
         .delete()
         .await?;
+    Ok(())
+}
+
+/// Gives `user` the password `hash` was made from and ends every access they had: their sessions
+/// (each is tied to the password), their remember cookies and what [`revoke_access`] ends.
+/// Run it in a transaction.
+pub async fn set_password(user: &User, hash: &PasswordHash) -> laravel::Result<()> {
+    revoke_access(user).await?;
     let mut user = user.clone();
     update!(user {
         password: hash.clone(),

@@ -438,6 +438,12 @@ async fn the_write_routes_answer_and_write_like_php(app: Application) -> laravel
         let name = case["name"].as_str().unwrap();
         let before = written_rows(&world).await?;
         let response = send(&app, &world, &case).await;
+        if name == "destroy_as_guest" {
+            assert_eq!(case["status"], 302, "{name}: PHP lets a guest (ruling D121)");
+            assert_eq!(response.status().as_u16(), 403, "{name}");
+            assert_eq!(written_rows(&world).await?, before, "{name}: nothing changes");
+            continue;
+        }
         assert_same_answer(name, &response, &case);
         if deviation(name).is_some() {
             assert_eq!(
@@ -512,9 +518,10 @@ async fn member_of(ws: &support::WsFixture, role: &str) -> laravel::Result<User>
     Ok(user)
 }
 
-/// Decision D1: PHP checks no role on these routes, so every member writes, a guest too.
+/// Decision D1: PHP checks no role on these routes, so every member writes, a guest too. Deleting is
+/// the exception (ruling D121).
 #[laravel::test]
-async fn the_issue_write_routes_by_role_follow_php(app: Application) -> laravel::Result<()> {
+async fn the_issue_write_routes_by_role(app: Application) -> laravel::Result<()> {
     let (a, _b) = consistent_workspaces(&app).await?;
     for role in ["owner", "admin", "member", "guest"] {
         let user = if role == "owner" {
@@ -549,7 +556,7 @@ async fn the_issue_write_routes_by_role_follow_php(app: Application) -> laravel:
         .acting_as(&member_of(&a, "guest").await?)
         .header("accept", "application/json")
         .await;
-    assert_eq!(trashed.status().as_u16(), 302, "a guest may delete too");
+    assert_eq!(trashed.status().as_u16(), 403, "a guest may not delete");
     Ok(())
 }
 

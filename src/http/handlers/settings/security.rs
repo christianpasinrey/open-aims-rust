@@ -8,10 +8,10 @@ use laravel::prelude::*;
 use laravel::validation::Valid;
 use serde_json::{Value, json};
 
+use crate::actions::password_broker::revoke_access;
 use crate::actions::two_factor;
 use crate::leaked_password::NotLeaked;
 use crate::models::User;
-use crate::oauth::tokens;
 
 const EMPTY_AT: &str = "two_factor_empty_at";
 const CONFIRMING_AT: &str = "two_factor_confirming_at";
@@ -74,8 +74,7 @@ pub async fn update(
     Valid(form): Valid<ChangePassword>,
 ) -> laravel::Result<Redirect> {
     db::transaction(async |_| {
-        // The grants first: a code exchange locks its code before it reads the user row...
-        tokens::revoke_all_for_user(user.id).await?;
+        revoke_access(&user).await?;
         auth.update_password(&form.password).await
     })
     .await?;
