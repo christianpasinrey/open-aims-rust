@@ -190,8 +190,8 @@ pub async fn milestone_updated(
 }
 
 /// PHP's recorder writes "—" for a priority outside the table.
-fn priority_label(priority: u8) -> &'static str {
-    priority_name(priority).unwrap_or("—")
+fn priority_label(priority: u8) -> String {
+    priority_name(priority).unwrap_or_else(|| "—".to_owned())
 }
 
 /// Diffs the stored `project` (read back after the write) against `before` and writes one row per

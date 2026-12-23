@@ -58,10 +58,10 @@ function submit(): void {
     router.post('/issues', payload, {
         preserveScroll: true,
         onSuccess: () => {
-            toast.success('Issue created');
+            toast.success('Tarea creada');
         },
         onError: () => {
-            toast.error('Could not create issue');
+            toast.error('No se pudo crear la tarea');
         },
         onFinish: () => {
             submitting.value = false;
@@ -89,7 +89,7 @@ function onBlur(): void {
             ref="inputEl"
             v-model="title"
             type="text"
-            placeholder="Issue title"
+            placeholder="Título de la tarea"
             class="flex-1 bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none"
             :disabled="submitting"
             @keydown.enter.prevent="submit"
@@ -99,7 +99,7 @@ function onBlur(): void {
         <Loader2
             v-if="submitting"
             class="size-3.5 shrink-0 animate-spin text-muted-foreground"
-            aria-label="Creating issue"
+            aria-label="Creando tarea"
         />
         <kbd
             v-else

@@ -1091,7 +1091,7 @@ async fn the_write_routes_answer_and_write_like_php(app: Application) -> laravel
         }
         let actual = snapshot(&world).await?;
         for (index, (actual, expected)) in actual.0.iter().zip(&expected.0).enumerate() {
-            if let Some(difference) = differences(actual, expected).first() {
+            if let Some(difference) = differences(&support::normalize::with_php_colors(actual), expected).first() {
                 panic!("{name}: initiative {index} differs from PHP's at {difference}");
             }
         }
@@ -1154,7 +1154,10 @@ async fn create_initiative_makes_the_slug_and_the_stamp_of_each_style(app: Appli
         tool.slug
     );
     assert_eq!(tool.completed_at, None, "the tool never stamps");
-    assert_eq!((tool.state.as_str(), tool.color.as_str()), ("completed", "#6366f1"));
+    assert_eq!(
+        (tool.state.as_str(), tool.color.as_str()),
+        ("completed", app::palette::ENTITY)
+    );
 
     let tool = create_initiative(&ws, input("Big Plans", None, SlugStyle::Mcp)).await?;
     assert!(

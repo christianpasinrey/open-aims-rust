@@ -401,7 +401,7 @@ async fn dispatches_a_telegram_job_when_an_issue_activity_is_recorded(app: Appli
     assert!(html.starts_with(&format!("🔄 <b>{identifier}</b> — ")), "{html}");
     assert!(html.contains("Estado: <code>Todo</code> → <code>Done</code>"), "{html}");
     assert!(
-        html.contains(&format!("/issues/{identifier}\">ver incidencia</a> · ")),
+        html.contains(&format!("/issues/{identifier}\">ver tarea</a> · ")),
         "{html}"
     );
     assert_eq!(events[0].mention, None);
@@ -462,7 +462,7 @@ async fn posts_issue_activity_with_the_resolved_chat_id_when_the_workspace_enabl
     assert_eq!(batch_of(&b).await?.unwrap().chat_id, "-100B");
     let (of_a, of_b) = (events_of(&a).await?, events_of(&b).await?);
     assert_eq!((of_a.len(), of_b.len()), (1, 1));
-    assert!(of_a[0].html.contains("Nueva incidencia") && of_b[0].html.contains("Archivada"));
+    assert!(of_a[0].html.contains("Nueva tarea") && of_b[0].html.contains("Archivada"));
     Ok(())
 }
 

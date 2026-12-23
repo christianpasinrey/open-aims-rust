@@ -40,7 +40,10 @@ const srcdoc = computed<string>(() => {
     const libTags = libs
         .map((l) => `<script src="${base}${LIB_SRC[l]}"><\/script>`)
         .join('');
-    const initJs = libs.map((l) => LIB_INIT[l]).filter(Boolean).join('');
+    const initJs = libs
+        .map((l) => LIB_INIT[l])
+        .filter(Boolean)
+        .join('');
     const initTag = initJs
         ? `<script>document.addEventListener('DOMContentLoaded',function(){${initJs}});<\/script>`
         : '';
@@ -59,7 +62,7 @@ const srcdoc = computed<string>(() => {
 
     return [
         '<!doctype html><html><head><meta charset="utf-8"><base target="_blank">',
-        '<style>:root{color-scheme:light dark}html,body{margin:0;padding:14px 16px;font-family:ui-sans-serif,system-ui,sans-serif;font-size:13px;line-height:1.55}pre,code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px}pre{padding:8px;border-radius:6px;background:rgba(127,127,127,.14);overflow-x:auto}table{border-collapse:collapse}th,td{border:1px solid rgba(127,127,127,.3);padding:4px 8px}img{max-width:100%;height:auto}a{color:#6366f1}</style>',
+        '<style>:root{color-scheme:light dark}html,body{margin:0;padding:14px 16px;font-family:ui-sans-serif,system-ui,sans-serif;font-size:13px;line-height:1.55}pre,code{font-family:ui-monospace,Menlo,monospace;font-size:12.5px}pre{padding:8px;border-radius:6px;background:rgba(127,127,127,.14);overflow-x:auto}table{border-collapse:collapse}th,td{border:1px solid rgba(127,127,127,.3);padding:4px 8px}img{max-width:100%;height:auto}a{color:#c2552d}</style>',
         head,
         '</head><body>',
         body,
@@ -76,15 +79,18 @@ const srcdoc = computed<string>(() => {
         class="px-3 py-2"
     />
 
-    <div v-else-if="tooLarge" class="px-3 py-3 text-[12.5px] text-muted-foreground">
-        Plan is too large to render inline —
+    <div
+        v-else-if="tooLarge"
+        class="px-3 py-3 text-[12.5px] text-muted-foreground"
+    >
+        El plan es demasiado grande para mostrarlo aquí:
         <a
             v-if="downloadUrl"
             :href="downloadUrl"
             target="_blank"
             rel="noopener noreferrer"
             class="underline"
-            >download it</a
+            >descárgalo</a
         >.
     </div>
 
@@ -97,7 +103,7 @@ const srcdoc = computed<string>(() => {
                 class="hover:text-foreground hover:underline"
                 @click="fullscreen = true"
             >
-                Fullscreen
+                Pantalla completa
             </button>
         </div>
         <iframe
@@ -109,7 +115,10 @@ const srcdoc = computed<string>(() => {
         />
 
         <Teleport to="body">
-            <div v-if="fullscreen" class="fixed inset-0 z-50 flex flex-col bg-background">
+            <div
+                v-if="fullscreen"
+                class="fixed inset-0 z-50 flex flex-col bg-background"
+            >
                 <div
                     class="flex items-center justify-end gap-4 border-b border-border px-4 py-2 text-sm text-muted-foreground"
                 >
@@ -119,20 +128,20 @@ const srcdoc = computed<string>(() => {
                         target="_blank"
                         rel="noopener noreferrer"
                         class="hover:text-foreground hover:underline"
-                        >Open raw</a
+                        >Abrir original</a
                     >
                     <button
                         type="button"
                         class="hover:text-foreground hover:underline"
                         @click="fullscreen = false"
                     >
-                        Close ✕
+                        Cerrar ✕
                     </button>
                 </div>
                 <iframe
                     :srcdoc="srcdoc"
                     sandbox="allow-scripts"
-                    title="Plan (fullscreen)"
+                    title="Plan (pantalla completa)"
                     class="block h-full w-full flex-1 border-0"
                 />
             </div>
@@ -140,6 +149,6 @@ const srcdoc = computed<string>(() => {
     </div>
 
     <div v-else class="px-3 py-3 text-[12.5px] text-muted-foreground">
-        Plan content unavailable.
+        Contenido del plan no disponible.
     </div>
 </template>

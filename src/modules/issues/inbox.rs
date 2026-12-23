@@ -1,176 +1,78 @@
-//! PHP's `InboxController::index`: a feed computed from existing rows (issues assigned to or
-//! created by the user, other people's comments on the issues they are involved in) and the issue a
-//! `?preview=KEY-N` names.
+//! The inbox page: the feed of [`inbox_feed`] and the issue a `?preview=KEY-N` names.
 //!
-//! Every row is read through the door, a fixed number of queries whatever the feed's size: the three
-//! feed queries, then one per related model (teams, workflow states, users, the comments' issues).
 //! A user is shown only while they are a member of the workspace; PHP shows any user (a leak fixed).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-pub use crate::core::text::strip_tags;
 use crate::core::workspace::CurrentWorkspace;
 use crate::models::User;
 use crate::models::php_date;
 use crate::modules::issues::handlers::{label_json, labels_by_issue};
 use crate::modules::issues::identifier;
+use crate::modules::issues::inbox_feed::{self, Entry};
 use crate::modules::issues::models::{Comment, Issue};
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{Team, WorkflowState};
 use crate::modules::workspaces::members::member_users;
 
-const ASSIGNED_LIMIT: u64 = 50;
-const CREATED_LIMIT: u64 = 30;
-const COMMENT_LIMIT: u64 = 40;
-const FEED_LIMIT: usize = 60;
-const SNIPPET_LENGTH: usize = 160;
 const DESCRIPTION_LENGTH: usize = 8000;
 const PREVIEW_COMMENTS: u64 = 20;
-/// The characters PHP's `trim()` and `rtrim()` strip by default.
-const PHP_TRIM: [char; 6] = [' ', '\t', '\n', '\r', '\0', '\u{b}'];
 
-/// `GET /inbox`.
+/// `GET /inbox`. Opening an entry (`?preview=KEY-N`) reads it.
 pub async fn index(ws: CurrentWorkspace, request: Request) -> laravel::Result<Page> {
-    let me = ws.user_id();
-
-    let assigned = ws
-        .query::<Issue>()
-        .filter(Issue::assignee_user_id.eq(me) & Issue::archived_at.is_null())
-        .order_by(Issue::updated_at.desc())
-        .limit(ASSIGNED_LIMIT)
-        .get()
-        .await?;
-    let created = ws
-        .query::<Issue>()
-        .filter(
-            Issue::creator_user_id.eq(me)
-                & (Issue::assignee_user_id.is_null() | Issue::assignee_user_id.ne(me))
-                & Issue::archived_at.is_null(),
-        )
-        .order_by(Issue::updated_at.desc())
-        .limit(CREATED_LIMIT)
-        .get()
-        .await?;
-    let involved = ws
-        .query::<Issue>()
-        .filter(Issue::assignee_user_id.eq(me) | Issue::creator_user_id.eq(me))
-        .select_column(Issue::id);
-    let comments = ws
-        .query::<Comment>()
-        .filter(Comment::issue_id.is_in(involved) & Comment::user_id.ne(me))
-        .order_by(Comment::created_at.desc())
-        .limit(COMMENT_LIMIT)
-        .get()
-        .await?;
-
-    let comment_issues = ids(comments.iter().map(|comment| comment.issue_id));
-    let comment_issues: HashMap<u64, Issue> = by_id(
-        ws.query::<Issue>()
-            .filter(Issue::id.is_in(comment_issues))
-            .get()
-            .await?,
-        |issue| issue.id,
-    );
-    let all_issues = || assigned.iter().chain(&created).chain(comment_issues.values());
-    let teams: HashMap<u64, Team> = by_id(
-        ws.query::<Team>()
-            .filter(Team::id.is_in(ids(all_issues().map(|issue| issue.team_id))))
-            .get()
-            .await?,
-        |team| team.id,
-    );
-    let states: HashMap<u64, WorkflowState> = by_id(
-        ws.query::<WorkflowState>()
-            .filter(WorkflowState::id.is_in(ids(all_issues().map(|issue| issue.workflow_state_id))))
-            .get()
-            .await?,
-        |state| state.id,
-    );
-    let people = member_users(
-        &ws,
-        assigned
-            .iter()
-            .map(|issue| issue.creator_user_id)
-            .chain(created.iter().filter_map(|issue| issue.assignee_user_id))
-            .chain(comments.iter().map(|comment| comment.user_id)),
-    )
-    .await?;
-
-    let issue_json = |issue: &Issue| {
-        let team = teams.get(&issue.team_id);
-        json!({
-            "id": issue.id,
-            "identifier": format!("{}-{}", team.map_or("?", |team| team.key.as_str()), issue.number),
-            "title": issue.title,
-            "priority": issue.priority,
-            "state": states.get(&issue.workflow_state_id).map(state_json),
-            "team": team.map(|team| json!({ "key": team.key, "name": team.name, "color": team.color })),
-        })
+    let previewed = match requested_preview(&request) {
+        Some(requested) => identifier::resolve(&ws, &requested).await?.ok(),
+        None => None,
+    };
+    let preview = match &previewed {
+        Some((team, issue)) => {
+            inbox_feed::mark_read(&ws, Some(issue)).await?;
+            Some(preview(&ws, team, issue).await?)
+        }
+        None => None,
     };
 
-    let mut entries: Vec<(String, Value)> = Vec::new();
-    for issue in &assigned {
-        entries.extend(entry(
-            "assigned",
-            issue.updated_at.as_ref(),
-            issue_json(issue),
-            person(&people, Some(issue.creator_user_id)),
-            None,
-        ));
-    }
-    for issue in &created {
-        entries.extend(entry(
-            "created",
-            issue.updated_at.as_ref(),
-            issue_json(issue),
-            person(&people, issue.assignee_user_id),
-            None,
-        ));
-    }
-    for comment in &comments {
-        let Some(issue) = comment_issues.get(&comment.issue_id) else {
-            continue;
-        };
-        entries.extend(entry(
-            "commented",
-            comment.created_at.as_ref(),
-            issue_json(issue),
-            person(&people, Some(comment.user_id)),
-            Some(snippet(&comment.body)),
-        ));
-    }
-    // A stable sort, descending by the ISO string: equal instants keep assigned, created, commented.
-    entries.sort_by(|(left, _), (right, _)| right.cmp(left));
-    entries.truncate(FEED_LIMIT);
-    let feed: Vec<Value> = entries.into_iter().map(|(_, entry)| entry).collect();
-
-    let counts = json!({ "total": feed.len(), "assigned": assigned.len(), "comments": comments.len() });
+    let feed = inbox_feed::feed(&ws).await?;
+    let unread = feed.iter().filter(|entry| entry.unread).count();
     Ok(inertia::render(
         "inbox/Index",
         props! {
-            feed => feed,
-            counts => counts,
-            preview => preview(&ws, &request).await?,
+            feed => feed.iter().map(entry_json).collect::<Vec<_>>(),
+            counts => json!({ "total": feed.len(), "unread": unread }),
+            preview => preview,
         },
     ))
 }
 
-/// `[occurred_at, entry]`, or `None` for a row without an instant: PHP drops it before the cap, so it
-/// is in neither the feed nor `counts.total` (it still counts in `assigned`/`comments`).
-fn entry(
-    kind: &str,
-    at: Option<&laravel::time::Timestamp>,
-    issue: Value,
-    actor: Value,
-    snippet: Option<String>,
-) -> Option<(String, Value)> {
-    let occurred_at = at.map(php_date::iso8601)?;
-    let value = json!({ "kind": kind, "occurred_at": occurred_at, "issue": issue, "actor": actor, "snippet": snippet });
-    Some((occurred_at, value))
+/// `POST /inbox/read`: everything up to now is read.
+pub async fn read(ws: CurrentWorkspace) -> laravel::Result<Redirect> {
+    inbox_feed::mark_read(&ws, None).await?;
+    Ok(Redirect::back())
+}
+
+fn entry_json(entry: &Entry) -> Value {
+    let (issue, team) = (&entry.issue, entry.team.as_ref());
+    json!({
+        "kind": entry.kind,
+        "occurred_at": php_date::iso8601(&entry.occurred_at),
+        "issue": {
+            "id": issue.id,
+            "identifier": format!("{}-{}", team.map_or("?", |team| team.key.as_str()), issue.number),
+            "title": issue.title,
+            "priority": issue.priority,
+            "state": entry.state.as_ref().map(state_json),
+            "team": team.map(|team| json!({ "key": team.key, "name": team.name, "color": team.color })),
+        },
+        "actor": entry.actor.as_ref().map(user_json),
+        "summary": entry.summary,
+        "snippet": entry.snippet,
+        "count": entry.count,
+        "unread": entry.unread,
+    })
 }
 
 fn state_json(state: &WorkflowState) -> Value {
@@ -185,23 +87,8 @@ fn person(people: &HashMap<u64, User>, id: Option<u64>) -> Value {
     id.and_then(|id| people.get(&id)).map_or(Value::Null, user_json)
 }
 
-fn ids(values: impl Iterator<Item = u64>) -> Vec<u64> {
-    values.collect::<HashSet<_>>().into_iter().collect()
-}
-
-fn by_id<M>(rows: Vec<M>, key: impl Fn(&M) -> u64) -> HashMap<u64, M> {
-    rows.into_iter().map(|row| (key(&row), row)).collect()
-}
-
-/// The issue `?preview=` names, as the right rail shows it, or `None`.
-async fn preview(ws: &CurrentWorkspace, request: &Request) -> laravel::Result<Option<Value>> {
-    let Some(requested) = requested_preview(request) else {
-        return Ok(None);
-    };
-    let Ok((team, issue)) = identifier::resolve(ws, &requested).await? else {
-        return Ok(None);
-    };
-
+/// The previewed issue as the right rail shows it.
+async fn preview(ws: &CurrentWorkspace, team: &Team, issue: &Issue) -> laravel::Result<Value> {
     let state = ws
         .query::<WorkflowState>()
         .filter(WorkflowState::id.eq(issue.workflow_state_id))
@@ -211,7 +98,7 @@ async fn preview(ws: &CurrentWorkspace, request: &Request) -> laravel::Result<Op
         Some(id) => ws.query::<Project>().filter(Project::id.eq(id)).first().await?,
         None => None,
     };
-    let labels = labels_by_issue(ws, std::slice::from_ref(&issue)).await?;
+    let labels = labels_by_issue(ws, std::slice::from_ref(issue)).await?;
     let comments = ws
         .query::<Comment>()
         .filter(Comment::issue_id.eq(issue.id))
@@ -239,7 +126,7 @@ async fn preview(ws: &CurrentWorkspace, request: &Request) -> laravel::Result<Op
         }
     });
 
-    Ok(Some(json!({
+    Ok(json!({
         "identifier": format!("{}-{}", team.key, issue.number),
         "title": issue.title,
         "description": description,
@@ -260,7 +147,7 @@ async fn preview(ws: &CurrentWorkspace, request: &Request) -> laravel::Result<Op
         "team": json!({ "key": team.key, "name": team.name, "color": team.color }),
         "updated_at": issue.updated_at.as_ref().map(php_date::iso8601),
         "created_at": issue.created_at.as_ref().map(php_date::iso8601),
-    })))
+    }))
 }
 
 /// `$request->query('preview')` after Laravel's `TrimStrings` and `ConvertEmptyStringsToNull`: the
@@ -280,30 +167,4 @@ fn requested_preview(request: &Request) -> Option<String> {
     let text = value??;
     let trimmed = text.trim_matches(|c: char| c.is_whitespace() || matches!(c, '\u{feff}' | '\u{200b}' | '\u{200e}'));
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
-}
-
-/// PHP's `trim(preg_replace('/\s+/', ' ', strip_tags($body)))` cut to 160 characters (`mb_substr`),
-/// right-trimmed, plus `…` when it was cut.
-pub fn snippet(body: &str) -> String {
-    let stripped = strip_tags(body);
-    let mut collapsed = String::with_capacity(stripped.len());
-    let mut in_space = false;
-    for c in stripped.chars() {
-        if matches!(c, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r') {
-            if !in_space {
-                collapsed.push(' ');
-            }
-            in_space = true;
-        } else {
-            collapsed.push(c);
-            in_space = false;
-        }
-    }
-    let text = collapsed.trim_matches(PHP_TRIM);
-    if text.chars().count() > SNIPPET_LENGTH {
-        let cut: String = text.chars().take(SNIPPET_LENGTH).collect();
-        format!("{}…", cut.trim_end_matches(PHP_TRIM))
-    } else {
-        text.to_owned()
-    }
 }

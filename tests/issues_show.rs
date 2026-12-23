@@ -571,7 +571,12 @@ fn page_document(response: &TestResponse) -> Value {
 /// id and file name of a URL and the plan id of a plan URL (`$p23_scrub`).
 fn normalize(document: &Value) -> Value {
     let mut ids = HashMap::new();
-    scrub(&walk(document, None, "root", &mut ids))
+    scrub(&walk(
+        &support::normalize::with_php_colors(document),
+        None,
+        "root",
+        &mut ids,
+    ))
 }
 
 thread_local! {

@@ -337,10 +337,6 @@ fixture_cases![
     board_issue_foreign_workspace_slug,
     board_issue_missing_identifier,
     board_issue_invalid_identifier,
-    inbox_list_user_a,
-    inbox_list_user_b,
-    inbox_list_user_c,
-    inbox_list_explicit_workspace,
     inbox_list_foreign_workspace_slug,
     labels_list_eng,
     labels_list_lowercase_key,
@@ -1398,6 +1394,8 @@ async fn every_case_of_the_ported_tools_has_a_test(app: Application) -> laravel:
     let mut expected: Vec<&str> = cases
         .iter()
         .filter(|case| ported.contains(&case["tool"].as_str().unwrap()))
+        // The feed is not PHP's any more (`tests/inbox.rs` covers it); a refused workspace still is.
+        .filter(|case| case["tool"] != "inbox-list" || case["response"]["isError"] == true)
         .map(|case| case["name"].as_str().unwrap())
         .collect();
     // Task branches each append to `fixture_cases!` in parallel: compare as sets, not in file order.

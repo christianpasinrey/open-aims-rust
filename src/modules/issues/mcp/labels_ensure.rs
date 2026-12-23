@@ -26,9 +26,9 @@ use serde_json::{Value, json};
 use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::validation::{Rules, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
-use crate::modules::teams::labels::handlers::DEFAULT_COLOR;
 use crate::modules::teams::models::{Label, Team};
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
+use crate::palette;
 
 const DESCRIPTION: &str = "Idempotently create labels on a team. Pass the label names you need and any \
      that are missing are created; the ones already there are left untouched (matching is \
@@ -116,7 +116,7 @@ async fn labels_ensure(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     };
 
     // PHP: `$data['color'] ?? null`, then `array_filter` drops a null: the column default applies.
-    let color = args.get("color").map_or_else(|| DEFAULT_COLOR.to_owned(), php_string);
+    let color = args.get("color").map_or_else(|| palette::LABEL.to_owned(), php_string);
     let names: Vec<String> = args.items("labels").into_iter().map(php_string).collect();
 
     let (created, existing) = ensure_labels(&ws, &team, &names, &color).await?;

@@ -104,9 +104,11 @@ fn unusable(request: &Request, field: &str) -> laravel::Result<Response> {
     forget_pending(request)?;
 
     if request.wants_json() {
-        return Err(InvalidInput::new().with(field, two_factor::UNUSABLE).into());
+        return Err(InvalidInput::new()
+            .with(field, laravel::lang::get!(two_factor::UNUSABLE))
+            .into());
     }
-    let errors = InvalidInput::new().with("email", two_factor::UNUSABLE);
+    let errors = InvalidInput::new().with("email", laravel::lang::get!(two_factor::UNUSABLE));
     Ok(Redirect::route(auth::create, ()).with_errors(errors).into_response())
 }
 
@@ -123,9 +125,9 @@ fn forget_pending(request: &Request) -> laravel::Result<()> {
 /// field that was used, and a form goes back to the challenge page rather than to the referrer.
 fn refused(request: &Request, used_recovery_code: bool) -> laravel::Result<Response> {
     let errors = if used_recovery_code {
-        InvalidInput::new().with("recovery_code", two_factor::INVALID_RECOVERY_CODE)
+        InvalidInput::new().with("recovery_code", laravel::lang::get!(two_factor::INVALID_RECOVERY_CODE))
     } else {
-        InvalidInput::new().with("code", two_factor::INVALID_CODE)
+        InvalidInput::new().with("code", laravel::lang::get!(two_factor::INVALID_CODE))
     };
     if request.wants_json() {
         return Err(errors.into());

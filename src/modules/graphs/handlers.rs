@@ -50,7 +50,9 @@ const IMPACT_RULES: Rules = &[("depth", "nullable|integer|min:1|max:3")];
 fn workspace(door: Result<CurrentWorkspace, laravel::Error>) -> laravel::Result<CurrentWorkspace> {
     match door {
         Ok(door) => Ok(door),
-        Err(error) if error.status() == 403 => Err(laravel::abort_with(404, "No active workspace.")),
+        Err(error) if error.status() == 403 => {
+            Err(laravel::abort_with(404, laravel::lang::get!("No active workspace.")))
+        }
         Err(error) => Err(error),
     }
 }
@@ -289,7 +291,7 @@ pub async fn owner_graphs(
     }
     let id = route_id_or_404(&id)?;
     let ws = workspace(ws)?;
-    let not_found = || laravel::abort_with(404, "Owner not found.");
+    let not_found = || laravel::abort_with(404, laravel::lang::get!("Owner not found."));
     let owner = match id {
         Some(id) => find_owner(&ws, &kind, id).await?,
         None => None,
@@ -429,7 +431,7 @@ async fn found(ws: &CurrentWorkspace, id: Option<u64>) -> laravel::Result<Graph>
         Some(id) => graph_by_id(ws, id).await?,
         None => None,
     };
-    graph.ok_or_else(|| laravel::abort_with(404, "Graph not found."))
+    graph.ok_or_else(|| laravel::abort_with(404, laravel::lang::get!("Graph not found.")))
 }
 
 #[cfg(test)]

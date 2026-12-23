@@ -4,17 +4,17 @@
 {% import "laravel::mail.components" as mail %}
 
 {% block content %}
-    <h1>Hello!</h1>
+    <h1>{{ __("Hello!") }}</h1>
     {% for line in intro %}<p>{{ line }}</p>{% endfor %}
 
     {{ mail.button(action, url, align="center") }}
 
     {% for line in outro %}<p>{{ line }}</p>{% endfor %}
-    <p>Regards,<br>{{ app_name }}</p>
+    <p>{{ __("Regards,") }}<br>{{ app_name }}</p>
 {% endblock %}
 
 {% block subcopy %}
-    {% call mail.subcopy() %}If you're having trouble clicking the "{{ action }}" button, copy and paste the URL below into your web browser: <a href="{{ url }}">{{ url }}</a>{% endcall %}
+    {% call mail.subcopy() %}{{ __("If you're having trouble clicking the \":action\" button, copy and paste the URL below into your web browser:", action=action) }} <a href="{{ url }}">{{ url }}</a>{% endcall %}
 {% endblock %}
 
-{% block footer %}{% call mail.footer() %}&copy; {{ year }} {{ app_name }}. All rights reserved.{% endcall %}{% endblock %}
+{% block footer %}{% call mail.footer() %}&copy; {{ year }} {{ app_name }}. {{ __("All rights reserved.") }}{% endcall %}{% endblock %}

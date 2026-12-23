@@ -2,13 +2,14 @@
 import { Link } from '@inertiajs/vue3';
 import { Radar, Waypoints } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
-import { getJson, STAGE_CLASSES } from '@/lib/graphs';
+import { getJson, STAGE_CLASSES, STAGE_LABELS } from '@/lib/graphs';
 import type {
     ImpactResponse,
     OwnerGraph,
     OwnerGraphsResponse,
     OwnerGraphSummary,
 } from '@/lib/graphs';
+import GraphPrompt from './GraphPrompt.vue';
 
 const GraphExplorer = defineAsyncComponent(
     () => import('@/components/repo/graphs/GraphExplorer.vue'),
@@ -18,6 +19,8 @@ const props = defineProps<{
     ownerType: 'issue' | 'project' | 'milestone';
     ownerId: number;
     mapHref?: string | null;
+    // How to name the owner in the prompt for agents: "la tarea LAM-12".
+    promptTarget?: string | null;
 }>();
 
 const loading = ref(true);
@@ -56,18 +59,6 @@ const highlight = computed(() =>
           ]
         : [],
 );
-const emptyScope = computed(() => {
-    if (props.ownerType === 'project') {
-        return 'on this project, its milestones or its issues';
-    }
-
-    if (props.ownerType === 'milestone') {
-        return 'on this milestone or its issues';
-    }
-
-    return 'on this issue';
-});
-
 function ownerLabel(graph: OwnerGraphSummary): string | null {
     if (graph.own || !graph.owner) {
         return null;
@@ -92,7 +83,9 @@ async function load(): Promise<void> {
         selectedId.value = response.value.graphs[0]?.id ?? null;
     } catch (caught) {
         error.value =
-            caught instanceof Error ? caught.message : 'Could not load graphs.';
+            caught instanceof Error
+                ? caught.message
+                : 'No se pudieron cargar los grafos.';
     } finally {
         loading.value = false;
     }
@@ -131,7 +124,9 @@ async function loadGraph(id: number | null): Promise<void> {
         }
 
         graphError.value =
-            caught instanceof Error ? caught.message : 'Could not load graph.';
+            caught instanceof Error
+                ? caught.message
+                : 'No se pudo cargar el grafo.';
     }
 }
 
@@ -155,7 +150,9 @@ async function toggleImpact(): Promise<void> {
         );
     } catch (caught) {
         impactError.value =
-            caught instanceof Error ? caught.message : 'Could not load impact.';
+            caught instanceof Error
+                ? caught.message
+                : 'No se pudo cargar el impacto.';
     } finally {
         impactLoading.value = false;
     }
@@ -188,7 +185,7 @@ watch(
                 class="inline-flex items-center gap-1.5 text-[12px] font-medium tracking-wide text-muted-foreground uppercase"
             >
                 <Waypoints class="size-3.5" />
-                Graphs
+                Grafos
                 <span v-if="graphs.length" class="tabular-nums">{{
                     graphs.length
                 }}</span>
@@ -198,33 +195,29 @@ watch(
                 :href="mapHref"
                 class="text-[12px] text-muted-foreground hover:text-foreground hover:underline"
             >
-                See it in the map
+                Ver en el mapa
             </Link>
         </div>
 
         <p v-if="loading" class="text-[12.5px] text-muted-foreground">
-            Loading graphs…
+            Cargando grafos…
         </p>
 
-        <p v-else-if="error" class="text-[12.5px] text-rose-400">
-            Could not load graphs ({{ error }}).
+        <p v-else-if="error" class="text-[12.5px] text-destructive">
+            No se pudieron cargar los grafos ({{ error }}).
         </p>
 
-        <div
+        <GraphPrompt
             v-else-if="!graphs.length"
-            class="rounded-md border border-dashed border-border px-3 py-4 text-[12.5px] text-muted-foreground"
-        >
-            No graphs {{ emptyScope }} yet. Claude attaches them over MCP with
-            <code class="font-mono text-[11.5px]">graphs-attach</code> — a
-            <em>planned</em> graph before coding and an <em>implemented</em> one
-            when the work is done.
-        </div>
+            compact
+            :target="promptTarget ?? null"
+        />
 
         <template v-else-if="selected">
             <div
                 class="mb-2 flex flex-wrap gap-1.5"
                 role="tablist"
-                aria-label="Graphs"
+                aria-label="Grafos"
             >
                 <button
                     v-for="graph in graphs"
@@ -253,7 +246,7 @@ watch(
                             'rounded border px-1 text-[10.5px]',
                             STAGE_CLASSES[graph.stage],
                         ]"
-                        >{{ graph.stage }}</span
+                        >{{ STAGE_LABELS[graph.stage] ?? graph.stage }}</span
                     >
                     <span class="text-[10.5px] tabular-nums"
                         >v{{ graph.version }}</span
@@ -264,7 +257,7 @@ watch(
             <div class="mb-2 flex flex-wrap items-start justify-between gap-2">
                 <p class="max-w-prose text-[12.5px] text-muted-foreground">
                     <template v-if="!selected.own && selected.owner">
-                        From
+                        De
                         <Link
                             :href="selected.owner.url"
                             class="text-foreground hover:underline"
@@ -288,7 +281,7 @@ watch(
                     :class="[
                         'inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] transition-colors disabled:opacity-50',
                         impact
-                            ? 'border-amber-500/40 bg-amber-500/10 text-foreground'
+                            ? 'border-warning/40 bg-warning/10 text-foreground'
                             : 'border-border text-muted-foreground hover:bg-accent hover:text-foreground',
                     ]"
                     @click="toggleImpact"
@@ -296,23 +289,23 @@ watch(
                     <Radar class="size-3.5" />
                     {{
                         impactLoading
-                            ? 'Analysing…'
+                            ? 'Analizando…'
                             : impact
-                              ? 'Hide impact'
-                              : 'Show impact'
+                              ? 'Ocultar impacto'
+                              : 'Ver impacto'
                     }}
                 </button>
             </div>
 
             <div class="h-[420px] lg:h-[520px]">
-                <p v-if="graphError" class="text-[12.5px] text-rose-400">
-                    Could not load the graph ({{ graphError }}).
+                <p v-if="graphError" class="text-[12.5px] text-destructive">
+                    No se pudo cargar el grafo ({{ graphError }}).
                 </p>
                 <div
                     v-else-if="!selectedData"
                     class="flex h-full items-center justify-center rounded-lg border border-border text-[12.5px] text-muted-foreground"
                 >
-                    Loading graph…
+                    Cargando grafo…
                 </div>
                 <GraphExplorer
                     v-else
@@ -322,8 +315,8 @@ watch(
                 />
             </div>
 
-            <p v-if="impactError" class="mt-2 text-[12.5px] text-rose-400">
-                Could not load impact ({{ impactError }}).
+            <p v-if="impactError" class="mt-2 text-[12.5px] text-destructive">
+                No se pudo cargar el impacto ({{ impactError }}).
             </p>
 
             <div
@@ -334,17 +327,18 @@ watch(
                     <p
                         class="text-[11px] tracking-wide text-muted-foreground uppercase"
                     >
-                        Affected
+                        Afectados
                     </p>
                     <p class="text-foreground">
                         <span class="font-medium tabular-nums">{{
                             impact.summary.affected
                         }}</span>
-                        nodes from
+                        {{ impact.summary.affected === 1 ? 'nodo' : 'nodos' }}
+                        a partir de
                         <span class="tabular-nums">{{
                             impact.summary.seeds
                         }}</span>
-                        changed
+                        {{ impact.summary.seeds === 1 ? 'cambio' : 'cambios' }}
                         <span
                             v-if="Object.keys(impact.summary.by_role).length"
                             class="text-muted-foreground"
@@ -363,7 +357,7 @@ watch(
                     <p
                         class="text-[11px] tracking-wide text-muted-foreground uppercase"
                     >
-                        Tests to run
+                        Pruebas que ejecutar
                     </p>
                     <ul class="space-y-0.5">
                         <li
@@ -380,7 +374,7 @@ watch(
                     <p
                         class="text-[11px] tracking-wide text-muted-foreground uppercase"
                     >
-                        Open work touching the same code
+                        Trabajo abierto que toca el mismo código
                     </p>
                     <ul class="space-y-1">
                         <li
@@ -413,20 +407,18 @@ watch(
                     <p
                         class="text-[11px] tracking-wide text-muted-foreground uppercase"
                     >
-                        Signature changes
+                        Cambios de firma
                     </p>
                     <ul class="space-y-1 font-mono text-[11.5px]">
                         <li
                             v-for="change in impact.signature_changes"
                             :key="change.key"
                         >
-                            <span class="text-rose-400 line-through">{{
+                            <span class="text-destructive line-through">{{
                                 change.from
                             }}</span>
                             <br />
-                            <span class="text-emerald-500">{{
-                                change.to
-                            }}</span>
+                            <span class="text-success">{{ change.to }}</span>
                         </li>
                     </ul>
                 </div>

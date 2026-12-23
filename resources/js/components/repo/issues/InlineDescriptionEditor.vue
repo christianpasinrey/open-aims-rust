@@ -67,7 +67,7 @@ function save(): void {
             <RichEditor
                 ref="editorRef"
                 v-model="local"
-                placeholder="Add a description…"
+                placeholder="Añade una descripción…"
                 autofocus
                 @blur="save"
                 @submit="save"
@@ -77,16 +77,23 @@ function save(): void {
                 class="pointer-events-none mt-2 flex items-center gap-3 text-[11px] text-muted-foreground/80"
             >
                 <span>
-                    <kbd class="font-mono">Ctrl</kbd>+<kbd class="font-mono">Enter</kbd>
-                    to save
+                    <kbd class="font-mono">Ctrl</kbd>+<kbd class="font-mono"
+                        >Enter</kbd
+                    >
+                    para guardar
                 </span>
                 <span>
                     <kbd class="font-mono">Esc</kbd>
-                    to cancel
+                    para cancelar
                 </span>
-                <span v-if="saving" class="ml-auto inline-flex items-center gap-1">
-                    <span class="size-1.5 animate-pulse rounded-full bg-muted-foreground"></span>
-                    Saving…
+                <span
+                    v-if="saving"
+                    class="ml-auto inline-flex items-center gap-1"
+                >
+                    <span
+                        class="size-1.5 animate-pulse rounded-full bg-muted-foreground"
+                    ></span>
+                    Guardando…
                 </span>
             </div>
         </template>
@@ -104,7 +111,7 @@ function save(): void {
             class="-mx-3 rounded-md px-3 py-2 text-[14px] text-muted-foreground italic transition-colors hover:bg-accent/40"
             @click="startEditing"
         >
-            Add a description…
+            Añade una descripción…
         </button>
     </div>
 </template>

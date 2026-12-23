@@ -92,7 +92,7 @@ pub async fn store(ws: CurrentWorkspace, Params(key): Params<String>, request: R
         .exists()
         .await?;
     if !in_workspace {
-        invalid!(user_id => "That user is not a member of this workspace.");
+        invalid!(user_id => laravel::lang::get!("That user is not a member of this workspace."));
     }
 
     add_member(&ws, &team, form.user_id, form.role).await?;

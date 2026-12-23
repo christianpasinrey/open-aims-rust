@@ -28,65 +28,117 @@ type Series = { date: string; value: number; projected?: boolean };
 
 const max = computed<number>(() => {
     const points = props.burndown.points;
-    return Math.max(props.burndown.finalScope, ...points.map((p) => p.scope), 1);
+
+    return Math.max(
+        props.burndown.finalScope,
+        ...points.map((p) => p.scope),
+        1,
+    );
 });
 
 function path(series: Series[]): string {
-    if (series.length < 2) return '';
+    if (series.length < 2) {
+        return '';
+    }
+
     const stepX = W.value / (series.length - 1);
+
     return series
         .map((p, i) => {
             const x = i * stepX;
-            const y = H.value - (max.value <= 0 ? 0 : (p.value / max.value) * H.value);
+            const y =
+                H.value -
+                (max.value <= 0 ? 0 : (p.value / max.value) * H.value);
+
             return `${i === 0 ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`;
         })
         .join(' ');
 }
 function area(series: Series[]): string {
-    if (series.length < 2) return '';
+    if (series.length < 2) {
+        return '';
+    }
+
     const stepX = W.value / (series.length - 1);
     const top = series
         .map((p, i) => {
             const x = i * stepX;
-            const y = H.value - (max.value <= 0 ? 0 : (p.value / max.value) * H.value);
+            const y =
+                H.value -
+                (max.value <= 0 ? 0 : (p.value / max.value) * H.value);
+
             return `${i === 0 ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`;
         })
         .join(' ');
+
     return `${top} L${W.value.toFixed(2)},${H.value} L0,${H.value} Z`;
 }
 
 const scopeSeries = computed<Series[]>(() =>
-    props.burndown.points.map((p) => ({ date: p.date, value: p.scope, projected: p.projected })),
+    props.burndown.points.map((p) => ({
+        date: p.date,
+        value: p.scope,
+        projected: p.projected,
+    })),
 );
 const startedSeries = computed<Series[]>(() =>
-    props.burndown.points.map((p) => ({ date: p.date, value: p.completed + p.started, projected: p.projected })),
+    props.burndown.points.map((p) => ({
+        date: p.date,
+        value: p.completed + p.started,
+        projected: p.projected,
+    })),
 );
 const completedSeries = computed<Series[]>(() =>
-    props.burndown.points.map((p) => ({ date: p.date, value: p.completed, projected: p.projected })),
+    props.burndown.points.map((p) => ({
+        date: p.date,
+        value: p.completed,
+        projected: p.projected,
+    })),
 );
 const idealSeries = computed<Series[]>(() => {
-    return props.burndown.ideal.map((p) => ({ date: p.date, value: max.value - p.value }));
+    return props.burndown.ideal.map((p) => ({
+        date: p.date,
+        value: max.value - p.value,
+    }));
 });
 
 const todayX = computed<number | null>(() => {
     const points = props.burndown.points;
-    if (points.length < 2) return null;
+
+    if (points.length < 2) {
+        return null;
+    }
+
     let last = -1;
     points.forEach((p, i) => {
-        if (!p.projected) last = i;
+        if (!p.projected) {
+            last = i;
+        }
     });
-    if (last < 0) return null;
+
+    if (last < 0) {
+        return null;
+    }
+
     const stepX = W.value / (points.length - 1);
+
     return last * stepX;
 });
 
 function fmtDay(iso: string): string {
-    return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return new Date(iso).toLocaleDateString('es-ES', {
+        month: 'short',
+        day: 'numeric',
+    });
 }
 
 const xLabels = computed<{ x: number; label: string }[]>(() => {
     const points = props.burndown.points;
-    if (points.length < 2) return [];
+
+    if (points.length < 2) {
+        return [];
+    }
+
     const stepX = W.value / (points.length - 1);
     const out: { x: number; label: string }[] = [];
     points.forEach((p, i) => {
@@ -94,6 +146,7 @@ const xLabels = computed<{ x: number; label: string }[]>(() => {
             out.push({ x: i * stepX, label: fmtDay(p.date) });
         }
     });
+
     return out;
 });
 </script>
@@ -109,12 +162,16 @@ const xLabels = computed<{ x: number; label: string }[]>(() => {
         >
             <defs>
                 <linearGradient id="bd-completed" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stop-color="#6366f1" stop-opacity="0.55" />
-                    <stop offset="100%" stop-color="#6366f1" stop-opacity="0" />
+                    <stop
+                        offset="0%"
+                        stop-color="#3f8f5f"
+                        stop-opacity="0.55"
+                    />
+                    <stop offset="100%" stop-color="#3f8f5f" stop-opacity="0" />
                 </linearGradient>
                 <linearGradient id="bd-started" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stop-color="#facc15" stop-opacity="0.4" />
-                    <stop offset="100%" stop-color="#facc15" stop-opacity="0" />
+                    <stop offset="0%" stop-color="#d97706" stop-opacity="0.4" />
+                    <stop offset="100%" stop-color="#d97706" stop-opacity="0" />
                 </linearGradient>
                 <pattern
                     id="bd-projected"
@@ -123,7 +180,14 @@ const xLabels = computed<{ x: number; label: string }[]>(() => {
                     patternUnits="userSpaceOnUse"
                     patternTransform="rotate(45)"
                 >
-                    <line x1="0" y1="0" x2="0" y2="6" stroke="rgba(148,163,184,0.18)" stroke-width="2" />
+                    <line
+                        x1="0"
+                        y1="0"
+                        x2="0"
+                        y2="6"
+                        stroke="rgba(148,163,184,0.18)"
+                        stroke-width="2"
+                    />
                 </pattern>
             </defs>
 
@@ -152,14 +216,14 @@ const xLabels = computed<{ x: number; label: string }[]>(() => {
             <!-- Started line (yellow) -->
             <path
                 :d="path(startedSeries)"
-                stroke="#facc15"
+                stroke="#d97706"
                 stroke-width="1.75"
                 fill="none"
             />
-            <!-- Completed line (indigo) -->
+            <!-- Completed line (salvia, como el estado Hecho) -->
             <path
                 :d="path(completedSeries)"
-                stroke="#818cf8"
+                stroke="#3f8f5f"
                 stroke-width="1.75"
                 fill="none"
             />

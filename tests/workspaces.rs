@@ -216,6 +216,11 @@ async fn the_onboarding_gate_lets_through_what_php_lets_through(app: Application
         .await
         .assert_redirect_to("/dashboard");
     app.get("/user/confirm-password").acting_as(&cy).await.assert_ok();
+    // Not PHP's: two-factor authentication can be turned on before onboarding (from the fork).
+    let turned_on = app.post("/user/two-factor-authentication").acting_as(&cy).await;
+    let location = turned_on.header("location").unwrap_or_default();
+    assert!(!location.contains("/onboarding"), "{location}");
+    assert!(!turned_on.status().is_server_error(), "{}", turned_on.text());
     app.get("/no-such-page").acting_as(&cy).await.assert_status(404);
     app.get("/workspace/members")
         .header("accept", "application/json")
@@ -972,7 +977,7 @@ fn fixture(name: &str) -> Value {
 /// `<id:{kind}:{n}>` (see `tools/reference/README.md`).
 fn normalize(document: &Value) -> Value {
     let mut ids = HashMap::new();
-    walk(document, None, "root", &mut ids)
+    walk(&support::normalize::with_php_colors(document), None, "root", &mut ids)
 }
 
 fn walk(value: &Value, key: Option<&str>, parent_name: &str, ids: &mut HashMap<String, Vec<i64>>) -> Value {

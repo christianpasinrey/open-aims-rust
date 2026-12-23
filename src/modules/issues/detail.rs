@@ -23,7 +23,7 @@ use crate::modules::github::panel;
 use crate::modules::issues::handlers::{label_json, project_json};
 use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, Issue, IssueActivity, IssueRelation, IssueResource};
-use crate::modules::issues::priority::{PRIORITIES, priority_name};
+use crate::modules::issues::priority::{priority_names, priority_or_none};
 use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media, url as media_url};
 use crate::modules::plans::attach::{Planable, current_plan};
 use crate::modules::projects::models::{Project, ProjectMilestone};
@@ -170,7 +170,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         "description": issue.description,
         "git_branch_name": issue.git_branch_name,
         "priority": issue.priority,
-        "priority_label": priority_label(issue.priority),
+        "priority_label": priority_or_none(issue.priority),
         "estimate": issue.estimate.map(text::php_number),
         "due_date": issue.due_date.map(|day| day.to_string()),
         "started_at": issue.started_at.as_ref().map(iso8601),
@@ -222,7 +222,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
             states => team_states.iter().map(|state| json!({
                 "id": state.id, "name": state.name, "type": state.kind, "color": state.color, "position": state.position,
             })).collect::<Vec<_>>(),
-            priorities => PRIORITIES,
+            priorities => priority_names(),
             cycles => cycles.iter().map(cycle_json).collect::<Vec<_>>(),
             labels => team_labels.iter().map(label_json).collect::<Vec<_>>(),
             projects => projects.iter().map(project_json).collect::<Vec<_>>(),
@@ -240,10 +240,6 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
             relations => relations.render(&states),
         },
     ))
-}
-
-fn priority_label(priority: u8) -> &'static str {
-    priority_name(priority).unwrap_or("No priority")
 }
 
 /// An `estimate_changed` payload holds floats; PHP encoded `3.0` as `3`, and so does the page.

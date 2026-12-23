@@ -2813,3 +2813,16 @@ Ported from `HaTRuM/project-manager` (a fork of the PHP app), commits `98c6bc0`,
 - **D125, user search.** Only people the searcher shares another workspace with.
 - **D126, private attachments.** Files live on the `local` disk and are downloaded from `/files/{kind}/{id}`. The route goes through the door, so it serves the files of the current workspace; the fork serves those of any workspace of the user. The download is named after the file as it was uploaded; the fork uses the resource's name. A file whose issue or project is in the trash is a `404`.
 - **Not brought:** the fork's rewrite of the markdown issue references (`bacd47f`): the port already sanitizes every fragment on its own.
+
+## HaTRuM's fork, phase 2: interface
+
+From `HaTRuM/project-manager` at `5a676da`. Not brought, by the owner's decision: the removal of the landing page and of the password-reset link and mail.
+
+- **D127, language.** The English text in the code is the key and `lang/es.json` translates it. `.env.example` sets `APP_LOCALE=es`; the tests are pinned to `en` in `src/testing.rs`, so the PHP fixtures still compare, and `tests/spanish.rs` covers Spanish. MCP tool errors, OAuth protocol errors and the console stay in English. A new team's states are stored in the installation's language.
+- **D128, default colours.** They live in `src/palette.rs`. A migration changes only the rows that still have PHP's defaults; a colour somebody chose is not touched. The tests map our defaults back to PHP's in one place (`tests/support/normalize.rs`).
+- **D129, state names.** A migration renames a state only when it still has PHP's English default name. The MCP tools accept the English words as well as the team's own names.
+- **D130, inbox.** What *others* did on the user's issues: one row per issue, with the number of changes and whether it is unread. `inbox_reads` holds what has been read; opening a preview or `POST /inbox/read` writes it. It replaces PHP's feed, so the PHP inbox fixtures no longer apply. The MCP tool `inbox-list` reads the same feed.
+- **D131, themes.** `AIMS_THEME` picks a built-in theme and `AIMS_THEME_FILE` a file of one's own. The installation chooses, not each user.
+- **D132, two-factor before onboarding.** The onboarding gate lets all of `/user/*` through. PHP lets only `/user/confirm-password`, so someone without a workspace could not turn 2FA on.
+- **D133, no token in the assistant's prompt.** The text to copy when connecting an assistant never carries the personal token.
+- **Postponed:** the assistant's guide does not mention `briefing`, `plan-get`, `clients-list`, `offers-list` nor `offers-get` until those tools exist (phases 4 and 5).

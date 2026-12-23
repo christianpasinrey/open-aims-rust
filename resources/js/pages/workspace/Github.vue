@@ -13,6 +13,7 @@ import Heading from '@/components/Heading.vue';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useWorkspaceRole } from '@/composables/useWorkspaceRole';
+import { ENTITY_COLOR } from '@/lib/palette';
 
 type Installation = {
     id: number;
@@ -97,65 +98,74 @@ defineProps<{
 
 const sidebarNavItems = [
     { title: 'General', href: '/workspace/settings' },
-    { title: 'Members', href: '/workspace/members' },
+    { title: 'Miembros', href: '/workspace/members' },
     { title: 'GitHub', href: '/workspace/github' },
 ];
 
 const page = usePage();
 const flashStatus = computed<string | null>(() => {
     const url = new URL(window.location.href);
+
     return url.searchParams.get('status');
 });
 const linkedCount = computed<number | null>(() => {
     const url = new URL(window.location.href);
     const v = url.searchParams.get('linked');
+
     return v === null ? null : Number(v);
 });
 const branchesCount = computed<number | null>(() => {
     const url = new URL(window.location.href);
     const v = url.searchParams.get('branches');
+
     return v === null ? null : Number(v);
 });
 const pullsCount = computed<number | null>(() => {
     const url = new URL(window.location.href);
     const v = url.searchParams.get('pulls');
+
     return v === null ? null : Number(v);
 });
 const attachedCount = computed<number | null>(() => {
     const url = new URL(window.location.href);
     const v = url.searchParams.get('attached');
+
     return v === null ? null : Number(v);
 });
 const errorMessage = computed<string | null>(() => {
     const errors = (page.props.errors as Record<string, string>) ?? {};
+
     return errors.github_app ?? null;
 });
 
 function pillClass(state: string): string {
     switch (state) {
         case 'merged':
-            return 'bg-purple-500/15 text-purple-400 ring-1 ring-purple-500/30';
+            return 'bg-primary/15 text-primary ring-1 ring-primary/30';
         case 'closed':
-            return 'bg-rose-500/15 text-rose-400 ring-1 ring-rose-500/30';
+            return 'bg-destructive/15 text-destructive ring-1 ring-destructive/30';
         default:
-            return 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30';
+            return 'bg-success/15 text-success ring-1 ring-success/30';
     }
 }
 function pillLabel(state: string): string {
     if (state === 'merged') {
-        return 'Merged';
+        return 'Fusionada';
     }
+
     if (state === 'closed') {
-        return 'Closed';
+        return 'Cerrada';
     }
-    return 'Open';
+
+    return 'Abierta';
 }
 
 function fmtDate(iso: string | null): string {
     if (!iso) {
         return '—';
     }
-    return new Date(iso).toLocaleDateString(undefined, {
+
+    return new Date(iso).toLocaleDateString('es-ES', {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
@@ -166,55 +176,71 @@ function relativeTime(iso: string | null): string {
     if (!iso) {
         return '—';
     }
+
     const then = new Date(iso).getTime();
+
     if (Number.isNaN(then)) {
         return '—';
     }
+
     const diff = Date.now() - then;
+
     if (diff < 0) {
-        return 'just now';
+        return 'justo ahora';
     }
+
     const sec = Math.floor(diff / 1000);
+
     if (sec < 60) {
-        return sec <= 5 ? 'just now' : `${sec}s ago`;
+        return sec <= 5 ? 'justo ahora' : `hace ${sec} s`;
     }
+
     const min = Math.floor(sec / 60);
+
     if (min < 60) {
-        return `${min}m ago`;
+        return `hace ${min} min`;
     }
+
     const hr = Math.floor(min / 60);
+
     if (hr < 24) {
-        return `${hr}h ago`;
+        return `hace ${hr} h`;
     }
+
     const day = Math.floor(hr / 24);
+
     if (day < 30) {
-        return `${day}d ago`;
+        return `hace ${day} d`;
     }
+
     const mo = Math.floor(day / 30);
+
     if (mo < 12) {
-        return `${mo}mo ago`;
+        return `hace ${mo} ${mo === 1 ? 'mes' : 'meses'}`;
     }
+
     const yr = Math.floor(day / 365);
-    return `${yr}y ago`;
+
+    return `hace ${yr} ${yr === 1 ? 'año' : 'años'}`;
 }
 
 const { isAdmin } = useWorkspaceRole();
 </script>
 
 <template>
-    <Head title="GitHub integration · Workspace" />
+    <Head title="Integración con GitHub · Espacio de trabajo" />
 
     <div class="px-4 py-6">
         <Heading
-            title="Workspace settings"
-            description="Manage your workspace and how it appears to teammates."
+            title="Ajustes del espacio de trabajo"
+            description="Gestiona tu espacio de trabajo y cómo lo ven tus compañeros."
         />
 
         <div class="flex flex-col lg:flex-row lg:space-x-12">
             <aside class="w-full max-w-xl lg:w-48">
                 <nav
                     class="flex flex-col space-y-1"
-                    aria-label="Workspace settings"
+                    aria-label="Ajustes del espacio de trabajo"
                 >
                     <Link
                         v-for="item in sidebarNavItems"
@@ -238,8 +264,8 @@ const { isAdmin } = useWorkspaceRole();
                 <div class="flex flex-col space-y-8">
                     <Heading
                         variant="small"
-                        title="GitHub integration"
-                        description="Connect a GitHub App so pull requests in your organization auto-link to issues by branch name."
+                        title="Integración con GitHub"
+                        description="Conecta una GitHub App para que las PR de tu organización se vinculen automáticamente a las tareas por el nombre de la rama."
                     />
 
                     <p
@@ -250,38 +276,51 @@ const { isAdmin } = useWorkspaceRole();
                     </p>
                     <p
                         v-if="flashStatus === 'installed'"
-                        class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[12.5px] text-emerald-400"
+                        class="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-[12.5px] text-success"
                     >
-                        GitHub App installed.
+                        GitHub App instalada.
                     </p>
                     <p
                         v-else-if="flashStatus === 'reconciled'"
-                        class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[12.5px] text-emerald-400"
+                        class="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-[12.5px] text-success"
                     >
-                        Reconcile complete.
+                        Sincronización de instalaciones completada.
                         <span v-if="attachedCount !== null"
-                            >{{ attachedCount }} installation(s) attached to
-                            this workspace.</span
+                            >{{ attachedCount }}
+                            {{
+                                attachedCount === 1
+                                    ? 'instalación vinculada'
+                                    : 'instalaciones vinculadas'
+                            }}
+                            a este espacio de trabajo.</span
                         >
                     </p>
                     <p
                         v-else-if="flashStatus === 'synced'"
-                        class="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[12.5px] text-emerald-400"
+                        class="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-[12.5px] text-success"
                     >
                         <span
-                            v-if="
-                                branchesCount !== null && pullsCount !== null
-                            "
+                            v-if="branchesCount !== null && pullsCount !== null"
                         >
-                            Fetch complete. {{ branchesCount }} branches,
-                            {{ pullsCount }} pull requests,
-                            {{ linkedCount ?? 0 }} linked to issues.
+                            Importación completada. {{ branchesCount }}
+                            {{ branchesCount === 1 ? 'rama' : 'ramas' }},
+                            {{ pullsCount }} PR, {{ linkedCount ?? 0 }}
+                            {{
+                                (linkedCount ?? 0) === 1
+                                    ? 'vinculada'
+                                    : 'vinculadas'
+                            }}
+                            a tareas.
                         </span>
                         <span v-else>
-                            Sync complete.
+                            Sincronización completada.
                             <span v-if="linkedCount !== null"
-                                >{{ linkedCount }} pull request(s) linked or
-                                updated.</span
+                                >{{ linkedCount }}
+                                {{
+                                    linkedCount === 1
+                                        ? 'PR vinculada o actualizada'
+                                        : 'PR vinculadas o actualizadas'
+                                }}.</span
                             >
                         </span>
                     </p>
@@ -292,14 +331,14 @@ const { isAdmin } = useWorkspaceRole();
                             <h2
                                 class="text-[13px] font-semibold text-foreground"
                             >
-                                Installation
+                                Instalación
                             </h2>
                             <span
                                 v-if="!configured"
-                                class="inline-flex items-center gap-1 rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium tracking-wide text-amber-400 uppercase ring-1 ring-amber-500/30"
+                                class="inline-flex items-center gap-1 rounded bg-warning/15 px-2 py-0.5 text-[10px] font-medium tracking-wide text-warning uppercase ring-1 ring-warning/30"
                             >
                                 <TriangleAlert class="size-3" />
-                                App not configured
+                                App sin configurar
                             </span>
                         </div>
 
@@ -308,31 +347,31 @@ const { isAdmin } = useWorkspaceRole();
                             class="rounded-md border border-dashed border-border bg-muted/30 px-4 py-3 text-[12.5px] text-muted-foreground"
                         >
                             <p>
-                                Set
+                                Configura
                                 <code class="font-mono">GITHUB_APP_ID</code>,
                                 <code class="font-mono">GITHUB_APP_NAME</code>
-                                and
+                                y
                                 <code class="font-mono"
                                     >GITHUB_APP_WEBHOOK_SECRET</code
-                                >, plus the App's private key one of two
-                                ways:
+                                >, además de la clave privada de la App de una
+                                de estas dos formas:
                             </p>
-                            <ul class="ml-4 mt-1.5 list-disc space-y-0.5">
+                            <ul class="mt-1.5 ml-4 list-disc space-y-0.5">
                                 <li>
-                                    inline as
+                                    en línea como
                                     <code class="font-mono"
                                         >GITHUB_APP_PRIVATE_KEY</code
                                     >
-                                    (the full PEM, newlines preserved or
-                                    escaped as
-                                    <code class="font-mono">\n</code>); or
+                                    (el PEM completo, con los saltos de línea
+                                    tal cual o escapados como
+                                    <code class="font-mono">\n</code>); o
                                 </li>
                                 <li>
-                                    on disk via
+                                    en disco mediante
                                     <code class="font-mono"
                                         >GITHUB_APP_PRIVATE_KEY_PATH</code
                                     >
-                                    (defaults to
+                                    (por defecto,
                                     <code class="font-mono"
                                         >storage/keys/github-app.pem</code
                                     >).
@@ -354,15 +393,14 @@ const { isAdmin } = useWorkspaceRole();
                                     <div
                                         class="text-[13px] font-medium text-foreground"
                                     >
-                                        No installations yet
+                                        Todavía no hay instalaciones
                                     </div>
                                     <div
                                         class="text-[12px] text-muted-foreground"
                                     >
-                                        Install the GitHub App on your
-                                        organization, or click "Already
-                                        installed?" to adopt an existing
-                                        installation.
+                                        Instala la GitHub App en tu organización
+                                        o pulsa «¿Ya está instalada?» para usar
+                                        una instalación existente.
                                     </div>
                                 </div>
                             </div>
@@ -380,8 +418,8 @@ const { isAdmin } = useWorkspaceRole();
                                     >
                                         {{
                                             processing
-                                                ? 'Looking up…'
-                                                : 'Already installed?'
+                                                ? 'Buscando…'
+                                                : '¿Ya está instalada?'
                                         }}
                                     </Button>
                                 </Form>
@@ -389,7 +427,7 @@ const { isAdmin } = useWorkspaceRole();
                                     :href="installUrl"
                                     class="inline-flex h-8 items-center rounded-md bg-foreground px-3 text-[12px] font-medium text-background transition-opacity hover:opacity-90"
                                 >
-                                    Install on GitHub
+                                    Instalar en GitHub
                                 </a>
                             </div>
                         </div>
@@ -419,18 +457,24 @@ const { isAdmin } = useWorkspaceRole();
                                         >
                                         <span
                                             v-if="install.suspended_at"
-                                            class="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-amber-400 uppercase ring-1 ring-amber-500/30"
-                                            >Suspended</span
+                                            class="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-warning uppercase ring-1 ring-warning/30"
+                                            >Suspendida</span
                                         >
                                     </div>
                                     <div
                                         class="text-[12px] text-muted-foreground"
                                     >
-                                        Repository selection:
-                                        <span class="font-mono">{{
-                                            install.repository_selection
+                                        Repositorios:
+                                        <span>{{
+                                            install.repository_selection ===
+                                            'all'
+                                                ? 'todos'
+                                                : install.repository_selection ===
+                                                    'selected'
+                                                  ? 'seleccionados'
+                                                  : install.repository_selection
                                         }}</span>
-                                        · Installed
+                                        · Instalada el
                                         {{ fmtDate(install.created_at) }}
                                     </div>
                                 </div>
@@ -450,8 +494,8 @@ const { isAdmin } = useWorkspaceRole();
                                     <Plug class="mr-1.5 size-3.5" />
                                     {{
                                         processing
-                                            ? 'Fetching…'
-                                            : 'Fetch from GitHub'
+                                            ? 'Importando…'
+                                            : 'Importar de GitHub'
                                     }}
                                 </Button>
                             </Form>
@@ -461,7 +505,7 @@ const { isAdmin } = useWorkspaceRole();
                     <!-- Repository mapping -->
                     <section class="space-y-3">
                         <h2 class="text-[13px] font-semibold text-foreground">
-                            Repository mapping
+                            Repositorios por equipo
                         </h2>
                         <div
                             class="overflow-hidden rounded-md border border-border bg-card"
@@ -474,12 +518,12 @@ const { isAdmin } = useWorkspaceRole();
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Team
+                                            Equipo
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Repository
+                                            Repositorio
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
@@ -501,7 +545,7 @@ const { isAdmin } = useWorkspaceRole();
                                                     :style="{
                                                         backgroundColor:
                                                             team.color ||
-                                                            '#6366f1',
+                                                            ENTITY_COLOR,
                                                     }"
                                                 >
                                                     {{ team.key.charAt(0) }}
@@ -533,7 +577,7 @@ const { isAdmin } = useWorkspaceRole();
                                                 :href="`/teams/${team.key}/settings`"
                                                 class="text-[11.5px] text-muted-foreground hover:text-foreground"
                                             >
-                                                Edit
+                                                Editar
                                             </Link>
                                         </td>
                                     </tr>
@@ -542,34 +586,36 @@ const { isAdmin } = useWorkspaceRole();
                                             colspan="3"
                                             class="px-3 py-3 text-center text-[12px] text-muted-foreground"
                                         >
-                                            No teams in this workspace.
+                                            No hay equipos en este espacio de
+                                            trabajo.
                                         </td>
                                     </tr>
                                 </tbody>
                             </table>
                         </div>
                         <p class="text-[11.5px] text-muted-foreground">
-                            Edit each team's repository in its
-                            <span class="font-mono">Team settings</span> page.
-                            Teams without a repository fall back to the
+                            Edita el repositorio de cada equipo en su página de
+                            <span class="font-mono">Ajustes del equipo</span>.
+                            Los equipos sin repositorio usan la variable de
+                            entorno
                             <code class="font-mono"
                                 >GITHUB_APP_REPO_&lt;KEY&gt;</code
                             >
-                            env var if present.
+                            si existe.
                         </p>
                     </section>
 
                     <!-- Branches -->
                     <section class="space-y-3">
                         <h2 class="text-[13px] font-semibold text-foreground">
-                            Branches
+                            Ramas
                         </h2>
                         <div
                             v-if="branches.length === 0"
                             class="rounded-md border border-dashed border-border bg-muted/30 px-3 py-3 text-[12px] text-muted-foreground"
                         >
-                            No branches yet — push to a repo this app can see
-                            and they'll show up here.
+                            Todavía no hay ramas. Haz push a un repositorio al
+                            que tenga acceso la app y aparecerán aquí.
                         </div>
                         <div
                             v-else
@@ -583,12 +629,12 @@ const { isAdmin } = useWorkspaceRole();
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Branch
+                                            Rama
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Repository
+                                            Repositorio
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
@@ -598,12 +644,12 @@ const { isAdmin } = useWorkspaceRole();
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Pusher
+                                            Autor del push
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Pushed
+                                            Último push
                                         </th>
                                     </tr>
                                 </thead>
@@ -642,7 +688,9 @@ const { isAdmin } = useWorkspaceRole();
                                             <span
                                                 v-if="branch.repo_full_name"
                                                 class="truncate font-mono text-[11.5px] text-muted-foreground"
-                                                >{{ branch.repo_full_name }}</span
+                                                >{{
+                                                    branch.repo_full_name
+                                                }}</span
                                             >
                                             <span
                                                 v-else
@@ -687,14 +735,14 @@ const { isAdmin } = useWorkspaceRole();
                     <!-- Pull requests -->
                     <section class="space-y-3">
                         <h2 class="text-[13px] font-semibold text-foreground">
-                            Pull requests
+                            PR
                         </h2>
                         <div
                             v-if="pulls.length === 0"
                             class="rounded-md border border-dashed border-border bg-muted/30 px-3 py-3 text-[12px] text-muted-foreground"
                         >
-                            No pull requests yet — open a PR on a repo this app
-                            can see and they'll show up here.
+                            Todavía no hay PR. Abre una en un repositorio al que
+                            tenga acceso la app y aparecerán aquí.
                         </div>
                         <div
                             v-else
@@ -713,27 +761,27 @@ const { isAdmin } = useWorkspaceRole();
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            State
+                                            Estado
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Branch
+                                            Rama
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Repository
+                                            Repositorio
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Author
+                                            Autor
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Opened
+                                            Apertura
                                         </th>
                                     </tr>
                                 </thead>
@@ -790,7 +838,7 @@ const { isAdmin } = useWorkspaceRole();
                                                 v-if="pr.draft"
                                                 class="inline-flex rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-muted-foreground uppercase ring-1 ring-border"
                                             >
-                                                Draft
+                                                Borrador
                                             </span>
                                             <span
                                                 v-else
@@ -818,9 +866,7 @@ const { isAdmin } = useWorkspaceRole();
                                             <span
                                                 class="truncate font-mono text-[11px] text-muted-foreground"
                                             >
-                                                {{
-                                                    pr.head_branch_name || '—'
-                                                }}
+                                                {{ pr.head_branch_name || '—' }}
                                                 <span
                                                     v-if="pr.base_ref"
                                                     class="text-muted-foreground/70"
@@ -863,13 +909,13 @@ const { isAdmin } = useWorkspaceRole();
                     <!-- Recent webhook activity -->
                     <section class="space-y-3">
                         <h2 class="text-[13px] font-semibold text-foreground">
-                            Recent webhook activity
+                            Actividad reciente de webhooks
                         </h2>
                         <div
                             v-if="events.length === 0"
                             class="rounded-md border border-dashed border-border bg-muted/30 px-3 py-3 text-[12px] text-muted-foreground"
                         >
-                            No webhooks received yet.
+                            Todavía no se ha recibido ningún webhook.
                         </div>
                         <div
                             v-else
@@ -883,32 +929,32 @@ const { isAdmin } = useWorkspaceRole();
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Event
+                                            Evento
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Repository
+                                            Repositorio
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Sender
+                                            Remitente
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Signature
+                                            Firma
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Status
+                                            Estado
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Received
+                                            Recibido
                                         </th>
                                     </tr>
                                 </thead>
@@ -955,37 +1001,37 @@ const { isAdmin } = useWorkspaceRole();
                                         <td class="h-9 px-3 py-1.5">
                                             <span
                                                 v-if="evt.signature_ok"
-                                                class="font-mono text-[12px] text-emerald-400"
-                                                aria-label="Signature OK"
+                                                class="font-mono text-[12px] text-success"
+                                                aria-label="Firma correcta"
                                                 >✓</span
                                             >
                                             <span
                                                 v-else
-                                                class="font-mono text-[12px] text-rose-400"
-                                                aria-label="Signature failed"
+                                                class="font-mono text-[12px] text-destructive"
+                                                aria-label="Firma no válida"
                                                 >✗</span
                                             >
                                         </td>
                                         <td class="h-9 px-3 py-1.5">
-                                            <div class="flex flex-col leading-tight">
+                                            <div
+                                                class="flex flex-col leading-tight"
+                                            >
                                                 <span
                                                     class="text-[11.5px]"
                                                     :class="
                                                         evt.processed_at
-                                                            ? 'text-emerald-400'
-                                                            : 'text-amber-400'
+                                                            ? 'text-success'
+                                                            : 'text-warning'
                                                     "
                                                 >
                                                     {{
                                                         evt.processed_at
-                                                            ? 'Processed'
-                                                            : 'Pending'
+                                                            ? 'Procesado'
+                                                            : 'Pendiente'
                                                     }}
                                                 </span>
                                                 <span
-                                                    v-if="
-                                                        evt.processing_error
-                                                    "
+                                                    v-if="evt.processing_error"
                                                     class="truncate text-[10.5px] text-muted-foreground"
                                                     :title="
                                                         evt.processing_error
@@ -1003,9 +1049,7 @@ const { isAdmin } = useWorkspaceRole();
                                         <td
                                             class="h-9 px-3 py-1.5 text-[12px] text-muted-foreground"
                                         >
-                                            {{
-                                                relativeTime(evt.received_at)
-                                            }}
+                                            {{ relativeTime(evt.received_at) }}
                                         </td>
                                     </tr>
                                 </tbody>
@@ -1016,13 +1060,13 @@ const { isAdmin } = useWorkspaceRole();
                     <!-- Recent PR activity -->
                     <section class="space-y-3">
                         <h2 class="text-[13px] font-semibold text-foreground">
-                            Recent pull request activity
+                            Actividad reciente de PR
                         </h2>
                         <div
                             v-if="recentPullRequests.length === 0"
                             class="rounded-md border border-dashed border-border bg-muted/30 px-3 py-3 text-[12px] text-muted-foreground"
                         >
-                            No pull requests linked yet.
+                            Todavía no hay PR vinculadas.
                         </div>
                         <div
                             v-else
@@ -1041,22 +1085,22 @@ const { isAdmin } = useWorkspaceRole();
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            State
+                                            Estado
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Branch
+                                            Rama
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Issue
+                                            Tarea
                                         </th>
                                         <th
                                             class="px-3 py-2 text-left text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                                         >
-                                            Opened
+                                            Apertura
                                         </th>
                                     </tr>
                                 </thead>

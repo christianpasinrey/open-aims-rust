@@ -740,7 +740,10 @@ async fn the_invitation_page_matches_php(app: Application) -> laravel::Result<()
 /// A mail of the fixture's kind, as the handlers queue it, compared with what PHP rendered.
 fn assert_mail_matches(email: &laravel::mail::Email, fixture_name: &str) {
     let rust = normalized(email, 0);
-    let php = php_mail(fixture_name);
+    let mut php = php_mail(fixture_name);
+    for part in ["subject", "text", "html"] {
+        php[part] = json!(support::normalize::in_our_words(php[part].as_str().unwrap()));
+    }
     let app_name = laravel::config().app.name.clone();
     assert_eq!(
         rust["subject"].as_str().unwrap().replace(&app_name, "<app_name>"),

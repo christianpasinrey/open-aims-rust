@@ -85,8 +85,8 @@ pub async fn store(form: ValidRequest<ResetPassword>) -> laravel::Result<Redirec
     })
     .await?;
     if !reset {
-        invalid!(email => INVALID_TOKEN);
+        invalid!(email => laravel::lang::get!(INVALID_TOKEN));
     }
 
-    Ok(Redirect::route(auth::create, ()).with("status", PASSWORD_RESET))
+    Ok(Redirect::route(auth::create, ()).with("status", laravel::lang::get!(PASSWORD_RESET)))
 }

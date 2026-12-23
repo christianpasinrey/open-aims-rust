@@ -697,6 +697,10 @@ pub async fn assert_planning_case(app: &Application, cases: &[Value], name: &str
         }
         return Ok(());
     }
-    assert_eq!(outcome.effects, case["effects"], "{name}: the database effects");
+    assert_eq!(
+        super::normalize::with_php_colors(&outcome.effects),
+        case["effects"],
+        "{name}: the database effects"
+    );
     Ok(())
 }

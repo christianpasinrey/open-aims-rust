@@ -44,24 +44,24 @@ async function copyBranch(): Promise<void> {
 function pillClass(state: string): string {
     switch (state) {
         case 'merged':
-            return 'bg-purple-500/15 text-purple-400 ring-1 ring-purple-500/30';
+            return 'bg-agent/15 text-agent ring-1 ring-agent/30';
         case 'closed':
-            return 'bg-rose-500/15 text-rose-400 ring-1 ring-rose-500/30';
+            return 'bg-destructive/15 text-destructive ring-1 ring-destructive/30';
         default:
-            return 'bg-emerald-500/15 text-emerald-400 ring-1 ring-emerald-500/30';
+            return 'bg-success/15 text-success ring-1 ring-success/30';
     }
 }
 
 function pillLabel(state: string): string {
     if (state === 'merged') {
-        return 'Merged';
+        return 'Fusionada';
     }
 
     if (state === 'closed') {
-        return 'Closed';
+        return 'Cerrada';
     }
 
-    return 'Open';
+    return 'Abierta';
 }
 </script>
 
@@ -70,7 +70,7 @@ function pillLabel(state: string): string {
         <div
             class="mb-1 text-[10px] font-medium tracking-wide text-muted-foreground uppercase"
         >
-            Pull requests
+            PR
             <span v-if="count > 0" class="ml-1 text-muted-foreground/70"
                 >· {{ count }}</span
             >
@@ -89,10 +89,10 @@ function pillLabel(state: string): string {
                         class="size-3.5 shrink-0"
                         :class="
                             pr.state === 'merged'
-                                ? 'text-purple-400'
+                                ? 'text-agent'
                                 : pr.state === 'closed'
-                                  ? 'text-rose-400'
-                                  : 'text-emerald-400'
+                                  ? 'text-destructive'
+                                  : 'text-success'
                         "
                     />
                     <span class="font-mono text-[11px] text-muted-foreground"
@@ -121,7 +121,7 @@ function pillLabel(state: string): string {
             v-else-if="branchName"
             class="rounded-md border border-dashed border-border bg-muted/30 px-3 py-2.5"
         >
-            <div class="text-[12px] text-muted-foreground">No PRs yet.</div>
+            <div class="text-[12px] text-muted-foreground">Aún no hay PR.</div>
             <div
                 class="mt-2 flex items-center gap-2 rounded bg-background/50 px-2 py-1.5"
             >
@@ -132,10 +132,10 @@ function pillLabel(state: string): string {
                 <button
                     type="button"
                     class="inline-flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-                    :aria-label="copied ? 'Copied' : 'Copy command'"
+                    :aria-label="copied ? 'Copiado' : 'Copiar comando'"
                     @click="copyBranch"
                 >
-                    <Check v-if="copied" class="size-3.5 text-emerald-400" />
+                    <Check v-if="copied" class="size-3.5 text-success" />
                     <Copy v-else class="size-3.5" />
                 </button>
             </div>

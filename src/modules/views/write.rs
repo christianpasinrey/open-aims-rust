@@ -141,7 +141,7 @@ pub async fn update(ws: CurrentWorkspace, Params(view): Params<String>, request:
         Sometimes::Present(Some(filters)) => Sometimes::Present(as_php_array(filters)),
         Sometimes::Present(None) => {
             return Err(InvalidInput::new()
-                .with("filters", "The filters field must be an array.")
+                .with("filters", laravel::lang::get!("The filters field must be an array."))
                 .into());
         }
     };

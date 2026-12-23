@@ -499,7 +499,7 @@ async fn the_project_write_routes_answer_and_write_like_php(app: Application) ->
             expected.as_object_mut().unwrap().remove("team_link_times");
             without_seeding_times(&mut actual);
             without_seeding_times(&mut expected);
-            if let Some(difference) = first_difference("", &actual, &expected) {
+            if let Some(difference) = first_difference("", &support::normalize::with_php_colors(&actual), &expected) {
                 panic!("{name}: the project and its rows afterwards differ from PHP's at {difference}");
             }
         }

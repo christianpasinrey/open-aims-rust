@@ -20,15 +20,15 @@ function relativeTime(iso: string | null): string {
     const d = new Date(iso).getTime();
     const diff = Math.max(0, Date.now() - d);
     const m = Math.floor(diff / 60000);
-    if (m < 1) return 'just now';
-    if (m < 60) return `${m}m ago`;
+    if (m < 1) return 'ahora mismo';
+    if (m < 60) return `hace ${m} min`;
     const h = Math.floor(m / 60);
-    if (h < 24) return `${h}h ago`;
+    if (h < 24) return `hace ${h} h`;
     const days = Math.floor(h / 24);
-    if (days < 30) return `${days}d ago`;
+    if (days < 30) return `hace ${days} d`;
     const months = Math.floor(days / 30);
-    if (months < 12) return `${months}mo ago`;
-    return `${Math.floor(months / 12)}y ago`;
+    if (months < 12) return `hace ${months} meses`;
+    return `hace ${Math.floor(months / 12)} años`;
 }
 
 function payloadString(key: string): string | undefined {
@@ -36,15 +36,15 @@ function payloadString(key: string): string | undefined {
     return typeof v === 'string' ? v : undefined;
 }
 
-const actorName = computed(() => props.activity.actor?.name ?? 'Someone');
+const actorName = computed(() => props.activity.actor?.name ?? 'Alguien');
 
 const STATE_LABELS: Record<string, string> = {
     backlog: 'Backlog',
-    planned: 'Planned',
-    started: 'In progress',
-    paused: 'Paused',
-    completed: 'Completed',
-    canceled: 'Canceled',
+    planned: 'Planificado',
+    started: 'En curso',
+    paused: 'En pausa',
+    completed: 'Completado',
+    canceled: 'Cancelado',
 };
 function stateLabel(key: string | undefined): string {
     if (!key) return '—';
@@ -73,26 +73,26 @@ function stateLabel(key: string | undefined): string {
             <span class="text-foreground">{{ actorName }}</span>
 
             <template v-if="activity.kind === 'created'">
-                <span> created the project</span>
+                <span> creó el proyecto</span>
             </template>
 
             <template v-else-if="activity.kind === 'name_changed'">
-                <span> renamed the project to </span>
+                <span> renombró el proyecto a </span>
                 <span class="text-foreground">{{
                     payloadString('to') ?? '—'
                 }}</span>
             </template>
 
             <template v-else-if="activity.kind === 'description_changed'">
-                <span> updated the description</span>
+                <span> actualizó la descripción</span>
             </template>
 
             <template v-else-if="activity.kind === 'state_changed'">
-                <span> changed status from </span>
+                <span> cambió el estado de </span>
                 <span class="text-foreground">{{
                     stateLabel(payloadString('from'))
                 }}</span>
-                <span> to </span>
+                <span> a </span>
                 <span class="text-foreground">{{
                     stateLabel(payloadString('to'))
                 }}</span>
@@ -100,7 +100,7 @@ function stateLabel(key: string | undefined): string {
 
             <template v-else-if="activity.kind === 'priority_changed'">
                 <span>
-                    set priority to
+                    cambió la prioridad a
                     <span class="text-foreground">{{
                         payloadString('to_label') ?? '—'
                     }}</span>
@@ -109,74 +109,74 @@ function stateLabel(key: string | undefined): string {
 
             <template v-else-if="activity.kind === 'lead_set'">
                 <span>
-                    set lead to
+                    asignó como responsable del proyecto a
                     <span class="text-foreground">{{
-                        payloadString('user_name') ?? 'someone'
+                        payloadString('user_name') ?? 'alguien'
                     }}</span>
                 </span>
             </template>
             <template v-else-if="activity.kind === 'lead_unset'">
-                <span> removed the project lead</span>
+                <span> quitó al responsable del proyecto</span>
             </template>
 
             <template v-else-if="activity.kind === 'start_date_changed'">
                 <span v-if="payloadString('to')">
-                    set start date to
+                    cambió la fecha de inicio a
                     <span class="text-foreground">{{
                         payloadString('to')
                     }}</span>
                 </span>
-                <span v-else> cleared the start date</span>
+                <span v-else> quitó la fecha de inicio</span>
             </template>
             <template v-else-if="activity.kind === 'target_date_changed'">
                 <span v-if="payloadString('to')">
-                    set target date to
+                    cambió la fecha objetivo a
                     <span class="text-foreground">{{
                         payloadString('to')
                     }}</span>
                 </span>
-                <span v-else> cleared the target date</span>
+                <span v-else> quitó la fecha objetivo</span>
             </template>
 
             <template v-else-if="activity.kind === 'milestone_added'">
-                <span> added milestone </span>
+                <span> añadió el hito </span>
                 <span class="text-foreground">{{
                     payloadString('milestone_name') ?? '—'
                 }}</span>
             </template>
 
             <template v-else-if="activity.kind === 'milestone_updated'">
-                <span> updated milestone </span>
+                <span> actualizó el hito </span>
                 <span class="text-foreground">{{
                     payloadString('milestone_name') ?? '—'
                 }}</span>
             </template>
 
             <template v-else-if="activity.kind === 'milestone_completed'">
-                <span> completed milestone </span>
+                <span> completó el hito </span>
                 <span class="text-foreground">{{
                     payloadString('milestone_name') ?? '—'
                 }}</span>
             </template>
 
             <template v-else-if="activity.kind === 'milestone_reopened'">
-                <span> reopened milestone </span>
+                <span> reabrió el hito </span>
                 <span class="text-foreground">{{
                     payloadString('milestone_name') ?? '—'
                 }}</span>
             </template>
 
             <template v-else-if="activity.kind === 'member_added'">
-                <span> added </span>
+                <span> añadió a </span>
                 <span class="text-foreground">{{
-                    payloadString('user_name') ?? 'someone'
+                    payloadString('user_name') ?? 'alguien'
                 }}</span>
-                <span> as a member</span>
+                <span> como miembro</span>
             </template>
             <template v-else-if="activity.kind === 'member_removed'">
-                <span> removed </span>
+                <span> quitó a </span>
                 <span class="text-foreground">{{
-                    payloadString('user_name') ?? 'someone'
+                    payloadString('user_name') ?? 'alguien'
                 }}</span>
             </template>
 
@@ -188,8 +188,8 @@ function stateLabel(key: string | undefined): string {
             >
                 <span>{{
                     activity.kind === 'label_added'
-                        ? ' added label '
-                        : ' removed label '
+                        ? ' añadió la etiqueta '
+                        : ' quitó la etiqueta '
                 }}</span>
                 <span
                     class="inline-flex items-center gap-1 rounded-full border border-border bg-card px-1.5 py-px text-[11px] text-foreground"
@@ -206,37 +206,37 @@ function stateLabel(key: string | undefined): string {
             </template>
 
             <template v-else-if="activity.kind === 'resource_added'">
-                <span> added resource </span>
+                <span> añadió el recurso </span>
                 <span class="text-foreground">{{
                     payloadString('resource_name') ?? '—'
                 }}</span>
             </template>
             <template v-else-if="activity.kind === 'resource_removed'">
-                <span> removed resource </span>
+                <span> quitó el recurso </span>
                 <span class="text-foreground">{{
                     payloadString('resource_name') ?? '—'
                 }}</span>
             </template>
 
             <template v-else-if="activity.kind === 'trashed'">
-                <span> moved the project to Trash</span>
+                <span> movió el proyecto a la papelera</span>
             </template>
             <template v-else-if="activity.kind === 'restored'">
-                <span> restored the project from Trash</span>
+                <span> restauró el proyecto de la papelera</span>
             </template>
 
             <template v-else-if="activity.kind === 'branch_linked'">
-                <span> linked branch </span>
+                <span> vinculó la rama </span>
                 <span class="font-mono text-foreground">{{
                     payloadString('branch_name') ?? '—'
                 }}</span>
             </template>
             <template v-else-if="activity.kind === 'branch_merged'">
-                <span> merged </span>
+                <span> fusionó </span>
                 <span class="font-mono text-foreground">{{
                     payloadString('branch_name') ?? '—'
                 }}</span>
-                <span v-if="payloadString('base_branch')"> into </span>
+                <span v-if="payloadString('base_branch')"> en </span>
                 <span
                     v-if="payloadString('base_branch')"
                     class="font-mono text-foreground"

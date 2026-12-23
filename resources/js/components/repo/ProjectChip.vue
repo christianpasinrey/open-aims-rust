@@ -17,7 +17,9 @@ const props = defineProps<{
     href?: string | null;
 }>();
 
-const hasHover = computed<boolean>(() => typeof props.slug === 'string' && props.slug.length > 0);
+const hasHover = computed<boolean>(
+    () => typeof props.slug === 'string' && props.slug.length > 0,
+);
 
 const store = useProjectPreview();
 const entry = computed(() =>
@@ -34,7 +36,7 @@ function fmtDate(iso: string | null): string {
     if (!iso) {
         return '';
     }
-    return new Date(iso).toLocaleDateString(undefined, {
+    return new Date(iso).toLocaleDateString('es-ES', {
         month: 'short',
         day: 'numeric',
     });
@@ -42,7 +44,12 @@ function fmtDate(iso: string | null): string {
 </script>
 
 <template>
-    <HoverCard v-if="hasHover" :open-delay="200" :close-delay="80" @update:open="onOpen">
+    <HoverCard
+        v-if="hasHover"
+        :open-delay="200"
+        :close-delay="80"
+        @update:open="onOpen"
+    >
         <HoverCardTrigger as-child>
             <component
                 :is="href ? Link : 'span'"
@@ -52,7 +59,12 @@ function fmtDate(iso: string | null): string {
                     href ? 'hover:bg-accent' : '',
                 ]"
             >
-                <ProjectIcon :icon="icon" :color="color" :size="14" rounded="sm" />
+                <ProjectIcon
+                    :icon="icon"
+                    :color="color"
+                    :size="14"
+                    rounded="sm"
+                />
                 <span class="truncate">{{ name }}</span>
             </component>
         </HoverCardTrigger>
@@ -66,7 +78,9 @@ function fmtDate(iso: string | null): string {
                         rounded="md"
                     />
                     <div class="min-w-0 flex-1">
-                        <div class="text-[13px] font-medium leading-snug text-foreground">
+                        <div
+                            class="text-[13px] leading-snug font-medium text-foreground"
+                        >
                             {{ entry.data.name }}
                         </div>
                         <p
@@ -80,37 +94,52 @@ function fmtDate(iso: string | null): string {
                 <div
                     class="mt-2.5 grid grid-cols-2 gap-y-1 border-t border-border/60 pt-2 text-[11.5px] text-muted-foreground"
                 >
-                    <span class="truncate">Status</span>
+                    <span class="truncate">Estado</span>
                     <span class="truncate text-right text-foreground">
                         {{ entry.data.state }}
                     </span>
-                    <span v-if="entry.data.lead" class="truncate">Lead</span>
-                    <span v-if="entry.data.lead" class="truncate text-right text-foreground">
+                    <span v-if="entry.data.lead" class="truncate"
+                        >Responsable</span
+                    >
+                    <span
+                        v-if="entry.data.lead"
+                        class="truncate text-right text-foreground"
+                    >
                         {{ entry.data.lead.name }}
                     </span>
-                    <span v-if="entry.data.target_date" class="truncate">Target</span>
+                    <span v-if="entry.data.target_date" class="truncate"
+                        >Fecha objetivo</span
+                    >
                     <span
                         v-if="entry.data.target_date"
                         class="truncate text-right text-foreground"
                     >
                         {{ fmtDate(entry.data.target_date) }}
                     </span>
-                    <span class="truncate">Issues</span>
+                    <span class="truncate">Tareas</span>
                     <span class="truncate text-right text-foreground">
-                        {{ entry.data.issues.completed }} / {{ entry.data.issues.total }}
-                        ({{ Math.round(entry.data.issues.progress * 100) }}%)
+                        {{ entry.data.issues.completed }} /
+                        {{ entry.data.issues.total }} ({{
+                            Math.round(entry.data.issues.progress * 100)
+                        }}%)
                     </span>
                 </div>
             </template>
             <template v-else-if="entry.status === 'error'">
-                <div class="text-[12px] text-muted-foreground">Could not load project.</div>
+                <div class="text-[12px] text-muted-foreground">
+                    No se pudo cargar el proyecto.
+                </div>
             </template>
             <template v-else>
                 <div class="flex items-start gap-2">
                     <div class="size-5 animate-pulse rounded bg-muted"></div>
                     <div class="flex-1">
-                        <div class="h-3 w-3/4 animate-pulse rounded bg-muted"></div>
-                        <div class="mt-1.5 h-3 w-1/2 animate-pulse rounded bg-muted"></div>
+                        <div
+                            class="h-3 w-3/4 animate-pulse rounded bg-muted"
+                        ></div>
+                        <div
+                            class="mt-1.5 h-3 w-1/2 animate-pulse rounded bg-muted"
+                        ></div>
                     </div>
                 </div>
             </template>

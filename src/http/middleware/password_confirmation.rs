@@ -26,7 +26,7 @@ pub async fn require_password(
     }
 
     if request.expects_json() {
-        let body = Json(json!({ "message": "Password confirmation required." }));
+        let body = Json(json!({ "message": laravel::lang::get!("Password confirmation required.") }));
         return Ok((StatusCode::LOCKED, body).into_response());
     }
 

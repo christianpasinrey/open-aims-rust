@@ -8,7 +8,7 @@ use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::{McpContext, ToolError};
 use crate::modules::issues::identifier;
 use crate::modules::issues::models::Issue;
-use crate::modules::teams::models::Team;
+use crate::modules::teams::models::{Team, WorkflowState};
 use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
 
 /// The identifier rule all three tools share (PHP's `Validator::make` first line).
@@ -71,6 +71,45 @@ pub fn not_found_since_lookup(error: laravel::Error, not_found: impl FnOnce() ->
     } else {
         error.into()
     }
+}
+
+/// The team's state called `typed` (the column ignores case and accents), or else its first state of
+/// the kind that word means: a team whose states are in Spanish still understands "Done", and one with
+/// its own names "hecha". The team's own names always win.
+pub async fn state(ws: &CurrentWorkspace, team_id: u64, typed: &str) -> laravel::Result<Option<WorkflowState>> {
+    let states = || ws.query::<WorkflowState>().filter(WorkflowState::team_id.eq(team_id));
+    let named = states()
+        .filter(WorkflowState::name.eq(typed))
+        .order_by(WorkflowState::id)
+        .first()
+        .await?;
+    if named.is_some() {
+        return Ok(named);
+    }
+    let Some(kind) = kind_meant_by(typed) else {
+        return Ok(None);
+    };
+    states()
+        .filter(WorkflowState::kind.eq(kind))
+        .order_by(WorkflowState::position)
+        .order_by(WorkflowState::id)
+        .first()
+        .await
+}
+
+fn kind_meant_by(word: &str) -> Option<&'static str> {
+    Some(match word.trim().to_lowercase().as_str() {
+        "hecho" | "hecha" | "terminado" | "terminada" | "completado" | "completada" | "finalizado" | "finalizada"
+        | "cerrado" | "cerrada" | "done" | "completed" => "completed",
+        "en curso" | "en progreso" | "empezado" | "empezada" | "iniciado" | "iniciada" | "started" | "in progress" => {
+            "started"
+        }
+        "pendiente" | "por hacer" | "todo" | "to do" | "unstarted" => "unstarted",
+        "backlog" => "backlog",
+        "por revisar" | "triage" => "triage",
+        "cancelado" | "cancelada" | "canceled" | "cancelled" => "canceled",
+        _ => return None,
+    })
 }
 
 #[cfg(test)]

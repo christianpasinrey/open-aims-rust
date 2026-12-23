@@ -9,8 +9,8 @@ defineOptions({
         h(
             AuthLayout,
             {
-                title: 'Authorize application',
-                description: 'An application is asking to use AIMS on your behalf.',
+                title: 'Autorizar aplicación',
+                description: 'Una aplicación pide permiso para usar AIMS en tu nombre.',
             },
             () => page,
         ),
@@ -33,7 +33,7 @@ function decide(decision: 'approve' | 'deny') {
 </script>
 
 <template>
-    <Head title="Authorize application" />
+    <Head title="Autorizar aplicación" />
 
     <div class="flex flex-col gap-4">
         <div
@@ -45,7 +45,7 @@ function decide(decision: 'approve' | 'deny') {
             <dl class="mt-3 flex flex-col gap-2">
                 <div>
                     <dt class="text-[12px] text-muted-foreground">
-                        Will send you back to
+                        El acceso se enviará a
                     </dt>
                     <!-- Scheme and host in full, never truncated: this is what the user must recognise. -->
                     <dd
@@ -64,19 +64,21 @@ function decide(decision: 'approve' | 'deny') {
                 </div>
                 <div>
                     <dt class="text-[12px] text-muted-foreground">
-                        Permission
+                        Permiso
                     </dt>
                     <dd data-test="scope">
                         <span class="font-mono text-[12px]">{{ scope }}</span>
-                        · use AIMS through the Model Context Protocol, as you
+                        · leer y modificar, a través de MCP, todo lo que tú puedes
+                        ver y editar en AIMS
                     </dd>
                 </div>
             </dl>
         </div>
 
         <p class="text-[12px] text-muted-foreground">
-            Only approve applications you started yourself. You can revoke
-            access later.
+            Si no has empezado tú esta conexión o no reconoces el destino,
+            cancela. Puedes retirar el acceso cuando quieras en «Conectar
+            asistentes».
         </p>
 
         <div class="flex gap-3">
@@ -87,7 +89,7 @@ function decide(decision: 'approve' | 'deny') {
                 class="inline-flex h-10 flex-1 items-center justify-center rounded-md border border-border bg-card text-[13px] font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-60"
                 @click="decide('deny')"
             >
-                Deny
+                Cancelar
             </button>
             <button
                 type="button"
@@ -96,7 +98,7 @@ function decide(decision: 'approve' | 'deny') {
                 class="inline-flex h-10 flex-1 items-center justify-center rounded-md bg-brand text-[13px] font-medium text-brand-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
                 @click="decide('approve')"
             >
-                Approve
+                Autorizar
             </button>
         </div>
     </div>

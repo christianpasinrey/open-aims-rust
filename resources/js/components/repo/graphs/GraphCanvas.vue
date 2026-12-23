@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { KIND_SIZE, nodeColor } from '@/lib/graphs';
+import {
+    CONTEXT_LABELS,
+    enumLabel,
+    KIND_LABELS,
+    KIND_SIZE,
+    nodeColor,
+} from '@/lib/graphs';
 import type { GraphData, GraphLinkData, GraphNodeData } from '@/lib/graphs';
 
 type SimNode = GraphNodeData & { x?: number; y?: number; z?: number };
@@ -139,7 +145,10 @@ function linkColorFor(link: SimLink): string {
 function tooltip(node: SimNode): string {
     const lines = [
         node.label,
-        node.kind + (node.context ? ` · ${node.context}` : ''),
+        enumLabel(KIND_LABELS, node.kind) +
+            (node.context
+                ? ` · ${enumLabel(CONTEXT_LABELS, node.context)}`
+                : ''),
     ];
 
     if (node.file && node.kind !== 'file') {
@@ -271,11 +280,8 @@ async function build(): Promise<void> {
         graph.graphData(cloneData());
         instance = graph;
         window.setTimeout(() => instance?.zoomToFit(600, 40), 900);
-    } catch (error) {
-        failed.value =
-            error instanceof Error
-                ? error.message
-                : 'The graph could not be drawn.';
+    } catch {
+        failed.value = 'No se pudo dibujar el grafo.';
     } finally {
         if (token === buildToken) {
             loading.value = false;
@@ -376,7 +382,7 @@ watch([() => props.highlight, () => props.selectedId], refreshStyles);
             v-if="loading"
             class="pointer-events-none absolute inset-0 flex items-center justify-center text-[12.5px] text-muted-foreground"
         >
-            Drawing graph…
+            Dibujando el grafo…
         </div>
         <div
             v-else-if="failed"

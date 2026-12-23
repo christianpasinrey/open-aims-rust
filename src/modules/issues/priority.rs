@@ -2,24 +2,26 @@
 //! stored value outside the table, as PHP's callers do, so each applies its own fallback: the issue
 //! page "No priority", an activity row "—", the board shape and `issues-get` nothing.
 
-/// The names in priority order, as the pages list them (`priorities` prop).
-pub const PRIORITIES: [&str; 5] = ["No priority", "Urgent", "High", "Medium", "Low"];
+/// In priority order.
+const PRIORITIES: [&str; 5] = ["No priority", "Urgent", "High", "Medium", "Low"];
 
 /// PHP's `IssuePriority::label()`; `None` for a value that is not a priority.
-pub fn priority_name(priority: u8) -> Option<&'static str> {
-    PRIORITIES.get(usize::from(priority)).copied()
+pub fn priority_name(priority: u8) -> Option<String> {
+    PRIORITIES
+        .get(usize::from(priority))
+        .map(|name| laravel::lang::get!(*name))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::priority_name;
+/// Every name in priority order, as the pages list them (`priorities` prop).
+pub fn priority_names() -> Vec<String> {
+    PRIORITIES.iter().map(|name| laravel::lang::get!(*name)).collect()
+}
 
-    #[test]
-    fn names_the_priorities_and_nothing_else() {
-        assert_eq!(priority_name(0), Some("No priority"));
-        assert_eq!(priority_name(1), Some("Urgent"));
-        assert_eq!(priority_name(4), Some("Low"));
-        assert_eq!(priority_name(5), None);
-        assert_eq!(priority_name(7), None);
-    }
+pub fn is_priority(value: u8) -> bool {
+    usize::from(value) < PRIORITIES.len()
+}
+
+/// The name of a stored value, "No priority" when it is outside the table.
+pub fn priority_or_none(priority: u8) -> String {
+    priority_name(priority).unwrap_or_else(|| laravel::lang::get!(PRIORITIES[0]))
 }

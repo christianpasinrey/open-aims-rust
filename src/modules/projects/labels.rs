@@ -121,13 +121,13 @@ pub async fn store(ws: CurrentWorkspace, Params(slug): Params<String>, request: 
     match outcome {
         LabelAttach::UnknownLabel => {
             return Err(InvalidInput::new()
-                .with("label_id", "The selected label id is invalid.")
+                .with("label_id", laravel::lang::get!("The selected label id is invalid."))
                 .into());
         }
         LabelAttach::NotOnProjectTeams => {
             return Err(laravel::abort_with(
                 403,
-                "Label does not belong to one of the project teams.",
+                laravel::lang::get!("Label does not belong to one of the project teams."),
             ));
         }
         LabelAttach::Attached | LabelAttach::AlreadyAttached => {}

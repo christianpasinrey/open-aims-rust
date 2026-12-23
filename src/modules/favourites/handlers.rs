@@ -145,7 +145,7 @@ async fn own_favourite(ws: &CurrentWorkspace, raw: &str) -> laravel::Result<User
         }
         None => None,
     };
-    found.ok_or_else(|| laravel::abort_with(404, NOT_FOUND))
+    found.ok_or_else(|| laravel::abort_with(404, laravel::lang::get!(NOT_FOUND)))
 }
 
 #[laravel::input]
@@ -175,7 +175,7 @@ pub async fn update(ws: CurrentWorkspace, Params(id): Params<String>, request: R
         Sometimes::Present(order) => Sometimes::Present(u32::try_from(order).map_err(|_| {
             InvalidInput::new().with(
                 "sort_order",
-                "The sort order field must not be greater than 4294967295.",
+                laravel::lang::get!("The sort order field must not be greater than 4294967295."),
             )
         })?),
         Sometimes::Missing => Sometimes::Missing,
@@ -183,7 +183,7 @@ pub async fn update(ws: CurrentWorkspace, Params(id): Params<String>, request: R
     // Removed since the read above (a toggle, another tab): `404 Favourite not found.` (final review m1).
     ws.update(&favourite, FavouriteChanges { sort_order })
         .await
-        .map_err(|error| gone_since_read(error, || laravel::abort_with(404, NOT_FOUND)))?;
+        .map_err(|error| gone_since_read(error, || laravel::abort_with(404, laravel::lang::get!(NOT_FOUND))))?;
     Ok(Redirect::back())
 }
 
@@ -205,7 +205,7 @@ pub async fn destroy(ws: CurrentWorkspace, Params(id): Params<String>) -> larave
             .filter(UserFavourite::id.eq(favourite.id) & UserFavourite::user_id.eq(ws.user_id()))
             .first()
             .await?
-            .ok_or_else(|| laravel::abort_with(404, NOT_FOUND))?;
+            .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!(NOT_FOUND)))?;
         ws.force_delete(&favourite).await?;
         if let (true, Some(view)) = (favourite.kind == "view", favourite.target_id) {
             set_favorite_flag(&ws, view, Some(false)).await?;

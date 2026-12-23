@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { Diamond } from 'lucide-vue-next';
+import { computed } from 'vue';
 import { resolveEmoji } from '@/lib/emoji';
+import { ENTITY_COLOR } from '@/lib/palette';
 
 const props = withDefaults(
     defineProps<{
@@ -14,11 +15,17 @@ const props = withDefaults(
 );
 
 const emoji = computed<string | null>(() => resolveEmoji(props.icon ?? null));
-const tint = computed<string>(() => props.color ?? '#6366f1');
+const tint = computed<string>(() => props.color ?? ENTITY_COLOR);
 
 const radiusClass = computed<string>(() => {
-    if (props.rounded === 'sm') return 'rounded';
-    if (props.rounded === 'lg') return 'rounded-lg';
+    if (props.rounded === 'sm') {
+        return 'rounded';
+    }
+
+    if (props.rounded === 'lg') {
+        return 'rounded-lg';
+    }
+
     return 'rounded-md';
 });
 
@@ -42,7 +49,8 @@ const fontSize = computed<number>(() => Math.round(props.size * 0.62));
             v-if="emoji"
             class="relative leading-none"
             :style="{ fontSize: `${fontSize}px` }"
-        >{{ emoji }}</span>
+            >{{ emoji }}</span
+        >
         <Diamond
             v-else
             class="relative"

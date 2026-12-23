@@ -2,7 +2,8 @@
 import { router } from '@inertiajs/vue3';
 import { Loader2 } from 'lucide-vue-next';
 import { ref } from 'vue';
-import { useUserSearch, type UserSearchResult } from '@/composables/useUserSearch';
+import { useUserSearch } from '@/composables/useUserSearch';
+import type { UserSearchResult } from '@/composables/useUserSearch';
 
 const { query, results, loading } = useUserSearch();
 
@@ -19,7 +20,9 @@ function isInvited(row: UserSearchResult): boolean {
 }
 
 function invite(row: UserSearchResult): void {
-    if (isInvited(row)) return;
+    if (isInvited(row)) {
+        return;
+    }
 
     router.post(
         '/workspace/invitations',
@@ -28,10 +31,16 @@ function invite(row: UserSearchResult): void {
             preserveScroll: true,
             onSuccess: () => {
                 errorMessage.value = null;
-                locallyInvited.value = new Set([...locallyInvited.value, row.email]);
+                locallyInvited.value = new Set([
+                    ...locallyInvited.value,
+                    row.email,
+                ]);
             },
             onError: (errors) => {
-                errorMessage.value = (errors.email ?? errors.role ?? errors.invitation ?? 'No se pudo invitar.') as string;
+                errorMessage.value = (errors.email ??
+                    errors.role ??
+                    errors.invitation ??
+                    'No se ha podido invitar.') as string;
             },
         },
     );
@@ -54,7 +63,7 @@ function invite(row: UserSearchResult): void {
             <input
                 v-model="query"
                 type="text"
-                placeholder="Buscar miembros de tus espacios por nombre o email…"
+                placeholder="Buscar personas de tus espacios por nombre o correo…"
                 class="h-9 min-w-0 flex-1 rounded-md border border-border bg-card px-3 text-[13px] text-foreground placeholder:text-muted-foreground/60 focus:border-ring focus:ring-2 focus:ring-ring/30 focus:outline-none"
             />
         </div>
@@ -69,15 +78,22 @@ function invite(row: UserSearchResult): void {
         </div>
 
         <!-- Results list -->
-        <ul v-else-if="results.length" class="divide-y divide-border rounded-md border border-border">
+        <ul
+            v-else-if="results.length"
+            class="divide-y divide-border rounded-md border border-border"
+        >
             <li
                 v-for="row in results"
                 :key="row.id"
                 class="flex items-center justify-between gap-3 px-3 py-2.5 text-[13px]"
             >
                 <div class="min-w-0 flex-1">
-                    <p class="truncate font-medium text-foreground">{{ row.name }}</p>
-                    <p class="truncate text-[12px] text-muted-foreground">{{ row.email }}</p>
+                    <p class="truncate font-medium text-foreground">
+                        {{ row.name }}
+                    </p>
+                    <p class="truncate text-[12px] text-muted-foreground">
+                        {{ row.email }}
+                    </p>
                 </div>
 
                 <span
@@ -109,6 +125,8 @@ function invite(row: UserSearchResult): void {
         </p>
 
         <!-- Invite error feedback -->
-        <p v-if="errorMessage" class="text-sm text-red-500">{{ errorMessage }}</p>
+        <p v-if="errorMessage" class="text-sm text-destructive">
+            {{ errorMessage }}
+        </p>
     </div>
 </template>

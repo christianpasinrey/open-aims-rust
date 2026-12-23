@@ -59,7 +59,7 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
         }
     };
     let Some(user) = user.filter(|_| matches) else {
-        invalid!(email => "These credentials do not match our records.");
+        invalid!(email => laravel::lang::get!("These credentials do not match our records."));
     };
 
     let request = login.request();
@@ -107,7 +107,7 @@ pub(crate) async fn sign_in(
         return Ok(SignIn::Authenticated);
     }
     if two_factor::secret(user).is_err() {
-        invalid!(email => two_factor::UNUSABLE);
+        invalid!(email => laravel::lang::get!(two_factor::UNUSABLE));
     }
 
     // A fresh id, so a session id planted before this step never holds the pending login...

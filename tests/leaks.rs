@@ -2217,14 +2217,14 @@ async fn leak_issue_resources_with_identifiers_and_ids_of_another_workspace(app:
 mod inbox_and_raw_plans {
     use crate::support::{join, two_workspaces};
     use app::models::User;
-    use app::modules::issues::models::{Comment, Issue};
+    use app::modules::issues::models::{Comment, Issue, IssueActivity};
     use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
     use app::modules::projects::models::Project;
     use app::modules::teams::models::{IssueLabel, Label};
     use laravel::db;
     use laravel::model::{create, update};
     use laravel::testing::prelude::*;
-    use serde_json::Value;
+    use serde_json::{Value, json};
 
     fn props(response: &laravel::testing::TestResponse) -> serde_json::Map<String, Value> {
         let page = response.assert_inertia();
@@ -2242,6 +2242,22 @@ mod inbox_and_raw_plans {
             .title("Secret of B")
             .assignee_user_id(a.user.id)
             .await?;
+        // Someone else worked on it, and (corrupt) an activity of A's issue names B's state and user.
+        for (issue_id, kind, payload) in [
+            (secret.id, "title_changed", json!({ "to": "Secret of B" })),
+            (
+                a.issues[1].id,
+                "status_changed",
+                json!({ "to": { "id": b.states[3].id, "name": "B secret state" } }),
+            ),
+            (
+                a.issues[2].id,
+                "assigned",
+                json!({ "user_id": b.user.id, "user_name": b.user.name }),
+            ),
+        ] {
+            create!(IssueActivity::factory() { issue_id: issue_id, kind: kind, payload: payload }).await?;
+        }
         // B's person comments on B's issue, and (corrupt) on A's issue.
         create!(Comment::factory() { issue_id: secret.id, user_id: b.user.id, body: "B comment on B" }).await?;
         create!(Comment::factory() { issue_id: a.issues[0].id, user_id: b.user.id, body: "from outside" }).await?;
@@ -2259,18 +2275,22 @@ mod inbox_and_raw_plans {
             titles.iter().all(|title| title.starts_with("AAA-")),
             "only A's issues: {titles:?}"
         );
-        assert_eq!(
-            props(&response)["counts"]["assigned"],
-            0,
-            "B's issue is not an assigned entry"
-        );
         let text = response.text();
-        for forbidden in ["Secret of B", "B comment on B", &b.user.email, &b.user.name] {
+        for forbidden in [
+            "Secret of B",
+            "B comment on B",
+            "B secret state",
+            &b.user.email,
+            &b.user.name,
+        ] {
             assert!(!text.contains(forbidden), "the page names {forbidden}");
         }
 
-        // A's own rows are there: three created entries, and the comment of the outsider with no actor.
-        assert_eq!(feed.iter().filter(|entry| entry["kind"] == "created").count(), 3);
+        // A's own rows are there: the two activities, and the comment of the outsider with no actor.
+        assert_eq!(feed.len(), 3);
+        let says = |kind: &str| feed.iter().find(|entry| entry["kind"] == kind).unwrap()["summary"].clone();
+        assert_eq!(says("status_changed"), "moved it to another state");
+        assert_eq!(says("assigned"), "assigned it to someone else");
         let outside = feed
             .iter()
             .find(|entry| entry["kind"] == "commented")
@@ -2286,15 +2306,18 @@ mod inbox_and_raw_plans {
         let leaver = User::factory().create().await?;
         join(&a.workspace, &leaver, "member").await?;
         create!(Comment::factory() { issue_id: a.issues[0].id, user_id: leaver.id, body: "bye" }).await?;
-        let mut issue = Issue::factory()
+        let issue = Issue::factory()
             .in_team(&a.team, &a.states[1], &leaver)
             .create()
             .number(20)
             .title("By the leaver")
             .assignee_user_id(a.user.id)
             .await?;
-        update!(issue {
-            title: "By the leaver, edited"
+        create!(IssueActivity::factory() {
+            issue_id: issue.id,
+            actor_user_id: leaver.id,
+            kind: "assigned",
+            payload: json!({ "user_id": a.user.id, "user_name": a.user.name }),
         })
         .await?;
 
@@ -2484,6 +2507,7 @@ mod inbox_and_raw_plans {
             .title("A issue of B team")
             .assignee_user_id(a.user.id)
             .await?;
+        create!(IssueActivity::factory() { issue_id: corrupt.id }).await?;
         let (corrupt_id, state_id, team_id) = (corrupt.id, b.states[1].id, b.team.id);
         db::query!("UPDATE issues SET team_id = {team_id}, workflow_state_id = {state_id} WHERE id = {corrupt_id}")
             .statement()
@@ -2650,7 +2674,7 @@ async fn leak_mcp_board_issue(app: Application) -> laravel::Result<()> {
 
 #[laravel::test]
 async fn leak_mcp_inbox_list(app: Application) -> laravel::Result<()> {
-    use app::modules::issues::models::Comment;
+    use app::modules::issues::models::{Comment, IssueActivity};
     use support::mcp::{call_tool, text};
 
     let data = support::php_dataset::php_dataset(&app).await?;
@@ -2661,6 +2685,9 @@ async fn leak_mcp_inbox_list(app: Application) -> laravel::Result<()> {
         .update()
         .await?;
     create!(Comment::factory() { issue_id: b_issue, user_id: data.b.user.id, body: "secret of B" }).await?;
+
+    // The app itself moved ENG-1, which is A's.
+    create!(IssueActivity::factory() { issue_id: data.a.issues[0].id }).await?;
 
     let own = call_tool(&app, &data.a.user, "inbox-list", json!({})).await;
     assert!(text(&own).contains("ENG-1"));

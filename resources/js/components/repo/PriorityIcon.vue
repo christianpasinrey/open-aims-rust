@@ -16,9 +16,9 @@ const p = computed<number>(() => {
     return [0, 1, 2, 3, 4].includes(v) ? v : 0;
 });
 
-// repo's actual values: 1=Urgent, 2=High, 3=Medium, 4=Low, 0=No priority.
-// Bars: indices 0,1,2 (short to tall). Filled count by priority.
-const filledCount = computed<number>(() => {
+// Valores: 1=Urgente, 2=Alta, 3=Media, 4=Baja, 0=Sin prioridad.
+// Alta/media/baja: fila de tres puntos, encendidos según la prioridad.
+const litCount = computed<number>(() => {
     switch (p.value) {
         case 2:
             return 3;
@@ -33,18 +33,16 @@ const filledCount = computed<number>(() => {
 
 const accent = computed<string>(() => {
     switch (p.value) {
-        case 1:
-            return '#f87171'; // urgent — handled separately as filled box
         case 2:
-            return '#f97316';
+            return '#e0702b';
         case 3:
-            return '#f59e0b';
-        case 4:
-            return '#a1a1aa';
+            return '#d9a227';
         default:
-            return '#a1a1aa';
+            return '#8a837d';
     }
 });
+
+const dots = [2.6, 7, 11.4];
 </script>
 
 <template>
@@ -59,83 +57,50 @@ const accent = computed<string>(() => {
         :title="title"
         class="shrink-0"
     >
-        <!-- URGENT: filled red rounded square with exclamation mark -->
+        <!-- URGENTE: rombo relleno con exclamación -->
         <template v-if="p === 1">
-            <rect x="1" y="1" width="12" height="12" rx="2.5" fill="#ef4444" />
             <rect
-                x="6.4"
-                y="3.4"
-                width="1.2"
-                height="5"
-                rx="0.6"
-                fill="white"
+                x="2.2"
+                y="2.2"
+                width="9.6"
+                height="9.6"
+                rx="2.2"
+                transform="rotate(45 7 7)"
+                fill="#d93f2b"
             />
             <rect
-                x="6.4"
-                y="9.4"
-                width="1.2"
-                height="1.4"
-                rx="0.6"
+                x="6.35"
+                y="3.6"
+                width="1.3"
+                height="4.4"
+                rx="0.65"
                 fill="white"
             />
+            <circle cx="7" cy="9.9" r="0.8" fill="white" />
         </template>
 
-        <!-- NO PRIORITY: three short horizontal dashes -->
+        <!-- SIN PRIORIDAD: un guion tenue -->
         <template v-else-if="p === 0">
             <rect
-                x="2"
-                y="6.4"
-                width="2.6"
-                height="1.2"
-                rx="0.6"
-                fill="#a1a1aa"
-            />
-            <rect
-                x="5.7"
-                y="6.4"
-                width="2.6"
-                height="1.2"
-                rx="0.6"
-                fill="#a1a1aa"
-            />
-            <rect
-                x="9.4"
-                y="6.4"
-                width="2.6"
-                height="1.2"
-                rx="0.6"
-                fill="#a1a1aa"
+                x="3"
+                y="6.3"
+                width="8"
+                height="1.4"
+                rx="0.7"
+                fill="#a8a29e"
             />
         </template>
 
-        <!-- LOW / MEDIUM / HIGH: 3 vertical bars, filled by priority -->
+        <!-- ALTA / MEDIA / BAJA: tres puntos, encendidos de izquierda a derecha -->
         <template v-else>
-            <rect
-                x="1.5"
-                y="9"
-                width="2.5"
-                height="3.5"
-                rx="0.6"
-                :fill="filledCount >= 1 ? accent : '#52525b'"
-                :opacity="filledCount >= 1 ? 1 : 0.45"
-            />
-            <rect
-                x="5.75"
-                y="6"
-                width="2.5"
-                height="6.5"
-                rx="0.6"
-                :fill="filledCount >= 2 ? accent : '#52525b'"
-                :opacity="filledCount >= 2 ? 1 : 0.45"
-            />
-            <rect
-                x="10"
-                y="3"
-                width="2.5"
-                height="9.5"
-                rx="0.6"
-                :fill="filledCount >= 3 ? accent : '#52525b'"
-                :opacity="filledCount >= 3 ? 1 : 0.45"
+            <circle
+                v-for="(cx, i) in dots"
+                :key="cx"
+                :cx="cx"
+                cy="7"
+                r="1.8"
+                :fill="i < litCount ? accent : '#a8a29e'"
+                :opacity="i < litCount ? 1 : 0.35"
             />
         </template>
     </svg>

@@ -151,6 +151,50 @@ export const CONTEXT_COLORS: Record<string, string> = {
     other: '#94a3b8',
 };
 
+/** Display names (Spanish) for the enum values shown in the graph UI. */
+export const CONTEXT_LABELS: Record<string, string> = {
+    backend: 'backend',
+    frontend: 'frontend',
+    tests: 'pruebas',
+    database: 'base de datos',
+    infra: 'infraestructura',
+    config: 'configuración',
+    docs: 'documentación',
+    other: 'otros',
+};
+
+export const KIND_LABELS: Record<string, string> = {
+    file: 'archivo',
+    class: 'clase',
+    function: 'función',
+    resource: 'recurso',
+};
+
+export const STAGE_LABELS: Record<string, string> = {
+    planned: 'planificado',
+    implemented: 'implementado',
+    observed: 'observado',
+};
+
+export const CHANGE_LABELS: Record<string, string> = {
+    added: 'añadido',
+    modified: 'modificado',
+    removed: 'eliminado',
+    read: 'lectura',
+};
+
+/** Label for an enum value, falling back to the raw value. */
+export function enumLabel(
+    labels: Record<string, string>,
+    value: string | null | undefined,
+): string {
+    if (!value) {
+        return '';
+    }
+
+    return labels[value] ?? value;
+}
+
 export const RESOURCE_COLOR = '#f97316';
 
 /** Relative node size: files are hubs, functions are leaves. */
@@ -162,10 +206,8 @@ export const KIND_SIZE: Record<GraphKind, number> = {
 };
 
 export const STAGE_CLASSES: Record<GraphStage, string> = {
-    planned:
-        'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400',
-    implemented:
-        'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+    planned: 'border-warning/40 bg-warning/10 text-warning ',
+    implemented: 'border-success/40 bg-success/10 text-success ',
     observed: 'border-border bg-muted text-muted-foreground',
 };
 

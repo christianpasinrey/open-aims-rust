@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import { ENTITY_COLOR } from '@/lib/palette';
 
 const page = usePage();
 
@@ -16,16 +17,19 @@ const workspace = computed<WorkspaceProp>(() => {
     return ws ?? {};
 });
 
-const workspaceName = computed<string>(
-    () => workspace.value.name ?? 'AIMS',
-);
+const workspaceName = computed<string>(() => workspace.value.name ?? 'AIMS');
 
 // Two-letter initials. Single-word names → first two chars uppercased.
 // Multi-word names → first letter of first two words. repo's convention.
 const initials = computed<string>(() => {
     const name = workspaceName.value.trim();
-    if (!name) return 'D';
+
+    if (!name) {
+        return 'D';
+    }
+
     const parts = name.split(/\s+/).filter(Boolean);
+
     if (parts.length >= 2) {
         return (parts[0]!.charAt(0) + parts[1]!.charAt(0)).toUpperCase();
     }
@@ -33,7 +37,7 @@ const initials = computed<string>(() => {
     return name.slice(0, 2).toUpperCase();
 });
 
-const color = computed<string>(() => workspace.value.color ?? '#a855f7');
+const color = computed<string>(() => workspace.value.color ?? ENTITY_COLOR);
 const logoUrl = computed<string | null>(() => workspace.value.logo_url ?? null);
 
 const displayName = computed<string>(() => workspaceName.value.toLowerCase());
@@ -42,7 +46,7 @@ const displayName = computed<string>(() => workspaceName.value.toLowerCase());
 <template>
     <span
         v-if="!logoUrl"
-        class="flex aspect-square size-7 shrink-0 items-center justify-center rounded-full text-[10.5px] font-semibold text-white tracking-tight"
+        class="flex aspect-square size-7 shrink-0 items-center justify-center rounded-full text-[10.5px] font-semibold tracking-tight text-white"
         :style="{ backgroundColor: color }"
     >
         {{ initials }}

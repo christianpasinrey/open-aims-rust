@@ -7,18 +7,19 @@ mod support;
 
 use std::collections::HashMap;
 
+use app::core::text::strip_tags;
 use app::models::User;
-use app::modules::issues::inbox::{snippet, strip_tags};
+use app::modules::issues::inbox_feed::snippet;
 use app::modules::issues::models::{Comment, Issue};
 use app::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use laravel::model::{create, update};
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
-use serde_json::{Map, Value, json};
-use support::join;
+use serde_json::{Value, json};
 use support::normalize::normalize;
 use support::php_dump::php_dump_dataset;
+use support::{WsFixture, join, two_workspaces};
 
 fn app_named_like_php() -> Application {
     app::testing::configure()
@@ -211,20 +212,20 @@ fn fixture(name: &str) -> Value {
         .expect("the fixture is valid JSON")
 }
 
-/// `{component, props: {feed?, counts, preview}}` as the section dumped it, normalised.
-fn page_document(response: &TestResponse, with_feed: bool) -> Value {
+/// `{component, preview}`: the feed and its counts are not PHP's any more (the fork's inbox), the
+/// previewed issue is.
+fn preview_document(component: &str, props: &Value) -> Value {
+    normalize(&json!({ "component": component, "preview": props.get("preview") }))
+}
+
+fn previewed(response: &TestResponse) -> Value {
     let page = response.assert_inertia();
-    let page = page.page();
-    let mut props = Map::new();
-    if with_feed {
-        props.insert("feed".to_owned(), page.props["feed"].clone());
-    }
-    props.insert("counts".to_owned(), page.props["counts"].clone());
-    props.insert(
-        "preview".to_owned(),
-        page.props.get("preview").cloned().unwrap_or(Value::Null),
-    );
-    normalize(&json!({ "component": page.component, "props": props }))
+    let props = json!({ "preview": page.page().props.get("preview") });
+    preview_document(&page.page().component, &props)
+}
+
+fn expected_preview(page: &Value) -> Value {
+    preview_document(page["component"].as_str().unwrap(), &page["props"])
 }
 
 fn assert_same(actual: &Value, expected: &Value, what: &str) {
@@ -234,29 +235,6 @@ fn assert_same(actual: &Value, expected: &Value, what: &str) {
         serde_json::to_string_pretty(expected).unwrap(),
         "{what}: same values, but the keys are not in PHP's order"
     );
-}
-
-#[laravel::test(app = app_named_like_php)]
-async fn the_inbox_matches_the_php_contract(app: Application) -> laravel::Result<()> {
-    let world = World::new(&app).await?;
-    let ada = &world.users["ada"];
-
-    let response = app.get("/inbox").acting_as(ada).await;
-    response.assert_ok();
-    assert_same(
-        &page_document(&response, true),
-        &fixture("inertia-inbox.json"),
-        "GET /inbox",
-    );
-
-    let response = app.get("/inbox?preview=ENG-1").acting_as(ada).await;
-    response.assert_ok();
-    assert_same(
-        &page_document(&response, true),
-        &fixture("inertia-inbox-preview.json"),
-        "GET /inbox?preview=ENG-1",
-    );
-    Ok(())
 }
 
 /// PHP's `parse_str` turns an unclosed `[` into `_`: `preview[=y` is the variable `preview_`, so it
@@ -296,8 +274,7 @@ async fn every_inbox_case_matches_the_php_contract(app: Application) -> laravel:
         let who = &world.users[case["as"].as_str().unwrap()];
         let response = app.get(case["uri"].as_str().unwrap()).acting_as(who).await;
         response.assert_ok();
-        let with_feed = case["page"]["props"].get("feed").is_some();
-        assert_same(&page_document(&response, with_feed), &case["page"], name);
+        assert_same(&previewed(&response), &expected_preview(&case["page"]), name);
     }
     Ok(())
 }
@@ -357,74 +334,155 @@ async fn the_inbox_page_renders_for_a_member(app: Application) -> laravel::Resul
     let page = response.assert_inertia();
     assert_eq!(page.page().component, "inbox/Index");
     assert_eq!(page.page().props["feed"], json!([]));
-    assert_eq!(
-        page.page().props["counts"],
-        json!({ "total": 0, "assigned": 0, "comments": 0 })
-    );
+    assert_eq!(page.page().props["counts"], json!({ "total": 0, "unread": 0 }));
     assert_eq!(page.page().props["preview"], Value::Null);
     Ok(())
 }
 
-#[laravel::test]
-async fn an_assigned_issue_is_an_assigned_entry(app: Application) -> laravel::Result<()> {
-    let (a, _b) = php_dump_dataset(&app).await?;
-    let response = app.get("/inbox").acting_as(&a.user).await;
-    let feed = response.assert_inertia().page().props["feed"].clone();
-    let kinds: Vec<_> = feed
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["kind"].as_str().unwrap())
-        .collect();
-    // The newest first: ENG-3 and ENG-2 are hers but unassigned, ENG-1 is assigned to her.
-    assert_eq!(kinds, ["created", "created", "assigned"]);
-    assert_eq!(feed[0]["issue"]["identifier"], "ENG-3");
-    Ok(())
+/// A workspace with `a.user` and another member, `other`.
+async fn with_other(app: &Application) -> laravel::Result<(WsFixture, User)> {
+    let (a, _b) = two_workspaces(app).await?;
+    let other = create!(User::factory() { name: "Olga" }).await?;
+    join(&a.workspace, &other, "member").await?;
+    Ok((a, other))
+}
+
+async fn inbox(app: &Application, user: &User) -> (Value, Value) {
+    let response = app.get("/inbox").acting_as(user).await;
+    let page = response.assert_inertia();
+    (page.page().props["feed"].clone(), page.page().props["counts"].clone())
+}
+
+async fn patch(app: &Application, user: &User, issue: &str, changes: Value) {
+    let response = app
+        .patch(format!("/issues/{issue}"))
+        .acting_as(user)
+        .json(changes)
+        .await;
+    assert!(
+        response.status().is_redirection() || response.status().is_success(),
+        "{}",
+        response.text()
+    );
 }
 
 #[laravel::test]
-async fn an_issue_created_for_someone_else_is_a_created_entry(app: Application) -> laravel::Result<()> {
-    let (a, _b) = php_dump_dataset(&app).await?;
-    let other = User::factory().create().await?;
-    join(&a.workspace, &other, "member").await?;
+async fn an_assignment_by_someone_else_is_unread_and_says_so(app: Application) -> laravel::Result<()> {
+    let (a, other) = with_other(&app).await?;
     Issue::factory()
-        .in_team(&a.team, a.state("Backlog"), &a.user)
+        .in_team(&a.team, &a.states[1], &other)
         .create()
         .number(9)
-        .title("mine but theirs")
-        .assignee_user_id(other.id)
+        .title("do me")
         .await?;
-    app.travel_to("2026-01-16T09:00:00Z".parse::<Timestamp>().unwrap());
-    let mut issue = a.issues[2].clone();
-    update!(issue { title: "touched" }).await?;
-    let response = app.get("/inbox").acting_as(&a.user).await;
-    let feed = response.assert_inertia().page().props["feed"].clone();
-    assert_eq!(feed[0]["kind"], "created");
-    let created = feed
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e["issue"]["title"] == "mine but theirs")
-        .unwrap();
-    assert_eq!(created["actor"]["email"], other.email);
+    patch(&app, &other, "AAA-9", json!({ "assignee_user_id": a.user.id })).await;
+
+    let (feed, counts) = inbox(&app, &a.user).await;
+    assert_eq!(counts, json!({ "total": 1, "unread": 1 }));
+    assert_eq!(feed[0]["issue"]["identifier"], "AAA-9");
+    assert_eq!(feed[0]["kind"], "assigned");
+    assert_eq!(feed[0]["actor"]["name"], "Olga");
+    assert_eq!(feed[0]["summary"], "assigned it to you");
+    assert_eq!(feed[0]["unread"], true);
     Ok(())
 }
 
 #[laravel::test]
-async fn a_comment_by_another_user_is_a_commented_entry_with_a_snippet(app: Application) -> laravel::Result<()> {
-    let (a, _b) = php_dump_dataset(&app).await?;
-    let other = User::factory().create().await?;
-    join(&a.workspace, &other, "member").await?;
-    create!(Comment::factory() { issue_id: a.issues[0].id, user_id: other.id, body: "hello there" }).await?;
-    let response = app.get("/inbox").acting_as(&a.user).await;
-    let feed = response.assert_inertia().page().props["feed"].clone();
-    let commented = feed
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e["kind"] == "commented")
-        .unwrap();
-    assert_eq!(commented["snippet"], "hello there");
+async fn my_own_changes_and_untouched_issues_never_show(app: Application) -> laravel::Result<()> {
+    let (a, other) = with_other(&app).await?;
+    patch(&app, &a.user, "AAA-1", json!({ "title": "renamed by me" })).await;
+    assert_eq!(inbox(&app, &a.user).await.0, json!([]));
+    // Nor what happens on an issue that is not mine.
+    assert_eq!(inbox(&app, &other).await.0, json!([]));
+    Ok(())
+}
+
+#[laravel::test]
+async fn changes_of_one_issue_are_one_entry_that_opening_it_reads(app: Application) -> laravel::Result<()> {
+    let (a, other) = with_other(&app).await?;
+    let start: Timestamp = "2026-02-10T09:00:00Z".parse().unwrap();
+    app.travel_to(start);
+    patch(&app, &other, "AAA-1", json!({ "workflow_state_id": a.states[3].id })).await;
+    app.travel_to(start + 10.minutes());
+    patch(&app, &other, "AAA-1", json!({ "title": "uno" })).await;
+    patch(&app, &other, "AAA-2", json!({ "title": "dos" })).await;
+
+    let (feed, counts) = inbox(&app, &a.user).await;
+    assert_eq!(counts, json!({ "total": 2, "unread": 2 }));
+    let entry = |feed: &Value, issue: &str| {
+        let entries = feed.as_array().unwrap();
+        entries
+            .iter()
+            .find(|entry| entry["issue"]["identifier"] == issue)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(entry(&feed, "AAA-1")["count"], 2);
+    assert_eq!(
+        entry(&feed, "AAA-1")["summary"],
+        "moved it to In Progress",
+        "the state says more than the title"
+    );
+
+    app.travel_to(start + 20.minutes());
+    app.get("/inbox?preview=AAA-1").acting_as(&a.user).await.assert_ok();
+    let (feed, counts) = inbox(&app, &a.user).await;
+    assert_eq!(counts["unread"], 1);
+    assert_eq!(entry(&feed, "AAA-1")["unread"], false);
+    assert_eq!(entry(&feed, "AAA-2")["unread"], true, "only the opened one is read");
+
+    // Two hours later the state change is old news, and the entry is unread again.
+    app.travel_to(start + 2.hours());
+    patch(&app, &other, "AAA-1", json!({ "title": "tres" })).await;
+    let (feed, _) = inbox(&app, &a.user).await;
+    assert_eq!(entry(&feed, "AAA-1")["unread"], true);
+    assert_eq!(entry(&feed, "AAA-1")["summary"], "changed the title");
+    assert_eq!(feed[0]["issue"]["identifier"], "AAA-1", "the newest first");
+    Ok(())
+}
+
+#[laravel::test]
+async fn everything_can_be_marked_as_read_for_oneself_only(app: Application) -> laravel::Result<()> {
+    let (a, other) = with_other(&app).await?;
+    let start: Timestamp = "2026-02-10T09:00:00Z".parse().unwrap();
+    app.travel_to(start);
+    let third = User::factory().create().await?;
+    join(&a.workspace, &third, "member").await?;
+    // Olga joins the conversation, so what the third one does is news for her too.
+    create!(Comment::factory() { issue_id: a.issues[0].id, user_id: other.id, body: "mine" }).await?;
+    patch(&app, &third, "AAA-1", json!({ "title": "uno" })).await;
+
+    for minutes in [5, 6] {
+        app.travel_to(start + minutes.minutes());
+        app.post("/inbox/read")
+            .acting_as(&a.user)
+            .header("referer", "/inbox")
+            .await
+            .assert_redirect_to("/inbox");
+    }
+    assert_eq!(inbox(&app, &a.user).await.1, json!({ "total": 1, "unread": 0 }));
+    assert_eq!(inbox(&app, &other).await.1, json!({ "total": 1, "unread": 1 }));
+    app.assert_database_count("inbox_reads", 1).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_comment_speaks_for_the_entry_and_old_news_are_left_out(app: Application) -> laravel::Result<()> {
+    let (a, other) = with_other(&app).await?;
+    let start: Timestamp = "2026-02-10T09:00:00Z".parse().unwrap();
+    app.travel_to(start);
+    create!(Comment::factory() { issue_id: a.issues[0].id, user_id: other.id, body: "<b>hello</b> there" }).await?;
+    app.travel_to(start + 10.minutes());
+    patch(&app, &other, "AAA-1", json!({ "title": "uno" })).await;
+
+    let (feed, _) = inbox(&app, &a.user).await;
+    assert_eq!(feed[0]["kind"], "commented");
+    assert_eq!(feed[0]["summary"], "commented");
+    assert_eq!(feed[0]["snippet"], "hello there");
+    assert_eq!(feed[0]["count"], 2);
+
+    app.travel_to(start + (31 * 24).hours());
+    assert_eq!(inbox(&app, &a.user).await.0, json!([]));
     Ok(())
 }
 
@@ -528,4 +586,19 @@ async fn the_plan_url_of_the_issue_page_is_served_by_the_raw_route(app: Applicat
     assert_eq!(raw.text(), "<p>the plan</p>");
     assert_eq!(raw.header("content-type"), Some("text/html; charset=UTF-8"));
     Ok(())
+}
+
+/// The page shows what the feed says: a page left on the old props renders, but with nothing to read.
+#[test]
+fn the_page_uses_the_read_state() {
+    let page = include_str!("../resources/js/pages/inbox/Index.vue");
+    for used in [
+        "entry.unread",
+        "entry.summary",
+        "entry.count",
+        "counts.unread",
+        "'/inbox/read'",
+    ] {
+        assert!(page.contains(used), "{used}");
+    }
 }

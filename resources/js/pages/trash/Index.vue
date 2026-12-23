@@ -39,7 +39,7 @@ function fmtDate(iso: string | null): string {
         return '—';
     }
 
-    return new Date(iso).toLocaleString(undefined, {
+    return new Date(iso).toLocaleString('es-ES', {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
@@ -55,17 +55,23 @@ function relativeTime(iso: string | null): string {
 
     const diff = Math.max(0, Date.now() - new Date(iso).getTime());
     const m = Math.floor(diff / 60000);
+
     if (m < 60) {
-        return `${m}m ago`;
+        return `hace ${m} min`;
     }
+
     const h = Math.floor(m / 60);
+
     if (h < 24) {
-        return `${h}h ago`;
+        return `hace ${h} h`;
     }
+
     const days = Math.floor(h / 24);
+
     if (days < 30) {
-        return `${days}d ago`;
+        return `hace ${days} d`;
     }
+
     return fmtDate(iso);
 }
 
@@ -78,10 +84,10 @@ function restore(p: TrashedProject) {
         {
             preserveScroll: false,
             onSuccess: () => {
-                toast.success(`Restored "${p.name}"`);
+                toast.success(`«${p.name}» restaurado`);
             },
             onError: () => {
-                toast.error('Could not restore project');
+                toast.error('No se pudo restaurar el proyecto');
             },
             onFinish: () => {
                 restoringSlug.value = null;
@@ -100,6 +106,7 @@ function askForceDelete(p: TrashedProject) {
 }
 function confirmForceDelete() {
     const p = forceTarget.value;
+
     if (!p) {
         return;
     }
@@ -108,12 +115,12 @@ function confirmForceDelete() {
     router.delete(`/projects/${p.slug}/force`, {
         preserveScroll: false,
         onSuccess: () => {
-            toast.success(`Permanently deleted "${p.name}"`);
+            toast.success(`«${p.name}» eliminado definitivamente`);
             forceDialogOpen.value = false;
             forceTarget.value = null;
         },
         onError: () => {
-            toast.error('Could not delete project permanently');
+            toast.error('No se pudo eliminar el proyecto definitivamente');
         },
         onFinish: () => {
             forceSubmitting.value = false;
@@ -123,7 +130,7 @@ function confirmForceDelete() {
 </script>
 
 <template>
-    <Head title="Trash" />
+    <Head title="Papelera" />
 
     <div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
         <header
@@ -131,12 +138,11 @@ function confirmForceDelete() {
         >
             <div class="flex min-w-0 items-center gap-2 text-[12.5px]">
                 <Trash2 class="size-4 text-muted-foreground" />
-                <h1 class="font-medium text-foreground">Trash</h1>
+                <h1 class="font-medium text-foreground">Papelera</h1>
                 <span class="text-muted-foreground">·</span>
                 <span class="text-muted-foreground"
-                    >{{ projects.length }} project{{
-                        projects.length === 1 ? '' : 's'
-                    }}</span
+                    >{{ projects.length }}
+                    {{ projects.length === 1 ? 'proyecto' : 'proyectos' }}</span
                 >
             </div>
         </header>
@@ -148,17 +154,17 @@ function confirmForceDelete() {
             >
                 <Trash2 class="size-8 text-muted-foreground/60" />
                 <h2 class="text-base font-medium text-foreground">
-                    Trash is empty
+                    La papelera está vacía
                 </h2>
                 <p class="max-w-sm text-sm text-muted-foreground">
-                    Projects you delete are kept here. Restore to bring them
-                    (and their issues) back.
+                    Aquí se guardan los proyectos que eliminas. Restáuralos para
+                    recuperarlos junto con sus tareas.
                 </p>
                 <Link
                     href="/projects"
                     class="mt-3 rounded-md bg-foreground px-3 py-1.5 text-[13px] font-medium text-background hover:opacity-90"
                 >
-                    Back to projects
+                    Volver a proyectos
                 </Link>
             </div>
 
@@ -183,10 +189,9 @@ function confirmForceDelete() {
                         <div
                             class="truncate text-[11.5px] text-muted-foreground"
                         >
-                            {{ p.issues_count }} issue{{
-                                p.issues_count === 1 ? '' : 's'
-                            }}
-                            · deleted {{ relativeTime(p.deleted_at) }}
+                            {{ p.issues_count }}
+                            {{ p.issues_count === 1 ? 'tarea' : 'tareas' }}
+                            · eliminado {{ relativeTime(p.deleted_at) }}
                         </div>
                     </div>
                     <span
@@ -207,16 +212,16 @@ function confirmForceDelete() {
                             class="size-3.5 animate-spin"
                         />
                         <RotateCcw v-else class="size-3.5" />
-                        Restore
+                        Restaurar
                     </button>
                     <button
                         v-if="isAdmin"
                         type="button"
-                        class="inline-flex items-center gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-[12.5px] text-rose-400 transition-colors hover:bg-rose-500/20"
+                        class="inline-flex items-center gap-1.5 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1 text-[12.5px] text-destructive transition-colors hover:bg-destructive/20"
                         @click="askForceDelete(p)"
                     >
                         <Trash2 class="size-3.5" />
-                        Delete forever
+                        Eliminar definitivamente
                     </button>
                 </li>
             </ul>
@@ -225,28 +230,29 @@ function confirmForceDelete() {
         <Dialog v-model:open="forceDialogOpen">
             <DialogContent class="sm:max-w-[460px]">
                 <DialogHeader>
-                    <DialogTitle>Delete forever?</DialogTitle>
+                    <DialogTitle>¿Eliminar definitivamente?</DialogTitle>
                     <DialogDescription>
                         <strong class="text-foreground">{{
                             forceTarget?.name
                         }}</strong>
-                        and its
-                        {{ forceTarget?.issues_count ?? 0 }} issue{{
-                            forceTarget?.issues_count === 1 ? '' : 's'
+                        {{ forceTarget?.issues_count === 1 ? 'y su' : 'y sus' }}
+                        {{ forceTarget?.issues_count ?? 0 }}
+                        {{
+                            forceTarget?.issues_count === 1 ? 'tarea' : 'tareas'
                         }}
-                        will be permanently removed. This cannot be undone.
+                        se eliminarán definitivamente. No se puede deshacer.
                     </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                     <DialogClose
                         class="rounded-md px-3 py-1.5 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                     >
-                        Cancel
+                        Cancelar
                     </DialogClose>
                     <button
                         type="button"
                         :disabled="forceSubmitting"
-                        class="inline-flex items-center gap-1.5 rounded-md bg-rose-500/90 px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                        class="inline-flex items-center gap-1.5 rounded-md bg-destructive/90 px-3 py-1.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                         @click="confirmForceDelete"
                     >
                         <Loader2
@@ -254,7 +260,11 @@ function confirmForceDelete() {
                             class="size-3.5 animate-spin"
                         />
                         <Trash2 v-else class="size-3.5" />
-                        {{ forceSubmitting ? 'Deleting…' : 'Delete forever' }}
+                        {{
+                            forceSubmitting
+                                ? 'Eliminando…'
+                                : 'Eliminar definitivamente'
+                        }}
                     </button>
                 </DialogFooter>
             </DialogContent>

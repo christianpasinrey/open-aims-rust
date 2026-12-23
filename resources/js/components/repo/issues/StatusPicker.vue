@@ -65,7 +65,7 @@ function pick(stateId: number): void {
 <template>
     <DropdownMenu>
         <DropdownMenuTrigger as-child>
-            <PropertyRow :empty="!current" label="Status">
+            <PropertyRow :empty="!current" label="Estado">
                 <template v-if="current">
                     <StatusIcon
                         :type="current.type"

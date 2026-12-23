@@ -3,6 +3,7 @@ pub mod detail;
 pub mod handlers;
 pub mod identifier;
 pub mod inbox;
+pub mod inbox_feed;
 pub mod mails;
 pub mod mcp;
 pub mod milestone;

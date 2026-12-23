@@ -18,10 +18,14 @@ const props = withDefaults(
 );
 
 const dotColor = computed<string>(() => props.color ?? '#94a3b8');
-const hasHover = computed<boolean>(() => typeof props.id === 'number' && props.id > 0);
+const hasHover = computed<boolean>(
+    () => typeof props.id === 'number' && props.id > 0,
+);
 
 const store = useLabelPreview();
-const entry = computed(() => (props.id ? store.get(props.id) : { status: 'idle' as const }));
+const entry = computed(() =>
+    props.id ? store.get(props.id) : { status: 'idle' as const },
+);
 
 function onOpen(open: boolean): void {
     if (open && props.id) {
@@ -31,7 +35,12 @@ function onOpen(open: boolean): void {
 </script>
 
 <template>
-    <HoverCard v-if="hasHover" :open-delay="200" :close-delay="80" @update:open="onOpen">
+    <HoverCard
+        v-if="hasHover"
+        :open-delay="200"
+        :close-delay="80"
+        @update:open="onOpen"
+    >
         <HoverCardTrigger as-child>
             <span
                 :class="[
@@ -51,10 +60,14 @@ function onOpen(open: boolean): void {
         </HoverCardTrigger>
         <HoverCardContent class="w-64">
             <template v-if="entry.status === 'ready'">
-                <div class="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                <div
+                    class="flex items-center gap-1.5 text-[13px] font-medium text-foreground"
+                >
                     <span
                         class="size-2 shrink-0 rounded-full"
-                        :style="{ backgroundColor: entry.data.color ?? dotColor }"
+                        :style="{
+                            backgroundColor: entry.data.color ?? dotColor,
+                        }"
                     ></span>
                     <span class="truncate">{{ entry.data.name }}</span>
                 </div>
@@ -68,17 +81,30 @@ function onOpen(open: boolean): void {
                     class="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-[11px] text-muted-foreground"
                 >
                     <span class="truncate">
-                        {{ entry.data.team ? entry.data.team.name : 'Workspace' }}
+                        {{
+                            entry.data.team
+                                ? entry.data.team.name
+                                : 'Espacio de trabajo'
+                        }}
                     </span>
-                    <span>{{ entry.data.issues.total }} issues</span>
+                    <span
+                        >{{ entry.data.issues.total }}
+                        {{
+                            entry.data.issues.total === 1 ? 'tarea' : 'tareas'
+                        }}</span
+                    >
                 </div>
             </template>
             <template v-else-if="entry.status === 'error'">
-                <div class="text-[12px] text-muted-foreground">Could not load label.</div>
+                <div class="text-[12px] text-muted-foreground">
+                    No se pudo cargar la etiqueta.
+                </div>
             </template>
             <template v-else>
                 <div class="h-3 w-2/3 animate-pulse rounded bg-muted"></div>
-                <div class="mt-1.5 h-3 w-1/2 animate-pulse rounded bg-muted"></div>
+                <div
+                    class="mt-1.5 h-3 w-1/2 animate-pulse rounded bg-muted"
+                ></div>
             </template>
         </HoverCardContent>
     </HoverCard>

@@ -21,5 +21,5 @@ pub(in crate::modules::teams) async fn team_by_key(ws: &CurrentWorkspace, key: &
         .filter(Team::key.eq(key))
         .first()
         .await?
-        .ok_or_else(|| laravel::abort_with(404, "Team not found."))
+        .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!("Team not found.")))
 }

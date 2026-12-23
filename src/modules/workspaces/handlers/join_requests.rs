@@ -69,7 +69,7 @@ async fn decide(ws: &CurrentWorkspace, id: &str, approve: bool) -> laravel::Resu
         .query::<WorkspaceJoinRequest>()
         .find(route_id(id)?)
         .await?
-        .ok_or_else(|| laravel::abort_with(404, "Request not found."))?;
+        .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!("Request not found.")))?;
 
     if let Some(JoinDecision {
         requester: Some(requester),

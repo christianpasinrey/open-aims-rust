@@ -9,8 +9,8 @@ const WorkspaceJoinSearch = defineAsyncComponent(
 
 defineOptions({
     layout: {
-        title: 'Configura tu workspace',
-        description: 'Crea tu primer workspace o únete a uno.',
+        title: 'Configura tu espacio de trabajo',
+        description: 'Crea tu primer espacio de trabajo o únete a uno.',
     },
 });
 
@@ -32,13 +32,16 @@ function submit(): void {
 </script>
 
 <template>
-    <Head title="Configura tu workspace" />
+    <Head title="Configura tu espacio de trabajo" />
 
     <!-- Create workspace form -->
     <form class="flex flex-col gap-4" @submit.prevent="submit">
         <div class="flex flex-col gap-1.5">
-            <label for="ws-name" class="text-[12px] font-medium text-foreground">
-                Nombre del workspace
+            <label
+                for="ws-name"
+                class="text-[12px] font-medium text-foreground"
+            >
+                Nombre del espacio de trabajo
             </label>
             <input
                 id="ws-name"
@@ -78,12 +81,10 @@ function submit(): void {
                 }"
             >
                 <option value="request">
-                    Por solicitud (lo aprueba un admin)
+                    Por solicitud (lo aprueba un administrador)
                 </option>
                 <option value="open">Abierto (cualquiera puede unirse)</option>
-                <option value="private">
-                    Privado (solo por invitación)
-                </option>
+                <option value="private">Privado (solo por invitación)</option>
             </select>
             <p
                 v-if="form.errors.join_policy"
@@ -94,7 +95,10 @@ function submit(): void {
         </div>
 
         <div class="flex flex-col gap-1.5">
-            <label for="ws-team-name" class="text-[12px] font-medium text-foreground">
+            <label
+                for="ws-team-name"
+                class="text-[12px] font-medium text-foreground"
+            >
                 Nombre del equipo
             </label>
             <input
@@ -110,14 +114,21 @@ function submit(): void {
                         form.errors.team_name,
                 }"
             />
-            <p v-if="form.errors.team_name" class="text-[12px] text-destructive">
+            <p
+                v-if="form.errors.team_name"
+                class="text-[12px] text-destructive"
+            >
                 {{ form.errors.team_name }}
             </p>
         </div>
 
         <div class="flex flex-col gap-1.5">
-            <label for="ws-team-key" class="text-[12px] font-medium text-foreground">
-                Key del equipo <span class="text-muted-foreground">(opcional)</span>
+            <label
+                for="ws-team-key"
+                class="text-[12px] font-medium text-foreground"
+            >
+                Clave del equipo
+                <span class="text-muted-foreground">(opcional)</span>
             </label>
             <input
                 id="ws-team-key"
@@ -125,7 +136,7 @@ function submit(): void {
                 type="text"
                 name="team_key"
                 autocomplete="off"
-                placeholder="EJ: LAM"
+                placeholder="p. ej. LAM"
                 class="h-10 w-full rounded-md border border-border bg-card px-3 text-[14px] text-foreground placeholder:text-muted-foreground/60 focus:border-ring focus:ring-2 focus:ring-ring/30 focus:outline-none"
                 :class="{
                     'border-destructive focus:border-destructive focus:ring-destructive/30':
@@ -144,7 +155,9 @@ function submit(): void {
         >
             <Loader2 v-if="form.processing" class="size-4 animate-spin" />
             <span>{{
-                form.processing ? 'Creando workspace…' : 'Crear workspace'
+                form.processing
+                    ? 'Creando espacio de trabajo…'
+                    : 'Crear espacio de trabajo'
             }}</span>
         </button>
     </form>
@@ -157,7 +170,7 @@ function submit(): void {
     </div>
 
     <p class="mb-3 text-[13px] font-medium text-foreground">
-        Unirse a un workspace existente
+        Unirse a un espacio de trabajo existente
     </p>
 
     <WorkspaceJoinSearch />

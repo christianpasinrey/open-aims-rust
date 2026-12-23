@@ -82,7 +82,12 @@ pub async fn store(
     match kind.kind.as_ref().and_then(Value::as_str) {
         Some("link") => add_link(&ws, &cycle, request.validate().await?).await?,
         Some("file") => add_file(&ws, &cycle, request.validate().await?).await?,
-        _ => return Err(laravel::abort_with(422, r#"Resource type must be "file" or "link"."#)),
+        _ => {
+            return Err(laravel::abort_with(
+                422,
+                laravel::lang::get!(r#"Resource type must be "file" or "link"."#),
+            ));
+        }
     }
 
     Ok(Redirect::back())
@@ -147,7 +152,7 @@ pub async fn destroy(
         // before the lock wait ends, so the plain read may still see a resource a concurrent delete
         // removed while this one waited; the current read does not, and that delete is a 404 (final
         // review m7). The project's lock has no subquery (`projects.workspace_id` is its own column).
-        let not_found = || laravel::abort_with(404, "Resource not found.");
+        let not_found = || laravel::abort_with(404, laravel::lang::get!("Resource not found."));
         let found = ws
             .query::<CycleResource>()
             .filter(CycleResource::cycle_id.eq(locked.id) & CycleResource::id.eq(id.unwrap_or(0)))

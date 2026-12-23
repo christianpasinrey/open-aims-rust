@@ -32,7 +32,7 @@ pub async fn store(form: ValidRequest<ForgotPassword>) -> laravel::Result<Redire
     .dispatch()
     .await?;
 
-    Ok(Redirect::back().with("status", LINK_SENT))
+    Ok(Redirect::back().with("status", laravel::lang::get!(LINK_SENT)))
 }
 
 /// Mails a reset link to the account with this email, if there is one.

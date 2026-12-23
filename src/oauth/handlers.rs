@@ -117,7 +117,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
     let Some(params) = single_valued(request.uri().query().unwrap_or_default().as_bytes()) else {
         return Err(laravel::abort_with(
             400,
-            "The authorization request repeats a parameter.",
+            laravel::lang::get!("The authorization request repeats a parameter."),
         ));
     };
     let client = match params.get("client_id") {
@@ -125,7 +125,10 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
         None => None,
     };
     let Some(client) = client else {
-        return Err(laravel::abort_with(400, "The client is not registered."));
+        return Err(laravel::abort_with(
+            400,
+            laravel::lang::get!("The client is not registered."),
+        ));
     };
     let Some(redirect_uri) = params
         .get("redirect_uri")
@@ -133,7 +136,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
     else {
         return Err(laravel::abort_with(
             400,
-            "The redirect URI is not registered for this client.",
+            laravel::lang::get!("The redirect URI is not registered for this client."),
         ));
     };
     let state = params.get("state").map(String::as_str);
@@ -198,11 +201,14 @@ pub async fn store(
     }) else {
         return Err(laravel::abort_with(
             400,
-            "This authorization request has expired. Start again from the application.",
+            laravel::lang::get!("This authorization request has expired. Start again from the application."),
         ));
     };
     let Some(client) = Client::find(pending.client_id.clone()).await?.filter(Client::is_active) else {
-        return Err(laravel::abort_with(400, "The client is not registered."));
+        return Err(laravel::abort_with(
+            400,
+            laravel::lang::get!("The client is not registered."),
+        ));
     };
     let state = pending.state.as_deref();
 
@@ -336,7 +342,8 @@ fn validate_request(params: &HashMap<String, String>) -> Result<&str, OAuthError
 
 /// Sends the browser back to a validated redirect URI with `params`, `state` and `iss`.
 fn back_to_client(redirect_uri: &str, params: &[(&str, &str)], state: Option<&str>) -> laravel::Result<Response> {
-    let mut url = Url::parse(redirect_uri).map_err(|_| laravel::abort_with(400, "The redirect URI is invalid."))?;
+    let mut url = Url::parse(redirect_uri)
+        .map_err(|_| laravel::abort_with(400, laravel::lang::get!("The redirect URI is invalid.")))?;
     {
         let mut query = url.query_pairs_mut();
         for (name, value) in params {

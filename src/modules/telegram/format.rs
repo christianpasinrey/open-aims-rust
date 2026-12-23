@@ -36,7 +36,7 @@ pub fn issue_activity(kind: &str, payload: Option<&Value>, issue: IssueRef<'_>, 
     let text = |key: &str| field(key).and_then(string_of);
     let state = |key: &str| field(key).and_then(|side| side.get("name")).and_then(string_of);
     let (emoji, detail) = match kind {
-        "created" => ("🆕", "Nueva incidencia".to_owned()),
+        "created" => ("🆕", "Nueva tarea".to_owned()),
         "status_changed" => ("🔄", format!("Estado: {}", transition(state("from"), state("to")))),
         "assigned" => ("👤", format!("Asignada a <b>{}</b>", named("user_name"))),
         "unassigned" => ("👤", "Sin asignar".to_owned()),
@@ -48,8 +48,8 @@ pub fn issue_activity(kind: &str, payload: Option<&Value>, issue: IssueRef<'_>, 
         "description_changed" => ("📝", "Descripción actualizada".to_owned()),
         "project_set" => ("📁", format!("Proyecto: <b>{}</b>", named("project_name"))),
         "project_unset" => ("📁", "Quitada del proyecto".to_owned()),
-        "cycle_set" => ("🔁", format!("Ciclo: <b>{}</b>", named("cycle_name"))),
-        "cycle_unset" => ("🔁", "Quitada del ciclo".to_owned()),
+        "cycle_set" => ("🔁", format!("Sprint: <b>{}</b>", named("cycle_name"))),
+        "cycle_unset" => ("🔁", "Quitada del sprint".to_owned()),
         "milestone_set" => ("🏁", format!("Hito: <b>{}</b>", named("milestone_name"))),
         "milestone_unset" => ("🏁", "Quitada del hito".to_owned()),
         "due_date_changed" => ("📅", format!("Fecha límite: {}", transition(text("from"), text("to")))),
@@ -67,10 +67,7 @@ pub fn issue_activity(kind: &str, payload: Option<&Value>, issue: IssueRef<'_>, 
         _ => return None,
     };
     let header = format!("{emoji} <b>{}</b> — {}", e(issue.identifier), e(issue.title));
-    Some(format!(
-        "{header}\n{detail}\n{}",
-        footer(issue.url, "ver incidencia", actor)
-    ))
+    Some(format!("{header}\n{detail}\n{}", footer(issue.url, "ver tarea", actor)))
 }
 
 /// A project activity's message.
@@ -129,7 +126,7 @@ pub fn comment(body: &str, is_reply: bool, issue: IssueRef<'_>, author: Option<&
         "💬 <b>{}</b> — {}\n<i>{verb}:</i> {excerpt}\n{}",
         e(issue.identifier),
         e(issue.title),
-        footer(issue.url, "ver incidencia", author)
+        footer(issue.url, "ver tarea", author)
     )
 }
 

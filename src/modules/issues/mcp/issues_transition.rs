@@ -14,7 +14,8 @@ use crate::modules::teams::models::WorkflowState;
 use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "Convenience over issues.update — transition an issue to a state by name \
-     (case-insensitive). Auto-sets started_at/completed_at/canceled_at.";
+     (case-insensitive), or by a common word for it in English or Spanish (done, hecha, en curso, \
+     pendiente...). Auto-sets started_at/completed_at/canceled_at.";
 
 const RULES: Rules = &[
     ("identifier", r"required|string|regex:/^[A-Za-z]+-\d+$/"),
@@ -74,13 +75,7 @@ async fn issues_transition(ctx: &McpContext, arguments: &Value) -> Result<Value,
     let team = lookup::team(&ws, &key).await?;
 
     let to = args.get("to").map(php_string).unwrap_or_default();
-    let Some(state) = ws
-        .query::<WorkflowState>()
-        .filter(WorkflowState::team_id.eq(team.id) & WorkflowState::name.eq(&to))
-        .order_by(WorkflowState::id)
-        .first()
-        .await?
-    else {
+    let Some(state) = lookup::state(&ws, team.id, &to).await? else {
         let available = ws
             .query::<WorkflowState>()
             .filter(WorkflowState::team_id.eq(team.id))

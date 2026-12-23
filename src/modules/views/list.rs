@@ -84,7 +84,11 @@ pub async fn index(ws: CurrentWorkspace, Query(query): Query<ViewsQuery>) -> lar
             views => views,
             teams => teams.iter().map(team_json).collect::<Vec<_>>(),
             filters => json!({ "scope": scope, "team": team_key }),
-            scopes => json!({ "personal": "Personal", "team": "Team", "workspace": "Workspace" }),
+            scopes => json!({
+                "personal": laravel::lang::get!("Personal"),
+                "team": laravel::lang::get!("Team"),
+                "workspace": laravel::lang::get!("Workspace"),
+            }),
         },
     ))
 }

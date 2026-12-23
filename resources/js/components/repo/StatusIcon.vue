@@ -38,34 +38,28 @@ const t = computed<Type>(() => {
 const fallbackColor = computed<string>(() => {
     switch (t.value) {
         case 'triage':
-            return '#fbbf24';
-        case 'backlog':
-            return '#94a3b8';
-        case 'unstarted':
-            return '#94a3b8';
+            return '#e09a1a';
         case 'started':
-            return '#f59e0b';
+            return '#d97706';
         case 'completed':
-            return '#10b981';
-        case 'canceled':
-            return '#94a3b8';
+            return '#3f8f5f';
         default:
-            return '#94a3b8';
+            return '#a8a29e';
     }
 });
 
 const stroke = computed<string>(() => props.color ?? fallbackColor.value);
 const fill = computed<string>(() => props.color ?? fallbackColor.value);
 
-// Started state: circle with arc fill based on progress (default 25%)
-const startedDashArray = 2 * Math.PI * 5; // r=5
+// Started: the tile fills from the bottom like a glass, by progress
+// (default ~35%). Inner area spans y=3.5..10.5 (7 units).
 const startedProgress = computed<number>(() =>
     typeof props.progress === 'number'
         ? Math.max(0, Math.min(1, props.progress))
         : 0.35,
 );
-const startedDashOffset = computed<number>(
-    () => startedDashArray * (1 - startedProgress.value),
+const startedFillHeight = computed<number>(() =>
+    Math.max(1.4, 7 * startedProgress.value),
 );
 </script>
 
@@ -81,93 +75,101 @@ const startedDashOffset = computed<number>(
         :title="title"
         class="shrink-0"
     >
-        <!-- TRIAGE: dashed amber circle with center dot -->
+        <!-- Sistema propio: baldosas cuadradas redondeadas. -->
+
+        <!-- TRIAGE (por revisar): baldosa discontinua con punto central -->
         <template v-if="t === 'triage'">
-            <circle
-                cx="7"
-                cy="7"
-                r="5.5"
+            <rect
+                x="1.75"
+                y="1.75"
+                width="10.5"
+                height="10.5"
+                rx="3"
                 :stroke="stroke"
                 stroke-width="1.5"
-                stroke-dasharray="1.6 1.6"
+                stroke-dasharray="2.2 1.6"
             />
-            <path
-                d="M7 4.2 v2.8 M7 9 v0.4"
+            <circle cx="7" cy="7" r="1.6" :fill="fill" />
+        </template>
+
+        <!-- BACKLOG: baldosa punteada -->
+        <template v-else-if="t === 'backlog'">
+            <rect
+                x="1.75"
+                y="1.75"
+                width="10.5"
+                height="10.5"
+                rx="3"
                 :stroke="stroke"
-                stroke-width="1.6"
+                stroke-width="1.5"
+                stroke-dasharray="0.1 2.4"
                 stroke-linecap="round"
             />
         </template>
 
-        <!-- BACKLOG: dashed grey circle -->
-        <template v-else-if="t === 'backlog'">
-            <circle
-                cx="7"
-                cy="7"
-                r="5.5"
-                :stroke="stroke"
-                stroke-width="1.5"
-                stroke-dasharray="1.6 1.6"
-            />
-        </template>
-
-        <!-- UNSTARTED / TODO: empty solid circle -->
+        <!-- UNSTARTED (pendiente): baldosa vacía -->
         <template v-else-if="t === 'unstarted'">
-            <circle
-                cx="7"
-                cy="7"
-                r="5.5"
+            <rect
+                x="1.75"
+                y="1.75"
+                width="10.5"
+                height="10.5"
+                rx="3"
                 :stroke="stroke"
                 stroke-width="1.5"
-                fill="none"
             />
         </template>
 
-        <!-- STARTED: circle with arc-progress fill -->
+        <!-- STARTED (en curso): baldosa que se llena desde abajo -->
         <template v-else-if="t === 'started'">
-            <circle
-                cx="7"
-                cy="7"
-                r="5.5"
+            <rect
+                x="1.75"
+                y="1.75"
+                width="10.5"
+                height="10.5"
+                rx="3"
                 :stroke="stroke"
                 stroke-width="1.5"
-                fill="none"
-                opacity="0.35"
             />
-            <circle
-                cx="7"
-                cy="7"
-                r="5"
-                :stroke="stroke"
-                stroke-width="3"
-                fill="none"
-                :stroke-dasharray="`${startedDashArray} ${startedDashArray}`"
-                :stroke-dashoffset="startedDashOffset"
-                transform="rotate(-90 7 7)"
-                stroke-linecap="butt"
+            <rect
+                x="3.5"
+                :y="10.5 - startedFillHeight"
+                width="7"
+                :height="startedFillHeight"
+                rx="1.4"
+                :fill="fill"
             />
         </template>
 
-        <!-- COMPLETED: filled circle with check -->
+        <!-- COMPLETED (hecho): baldosa rellena con check -->
         <template v-else-if="t === 'completed'">
-            <circle cx="7" cy="7" r="6" :fill="fill" />
+            <rect x="1" y="1" width="12" height="12" rx="3.5" :fill="fill" />
             <path
-                d="M4.4 7.2 L6 8.7 L9.6 5.1"
+                d="M4.3 7.3 L6.1 9 L9.7 5.2"
                 stroke="white"
-                stroke-width="1.5"
+                stroke-width="1.6"
                 stroke-linecap="round"
                 stroke-linejoin="round"
                 fill="none"
             />
         </template>
 
-        <!-- CANCELED: filled circle with X -->
+        <!-- CANCELED (cancelada): baldosa tenue cruzada por una diagonal -->
         <template v-else-if="t === 'canceled'">
-            <circle cx="7" cy="7" r="6" :fill="fill" />
-            <path
-                d="M5 5 L9 9 M9 5 L5 9"
-                stroke="white"
+            <rect
+                x="1.75"
+                y="1.75"
+                width="10.5"
+                height="10.5"
+                rx="3"
+                :stroke="stroke"
                 stroke-width="1.5"
+                opacity="0.7"
+            />
+            <path
+                d="M4.4 9.6 L9.6 4.4"
+                :stroke="stroke"
+                stroke-width="1.6"
                 stroke-linecap="round"
             />
         </template>

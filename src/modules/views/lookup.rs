@@ -10,7 +10,7 @@ use crate::modules::views::models::IssueView;
 pub const NOT_FOUND: &str = "View not found.";
 
 pub fn not_found() -> laravel::Error {
-    laravel::abort_with(404, NOT_FOUND)
+    laravel::abort_with(404, laravel::lang::get!(NOT_FOUND))
 }
 
 /// The door's refusal of a call on the row this request just read through the same door
@@ -52,10 +52,12 @@ pub async fn own_view(ws: &CurrentWorkspace, id: Option<u64>) -> laravel::Result
 
 #[cfg(test)]
 mod tests {
-    use super::{NOT_FOUND, WorkspaceViolation, gone_since_read, not_found};
+    use super::{NOT_FOUND, WorkspaceViolation, gone_since_read};
 
     #[test]
     fn only_the_rows_own_refusal_becomes_not_found() {
+        // Not the translated `super::not_found`, which needs an application.
+        let not_found = || laravel::abort_with(404, NOT_FOUND);
         let mapped = gone_since_read(WorkspaceViolation::OutsideWorkspace.into(), not_found);
         assert_eq!(
             (mapped.status().as_u16(), mapped.to_string()),

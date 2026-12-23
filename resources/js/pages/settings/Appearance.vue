@@ -8,7 +8,7 @@ defineOptions({
     layout: {
         breadcrumbs: [
             {
-                title: 'Appearance settings',
+                title: 'Ajustes de apariencia',
                 href: edit(),
             },
         ],
@@ -17,15 +17,15 @@ defineOptions({
 </script>
 
 <template>
-    <Head title="Appearance settings" />
+    <Head title="Ajustes de apariencia" />
 
-    <h1 class="sr-only">Appearance settings</h1>
+    <h1 class="sr-only">Ajustes de apariencia</h1>
 
     <div class="space-y-6">
         <Heading
             variant="small"
-            title="Appearance settings"
-            description="Update your account's appearance settings"
+            title="Ajustes de apariencia"
+            description="Cambia la apariencia de tu cuenta"
         />
         <AppearanceTabs />
     </div>

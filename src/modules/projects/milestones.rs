@@ -93,7 +93,7 @@ fn sort_order_too_big() -> laravel::Error {
     InvalidInput::new()
         .with(
             "sort_order",
-            "The sort order field must not be greater than 4294967295.",
+            laravel::lang::get!("The sort order field must not be greater than 4294967295."),
         )
         .into()
 }
@@ -196,7 +196,7 @@ pub async fn update(
         None => None,
     };
     let Some(found) = found else {
-        return Err(laravel::abort_with(404, MILESTONE_NOT_FOUND));
+        return Err(laravel::abort_with(404, laravel::lang::get!(MILESTONE_NOT_FOUND)));
     };
     let form: EditMilestone = request.validate().await?;
     let edit = MilestoneEdit {
@@ -229,7 +229,9 @@ pub async fn save_milestone_edit(
             .lock(milestone)
             .await
             .map_err(|error| match error.downcast_ref::<WorkspaceViolation>() {
-                Some(WorkspaceViolation::OutsideWorkspace) => laravel::abort_with(404, MILESTONE_NOT_FOUND),
+                Some(WorkspaceViolation::OutsideWorkspace) => {
+                    laravel::abort_with(404, laravel::lang::get!(MILESTONE_NOT_FOUND))
+                }
                 _ => error,
             })?;
         let edit = edit.clone();

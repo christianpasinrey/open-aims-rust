@@ -79,7 +79,10 @@ pub async fn update(
     })
     .await?;
 
-    inertia::flash("toast", json!({ "type": "success", "message": "Password updated." }))?;
+    inertia::flash(
+        "toast",
+        json!({ "type": "success", "message": laravel::lang::get!("Password updated.") }),
+    )?;
 
     Ok(Redirect::back())
 }

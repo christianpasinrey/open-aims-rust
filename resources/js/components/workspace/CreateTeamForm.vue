@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { Loader2, Plus } from 'lucide-vue-next';
 import { ref } from 'vue';
-import { useTeams, type CreateTeamPayload } from '@/composables/useTeams';
+import { useTeams } from '@/composables/useTeams';
+import type { CreateTeamPayload } from '@/composables/useTeams';
+import { ENTITY_SWATCHES } from '@/lib/palette';
 
 const { create } = useTeams();
 
@@ -11,19 +13,25 @@ const color = ref('');
 const processing = ref(false);
 const errors = ref<Record<string, string>>({});
 
-const PRESET_COLORS = [
-    '#6366f1', '#3b82f6', '#10b981', '#f59e0b',
-    '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6',
-];
+const PRESET_COLORS = ENTITY_SWATCHES;
 
 function submit(): void {
-    if (!name.value.trim()) return;
+    if (!name.value.trim()) {
+        return;
+    }
+
     processing.value = true;
     errors.value = {};
 
     const payload: CreateTeamPayload = { name: name.value.trim() };
-    if (key.value.trim()) payload.key = key.value.trim();
-    if (color.value) payload.color = color.value;
+
+    if (key.value.trim()) {
+        payload.key = key.value.trim();
+    }
+
+    if (color.value) {
+        payload.color = color.value;
+    }
 
     create(
         payload,
@@ -40,14 +48,19 @@ function submit(): void {
 
 <template>
     <div class="rounded-md border border-border bg-card p-4">
-        <p class="mb-3 text-[12px] font-medium uppercase tracking-wide text-muted-foreground">
+        <p
+            class="mb-3 text-[12px] font-medium tracking-wide text-muted-foreground uppercase"
+        >
             Nuevo equipo
         </p>
 
         <form class="flex flex-col gap-3" @submit.prevent="submit">
             <!-- Name -->
             <div class="flex flex-col gap-1">
-                <label for="ct-name" class="text-[12px] font-medium text-foreground">
+                <label
+                    for="ct-name"
+                    class="text-[12px] font-medium text-foreground"
+                >
                     Nombre <span class="text-destructive">*</span>
                 </label>
                 <input
@@ -63,27 +76,34 @@ function submit(): void {
                             errors.name,
                     }"
                 />
-                <p v-if="errors.name" class="text-[12px] text-destructive">{{ errors.name }}</p>
+                <p v-if="errors.name" class="text-[12px] text-destructive">
+                    {{ errors.name }}
+                </p>
             </div>
 
             <!-- Key -->
             <div class="flex flex-col gap-1">
-                <label for="ct-key" class="text-[12px] font-medium text-foreground">
-                    Key <span class="text-muted-foreground">(opcional)</span>
+                <label
+                    for="ct-key"
+                    class="text-[12px] font-medium text-foreground"
+                >
+                    Clave <span class="text-muted-foreground">(opcional)</span>
                 </label>
                 <input
                     id="ct-key"
                     v-model="key"
                     type="text"
                     autocomplete="off"
-                    placeholder="EJ: LAM"
+                    placeholder="p. ej. LAM"
                     class="h-9 w-full rounded-md border border-border bg-background px-3 text-[13px] text-foreground placeholder:text-muted-foreground/60 focus:border-ring focus:ring-2 focus:ring-ring/30 focus:outline-none"
                     :class="{
                         'border-destructive focus:border-destructive focus:ring-destructive/30':
                             errors.key,
                     }"
                 />
-                <p v-if="errors.key" class="text-[12px] text-destructive">{{ errors.key }}</p>
+                <p v-if="errors.key" class="text-[12px] text-destructive">
+                    {{ errors.key }}
+                </p>
             </div>
 
             <!-- Color -->
@@ -98,7 +118,11 @@ function submit(): void {
                         type="button"
                         :title="c"
                         class="size-6 rounded-full ring-offset-2 transition-all focus:outline-none"
-                        :class="color === c ? 'ring-2 ring-foreground' : 'hover:scale-110'"
+                        :class="
+                            color === c
+                                ? 'ring-2 ring-foreground'
+                                : 'hover:scale-110'
+                        "
                         :style="{ backgroundColor: c }"
                         @click="color = color === c ? '' : c"
                     />
@@ -112,7 +136,7 @@ function submit(): void {
             >
                 <Loader2 v-if="processing" class="size-3.5 animate-spin" />
                 <Plus v-else class="size-3.5" />
-                {{ processing ? 'Creando&#x2026;' : 'Crear equipo' }}
+                {{ processing ? 'Creando…' : 'Crear equipo' }}
             </button>
         </form>
     </div>

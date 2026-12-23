@@ -22,9 +22,9 @@ struct SendInvitation {
 /// it again. Re-inviting an address re-issues its invitation (a new token, which kills the old
 /// link) and sends the mail again.
 pub async fn store(ws: Result<CurrentWorkspace, laravel::Error>, request: Request) -> laravel::Result<Redirect> {
-    let ws = door_if_any(ws)?.ok_or_else(|| laravel::abort_with(404, "No active workspace."))?;
+    let ws = door_if_any(ws)?.ok_or_else(|| laravel::abort_with(404, laravel::lang::get!("No active workspace.")))?;
     if !is_admin(&ws) {
-        return Err(laravel::abort_with(403, ONLY_ADMINS));
+        return Err(laravel::abort_with(403, laravel::lang::get!(ONLY_ADMINS)));
     }
     let form: SendInvitation = request.validate().await?;
     let role = InviteRole::parse(&form.role).expect("the rule admits only these roles");

@@ -94,45 +94,45 @@ function setSort(value: string): void {
             <button
                 type="button"
                 class="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                aria-label="Display options"
-                title="Display options"
+                aria-label="Opciones de visualización"
+                title="Opciones de visualización"
             >
                 <LayoutGrid class="size-3.5" />
             </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-56">
-            <DropdownMenuLabel>Group by</DropdownMenuLabel>
+            <DropdownMenuLabel>Agrupar por</DropdownMenuLabel>
             <DropdownMenuRadioGroup
                 :model-value="groupValue"
                 @update:model-value="(v) => setGroup(String(v))"
             >
                 <DropdownMenuRadioItem value="status"
-                    >Status</DropdownMenuRadioItem
+                    >Estado</DropdownMenuRadioItem
                 >
                 <DropdownMenuRadioItem value="priority"
-                    >Priority</DropdownMenuRadioItem
+                    >Prioridad</DropdownMenuRadioItem
                 >
                 <DropdownMenuRadioItem value="assignee"
-                    >Assignee</DropdownMenuRadioItem
+                    >Responsable</DropdownMenuRadioItem
                 >
                 <DropdownMenuRadioItem value="project"
-                    >Project</DropdownMenuRadioItem
+                    >Proyecto</DropdownMenuRadioItem
                 >
             </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Ordering</DropdownMenuLabel>
+            <DropdownMenuLabel>Ordenar por</DropdownMenuLabel>
             <DropdownMenuRadioGroup
                 :model-value="sortValue"
                 @update:model-value="(v) => setSort(String(v))"
             >
                 <DropdownMenuRadioItem value="priority"
-                    >Priority</DropdownMenuRadioItem
+                    >Prioridad</DropdownMenuRadioItem
                 >
                 <DropdownMenuRadioItem value="updated"
-                    >Last updated</DropdownMenuRadioItem
+                    >Última actualización</DropdownMenuRadioItem
                 >
                 <DropdownMenuRadioItem value="created"
-                    >Created</DropdownMenuRadioItem
+                    >Fecha de creación</DropdownMenuRadioItem
                 >
             </DropdownMenuRadioGroup>
         </DropdownMenuContent>

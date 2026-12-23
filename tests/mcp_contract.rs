@@ -31,6 +31,12 @@ async fn listed_tools(app: &Application) -> laravel::Result<Vec<Value>> {
         .clone())
 }
 
+/// The tools whose description is not PHP's any more, and a sentence only the new one has.
+const REDESCRIBED: [(&str, &str); 2] = [
+    ("inbox-list", "The caller's own changes never appear."),
+    ("issues-transition", "or by a common word for it in English or Spanish"),
+];
+
 fn php_tools() -> Vec<Value> {
     fixture("mcp-tools-list.json")["tools"]
         .as_array()
@@ -54,6 +60,17 @@ async fn ported_tools_match_the_php_contract(app: Application) -> laravel::Resul
                 name(tool)
             );
         };
+        let mut expected = expected.clone();
+        if let Some((_, sentence)) = REDESCRIBED.iter().find(|(redescribed, _)| *redescribed == name(tool)) {
+            assert!(
+                tool["description"].as_str().unwrap().contains(sentence),
+                "`{}`: {}",
+                name(tool),
+                tool["description"]
+            );
+            expected["description"] = tool["description"].clone();
+        }
+        let expected = &expected;
         assert_eq!(tool, expected, "`{}` differs from the PHP contract", name(tool));
         assert_eq!(keys(tool), keys(expected), "`{}`: key order", name(tool));
         assert_eq!(

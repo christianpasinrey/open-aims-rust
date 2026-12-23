@@ -36,7 +36,7 @@ function pick(value: number | null): void {
         <DropdownMenuTrigger as-child>
             <PropertyRow
                 :empty="current === null || current === undefined"
-                label="Estimate"
+                label="Estimación"
             >
                 <span
                     class="flex size-3.5 items-center justify-center rounded-full border"
@@ -53,9 +53,12 @@ function pick(value: number | null): void {
                     >
                 </span>
                 <span v-if="current === null || current === undefined"
-                    >No estimate</span
+                    >Sin estimación</span
                 >
-                <span v-else>{{ current }} points</span>
+                <span v-else
+                    >{{ current }}
+                    {{ current === 1 ? 'punto' : 'puntos' }}</span
+                >
             </PropertyRow>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" class="w-44">
@@ -63,7 +66,7 @@ function pick(value: number | null): void {
                 <span
                     class="size-3.5 rounded-full border border-dashed border-border"
                 ></span>
-                <span class="flex-1">No estimate</span>
+                <span class="flex-1">Sin estimación</span>
                 <Check
                     v-if="current === null || current === undefined"
                     class="size-3.5 text-foreground"
@@ -76,7 +79,7 @@ function pick(value: number | null): void {
                     >{{ p }}</span
                 >
                 <span class="flex-1"
-                    >{{ p }} {{ p === 1 ? 'point' : 'points' }}</span
+                    >{{ p }} {{ p === 1 ? 'punto' : 'puntos' }}</span
                 >
                 <Check v-if="current === p" class="size-3.5 text-foreground" />
             </DropdownMenuItem>

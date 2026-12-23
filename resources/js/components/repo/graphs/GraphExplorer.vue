@@ -100,7 +100,7 @@ watch(
             <div
                 class="inline-flex rounded-md border border-border p-0.5"
                 role="group"
-                aria-label="View mode"
+                aria-label="Modo de visualización"
             >
                 <button
                     type="button"
@@ -138,7 +138,7 @@ watch(
                 @click="canvas?.fit()"
             >
                 <Maximize2 class="size-3.5" />
-                Fit
+                Ajustar
             </button>
 
             <div
@@ -151,8 +151,8 @@ watch(
                 <input
                     v-model="query"
                     type="search"
-                    placeholder="Find file, class or function"
-                    aria-label="Find a node"
+                    placeholder="Buscar archivo, clase o función"
+                    aria-label="Buscar un nodo"
                     class="h-8 w-full rounded-md border border-input bg-transparent pr-2 pl-7 text-[12.5px] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                     @keydown.enter.prevent="matches[0] && pick(matches[0])"
                 />
@@ -181,7 +181,10 @@ watch(
             <span
                 class="ml-auto text-[11.5px] text-muted-foreground tabular-nums"
             >
-                {{ data.nodes.length }} nodes · {{ data.links.length }} links
+                {{ data.nodes.length }}
+                {{ data.nodes.length === 1 ? 'nodo' : 'nodos' }} ·
+                {{ data.links.length }}
+                {{ data.links.length === 1 ? 'enlace' : 'enlaces' }}
             </span>
         </div>
 

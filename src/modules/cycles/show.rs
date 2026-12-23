@@ -18,7 +18,7 @@ use crate::modules::cycles::lookup::{self, route_number};
 use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::issues::handlers::{labels_by_issue, project_json};
 use crate::modules::issues::models::Issue;
-use crate::modules::issues::priority::priority_name;
+use crate::modules::issues::priority::priority_or_none;
 use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, Media, url as media_url};
 use crate::modules::projects::lookup::{ISSUE_LIMIT, bucket_by_assignee, percent};
 use crate::modules::projects::models::Project;
@@ -336,7 +336,7 @@ impl Rows<'_> {
                     "priority": bucket.key,
                     "total": bucket.total,
                     "completed": bucket.completed,
-                    "label": priority_name(bucket.key).unwrap_or("No priority"),
+                    "label": priority_or_none(bucket.key),
                     "percent": percent(bucket.completed, bucket.total),
                 })
             })

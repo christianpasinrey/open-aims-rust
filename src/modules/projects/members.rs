@@ -99,7 +99,7 @@ pub async fn store(ws: CurrentWorkspace, Params(slug): Params<String>, request: 
     };
     let Some(member) = member else {
         return Err(InvalidInput::new()
-            .with("user_id", "The selected user id is invalid.")
+            .with("user_id", laravel::lang::get!("The selected user id is invalid."))
             .into());
     };
     let role = match &form.role {

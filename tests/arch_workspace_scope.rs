@@ -27,7 +27,7 @@ use app::modules::github::models::{
 use app::modules::graphs::models::{Graph, GraphEdge, GraphNode, GraphReference};
 use app::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use app::modules::issues::models::{
-    Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
+    Attachment, Comment, InboxRead, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
 use app::modules::media::models::Media;
 use app::modules::plans::models::Plan;
@@ -309,6 +309,8 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<IssueResource>(),
             owned::<Media>(),
             owned::<IssueSubscription>(),
+            // Phase 2 of the fork: by `workspace_id`.
+            owned::<InboxRead>(),
             owned::<Attachment>(),
             owned::<Reaction>(),
             owned::<Plan>(),
@@ -4773,8 +4775,13 @@ fn sources(root: &Path) -> BTreeMap<String, String> {
 }
 
 fn schema(root: &Path) -> serde_json::Value {
-    let path = root.join("tests/fixtures/php/schema.json");
-    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    let read = |file: &str| -> serde_json::Value {
+        serde_json::from_str(&fs::read_to_string(root.join("tests/fixtures").join(file)).unwrap()).unwrap()
+    };
+    let mut schema = read("php/schema.json");
+    let ours = read("schema-additions.json").as_object().unwrap().clone();
+    schema.as_object_mut().unwrap().extend(ours);
+    schema
 }
 
 fn rust_files(dir: &Path) -> Vec<PathBuf> {

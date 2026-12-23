@@ -550,7 +550,7 @@ fn assert_mail_is(email: &Email, fixture: &str) {
     };
     assert_eq!(
         placeholders(email.subject()),
-        php["subject"].as_str().unwrap(),
+        support::normalize::in_our_words(php["subject"].as_str().unwrap()),
         "{fixture}: subject"
     );
     for field in ["from", "to", "text"] {
@@ -558,7 +558,7 @@ fn assert_mail_is(email: &Email, fixture: &str) {
     }
     assert_eq!(
         placeholders(email.html().unwrap_or_default()),
-        php["html"].as_str().unwrap(),
+        support::normalize::in_our_words(php["html"].as_str().unwrap()),
         "{fixture}: html, byte for byte"
     );
 }

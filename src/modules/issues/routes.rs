@@ -9,6 +9,7 @@ use crate::modules::media::files::{UPLOAD_LIMIT_MB, UPLOAD_TIMEOUT_SECONDS};
 /// (`verified` is not ported in Phase 0), with the workspace resolved by the `web` group.
 pub fn routes(route: &mut Router) {
     route.get("/inbox", inbox::index);
+    route.post("/inbox/read", inbox::read);
     route.get("/issues", handlers::index);
     route.post("/issues", write::store);
     route.patch("/issues/{identifier}", write::update);

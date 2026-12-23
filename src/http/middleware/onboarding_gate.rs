@@ -15,7 +15,9 @@ const ALLOWED_PREFIXES: [&str; 16] = [
     "forgot-password",
     "reset-password",
     "email",
-    "user/confirm-password",
+    // The account routes: confirming the password, two-factor authentication and its codes. PHP lets
+    // only `user/confirm-password` through, so nobody could turn 2FA on before onboarding.
+    "user",
     "two-factor-challenge",
     "invite",
     "invitations",

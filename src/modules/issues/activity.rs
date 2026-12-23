@@ -164,8 +164,8 @@ async fn state_json(ws: &CurrentWorkspace, id: u64) -> laravel::Result<Value> {
 }
 
 /// PHP's recorder writes "—" for a value outside the table.
-fn priority_label(priority: u8) -> &'static str {
-    priority_name(priority).unwrap_or("—")
+fn priority_label(priority: u8) -> String {
+    priority_name(priority).unwrap_or_else(|| "—".to_owned())
 }
 
 /// Diffs the stored `issue` (read back after the write, labels already synced) against `before`

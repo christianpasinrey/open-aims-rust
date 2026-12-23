@@ -38,7 +38,7 @@ use crate::modules::graphs::models::{
 };
 use crate::modules::initiatives::models::{Initiative, InitiativeMember, InitiativeProject};
 use crate::modules::issues::models::{
-    Attachment, Comment, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
+    Attachment, Comment, InboxRead, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
 use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, ISSUE_RESOURCE_MEDIA, Media, PROJECT_RESOURCE_MEDIA};
 use crate::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
@@ -2931,7 +2931,7 @@ impl CurrentWorkspace {
         if email.is_empty() || email.chars().count() > MAX_EMAIL_LENGTH {
             return Err(laravel::abort_with(
                 422,
-                "The email field must be a valid email address.",
+                laravel::lang::get!("The email field must be a valid email address."),
             ));
         }
         let token = laravel::str::random(64);
@@ -2989,7 +2989,7 @@ impl CurrentWorkspace {
         if ADMIN_ROLES.contains(&self.role.as_str()) {
             Ok(())
         } else {
-            Err(laravel::abort_with(403, message))
+            Err(laravel::abort_with(403, laravel::lang::get!(message)))
         }
     }
 
@@ -2998,7 +2998,7 @@ impl CurrentWorkspace {
         if self.is_editor() {
             Ok(())
         } else {
-            Err(laravel::abort_with(403, message))
+            Err(laravel::abort_with(403, laravel::lang::get!(message)))
         }
     }
 
@@ -3379,6 +3379,7 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<IssueResource>(),
     owned_table::<Media>(),
     owned_table::<IssueSubscription>(),
+    owned_table::<InboxRead>(),
     owned_table::<Attachment>(),
     owned_table::<Reaction>(),
     owned_table::<Plan>(),
@@ -3492,7 +3493,7 @@ pub async fn resolve_workspace(auth: Auth<User>, mut request: Request, next: Nex
         Some(workspace) => {
             let door = CurrentWorkspace::for_member(workspace, user.id)
                 .await?
-                .ok_or_else(|| laravel::abort_with(403, NOT_A_MEMBER))?;
+                .ok_or_else(|| laravel::abort_with(403, laravel::lang::get!(NOT_A_MEMBER)))?;
             request.session()?.put(SESSION_KEY, door.workspace.id);
             Resolution::Member(Box::new(door))
         }
@@ -3549,7 +3550,7 @@ impl<S: Send + Sync> FromRequestParts<S> for CurrentWorkspace {
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> laravel::Result<Self> {
         match parts.extensions.get::<Resolution>() {
             Some(Resolution::Member(door)) => Ok(door.as_ref().clone()),
-            Some(Resolution::NoWorkspace) => Err(laravel::abort_with(403, "No active workspace.")),
+            Some(Resolution::NoWorkspace) => Err(laravel::abort_with(403, laravel::lang::get!("No active workspace."))),
             None => Err(laravel::Error::msg(
                 "CurrentWorkspace needs the `resolve_workspace` middleware on this route",
             )),

@@ -44,7 +44,7 @@ const SYNC_BUDGET: Duration = Duration::from_secs(60);
 const ADMINS_ONLY: &str = "Only workspace owners and admins can manage the GitHub App.";
 
 fn back_with(message: &str) -> Redirect {
-    Redirect::to(SETTINGS).with_errors(InvalidInput::new().with("github_app", message))
+    Redirect::to(SETTINGS).with_errors(InvalidInput::new().with("github_app", laravel::lang::get!(message)))
 }
 
 /// `GET /gh/install`: to GitHub's install page, with a state only this session knows.

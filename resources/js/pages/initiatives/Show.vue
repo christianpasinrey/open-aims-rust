@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue';
-import { Head, Link, router } from '@inertiajs/vue3';
 import type { FormDataConvertible } from '@inertiajs/core';
+import { Head, Link, router } from '@inertiajs/vue3';
 import {
     Calendar,
     ChevronDown,
@@ -12,10 +11,10 @@ import {
     PanelRightOpen,
     Plus,
 } from 'lucide-vue-next';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import Avatar from '@/components/repo/Avatar.vue';
-import ProjectIcon from '@/components/repo/ProjectIcon.vue';
 import InitiativeIcon from '@/components/repo/initiatives/InitiativeIcon.vue';
-import { renderMarkdown } from '@/lib/markdown';
+import ProjectIcon from '@/components/repo/ProjectIcon.vue';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -24,6 +23,8 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { renderMarkdown } from '@/lib/markdown';
+import { ENTITY_COLOR } from '@/lib/palette';
 
 type Member = { id: number; name: string; email: string };
 type ProjectRow = {
@@ -91,28 +92,39 @@ const props = defineProps<{
 }>();
 
 const STATE_LABELS: Record<string, string> = {
-    planned: 'Planned',
-    active: 'Active',
-    completed: 'Completed',
-    canceled: 'Canceled',
+    planned: 'Planificado',
+    active: 'Activo',
+    completed: 'Completado',
+    canceled: 'Cancelado',
 };
 const STATE_ORDER = ['planned', 'active', 'completed', 'canceled'];
+const TAB_LABELS: Record<'overview' | 'projects' | 'activity', string> = {
+    overview: 'Resumen',
+    projects: 'Proyectos',
+    activity: 'Actividad',
+};
 
 const descriptionHtml = computed<string>(() =>
     renderMarkdown(props.initiative.description),
 );
 
 function fmtDate(iso: string | null): string {
-    if (!iso) return '—';
-    return new Date(iso).toLocaleDateString(undefined, {
+    if (!iso) {
+        return '—';
+    }
+
+    return new Date(iso).toLocaleDateString('es-ES', {
         year: 'numeric',
         month: 'short',
         day: 'numeric',
     });
 }
 function fmtShort(iso: string | null): string {
-    if (!iso) return '';
-    return new Date(iso).toLocaleDateString(undefined, {
+    if (!iso) {
+        return '';
+    }
+
+    return new Date(iso).toLocaleDateString('es-ES', {
         month: 'short',
         day: 'numeric',
     });
@@ -125,10 +137,21 @@ function tabHref(tab: 'overview' | 'projects' | 'activity') {
 }
 
 const ringStroke = computed(() => {
-    if (props.initiative.state === 'canceled') return '#a1a1aa';
-    if (props.progress.percent >= 100 || props.initiative.state === 'completed')
+    if (props.initiative.state === 'canceled') {
+        return '#a1a1aa';
+    }
+
+    if (
+        props.progress.percent >= 100 ||
+        props.initiative.state === 'completed'
+    ) {
         return '#10b981';
-    if (props.progress.percent > 0) return '#f59e0b';
+    }
+
+    if (props.progress.percent > 0) {
+        return '#f59e0b';
+    }
+
     return '#a1a1aa';
 });
 
@@ -143,11 +166,17 @@ function patchInitiative(payload: Record<string, FormDataConvertible>) {
 }
 
 function setState(state: string) {
-    if (state === props.initiative.state) return;
+    if (state === props.initiative.state) {
+        return;
+    }
+
     patchInitiative({ state });
 }
 function setOwner(userId: number | null) {
-    if ((props.initiative.owner?.id ?? null) === userId) return;
+    if ((props.initiative.owner?.id ?? null) === userId) {
+        return;
+    }
+
     patchInitiative({ owner_user_id: userId });
 }
 function setStartDate(date: string) {
@@ -192,16 +221,20 @@ function persistRailState() {
 onMounted(() => {
     try {
         const raw = window.localStorage.getItem(RAIL_KEY);
+
         if (!raw) {
             return;
         }
+
         const parsed = JSON.parse(raw) as {
             collapsed?: boolean;
             sections?: Record<string, boolean>;
         };
+
         if (typeof parsed.collapsed === 'boolean') {
             railCollapsed.value = parsed.collapsed;
         }
+
         if (parsed.sections) {
             sectionCollapsed.value = {
                 ...sectionCollapsed.value,
@@ -229,7 +262,11 @@ function startEditName() {
 function commitName() {
     const v = nameDraft.value.trim();
     editingName.value = false;
-    if (v === '' || v === props.initiative.name) return;
+
+    if (v === '' || v === props.initiative.name) {
+        return;
+    }
+
     patchInitiative({ name: v });
 }
 function cancelName() {
@@ -249,8 +286,11 @@ function startEditDesc() {
 }
 function commitDesc() {
     editingDesc.value = false;
-    if ((descDraft.value ?? '') === (props.initiative.description ?? ''))
+
+    if ((descDraft.value ?? '') === (props.initiative.description ?? '')) {
         return;
+    }
+
     patchInitiative({
         description: descDraft.value === '' ? null : descDraft.value,
     });
@@ -276,7 +316,7 @@ function detachProject(projectId: number) {
 </script>
 
 <template>
-    <Head :title="`${initiative.name} · Initiative`" />
+    <Head :title="`${initiative.name} · Objetivo`" />
 
     <div class="flex h-full flex-1 flex-col overflow-hidden">
         <!-- Header -->
@@ -287,7 +327,7 @@ function detachProject(projectId: number) {
                 class="flex min-w-0 items-center gap-2 text-[12.5px] text-muted-foreground"
             >
                 <Link href="/initiatives" class="hover:text-foreground">
-                    Initiatives
+                    Objetivos
                 </Link>
                 <span>/</span>
                 <span class="truncate text-foreground">{{
@@ -298,9 +338,15 @@ function detachProject(projectId: number) {
                 type="button"
                 class="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
                 :aria-label="
-                    railCollapsed ? 'Show right rail' : 'Hide right rail'
+                    railCollapsed
+                        ? 'Mostrar panel lateral'
+                        : 'Ocultar panel lateral'
                 "
-                :title="railCollapsed ? 'Show right rail' : 'Hide right rail'"
+                :title="
+                    railCollapsed
+                        ? 'Mostrar panel lateral'
+                        : 'Ocultar panel lateral'
+                "
                 @click="toggleRail"
             >
                 <component
@@ -320,13 +366,13 @@ function detachProject(projectId: number) {
                     :key="t"
                     :href="tabHref(t)"
                     :class="[
-                        'rounded-md px-2 py-1 capitalize transition-colors',
+                        'rounded-md px-2 py-1 transition-colors',
                         tab === t
                             ? 'bg-accent text-foreground'
                             : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
                     ]"
                 >
-                    {{ t }}
+                    {{ TAB_LABELS[t] }}
                 </Link>
             </nav>
         </div>
@@ -384,7 +430,7 @@ function detachProject(projectId: number) {
                                     {{ fmtDate(initiative.target_date) }}
                                 </span>
                                 <span v-if="initiative.parent">
-                                    Sub-initiative of
+                                    Subobjetivo de
                                     <Link
                                         :href="`/initiatives/${initiative.parent.slug}`"
                                         class="text-foreground hover:underline"
@@ -407,7 +453,7 @@ function detachProject(projectId: number) {
                                 v-html="descriptionHtml"
                             />
                             <p v-else class="text-muted-foreground">
-                                Click to add a description…
+                                Haz clic para añadir una descripción…
                             </p>
                         </div>
                         <div v-else class="space-y-2">
@@ -416,7 +462,7 @@ function detachProject(projectId: number) {
                                 v-model="descDraft"
                                 rows="6"
                                 class="w-full rounded-md border border-input bg-transparent px-3 py-2 text-[13.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                                placeholder="Describe the goal, success metrics, scope…"
+                                placeholder="Describe la meta, las métricas de éxito, el alcance…"
                                 @keydown.escape="cancelDesc"
                             />
                             <div class="flex items-center gap-2">
@@ -425,14 +471,14 @@ function detachProject(projectId: number) {
                                     class="rounded-md bg-foreground px-3 py-1 text-[12.5px] font-medium text-background hover:opacity-90"
                                     @click="commitDesc"
                                 >
-                                    Save
+                                    Guardar
                                 </button>
                                 <button
                                     type="button"
                                     class="rounded-md px-3 py-1 text-[12.5px] text-muted-foreground hover:bg-accent hover:text-foreground"
                                     @click="cancelDesc"
                                 >
-                                    Cancel
+                                    Cancelar
                                 </button>
                             </div>
                         </div>
@@ -443,7 +489,7 @@ function detachProject(projectId: number) {
                         <h3
                             class="text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
                         >
-                            Sub-initiatives
+                            Subobjetivos
                         </h3>
                         <ul
                             class="divide-y divide-border rounded-md border border-border"
@@ -477,7 +523,7 @@ function detachProject(projectId: number) {
                 >
                     <div class="flex items-center justify-between">
                         <h2 class="text-[14px] font-medium text-foreground">
-                            Projects
+                            Proyectos
                             <span
                                 class="ml-1 text-[12px] text-muted-foreground tabular-nums"
                             >
@@ -491,7 +537,7 @@ function detachProject(projectId: number) {
                                     class="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 text-[12.5px] text-foreground transition-colors hover:bg-accent"
                                 >
                                     <Plus class="size-3.5" />
-                                    Add project
+                                    Añadir proyecto
                                 </button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent
@@ -499,7 +545,7 @@ function detachProject(projectId: number) {
                                 class="max-h-72 w-64 overflow-y-auto"
                             >
                                 <DropdownMenuLabel
-                                    >Attach project</DropdownMenuLabel
+                                    >Vincular proyecto</DropdownMenuLabel
                                 >
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem
@@ -524,7 +570,7 @@ function detachProject(projectId: number) {
                                     v-if="!available_projects.length"
                                     disabled
                                 >
-                                    No projects to attach
+                                    No hay proyectos para vincular
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
@@ -535,7 +581,7 @@ function detachProject(projectId: number) {
                         class="rounded-md border border-dashed border-border px-6 py-12 text-center"
                     >
                         <p class="text-sm text-muted-foreground">
-                            No projects attached to this initiative yet.
+                            Aún no hay proyectos vinculados a este objetivo.
                         </p>
                     </div>
 
@@ -590,7 +636,7 @@ function detachProject(projectId: number) {
                                     <button
                                         type="button"
                                         class="rounded p-1 text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-accent hover:text-foreground"
-                                        aria-label="Project menu"
+                                        aria-label="Menú del proyecto"
                                     >
                                         <MoreHorizontal class="size-3.5" />
                                     </button>
@@ -599,7 +645,7 @@ function detachProject(projectId: number) {
                                     <DropdownMenuItem
                                         @select="detachProject(p.id)"
                                     >
-                                        Remove from initiative
+                                        Quitar del objetivo
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
                             </DropdownMenu>
@@ -613,7 +659,7 @@ function detachProject(projectId: number) {
                         class="rounded-md border border-dashed border-border px-6 py-12 text-center"
                     >
                         <p class="text-sm text-muted-foreground">
-                            Activity stream coming soon.
+                            La actividad estará disponible próximamente.
                         </p>
                     </div>
                 </section>
@@ -638,7 +684,7 @@ function detachProject(projectId: number) {
                         "
                         class="size-3"
                     />
-                    Properties
+                    Propiedades
                 </button>
                 <div
                     v-show="!sectionCollapsed.properties"
@@ -646,7 +692,7 @@ function detachProject(projectId: number) {
                 >
                     <!-- Status -->
                     <div class="flex items-center justify-between">
-                        <span class="text-muted-foreground">Status</span>
+                        <span class="text-muted-foreground">Estado</span>
                         <DropdownMenu>
                             <DropdownMenuTrigger as-child>
                                 <button
@@ -656,7 +702,8 @@ function detachProject(projectId: number) {
                                         class="size-3"
                                         :style="{
                                             color:
-                                                initiative.color || '#6366f1',
+                                                initiative.color ||
+                                                ENTITY_COLOR,
                                         }"
                                     />
                                     {{
@@ -679,7 +726,7 @@ function detachProject(projectId: number) {
                     </div>
                     <!-- Owner -->
                     <div class="flex items-center justify-between">
-                        <span class="text-muted-foreground">Owner</span>
+                        <span class="text-muted-foreground">Responsable</span>
                         <DropdownMenu>
                             <DropdownMenuTrigger as-child>
                                 <button
@@ -696,7 +743,7 @@ function detachProject(projectId: number) {
                                         }}</span>
                                     </template>
                                     <span v-else class="text-muted-foreground"
-                                        >No owner</span
+                                        >Sin responsable</span
                                     >
                                 </button>
                             </DropdownMenuTrigger>
@@ -705,7 +752,7 @@ function detachProject(projectId: number) {
                                 class="max-h-72 w-56 overflow-y-auto"
                             >
                                 <DropdownMenuItem @select="setOwner(null)"
-                                    >No owner</DropdownMenuItem
+                                    >Sin responsable</DropdownMenuItem
                                 >
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem
@@ -727,7 +774,9 @@ function detachProject(projectId: number) {
                     </div>
                     <!-- Dates -->
                     <div class="flex items-center justify-between">
-                        <span class="text-muted-foreground">Start date</span>
+                        <span class="text-muted-foreground"
+                            >Fecha de inicio</span
+                        >
                         <input
                             type="date"
                             :value="initiative.start_date ?? ''"
@@ -741,7 +790,9 @@ function detachProject(projectId: number) {
                         />
                     </div>
                     <div class="flex items-center justify-between">
-                        <span class="text-muted-foreground">Target date</span>
+                        <span class="text-muted-foreground"
+                            >Fecha objetivo</span
+                        >
                         <input
                             type="date"
                             :value="initiative.target_date ?? ''"
@@ -758,7 +809,9 @@ function detachProject(projectId: number) {
                         v-if="initiative.parent"
                         class="flex items-center justify-between"
                     >
-                        <span class="text-muted-foreground">Parent</span>
+                        <span class="text-muted-foreground"
+                            >Objetivo padre</span
+                        >
                         <Link
                             :href="`/initiatives/${initiative.parent.slug}`"
                             class="text-foreground hover:underline"
@@ -782,20 +835,20 @@ function detachProject(projectId: number) {
                         "
                         class="size-3"
                     />
-                    Progress
+                    Progreso
                 </button>
                 <div
                     v-show="!sectionCollapsed.progress"
                     class="space-y-2 text-[12.5px]"
                 >
                     <div class="flex items-center justify-between">
-                        <span class="text-muted-foreground">Projects</span>
+                        <span class="text-muted-foreground">Proyectos</span>
                         <span class="text-foreground tabular-nums">{{
                             progress.total_projects
                         }}</span>
                     </div>
                     <div class="flex items-center justify-between">
-                        <span class="text-muted-foreground">Issues</span>
+                        <span class="text-muted-foreground">Tareas</span>
                         <span class="text-foreground tabular-nums"
                             >{{ progress.completed_issues }}/{{
                                 progress.total_issues
@@ -835,7 +888,7 @@ function detachProject(projectId: number) {
                             "
                             class="size-3"
                         />
-                        Members
+                        Miembros
                     </button>
                     <ul v-show="!sectionCollapsed.members" class="space-y-1.5">
                         <li

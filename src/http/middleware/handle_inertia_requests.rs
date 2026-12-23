@@ -164,5 +164,5 @@ pub fn workspace_color(workspace: &Workspace) -> &str {
         .and_then(|settings| settings.get("color"))
         .and_then(Value::as_str)
         .filter(|color| !color.is_empty())
-        .unwrap_or("#6366f1")
+        .unwrap_or(crate::palette::ENTITY)
 }
