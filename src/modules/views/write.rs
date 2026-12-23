@@ -25,15 +25,15 @@ const TEXT_BYTES: usize = 65_535;
 
 #[derive(Fill)]
 #[fills(IssueView)]
-struct NewView {
-    owner_user_id: u64,
-    name: String,
-    description: Option<String>,
-    scope: String,
-    team_id: Option<u64>,
-    filters: Value,
-    grouping: String,
-    sorting: String,
+pub(crate) struct NewView {
+    pub owner_user_id: u64,
+    pub name: String,
+    pub description: Option<String>,
+    pub scope: String,
+    pub team_id: Option<u64>,
+    pub filters: Value,
+    pub grouping: String,
+    pub sorting: String,
 }
 
 #[laravel::input]
@@ -118,14 +118,14 @@ struct EditView {
 
 #[derive(Fill)]
 #[fills(IssueView)]
-struct ViewChanges {
-    name: Sometimes<String>,
-    description: Sometimes<Option<String>>,
-    scope: Sometimes<String>,
-    team_id: Sometimes<Option<u64>>,
-    filters: Sometimes<Value>,
-    grouping: Sometimes<String>,
-    sorting: Sometimes<String>,
+pub(crate) struct ViewChanges {
+    pub name: Sometimes<String>,
+    pub description: Sometimes<Option<String>>,
+    pub scope: Sometimes<String>,
+    pub team_id: Sometimes<Option<u64>>,
+    pub filters: Sometimes<Value>,
+    pub grouping: Sometimes<String>,
+    pub sorting: Sometimes<String>,
 }
 
 /// `PATCH /views/{view}`: the owner's, `404` for anyone else before any validation. `team_key` sets

@@ -37,7 +37,9 @@ pub async fn store(
     request.load_input().await?;
     let kind: Kind = request.parse()?;
     match kind.kind.as_ref().and_then(Value::as_str) {
-        Some("link") => add_link(&ws, &project, request.validate().await?).await?,
+        Some("link") => {
+            add_link(&ws, &project, request.validate().await?).await?;
+        }
         Some("file") => add_file(&ws, &project, request.validate().await?).await?,
         _ => {
             return Err(laravel::abort_with(
@@ -50,7 +52,11 @@ pub async fn store(
     Ok(Redirect::back())
 }
 
-async fn add_link(ws: &CurrentWorkspace, project: &Project, form: LinkForm) -> laravel::Result<()> {
+pub(crate) async fn add_link(
+    ws: &CurrentWorkspace,
+    project: &Project,
+    form: LinkForm,
+) -> laravel::Result<ProjectResource> {
     let user_id = ws.user_id();
     db::transaction(async |_| {
         let locked = lock_project(ws, project).await?;
@@ -69,9 +75,8 @@ async fn add_link(ws: &CurrentWorkspace, project: &Project, form: LinkForm) -> l
             "resource_name": resource.name,
             "resource_url": resource.url,
         });
-        activity::log(ws, &locked, Some(user_id), "resource_added", Some(payload))
-            .await
-            .map(|_| ())
+        activity::log(ws, &locked, Some(user_id), "resource_added", Some(payload)).await?;
+        Ok(resource)
     })
     .await
 }
@@ -108,26 +113,31 @@ async fn add_file(ws: &CurrentWorkspace, project: &Project, form: FileForm) -> l
 pub async fn destroy(ws: CurrentWorkspace, Params((slug, id)): Params<(String, String)>) -> laravel::Result<Redirect> {
     let id = route_id_or_404(&id)?;
     let project = project_by_slug(&ws, &slug).await?;
+    remove(&ws, &project, id.unwrap_or(0)).await?;
 
+    Ok(Redirect::back())
+}
+
+/// Removes the resource `id` of `project`, and its file: a `404` when it is not this project's.
+pub(crate) async fn remove(ws: &CurrentWorkspace, project: &Project, id: u64) -> laravel::Result<()> {
     let user_id = ws.user_id();
     let removed = db::transaction(async |_| {
-        let locked = lock_project(&ws, &project).await?;
+        let locked = lock_project(ws, project).await?;
         let Some(resource) = ws
             .query::<ProjectResource>()
-            .filter(ProjectResource::project_id.eq(locked.id) & ProjectResource::id.eq(id.unwrap_or(0)))
+            .filter(ProjectResource::project_id.eq(locked.id) & ProjectResource::id.eq(id))
             .first()
             .await?
         else {
             return Err(laravel::abort_with(404, laravel::lang::get!("Resource not found.")));
         };
-        let media = files::delete_media_of(&ws, &resource).await?;
+        let media = files::delete_media_of(ws, &resource).await?;
         ws.force_delete(&resource).await?;
         let payload = json!({ "resource_type": resource.kind, "resource_name": resource.name });
-        activity::log(&ws, &locked, Some(user_id), "resource_removed", Some(payload)).await?;
+        activity::log(ws, &locked, Some(user_id), "resource_removed", Some(payload)).await?;
         Ok(media)
     })
     .await?;
     files::remove_files(&removed).await;
-
-    Ok(Redirect::back())
+    Ok(())
 }

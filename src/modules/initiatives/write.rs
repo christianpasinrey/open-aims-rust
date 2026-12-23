@@ -195,19 +195,19 @@ struct EditInitiative {
     completed_at: Sometimes<Option<String>>,
 }
 
-#[derive(Clone, Fill)]
+#[derive(Clone, Default, Fill)]
 #[fills(Initiative)]
-struct InitiativeChanges {
-    name: Sometimes<String>,
-    description: Sometimes<Option<String>>,
-    state: Sometimes<String>,
-    owner_user_id: Sometimes<Option<u64>>,
-    parent_initiative_id: Sometimes<Option<u64>>,
-    color: Sometimes<String>,
-    icon: Sometimes<Option<String>>,
-    start_date: Sometimes<Option<Date>>,
-    target_date: Sometimes<Option<Date>>,
-    completed_at: Sometimes<Option<Timestamp>>,
+pub(crate) struct InitiativeChanges {
+    pub name: Sometimes<String>,
+    pub description: Sometimes<Option<String>>,
+    pub state: Sometimes<String>,
+    pub owner_user_id: Sometimes<Option<u64>>,
+    pub parent_initiative_id: Sometimes<Option<u64>>,
+    pub color: Sometimes<String>,
+    pub icon: Sometimes<Option<String>>,
+    pub start_date: Sometimes<Option<Date>>,
+    pub target_date: Sometimes<Option<Date>>,
+    pub completed_at: Sometimes<Option<Timestamp>>,
 }
 
 /// `PATCH /initiatives/{slug}`: the initiative first (404 before any validation), then the rules.
@@ -231,31 +231,47 @@ pub async fn update(ws: CurrentWorkspace, Params(slug): Params<String>, request:
         Sometimes::Missing => Sometimes::Missing,
     };
 
-    // The stamp rule reads the row as stored now and the parent must still be there: the row (and the
-    // parent) are locked first.
-    db::transaction(async |_| {
-        let (locked, parent) = lock_with_parent(&ws, &initiative, parent).await?;
-        let completed_at = completion_stamp(&form.state, &completed_at, locked.completed_at, CompletionRule::Web);
-        ws.update(
-            &locked,
-            InitiativeChanges {
-                name: form.name.clone(),
-                description: form.description.clone(),
-                state: form.state.clone(),
-                owner_user_id: owner,
-                parent_initiative_id: parent,
-                color: form.color.clone(),
-                icon: form.icon.clone(),
-                start_date: form.start_date,
-                target_date: form.target_date,
-                completed_at,
-            },
-        )
-        .await
-    })
+    save_initiative_edit(
+        &ws,
+        &initiative,
+        InitiativeChanges {
+            name: form.name,
+            description: form.description,
+            state: form.state,
+            owner_user_id: owner,
+            parent_initiative_id: parent,
+            color: form.color,
+            icon: form.icon,
+            start_date: form.start_date,
+            target_date: form.target_date,
+            completed_at,
+        },
+    )
     .await?;
 
     Ok(Redirect::back())
+}
+
+/// Saves an edit whose owner and parent the caller has resolved in the workspace. The stamp rule reads
+/// the row as stored now and the parent must still be there: the row (and the parent) are locked first.
+pub(crate) async fn save_initiative_edit(
+    ws: &CurrentWorkspace,
+    initiative: &Initiative,
+    changes: InitiativeChanges,
+) -> laravel::Result<Initiative> {
+    db::transaction(async |_| {
+        let mut changes = changes.clone();
+        let (locked, parent) = lock_with_parent(ws, initiative, changes.parent_initiative_id).await?;
+        changes.parent_initiative_id = parent;
+        changes.completed_at = completion_stamp(
+            &changes.state,
+            &changes.completed_at,
+            locked.completed_at,
+            CompletionRule::Web,
+        );
+        ws.update(&locked, changes).await
+    })
+    .await
 }
 
 /// The first statement of an edit: the initiative's row, and when the edit sets a parent (an
@@ -329,55 +345,63 @@ pub async fn attach_project(
             Err(_) => None,
         }
         .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!("Project not found.")))?;
-
-        let links = ws
-            .query::<InitiativeProject>()
-            .filter(InitiativeProject::initiative_id.eq(locked.id))
-            .get()
-            .await?;
-        // PHP's `max` runs over `$initiative->projects()`: the links to live projects of the
-        // workspace. A link to a trashed project, or to one of another workspace, does not count.
-        let live: HashSet<u64> = if links.is_empty() {
-            HashSet::new()
-        } else {
-            ws.query::<Project>()
-                .filter(Project::id.is_in(links.iter().map(|link| link.project_id).collect::<Vec<_>>()))
-                .pluck(Project::id)
-                .await?
-                .into_iter()
-                .collect()
-        };
-        let next = links
-            .iter()
-            .filter(|link| live.contains(&link.project_id))
-            .map(|link| link.sort_order)
-            .max()
-            .unwrap_or(0)
-            .checked_add(1)
-            .ok_or_else(|| {
-                laravel::Error::from(InvalidInput::new().with(
-                    "project_id",
-                    laravel::lang::get!("The initiative cannot hold another project."),
-                ))
-            })?;
-        match links.iter().find(|link| link.project_id == project.id) {
-            Some(link) => {
-                ws.update(link, MovedLink { sort_order: next }).await?;
-            }
-            None => {
-                ws.create(NewLink {
-                    initiative_id: locked.id,
-                    project_id: project.id,
-                    sort_order: next,
-                })
-                .await?;
-            }
-        }
-        Ok(())
+        link_last(&ws, &locked, &project).await
     })
     .await?;
 
     Ok(Redirect::back())
+}
+
+/// Puts `project` last in `initiative`, whose row the caller has locked.
+pub(crate) async fn link_last(
+    ws: &CurrentWorkspace,
+    initiative: &Initiative,
+    project: &Project,
+) -> laravel::Result<()> {
+    let links = ws
+        .query::<InitiativeProject>()
+        .filter(InitiativeProject::initiative_id.eq(initiative.id))
+        .get()
+        .await?;
+    // PHP's `max` runs over `$initiative->projects()`: the links to live projects of the
+    // workspace. A link to a trashed project, or to one of another workspace, does not count.
+    let live: HashSet<u64> = if links.is_empty() {
+        HashSet::new()
+    } else {
+        ws.query::<Project>()
+            .filter(Project::id.is_in(links.iter().map(|link| link.project_id).collect::<Vec<_>>()))
+            .pluck(Project::id)
+            .await?
+            .into_iter()
+            .collect()
+    };
+    let next = links
+        .iter()
+        .filter(|link| live.contains(&link.project_id))
+        .map(|link| link.sort_order)
+        .max()
+        .unwrap_or(0)
+        .checked_add(1)
+        .ok_or_else(|| {
+            laravel::Error::from(InvalidInput::new().with(
+                "project_id",
+                laravel::lang::get!("The initiative cannot hold another project."),
+            ))
+        })?;
+    match links.iter().find(|link| link.project_id == project.id) {
+        Some(link) => {
+            ws.update(link, MovedLink { sort_order: next }).await?;
+        }
+        None => {
+            ws.create(NewLink {
+                initiative_id: initiative.id,
+                project_id: project.id,
+                sort_order: next,
+            })
+            .await?;
+        }
+    }
+    Ok(())
 }
 
 /// `DELETE /initiatives/{slug}/projects/{project}`: the link goes, attached or not. PHP's route has no

@@ -94,17 +94,7 @@ pub async fn close(
                 return Ok(Err(CloseError::AlreadyClosed));
             }
 
-            let open_states = ws
-                .query::<WorkflowState>()
-                .filter(WorkflowState::team_id.eq(team.id) & WorkflowState::kind.is_not_in(["completed", "canceled"]))
-                .pluck(WorkflowState::id)
-                .await?;
-            let unfinished = ws
-                .query::<Issue>()
-                .filter(Issue::cycle_id.eq(cycle.id) & Issue::workflow_state_id.is_in(open_states))
-                .order_by(Issue::id)
-                .get()
-                .await?;
+            let unfinished = unfinished_issues(ws, &cycle).await?;
 
             let next = if carry_to == CarryTo::Next && !unfinished.is_empty() {
                 match next_open(ws, &cycle).await? {
@@ -150,8 +140,22 @@ pub async fn close(
     .await
 }
 
+/// The issues of `cycle` that are not completed or canceled: what a close moves.
+pub(crate) async fn unfinished_issues(ws: &CurrentWorkspace, cycle: &Cycle) -> laravel::Result<Vec<Issue>> {
+    let open_states = ws
+        .query::<WorkflowState>()
+        .filter(WorkflowState::team_id.eq(cycle.team_id) & WorkflowState::kind.is_not_in(["completed", "canceled"]))
+        .pluck(WorkflowState::id)
+        .await?;
+    ws.query::<Issue>()
+        .filter(Issue::cycle_id.eq(cycle.id) & Issue::workflow_state_id.is_in(open_states))
+        .order_by(Issue::id)
+        .get()
+        .await
+}
+
 /// The team's first open sprint that starts after `cycle` does.
-async fn next_open(ws: &CurrentWorkspace, cycle: &Cycle) -> laravel::Result<Option<Cycle>> {
+pub(crate) async fn next_open(ws: &CurrentWorkspace, cycle: &Cycle) -> laravel::Result<Option<Cycle>> {
     ws.query::<Cycle>()
         .filter(Cycle::team_id.eq(cycle.team_id) & Cycle::starts_at.gt(cycle.starts_at) & Cycle::completed_at.is_null())
         .order_by(Cycle::starts_at)

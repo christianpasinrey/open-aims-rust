@@ -145,16 +145,16 @@ struct EditTeam {
     sprint_start_weekday: Sometimes<u8>,
 }
 
-#[derive(Fill)]
+#[derive(Default, Fill)]
 #[fills(Team)]
-struct TeamChanges {
-    name: Sometimes<String>,
-    color: Sometimes<String>,
-    icon: Sometimes<Option<String>>,
-    description: Sometimes<Option<String>>,
-    github_repo_full_name: Sometimes<Option<String>>,
-    sprint_length_weeks: Sometimes<u8>,
-    sprint_start_weekday: Sometimes<u8>,
+pub(crate) struct TeamChanges {
+    pub name: Sometimes<String>,
+    pub color: Sometimes<String>,
+    pub icon: Sometimes<Option<String>>,
+    pub description: Sometimes<Option<String>>,
+    pub github_repo_full_name: Sometimes<Option<String>>,
+    pub sprint_length_weeks: Sometimes<u8>,
+    pub sprint_start_weekday: Sometimes<u8>,
 }
 
 /// `PATCH /teams/{key}`: owners and admins only (ruling D121). The key never
