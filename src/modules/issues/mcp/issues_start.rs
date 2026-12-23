@@ -8,15 +8,14 @@ use laravel::validation::Sometimes;
 use serde_json::{Value, json};
 
 use super::board::{Board, branch_name};
-use super::lookup::{self, IDENTIFIER_RULE};
+use super::lookup::{self, Guess, IDENTIFIER_DESCRIPTION, IDENTIFIER_RULE, QUERY_DESCRIPTION, QUERY_RULE, named_issue};
 use crate::core::workspace::CurrentWorkspace;
-use crate::mcp::validation::{Rules, php_string, php_trim, validate};
+use crate::mcp::validation::{Rules, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::issues::identifier::{self, IssueCall};
 use crate::modules::issues::models::Issue;
-use crate::modules::issues::refs::{find_issue_by_identifier, issue_not_found_text};
 use crate::modules::issues::{activity, transitions};
-use crate::modules::teams::models::{Team, WorkflowState};
+use crate::modules::teams::models::WorkflowState;
 use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
 
 const DESCRIPTION: &str = "Pick up an issue in one call. If it is not started yet: assigns it to the \
@@ -29,7 +28,7 @@ const DESCRIPTION: &str = "Pick up an issue in one call. If it is not started ye
 /// State types an issue can still be started from.
 const STARTABLE: [&str; 3] = ["triage", "backlog", "unstarted"];
 
-const RULES: Rules = &[("identifier", IDENTIFIER_RULE)];
+const RULES: Rules = &[("identifier", IDENTIFIER_RULE), ("query", QUERY_RULE)];
 
 pub struct IssuesStart;
 
@@ -46,11 +45,11 @@ impl Tool for IssuesStart {
     fn input_schema(&self) -> Value {
         json!({
             "properties": {
-                "identifier": { "description": "Issue id (e.g. \"LAM-275\").", "type": "string" },
+                "identifier": { "description": IDENTIFIER_DESCRIPTION, "type": "string" },
+                "query": { "description": QUERY_DESCRIPTION, "type": "string" },
                 "workspace_slug": { "description": "Optional workspace override.", "type": "string" },
             },
             "type": "object",
-            "required": ["identifier"],
         })
     }
 
@@ -81,15 +80,9 @@ struct StartFill {
 async fn issues_start(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
     let args = validate(&IssuesStart, arguments)?;
-    let typed = args.get("identifier").map(php_string).unwrap_or_default();
-
-    let issue = find_issue_by_identifier(&ws, &typed)
-        .await?
-        .map_err(ToolError::Message)?;
-    let Some(team) = ws.query::<Team>().filter(Team::id.eq(issue.team_id)).first().await? else {
-        return Err(ToolError::failed("a found issue has a team"));
-    };
-    let identifier = format!("{}-{}", team.key, issue.number);
+    let named = named_issue(&ws, &args, Guess::Never).await?;
+    let identifier = named.identifier();
+    let (team, issue) = (named.team, named.issue);
 
     // An archived issue is hidden from every list: starting it would put work on something nobody can see.
     if issue.archived_at.is_some() {
@@ -112,7 +105,7 @@ async fn issues_start(ctx: &McpContext, arguments: &Value) -> Result<Value, Tool
 
     let written = write_start(&ws, &issue, started.as_ref(), &identifier, ctx.user.id)
         .await
-        .map_err(|error| lookup::not_found_since_lookup(error, || issue_not_found_text(&typed)))?;
+        .map_err(|error| lookup::not_found_since_lookup(error, || format!("Issue {identifier} not found.")))?;
     let (issue, changed) = match written {
         Start::Written { issue, changed } => (*issue, changed),
         Start::Archived => return Err(archived(&identifier)),

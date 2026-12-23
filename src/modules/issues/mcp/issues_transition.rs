@@ -2,7 +2,7 @@
 //! the function the web route and `issues-update` use: stamps, milestone rule, activity, one
 //! transaction.
 
-use super::lookup;
+use super::lookup::{self, Guess, IDENTIFIER_DESCRIPTION, IDENTIFIER_RULE, QUERY_DESCRIPTION, QUERY_RULE, named_issue};
 use async_trait::async_trait;
 use laravel::validation::Sometimes;
 use serde_json::{Value, json};
@@ -15,10 +15,12 @@ use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug
 
 const DESCRIPTION: &str = "Convenience over issues.update — transition an issue to a state by name \
      (case-insensitive), or by a common word for it in English or Spanish (done, hecha, en curso, \
-     pendiente...). Auto-sets started_at/completed_at/canceled_at.";
+     pendiente...). Auto-sets started_at/completed_at/canceled_at. Find the issue by `identifier` (LAM-275) or \
+     `query` (title words).";
 
 const RULES: Rules = &[
-    ("identifier", r"required|string|regex:/^[A-Za-z]+-\d+$/"),
+    ("identifier", IDENTIFIER_RULE),
+    ("query", QUERY_RULE),
     ("to", "required|string|max:64"),
 ];
 
@@ -37,7 +39,8 @@ impl Tool for IssuesTransition {
     fn input_schema(&self) -> Value {
         json!({
             "properties": {
-                "identifier": { "description": "Issue id (e.g. \"LAM-275\").", "type": "string" },
+                "identifier": { "description": IDENTIFIER_DESCRIPTION, "type": "string" },
+                "query": { "description": QUERY_DESCRIPTION, "type": "string" },
                 "to": {
                     "description": "Target state name (e.g. \"Todo\", \"In Progress\", \"Done\").",
                     "type": "string",
@@ -45,7 +48,7 @@ impl Tool for IssuesTransition {
                 "workspace_slug": { "type": "string" },
             },
             "type": "object",
-            "required": ["identifier", "to"],
+            "required": ["to"],
         })
     }
 
@@ -63,16 +66,12 @@ impl Tool for IssuesTransition {
 }
 
 async fn issues_transition(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
-    // PHP answers every workspace failure with this one text, as `issues-list` does.
-    let ws = match resolve_workspace(ctx, workspace_slug(arguments)?).await {
-        Err(ToolError::Message(_)) => return Err(ToolError::message("No active workspace.")),
-        other => other?,
-    };
+    let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
     let args = validate(&IssuesTransition, arguments)?;
 
-    let raw_identifier = args.get("identifier").map(php_string).unwrap_or_default();
-    let (key, number) = lookup::parse(&raw_identifier)?;
-    let team = lookup::team(&ws, &key).await?;
+    let named = named_issue(&ws, &args, Guess::Never).await?;
+    let identifier = named.identifier();
+    let (team, issue) = (&named.team, &named.issue);
 
     let to = args.get("to").map(php_string).unwrap_or_default();
     let Some(state) = lookup::state(&ws, team.id, &to).await? else {
@@ -89,20 +88,22 @@ async fn issues_transition(ctx: &McpContext, arguments: &Value) -> Result<Value,
         )));
     };
 
-    // After the state, as PHP looks them up: a bad state wins over a missing issue.
-    let issue = lookup::issue(&ws, &team, number, &raw_identifier).await?;
-
     let edit = IssueEdit {
         workflow_state_id: Sometimes::Present(state.id),
         ..IssueEdit::default()
     };
     // Trashed since the lookup above (a project trash takes its issues): the lookup's answer.
-    save_update(&ws, &issue, edit, Some(&state), None)
+    save_update(&ws, issue, edit, Some(&state), None)
         .await
-        .map_err(|error| lookup::not_found_since_lookup(error, || format!("Issue {raw_identifier} not found.")))?;
+        .map_err(|error| lookup::not_found_since_lookup(error, || format!("Issue {identifier} not found.")))?;
 
     Ok(json!({
-        "identifier": format!("{}-{}", team.key, issue.number),
+        "summary": laravel::lang::get!(
+            ":issue moves to :state.",
+            issue = named.label(),
+            state = state.name
+        ),
+        "identifier": identifier,
         "state": state.name,
         "state_type": state.kind,
     }))

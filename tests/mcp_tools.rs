@@ -68,6 +68,9 @@ async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
     for earlier in &cases[..position] {
         prepare(&mut data, earlier).await?;
         // Every case of the actions file writes: they all replay.
+        if earlier["name"] == CREATED_WITHOUT_A_PLAN {
+            continue;
+        }
         if WRITING_TOOLS.contains(&earlier["tool"].as_str().unwrap()) || file == ISSUES_ACTIONS_FILE {
             run(app, &data, earlier).await;
         }
@@ -76,8 +79,13 @@ async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
     let case = &cases[position];
     prepare(&mut data, case).await?;
     let reply = run(app, &data, case).await;
-    let expected = &case["response"];
+    let expected = &support::fork::expected_response(case);
 
+    // With acceptance criteria the plan is optional (ruling D138), so this one is created.
+    if name == CREATED_WITHOUT_A_PLAN {
+        assert_eq!(reply["result"]["isError"], false, "{name}: {reply}");
+        return Ok(());
+    }
     if let Some((_, answer)) = DEVIATIONS.iter().find(|(case, _)| *case == name) {
         assert_eq!(reply["result"]["isError"], true, "{name}: {reply}");
         assert_eq!(text(&reply["result"]), *answer, "{name}: the documented deviation");
@@ -108,7 +116,8 @@ async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
         Ok(mut expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
             adjust_for_membership(name, &mut expected_payload);
             let root = if case["tool"] == "current" { "workspace" } else { "root" };
-            let actual_payload = normalize(&payload(actual), root);
+            let actual_payload =
+                support::fork::without_additions(case, normalize(&payload(actual), root), &expected_payload);
             assert_eq!(actual_payload, expected_payload, "{name}");
             assert_eq!(keys(&actual_payload), keys(&expected_payload), "{name}: key order");
         }
@@ -116,6 +125,8 @@ async fn assert_case(app: &Application, name: &str) -> laravel::Result<()> {
     }
     Ok(())
 }
+
+const CREATED_WITHOUT_A_PLAN: &str = "issues_create_missing_plan";
 
 /// The tools whose earlier cases change the dataset the later ones see.
 const WRITING_TOOLS: [&str; 2] = ["issues-create", "teams-create"];

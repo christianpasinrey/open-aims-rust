@@ -11,12 +11,13 @@ mod issues_delete;
 mod issues_get;
 mod issues_link;
 mod issues_list;
+mod issues_resources;
 pub mod issues_start;
 mod issues_transition;
 mod issues_update;
 pub mod labels_ensure;
 mod labels_list;
-mod lookup;
+pub mod lookup;
 
 use crate::mcp::Tool;
 
@@ -37,6 +38,7 @@ pub fn tools() -> Vec<Box<dyn Tool>> {
         Box::new(issues_comment::IssuesComment),
         // After issues-comment, where PHP lists it.
         Box::new(issues_link::IssuesLink),
+        Box::new(issues_resources::IssuesResources),
         Box::new(labels_list::LabelsList),
         Box::new(labels_ensure::LabelsEnsure),
     ]

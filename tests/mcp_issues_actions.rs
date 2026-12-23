@@ -348,14 +348,14 @@ async fn a_start_that_fails_after_the_write_leaves_nothing(app: Application) -> 
 // issues-archive and issues-delete
 
 #[laravel::test]
-async fn archive_and_unarchive_write_no_activity(app: Application) -> laravel::Result<()> {
+async fn archive_and_unarchive_leave_their_trail(app: Application) -> laravel::Result<()> {
     let (a, _) = two_workspaces(&app).await?;
     let ws = a.door().await?;
     let before = activity_count(&ws).await?;
     let id = a.issues[0].id;
 
     let archived = payload(&call_tool(&app, &a.user, "issues-archive", json!({ "identifier": "aaa-1" })).await);
-    assert_eq!(archived, json!({ "identifier": "AAA-1", "archived": true }));
+    assert_eq!((&archived["identifier"], &archived["archived"]), (&json!("AAA-1"), &json!(true)));
     assert!(reload(&ws, id).await?.archived_at.is_some());
 
     let back = payload(
@@ -367,13 +367,13 @@ async fn archive_and_unarchive_write_no_activity(app: Application) -> laravel::R
         )
         .await,
     );
-    assert_eq!(back, json!({ "identifier": "AAA-1", "archived": false }));
+    assert_eq!((&back["identifier"], &back["archived"]), (&json!("AAA-1"), &json!(false)));
     assert_eq!(reload(&ws, id).await?.archived_at, None);
 
     assert_eq!(
         activity_count(&ws).await?,
-        before,
-        "PHP's tool records no activity (decision D14); the web route does"
+        before + 2,
+        "as the web route: PHP's tool records none (D14, changed by D138)"
     );
     Ok(())
 }
@@ -395,7 +395,7 @@ async fn delete_is_a_soft_delete_with_no_activity(app: Application) -> laravel::
         .await,
     );
 
-    assert_eq!(body, json!({ "identifier": "aaa-1", "deleted": true }));
+    assert_eq!((&body["identifier"], &body["deleted"]), (&json!("AAA-1"), &json!(true)));
     assert!(reload(&ws, id).await?.deleted_at.is_some(), "the row stays, trashed");
     assert!(ws.query::<Issue>().filter(Issue::id.eq(id)).first().await?.is_none());
     assert_eq!(activity_count(&ws).await?, before);
@@ -408,7 +408,7 @@ async fn an_unconfirmed_delete_changes_nothing(app: Application) -> laravel::Res
     let ws = a.door().await?;
     let id = a.issues[0].id;
 
-    for confirm in [json!("1"), json!(false), json!(0), json!("true"), Value::Null] {
+    for confirm in [json!(false), json!(0), json!("true"), Value::Null] {
         let result = call_tool(
             &app,
             &a.user,
@@ -420,7 +420,7 @@ async fn an_unconfirmed_delete_changes_nothing(app: Application) -> laravel::Res
         assert_eq!(reload(&ws, id).await?.deleted_at, None, "{confirm}");
     }
     let missing = call_tool(&app, &a.user, "issues-delete", json!({ "identifier": "AAA-1" })).await;
-    assert_eq!(error_text(&missing), "The confirm field is required.");
+    assert!(error_text(&missing).starts_with("Nothing has been deleted. AAA-1"));
     assert_eq!(reload(&ws, id).await?.deleted_at, None);
     Ok(())
 }
@@ -821,17 +821,17 @@ async fn a_caller_without_a_workspace_writes_nothing(app: Application) -> larave
         (
             "issues-archive",
             json!({ "identifier": "AAA-1" }),
-            "No active workspace.",
+            "You do not belong to any workspace.",
         ),
         (
             "issues-delete",
             json!({ "identifier": "AAA-1", "confirm": true }),
-            "No active workspace.",
+            "You do not belong to any workspace.",
         ),
         (
             "issues-comment",
             json!({ "identifier": "AAA-1", "body": "x" }),
-            "No active workspace.",
+            "You do not belong to any workspace.",
         ),
         (
             "labels-ensure",

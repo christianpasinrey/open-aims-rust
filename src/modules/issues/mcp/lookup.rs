@@ -1,29 +1,209 @@
-//! What `IssuesArchive`, `IssuesDelete`, `IssuesComment`, `IssuesGet`, `IssuesUpdate` and
-//! `IssuesTransition` each write inline in PHP: the workspace with a fixed failure text (the first
-//! three), and the team and issue an identifier names, with their own messages.
+//! The issue, team and state a call names, for every tool that works on one issue.
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use laravel::time::civil::Date;
+use regex::Regex;
 use serde_json::Value;
 
 use crate::core::workspace::CurrentWorkspace;
-use crate::mcp::{McpContext, ToolError};
+use crate::mcp::ToolError;
+use crate::mcp::validation::{Validated, php_bool, php_string, php_trim};
 use crate::modules::issues::identifier;
 use crate::modules::issues::models::Issue;
 use crate::modules::teams::models::{Team, WorkflowState};
-use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
 
-/// The identifier rule all three tools share (PHP's `Validator::make` first line).
-pub const IDENTIFIER_RULE: &str = r"required|string|regex:/^[A-Za-z]+-\d+$/";
+/// The two ways to name an issue: `identifier`, or `query` with words of its title.
+pub const IDENTIFIER_RULE: &str = "nullable|string|max:255|required_without:query";
+pub const QUERY_RULE: &str = "nullable|string|max:255";
+pub const IDENTIFIER_DESCRIPTION: &str =
+    "Issue id (e.g. \"LAM-275\"). Omit it and pass `query` when you only know words of the title.";
+pub const QUERY_DESCRIPTION: &str =
+    "Words from the issue title (accents and case ignored); several matches return a list to choose from.";
 
-/// `bindWorkspace` as these tools use it: every resolution failure answers `No active workspace.`
-/// (PHP returns that literal instead of `workspaceError()`), a non-string slug is still a failure.
-pub async fn resolve_or_no_active_workspace(
-    ctx: &McpContext,
-    arguments: &Value,
-) -> Result<CurrentWorkspace, ToolError> {
-    match resolve_workspace(ctx, workspace_slug(arguments)?).await {
-        Err(ToolError::Message(_)) => Err(ToolError::message("No active workspace.")),
-        resolved => resolved,
+/// A strict identifier, and one as speech is transcribed: "ENG 3", "eng3".
+static IDENTIFIER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z]+-[0-9]+$").expect("a valid pattern"));
+static SPOKEN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^([A-Za-z]+)\s*-?\s*([0-9]+)$").expect("a valid pattern"));
+
+/// How many matches a reply lists when it cannot choose.
+const CANDIDATES: usize = 5;
+
+/// The issue a call names.
+pub struct Named {
+    pub team: Team,
+    pub issue: Issue,
+    /// Found by its title: a tool that destroys asks again with the identifier.
+    pub by_title: bool,
+}
+
+impl Named {
+    pub fn identifier(&self) -> String {
+        format!("{}-{}", self.team.key, self.issue.number)
     }
+
+    /// `ENG-3 «Its title»`, for the texts a person hears.
+    pub fn label(&self) -> String {
+        format!("{} «{}»", self.identifier(), self.issue.title)
+    }
+}
+
+/// Whether a title that matches several issues may settle on the only open one. A read may; a
+/// write never acts on a guess.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Guess {
+    OnlyOpen,
+    Never,
+}
+
+/// The fork's `resolveIssueRef`: the issue `identifier` names, or else the one whose title has every
+/// word of `query`. An `identifier` that is not `TEAMKEY-N` is read as a title too, unless it is a
+/// team's key and a number: "ENG 3" is an issue, "fase 2" a title.
+pub async fn named_issue(ws: &CurrentWorkspace, args: &Validated<'_>, guess: Guess) -> Result<Named, ToolError> {
+    let text = args
+        .filled("identifier")
+        .or_else(|| args.filled("query"))
+        .map(php_string)
+        .unwrap_or_default();
+    let text = php_trim(&text);
+
+    let identifier = if IDENTIFIER.is_match(text) {
+        Some(text.to_owned())
+    } else {
+        match SPOKEN.captures(text) {
+            Some(parts)
+                if ws
+                    .query::<Team>()
+                    .filter(Team::key.eq(parts[1].to_ascii_uppercase()))
+                    .exists()
+                    .await? =>
+            {
+                Some(format!("{}-{}", &parts[1], &parts[2]))
+            }
+            _ => None,
+        }
+    };
+    if let Some(identifier) = identifier {
+        let (team, issue) = team_and_issue(ws, &identifier).await?;
+        return Ok(Named {
+            team,
+            issue,
+            by_title: false,
+        });
+    }
+
+    let issue = issue_by_title(ws, text, guess).await?;
+    let team = ws.query::<Team>().filter(Team::id.eq(issue.team_id)).first().await?;
+    Ok(Named {
+        team: team.ok_or_else(|| ToolError::failed("a found issue has a team"))?,
+        issue,
+        by_title: true,
+    })
+}
+
+/// The only live issue whose title has every word of `text`, or the only one titled exactly so. The
+/// column's collation ignores case and accents.
+async fn issue_by_title(ws: &CurrentWorkspace, text: &str, guess: Guess) -> Result<Issue, ToolError> {
+    let words: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| word.chars().count() >= 3 || (!word.is_empty() && word.chars().all(|c| c.is_ascii_digit())))
+        .collect();
+    if words.is_empty() {
+        return Err(ToolError::message(laravel::lang::get!(
+            "“:text” is too short to look for an issue. Give its identifier (e.g. ENG-12) or more words of its title.",
+            text = text
+        )));
+    }
+
+    let states: HashMap<u64, WorkflowState> = ws
+        .query::<WorkflowState>()
+        .get()
+        .await?
+        .into_iter()
+        .map(|state| (state.id, state))
+        .collect();
+    let (closed, open): (Vec<u64>, Vec<u64>) = states
+        .keys()
+        .partition(|id| ["completed", "canceled"].contains(&states[id].kind.as_str()));
+    // One more than is listed says whether there are more; the open ones go first.
+    let matching = async |state_ids: Vec<u64>| {
+        let mut query = ws
+            .query::<Issue>()
+            .filter(Issue::archived_at.is_null() & Issue::workflow_state_id.is_in(state_ids));
+        for word in &words {
+            query = query.filter(Issue::title.like(format!("%{word}%")));
+        }
+        query
+            .order_by(Issue::updated_at.desc())
+            .order_by(Issue::id.desc())
+            .limit(CANDIDATES as u64 + 1)
+            .get()
+            .await
+    };
+    let mut matches = matching(open).await?;
+    let open_matches = matches.len();
+    matches.extend(matching(closed).await?);
+
+    match matches.len() {
+        0 => {
+            return Err(ToolError::message(laravel::lang::get!(
+                "No issue matches “:text”. Try other words of its title or its identifier (e.g. ENG-12).",
+                text = text
+            )));
+        }
+        1 => return Ok(matches.remove(0)),
+        _ if guess == Guess::OnlyOpen && open_matches == 1 => return Ok(matches.remove(0)),
+        _ => {}
+    }
+    let mut exact = ws
+        .query::<Issue>()
+        .filter(Issue::archived_at.is_null() & Issue::title.eq(text))
+        .limit(2)
+        .get()
+        .await?;
+    if exact.len() == 1 {
+        return Ok(exact.remove(0));
+    }
+
+    let keys: HashMap<u64, String> = ws
+        .query::<Team>()
+        .get()
+        .await?
+        .into_iter()
+        .map(|team| (team.id, team.key))
+        .collect();
+    let candidates: Vec<String> = matches
+        .iter()
+        .take(CANDIDATES)
+        .map(|issue| {
+            format!(
+                "{}-{} «{}» ({})",
+                keys.get(&issue.team_id).map_or("", String::as_str),
+                issue.number,
+                issue.title,
+                states
+                    .get(&issue.workflow_state_id)
+                    .map_or("", |state| state.name.as_str())
+            )
+        })
+        .collect();
+    Err(ToolError::message(laravel::lang::get!(
+        "Several issues match “:text”: :candidates. Which one? Repeat with its identifier.",
+        text = text,
+        candidates = candidates.join(", ")
+    )))
+}
+
+/// The day of an argument that passed the `date` rule.
+pub fn date_of(value: &Value) -> Option<Date> {
+    value.as_str()?.get(..10)?.parse().ok()
+}
+
+/// Whether the caller sent `confirm: true`. The tools that delete or send mail do nothing without
+/// it and say what they would do.
+pub fn confirmed(args: &Validated<'_>) -> bool {
+    args.get("confirm").is_some_and(php_bool)
 }
 
 /// The team the key of `typed` names in the workspace and its live issue. Both lookups go through
@@ -37,8 +217,7 @@ pub async fn team_and_issue(ws: &CurrentWorkspace, typed: &str) -> Result<(Team,
     Ok((team, issue))
 }
 
-/// The upper-cased key and the number of an identifier that passed [`IDENTIFIER_RULE`]. For a tool
-/// that does something between the two lookups (`issues-transition` finds the state first).
+/// The upper-cased key and the number of an identifier that passed [`IDENTIFIER_RULE`].
 pub fn parse(typed: &str) -> Result<(String, u64), ToolError> {
     identifier::parse(typed).ok_or_else(|| ToolError::failed("a validated identifier does not parse"))
 }

@@ -843,7 +843,7 @@ pub async fn assert_graphs_map_case(app: &Application, cases: &[Value], name: &s
                 if case["tool"] == "graphs-map" {
                     payload = by_keys(payload);
                 }
-                let payload = normalize(&payload, "graph");
+                let payload = super::fork::without_additions(case, normalize(&payload, "graph"), &expected_payload);
                 assert_eq!(payload, expected_payload, "{name}");
                 assert_eq!(
                     super::mcp::keys(&payload),

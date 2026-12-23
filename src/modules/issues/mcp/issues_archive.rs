@@ -1,18 +1,24 @@
 //! PHP: `App\Modules\Issues\Mcp\Tools\IssuesArchive`. The write is the web route's
-//! (`write::write_archived`), without the activity row PHP's tool does not write either (D14).
+//! (`write::set_archived`), with its activity row (the fork's; PHP's tool wrote none, D14).
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::lookup::{IDENTIFIER_RULE, not_found_since_lookup, resolve_or_no_active_workspace, team_and_issue};
-use crate::mcp::validation::{Rules, php_string, validate};
+use super::lookup::{Guess, IDENTIFIER_RULE, QUERY_DESCRIPTION, QUERY_RULE, named_issue, not_found_since_lookup};
+use crate::mcp::validation::{Rules, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
-use crate::modules::issues::write::write_archived;
+use crate::modules::issues::write::set_archived;
+use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
 
-const DESCRIPTION: &str = "Archive an issue (sets archived_at = now). Pass `unarchive: true` to clear \
-     archived_at instead.";
+const DESCRIPTION: &str = "Archive an issue (sets archived_at = now; it disappears from lists). Reversible: \
+     pass `unarchive: true` with the identifier to bring it back. Find the issue by `identifier` (LAM-275) or \
+     `query` (title words); read back the identifier and title it returns.";
 
-const RULES: Rules = &[("identifier", IDENTIFIER_RULE), ("unarchive", "sometimes|boolean")];
+const RULES: Rules = &[
+    ("identifier", IDENTIFIER_RULE),
+    ("query", QUERY_RULE),
+    ("unarchive", "sometimes|boolean"),
+];
 
 pub struct IssuesArchive;
 
@@ -29,12 +35,16 @@ impl Tool for IssuesArchive {
     fn input_schema(&self) -> Value {
         json!({
             "properties": {
-                "identifier": { "type": "string" },
+                "identifier": {
+                    "description": "Issue id (e.g. \"LAM-275\"). Needed to unarchive: archived issues are not \
+                                    found by title.",
+                    "type": "string",
+                },
+                "query": { "description": QUERY_DESCRIPTION, "type": "string" },
                 "unarchive": { "description": "If true, clears archived_at instead of setting it.", "type": "boolean" },
                 "workspace_slug": { "type": "string" },
             },
             "type": "object",
-            "required": ["identifier"],
         })
     }
 
@@ -52,19 +62,42 @@ impl Tool for IssuesArchive {
 }
 
 async fn issues_archive(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
-    let ws = resolve_or_no_active_workspace(ctx, arguments).await?;
+    let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
     let args = validate(&IssuesArchive, arguments)?;
-    let typed = args.get("identifier").map(php_string).unwrap_or_default();
-    let (team, issue) = team_and_issue(&ws, &typed).await?;
+    let named = named_issue(&ws, &args, Guess::Never).await?;
+    let identifier = named.identifier();
 
     // PHP: `! empty($data['unarchive'])` (so `"0"` and `false` archive).
-    let at = args.filled("unarchive").is_none().then(|| laravel::now().into());
-    let issue = write_archived(&ws, &issue, at)
+    let archive = args.filled("unarchive").is_none();
+    if named.issue.archived_at.is_some() == archive {
+        return Err(ToolError::message(if archive {
+            laravel::lang::get!(
+                ":identifier is already archived. Nothing has changed.",
+                identifier = identifier
+            )
+        } else {
+            laravel::lang::get!(
+                ":identifier is already active. Nothing has changed.",
+                identifier = identifier
+            )
+        }));
+    }
+    let issue = set_archived(&ws, &named.issue, archive.then(|| laravel::now().into()))
         .await
-        .map_err(|error| not_found_since_lookup(error, || format!("Issue {typed} not found.")))?;
+        .map_err(|error| not_found_since_lookup(error, || format!("Issue {identifier} not found.")))?;
 
     Ok(json!({
-        "identifier": format!("{}-{}", team.key, issue.number),
+        "summary": if archive {
+            laravel::lang::get!(
+                ":issue archived. To undo it: issues-archive with identifier :identifier and unarchive: true.",
+                issue = named.label(),
+                identifier = identifier
+            )
+        } else {
+            laravel::lang::get!(":issue is active again.", issue = named.label())
+        },
+        "identifier": identifier,
+        "title": issue.title,
         "archived": issue.archived_at.is_some(),
     }))
 }

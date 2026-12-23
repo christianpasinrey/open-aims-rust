@@ -25,7 +25,7 @@ use super::{Tool, ToolError};
 pub type Rules = &'static [(&'static str, &'static str)];
 
 /// The rules this port implements, with Laravel's English messages.
-pub const PORTED: [&str; 15] = [
+pub const PORTED: [&str; 18] = [
     "required",
     "nullable",
     "string",
@@ -41,6 +41,9 @@ pub const PORTED: [&str; 15] = [
     "sometimes",
     "date",
     "after_or_equal",
+    "required_without",
+    "required_if",
+    "url",
 ];
 
 /// The most failing elements of one wildcard (`labels.*`) a failure reports (a deliberate
@@ -51,7 +54,7 @@ pub const MAX_ELEMENT_ERRORS: usize = 100;
 
 /// Rules that run even when the field is absent, blank or null, and stop the field's other rules
 /// when they fail (Laravel's implicit rules).
-const IMPLICIT: [&str; 2] = ["required", "prohibited_unless"];
+const IMPLICIT: [&str; 4] = ["required", "prohibited_unless", "required_without", "required_if"];
 
 /// Checks that every rule is ported and well formed, and every pattern is `field` or `field.*`.
 pub fn check_rules(rules: Rules) -> Result<(), String> {
@@ -68,7 +71,9 @@ pub fn check_rules(rules: Rules) -> Result<(), String> {
                 "min" | "max" => parameters.len() == 1 && parameters[0].parse::<f64>().is_ok(),
                 "in" => !parameters.is_empty(),
                 "regex" => parameters.len() == 1 && translate_pcre(parameters[0]).is_ok(),
-                "prohibited_unless" => parameters.len() >= 2,
+                "prohibited_unless" | "required_if" => parameters.len() >= 2,
+                "required_without" => parameters.len() == 1,
+                "url" => !parameters.is_empty(),
                 // Only another field the same rules declare (`after_or_equal:starts_at`): never a
                 // literal date, nor a word Laravel would read as a relative date (`today`).
                 "after_or_equal" => {
@@ -292,6 +297,17 @@ impl<'a> Field<'a> {
         let value = self.value.unwrap_or(&Value::Null);
         match rule {
             "required" => is_filled(value),
+            "required_without" => is_filled(value) || arguments.get(parameters[0]).is_some_and(is_filled),
+            "required_if" => {
+                is_filled(value)
+                    || !arguments
+                        .get(parameters[0])
+                        .is_some_and(|other| dependent_value_in(other, &parameters[1..]))
+            }
+            "url" => value
+                .as_str()
+                .and_then(|text| url::Url::parse(text).ok())
+                .is_some_and(|url| url.has_host() && parameters.contains(&url.scheme())),
             "string" => value.is_string(),
             "integer" => is_php_int(value),
             "numeric" => php_is_numeric(value),
@@ -340,6 +356,16 @@ impl<'a> Field<'a> {
         };
         match (rule, size_kind) {
             ("required", _) => format!("The {label} field is required."),
+            ("required_without", _) => format!(
+                "The {label} field is required when {} is not present.",
+                parameters[0].replace('_', " ")
+            ),
+            ("required_if", _) => format!(
+                "The {label} field is required when {} is {}.",
+                parameters[0].replace('_', " "),
+                parameters[1..].join(", ")
+            ),
+            ("url", _) => format!("The {label} field must be a valid URL."),
             ("string", _) => format!("The {label} field must be a string."),
             ("integer", _) => format!("The {label} field must be an integer."),
             ("numeric", _) => format!("The {label} field must be a number."),
