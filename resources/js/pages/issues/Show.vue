@@ -33,6 +33,8 @@ import PriorityPicker from '@/components/repo/issues/PriorityPicker.vue';
 import ProjectPicker from '@/components/repo/issues/ProjectPicker.vue';
 import StatusPicker from '@/components/repo/issues/StatusPicker.vue';
 import StatusIcon from '@/components/repo/StatusIcon.vue';
+import type { WorkLink } from '@/components/review/types';
+import WorkLinks from '@/components/review/WorkLinks.vue';
 import {
     Dialog,
     DialogClose,
@@ -126,6 +128,7 @@ type Issue = {
     resources: Array<{
         id: number;
         type: 'file' | 'link';
+        kind?: WorkLink['kind'];
         is_plan: boolean;
         name: string;
         url: string | null;
@@ -447,8 +450,17 @@ const resourceUploading = ref<boolean>(false);
 
 // Plan resources are rendered in their own section above Activity, so
 // hide them from the generic Resources list to avoid double-display.
+// Links with a purpose (try it, design, document) go at the top of the page.
+const workLinks = computed(
+    () =>
+        (props.issue.resources ?? []).filter(
+            (r) => r.type === 'link' && r.kind && r.url,
+        ) as unknown as WorkLink[],
+);
 const nonPlanResources = computed(() =>
-    (props.issue.resources ?? []).filter((r) => !r.is_plan),
+    (props.issue.resources ?? []).filter(
+        (r) => !r.is_plan && !(r.type === 'link' && r.kind),
+    ),
 );
 
 const planFormat = computed<'md' | 'html'>(
@@ -511,12 +523,16 @@ function onResourceFile(e: Event) {
 }
 
 const linkDialogOpen = ref<boolean>(false);
-const linkForm = ref<{ name: string; url: string }>({ name: '', url: '' });
+const linkForm = ref<{
+    name: string;
+    url: string;
+    kind: '' | 'probar' | 'diseno' | 'documento';
+}>({ name: '', url: '', kind: 'probar' });
 const linkSubmitting = ref<boolean>(false);
 const linkError = ref<string | null>(null);
 
 function openLinkDialog() {
-    linkForm.value = { name: '', url: '' };
+    linkForm.value = { name: '', url: '', kind: 'probar' };
     linkError.value = null;
     linkDialogOpen.value = true;
 }
@@ -533,7 +549,7 @@ function submitLink() {
     linkSubmitting.value = true;
     router.post(
         `/issues/${props.issue.identifier}/resources`,
-        { type: 'link', name, url },
+        { type: 'link', name, url, kind: linkForm.value.kind || null },
         {
             preserveScroll: true,
             onSuccess: () => {
@@ -678,6 +694,14 @@ function fmtBytes(bytes: number | null): string {
                             :description="issue.description"
                         />
                     </div>
+
+                    <WorkLinks
+                        v-if="workLinks.length"
+                        :links="workLinks"
+                        removable
+                        class="mt-5"
+                        @remove="(l) => deleteResource(l.id, l.name)"
+                    />
 
                     <!-- Plan (uploaded by Claude via MCP) -->
                     <section class="mt-10">
@@ -1231,6 +1255,23 @@ function fmtBytes(bytes: number | null): string {
                             placeholder="https://…"
                             class="h-8 text-[13px]"
                         />
+                    </div>
+                    <div class="space-y-1">
+                        <label
+                            class="text-[12px] font-medium text-foreground"
+                            for="issue-link-kind"
+                            >Para qué es</label
+                        >
+                        <select
+                            id="issue-link-kind"
+                            v-model="linkForm.kind"
+                            class="h-8 w-full rounded-md border border-input bg-background px-2 text-[13px]"
+                        >
+                            <option value="probar">Para probar</option>
+                            <option value="diseno">Diseño</option>
+                            <option value="documento">Documento</option>
+                            <option value="">Otro enlace</option>
+                        </select>
                     </div>
                     <p v-if="linkError" class="text-[12px] text-destructive">
                         {{ linkError }}

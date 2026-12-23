@@ -269,5 +269,137 @@
                 "on_delete": "CASCADE"
             }
         ]
+    },
+    "issue_resources": {
+        "columns": [
+            {
+                "name": "id",
+                "type": "bigint unsigned",
+                "nullable": false,
+                "default": null,
+                "extra": "auto_increment"
+            },
+            {
+                "name": "issue_id",
+                "type": "bigint unsigned",
+                "nullable": false,
+                "default": null,
+                "extra": ""
+            },
+            {
+                "name": "type",
+                "type": "enum('file','link')",
+                "nullable": false,
+                "default": null,
+                "extra": ""
+            },
+            {
+                "name": "kind",
+                "type": "varchar(16)",
+                "nullable": true,
+                "default": null,
+                "extra": ""
+            },
+            {
+                "name": "is_plan",
+                "type": "tinyint(1)",
+                "nullable": false,
+                "default": "0",
+                "extra": ""
+            },
+            {
+                "name": "name",
+                "type": "varchar(200)",
+                "nullable": false,
+                "default": null,
+                "extra": ""
+            },
+            {
+                "name": "url",
+                "type": "varchar(1024)",
+                "nullable": true,
+                "default": null,
+                "extra": ""
+            },
+            {
+                "name": "created_by_user_id",
+                "type": "bigint unsigned",
+                "nullable": true,
+                "default": null,
+                "extra": ""
+            },
+            {
+                "name": "created_at",
+                "type": "timestamp",
+                "nullable": true,
+                "default": null,
+                "extra": ""
+            },
+            {
+                "name": "updated_at",
+                "type": "timestamp",
+                "nullable": true,
+                "default": null,
+                "extra": ""
+            }
+        ],
+        "indexes": [
+            {
+                "name": "issue_resources_created_by_user_id_foreign",
+                "unique": false,
+                "columns": [
+                    "created_by_user_id"
+                ]
+            },
+            {
+                "name": "issue_resources_issue_id_created_at_index",
+                "unique": false,
+                "columns": [
+                    "issue_id",
+                    "created_at"
+                ]
+            },
+            {
+                "name": "issue_resources_issue_id_is_plan_index",
+                "unique": false,
+                "columns": [
+                    "issue_id",
+                    "is_plan"
+                ]
+            },
+            {
+                "name": "PRIMARY",
+                "unique": true,
+                "columns": [
+                    "id"
+                ]
+            }
+        ],
+        "foreign_keys": [
+            {
+                "name": "issue_resources_created_by_user_id_foreign",
+                "columns": [
+                    "created_by_user_id"
+                ],
+                "references_table": "users",
+                "references_columns": [
+                    "id"
+                ],
+                "on_update": "NO ACTION",
+                "on_delete": "SET NULL"
+            },
+            {
+                "name": "issue_resources_issue_id_foreign",
+                "columns": [
+                    "issue_id"
+                ],
+                "references_table": "issues",
+                "references_columns": [
+                    "id"
+                ],
+                "on_update": "NO ACTION",
+                "on_delete": "CASCADE"
+            }
+        ]
     }
 }

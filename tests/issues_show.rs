@@ -566,6 +566,10 @@ fn page_document(response: &TestResponse) -> Value {
     props.shift_remove("head");
     // Ours, not PHP's: the epic picker (`tests/epics.rs`).
     assert!(props.shift_remove("parent_candidates").is_some());
+    // What a link is for (`tests/links.rs`).
+    for resource in props["issue"]["resources"].as_array_mut().unwrap() {
+        assert!(resource.as_object_mut().unwrap().shift_remove("kind").is_some());
+    }
     if let Some(parent) = props["issue"]["parent"].as_object_mut() {
         assert!(parent.shift_remove("id").is_some());
     }
@@ -998,7 +1002,10 @@ async fn payload_includes_state_priority_assignee_creator_project_labels_parent_
     assert_eq!(issue["creator"]["id"], a.user.id);
     assert_eq!(issue["project"]["id"], project.id);
     assert_eq!(issue["labels"].as_array().unwrap().len(), 1);
-    assert_eq!(issue["parent"], json!({ "id": a.issues[0].id, "identifier": "AAA-1", "title": "AAA-1" }));
+    assert_eq!(
+        issue["parent"],
+        json!({ "id": a.issues[0].id, "identifier": "AAA-1", "title": "AAA-1" })
+    );
     assert_eq!(
         issue["children"].as_array().unwrap().len(),
         1,

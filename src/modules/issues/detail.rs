@@ -171,6 +171,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         resource_rows.push(json!({
             "id": resource.id,
             "type": resource.kind,
+            "kind": resource.purpose,
             "is_plan": resource.is_plan,
             "name": resource.name,
             "url": url,
