@@ -705,7 +705,12 @@ pub async fn assert_planning_case(app: &Application, cases: &[Value], name: &str
                 if tool == "cycles-get" {
                     merge_leaver_group(&mut expected_payload);
                 }
-                let payload = normalized_payload(tool, reply).unwrap_or_else(|| panic!("{name}: not JSON: {reply}"));
+                let mut payload =
+                    normalized_payload(tool, reply).unwrap_or_else(|| panic!("{name}: not JSON: {reply}"));
+                if tool == "issues-update" {
+                    // From HaTRuM's fork.
+                    payload.as_object_mut().unwrap().shift_remove("acceptance_criteria");
+                }
                 assert_eq!(payload, expected_payload, "{name}");
                 assert_eq!(
                     super::mcp::keys(&payload),

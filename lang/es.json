@@ -786,7 +786,7 @@
     "Queue of :name: :order.": "Cola de :name: :order.",
     "Not in their queue: :issues.": "No están en su cola: :issues.",
     ":count questions sent in :identifier.": {
-        "one": "Pregunta enviada en :identifier.",
+        "one": ":count pregunta enviada en :identifier.",
         "other": ":count preguntas enviadas en :identifier."
     },
     " :names will see it.": " Le llega a :names.",
@@ -888,7 +888,7 @@
     "Median of :hours h from the intent to the decision.": "Mediana de :hours h de la intención a la decisión.",
     "Reopened after being done: :count.": "Reabiertas tras darse por hechas: :count.",
     ":count questions:": {
-        "one": "Pregunta:",
+        "one": ":count pregunta:",
         "other": ":count preguntas:"
     },
     "Answers:": "Respuestas:",

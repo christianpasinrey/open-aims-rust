@@ -180,7 +180,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
 
 #[laravel::input]
 #[validate(authenticated)]
-pub struct Decision {
+pub struct ConsentAnswer {
     #[validate(required)]
     decision: String,
     #[validate(required)]
@@ -191,7 +191,7 @@ pub struct Decision {
 /// request's one-time `auth_token`; everything the code is bound to stays server-side.
 pub async fn store(
     Authenticated(user): Authenticated<User>,
-    input: ValidRequest<Decision>,
+    input: ValidRequest<ConsentAnswer>,
 ) -> laravel::Result<Response> {
     let pending: Option<Pending> = input.request().session()?.pull(PENDING);
     let Some(pending) = pending.filter(|pending| {

@@ -255,7 +255,8 @@ Two numbers must reconcile with `route:list`:
 - `GET|PUT|PATCH|DELETE /mcp` answers 405 for the non-POST methods in one handler; PHP lists `GET` and `DELETE` separately.
 - `GET /settings/developer/confirm-password` and `GET /files/{kind}/{id}`: from HaTRuM's fork (rulings D124 and D126).
 - `POST /cycles/{number}/close`, `GET /projects/{slug}/backlog` and `PUT /projects/{slug}/backlog/order`: from HaTRuM's fork (rulings D134 and D136).
-- `/clients*`, `/offers*`, `/portal*` and the presentation's routes: from HaTRuM's fork (rulings D142 to D148). The exact list is `RUST_ONLY` in `tests/route_drift.rs`.
+- `/clients*`, `/offers*`, `/portal*` and the presentation's routes: from HaTRuM's fork (rulings D142 to D148).
+- `/widget/v1*`, `/support/files/{file}` and `/projects/{slug}/support*`: from HaTRuM's fork (rulings D150 to D153). The agents, reviews, ideas and variants are from its phase 7 (rulings D154 to D158). The exact list is `RUST_ONLY` in `tests/route_drift.rs`.
 - `GET /up` is registered by `.health("/up")` (`src/app.rs`) and is absent from `route:list`.
 - `GET /{fallback}` (`src/routes/web.rs`): any unmatched web route aborts 404 (rendered as the Inertia `Error` page, `resources/js/pages/Error.vue`); `resources/js/pages/oauth/Authorize.vue` is the Inertia consent page that replaces laravel/mcp's Blade view.
 

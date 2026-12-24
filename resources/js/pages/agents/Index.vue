@@ -76,8 +76,7 @@ let stopListening: (() => void) | null = null;
 onMounted(() => {
     stopListening = router.on('flash', (event) => {
         const data = (event as CustomEvent).detail?.flash?.agent_secret as
-            | Secret
-            | undefined;
+            Secret | undefined;
 
         if (data) {
             secret.value = data;
