@@ -1677,7 +1677,9 @@ fn a_start_never_starts_an_archived_issue() {
                     backlog,
                     "round {round}"
                 );
-                assert!(w.activities(issue.id).await.is_empty(), "round {round}");
+                // The archive leaves its trail (ruling D138), and the refused start none.
+                let kinds: Vec<String> = w.activities(issue.id).await.into_iter().map(|(kind, _)| kind).collect();
+                assert_eq!(kinds, ["archived"], "round {round}");
             }
         }
         eprintln!("[real_server] free race: {refused} of 20 starts came after the archive");
@@ -4063,7 +4065,7 @@ fn issue_writes_behind_a_project_trash_answer_not_found() {
                 ),
                 "issues-start" => (
                     call(w, &w.ada, "issues-start", json!({ "identifier": typed })),
-                    format!("{typed} not found."),
+                    format!("Issue {typed} not found."),
                 ),
                 "issues-link" => (
                     call(
