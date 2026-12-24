@@ -12,9 +12,11 @@ const emit = defineEmits<{ remove: [link: WorkLink] }>();
 
 const order = ['probar', 'diseno', 'documento'];
 const sorted = computed(() =>
-    [...props.links].sort(
-        (a, b) => order.indexOf(a.kind ?? '') - order.indexOf(b.kind ?? ''),
-    ),
+    props.links
+        .filter((link) => safeHref(link.url))
+        .sort(
+            (a, b) => order.indexOf(a.kind ?? '') - order.indexOf(b.kind ?? ''),
+        ),
 );
 
 const icons = {
@@ -46,7 +48,7 @@ function host(url: string): string {
             class="flex max-w-full items-stretch rounded-lg border border-border"
         >
             <a
-                :href="safeHref(l.url)"
+                :href="l.url"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg px-3 py-1.5 hover:bg-accent"

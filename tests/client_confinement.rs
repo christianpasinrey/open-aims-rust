@@ -15,7 +15,8 @@ use support::clients_world::clients_world;
 use support::join;
 
 /// The portal and the person's own account.
-const OPEN: [&str; 14] = [
+const OPEN: [&str; 15] = [
+    "/review/media/{delivery}/{media}",
     "/portal",
     "/logout",
     "/settings/profile",
@@ -35,7 +36,8 @@ const OPEN: [&str; 14] = [
 const OPEN_PREFIXES: [&str; 2] = ["/portal/", "/email/"];
 
 /// No session is read there, so a contact is a stranger like any other.
-const SESSIONLESS: [&str; 10] = [
+const SESSIONLESS: [&str; 11] = [
+    "/api/deliveries/{delivery}/media",
     "/widget/v1.js",
     "/widget/v1/{key}/tickets",
     "/api/offers/{offer}/images",

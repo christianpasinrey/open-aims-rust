@@ -136,6 +136,20 @@ pub async fn ensure_labels(
     db::transaction(async |_| ensure(ws, team, names, color).await).await
 }
 
+/// The team's label of that name, created when it is missing.
+pub(crate) async fn ensure_label(
+    ws: &CurrentWorkspace,
+    team: &Team,
+    name: &str,
+    color: &str,
+) -> laravel::Result<Label> {
+    ensure_labels(ws, team, &[name.to_owned()], color).await?;
+    ws.query::<Label>()
+        .filter(Label::team_id.eq(team.id) & Label::name.eq(name))
+        .first_or_fail()
+        .await
+}
+
 async fn ensure(
     ws: &CurrentWorkspace,
     team: &Team,

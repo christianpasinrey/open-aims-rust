@@ -10,6 +10,8 @@ use crate::modules::issues::models::Issue;
 
 /// The label that makes a story of an issue with nothing below it yet.
 pub const STORY_LABEL: &str = "Historia";
+/// The label of what an agent proposed and nobody asked for.
+pub const IDEA_LABEL: &str = "Idea";
 
 /// The issues of a page, in its order. A child counts only inside its parent's project.
 pub struct WorkTree<'a> {
@@ -66,13 +68,14 @@ impl<'a> WorkTree<'a> {
             .collect()
     }
 
-    /// Everything below `ids`, each with its parent; not the branches that start at `stop_at`.
+    /// Everything below `ids`, each with its parent; not the branches that start at `stop_at`, nor
+    /// the variants: they are trials of an issue, not work of their own.
     pub fn below(&self, ids: &[u64], stop_at: &HashSet<u64>) -> Vec<(u64, u64)> {
         let mut seen: HashSet<u64> = ids.iter().copied().collect();
         let mut left: Vec<u64> = seen.iter().copied().collect();
         let mut below = Vec::new();
         while let Some(parent) = left.pop() {
-            for child in self.children.get(&parent).into_iter().flatten() {
+            for child in self.children.get(&parent).into_iter().flatten().filter(is_work) {
                 if !stop_at.contains(&child.id) && seen.insert(child.id) {
                     below.push((child.id, parent));
                     left.push(child.id);
@@ -113,11 +116,11 @@ impl<'a> WorkTree<'a> {
         let mut leaves = Vec::new();
         let mut left = vec![issue];
         while let Some(issue) = left.pop() {
-            let children = self.children(issue);
-            if children.is_empty() {
+            let above = left.len();
+            left.extend(self.children(issue).iter().rev().filter(is_work).copied());
+            if left.len() == above {
                 leaves.push(issue);
             }
-            left.extend(children.iter().rev().copied());
         }
         leaves
     }
@@ -125,6 +128,10 @@ impl<'a> WorkTree<'a> {
     pub fn is_area(&self, issue: &Issue) -> bool {
         self.children(issue).iter().any(|child| !self.is_task(child))
     }
+}
+
+fn is_work(issue: &&&Issue) -> bool {
+    issue.variant_label.is_none()
 }
 
 /// Finished over not cancelled. Rounded down: 100 % means all of it.

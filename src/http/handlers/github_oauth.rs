@@ -164,7 +164,7 @@ async fn sign_in(auth: &Auth<User>, request: &Request, profile: &Profile) -> lar
     };
 
     let user = &account.user;
-    if user.disabled_at.is_some() {
+    if !user.may_sign_in() {
         return Ok(no_account(profile));
     }
     let challenged = two_factor::requires_challenge(user);

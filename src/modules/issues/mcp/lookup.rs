@@ -64,7 +64,12 @@ pub async fn named_issue(ws: &CurrentWorkspace, args: &Validated<'_>, guess: Gue
         .or_else(|| args.filled("query"))
         .map(php_string)
         .unwrap_or_default();
-    let text = php_trim(&text);
+    named_by_text(ws, &text, guess).await
+}
+
+/// The issue a single text names: its identifier, as written or as spoken, or words of its title.
+pub async fn named_by_text(ws: &CurrentWorkspace, text: &str, guess: Guess) -> Result<Named, ToolError> {
+    let text = php_trim(text);
 
     let identifier = if IDENTIFIER.is_match(text) {
         Some(text.to_owned())

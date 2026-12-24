@@ -93,7 +93,7 @@ async fn pending_user(request: &Request) -> laravel::Result<Option<User>> {
         return Ok(None);
     };
 
-    Ok(User::find(id).await?.filter(|user| user.disabled_at.is_none()))
+    Ok(User::find(id).await?.filter(User::may_sign_in))
 }
 
 /// Credentials this app cannot decrypt: the pending login ends with the clear message, never with

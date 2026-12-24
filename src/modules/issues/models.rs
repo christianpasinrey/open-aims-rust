@@ -51,6 +51,19 @@ pub struct Issue {
     #[serde(serialize_with = "crate::models::php_date::serialize")]
     pub deleted_at: Option<Timestamp>,
 
+    /// Since when an agent waits for a person of the team to answer it here.
+    #[serde(skip)]
+    pub waiting_reply_since: Option<Timestamp>,
+    /// Since when its last delivery waits for a person to approve or return it.
+    #[serde(skip)]
+    pub in_review_since: Option<Timestamp>,
+    /// How much time it is worth, not how long it takes: one of [`APPETITES`].
+    #[serde(skip)]
+    pub appetite: Option<String>,
+    /// `A`, `B`… for one of the versions built of its parent.
+    #[serde(skip)]
+    pub variant_label: Option<String>,
+
     #[belongs_to]
     pub workspace: BelongsTo<Workspace>,
     #[belongs_to]
@@ -60,6 +73,9 @@ pub struct Issue {
     #[belongs_to(foreign_key = "creator_user_id")]
     pub creator: BelongsTo<User>,
 }
+
+/// `issues.appetite`: an afternoon, a day, a week.
+pub const APPETITES: [&str; 3] = ["tarde", "dia", "semana"];
 
 impl WorkspaceOwned for Issue {
     const WORKSPACE_ID: Option<Column<Self, u64>> = Some(Issue::workspace_id);
@@ -188,6 +204,10 @@ pub struct Comment {
     /// `internal`, or `client` when the project's client reads it too.
     #[default]
     pub visibility: String,
+    /// Asked by an agent, which waits for the answer.
+    #[default]
+    #[serde(skip)]
+    pub is_question: bool,
     #[serde(serialize_with = "crate::models::php_date::serialize")]
     pub edited_at: Option<Timestamp>,
     #[serde(serialize_with = "crate::models::php_date::serialize")]
@@ -332,7 +352,7 @@ impl IssueResourceFactory {
     }
 }
 
-/// PHP's `IssueSubscription`: nothing writes it (decision D16); the inbox reads it.
+/// Who follows an issue without being part of it: whoever an agent asks or hands work to.
 #[model]
 pub struct IssueSubscription {
     pub id: u64,
@@ -350,7 +370,6 @@ impl WorkspaceOwned for IssueSubscription {
         Reference::parent::<Issue, _>(IssueSubscription::issue_id),
         Reference::member(IssueSubscription::user_id),
     ];
-    const CREATABLE: bool = false;
     const UPDATABLE: bool = false;
     const REMOVABLE: bool = false;
 

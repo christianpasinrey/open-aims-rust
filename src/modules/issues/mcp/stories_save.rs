@@ -7,7 +7,7 @@ use laravel::db;
 use laravel::model::Fill;
 use laravel::validation::Sometimes;
 
-use super::labels_ensure::ensure_labels;
+use super::labels_ensure::ensure_label;
 use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::names::listed;
 use crate::mcp::validation::{Rules, Validated, php_string, php_trim, text_of, text_or_null, validate};
@@ -20,7 +20,7 @@ use crate::modules::issues::tree::STORY_LABEL;
 use crate::modules::issues::write::{IssueEdit, save_update};
 use crate::modules::projects::mcp::named::{live_projects, project_among};
 use crate::modules::projects::models::ProjectTeam;
-use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
+use crate::modules::teams::models::{IssueLabel, Team, WorkflowState};
 use crate::modules::workspaces::mcp::resolve::require_editor;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 use crate::palette;
@@ -224,14 +224,9 @@ async fn stories_save(ctx: &McpContext, arguments: &Value) -> Result<Value, Tool
                 (story, &**team)
             }
         };
-        ensure_labels(&ws, team, &[STORY_LABEL.to_owned()], palette::STORY).await?;
-        let label = ws
-            .query::<Label>()
-            .filter(Label::team_id.eq(team.id) & Label::name.eq(STORY_LABEL))
-            .pluck(Label::id)
-            .await?;
+        let label = ensure_label(&ws, team, STORY_LABEL, palette::STORY).await?;
         ws.pivot(IssueLabel::issue_id, story.id, IssueLabel::label_id)
-            .attach(&label)
+            .attach(&[label.id])
             .await?;
         for task in tasks.iter().filter(|task| task.parent_issue_id != Some(story.id)) {
             let edit = IssueEdit {
@@ -252,7 +247,7 @@ async fn stories_save(ctx: &McpContext, arguments: &Value) -> Result<Value, Tool
         .await?;
     let total = ws
         .query::<Issue>()
-        .filter(Issue::parent_issue_id.eq(story.id))
+        .filter(Issue::parent_issue_id.eq(story.id) & Issue::variant_label.is_null())
         .count()
         .await?;
     let mut moved: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -331,6 +326,12 @@ async fn tasks_named(
         let task = issue_named(ws, &php_string(reference)).await?;
         if task.project_id != Some(project_id) {
             return Err(of_another_project(&identifier(&task)));
+        }
+        if task.variant_label.is_some() {
+            return Err(ToolError::message(laravel::lang::get!(
+                ":identifier is a variant: move the task it comes from. Nothing has been changed.",
+                identifier = identifier(&task)
+            )));
         }
         if !tasks.iter().any(|other| other.id == task.id) {
             tasks.push(task);

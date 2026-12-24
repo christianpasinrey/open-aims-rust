@@ -2,6 +2,7 @@ use laravel::auth::Authenticated;
 use laravel::axum::body::Bytes;
 use laravel::axum::response::{IntoResponse, Response};
 use laravel::http::{HeaderValue, StatusCode, header};
+use laravel::model::update;
 use laravel::prelude::*;
 use serde_json::Value;
 
@@ -9,6 +10,9 @@ use crate::mcp::{self, McpContext, McpReply, Registry};
 use crate::models::User;
 
 pub async fn store(Authenticated(user): Authenticated<User>, registry: Inject<Registry>, body: Bytes) -> Response {
+    if seen(&user).await.is_err() {
+        tracing::warn!("could not note when a user was last seen");
+    }
     let ctx = McpContext { user };
 
     match mcp::handle(&registry, &ctx, &body).await {
@@ -22,6 +26,19 @@ pub async fn store(Authenticated(user): Authenticated<User>, registry: Inject<Re
         }
         McpReply::Accepted => raw_json(StatusCode::ACCEPTED, String::new()),
     }
+}
+
+/// Notes that the user, an agent most of the time, is connected; at most once a minute.
+async fn seen(user: &User) -> laravel::Result<()> {
+    let now = laravel::now().timestamp();
+    if user
+        .last_seen_at
+        .is_some_and(|seen| now.duration_since(seen).as_secs() < 60)
+    {
+        return Ok(());
+    }
+    update!(User::query().filter(User::id.eq(user.id)) { last_seen_at: now }).await?;
+    Ok(())
 }
 
 /// PHP's `405` for `/mcp`: an empty HTML response that allows only `POST`.

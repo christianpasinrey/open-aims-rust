@@ -72,6 +72,7 @@ fn entry_json(entry: &Entry) -> Value {
         "snippet": entry.snippet,
         "count": entry.count,
         "unread": entry.unread,
+        "waiting_reply": issue.waiting_reply_since.is_some(),
     })
 }
 

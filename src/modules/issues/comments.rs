@@ -25,6 +25,7 @@ struct TeamComment {
     user_id: u64,
     body: String,
     visibility: String,
+    is_question: bool,
 }
 
 pub async fn store(
@@ -43,11 +44,33 @@ pub async fn store(
         user_id: ws.user_id(),
         body: form.body,
         visibility,
+        is_question: false,
     })
     .await
     .map_err(|error| gone_since_read(IssueCall::Child, error))?;
 
     Ok(Redirect::back())
+}
+
+/// A comment for the team that tells what was done elsewhere on the issue.
+pub(crate) async fn internal(ws: &CurrentWorkspace, issue_id: u64, body: String) -> laravel::Result<Comment> {
+    write(ws, issue_id, body, false).await
+}
+
+/// One that leaves the issue waiting for an answer.
+pub(crate) async fn question(ws: &CurrentWorkspace, issue_id: u64, body: String) -> laravel::Result<Comment> {
+    write(ws, issue_id, body, true).await
+}
+
+async fn write(ws: &CurrentWorkspace, issue_id: u64, body: String, is_question: bool) -> laravel::Result<Comment> {
+    ws.create(TeamComment {
+        issue_id,
+        user_id: ws.user_id(),
+        body,
+        visibility: INTERNAL.to_owned(),
+        is_question,
+    })
+    .await
 }
 
 /// Whether a client sees the issue. A comment for the client anywhere else would be read by whoever

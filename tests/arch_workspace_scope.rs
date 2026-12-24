@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 use app::core::workspace::WorkspaceOwned;
 use app::models::User;
+use app::modules::agents::models::AgentProfile;
 use app::modules::clients::models::{Client, ClientInvitation, ClientTeam};
 use app::modules::cycles::models::{Cycle, CycleResource};
 use app::modules::favourites::models::UserFavourite;
@@ -38,6 +39,7 @@ use app::modules::plans::models::Plan;
 use app::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
 };
+use app::modules::review::models::{Decision, Delivery, IssueCriterion, IssueQuestion};
 use app::modules::support::models::{SupportTicket, SupportTicketFile, SupportWidget};
 use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
 use app::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
@@ -148,6 +150,7 @@ const SYSTEM_DOOR_MODULES: &[&str] = &[
     "src/modules/telegram/notify.rs",
     "src/modules/github/ingest.rs",
     "src/modules/support/intake.rs",
+    "src/modules/agents/notify.rs",
 ];
 
 /// Modules that open an `EventScope` without being a listener (D108): GitHub's webhook has no
@@ -337,6 +340,12 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<OfferPackageDependency>(),
             owned::<OfferDeck>(),
             owned::<OfferImage>(),
+            // Phase 7 of the fork: a profile by `workspace_id`, the rest through their issue.
+            owned::<AgentProfile>(),
+            owned::<IssueCriterion>(),
+            owned::<IssueQuestion>(),
+            owned::<Delivery>(),
+            owned::<Decision>(),
             // The widget and its tickets have the workspace column; a file, through its ticket.
             owned::<SupportWidget>(),
             owned::<SupportTicket>(),
@@ -1551,7 +1560,7 @@ async fn enqueue(scope: EventScope) -> laravel::Result<()> {
         ],
         "a new entry is a ruling"
     );
-    assert_eq!(SYSTEM_DOOR_MODULES.len(), 3, "a new entry is a ruling");
+    assert_eq!(SYSTEM_DOOR_MODULES.len(), 4, "a new entry is a ruling");
 }
 
 /// D105: the scope and its query expose reads only and keep their insides private: nothing turns

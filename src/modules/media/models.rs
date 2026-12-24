@@ -6,6 +6,7 @@ use crate::core::workspace::{Reference, WorkspaceOwned, owned_through};
 use crate::modules::cycles::models::CycleResource;
 use crate::modules::issues::models::IssueResource;
 use crate::modules::projects::models::ProjectResource;
+use crate::modules::review::models::Delivery;
 
 /// The `model_type` spatie/laravel-medialibrary stores for an issue resource's file. PHP has no morph
 /// map, so it is the class name, byte for byte. A new mediable model must be added here, to
@@ -16,9 +17,17 @@ pub const PROJECT_RESOURCE_MEDIA: &str = r"App\Modules\Projects\Models\ProjectRe
 /// The `model_type` of a cycle resource's file.
 pub const CYCLE_RESOURCE_MEDIA: &str = r"App\Modules\Cycles\Models\CycleResource";
 
+/// The `model_type` of the mockups and videos of a delivery, which `review::evidence` serves.
+pub const DELIVERY_MEDIA: &str = r"App\Modules\Review\Models\Delivery";
+
 /// Every owner class `Media::in_workspace` scopes: what `media::files` accepts from a `Mediable`.
 /// `tests/issues_core.rs`' `the_accepted_media_owner_classes_are_the_ones_the_door_scopes` fails when the two differ.
-pub const MEDIA_OWNERS: [&str; 3] = [ISSUE_RESOURCE_MEDIA, PROJECT_RESOURCE_MEDIA, CYCLE_RESOURCE_MEDIA];
+pub const MEDIA_OWNERS: [&str; 4] = [
+    ISSUE_RESOURCE_MEDIA,
+    PROJECT_RESOURCE_MEDIA,
+    CYCLE_RESOURCE_MEDIA,
+    DELIVERY_MEDIA,
+];
 
 /// A file of spatie/laravel-medialibrary (`media`). The table has no foreign key and its owner is
 /// polymorphic (`model_type`, `model_id`), so no reference can be declared: a media row is in a
@@ -61,6 +70,7 @@ impl WorkspaceOwned for Media {
                 & owned_through::<Self, ProjectResource>(Media::model_id, workspace_id))
             | (Media::model_type.eq(CYCLE_RESOURCE_MEDIA)
                 & owned_through::<Self, CycleResource>(Media::model_id, workspace_id))
+            | (Media::model_type.eq(DELIVERY_MEDIA) & owned_through::<Self, Delivery>(Media::model_id, workspace_id))
     }
 }
 

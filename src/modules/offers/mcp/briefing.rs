@@ -158,7 +158,7 @@ struct ClientComment {
 }
 
 #[derive(Serialize)]
-struct Decision {
+struct Settled {
     package: String,
     status: String,
     offer: String,
@@ -185,7 +185,7 @@ struct Briefed {
     sprints: Vec<Sprint>,
     blocked_packages: Vec<BlockedPackage>,
     client_comments: Counted<ClientComment>,
-    decisions: Vec<Decision>,
+    decisions: Vec<Settled>,
     pending_offers: Vec<PendingOffer>,
 }
 
@@ -370,7 +370,7 @@ fn excerpt(body: &str) -> String {
     }
 }
 
-async fn decisions(ws: &CurrentWorkspace, names: &Names, since: Timestamp) -> laravel::Result<Vec<Decision>> {
+async fn decisions(ws: &CurrentWorkspace, names: &Names, since: Timestamp) -> laravel::Result<Vec<Settled>> {
     let packages = ws
         .query::<OfferPackage>()
         .filter(OfferPackage::status.is_in([ACCEPTED, REJECTED].map(str::to_owned).to_vec()))
@@ -388,7 +388,7 @@ async fn decisions(ws: &CurrentWorkspace, names: &Names, since: Timestamp) -> la
         .into_iter()
         .filter_map(|package| {
             let offer = offers.iter().find(|offer| offer.id == package.offer_id)?;
-            Some(Decision {
+            Some(Settled {
                 offer: offer.number.clone(),
                 client: names.client(offer.client_id),
                 decided_at: package.decided_at.as_ref().map(day_of),
@@ -479,7 +479,7 @@ impl Briefed {
             ));
         }
         if !self.decisions.is_empty() {
-            let decisions: Vec<String> = self.decisions.iter().map(Decision::said).collect();
+            let decisions: Vec<String> = self.decisions.iter().map(Settled::said).collect();
             said.push(laravel::lang::get!(
                 "Client decisions: :decisions.",
                 decisions = decisions.join("; ")
@@ -558,7 +558,7 @@ impl Briefed {
     }
 }
 
-impl Decision {
+impl Settled {
     fn said(&self) -> String {
         if self.status == ACCEPTED {
             laravel::lang::get!(

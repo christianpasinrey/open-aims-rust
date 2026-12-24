@@ -53,6 +53,8 @@ pub const SUMMARIES: [(&str, &str); 19] = [
     ("archived", "archived it"),
     ("unarchived", "unarchived it"),
 ];
+/// The comment of an agent that waits for a person.
+const QUESTION: &str = "question";
 /// How many of [`SUMMARIES`] outrank a newer change; the rest are equally telling.
 const RANKED: usize = 4;
 
@@ -141,6 +143,9 @@ pub async fn feed(ws: &CurrentWorkspace) -> laravel::Result<Vec<Entry>> {
     let reads = reads(ws).await?;
 
     let summary = |event: &Event| {
+        if event.kind == QUESTION {
+            return laravel::lang::get!("asks and waits for your answer");
+        }
         let Some((kind, text)) = SUMMARIES.iter().find(|(kind, _)| *kind == event.kind) else {
             return laravel::lang::get!("commented");
         };
@@ -265,7 +270,7 @@ async fn events(ws: &CurrentWorkspace) -> laravel::Result<Vec<Event>> {
         Some(Event {
             issue_id: comment.issue_id,
             at: comment.created_at?,
-            kind: "commented".to_owned(),
+            kind: if comment.is_question { QUESTION } else { "commented" }.to_owned(),
             actor: Some(comment.user_id),
             named: None,
             snippet: Some(snippet(&comment.body)),

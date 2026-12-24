@@ -2874,3 +2874,13 @@ From `HaTRuM/project-manager` at `5a676da`: a form a client puts in their own ap
 - **D152, signed identity.** The client's server signs `{email, name, external_id, exp}` with the form's secret; it lasts an hour at most. A bad signature is refused, never taken as an unsigned form. Only a verified reporter receives mail, because anybody can type any address. The secret is shown once and can be replaced.
 - **D153, screenshots.** Decoded and written again, so nothing but pixels is stored: no metadata, no file that is also something else. What cannot be read is refused; the fork stored it as it came. The turn of a phone's photo is applied before its metadata goes. At most 40 megapixels, two at a time.
 - **One message.** A ticket leaves no "created" activity, so the Telegram group reads the ticket's own message only.
+
+## HaTRuM's fork, phase 7: agents and review
+
+From `HaTRuM/project-manager` at `5a676da`: agents as members of the workspace, and the page where a person decides on their work.
+
+- **D154, an agent is an account that never signs in.** It has a user row, a profile and its own MCP tokens. The web refuses it at every way in. Creating one, its tokens and its webhook ask for the password again, and are for owners and admins.
+- **D155, an agent's webhook.** Signed with the agent's secret and sent from the queue. The address is resolved once, checked to be public, and that same address is the one called, so a name cannot answer something else the second time.
+- **D156, one answer to each delivery, question and round of variants.** Each is decided with its row or its issue locked. The second person gets a refusal, not a second decision. Only people decide: the tools that do it refuse an agent. The letters of variants are picked under the intent's lock.
+- **D157, what stays inside.** Ideas and variants are never in the client's portal, and a contact cannot comment on them. The address of a delivery's file includes the delivery, so a file is only served through the one it belongs to. A variant leaves only its "created" activity.
+- **D158, guests do not review.** They cannot decide nor add files to a delivery, on the web or over MCP. The fork let them add files.

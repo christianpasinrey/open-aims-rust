@@ -874,6 +874,20 @@
     "nullable": true,
     "default": null,
     "extra": ""
+   },
+   {
+    "name": "is_agent",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "last_seen_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
    }
   ],
   "indexes": [
@@ -1055,6 +1069,13 @@
     "nullable": true,
     "default": null,
     "extra": ""
+   },
+   {
+    "name": "agent_instructions",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
    }
   ],
   "indexes": [
@@ -1224,6 +1245,13 @@
     "type": "timestamp",
     "nullable": true,
     "default": null,
+    "extra": ""
+   },
+   {
+    "name": "is_question",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
     "extra": ""
    }
   ],
@@ -1477,6 +1505,34 @@
    {
     "name": "deleted_at",
     "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "waiting_reply_since",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "in_review_since",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "appetite",
+    "type": "varchar(16)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "variant_label",
+    "type": "varchar(2)",
     "nullable": true,
     "default": null,
     "extra": ""
@@ -2864,6 +2920,825 @@
      "support_ticket_id"
     ],
     "references_table": "support_tickets",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "agent_profiles": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "user_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "workspace_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "description",
+    "type": "varchar(500)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "webhook_url",
+    "type": "varchar(500)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "webhook_secret",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "agent_profiles_created_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "created_by_user_id"
+    ]
+   },
+   {
+    "name": "agent_profiles_user_id_unique",
+    "unique": true,
+    "columns": [
+     "user_id"
+    ]
+   },
+   {
+    "name": "agent_profiles_workspace_id_foreign",
+    "unique": false,
+    "columns": [
+     "workspace_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "agent_profiles_created_by_user_id_foreign",
+    "columns": [
+     "created_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "agent_profiles_user_id_foreign",
+    "columns": [
+     "user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "agent_profiles_workspace_id_foreign",
+    "columns": [
+     "workspace_id"
+    ],
+    "references_table": "workspaces",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "workspaces": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "name",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "slug",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "logo_url",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "owner_user_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "join_policy",
+    "type": "enum('open','request','private')",
+    "nullable": false,
+    "default": "request",
+    "extra": ""
+   },
+   {
+    "name": "settings",
+    "type": "json",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "deleted_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "agent_instructions",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   },
+   {
+    "name": "workspaces_owner_user_id_index",
+    "unique": false,
+    "columns": [
+     "owner_user_id"
+    ]
+   },
+   {
+    "name": "workspaces_slug_unique",
+    "unique": true,
+    "columns": [
+     "slug"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "workspaces_owner_user_id_foreign",
+    "columns": [
+     "owner_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "issue_criteria": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "issue_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "position",
+    "type": "smallint unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "text",
+    "type": "text",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "issue_criteria_issue_id_position_index",
+    "unique": false,
+    "columns": [
+     "issue_id",
+     "position"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "issue_criteria_issue_id_foreign",
+    "columns": [
+     "issue_id"
+    ],
+    "references_table": "issues",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "deliveries": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "issue_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "submitted_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "summary",
+    "type": "text",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "preview_url",
+    "type": "varchar(1024)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "evidence",
+    "type": "json",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "status",
+    "type": "varchar(16)",
+    "nullable": false,
+    "default": "submitted",
+    "extra": ""
+   },
+   {
+    "name": "decided_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "decided_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "feedback",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "shared_with_client",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "client_verdict",
+    "type": "varchar(16)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "client_note",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "client_verdict_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "deliveries_decided_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "decided_by_user_id"
+    ]
+   },
+   {
+    "name": "deliveries_issue_id_status_index",
+    "unique": false,
+    "columns": [
+     "issue_id",
+     "status"
+    ]
+   },
+   {
+    "name": "deliveries_submitted_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "submitted_by_user_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "deliveries_decided_by_user_id_foreign",
+    "columns": [
+     "decided_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "deliveries_issue_id_foreign",
+    "columns": [
+     "issue_id"
+    ],
+    "references_table": "issues",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "deliveries_submitted_by_user_id_foreign",
+    "columns": [
+     "submitted_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   }
+  ]
+ },
+ "decisions": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "issue_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "chosen_issue_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "chosen_delivery_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "rationale",
+    "type": "text",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "decided_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "decisions_chosen_delivery_id_foreign",
+    "unique": false,
+    "columns": [
+     "chosen_delivery_id"
+    ]
+   },
+   {
+    "name": "decisions_chosen_issue_id_foreign",
+    "unique": false,
+    "columns": [
+     "chosen_issue_id"
+    ]
+   },
+   {
+    "name": "decisions_decided_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "decided_by_user_id"
+    ]
+   },
+   {
+    "name": "decisions_issue_id_foreign",
+    "unique": false,
+    "columns": [
+     "issue_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "decisions_chosen_delivery_id_foreign",
+    "columns": [
+     "chosen_delivery_id"
+    ],
+    "references_table": "deliveries",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "decisions_chosen_issue_id_foreign",
+    "columns": [
+     "chosen_issue_id"
+    ],
+    "references_table": "issues",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "decisions_decided_by_user_id_foreign",
+    "columns": [
+     "decided_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "decisions_issue_id_foreign",
+    "columns": [
+     "issue_id"
+    ],
+    "references_table": "issues",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "issue_questions": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "issue_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "position",
+    "type": "smallint unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "body",
+    "type": "text",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "options",
+    "type": "json",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "asked_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "answer",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "answered_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "answered_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "reported_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "issue_questions_answered_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "answered_by_user_id"
+    ]
+   },
+   {
+    "name": "issue_questions_asked_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "asked_by_user_id"
+    ]
+   },
+   {
+    "name": "issue_questions_issue_id_answered_at_index",
+    "unique": false,
+    "columns": [
+     "issue_id",
+     "answered_at"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "issue_questions_answered_by_user_id_foreign",
+    "columns": [
+     "answered_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "issue_questions_asked_by_user_id_foreign",
+    "columns": [
+     "asked_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "issue_questions_issue_id_foreign",
+    "columns": [
+     "issue_id"
+    ],
+    "references_table": "issues",
     "references_columns": [
      "id"
     ],

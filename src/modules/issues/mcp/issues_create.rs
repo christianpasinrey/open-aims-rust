@@ -25,6 +25,7 @@ use crate::modules::plans::attach::{PlanDraft, attach_issue_plan};
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::plans::models::Plan;
 use crate::modules::projects::models::Project;
+use crate::modules::review::criteria;
 use crate::modules::teams::models::{IssueLabel, Team, WorkflowState};
 use crate::modules::workspaces::mcp::members::workspace_member;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
@@ -67,6 +68,7 @@ const RULES: Rules = &[
     ("cycle_number", "nullable|integer|min:1"),
     ("estimate", "nullable|numeric|min:0"),
     ("due_date", "nullable|date"),
+    ("appetite", "nullable|string|in:tarde,dia,semana"),
     ("parent", r"nullable|string|regex:/^[A-Za-z]+-\d+$/"),
     ("labels", "nullable|array|max:100"),
     ("labels.*", "string|max:64"),
@@ -127,6 +129,12 @@ impl Tool for IssuesCreate {
                     "type": "number",
                 },
                 "due_date": { "description": "YYYY-MM-DD.", "type": "string" },
+                "appetite": {
+                    "description": "How much it is worth spending on this, instead of estimating: \"tarde\" (an \
+                                    afternoon), \"dia\", \"semana\".",
+                    "enum": ["tarde", "dia", "semana"],
+                    "type": "string",
+                },
                 "parent": {
                     "description": "Parent issue identifier (e.g. \"LAM-275\") to create this issue as a \
                                     sub-issue / story of an epic. Must live in the same workspace.",
@@ -216,6 +224,7 @@ struct NewIssue {
     parent_issue_id: Option<u64>,
     estimate: Option<f64>,
     due_date: Option<Date>,
+    appetite: Option<String>,
 }
 
 /// The tool. Its write runs under `db::transaction_with_attempts(3, ..)`, which re-runs it after a
@@ -386,6 +395,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         parent_issue_id: parent_id,
         estimate: args.get("estimate").map(php_float),
         due_date: args.get("due_date").and_then(date_of),
+        appetite: args.filled("appetite").map(php_string),
     };
     let plan = plan_content
         .filter(|content| !content.is_empty())
@@ -407,7 +417,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     let (issue, plan) = db::transaction_with_attempts(3, async |_| {
         let (mut draft, plan) = (draft.clone(), plan.clone());
         draft.number = ws.increment(&team, Team::issue_counter).await?;
-        write_issue(&ws, draft, &labels.ids, plan).await
+        write_issue(&ws, draft, &labels.ids, &criteria, plan).await
     })
     .await?;
 
@@ -433,6 +443,7 @@ async fn write_issue(
     ws: &CurrentWorkspace,
     draft: NewIssue,
     label_ids: &[u64],
+    criteria: &[String],
     plan: Option<PlanDraft>,
 ) -> laravel::Result<(Issue, Option<Plan>)> {
     let actor = Some(draft.creator_user_id);
@@ -446,6 +457,9 @@ async fn write_issue(
             .await?;
     }
 
+    if !criteria.is_empty() {
+        criteria::replace(ws, &issue, criteria).await?;
+    }
     activity::created(ws, &issue, actor).await?;
 
     let plan = match plan {
@@ -456,7 +470,7 @@ async fn write_issue(
     Ok((issue, plan))
 }
 
-/// Acceptance criteria have no column of their own: they go into the description under a heading.
+/// The criteria are also told in the description, under a heading, for whoever only reads that.
 fn compose_description(description: Option<String>, criteria: &[String]) -> Option<String> {
     let body = description.as_deref().map(php_trim).unwrap_or_default();
     if criteria.is_empty() {

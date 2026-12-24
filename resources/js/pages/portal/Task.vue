@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import { ArrowLeft } from 'lucide-vue-next';
+import { ArrowLeft, ExternalLink } from 'lucide-vue-next';
+import { ref } from 'vue';
 import ProgressBar from '@/components/portal/ProgressBar.vue';
 import type { Group, Progress, TaskSummary } from '@/components/portal/types';
 import MarkdownContent from '@/components/repo/MarkdownContent.vue';
 import StatusIcon from '@/components/repo/StatusIcon.vue';
+import MediaGallery from '@/components/review/MediaGallery.vue';
+import type { EvidenceMedia } from '@/components/review/types';
+import { safeHref } from '@/lib/safeHref';
 import { longDate, relativeTime } from '@/lib/utils';
 
 type PortalComment = {
@@ -14,6 +18,16 @@ type PortalComment = {
     is_mine: boolean;
     from_client: boolean;
     created_at: string | null;
+};
+
+type PortalDelivery = {
+    id: number;
+    summary: string;
+    preview_url: string | null;
+    submitted_at: string | null;
+    media: EvidenceMedia[];
+    client_verdict: 'approved' | 'changes' | null;
+    client_note: string | null;
 };
 
 const props = defineProps<{
@@ -26,12 +40,40 @@ const props = defineProps<{
         project: { slug: string; name: string } | null;
     };
     comments: PortalComment[];
+    deliveries: PortalDelivery[];
     group:
         | (Group & {
               children: Array<TaskSummary & { progress: Progress | null }>;
           })
         | null;
 }>();
+
+const verdictFor = ref<number | null>(null);
+const verdictForm = useForm<{ verdict: 'approved' | 'changes'; note: string }>({
+    verdict: 'approved',
+    note: '',
+});
+
+function sendVerdict(d: PortalDelivery, verdict: 'approved' | 'changes'): void {
+    verdictForm.verdict = verdict;
+
+    if (verdict === 'changes' && verdictFor.value !== d.id) {
+        verdictFor.value = d.id;
+
+        return;
+    }
+
+    verdictForm.post(
+        `/portal/tareas/${props.task.identifier}/entregas/${d.id}/veredicto`,
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                verdictFor.value = null;
+                verdictForm.reset();
+            },
+        },
+    );
+}
 
 const form = useForm({ body: '' });
 
@@ -119,6 +161,87 @@ function submit(): void {
             </Link>
         </li>
     </ul>
+
+    <section v-if="deliveries.length" class="mt-8 space-y-4">
+        <h2
+            class="text-[12px] font-medium tracking-wide text-muted-foreground uppercase"
+        >
+            Para que lo veas
+        </h2>
+        <article
+            v-for="d in deliveries"
+            :key="d.id"
+            class="space-y-3 rounded-xl border border-border p-4"
+            :data-test="`portal-delivery-${d.id}`"
+        >
+            <p class="text-[14px] leading-relaxed whitespace-pre-line">
+                {{ d.summary }}
+            </p>
+            <a
+                v-if="safeHref(d.preview_url)"
+                :href="safeHref(d.preview_url)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-border px-3 text-[13px] font-medium hover:bg-accent"
+            >
+                <ExternalLink class="size-3.5" /> Probarlo
+            </a>
+            <MediaGallery :media="d.media" />
+            <p
+                v-if="d.client_verdict"
+                class="text-[13px]"
+                :class="
+                    d.client_verdict === 'approved'
+                        ? 'text-success'
+                        : 'text-destructive'
+                "
+            >
+                {{
+                    d.client_verdict === 'approved'
+                        ? 'Te pareció bien.'
+                        : 'Pediste cambios.'
+                }}
+                {{ d.client_note }}
+            </p>
+            <div v-else class="space-y-2">
+                <textarea
+                    v-if="verdictFor === d.id"
+                    v-model="verdictForm.note"
+                    rows="3"
+                    class="w-full rounded-md border border-input bg-background px-3 py-2 text-[14px]"
+                    placeholder="¿Qué cambiarías?"
+                />
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        class="min-h-10 rounded-lg bg-success px-4 text-[13.5px] font-medium text-white disabled:opacity-50"
+                        :disabled="verdictForm.processing"
+                        @click="sendVerdict(d, 'approved')"
+                    >
+                        Me parece bien
+                    </button>
+                    <button
+                        type="button"
+                        class="min-h-10 rounded-lg border border-border px-4 text-[13.5px] font-medium disabled:opacity-50"
+                        :disabled="verdictForm.processing"
+                        @click="sendVerdict(d, 'changes')"
+                    >
+                        {{
+                            verdictFor === d.id
+                                ? 'Enviar cambios'
+                                : 'Pedir cambios'
+                        }}
+                    </button>
+                </div>
+                <p
+                    v-if="verdictForm.errors.note"
+                    class="text-[12px] text-destructive"
+                >
+                    {{ verdictForm.errors.note }}
+                </p>
+            </div>
+        </article>
+    </section>
 
     <h2
         class="mt-10 text-[12px] font-medium tracking-wide text-muted-foreground uppercase"

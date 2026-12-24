@@ -29,6 +29,9 @@ pub fn expected_response(case: &Value) -> Value {
             "Issue ENG-15 not found."
         }
         "issues_delete_confirm_null" | "issues_delete_validation_errors" => "The confirm field must be true or false.",
+        "issues_update_plan_empty_content" | "issues_update_plan_required" => {
+            "Plan is required. Pass plan_content (markdown or HTML), acceptance_criteria, or skip_plan=true."
+        }
         "issues_transition_unknown_state_and_unknown_issue" => "Issue ENG-99 not found.",
         "issues_start_deleted" => "Issue ENG-7 not found.",
         "issues_start_unknown_issue" => "Issue ENG-99 not found.",
@@ -69,11 +72,22 @@ pub fn expected_response(case: &Value) -> Value {
 }
 
 /// `client` is who reads a comment the client is shown.
-const ADDED: [&str; 6] = ["summary", "title", "archived", "client_summary", "visibility", "client"];
+const ADDED: [&str; 9] = [
+    "summary",
+    "title",
+    "archived",
+    "client_summary",
+    "visibility",
+    "client",
+    "acceptance_criteria",
+    "you",
+    "agent_instructions",
+];
 
 /// `actual` without the fields the fork adds to what PHP answers.
 pub fn without_additions(case: &Value, mut actual: Value, expected: &Value) -> Value {
-    if let (true, Some(fields)) = (named_by_the_fork(case), actual.as_object_mut()) {
+    let extended = named_by_the_fork(case) || case["tool"] == "current";
+    if let (true, Some(fields)) = (extended, actual.as_object_mut()) {
         fields.retain(|field, _| !ADDED.contains(&field.as_str()) || expected.get(field).is_some());
         if let Some(comments) = fields.get_mut("comments").and_then(Value::as_array_mut) {
             for comment in comments.iter_mut().filter_map(Value::as_object_mut) {

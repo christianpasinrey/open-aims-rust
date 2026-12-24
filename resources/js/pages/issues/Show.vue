@@ -55,6 +55,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { useFavourites } from '@/composables/useFavourites';
+import type { IssueReview } from '@/components/review/IntentPanel.vue';
+import IntentPanel from '@/components/review/IntentPanel.vue';
+import QuestionsPanel from '@/components/review/QuestionsPanel.vue';
 import { safeHref } from '@/lib/safeHref';
 import { ENTITY_COLOR } from '@/lib/palette';
 import { relativeTime as relativeTimeAgo } from '@/lib/utils';
@@ -251,6 +254,7 @@ const props = defineProps<{
     activities?: Activity[];
     relations?: Relations;
     support_ticket?: SupportTicketInfo | null;
+    review?: IssueReview;
 }>();
 
 type FeedItem =
@@ -712,6 +716,12 @@ function fmtBytes(bytes: number | null): string {
                         @remove="(l) => deleteResource(l.id, l.name)"
                     />
 
+                    <QuestionsPanel
+                        v-if="review?.questions?.length"
+                        :questions="review.questions"
+                        :can-answer="review.can_decide"
+                    />
+
                     <!-- What the client sees in the portal (the description stays internal) -->
                     <section
                         v-if="issue.project?.has_client"
@@ -734,6 +744,12 @@ function fmtBytes(bytes: number | null): string {
                             placeholder="Explica al cliente qué es y en qué punto está…"
                         />
                     </section>
+
+                    <IntentPanel
+                        v-if="review"
+                        :identifier="issue.identifier"
+                        :review="review"
+                    />
 
                     <!-- Plan (uploaded by Claude via MCP) -->
                     <section class="mt-10">

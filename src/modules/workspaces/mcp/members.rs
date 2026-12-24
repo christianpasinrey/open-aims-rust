@@ -3,12 +3,13 @@
 
 use serde_json::json;
 
+use crate::core::text::slug;
 use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::validation::{php_int, php_is_numeric, php_trim};
 use crate::models::User;
 use crate::modules::workspaces::models::WorkspaceMember;
 
-/// PHP's `resolveWorkspaceMember`: `"me"`, a numeric id or an email, restricted to members of the
+/// PHP's `resolveWorkspaceMember`: `"me"`, a numeric id, an email or a full name, restricted to members of the
 /// workspace. `Ok(None)` without a reference, `Err(())` for anyone who is not a member.
 pub async fn workspace_member(
     ws: &CurrentWorkspace,
@@ -23,11 +24,11 @@ pub async fn workspace_member(
     } else if php_is_numeric(&json!(reference)) {
         php_int(&json!(reference))
     } else {
-        User::query()
-            .filter(User::email.eq(reference))
-            .value(User::id)
-            .await?
-            .map_or(0, |id| i64::try_from(id).unwrap_or(0))
+        let id = match User::query().filter(User::email.eq(reference)).value(User::id).await? {
+            Some(id) => Some(id),
+            None => member_called(ws, reference).await?,
+        };
+        id.map_or(0, |id| i64::try_from(id).unwrap_or(0))
     };
     let Ok(candidate) = u64::try_from(candidate) else {
         return Ok(Err(()));
@@ -42,4 +43,20 @@ pub async fn workspace_member(
         .exists()
         .await?;
     Ok(if is_member { Ok(Some(candidate)) } else { Err(()) })
+}
+
+/// The only active member of that name, however its case, accents and spaces are written.
+async fn member_called(ws: &CurrentWorkspace, name: &str) -> laravel::Result<Option<u64>> {
+    let wanted = slug(name);
+    let ids = ws.query::<WorkspaceMember>().pluck(WorkspaceMember::user_id).await?;
+    let mut named = User::query()
+        .filter(User::id.is_in(ids) & User::disabled_at.is_null())
+        .get()
+        .await?
+        .into_iter()
+        .filter(|user| !wanted.is_empty() && slug(&user.name) == wanted);
+    match (named.next(), named.next()) {
+        (Some(user), None) => Ok(Some(user.id)),
+        _ => Ok(None),
+    }
 }

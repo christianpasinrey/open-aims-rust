@@ -41,6 +41,9 @@ pub struct Project {
     pub updated_at: Option<Timestamp>,
     #[serde(serialize_with = "crate::models::php_date::serialize")]
     pub deleted_at: Option<Timestamp>,
+    /// What agents are told when they take work of the project.
+    #[serde(skip)]
+    pub agent_instructions: Option<String>,
 
     #[belongs_to]
     pub workspace: BelongsTo<Workspace>,
