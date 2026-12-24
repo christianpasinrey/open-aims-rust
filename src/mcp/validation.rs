@@ -223,6 +223,12 @@ impl<'a> Validated<'a> {
         self.get(name).filter(|value| !php_empty(Some(value)))
     }
 
+    /// The argument unless it is null or blank text: zero counts.
+    pub fn filled_or_zero(&self, name: &str) -> Option<&'a Value> {
+        self.get(name)
+            .filter(|value| !value.as_str().is_some_and(|text| php_trim(text).is_empty()))
+    }
+
     /// The items of a list argument (or the values of an object, which PHP iterates the same way).
     pub fn items(&self, name: &str) -> Vec<&'a Value> {
         match self.get(name) {
@@ -242,6 +248,11 @@ pub fn date_of(value: &Value) -> Option<Date> {
 /// it and say what they would do.
 pub fn confirmed(args: &Validated<'_>) -> bool {
     args.get("confirm").is_some_and(php_bool)
+}
+
+/// The argument as text, empty when it was not sent.
+pub fn text_of(args: &Validated<'_>, name: &str) -> String {
+    args.get(name).map(php_string).unwrap_or_default()
 }
 
 /// The text of a nullable field: blank clears it.

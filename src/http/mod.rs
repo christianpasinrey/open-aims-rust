@@ -2,6 +2,7 @@ pub mod guards;
 pub mod handlers;
 pub mod middleware;
 pub mod route_id;
+pub mod toast;
 
 use laravel::http::{HeaderValue, header};
 use laravel::prelude::*;

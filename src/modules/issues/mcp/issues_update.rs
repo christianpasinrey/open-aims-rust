@@ -9,7 +9,9 @@ use async_trait::async_trait;
 use laravel::validation::Sometimes;
 use serde_json::{Value, json};
 
-use crate::mcp::validation::{Rules, date_of, php_bool, php_float, php_int, php_string, php_trim, validate};
+use crate::mcp::validation::{
+    Rules, date_of, php_bool, php_float, php_int, php_string, php_trim, text_or_null, validate,
+};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::family::{ParentRefusal, parent_refusal};
@@ -17,6 +19,7 @@ use crate::modules::issues::refs::{
     find_issue_by_identifier, issue_not_found_text, milestone_not_found, project_milestone, team_labels,
 };
 use crate::modules::issues::write::{IssueEdit, MilestoneNotInProject, ParentGone, save_edit};
+use crate::modules::offers::gate;
 use crate::modules::plans::attach::PlanDraft;
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::projects::models::Project;
@@ -44,6 +47,7 @@ const RULES: Rules = &[
     ("query", QUERY_RULE),
     ("title", "sometimes|required|string|max:255"),
     ("description", "sometimes|nullable|string"),
+    ("client_summary", "sometimes|nullable|string|max:20000"),
     ("state", "sometimes|nullable|string|max:64"),
     ("priority", "sometimes|integer|min:0|max:4"),
     ("assignee", "sometimes|nullable|string|max:255"),
@@ -85,6 +89,10 @@ impl Tool for IssuesUpdate {
                 "query": { "description": QUERY_DESCRIPTION, "type": "string" },
                 "title": { "type": "string" },
                 "description": { "type": "string" },
+                "client_summary": {
+                    "description": "What the CLIENT reads about it in their portal and offers: plain language, what they get. The description stays internal.",
+                    "type": "string",
+                },
                 "state": { "description": "State name to transition to.", "type": "string" },
                 "priority": { "type": "integer" },
                 "assignee": {
@@ -208,6 +216,10 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     if let Some(description) = args.present("description") {
         edit.description = Sometimes::Present(description.as_str().map(str::to_owned));
         updated.push("description");
+    }
+    if let Some(summary) = args.present("client_summary") {
+        edit.client_summary = Sometimes::Present(text_or_null(summary));
+        updated.push("client_summary");
     }
     if let Some(priority) = args.present("priority") {
         edit.priority = Sometimes::Present(u8::try_from(php_int(priority)).unwrap_or(0));
@@ -370,6 +382,9 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
             created_by_user_id: Some(ctx.user.id),
         });
 
+    if let Some(reason) = gate::refusal(&ws, &issue, &edit.cycle_id, new_state.as_ref()).await? {
+        return Err(ToolError::Message(reason));
+    }
     let label_ids = labels.as_ref().map(|labels| labels.ids.as_slice());
     let plan = match save_edit(&ws, &issue, edit, new_state.as_ref(), label_ids, plan).await {
         Ok(plan) => plan,

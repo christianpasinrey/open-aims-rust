@@ -17,12 +17,13 @@ use crate::core::text;
 use crate::core::workspace::{CurrentWorkspace, WorkspaceOwned};
 use crate::models::User;
 use crate::models::php_date::iso8601;
+use crate::modules::clients::models::Client;
 use crate::modules::cycles::models::Cycle;
 use crate::modules::github::models::LINKABLE_ISSUE;
 use crate::modules::github::panel;
 use crate::modules::issues::handlers::{label_json, project_json};
 use crate::modules::issues::identifier;
-use crate::modules::issues::models::{Comment, Issue, IssueActivity, IssueRelation, IssueResource};
+use crate::modules::issues::models::{Comment, FOR_CLIENT, Issue, IssueActivity, IssueRelation, IssueResource};
 use crate::modules::issues::priority::{priority_names, priority_or_none};
 use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media, url as media_url};
 use crate::modules::plans::attach::{Planable, current_plan};
@@ -135,6 +136,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
     user_ids.extend(activities.iter().filter_map(|activity| activity.actor_user_id));
     user_ids.extend(resources.iter().filter_map(|resource| resource.created_by_user_id));
     let users = member_users(&ws, user_ids).await?;
+    let contacts = contacts(&ws, &comments).await?;
     let known = Known {
         users: users.keys().copied().collect(),
         states: states.keys().copied().collect(),
@@ -182,24 +184,36 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         }));
     }
 
+    let project = issue
+        .project_id
+        .and_then(|id| projects.iter().find(|project| project.id == id));
+    let has_client = project.is_some_and(|project| project.client_id.is_some());
+
     let issue_json = json!({
         "id": issue.id,
         "identifier": format!("{}-{}", team.key, issue.number),
         "number": issue.number,
         "title": issue.title,
         "description": issue.description,
+        "client_summary": issue.client_summary,
         "git_branch_name": issue.git_branch_name,
         "priority": issue.priority,
         "priority_label": priority_or_none(issue.priority),
         "estimate": issue.estimate.map(text::php_number),
         "due_date": issue.due_date.map(|day| day.to_string()),
+        // The date of an epic or a story is the one their portal shows.
+        "client_sees_due_date": has_client && !children.is_empty(),
         "started_at": issue.started_at.as_ref().map(iso8601),
         "completed_at": issue.completed_at.as_ref().map(iso8601),
         "canceled_at": issue.canceled_at.as_ref().map(iso8601),
         "state": state(issue.workflow_state_id).map(|state| state_json(state, true)),
         "assignee": user(issue.assignee_user_id),
         "creator": user(Some(issue.creator_user_id)),
-        "project": issue.project_id.and_then(|id| projects.iter().find(|project| project.id == id)).map(project_json),
+        "project": project.map(|project| {
+            let mut row = project_json(project);
+            row["has_client"] = json!(has_client);
+            row
+        }),
         "cycle": cycle.as_ref().map(cycle_json),
         "labels": labels.iter().map(label_json).collect::<Vec<_>>(),
         "parent": parent.as_ref().map(|parent| json!({
@@ -236,7 +250,9 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
             comments => comments.iter().map(|comment| json!({
                 "id": comment.id,
                 "body": comment.body,
-                "user": user(Some(comment.user_id)),
+                "user": user(Some(comment.user_id)).or_else(|| contacts.get(&comment.user_id).map(user_json)),
+                "visibility": comment.visibility,
+                "from_client": contacts.contains_key(&comment.user_id),
                 "created_at": comment.created_at.as_ref().map(iso8601),
                 "edited_at": comment.edited_at.as_ref().map(iso8601),
             })).collect::<Vec<_>>(),
@@ -266,6 +282,26 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
             relations => relations.render(&states),
         },
     ))
+}
+
+/// The authors among the contacts of the workspace's clients, who are no members of it.
+async fn contacts(ws: &CurrentWorkspace, comments: &[Comment]) -> laravel::Result<HashMap<u64, User>> {
+    let authors: HashSet<u64> = comments
+        .iter()
+        .filter(|comment| comment.visibility == FOR_CLIENT)
+        .map(|comment| comment.user_id)
+        .collect();
+    if authors.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let clients = ws.query::<Client>().pluck(Client::id).await?;
+    Ok(User::query()
+        .filter(User::id.is_in(authors.into_iter().collect::<Vec<_>>()) & User::client_id.is_in(clients))
+        .get()
+        .await?
+        .into_iter()
+        .map(|user| (user.id, user))
+        .collect())
 }
 
 /// An `estimate_changed` payload holds floats; PHP encoded `3.0` as `3`, and so does the page.

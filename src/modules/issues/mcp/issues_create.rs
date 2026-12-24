@@ -13,7 +13,9 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
-use crate::mcp::validation::{Rules, date_of, php_bool, php_float, php_int, php_string, php_trim, validate};
+use crate::mcp::validation::{
+    Rules, date_of, php_bool, php_float, php_int, php_string, php_trim, text_or_null, validate,
+};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::activity;
@@ -56,6 +58,7 @@ const RULES: Rules = &[
     ("team_key", "required|string|max:16"),
     ("title", "required|string|max:255"),
     ("description", "nullable|string"),
+    ("client_summary", "nullable|string|max:20000"),
     ("priority", "nullable|integer|min:0|max:4"),
     ("state", "nullable|string|max:64"),
     ("assignee", "nullable|string|max:255"),
@@ -97,6 +100,10 @@ impl Tool for IssuesCreate {
                 "title": { "description": "Issue title.", "type": "string" },
                 "description": {
                     "description": "Markdown description. Acceptance criteria are appended to it automatically.",
+                    "type": "string",
+                },
+                "client_summary": {
+                    "description": "What the CLIENT reads about it in their portal and offers: plain language, what they get. The description stays internal.",
                     "type": "string",
                 },
                 "priority": { "description": "0=No priority, 1=Urgent, 2=High, 3=Medium, 4=Low.", "type": "integer" },
@@ -198,6 +205,7 @@ struct NewIssue {
     number: u64,
     title: String,
     description: Option<String>,
+    client_summary: Option<String>,
     workflow_state_id: u64,
     priority: u8,
     assignee_user_id: Option<u64>,
@@ -365,6 +373,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         number: 0,
         title: args.get("title").map(php_string).unwrap_or_default(),
         description: compose_description(args.get("description").map(php_string), &criteria),
+        client_summary: args.get("client_summary").and_then(text_or_null),
         workflow_state_id: state_id,
         priority: args
             .get("priority")

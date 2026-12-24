@@ -30,6 +30,7 @@ deunicode = "1.6"
 tokio = { version = "1", features = ["fs", "io-util", "macros", "sync", "time"] }
 tracing = "0.1"
 url = "2.5"
+scraper = { version = "0.29.0", default-features = false }
 
 [dev-dependencies]
 serde_urlencoded = "0.7"
@@ -47,3 +48,10 @@ debug = "line-tables-only"
 
 [profile.dev.package."*"]
 debug = false
+
+# The arch test parses the whole of `src/` for every rule it proves.
+[profile.dev.package.syn]
+opt-level = 3
+
+[profile.dev.package.proc-macro2]
+opt-level = 3

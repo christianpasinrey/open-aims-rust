@@ -58,7 +58,7 @@ pub async fn store(auth: Auth<User>, login: ValidRequest<Login>) -> laravel::Res
             false
         }
     };
-    let Some(user) = user.filter(|_| matches) else {
+    let Some(user) = user.filter(|user| matches && user.disabled_at.is_none()) else {
         invalid!(email => laravel::lang::get!("These credentials do not match our records."));
     };
 

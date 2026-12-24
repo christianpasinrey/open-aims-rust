@@ -27,6 +27,7 @@ use laravel::time::{SignedDuration, Timestamp};
 
 use crate::core::text::slug;
 use crate::models::User;
+use crate::modules::clients::models::{Client, ClientInvitation, ClientTeam};
 use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::favourites::models::UserFavourite;
 use crate::modules::github::models::{
@@ -41,6 +42,9 @@ use crate::modules::issues::models::{
     Attachment, Comment, InboxRead, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
 use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, ISSUE_RESOURCE_MEDIA, Media, PROJECT_RESOURCE_MEDIA};
+use crate::modules::offers::models::{
+    Offer, OfferDeck, OfferImage, OfferPackage, OfferPackageDependency, OfferPackageIssue,
+};
 use crate::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use crate::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
@@ -739,6 +743,12 @@ impl CurrentWorkspace {
     /// Further `filter` calls are added with `and`, so they can only narrow it.
     pub fn query<M: WorkspaceOwned>(&self) -> Builder<M> {
         scoped(__query::<M>(), self.workspace.id)
+    }
+
+    pub fn reads(&self) -> Reads {
+        Reads {
+            workspace_id: self.workspace.id,
+        }
     }
 
     /// A query of `M`'s rows in this workspace, soft-deleted rows included, and rows owned through
@@ -1853,11 +1863,30 @@ impl EventScope {
 
     /// `M`'s rows in this workspace, as [`CurrentWorkspace::query`] sees them.
     pub fn query<M: WorkspaceOwned>(&self) -> ReadQuery<M> {
-        ReadQuery(scoped(__query::<M>(), self.workspace.id))
+        self.reads().query()
+    }
+
+    pub fn reads(&self) -> Reads {
+        Reads {
+            workspace_id: self.workspace.id,
+        }
     }
 }
 
-/// A query of an [`EventScope`]: filters narrow it (`and`), and it can only be read.
+/// Only the reads of a workspace, for what the team and a client's portal compute alike: it comes
+/// from either door and opens neither.
+#[derive(Clone, Copy, Debug)]
+pub struct Reads {
+    workspace_id: u64,
+}
+
+impl Reads {
+    pub fn query<M: WorkspaceOwned>(&self) -> ReadQuery<M> {
+        ReadQuery(scoped(__query::<M>(), self.workspace_id))
+    }
+}
+
+/// A query of an [`EventScope`] or of [`Reads`]: filters narrow it (`and`), and it can only be read.
 pub struct ReadQuery<M>(Builder<M>);
 
 impl<M: WorkspaceOwned> ReadQuery<M> {
@@ -2986,11 +3015,15 @@ impl CurrentWorkspace {
     /// Refused unless this door's member is an `owner` or `admin`, with PHP's message.
     /// Owners and admins only, else a `403` with `message`.
     pub fn require_admin(&self, message: &'static str) -> laravel::Result<()> {
-        if ADMIN_ROLES.contains(&self.role.as_str()) {
+        if self.is_admin() {
             Ok(())
         } else {
             Err(laravel::abort_with(403, laravel::lang::get!(message)))
         }
+    }
+
+    pub fn is_admin(&self) -> bool {
+        ADMIN_ROLES.contains(&self.role.as_str())
     }
 
     /// Everyone but a guest, else a `403` with `message`.
@@ -3037,6 +3070,7 @@ impl CurrentWorkspace {
         let users = User::query()
             .filter(User::id.is_in(known))
             .filter(User::id.is_not_in(members))
+            .filter(User::client_id.is_null() & User::disabled_at.is_null())
             .filter(User::name.like(&pattern) | User::email.like(&pattern))
             .order_by(User::name)
             .limit(10)
@@ -3404,6 +3438,15 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<GithubWebhookEvent>(),
     owned_table::<TelegramBatch>(),
     owned_table::<TelegramPendingEvent>(),
+    owned_table::<Client>(),
+    owned_table::<ClientTeam>(),
+    owned_table::<ClientInvitation>(),
+    owned_table::<Offer>(),
+    owned_table::<OfferPackage>(),
+    owned_table::<OfferPackageIssue>(),
+    owned_table::<OfferPackageDependency>(),
+    owned_table::<OfferDeck>(),
+    owned_table::<OfferImage>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.
@@ -3489,7 +3532,12 @@ pub async fn resolve_workspace(auth: Auth<User>, mut request: Request, next: Nex
         return Ok(next.run(request).await);
     };
 
-    let resolution = match resolve(&request, user.id).await? {
+    // A client's contact has no workspace, even if a membership row said otherwise.
+    let workspace = match user.client_id {
+        Some(_) => None,
+        None => resolve(&request, user.id).await?,
+    };
+    let resolution = match workspace {
         Some(workspace) => {
             let door = CurrentWorkspace::for_member(workspace, user.id)
                 .await?

@@ -68,12 +68,18 @@ pub fn expected_response(case: &Value) -> Value {
     )
 }
 
+/// `client` is who reads a comment the client is shown.
+const ADDED: [&str; 6] = ["summary", "title", "archived", "client_summary", "visibility", "client"];
+
 /// `actual` without the fields the fork adds to what PHP answers.
 pub fn without_additions(case: &Value, mut actual: Value, expected: &Value) -> Value {
     if let (true, Some(fields)) = (named_by_the_fork(case), actual.as_object_mut()) {
-        fields.retain(|field, _| {
-            !["summary", "title", "archived"].contains(&field.as_str()) || expected.get(field).is_some()
-        });
+        fields.retain(|field, _| !ADDED.contains(&field.as_str()) || expected.get(field).is_some());
+        if let Some(comments) = fields.get_mut("comments").and_then(Value::as_array_mut) {
+            for comment in comments.iter_mut().filter_map(Value::as_object_mut) {
+                comment.remove("visibility");
+            }
+        }
     }
     actual
 }

@@ -2,6 +2,8 @@
 //! label): its slug or its exact name, or else every word of it. Never a guess: the callers refuse a
 //! name that fits several, and say which.
 
+use serde_json::Value;
+
 use crate::core::text::slug;
 use crate::mcp::validation::php_trim;
 
@@ -47,6 +49,31 @@ pub fn find<'a, T>(items: &'a [T], reference: &str, name_of: fn(&T) -> &str, slu
         [one] => Found::ByWords(one),
         _ => Found::Several(loose),
     }
+}
+
+/// Whether every word of `reference` is somewhere in `text`, accents and case aside.
+pub fn has_words(text: &str, reference: &str) -> bool {
+    let (text, wanted) = (slug(text), slug(reference));
+    !wanted.is_empty() && wanted.split('-').all(|word| text.contains(word))
+}
+
+/// The arguments with the numbers of `keys`, alone or in a list, as text: a model sends positions as
+/// numbers.
+pub fn spelled(arguments: &Value, keys: &[&str]) -> Value {
+    fn spell(value: &mut Value) {
+        match value {
+            Value::Number(number) => *value = Value::String(number.to_string()),
+            Value::Array(items) => items.iter_mut().for_each(spell),
+            _ => {}
+        }
+    }
+    let mut arguments = arguments.clone();
+    for key in keys {
+        if let Some(value) = arguments.get_mut(key) {
+            spell(value);
+        }
+    }
+    arguments
 }
 
 /// The most candidates a reply lists.

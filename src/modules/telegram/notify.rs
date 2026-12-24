@@ -35,6 +35,9 @@ use crate::mail::layout::app_link;
 use crate::models::User;
 use crate::modules::issues::models::{Comment, Issue, IssueActivity};
 use crate::modules::issues::notify::{error_kind, identifier};
+use crate::modules::offers::models::{ACCEPTED, OfferPackage};
+use crate::modules::offers::money::format_euros;
+use crate::modules::offers::notify::{Decided, PackageDecided, decided};
 use crate::modules::projects::models::{Project, ProjectActivity};
 use crate::modules::workspaces::models::WorkspaceMember;
 
@@ -78,6 +81,14 @@ pub async fn feed_project_activity(event: Event<Created<ProjectActivity>>) {
     let activity = &event.model;
     if let Err(error) = project_activity_message(activity).await {
         warn("project activity", activity.id, &error);
+    }
+}
+
+#[listener]
+pub async fn feed_package_decision(event: Event<PackageDecided>) {
+    let package = &event.package;
+    if let Err(error) = package_decision_message(package).await {
+        warn("package decision", package.id, &error);
     }
 }
 
@@ -189,6 +200,23 @@ async fn project_activity_message(activity: &ProjectActivity) -> laravel::Result
     ) else {
         return Ok(());
     };
+    enqueue(scope, &chat, &html, None).await
+}
+
+async fn package_decision_message(package: &OfferPackage) -> laravel::Result<()> {
+    let Some((scope, chat)) = feed_of(package).await? else {
+        return Ok(());
+    };
+    let Some(Decided { offer, client_name }) = decided(&scope, package).await? else {
+        return Ok(());
+    };
+    let html = format::package_decision(
+        &client_name,
+        package.status == ACCEPTED,
+        &package.title,
+        &format_euros(package.price_cents),
+        &offer.number,
+    );
     enqueue(scope, &chat, &html, None).await
 }
 

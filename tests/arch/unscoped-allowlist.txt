@@ -2,3 +2,12 @@
 src/app.rs :: builder-create :: configure().create() :: the application builder, not a model
 src/testing.rs :: builder-create :: configure().create() :: the test application builder, not a model
 src/lib.rs :: hidden-source :: #[path = "../database/seeders/mod.rs"] :: seeders live in database/seeders by framework convention; that directory is outside the scan, a listed hole
+src/core/portal.rs :: create-literal :: create!(Comment { :: the comment of a client's contact, who is no member; written after `owns` finds the issue in the client's projects
+src/core/portal.rs :: owned-literal :: create!(Comment { :: the same comment
+src/core/portal.rs :: owned-update :: update!(ClientInvitation::query() :: accepting an invitation read by its token; whoever accepts has no account yet
+src/core/portal.rs :: query-entry :: update!(ClientInvitation::query() :: the same acceptance, by primary key
+src/core/portal.rs :: owned-update :: update!(OfferPackage::query() :: a contact's decision, who is no member; written after `packages` finds it in an offer sent to the client
+src/core/portal.rs :: query-entry :: update!(OfferPackage::query() :: the same decision, by primary key
+src/modules/offers/deck/mod.rs :: hidden-source :: include_str!("../../../../resources/decks/guide.md") :: the text agents read before writing slides, no Rust
+src/modules/offers/deck/render.rs :: hidden-source :: include_bytes!("../../../../resources/decks/geist.woff2") :: the font of the slides, no Rust
+src/modules/offers/deck/html.rs :: pivot-write :: comment.detach() :: takes a comment out of a parsed slide; no database

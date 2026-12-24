@@ -4,6 +4,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde::Serialize;
+
 use crate::modules::issues::models::Issue;
 
 /// The label that makes a story of an issue with nothing below it yet.
@@ -12,6 +14,7 @@ pub const STORY_LABEL: &str = "Historia";
 /// The issues of a page, in its order. A child counts only inside its parent's project.
 pub struct WorkTree<'a> {
     issues: &'a [Issue],
+    by_id: HashMap<u64, &'a Issue>,
     parents: HashMap<u64, &'a Issue>,
     children: HashMap<u64, Vec<&'a Issue>>,
     labelled_stories: HashSet<u64>,
@@ -19,7 +22,7 @@ pub struct WorkTree<'a> {
 
 impl<'a> WorkTree<'a> {
     pub fn new(issues: &'a [Issue], labelled_stories: HashSet<u64>) -> Self {
-        let by_id: HashMap<u64, &Issue> = issues.iter().map(|issue| (issue.id, issue)).collect();
+        let by_id: HashMap<u64, &'a Issue> = issues.iter().map(|issue| (issue.id, issue)).collect();
         let mut parents: HashMap<u64, &Issue> = issues
             .iter()
             .filter_map(|issue| {
@@ -37,6 +40,7 @@ impl<'a> WorkTree<'a> {
 
         Self {
             issues,
+            by_id,
             parents,
             children,
             labelled_stories,
@@ -51,6 +55,33 @@ impl<'a> WorkTree<'a> {
         self.children.get(&issue.id).map_or(&[], Vec::as_slice)
     }
 
+    pub fn find(&self, id: u64) -> Option<&'a Issue> {
+        self.by_id.get(&id).copied()
+    }
+
+    /// What `id` hangs from, the closest first.
+    pub fn above(&self, id: u64) -> Vec<u64> {
+        std::iter::successors(self.parents.get(&id), |issue| self.parents.get(&issue.id))
+            .map(|issue| issue.id)
+            .collect()
+    }
+
+    /// Everything below `ids`, each with its parent; not the branches that start at `stop_at`.
+    pub fn below(&self, ids: &[u64], stop_at: &HashSet<u64>) -> Vec<(u64, u64)> {
+        let mut seen: HashSet<u64> = ids.iter().copied().collect();
+        let mut left: Vec<u64> = seen.iter().copied().collect();
+        let mut below = Vec::new();
+        while let Some(parent) = left.pop() {
+            for child in self.children.get(&parent).into_iter().flatten() {
+                if !stop_at.contains(&child.id) && seen.insert(child.id) {
+                    below.push((child.id, parent));
+                    left.push(child.id);
+                }
+            }
+        }
+        below
+    }
+
     /// The issues that hang from nothing here.
     pub fn roots(&self) -> impl Iterator<Item = &'a Issue> {
         self.issues.iter().filter(|issue| self.parent(issue).is_none())
@@ -60,8 +91,63 @@ impl<'a> WorkTree<'a> {
         self.children(issue).is_empty() && !self.labelled_stories.contains(&issue.id)
     }
 
+    pub fn is_story(&self, issue: &Issue) -> bool {
+        !self.is_task(issue) && !self.is_area(issue)
+    }
+
+    /// Every epic with stories, those inside another one too.
+    pub fn areas(&self) -> impl Iterator<Item = &'a Issue> {
+        self.issues.iter().filter(|issue| self.is_area(issue))
+    }
+
+    /// The work that measures progress: what has nothing below. A story without tasks measures itself.
+    pub fn all_leaves(&self) -> Vec<&'a Issue> {
+        self.issues
+            .iter()
+            .filter(|issue| self.children(issue).is_empty())
+            .collect()
+    }
+
+    /// [`all_leaves`](Self::all_leaves) of `issue`: itself when nothing hangs from it.
+    pub fn leaves(&self, issue: &'a Issue) -> Vec<&'a Issue> {
+        let mut leaves = Vec::new();
+        let mut left = vec![issue];
+        while let Some(issue) = left.pop() {
+            let children = self.children(issue);
+            if children.is_empty() {
+                leaves.push(issue);
+            }
+            left.extend(children.iter().rev().copied());
+        }
+        leaves
+    }
+
     pub fn is_area(&self, issue: &Issue) -> bool {
         self.children(issue).iter().any(|child| !self.is_task(child))
+    }
+}
+
+/// Finished over not cancelled. Rounded down: 100 % means all of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Progress {
+    pub total: usize,
+    pub completed: usize,
+    pub percent: usize,
+}
+
+impl Progress {
+    /// Of issues with these types of state.
+    pub fn of<'s>(kinds: impl Iterator<Item = &'s str>) -> Self {
+        let (mut total, mut completed) = (0, 0);
+        for kind in kinds.filter(|kind| *kind != "canceled") {
+            total += 1;
+            completed += usize::from(kind == "completed");
+        }
+        Self {
+            total,
+            completed,
+            percent: (completed * 100).checked_div(total).unwrap_or(0),
+        }
     }
 }
 

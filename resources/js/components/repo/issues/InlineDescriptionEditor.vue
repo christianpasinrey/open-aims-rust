@@ -4,10 +4,16 @@ import { nextTick, ref, watch } from 'vue';
 import MarkdownContent from '@/components/repo/MarkdownContent.vue';
 import RichEditor from '@/components/repo/RichEditor.vue';
 
-const props = defineProps<{
-    identifier: string;
-    description: string | null;
-}>();
+const props = withDefaults(
+    defineProps<{
+        identifier: string;
+        description: string | null;
+        // Issue attribute this editor writes (description, client_summary…).
+        field?: string;
+        placeholder?: string;
+    }>(),
+    { field: 'description', placeholder: 'Añade una descripción…' },
+);
 
 const editing = ref(false);
 const saving = ref(false);
@@ -38,15 +44,17 @@ function cancel(): void {
 function save(): void {
     const next = local.value.trim();
     const original = (props.description ?? '').trim();
+
     if (next === original) {
         editing.value = false;
+
         return;
     }
 
     saving.value = true;
     router.patch(
         `/issues/${props.identifier}`,
-        { description: next === '' ? null : local.value },
+        { [props.field]: next === '' ? null : local.value },
         {
             preserveScroll: true,
             preserveState: true,
@@ -67,7 +75,7 @@ function save(): void {
             <RichEditor
                 ref="editorRef"
                 v-model="local"
-                placeholder="Añade una descripción…"
+                :placeholder="placeholder"
                 autofocus
                 @blur="save"
                 @submit="save"
@@ -111,7 +119,7 @@ function save(): void {
             class="-mx-3 rounded-md px-3 py-2 text-[14px] text-muted-foreground italic transition-colors hover:bg-accent/40"
             @click="startEditing"
         >
-            Añade una descripción…
+            {{ placeholder }}
         </button>
     </div>
 </template>

@@ -130,6 +130,22 @@ pub fn comment(body: &str, is_reply: bool, issue: IssueRef<'_>, author: Option<&
     )
 }
 
+/// What a client decided about a package of an offer.
+pub fn package_decision(client: &str, accepted: bool, package: &str, price: &str, offer: &str) -> String {
+    let (icon, verb) = if accepted {
+        ("✅", "acepta")
+    } else {
+        ("❌", "rechaza")
+    };
+    format!(
+        "{icon} <b>{}</b> {verb} «{}» ({}) de la oferta {}",
+        e(client),
+        e(package),
+        e(price),
+        e(offer)
+    )
+}
+
 fn transition(from: Option<String>, to: Option<String>) -> String {
     let side = |value: Option<String>| e(value.as_deref().unwrap_or("—"));
     format!("<code>{}</code> → <code>{}</code>", side(from), side(to))

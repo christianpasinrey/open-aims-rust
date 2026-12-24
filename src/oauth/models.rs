@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 
 /// A dynamically registered public client. Its id is the UUID it was given at registration.
 #[model(table = "oauth_clients")]
-pub struct Client {
+pub struct OAuthClient {
     pub id: String,
     pub name: String,
     pub redirect_uris: Json<Vec<String>>,
@@ -64,7 +64,7 @@ pub struct RefreshToken {
     pub created_at: Option<Timestamp>,
 }
 
-impl Client {
+impl OAuthClient {
     pub fn is_active(&self) -> bool {
         self.revoked_at.is_none()
     }

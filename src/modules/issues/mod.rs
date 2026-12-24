@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod comments;
 pub mod detail;
 pub mod family;
 pub mod handlers;
@@ -17,6 +18,7 @@ pub mod resources;
 pub mod routes;
 pub mod transitions;
 pub mod tree;
+pub mod work;
 pub mod write;
 
 pub use mcp::tools;

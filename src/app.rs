@@ -7,8 +7,8 @@ use crate::config::theme::ThemeSettings;
 use laravel::cookie::EncryptCookies;
 
 use crate::http::middleware::{
-    HandleInertiaRequests, handle_appearance, pin_https, require_workspace, resolve_workspace, security_headers,
-    share_workspace,
+    HandleInertiaRequests, confine_clients, handle_appearance, pin_https, require_workspace, resolve_workspace,
+    security_headers, share_workspace,
 };
 use crate::leaked_password::LeakedPasswordCheck;
 use crate::mcp::Registry;
@@ -32,6 +32,7 @@ pub fn configure() -> ApplicationBuilder {
                 .channels(routes::channels::routes)
                 .routes(routes::mcp::routes)
                 .routes(routes::oauth::routes)
+                .routes(modules::offers::routes::signed)
                 .health("/up");
         })
         .with_services(|app| {
@@ -55,6 +56,7 @@ pub fn configure() -> ApplicationBuilder {
             middleware.web(|web| {
                 // Same order as PHP's web group: the workspace resolves before Inertia shares props.
                 web.append(handle_appearance)
+                    .append(confine_clients)
                     .append(resolve_workspace)
                     .append(require_workspace)
                     .append(share_workspace)
@@ -96,6 +98,8 @@ pub fn mcp_registry() -> Registry {
         modules::graphs::tools(),
         modules::initiatives::tools(),
         modules::issues::tools(),
+        modules::clients::tools(),
+        modules::offers::tools(),
         modules::projects::tools(),
         modules::teams::tools(),
         modules::views::tools(),

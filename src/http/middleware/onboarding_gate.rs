@@ -8,7 +8,7 @@ use crate::http::handlers::dashboard;
 use crate::modules::workspaces::handlers as workspaces;
 
 /// PHP's `ALLOWED_PREFIXES`: `$request->is($prefix) || $request->is($prefix.'/*')`.
-const ALLOWED_PREFIXES: [&str; 16] = [
+const ALLOWED_PREFIXES: [&str; 17] = [
     "login",
     "register",
     "logout",
@@ -27,6 +27,8 @@ const ALLOWED_PREFIXES: [&str; 16] = [
     "build",
     "storage",
     "settings",
+    // A client's contact belongs to no workspace, ever.
+    "portal",
 ];
 
 /// Runs right after `resolve_workspace`, as in PHP's web group. Guests, users with a workspace, the

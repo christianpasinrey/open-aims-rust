@@ -118,6 +118,13 @@ pub async fn destroy(
     Authenticated(user): Authenticated<User>,
     Valid(_): Valid<DeleteAccount>,
 ) -> laravel::Result<Redirect> {
+    // Their comments would go with the account.
+    if user.client_id.is_some() {
+        return Err(laravel::abort_with(
+            403,
+            laravel::lang::get!("Ask the team to remove your access."),
+        ));
+    }
     db::transaction(async |_| {
         auth.logout().await?;
         user.clone().delete().await

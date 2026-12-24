@@ -15,6 +15,7 @@ use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::issues::identifier::{self, IssueCall};
 use crate::modules::issues::models::Issue;
 use crate::modules::issues::{activity, transitions};
+use crate::modules::offers::gate;
 use crate::modules::teams::models::WorkflowState;
 use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
 
@@ -103,6 +104,9 @@ async fn issues_start(ctx: &McpContext, arguments: &Value) -> Result<Value, Tool
         None
     };
 
+    if let Some(reason) = gate::refusal(&ws, &issue, &Sometimes::Missing, started.as_ref()).await? {
+        return Err(ToolError::Message(reason));
+    }
     let written = write_start(&ws, &issue, started.as_ref(), &identifier, ctx.user.id)
         .await
         .map_err(|error| lookup::not_found_since_lookup(error, || format!("Issue {identifier} not found.")))?;

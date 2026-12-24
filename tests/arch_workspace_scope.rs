@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 use app::core::workspace::WorkspaceOwned;
 use app::models::User;
+use app::modules::clients::models::{Client, ClientInvitation, ClientTeam};
 use app::modules::cycles::models::{Cycle, CycleResource};
 use app::modules::favourites::models::UserFavourite;
 use app::modules::github::models::{
@@ -30,6 +31,9 @@ use app::modules::issues::models::{
     Attachment, Comment, InboxRead, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
 use app::modules::media::models::Media;
+use app::modules::offers::models::{
+    Offer, OfferDeck, OfferImage, OfferPackage, OfferPackageDependency, OfferPackageIssue,
+};
 use app::modules::plans::models::Plan;
 use app::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
@@ -38,7 +42,7 @@ use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowS
 use app::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
 use app::modules::views::models::IssueView;
 use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
-use app::oauth::models::{AccessToken, AuthCode, Client, PersonalToken, RefreshToken};
+use app::oauth::models::{AccessToken, AuthCode, OAuthClient, PersonalToken, RefreshToken};
 use laravel::model::Model;
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use syn::spanned::Spanned;
@@ -134,7 +138,7 @@ const OPERATOR_FUNCTIONS: &[&str] = &["list_workspaces_for_operator", "add_membe
 const EVENT_SCOPE_NAMES: &[&str] = &["EventScope", "ReadQuery"];
 
 /// What an `EventScope` may do: open from an event's row, name its workspace, read.
-const EVENT_SCOPE_METHODS: &[&str] = &["for_key", "for_row", "for_unique", "workspace", "query"];
+const EVENT_SCOPE_METHODS: &[&str] = &["for_key", "for_row", "for_unique", "workspace", "query", "reads"];
 
 /// The door with no member behind it (D106): `CurrentWorkspace::for_system`. Only the modules that
 /// do the app's own work after a commit or on the queue may name it.
@@ -143,7 +147,8 @@ const SYSTEM_DOOR_MODULES: &[&str] = &["src/modules/telegram/notify.rs", "src/mo
 
 /// Modules that open an `EventScope` without being a listener (D108): GitHub's webhook has no
 /// member behind it and takes its workspace from the installation row its payload names.
-const SCOPE_MODULES: &[&str] = &["src/modules/github/ingest.rs"];
+/// The portal opens it for a client's contact, who is no member (D143).
+const SCOPE_MODULES: &[&str] = &["src/core/portal.rs", "src/modules/github/ingest.rs"];
 const READ_QUERY_METHODS: &[&str] = &[
     "filter", "order_by", "limit", "get", "first", "exists", "count", "pluck", "value",
 ];
@@ -311,6 +316,17 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<IssueSubscription>(),
             // Phase 2 of the fork: by `workspace_id`.
             owned::<InboxRead>(),
+            // Phase 5 of the fork: by `workspace_id`, and through their client.
+            owned::<Client>(),
+            owned::<ClientTeam>(),
+            owned::<ClientInvitation>(),
+            // An offer has the workspace column; the rest, through it.
+            owned::<Offer>(),
+            owned::<OfferPackage>(),
+            owned::<OfferPackageIssue>(),
+            owned::<OfferPackageDependency>(),
+            owned::<OfferDeck>(),
+            owned::<OfferImage>(),
             owned::<Attachment>(),
             owned::<Reaction>(),
             owned::<Plan>(),
@@ -345,7 +361,7 @@ fn classification() -> (Classified, Classified, Classified) {
         ]),
         BTreeMap::from([
             unowned::<User>("an account, which belongs to workspaces through workspace_members"),
-            unowned::<Client>(oauth),
+            unowned::<OAuthClient>(oauth),
             unowned::<AuthCode>(oauth),
             unowned::<AccessToken>(oauth),
             unowned::<RefreshToken>(oauth),
@@ -691,7 +707,7 @@ fn raw_sql_on_an_owned_table_the_schema_cannot_tie_to_a_workspace_is_flagged() {
 #[test]
 fn creating_unowned_models_is_allowed() {
     assert_quiet(
-        "let client = create!(Client { name: input.name, redirect_uris: uris }).await?;
+        "let client = create!(OAuthClient { name: input.name, redirect_uris: uris }).await?;
 let code = create!(crate::oauth::models::AuthCode {
     client_id: client.id,
 })
@@ -712,16 +728,16 @@ fn creating_owned_unknown_or_expression_targets_is_denied() {
         ("let widget = create!(Widget { name: \"x\" }).await?;", "create!(Widget"),
         ("let row = create!(draft { name: \"x\" }).await?;", "create!(draft"),
         (
-            "let row = create!(Client::factory() { name: \"x\" }).await?;",
-            "create!(Client::factory()",
+            "let row = create!(OAuthClient::factory() { name: \"x\" }).await?;",
+            "create!(OAuthClient::factory()",
         ),
         (
-            "let row = create!(Client::<Hidden> { name: \"x\" }).await?;",
-            "create!(Client::<Hidden>",
+            "let row = create!(OAuthClient::<Hidden> { name: \"x\" }).await?;",
+            "create!(OAuthClient::<Hidden>",
         ),
         (
-            "let rows = create!([Client { name: \"a\" }, Issue { title: \"b\" }]).await?;",
-            "create!([Client",
+            "let rows = create!([OAuthClient { name: \"a\" }, Issue { title: \"b\" }]).await?;",
+            "create!([OAuthClient",
         ),
         (
             "let rows = User::insert(row!([Team { name: \"a\" }])).await?;",
@@ -1182,8 +1198,8 @@ fn an_unowned_create_must_not_create_owned_rows_through_its_body() {
         assert_flags(source, &[("create-literal", line)]);
     }
     assert_quiet(
-        "let token = create!(AccessToken { client: Client { name: \"x\" }, scopes: (Scopes { all: true }) }).await?;
-let codes = create!(Client { codes: [AuthCode { code: \"a\" }, AuthCode { code: \"b\" }] }).await?;",
+        "let token = create!(AccessToken { client: OAuthClient { name: \"x\" }, scopes: (Scopes { all: true }) }).await?;
+let codes = create!(OAuthClient { codes: [AuthCode { code: \"a\" }, AuthCode { code: \"b\" }] }).await?;",
     );
 }
 
@@ -1193,7 +1209,7 @@ fn an_unowned_model_must_not_relate_to_owned_models() {
     let mut sources = sources(root);
     sources.insert(
         "src/oauth/extra.rs".into(),
-        "#[model(table = \"oauth_clients\")]\npub struct Client {\n    pub id: u64,\n    #[has_many]\n    pub issues: HasMany<Issue>,\n    #[has_many]\n    pub tokens: HasMany<AccessToken>,\n}\n"
+        "#[model(table = \"oauth_clients\")]\npub struct OAuthClient {\n    pub id: u64,\n    #[has_many]\n    pub issues: HasMany<Issue>,\n    #[has_many]\n    pub tokens: HasMany<AccessToken>,\n}\n"
             .into(),
     );
 
@@ -1203,7 +1219,7 @@ fn an_unowned_model_must_not_relate_to_owned_models() {
         .map(|v| v.subject)
         .collect::<Vec<_>>();
 
-    assert_eq!(flagged, vec!["Client::issues".to_owned()]);
+    assert_eq!(flagged, vec!["OAuthClient::issues".to_owned()]);
     assert!(
         unowned_models(&self::sources(root), &schema(root))
             .iter()
@@ -1514,7 +1530,7 @@ async fn enqueue(scope: EventScope) -> laravel::Result<()> {
     }
     assert_eq!(
         SCOPE_MODULES,
-        ["src/modules/github/ingest.rs"],
+        ["src/core/portal.rs", "src/modules/github/ingest.rs"],
         "a new entry is a ruling"
     );
     assert_eq!(SYSTEM_DOOR_MODULES.len(), 2, "a new entry is a ruling");
@@ -4540,13 +4556,14 @@ fn unowned_models(sources: &BTreeMap<String, String>, schema: &serde_json::Value
                 });
             }
         }
-        let points_at_owned = model
-            .columns
+        let points_at_owned = model.columns.iter().any(|column| {
+            // In OAuth's own tables `client_id` names an `OAuthClient`.
+            let oauth = column == "client_id" && model.table.starts_with("oauth_");
+            column == "workspace_id" || (owned_keys.contains(column) && !oauth)
+        }) || model
+            .relations
             .iter()
-            .any(|column| column == "workspace_id" || owned_keys.contains(column))
-            || model.relations.iter().any(|relation| {
-                owned.contains_key(&relation.target) || relation.writes_join_rows() || relation.is_morph()
-            });
+            .any(|relation| owned.contains_key(&relation.target) || relation.writes_join_rows() || relation.is_morph());
         let rule = match schema.get(&model.table) {
             None if excluded_by_schema_tooling(&model.table) => {
                 if !KNOWN_NON_WORKSPACE_TABLES.contains(&model.table.as_str()) {
@@ -4781,6 +4798,11 @@ fn schema(root: &Path) -> serde_json::Value {
     let mut schema = read("php/schema.json");
     let ours = read("schema-additions.json").as_object().unwrap().clone();
     schema.as_object_mut().unwrap().extend(ours);
+    // `users.client_id` says whose portal a contact enters; it does not make accounts workspace data
+    // (D142). No client is ever deleted (`REMOVABLE`), so no delete reaches an account through it.
+    const { assert!(!<Client as WorkspaceOwned>::REMOVABLE) };
+    let keys = schema["users"]["foreign_keys"].as_array_mut().unwrap();
+    keys.retain(|key| key["references_table"] != "clients");
     schema
 }
 

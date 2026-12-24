@@ -2,7 +2,7 @@ use laravel::http::middleware::{LimitUploads, Timeout};
 use laravel::prelude::*;
 use laravel::time::ToSpan;
 
-use crate::modules::issues::{detail, handlers, inbox, preview, resources, write};
+use crate::modules::issues::{comments, detail, handlers, inbox, preview, resources, write};
 use crate::modules::media::files::{UPLOAD_LIMIT_MB, UPLOAD_TIMEOUT_SECONDS};
 
 /// Registered inside the `web` group's `Authenticate` routes: PHP's `['web', 'auth', 'verified']`
@@ -19,6 +19,7 @@ pub fn routes(route: &mut Router) {
     route.get("/issues/{identifier}", detail::show);
     route.get("/issues/{identifier}/preview", preview::show);
 
+    route.post("/issues/{identifier}/comments", comments::store);
     route
         .post("/issues/{identifier}/resources", resources::store)
         .middleware(LimitUploads::megabytes(UPLOAD_LIMIT_MB))

@@ -22,6 +22,9 @@ pub struct Issue {
     pub number: u64,
     pub title: String,
     pub description: Option<String>,
+    /// What the client reads of it; the description is internal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_summary: Option<String>,
     pub git_branch_name: Option<String>,
     pub workflow_state_id: u64,
     #[default]
@@ -164,6 +167,11 @@ impl IssueActivityFactory {
     }
 }
 
+/// `comments.visibility`: only the team reads it.
+pub const INTERNAL: &str = "internal";
+/// `comments.visibility`: the project's client reads it too.
+pub const FOR_CLIENT: &str = "client";
+
 /// A comment on an issue (PHP's `Comment`). Owned through its issue. The table has `deleted_at`, but
 /// PHP's model has no `SoftDeletes`, so it is a plain column here too (comments are deleted for good).
 ///
@@ -177,6 +185,9 @@ pub struct Comment {
     pub user_id: u64,
     pub parent_comment_id: Option<u64>,
     pub body: String,
+    /// `internal`, or `client` when the project's client reads it too.
+    #[default]
+    pub visibility: String,
     #[serde(serialize_with = "crate::models::php_date::serialize")]
     pub edited_at: Option<Timestamp>,
     #[serde(serialize_with = "crate::models::php_date::serialize")]

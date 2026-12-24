@@ -9,7 +9,12 @@ import type {
 } from '@/components/repo/projects/backlog';
 import BacklogRow from '@/components/repo/projects/BacklogRow.vue';
 
-type Epic = Row & { children: Row[]; area: string | null; is_area: boolean };
+type Epic = Row & {
+    children: Row[];
+    area: string | null;
+    is_area: boolean;
+    client_sees_due_date: boolean;
+};
 
 const props = defineProps<{
     project: { id: number; slug: string; name: string; color: string | null };
@@ -157,6 +162,7 @@ function points(rows: Row[]): number {
                                 :identifier="epic.identifier"
                                 :current="epic.due_date"
                                 :overdue="isOverdue(epic)"
+                                :client-sees="epic.client_sees_due_date"
                             />
                         </div>
                         <span

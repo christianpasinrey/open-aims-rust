@@ -3,6 +3,9 @@ import { ENTITY_COLOR } from '@/lib/palette';
 import { Link, router, usePage } from '@inertiajs/vue3';
 import * as LucideIcons from 'lucide-vue-next';
 import {
+    Briefcase,
+    FileText,
+    ListOrdered,
     Inbox,
     LayoutGrid,
     CheckCircle2,
@@ -256,6 +259,9 @@ const staticPages: SearchItem[] = [
     { label: 'Bandeja', href: '/inbox', kind: 'Page' },
     { label: 'Mis tareas', href: '/issues?assignee=me', kind: 'Page' },
     { label: 'Proyectos', href: '/projects', kind: 'Page' },
+    { label: 'Clientes', href: '/clients', kind: 'Page' },
+    { label: 'Ofertas', href: '/offers', kind: 'Page' },
+    { label: 'Plan de desarrollo', href: '/plan', kind: 'Page' },
     { label: 'Sprints', href: '/cycles', kind: 'Page' },
     {
         label: 'Ajustes del espacio de trabajo',
@@ -621,6 +627,42 @@ const appVersionDate = import.meta.env.VITE_APP_VERSION_DATE || '';
                             <Link :href="'/projects'">
                                 <FolderKanban />
                                 <span>Proyectos</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            as-child
+                            :is-active="currentPath.startsWith('/clients')"
+                            tooltip="Clientes"
+                        >
+                            <Link :href="'/clients'">
+                                <Briefcase />
+                                <span>Clientes</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            as-child
+                            :is-active="currentPath.startsWith('/offers')"
+                            tooltip="Ofertas"
+                        >
+                            <Link :href="'/offers'">
+                                <FileText />
+                                <span>Ofertas</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            as-child
+                            :is-active="currentPath === '/plan'"
+                            tooltip="Plan de desarrollo"
+                        >
+                            <Link :href="'/plan'">
+                                <ListOrdered />
+                                <span>Plan de desarrollo</span>
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>
