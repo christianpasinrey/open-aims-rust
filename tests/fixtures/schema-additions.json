@@ -3641,5 +3641,425 @@
     "on_delete": "CASCADE"
    }
   ]
+ },
+ "pull_request_files": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "pull_request_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "path",
+    "type": "varchar(1024)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "path_hash",
+    "type": "char(40)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "previous_path",
+    "type": "varchar(1024)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "module",
+    "type": "varchar(191)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "status",
+    "type": "varchar(16)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "additions",
+    "type": "int unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "deletions",
+    "type": "int unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "is_test",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "is_noise",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   },
+   {
+    "name": "pull_request_files_path_hash_index",
+    "unique": false,
+    "columns": [
+     "path_hash"
+    ]
+   },
+   {
+    "name": "pull_request_files_pull_request_id_module_index",
+    "unique": false,
+    "columns": [
+     "pull_request_id",
+     "module"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "pull_request_files_pull_request_id_foreign",
+    "columns": [
+     "pull_request_id"
+    ],
+    "references_table": "github_pull_requests",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "github_pull_requests": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "repo_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "github_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "node_id",
+    "type": "varchar(64)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "number",
+    "type": "int unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "title",
+    "type": "varchar(500)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "body",
+    "type": "mediumtext",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "state",
+    "type": "varchar(16)",
+    "nullable": false,
+    "default": "open",
+    "extra": ""
+   },
+   {
+    "name": "merged",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "draft",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "author_login",
+    "type": "varchar(100)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "author_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "head_branch_name",
+    "type": "varchar(300)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "head_branch_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "head_sha",
+    "type": "varchar(64)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "base_ref",
+    "type": "varchar(300)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "merge_commit_sha",
+    "type": "varchar(64)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "additions",
+    "type": "int unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "deletions",
+    "type": "int unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "changed_files",
+    "type": "int unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "commits_count",
+    "type": "int unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "html_url",
+    "type": "varchar(300)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "opened_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "closed_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "merged_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "files_synced_sha",
+    "type": "varchar(64)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "files_synced_merged",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "files_synced_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "files_truncated",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "github_pull_requests_github_id_unique",
+    "unique": true,
+    "columns": [
+     "github_id"
+    ]
+   },
+   {
+    "name": "github_pull_requests_head_branch_id_foreign",
+    "unique": false,
+    "columns": [
+     "head_branch_id"
+    ]
+   },
+   {
+    "name": "github_pull_requests_opened_at_index",
+    "unique": false,
+    "columns": [
+     "opened_at"
+    ]
+   },
+   {
+    "name": "github_pull_requests_repo_id_merged_index",
+    "unique": false,
+    "columns": [
+     "repo_id",
+     "merged"
+    ]
+   },
+   {
+    "name": "github_pull_requests_repo_id_number_unique",
+    "unique": true,
+    "columns": [
+     "repo_id",
+     "number"
+    ]
+   },
+   {
+    "name": "github_pull_requests_repo_id_state_index",
+    "unique": false,
+    "columns": [
+     "repo_id",
+     "state"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "github_pull_requests_head_branch_id_foreign",
+    "columns": [
+     "head_branch_id"
+    ],
+    "references_table": "github_branches",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "github_pull_requests_repo_id_foreign",
+    "columns": [
+     "repo_id"
+    ],
+    "references_table": "github_repos",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
  }
 }

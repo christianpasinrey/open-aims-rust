@@ -685,12 +685,15 @@ const appVersionDate = import.meta.env.VITE_APP_VERSION_DATE || '';
                     <SidebarMenuItem>
                         <SidebarMenuButton
                             as-child
-                            :is-active="currentPath === '/map'"
-                            tooltip="Mapa"
+                            :is-active="
+                                currentPath === '/changes' ||
+                                currentPath === '/map'
+                            "
+                            tooltip="Mapa de cambios"
                         >
-                            <Link :href="'/map'">
+                            <Link :href="'/changes'">
                                 <Waypoints />
-                                <span>Mapa</span>
+                                <span>Mapa de cambios</span>
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>

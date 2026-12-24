@@ -25,7 +25,7 @@ use laravel::validation::{InvalidInput, Sometimes};
 use serde_json::Value;
 
 use super::app::{self, InstallationMeta};
-use super::ingest::{php_int, text, upsert_branch, upsert_pull_request, upsert_repo};
+use super::ingest::{php_int, text, timestamp, upsert_branch, upsert_pull_request, upsert_repo};
 use super::link::link_pull_request;
 use super::models::GithubInstallation;
 use crate::actions::github_oauth::{new_state, state_matches};
@@ -160,7 +160,7 @@ pub async fn callback(
     let Ok(installation) = attached else {
         return Ok(back_with("GitHub did not confirm this installation."));
     };
-    if sync_installation(&ws, &installation, Instant::now() + SYNC_BUDGET)
+    if sync_installation(&ws, &installation, Some(Instant::now() + SYNC_BUDGET), None)
         .await
         .is_err()
     {
@@ -200,7 +200,7 @@ pub async fn sync(ws: CurrentWorkspace) -> laravel::Result<Redirect> {
     let deadline = Instant::now() + SYNC_BUDGET;
     let mut totals = Synced::default();
     for installation in &installations {
-        match sync_installation(&ws, installation, deadline).await {
+        match sync_installation(&ws, installation, Some(deadline), None).await {
             Ok(synced) => {
                 totals.repos += synced.repos;
                 totals.branches += synced.branches;
@@ -218,10 +218,12 @@ pub async fn sync(ws: CurrentWorkspace) -> laravel::Result<Redirect> {
 
 /// PHP's `syncInstallation`. GitHub is asked outside any transaction; each repository's rows are
 /// then written in one transaction that locks the installation row first, as a delivery does.
-async fn sync_installation(
+/// `since` leaves out the pull requests not updated from then on.
+pub async fn sync_installation(
     ws: &CurrentWorkspace,
     installation: &GithubInstallation,
-    deadline: Instant,
+    deadline: Option<Instant>,
+    since: Option<Timestamp>,
 ) -> laravel::Result<Synced> {
     let Ok(external) = installation.installation_id.parse::<u64>() else {
         return Ok(Synced::default());
@@ -229,7 +231,7 @@ async fn sync_installation(
     refresh_meta(ws, installation, app::installation_meta(external).await).await?;
     let mut synced = Synced::default();
     for data in app::list_repos(external).await.iter().take(REPOS_PER_SYNC) {
-        if Instant::now() >= deadline {
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
             break;
         }
         let owner = text(data.get("owner").and_then(|owner| owner.get("login"))).unwrap_or_default();
@@ -238,7 +240,8 @@ async fn sync_installation(
             continue;
         }
         let branches = app::list_branches(external, &owner, &name).await;
-        let pulls = app::list_pulls(external, &owner, &name).await;
+        let mut pulls = app::list_pulls(external, &owner, &name).await;
+        pulls.retain(|pull| since.is_none_or(|since| timestamp(pull.get("updated_at")).is_none_or(|at| at >= since)));
         let written = db::transaction(async |_| {
             let installation = ws.lock(installation).await?;
             let Some(repo) = upsert_repo(ws, &installation, data).await? else {

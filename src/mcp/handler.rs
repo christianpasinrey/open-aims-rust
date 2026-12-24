@@ -24,8 +24,8 @@ pub const INSTRUCTIONS: &str = concat!(
     "Clients drawing an interface use board-overview, board-issues, board-issue. Pick up an issue ",
     "with issues-start (branch + brief).\n\n",
     "DOCUMENT EVERY PROJECT, MILESTONE AND ISSUE THE SAME WAY: HTML plan with Mermaid and Chart.js, ",
-    "labels, acceptance criteria and a code graph (stage planned before coding, implemented when ",
-    "done). Follow aims://guides/documentation; aims://guides/planning covers Scrum, ",
+    "labels and acceptance criteria; name the branch TEAMKEY-N (issues-changes says what it touched). ",
+    "A code graph is optional (planned, implemented). Follow aims://guides/documentation; aims://guides/planning covers Scrum, ",
     "aims://guides/diagrams plan markup, aims://guides/graphs and `graphs-schema` the graph model.",
 );
 

@@ -30,6 +30,7 @@ use super::models::{
 use crate::actions::deadlocks::{outermost, retrying_deadlocks};
 use crate::config::services::GithubApp;
 use crate::core::workspace::{CurrentWorkspace, EventScope};
+use crate::modules::changes::sync::{SyncPullRequestFiles, is_due};
 use crate::modules::telegram::php_text::string_of;
 
 /// What the endpoint answers (PHP's `['handled' => .., 'reason' => ..]`).
@@ -678,10 +679,15 @@ pub async fn upsert_pull_request(
         closed_at: timestamp(pull.get("closed_at")),
         merged_at: timestamp(pull.get("merged_at")),
     };
-    Ok(Some(match existing {
+    let pull = match existing {
         Some(pull) => ws.update(&pull, fill).await?,
         None => ws.create(fill).await?,
-    }))
+    };
+    if is_due(&pull) {
+        let pull_request_id = pull.id;
+        SyncPullRequestFiles { pull_request_id }.dispatch().await?;
+    }
+    Ok(Some(pull))
 }
 
 /// PHP's `isset($x) ? (string) $x : null` for a scalar; an array or an object reads as unset.

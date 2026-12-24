@@ -11,6 +11,7 @@ use super::{criteria, deliveries, ideas, questions, variants};
 use crate::core::workspace::CurrentWorkspace;
 use crate::models::User;
 use crate::models::php_date::iso8601;
+use crate::modules::changes::queries::{Touched, touched_by_each};
 use crate::modules::issues::models::{Comment, Issue};
 use crate::modules::issues::resources::links_of;
 use crate::modules::teams::models::Team;
@@ -146,6 +147,8 @@ async fn reviews(
 ) -> laravel::Result<Vec<Value>> {
     let waiting: Vec<&Delivery> = pending.iter().map(|(delivery, _)| delivery).collect();
     let shown = deliveries::json(ws, waiting).await?;
+    let issues: Vec<&Issue> = pending.iter().map(|(_, issue)| issue).collect();
+    let touched = touched_by_each(ws, &issues).await?;
     let mut rows = Vec::new();
     for ((delivery, issue), mut row) in pending.iter().zip(shown) {
         // The card has a button of its own for the preview.
@@ -157,6 +160,7 @@ async fn reviews(
             "identifier": identifier(keys, issue), "title": issue.title, "appetite": issue.appetite,
         });
         row["links"] = links.collect();
+        row["changes"] = json!(touched.get(&issue.id).map(Touched::line));
         rows.push(row);
     }
     Ok(rows)

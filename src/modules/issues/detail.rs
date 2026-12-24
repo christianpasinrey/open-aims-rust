@@ -17,6 +17,7 @@ use crate::core::text;
 use crate::core::workspace::{CurrentWorkspace, WorkspaceOwned};
 use crate::models::User;
 use crate::models::php_date::iso8601;
+use crate::modules::changes::queries::touched_by;
 use crate::modules::clients::models::Client;
 use crate::modules::cycles::models::Cycle;
 use crate::modules::github::models::LINKABLE_ISSUE;
@@ -281,6 +282,11 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
                 "actor": user(activity.actor_user_id),
             })).collect::<Vec<_>>(),
             relations => relations.render(&states),
+            changes => match ws.is_editor() {
+                // It names issues and branches of every project.
+                true => touched_by(&ws, &issue).await?.map(|touched| touched.json()),
+                false => None,
+            },
             review => panel_of_review(&ws, &issue, &team, parent.as_ref()).await?,
             support_ticket => crate::modules::support::present(&ws, &issue).await?,
         },

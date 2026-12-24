@@ -1,11 +1,11 @@
-//! PHP's `App\Mcp\Resources\DocumentationGuide`, word for word.
+//! PHP's `App\Mcp\Resources\DocumentationGuide`, with the change map of HaTRuM's fork (D160).
 
 use super::Guide;
 
 pub(super) const GUIDE: Guide = Guide {
     name: "documentation-guide",
     title: "AIMS documentation protocol",
-    description: "The mandatory way to document every project, milestone and issue in AIMS: which fields to fill, the structure of the rich HTML plan (Mermaid diagrams, Chart.js charts), labels, acceptance criteria, and when to attach a code graph (planned before coding, implemented when done). Read this before creating or closing any work item.",
+    description: "The mandatory way to document every project, milestone and issue in AIMS: which fields to fill, the structure of the rich HTML plan (Mermaid diagrams, Chart.js charts), labels, acceptance criteria, branch naming so pull requests link themselves (what they touched comes from GitHub), and the optional code graph (planned before coding, implemented when done). Read this before creating or closing any work item.",
     uri: "aims://guides/documentation",
     text: TEXT,
 };
@@ -24,8 +24,10 @@ because the change "is small" — small items get small plans, not none.
 1. `current` → pass `workspace_slug` on every call.
 2. `labels-list` for the team. Create missing labels with `labels-ensure`
    (labels are per team and `issues-create` never creates them).
-3. `graphs-schema` before building any graph, and `graphs-map` to find the
-   canonical keys that already exist so your graph links to them.
+3. Name the branch after the issue (`lam-12-agenda`): the pull request links
+   itself and AIMS reads which files it touched: see `issues-changes`.
+4. Code graphs are optional. If you draw one, `graphs-schema` first and
+   `graphs-map` to reuse the canonical keys that already exist.
 
 ---
 
@@ -38,7 +40,7 @@ because the change "is small" — small items get small plans, not none.
 | `lead`, `team_keys`, `target_date` | Always when known. |
 | plan | `plan_format="html"` with the skeleton in §4; `plan_libs` as needed. |
 | milestones | `projects-add-milestone` with description (deliverable + exit criterion) and `target_date`. |
-| graph | `graphs-attach` owner_type=project, `stage=planned`: the area the project will touch. |
+| graph (optional) | `graphs-attach` owner_type=project, `stage=planned`: the area the project will touch. |
 
 ---
 
@@ -48,7 +50,7 @@ because the change "is small" — small items get small plans, not none.
   issues it groups.
 - `target_date`.
 - Link issues with the `milestone` field of `issues-create` / `issues-update`.
-- When it closes: `graphs-attach` owner_type=milestone, `stage=implemented`,
+- Optional, when it closes: `graphs-attach` owner_type=milestone, `stage=implemented`,
   summarising what the milestone really delivered.
 
 ---
@@ -65,8 +67,8 @@ because the change "is small" — small items get small plans, not none.
 | `project_slug`, `milestone`, `parent` | Always set the ones that apply. |
 | dependencies | `issues-link type=blocks` for preconditions. |
 | plan | Files to touch, steps, tests. `md` for prose; `html` + Mermaid when there is a flow. |
-| graph (start) | `graphs-attach stage=planned` before coding, then `graphs-impact`; comment the risks and collisions. |
-| graph (end) | Same title, `stage=implemented`, `ref` = commit or merge; then transition and comment the commit / PR. |
+| branch | Contains the identifier (`lam-12-…`) so the pull request links itself. Before review, `issues-changes`: untested code and collisions with other open branches. |
+| graph (optional) | `graphs-attach stage=planned` before coding, `stage=implemented` with `ref` when done. Only if it helps: the change map draws itself. |
 
 ---
 

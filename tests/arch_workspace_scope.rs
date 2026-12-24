@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use app::core::workspace::WorkspaceOwned;
 use app::models::User;
 use app::modules::agents::models::AgentProfile;
+use app::modules::changes::models::PullRequestFile;
 use app::modules::clients::models::{Client, ClientInvitation, ClientTeam};
 use app::modules::cycles::models::{Cycle, CycleResource};
 use app::modules::favourites::models::UserFavourite;
@@ -151,16 +152,18 @@ const SYSTEM_DOOR_MODULES: &[&str] = &[
     "src/modules/github/ingest.rs",
     "src/modules/support/intake.rs",
     "src/modules/agents/notify.rs",
+    "src/modules/changes/sync.rs",
 ];
 
 /// Modules that open an `EventScope` without being a listener (D108): GitHub's webhook has no
 /// member behind it and takes its workspace from the installation row its payload names.
 /// The portal opens it for a client's contact, who is no member (D143), and the support form for
-/// whoever sends a ticket (D150).
+/// whoever sends a ticket (D150). The change map reads a pull request on the queue (D159).
 const SCOPE_MODULES: &[&str] = &[
     "src/core/portal.rs",
     "src/modules/github/ingest.rs",
     "src/modules/support/intake.rs",
+    "src/modules/changes/sync.rs",
 ];
 const READ_QUERY_METHODS: &[&str] = &[
     "filter", "order_by", "limit", "get", "first", "exists", "count", "pluck", "value",
@@ -346,6 +349,8 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<IssueQuestion>(),
             owned::<Delivery>(),
             owned::<Decision>(),
+            // Phase 8 of the fork: through its pull request.
+            owned::<PullRequestFile>(),
             // The widget and its tickets have the workspace column; a file, through its ticket.
             owned::<SupportWidget>(),
             owned::<SupportTicket>(),
@@ -1556,11 +1561,12 @@ async fn enqueue(scope: EventScope) -> laravel::Result<()> {
         [
             "src/core/portal.rs",
             "src/modules/github/ingest.rs",
-            "src/modules/support/intake.rs"
+            "src/modules/support/intake.rs",
+            "src/modules/changes/sync.rs"
         ],
         "a new entry is a ruling"
     );
-    assert_eq!(SYSTEM_DOOR_MODULES.len(), 4, "a new entry is a ruling");
+    assert_eq!(SYSTEM_DOOR_MODULES.len(), 5, "a new entry is a ruling");
 }
 
 /// D105: the scope and its query expose reads only and keep their insides private: nothing turns

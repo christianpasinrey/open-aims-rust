@@ -29,7 +29,7 @@ type Question = {
 type Review = Delivery & {
     links: WorkLink[];
     issue: { identifier: string; title: string; appetite: string | null };
-    changes?: {
+    changes: {
         files: number;
         modules: string[];
         untested: boolean;

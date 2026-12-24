@@ -52,7 +52,7 @@ const COMMENTS: u64 = 12;
 const LONGEST_COMMENT: usize = 4000;
 const LONGEST_PLAN: usize = 20_000;
 
-const WHEN_DONE: &str = "Work on the branch `branch`, so the pull request links itself. Leave with issues-resources the URL to try it (kind \"probar\") and the designs (kind \"diseno\") as soon as you have them. Hand it in with issues-submit (summary, link to try it and evidence per criterion); do not mark it as done yourself.";
+const WHEN_DONE: &str = "Work on the branch `branch`: the pull request links itself and issues-changes tells what it touched. Leave with issues-resources the URL to try it (kind \"probar\") and the designs (kind \"diseno\") as soon as you have them. Hand it in with issues-submit (summary, link to try it and evidence per criterion); do not mark it as done yourself.";
 
 async fn issues_next(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;

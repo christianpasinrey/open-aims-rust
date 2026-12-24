@@ -569,6 +569,7 @@ fn page_document(response: &TestResponse) -> Value {
     assert!(props.shift_remove("support_ticket").is_some());
     // Criteria, deliveries and variants (`tests/review.rs`).
     assert!(props.shift_remove("review").is_some());
+    assert!(props.shift_remove("changes").is_some());
     // What a link is for (`tests/links.rs`).
     for resource in props["issue"]["resources"].as_array_mut().unwrap() {
         assert!(resource.as_object_mut().unwrap().shift_remove("kind").is_some());
