@@ -17,7 +17,8 @@ flowchart LR
 
 - Docker con `docker compose` 2.24 o posterior.
 - Un proxy con HTTPS delante. La web solo escucha en `127.0.0.1`: sin proxy no se llega a ella desde fuera.
-- Si la imagen se compila en el propio servidor, 8 GB libres de disco. Cada compilador (`BUILD_JOBS`) pide alrededor de 1,5 GB de memoria. En un servidor pequeño es mejor compilarla en otra máquina (abajo).
+- Si la imagen se compila en el propio servidor, 8 GB libres de disco y 4 GB de memoria: con eso y `BUILD_JOBS=2` tardó 10 minutos en la prueba. Con menos memoria es mejor compilarla en otra máquina (abajo).
+- Ya en marcha y sin carga, todo junto ocupa unos 700 MB de memoria, casi todos de MySQL.
 
 ## Primera vez
 
