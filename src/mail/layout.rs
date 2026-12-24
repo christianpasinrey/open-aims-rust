@@ -57,6 +57,7 @@ pub(crate) struct Layout<'a> {
     /// A state change, from and to; `None` on a side prints `—`, and the block shows only when a
     /// side is set (PHP's `!empty($statusFrom) || !empty($statusTo)`).
     pub(crate) status: Option<(Option<&'a str>, Option<&'a str>)>,
+    /// Empty for a mail with nothing to open: no button.
     pub(crate) action_url: String,
     pub(crate) action_text: &'a str,
     pub(crate) footnote: Option<&'a str>,

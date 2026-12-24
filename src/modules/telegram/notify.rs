@@ -39,6 +39,8 @@ use crate::modules::offers::models::{ACCEPTED, OfferPackage};
 use crate::modules::offers::money::format_euros;
 use crate::modules::offers::notify::{Decided, PackageDecided, decided};
 use crate::modules::projects::models::{Project, ProjectActivity};
+use crate::modules::support::models::SupportTicket;
+use crate::modules::support::notify::received;
 use crate::modules::workspaces::models::WorkspaceMember;
 
 /// The most pending events one flush reads. A batch lives five minutes at most; past this many the
@@ -81,6 +83,18 @@ pub async fn feed_project_activity(event: Event<Created<ProjectActivity>>) {
     let activity = &event.model;
     if let Err(error) = project_activity_message(activity).await {
         warn("project activity", activity.id, &error);
+    }
+}
+
+#[listener]
+pub async fn feed_support_ticket(event: Event<Created<SupportTicket>>) {
+    let ticket = &event.model;
+    if let Err(error) = support_ticket_message(ticket).await {
+        tracing::warn!(
+            ticket_id = ticket.id,
+            error_kind = error_kind(&error),
+            "Telegram message of a support ticket not queued"
+        );
     }
 }
 
@@ -217,6 +231,17 @@ async fn package_decision_message(package: &OfferPackage) -> laravel::Result<()>
         &format_euros(package.price_cents),
         &offer.number,
     );
+    enqueue(scope, &chat, &html, None).await
+}
+
+async fn support_ticket_message(ticket: &SupportTicket) -> laravel::Result<()> {
+    let Some((scope, chat)) = feed_of(ticket).await? else {
+        return Ok(());
+    };
+    let Some(received) = received(&scope, ticket).await? else {
+        return Ok(());
+    };
+    let html = format::support_ticket(&received.project.name, &received.identifier, &received.issue.title);
     enqueue(scope, &chat, &html, None).await
 }
 

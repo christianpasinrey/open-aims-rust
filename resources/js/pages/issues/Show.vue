@@ -33,6 +33,8 @@ import LabelsPicker from '@/components/repo/issues/LabelsPicker.vue';
 import PriorityPicker from '@/components/repo/issues/PriorityPicker.vue';
 import ProjectPicker from '@/components/repo/issues/ProjectPicker.vue';
 import StatusPicker from '@/components/repo/issues/StatusPicker.vue';
+import type { SupportTicketInfo } from '@/components/repo/issues/SupportTicketPanel.vue';
+import SupportTicketPanel from '@/components/repo/issues/SupportTicketPanel.vue';
 import StatusIcon from '@/components/repo/StatusIcon.vue';
 import type { WorkLink } from '@/components/review/types';
 import WorkLinks from '@/components/review/WorkLinks.vue';
@@ -248,6 +250,7 @@ const props = defineProps<{
     available_github_sources?: AvailableGithubSource[];
     activities?: Activity[];
     relations?: Relations;
+    support_ticket?: SupportTicketInfo | null;
 }>();
 
 type FeedItem =
@@ -895,6 +898,10 @@ function fmtBytes(bytes: number | null): string {
                 "
             >
                 <div class="space-y-2">
+                    <SupportTicketPanel
+                        v-if="support_ticket"
+                        :ticket="support_ticket"
+                    />
                     <!-- Properties -->
                     <section
                         class="rounded-lg border border-border/60 bg-card/40 px-3 py-2.5"

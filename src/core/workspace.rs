@@ -49,6 +49,7 @@ use crate::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use crate::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
 };
+use crate::modules::support::models::{SupportTicket, SupportTicketFile, SupportWidget};
 use crate::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
 use crate::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
 use crate::modules::views::models::IssueView;
@@ -3447,6 +3448,9 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<OfferPackageDependency>(),
     owned_table::<OfferDeck>(),
     owned_table::<OfferImage>(),
+    owned_table::<SupportWidget>(),
+    owned_table::<SupportTicket>(),
+    owned_table::<SupportTicketFile>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.
