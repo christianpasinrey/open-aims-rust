@@ -29,6 +29,10 @@ Tests run against MySQL. Create a `.env.testing` (gitignored) that copies `.env`
 cargo test
 ```
 
+## Production
+
+One server with Docker: [docs/despliegue-docker.md](docs/despliegue-docker.md) (in Spanish). Moving from the PHP app: [docs/cutover.md](docs/cutover.md).
+
 ## CI
 
 `.github/workflows/tests.yml` runs on pushes to `master` and `feat/**` and on pull requests to `master`, against a `mysql:8.4` service container. It creates `.env` and `.env.testing` from the examples (a random `APP_KEY` in the `base64:` form that `key:generate` writes, and the CI database URLs), then runs:

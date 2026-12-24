@@ -2891,3 +2891,8 @@ From `HaTRuM/project-manager` at `5a676da`: what each pull request touches, read
 - **D160, our guides say more than PHP's.** The guides on documenting and on graphs, and the server's instructions, send agents to `issues-changes` and `changes-map`, and call the graph optional. The fixtures from PHP still hold everything else.
 - **D161, one rule for collisions.** Two open pull requests collide when they touch the same file of the same repository and are not work of one issue, its variants included. The issue page, "To decide", the map and the tools share it. Lockfiles and generated files do not count.
 - **D162, guests do not see it.** The map names issues and branches of every project, so the page sends a guest to `/map` and the tools refuse them.
+
+### Fork, phase 9: Docker (2026-12-24)
+
+- **D163, one image, three commands.** The web, the queue and the scheduler are the same image; a fourth container migrates and ends before they start. The web listens on 127.0.0.1 only, so `TRUSTED_PROXIES=*` trusts the proxy alone. MySQL publishes no port, and its root password is the app's: `copy-data.sh` needs a second database.
+- **D164, data migrations after a copy.** Three migrations change rows (attachments to the private disk, default colours, default state names). On the empty target they change nothing and count as done, so the copied rows kept PHP's values and every attachment answered 404. `copy-data.sh` leaves them pending again and `migrate` runs once more after it.
