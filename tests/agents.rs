@@ -86,7 +86,7 @@ async fn the_token_opens_mcp_until_it_is_revoked(app: Application) -> laravel::R
     assert!(current["you"]["hint"].as_str().unwrap().contains("issues-next"));
     assert!(User::find_or_fail(w.agent.id).await?.last_seen_at.is_some());
 
-    app.post(&format!("/agents/{}/revoke", w.agent.id))
+    app.post(format!("/agents/{}/revoke", w.agent.id))
         .acting_as(w.owner())
         .await
         .assert_redirect();
@@ -191,6 +191,22 @@ async fn the_most_urgent_ready_issue_is_claimed(app: Application) -> laravel::Re
     Ok(())
 }
 
+/// An agent that gave the work to another does not answer its questions.
+#[laravel::test]
+async fn a_question_never_waits_for_an_agent(app: Application) -> laravel::Result<()> {
+    let w = agents_world(&app).await?;
+    let grok = w.another_agent("Grok").await?;
+    w.issue(500, "Base de datos", TODO, None, 0).await?;
+    let given = json!({ "identifier": "AAA-500", "assignee": "Claude Code", "skip_plan": true });
+    tool(&app, &grok, "issues-update", given).await;
+
+    let question = json!({ "identifier": "AAA-500", "question": "¿MySQL o Postgres?" });
+    let asked = tool(&app, &w.agent, "issues-ask", question).await;
+
+    assert_eq!(asked["notified"], json!([w.owner().name]));
+    Ok(())
+}
+
 /// Both read the queue before either claims.
 #[laravel::test]
 async fn an_issue_is_claimed_once(app: Application) -> laravel::Result<()> {
@@ -284,6 +300,11 @@ async fn a_question_waits_for_a_teammate(app: Application) -> laravel::Result<()
         visibility: "public"
     })
     .await?;
+    assert!(fresh(&issue).await?.waiting_reply_since.is_some());
+    // Nor what another agent says.
+    let grok = w.another_agent("Grok").await?;
+    let opinion = json!({ "identifier": "AAA-500", "body": "MySQL" });
+    tool(&app, &grok, "issues-comment", opinion).await;
     assert!(fresh(&issue).await?.waiting_reply_since.is_some());
 
     app.post("/issues/AAA-500/comments")
@@ -402,7 +423,7 @@ async fn the_board_is_for_all_and_agents_are_for_admins(app: Application) -> lar
         .json(json!({ "name": "Intruso" }))
         .await
         .assert_forbidden();
-    app.post(&format!("{agent}/token"))
+    app.post(format!("{agent}/token"))
         .acting_as(&member)
         .with_session(confirmed())
         .await
@@ -447,14 +468,14 @@ async fn people_and_the_agents_of_others_are_not_managed_here(app: Application) 
     join(&w.w.a.workspace, &member, "member").await?;
 
     for (by, target) in [(w.owner(), member.id), (&other.user, w.agent.id)] {
-        app.delete(&format!("/agents/{target}"))
+        app.delete(format!("/agents/{target}"))
             .acting_as(by)
             .await
             .assert_not_found();
         assert!(User::find_or_fail(target).await?.disabled_at.is_none());
     }
 
-    app.delete(&format!("/agents/{}", w.agent.id))
+    app.delete(format!("/agents/{}", w.agent.id))
         .acting_as(w.owner())
         .await
         .assert_redirect();

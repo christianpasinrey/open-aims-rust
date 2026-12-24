@@ -247,7 +247,7 @@ async fn guests_and_other_workspaces_decide_nothing(app: Application) -> laravel
             .await
             .assert_not_found();
     }
-    app.post(&format!("/deliveries/{}/media", delivery.id))
+    app.post(format!("/deliveries/{}/media", delivery.id))
         .acting_as(&guest)
         .attach("file", png())
         .await
@@ -259,7 +259,7 @@ async fn guests_and_other_workspaces_decide_nothing(app: Application) -> laravel
 }
 
 async fn upload(app: &Application, token: &str, delivery: &Delivery, file: Attachment) -> TestResponse {
-    app.post(&format!("/api/deliveries/{}/media", delivery.id))
+    app.post(format!("/api/deliveries/{}/media", delivery.id))
         .header("authorization", format!("Bearer {token}"))
         .header("accept", "application/json")
         .form([("caption", "Final")])
@@ -294,7 +294,7 @@ async fn an_agent_uploads_a_screenshot_with_its_token(app: Application) -> larav
         .await
         .assert_status(206);
     app.get(&url).acting_as(&w.w.b.user).await.assert_not_found();
-    app.get(&format!("/review/media/{}/{id}", delivery.id + 1))
+    app.get(format!("/review/media/{}/{id}", delivery.id + 1))
         .acting_as(w.owner())
         .await
         .assert_not_found();
@@ -318,7 +318,7 @@ async fn a_client_sees_the_media_of_what_was_shared_with_them(app: Application) 
     let stranger = create!(User::factory() { client_id: w.w.other_client.id }).await?;
 
     app.get(&url).acting_as(&w.w.contact).await.assert_not_found();
-    app.post(&format!("/deliveries/{}/share", delivery.id))
+    app.post(format!("/deliveries/{}/share", delivery.id))
         .acting_as(w.owner())
         .json(json!({ "shared": true }))
         .await
@@ -351,7 +351,7 @@ async fn a_client_gives_an_opinion_and_the_team_decides(app: Application) -> lar
     assert_eq!(len(&seen["deliveries"]), 1);
     assert_eq!(seen["deliveries"][0]["summary"], "Así queda");
     let judge = async |delivery: &Delivery, by: &User, body: Value| {
-        app.post(&format!("/portal/tareas/AAA-100/entregas/{}/veredicto", delivery.id))
+        app.post(format!("/portal/tareas/AAA-100/entregas/{}/veredicto", delivery.id))
             .acting_as(by)
             .json(&body)
             .await
@@ -477,7 +477,7 @@ async fn variants_are_not_work_of_the_client(app: Application) -> laravel::Resul
     see(format!("/portal/tareas/{}", w.id(&made[0])))
         .await
         .assert_not_found();
-    app.post(&format!("/portal/tareas/{}/comentarios", w.id(&made[0])))
+    app.post(format!("/portal/tareas/{}/comentarios", w.id(&made[0])))
         .acting_as(&w.w.contact)
         .json(json!({ "body": "hola" }))
         .await
@@ -515,7 +515,7 @@ async fn labels_of(issue: &Issue) -> laravel::Result<Vec<String>> {
 }
 
 async fn settle(app: &Application, w: &AgentsWorld, idea: &Issue, body: Value) -> TestResponse {
-    app.post(&format!("/ideas/{}/decide", w.id(idea)))
+    app.post(format!("/ideas/{}/decide", w.id(idea)))
         .acting_as(w.owner())
         .json(&body)
         .await
@@ -627,7 +627,7 @@ async fn a_client_sees_an_idea_once_it_is_accepted(app: Application) -> laravel:
     assert!(!project.contains("Idea pendiente") && !project.contains("Idea descartada"));
     assert!(project.contains("Idea aceptada"));
     let see = async |issue: &Issue| {
-        app.get(&format!("/portal/tareas/{}", w.id(issue)))
+        app.get(format!("/portal/tareas/{}", w.id(issue)))
             .acting_as(&w.w.contact)
             .await
     };
@@ -651,7 +651,7 @@ async fn ask(app: &Application, w: &AgentsWorld, texts: &[&str]) -> laravel::Res
 }
 
 async fn reply(app: &Application, by: &User, question: &IssueQuestion, answer: &str) -> TestResponse {
-    app.post(&format!("/questions/{}/answer", question.id))
+    app.post(format!("/questions/{}/answer", question.id))
         .acting_as(by)
         .json(json!({ "answer": answer }))
         .await
@@ -690,10 +690,9 @@ async fn questions_are_answered_one_by_one(app: Application) -> laravel::Result<
     reply(&app, w.owner(), &asked[1], "También Marco")
         .await
         .assert_redirect();
-    assert!(
-        answers(&issue).await?[1].contains("→ También Marco"),
-        "a changed answer is told again"
-    );
+    let told = &answers(&issue).await?[1];
+    assert!(told.contains("→ También Marco"), "a changed answer is told again");
+    assert!(!told.contains("¿Sale del TPV?"), "and it alone: {told}");
     Ok(())
 }
 
