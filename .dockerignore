@@ -1,0 +1,14 @@
+.git
+.github
+.env
+.env.*
+.superpowers
+node_modules
+target
+tests
+docs
+public/build
+storage
+.claude
+.cargo
+*.gz

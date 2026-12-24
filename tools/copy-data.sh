@@ -19,6 +19,8 @@
 # - Foreign key checks are off only inside the import session.
 # - Afterwards users.two_factor_secret, two_factor_recovery_codes and two_factor_confirmed_at
 #   are set to NULL in the target.
+# - The migrations that change rows, not the schema, already ran on the empty target. They are left
+#   pending again: run `migrate` after the copy.
 # - Time zone: the PHP app (app timezone UTC, no DB session zone) writes UTC wall-clock text that
 #   MySQL reads in the server's default zone, so its `timestamp` instants are shifted by that offset.
 #   Dumping with --skip-tz-utc under the server default renders the text PHP wrote; loading it under
@@ -129,10 +131,11 @@ if ! {
     done
     cat "$dump"
     echo "SET FOREIGN_KEY_CHECKS=1;"
+    echo "DELETE FROM migrations WHERE migration IN ('2026_12_23_170000_media_make_attachments_private', '2026_12_23_180000_apply_warm_palette_to_default_colors', '2026_12_23_180100_teams_rename_default_workflow_states_to_spanish');"
     echo "UPDATE users SET two_factor_secret = NULL, two_factor_recovery_codes = NULL, two_factor_confirmed_at = NULL;"
 } | "$mysql_cmd" "${connection[@]}" --database="$target_db"; then
     echo "Import failed after the target tables were emptied: '$target_db' is now INCOMPLETE. Fix the error above and run the copy again." >&2
     exit 1
 fi
 
-echo "Done." >&2
+echo "Done. Now run the migrations: they adapt the copied rows." >&2

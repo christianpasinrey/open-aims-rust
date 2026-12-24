@@ -106,17 +106,20 @@ Three permanent processes, or four with a separate web server:
 ## 5. Rehearse on a fresh production copy
 
 `tools/copy-data.sh` works only between two databases of the local server, and the target name must begin with
-`open_aims_rust`. Restore a production backup beside the target, then:
+`open_aims_rust`. Restore a production backup beside the target, then (with Docker, the commands are in
+[despliegue-docker.md](despliegue-docker.md)):
 
 ```sh
 ./open-aims-rust migrate --force                              # into the empty target
 tools/copy-data.sh <php_copy> open_aims_rust                  # reads the source, empties and fills the target
+./open-aims-rust migrate --force                              # again: three migrations adapt the copied rows
 mysql open_aims_rust < tools/reference/audit-cross-workspace.sql
 ```
 
 **Check:**
 
-- the copy reports the same number of rows in every table;
+- both databases have the same number of rows in every table;
+- the second `migrate` runs three migrations, and no row of `media` is left on the `public` disk;
 - `cross_workspace_rows` and `orphan_rows` are 0 everywhere [12, 24, 32];
 - the largest graphs are within the limits of item 31;
 - a known issue shows the same date and time in both apps (this catches a wrong time zone);
@@ -133,8 +136,8 @@ Write down how long the copy takes: that is the length of the maintenance window
 | 1 | Announce the window | | |
 | 2 | Put PHP in maintenance (`php artisan down`) and stop its queue and cron | The site shows the maintenance page; the `jobs` table is empty | `php artisan up`, start queue and cron |
 | 3 | Back up the PHP database and `storage/app/public` | The backup restores somewhere else | As 2 |
-| 4 | Run the copy of section 5 | Equal row counts, audit at 0 | As 2: the PHP database was only read |
-| 5 | Copy PHP's `storage/app/public/` into this app's **`storage/app/private/`**, with the same directory names, and run `migrate` (it marks the rows as private) | As many directories as rows in `media`; `storage/app/public/` stays empty | As 2 |
+| 4 | Run the copy of section 5, with its second `migrate` | Equal row counts, audit at 0 | As 2: the PHP database was only read |
+| 5 | Copy PHP's `storage/app/public/` into this app's **`storage/app/private/`**, with the same directory names | As many directories as rows in `media`; `storage/app/public/` stays empty | As 2 |
 | 6 | Start the three processes, still private | `GET /up` is 200 | Stop them, then as 2 |
 | 7 | Go through the private checks below | All of them pass | Stop them, then as 2 |
 | 8 | Send the public traffic to the new app | The public address answers and a new sign-in works | Send it back to PHP, then as 2 |
@@ -168,6 +171,10 @@ On 2026-12-23, on a Windows development machine, with laravel-rust 0.5.0:
 | Writing | An issue title changed and read back |
 | Leaked passwords, against the real service | A leaked password refused, a random one accepted |
 | Release build on Ubuntu 24.04 | Built in 8 minutes with two jobs; starts, answers `/up` and stops cleanly. It needs glibc 2.39 or later |
+
+On 2026-12-24, in Docker on the same machine: the image and every command of `despliegue-docker.md`, except those of
+GitHub, Resend and Telegram. The copy of the same old data, dumped with `--skip-tz-utc` from a server in another time
+zone, kept its 279 issues and their dates, with the audit at 0.
 
 Not covered, so still open:
 
