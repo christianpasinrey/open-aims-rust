@@ -38,6 +38,7 @@ use app::modules::plans::models::Plan;
 use app::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
 };
+use app::modules::support::models::{SupportTicket, SupportTicketFile, SupportWidget};
 use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
 use app::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
 use app::modules::views::models::IssueView;
@@ -143,12 +144,21 @@ const EVENT_SCOPE_METHODS: &[&str] = &["for_key", "for_row", "for_unique", "work
 /// The door with no member behind it (D106): `CurrentWorkspace::for_system`. Only the modules that
 /// do the app's own work after a commit or on the queue may name it.
 const SYSTEM_DOOR_FUNCTIONS: &[&str] = &["for_system"];
-const SYSTEM_DOOR_MODULES: &[&str] = &["src/modules/telegram/notify.rs", "src/modules/github/ingest.rs"];
+const SYSTEM_DOOR_MODULES: &[&str] = &[
+    "src/modules/telegram/notify.rs",
+    "src/modules/github/ingest.rs",
+    "src/modules/support/intake.rs",
+];
 
 /// Modules that open an `EventScope` without being a listener (D108): GitHub's webhook has no
 /// member behind it and takes its workspace from the installation row its payload names.
-/// The portal opens it for a client's contact, who is no member (D143).
-const SCOPE_MODULES: &[&str] = &["src/core/portal.rs", "src/modules/github/ingest.rs"];
+/// The portal opens it for a client's contact, who is no member (D143), and the support form for
+/// whoever sends a ticket (D150).
+const SCOPE_MODULES: &[&str] = &[
+    "src/core/portal.rs",
+    "src/modules/github/ingest.rs",
+    "src/modules/support/intake.rs",
+];
 const READ_QUERY_METHODS: &[&str] = &[
     "filter", "order_by", "limit", "get", "first", "exists", "count", "pluck", "value",
 ];
@@ -327,6 +337,10 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<OfferPackageDependency>(),
             owned::<OfferDeck>(),
             owned::<OfferImage>(),
+            // The widget and its tickets have the workspace column; a file, through its ticket.
+            owned::<SupportWidget>(),
+            owned::<SupportTicket>(),
+            owned::<SupportTicketFile>(),
             owned::<Attachment>(),
             owned::<Reaction>(),
             owned::<Plan>(),
@@ -1530,10 +1544,14 @@ async fn enqueue(scope: EventScope) -> laravel::Result<()> {
     }
     assert_eq!(
         SCOPE_MODULES,
-        ["src/core/portal.rs", "src/modules/github/ingest.rs"],
+        [
+            "src/core/portal.rs",
+            "src/modules/github/ingest.rs",
+            "src/modules/support/intake.rs"
+        ],
         "a new entry is a ruling"
     );
-    assert_eq!(SYSTEM_DOOR_MODULES.len(), 2, "a new entry is a ruling");
+    assert_eq!(SYSTEM_DOOR_MODULES.len(), 3, "a new entry is a ruling");
 }
 
 /// D105: the scope and its query expose reads only and keep their insides private: nothing turns

@@ -33,6 +33,7 @@ pub fn configure() -> ApplicationBuilder {
                 .routes(routes::mcp::routes)
                 .routes(routes::oauth::routes)
                 .routes(modules::offers::routes::signed)
+                .routes(modules::support::routes::public)
                 .health("/up");
         })
         .with_services(|app| {

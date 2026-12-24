@@ -566,6 +566,7 @@ fn page_document(response: &TestResponse) -> Value {
     props.shift_remove("head");
     // Ours, not PHP's: the epic picker (`tests/epics.rs`).
     assert!(props.shift_remove("parent_candidates").is_some());
+    assert!(props.shift_remove("support_ticket").is_some());
     // What a link is for (`tests/links.rs`).
     for resource in props["issue"]["resources"].as_array_mut().unwrap() {
         assert!(resource.as_object_mut().unwrap().shift_remove("kind").is_some());

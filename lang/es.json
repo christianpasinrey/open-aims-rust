@@ -748,5 +748,18 @@
     "finished": "terminado",
     "depends on “:title”, which is not finished yet": "depende de «:title», que aún no está terminado",
     "depends on “:title”, which the client has not accepted yet": "depende de «:title», que el cliente aún no ha aceptado",
-    "in the last day": "en el último día"
+    "in the last day": "en el último día",
+  "The screenshot is too large. Send a smaller image.": "La captura es demasiado grande. Envía una imagen más pequeña.",
+  "The screenshot could not be read. Send it again as png or jpg.": "No se ha podido leer la captura. Vuelve a enviarla en png o jpg.",
+  "Incident received from the support widget.": "Incidencia recibida desde el widget de soporte.",
+  "Improvement received from the support widget.": "Mejora recibida desde el widget de soporte.",
+  "Question received from the support widget.": "Duda recibida desde el widget de soporte.",
+  "Origin not allowed.": "Origen no permitido.",
+  "Too many submissions. Try again in a while.": "Demasiados envíos. Inténtalo dentro de un rato.",
+  "The signed identity is not valid or has expired.": "La identidad firmada no es válida o ha caducado.",
+  "Guests cannot manage support.": "Los invitados no pueden gestionar el soporte.",
+  "Choose one of the project's teams.": "Elige uno de los equipos del proyecto.",
+  "Support widget saved.": "Widget de soporte guardado.",
+  "New signing key generated: update it on the server of the client's app. The previous one no longer works.": "Nueva clave de firma generada: actualízala en el servidor de la app del cliente. La anterior deja de funcionar.",
+  "Give whole origins, one per line, without a path: :example": "Indica orígenes completos, uno por línea, sin ruta: :example"
 }

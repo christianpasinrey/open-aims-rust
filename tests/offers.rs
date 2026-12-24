@@ -15,7 +15,9 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
 use serde_json::{Value, json};
-use support::offers_world::{CANCELED, DONE, IN_PROGRESS, OffersWorld, TODO, needs, offer_for, offers_world, package, put_in};
+use support::offers_world::{
+    CANCELED, DONE, IN_PROGRESS, OffersWorld, TODO, needs, offer_for, offers_world, package, put_in,
+};
 use support::{join, mcp};
 
 const BLOCKED: &str = "Blocked task: its package depends on “Exportaciones”, which is not finished yet.";

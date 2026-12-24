@@ -280,6 +280,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
                 "actor": user(activity.actor_user_id),
             })).collect::<Vec<_>>(),
             relations => relations.render(&states),
+            support_ticket => crate::modules::support::present(&ws, &issue).await?,
         },
     ))
 }

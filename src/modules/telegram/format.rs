@@ -146,6 +146,15 @@ pub fn package_decision(client: &str, accepted: bool, package: &str, price: &str
     )
 }
 
+pub fn support_ticket(project: &str, identifier: &str, title: &str) -> String {
+    format!(
+        "🎫 Nuevo ticket de soporte en <b>{}</b>: {} «{}»",
+        e(project),
+        e(identifier),
+        e(&str_limit(title, 120))
+    )
+}
+
 fn transition(from: Option<String>, to: Option<String>) -> String {
     let side = |value: Option<String>| e(value.as_deref().unwrap_or("—"));
     format!("<code>{}</code> → <code>{}</code>", side(from), side(to))

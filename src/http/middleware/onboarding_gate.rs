@@ -8,7 +8,9 @@ use crate::http::handlers::dashboard;
 use crate::modules::workspaces::handlers as workspaces;
 
 /// PHP's `ALLOWED_PREFIXES`: `$request->is($prefix) || $request->is($prefix.'/*')`.
-const ALLOWED_PREFIXES: [&str; 17] = [
+const ALLOWED_PREFIXES: [&str; 18] = [
+    // A screenshot: its handler tells who may see it, a client's contact among them.
+    "support/files",
     "login",
     "register",
     "logout",

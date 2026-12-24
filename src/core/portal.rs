@@ -26,6 +26,7 @@ use crate::modules::offers::deck::{render, store};
 use crate::modules::offers::models::{Offer, OfferPackage, PENDING, SENT};
 use crate::modules::offers::notify::PackageDecided;
 use crate::modules::projects::models::Project;
+use crate::modules::support::models::{SupportTicket, SupportTicketFile};
 use crate::modules::teams::models::Team;
 use crate::oauth::tokens;
 
@@ -312,6 +313,47 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientPortal {
             .cloned()
             .ok_or_else(|| laravel::Error::msg("ClientPortal needs the `enter_portal` middleware on this route"))
     }
+}
+
+/// A screenshot of a support ticket, for a member of its workspace or a contact of the client whose
+/// project it came to.
+pub async fn support_file(user: &User, id: u64) -> laravel::Result<Option<SupportTicketFile>> {
+    let Some(scope) = EventScope::for_key::<SupportTicketFile>(id).await? else {
+        return Ok(None);
+    };
+    let file = scope
+        .query::<SupportTicketFile>()
+        .filter(SupportTicketFile::id.eq(id))
+        .first()
+        .await?;
+    let Some(file) = file else {
+        return Ok(None);
+    };
+    let allowed = match ClientPortal::of(user).await? {
+        Some(portal) => {
+            let issue_ids = scope
+                .query::<SupportTicket>()
+                .filter(SupportTicket::id.eq(file.support_ticket_id))
+                .pluck(SupportTicket::issue_id)
+                .await?;
+            let issue = scope
+                .query::<Issue>()
+                .filter(Issue::id.is_in(issue_ids))
+                .first()
+                .await?;
+            match issue {
+                Some(issue) => portal.owns(&issue).await?,
+                None => false,
+            }
+        }
+        None => {
+            user.client_id.is_none()
+                && CurrentWorkspace::for_member(scope.workspace().clone(), user.id)
+                    .await?
+                    .is_some()
+        }
+    };
+    Ok(allowed.then_some(file))
 }
 
 /// An invitation that still works, and the client it is to.

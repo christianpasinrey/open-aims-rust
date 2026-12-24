@@ -9,6 +9,7 @@ pub mod media;
 pub mod offers;
 pub mod plans;
 pub mod projects;
+pub mod support;
 pub mod teams;
 pub mod telegram;
 pub mod views;

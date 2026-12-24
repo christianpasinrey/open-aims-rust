@@ -2467,5 +2467,409 @@
     "on_delete": "CASCADE"
    }
   ]
+ },
+ "support_widgets": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "workspace_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "project_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "team_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "public_key",
+    "type": "varchar(64)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "secret",
+    "type": "text",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "secret_revealed",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "allowed_origins",
+    "type": "json",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "enabled",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "1",
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   },
+   {
+    "name": "support_widgets_project_id_unique",
+    "unique": true,
+    "columns": [
+     "project_id"
+    ]
+   },
+   {
+    "name": "support_widgets_public_key_unique",
+    "unique": true,
+    "columns": [
+     "public_key"
+    ]
+   },
+   {
+    "name": "support_widgets_team_id_foreign",
+    "unique": false,
+    "columns": [
+     "team_id"
+    ]
+   },
+   {
+    "name": "support_widgets_workspace_id_foreign",
+    "unique": false,
+    "columns": [
+     "workspace_id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "support_widgets_project_id_foreign",
+    "columns": [
+     "project_id"
+    ],
+    "references_table": "projects",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "support_widgets_team_id_foreign",
+    "columns": [
+     "team_id"
+    ],
+    "references_table": "teams",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "support_widgets_workspace_id_foreign",
+    "columns": [
+     "workspace_id"
+    ],
+    "references_table": "workspaces",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "support_tickets": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "issue_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "support_widget_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "kind",
+    "type": "varchar(16)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "reporter_name",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "reporter_email",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "reporter_external_id",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "verified",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "page_url",
+    "type": "varchar(2048)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "user_agent",
+    "type": "varchar(512)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "app_version",
+    "type": "varchar(64)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "viewport",
+    "type": "varchar(32)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   },
+   {
+    "name": "support_tickets_issue_id_unique",
+    "unique": true,
+    "columns": [
+     "issue_id"
+    ]
+   },
+   {
+    "name": "support_tickets_support_widget_id_foreign",
+    "unique": false,
+    "columns": [
+     "support_widget_id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "support_tickets_issue_id_foreign",
+    "columns": [
+     "issue_id"
+    ],
+    "references_table": "issues",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "support_tickets_support_widget_id_foreign",
+    "columns": [
+     "support_widget_id"
+    ],
+    "references_table": "support_widgets",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   }
+  ]
+ },
+ "support_ticket_files": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "support_ticket_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "disk",
+    "type": "varchar(32)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "path",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "original_name",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "mime",
+    "type": "varchar(64)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "size",
+    "type": "int unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   },
+   {
+    "name": "support_ticket_files_support_ticket_id_foreign",
+    "unique": false,
+    "columns": [
+     "support_ticket_id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "support_ticket_files_support_ticket_id_foreign",
+    "columns": [
+     "support_ticket_id"
+    ],
+    "references_table": "support_tickets",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
  }
 }

@@ -8,7 +8,7 @@ use crate::http::handlers::auth as login;
 use crate::models::User;
 
 /// Route patterns as they are registered, so the path a request spells cannot dodge them.
-const ALLOWED: [&str; 10] = [
+const ALLOWED: [&str; 11] = [
     "/portal",
     "/logout",
     "/settings/profile",
@@ -18,6 +18,7 @@ const ALLOWED: [&str; 10] = [
     "/user/confirm-password",
     "/user/confirmed-password-status",
     "/user/confirmed-two-factor-authentication",
+    "/support/files/{file}",
     // An address that is no route: the `404` of everybody.
     "/{fallback}",
 ];
