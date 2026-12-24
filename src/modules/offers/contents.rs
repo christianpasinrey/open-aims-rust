@@ -16,6 +16,8 @@ use crate::modules::projects::models::Project;
 /// What [`Contents`] is told from.
 pub struct OfferWork {
     client_id: u64,
+    /// The client's projects today.
+    theirs: HashSet<u64>,
     work: Work,
     /// Archived issues included.
     all: Work,
@@ -36,6 +38,7 @@ impl OfferWork {
             .filter(Project::client_id.eq(offer.client_id))
             .pluck(Project::id)
             .await?;
+        let theirs = projects.iter().copied().collect();
         // A project may have left the client since.
         projects.extend(
             reads
@@ -54,6 +57,7 @@ impl OfferWork {
         }
         Ok(Self {
             client_id: offer.client_id,
+            theirs,
             work: Work::of_projects(reads, projects.clone()).await?,
             all: Work::with_archived(reads, projects).await?,
             attachments: Attachments::load(reads).await?,
@@ -102,6 +106,13 @@ impl<'a> Contents<'a> {
             .flatten()
             .filter_map(|id| self.all.find(*id))
             .collect()
+    }
+
+    /// The tasks that tell how far the package is.
+    pub fn leaves(&self, package: &OfferPackage) -> Vec<&'a Issue> {
+        self.loaded
+            .attachments
+            .leaves(self.loaded.client_id, package.id, &self.tree)
     }
 
     /// Whether an issue can still be put in a package: it is in none, and neither is anything above
@@ -264,8 +275,10 @@ impl<'a> Contents<'a> {
     }
 
     /// `{stories, tasks}` for the client of a sent offer: titles and summaries as they were frozen,
-    /// progress as it goes.
+    /// progress as it goes. Work that is no longer in one of their projects tells nothing new.
     pub fn for_client(&self, package: &OfferPackage, frozen: &Snapshot) -> Value {
+        let theirs = |issue: &Issue| issue.project_id.is_some_and(|id| self.loaded.theirs.contains(&id));
+        let find = |id: u64| self.tree.find(id).filter(|issue| theirs(issue));
         let elsewhere = self.elsewhere(package);
         let task = |title: &str, issue: Option<&Issue>| json!({ "title": title, "state": issue.and_then(|issue| self.work().state_json(issue)) });
         let stories: Vec<Value> = frozen
@@ -275,25 +288,28 @@ impl<'a> Contents<'a> {
                 let mut tasks: Vec<Value> = Vec::new();
                 let mut live: Vec<&Issue> = Vec::new();
                 for known in &story.tasks {
-                    let issue = self.tree.find(known.id);
+                    let issue = find(known.id);
                     tasks.push(task(&known.title, issue));
                     live.extend(issue);
                 }
-                let issue = self.tree.find(story.id);
+                let issue = find(story.id);
                 if let (true, Some(issue)) = (story.whole, issue) {
                     // Tasks added to the story after sending the offer.
                     let added = self.tree.children(issue).iter().copied().filter(|child| {
-                        !elsewhere.contains(&child.id) && !story.tasks.iter().any(|known| known.id == child.id)
+                        theirs(child)
+                            && !elsewhere.contains(&child.id)
+                            && !story.tasks.iter().any(|known| known.id == child.id)
                     });
                     for child in added {
                         tasks.push(task(&child.title, Some(child)));
                         live.push(child);
                     }
                 }
-                let measured = match issue {
+                let mut measured = match issue {
                     Some(issue) => self.measured(issue, &live, story.whole),
                     None => live,
                 };
+                measured.retain(|issue| theirs(issue));
                 json!({
                     "title": story.title,
                     "summary": story.summary,
@@ -308,7 +324,7 @@ impl<'a> Contents<'a> {
         let loose: Vec<Value> = frozen
             .tasks
             .iter()
-            .map(|known| task(&known.title, self.tree.find(known.id)))
+            .map(|known| task(&known.title, find(known.id)))
             .collect();
         json!({ "stories": stories, "tasks": loose })
     }

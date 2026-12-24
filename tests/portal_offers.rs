@@ -3,8 +3,9 @@
 mod support;
 
 use app::models::User;
+use app::modules::issues::models::Issue;
 use app::modules::offers::mails::PackageDecidedMail;
-use app::modules::offers::models::{ACCEPTED, Offer, OfferPackage, PENDING, REJECTED, SENT};
+use app::modules::offers::models::{ACCEPTED, Offer, OfferPackage, OfferPackageIssue, PENDING, REJECTED, SENT};
 use app::modules::offers::notify::PackageDecided;
 use laravel::event;
 use laravel::mail;
@@ -14,7 +15,7 @@ use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
 use serde_json::{Value, json};
 use support::join;
-use support::offers_world::{OffersWorld, offer_for, offers_world, package};
+use support::offers_world::{OffersWorld, offer_for, offers_world, package, put_in};
 
 const URL: &str = "/portal/ofertas/2026-001";
 
@@ -189,5 +190,38 @@ async fn a_preview_decides_nothing(app: Application) -> laravel::Result<()> {
         .await
         .assert_redirect();
     assert_eq!(status(&o.exports).await?, PENDING);
+    Ok(())
+}
+
+/// A story sent whole keeps showing its new tasks, but not work that left the client's projects.
+#[laravel::test]
+async fn tells_nothing_new_of_work_that_left_the_client(app: Application) -> laravel::Result<()> {
+    let o = offers_world(&app).await?;
+    put_in(&o.exports, &o.story).await?;
+    update!(OfferPackageIssue::query().filter(OfferPackageIssue::offer_package_id.eq(o.bookings.id)) { offer_package_id: o.exports.id }).await?;
+    put_in(&o.bookings, &o.issue(202, "Avisos", &o.w.project, None).await?).await?;
+    let _mail = mail::fake();
+    app.post(format!("/offers/{}/send", o.offer.id))
+        .acting_as(&o.w.a.user)
+        .await
+        .assert_redirect();
+    o.issue(203, "Tarea nueva", &o.w.project, Some(&o.story)).await?;
+    o.issue(204, "Secreto de otro cliente", &o.w.other_project, Some(&o.story))
+        .await?;
+    let shown = app.get(URL).acting_as(&o.w.contact).await;
+    shown
+        .assert_see("Tarea nueva")
+        .assert_dont_see("Secreto de otro cliente");
+
+    update!(Issue::query().filter(Issue::id.eq(o.story.id)) { project_id: o.w.internal_project.id }).await?;
+    update!(Issue::query().filter(Issue::number.is_in(vec![100_u64, 201])) { project_id: o.w.internal_project.id })
+        .await?;
+    let packages = &props(&app.get(URL).acting_as(&o.w.contact).await)["offer"]["packages"];
+    let told = &packages[0];
+    assert_eq!(told["stories"][0]["title"], "Reservas online");
+    assert_eq!(told["stories"][0]["progress"]["total"], 0);
+    assert!(!told.to_string().contains("Tarea nueva"), "{told}");
+    assert_eq!(told["tasks"][0]["title"], "Exportar PDF");
+    assert_eq!(told["tasks"][0]["state"], Value::Null);
     Ok(())
 }
