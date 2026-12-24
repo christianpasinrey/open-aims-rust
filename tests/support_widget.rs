@@ -191,13 +191,13 @@ async fn only_the_allowed_origins_use_the_form(app: Application) -> laravel::Res
 
     app.post(URL)
         .header("origin", "https://evil.test")
-        .json(&ticket())
+        .json(ticket())
         .await
         .assert_forbidden();
-    app.post(URL).json(&ticket()).await.assert_forbidden();
+    app.post(URL).json(ticket()).await.assert_forbidden();
     app.post("/widget/v1/wk_nope/tickets")
         .header("origin", ORIGIN)
-        .json(&ticket())
+        .json(ticket())
         .await
         .assert_not_found();
     update!(SupportWidget::query().filter(SupportWidget::id.eq(widget.id)) { enabled: false }).await?;
@@ -432,7 +432,7 @@ async fn the_script_is_public(app: Application) -> laravel::Result<()> {
 async fn save(app: &Application, by: &User, team_id: u64, origins: &str) -> TestResponse {
     app.post(SETTINGS)
         .acting_as(by)
-        .json(&json!({ "team_id": team_id, "allowed_origins": origins }))
+        .json(json!({ "team_id": team_id, "allowed_origins": origins }))
         .await
 }
 
@@ -522,7 +522,7 @@ async fn ticket_from(w: &ClientsWorld, verified: bool) -> laravel::Result<Suppor
 async fn comment(app: &Application, w: &ClientsWorld, visibility: &str) {
     app.post(format!("/issues/{}-{}/comments", w.a.team.key, w.issue.number))
         .acting_as(&w.a.user)
-        .json(&json!({ "body": "Arreglado en 2.3.2", "visibility": visibility }))
+        .json(json!({ "body": "Arreglado en 2.3.2", "visibility": visibility }))
         .await
         .assert_redirect();
 }
@@ -535,7 +535,7 @@ async fn finish(app: &Application, w: &ClientsWorld) -> laravel::Result<()> {
         .unwrap();
     app.patch(format!("/issues/{}-{}", w.a.team.key, w.issue.number))
         .acting_as(&w.a.user)
-        .json(&json!({ "workflow_state_id": done.id }))
+        .json(json!({ "workflow_state_id": done.id }))
         .await
         .assert_redirect();
     Ok(())
@@ -573,7 +573,7 @@ async fn neither_a_contacts_comment_nor_an_unverified_address_sends_mail(app: Ap
         w.a.team.key, w.issue.number
     ))
     .acting_as(&w.contact)
-    .json(&json!({ "body": "Sigue igual" }))
+    .json(json!({ "body": "Sigue igual" }))
     .await
     .assert_redirect();
     assert_eq!(
