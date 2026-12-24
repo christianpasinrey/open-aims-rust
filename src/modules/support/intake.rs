@@ -186,12 +186,7 @@ async fn write(
             })
             .await?;
         for image in images {
-            let path = format!(
-                "support/{}/{}.{}",
-                ticket.id,
-                laravel::str::random(32),
-                image.extension
-            );
+            let path = format!("support/{}/{}.{}", ticket.id, laravel::str::random(32), image.extension);
             stored.push(path.clone());
             storage::disk(DISK)?.put(&path, image.bytes.clone()).await?;
             ws.create(NewFile {

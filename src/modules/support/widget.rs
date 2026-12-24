@@ -112,7 +112,12 @@ async fn receive(ws: &CurrentWorkspace, widget: &SupportWidget, request: Request
     if form.website.is_some_and(|website| !website.trim().is_empty()) {
         return created(None);
     }
-    let identity = match form.identity.as_deref().map(str::trim).filter(|token| !token.is_empty()) {
+    let identity = match form
+        .identity
+        .as_deref()
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+    {
         // Never taken as an unsigned one instead: the page would think it was accepted.
         Some(token) => Some(identity::verify(token, &widget.secret).await.ok_or_else(|| {
             InvalidInput::new().with(

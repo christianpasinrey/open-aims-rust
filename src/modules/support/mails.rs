@@ -45,7 +45,11 @@ pub struct TicketReplyMail {
 impl Mailable for TicketReplyMail {
     fn build(&self) -> laravel::Result<Message> {
         let (subject, heading, intro) = match &self.reply {
-            Some(reply) => ("Respuesta a tu consulta", "Tienes una respuesta", str_limit(reply, 2000)),
+            Some(reply) => (
+                "Respuesta a tu consulta",
+                "Tienes una respuesta",
+                str_limit(reply, 2000),
+            ),
             None => (
                 "Resuelto",
                 "Hemos resuelto tu consulta",

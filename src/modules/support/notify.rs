@@ -18,7 +18,11 @@ use crate::modules::projects::models::Project;
 pub async fn mail_new_ticket(event: Event<Created<SupportTicket>>) {
     let ticket = &event.model;
     if let Err(error) = mail_the_team(ticket).await {
-        tracing::warn!(ticket_id = ticket.id, error_kind = error_kind(&error), "support ticket mail not sent");
+        tracing::warn!(
+            ticket_id = ticket.id,
+            error_kind = error_kind(&error),
+            "support ticket mail not sent"
+        );
     }
 }
 
@@ -26,7 +30,11 @@ pub async fn mail_new_ticket(event: Event<Created<SupportTicket>>) {
 pub async fn mail_ticket_answer(event: Event<Created<Comment>>) {
     let comment = &event.model;
     if let Err(error) = mail_answer(comment).await {
-        tracing::warn!(comment_id = comment.id, error_kind = error_kind(&error), "support answer mail not sent");
+        tracing::warn!(
+            comment_id = comment.id,
+            error_kind = error_kind(&error),
+            "support answer mail not sent"
+        );
     }
 }
 
@@ -50,13 +58,23 @@ pub struct Received {
 }
 
 pub async fn received(scope: &EventScope, ticket: &SupportTicket) -> laravel::Result<Option<Received>> {
-    let Some(issue) = scope.query::<Issue>().filter(Issue::id.eq(ticket.issue_id)).first().await? else {
+    let Some(issue) = scope
+        .query::<Issue>()
+        .filter(Issue::id.eq(ticket.issue_id))
+        .first()
+        .await?
+    else {
         return Ok(None);
     };
     let Some(project_id) = issue.project_id else {
         return Ok(None);
     };
-    let Some(project) = scope.query::<Project>().filter(Project::id.eq(project_id)).first().await? else {
+    let Some(project) = scope
+        .query::<Project>()
+        .filter(Project::id.eq(project_id))
+        .first()
+        .await?
+    else {
         return Ok(None);
     };
     Ok(Some(Received {
@@ -94,7 +112,9 @@ async fn mail_answer(comment: &Comment) -> laravel::Result<()> {
     let Some(ticket) = verified_ticket(&scope, comment.issue_id).await? else {
         return Ok(());
     };
-    let by_a_contact = User::find(comment.user_id).await?.is_none_or(|author| author.client_id.is_some());
+    let by_a_contact = User::find(comment.user_id)
+        .await?
+        .is_none_or(|author| author.client_id.is_some());
     if by_a_contact {
         return Ok(());
     }

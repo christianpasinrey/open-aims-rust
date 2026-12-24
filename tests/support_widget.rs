@@ -37,7 +37,11 @@ fn props(response: &TestResponse) -> Value {
 
 async fn world(app: &Application) -> laravel::Result<ClientsWorld> {
     let w = clients_world(app).await?;
-    create!(ProjectTeam { project_id: w.project.id, team_id: w.a.team.id }).await?;
+    create!(ProjectTeam {
+        project_id: w.project.id,
+        team_id: w.a.team.id
+    })
+    .await?;
     // The fixture numbers its issues by hand.
     update!(Team::query().filter(Team::id.eq(w.a.team.id)) { issue_counter: 1000_u64 }).await?;
     Ok(w)
@@ -88,10 +92,11 @@ async fn send(app: &Application, body: &Value) -> TestResponse {
 async fn send_files(app: &Application, files: Vec<Attachment>) -> TestResponse {
     let fields = ticket();
     let fields = fields.as_object().unwrap();
-    let mut request = app
-        .post(URL)
-        .header("origin", ORIGIN)
-        .form(fields.iter().map(|(name, value)| (name.as_str(), value.as_str().unwrap())));
+    let mut request = app.post(URL).header("origin", ORIGIN).form(
+        fields
+            .iter()
+            .map(|(name, value)| (name.as_str(), value.as_str().unwrap())),
+    );
     for file in files {
         request = request.attach("screenshots[]", file);
     }
@@ -124,15 +129,32 @@ async fn a_ticket_lands_in_triage_with_its_label_and_details(app: Application) -
 
     let sent = SupportTicket::query().sole().await?;
     let issue = Issue::find(sent.issue_id).await?.unwrap();
-    assert_eq!(answer.json::<Value>()["identifier"], format!("{}-{}", w.a.team.key, issue.number));
+    assert_eq!(
+        answer.json::<Value>()["identifier"],
+        format!("{}-{}", w.a.team.key, issue.number)
+    );
     assert_eq!(issue.title, "No carga la agenda");
     assert_eq!(issue.project_id, Some(w.project.id));
     assert_eq!(issue.team_id, w.a.team.id);
-    assert!(issue.description.unwrap().contains("Al abrir la agenda se queda en blanco."));
+    assert!(
+        issue
+            .description
+            .unwrap()
+            .contains("Al abrir la agenda se queda en blanco.")
+    );
     let state = WorkflowState::find(issue.workflow_state_id).await?.unwrap();
     assert_eq!(state.kind, "triage");
-    let label_ids = IssueLabel::query().filter(IssueLabel::issue_id.eq(issue.id)).pluck(IssueLabel::label_id).await?;
-    assert_eq!(Label::query().filter(Label::id.is_in(label_ids)).pluck(Label::name).await?, ["Soporte"]);
+    let label_ids = IssueLabel::query()
+        .filter(IssueLabel::issue_id.eq(issue.id))
+        .pluck(IssueLabel::label_id)
+        .await?;
+    assert_eq!(
+        Label::query()
+            .filter(Label::id.is_in(label_ids))
+            .pluck(Label::name)
+            .await?,
+        ["Soporte"]
+    );
 
     assert_eq!(sent.kind, "incidencia");
     assert!(!sent.verified);
@@ -161,9 +183,17 @@ async fn only_the_allowed_origins_use_the_form(app: Application) -> laravel::Res
     let other = app.options(URL).header("origin", "https://evil.test").await;
     assert!(other.headers().get("access-control-allow-origin").is_none());
 
-    app.post(URL).header("origin", "https://evil.test").json(&ticket()).await.assert_forbidden();
+    app.post(URL)
+        .header("origin", "https://evil.test")
+        .json(&ticket())
+        .await
+        .assert_forbidden();
     app.post(URL).json(&ticket()).await.assert_forbidden();
-    app.post("/widget/v1/wk_nope/tickets").header("origin", ORIGIN).json(&ticket()).await.assert_not_found();
+    app.post("/widget/v1/wk_nope/tickets")
+        .header("origin", ORIGIN)
+        .json(&ticket())
+        .await
+        .assert_not_found();
     update!(SupportWidget::query().filter(SupportWidget::id.eq(widget.id)) { enabled: false }).await?;
     send(&app, &ticket()).await.assert_not_found();
 
@@ -187,7 +217,10 @@ async fn bots_and_floods_are_held_back(app: Application) -> laravel::Result<()> 
         send(&app, &ticket()).await.assert_created();
     }
     // Readable by the page, which tells its user to wait.
-    send(&app, &ticket()).await.assert_status(429).assert_header("access-control-allow-origin", ORIGIN);
+    send(&app, &ticket())
+        .await
+        .assert_status(429)
+        .assert_header("access-control-allow-origin", ORIGIN);
     assert_eq!(SupportTicket::query().count().await?, 9);
     app.travel(11.minutes());
     send(&app, &ticket()).await.assert_created();
@@ -202,7 +235,9 @@ async fn what_is_missing_is_told_field_by_field(app: Application) -> laravel::Re
     bad.as_object_mut().unwrap().remove("email");
 
     let answer = send(&app, &bad).await;
-    answer.assert_unprocessable().assert_header("access-control-allow-origin", ORIGIN);
+    answer
+        .assert_unprocessable()
+        .assert_header("access-control-allow-origin", ORIGIN);
     let body: Value = answer.json();
     assert!(body["errors"]["kind"][0].is_string(), "{body}");
     assert!(body["errors"]["email"][0].is_string(), "{body}");
@@ -232,7 +267,9 @@ async fn a_signed_identity_is_taken_and_a_bad_one_refused(app: Application) -> l
     }
     assert_eq!(SupportTicket::query().count().await?, 0);
 
-    send(&app, &without_contact(&token(SECRET, claims(in_minutes(10))))).await.assert_created();
+    send(&app, &without_contact(&token(SECRET, claims(in_minutes(10)))))
+        .await
+        .assert_created();
     let sent = SupportTicket::query().sole().await?;
     assert!(sent.verified);
     assert_eq!(sent.reporter_email.as_deref(), Some("dra.perez@clinica.test"));
@@ -247,7 +284,11 @@ fn png_with_metadata() -> Vec<u8> {
     chunk(&mut png, b"IHDR", &[0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0]);
     chunk(&mut png, b"tEXt", b"Comment\0Calle Secreta 1");
     // zlib: stored block of the filter byte and one grey pixel, with its Adler-32.
-    chunk(&mut png, b"IDAT", &[0x78, 0x01, 0x01, 2, 0, 0xfd, 0xff, 0, 0x7f, 0, 0x81, 0, 0x80]);
+    chunk(
+        &mut png,
+        b"IDAT",
+        &[0x78, 0x01, 0x01, 2, 0, 0xfd, 0xff, 0, 0x7f, 0, 0x81, 0, 0x80],
+    );
     chunk(&mut png, b"IEND", &[]);
     png.extend_from_slice(b"<script>alert(1)</script>");
     png
@@ -271,7 +312,11 @@ fn chunk(png: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     for byte in kind.iter().chain(data) {
         crc ^= u32::from(*byte);
         for _ in 0..8 {
-            crc = if crc & 1 == 1 { (crc >> 1) ^ 0xedb8_8320 } else { crc >> 1 };
+            crc = if crc & 1 == 1 {
+                (crc >> 1) ^ 0xedb8_8320
+            } else {
+                crc >> 1
+            };
         }
     }
     png.extend_from_slice(kind);
@@ -287,13 +332,19 @@ async fn screenshots_are_stored_without_their_metadata(app: Application) -> lara
 
     send_files(
         &app,
-        vec![Attachment::from_data(png_with_metadata(), "a.png"), Attachment::fake_image("b.png", 400, 300)],
+        vec![
+            Attachment::from_data(png_with_metadata(), "a.png"),
+            Attachment::fake_image("b.png", 400, 300),
+        ],
     )
     .await
     .assert_created();
 
     let files = SupportTicketFile::query().order_by(SupportTicketFile::id).get().await?;
-    assert_eq!(files.iter().map(|file| file.mime.as_str()).collect::<Vec<_>>(), ["image/png", "image/png"]);
+    assert_eq!(
+        files.iter().map(|file| file.mime.as_str()).collect::<Vec<_>>(),
+        ["image/png", "image/png"]
+    );
     assert_eq!(files[0].original_name, "a.png");
     let stored = disk.bytes(&files[0].path).await?;
     assert!(stored.starts_with(b"\x89PNG"));
@@ -319,7 +370,11 @@ async fn files_that_are_no_screenshot_are_refused(app: Application) -> laravel::
         answer.assert_unprocessable();
         let errors = answer.json::<Value>()["errors"].clone();
         assert!(
-            errors.as_object().unwrap().keys().all(|field| field.starts_with("screenshots")),
+            errors
+                .as_object()
+                .unwrap()
+                .keys()
+                .all(|field| field.starts_with("screenshots")),
             "{errors}"
         );
     }
@@ -333,7 +388,9 @@ async fn a_screenshot_is_for_the_team_and_the_projects_client(app: Application) 
     let _mail = mail::fake();
     let _disk = storage::fake("local")?;
     let (w, _) = with_widget(&app).await?;
-    send_files(&app, vec![Attachment::fake_image("a.png", 20, 20)]).await.assert_created();
+    send_files(&app, vec![Attachment::fake_image("a.png", 20, 20)])
+        .await
+        .assert_created();
     let url = format!("/support/files/{}", SupportTicketFile::query().sole().await?.id);
 
     app.get(&url)
@@ -378,13 +435,23 @@ async fn the_signing_key_is_shown_once_and_never_to_a_guest(app: Application) ->
     let w = world(&app).await?;
     let guest = User::factory().create().await?;
     join(&w.a.workspace, &guest, "guest").await?;
-    save(&app, &guest, w.a.team.id, "https://a.test").await.assert_forbidden();
-
-    save(&app, &w.a.user, w.a.team.id, "https://app.clinica.test/\nhttps://staging.clinica.test, https://app.clinica.test")
+    save(&app, &guest, w.a.team.id, "https://a.test")
         .await
-        .assert_redirect();
+        .assert_forbidden();
+
+    save(
+        &app,
+        &w.a.user,
+        w.a.team.id,
+        "https://app.clinica.test/\nhttps://staging.clinica.test, https://app.clinica.test",
+    )
+    .await
+    .assert_redirect();
     let widget = SupportWidget::query().sole().await?;
-    assert_eq!(*widget.allowed_origins, ["https://app.clinica.test", "https://staging.clinica.test"]);
+    assert_eq!(
+        *widget.allowed_origins,
+        ["https://app.clinica.test", "https://staging.clinica.test"]
+    );
     assert!(widget.enabled);
     assert!(widget.public_key.len() > 20);
 
@@ -397,14 +464,19 @@ async fn the_signing_key_is_shown_once_and_never_to_a_guest(app: Application) ->
     let page = props(&app.get(SETTINGS).acting_as(&w.a.user).await);
     assert_eq!(page["widget"]["secret"], Value::Null);
 
-    app.post(format!("{SETTINGS}/rotate")).acting_as(&w.a.user).await.assert_redirect();
+    app.post(format!("{SETTINGS}/rotate"))
+        .acting_as(&w.a.user)
+        .await
+        .assert_redirect();
     let rotated = SupportWidget::query().sole().await?;
     assert_ne!(rotated.secret.as_str(), widget.secret.as_str());
     let page = props(&app.get(SETTINGS).acting_as(&w.a.user).await);
     assert_eq!(page["widget"]["secret"], rotated.secret.as_str());
 
     // Saving again keeps both keys.
-    save(&app, &w.a.user, w.a.team.id, "https://a.test").await.assert_redirect();
+    save(&app, &w.a.user, w.a.team.id, "https://a.test")
+        .await
+        .assert_redirect();
     let saved = SupportWidget::query().sole().await?;
     assert_eq!(saved.public_key, widget.public_key);
     assert_eq!(saved.secret.as_str(), rotated.secret.as_str());
@@ -418,10 +490,14 @@ async fn a_widget_takes_whole_origins_and_a_team_of_the_project(app: Application
     for bad in ["https://app.test/path", "http://app.test", "app.test", " , "] {
         save(&app, &w.a.user, w.a.team.id, bad).await.assert_unprocessable();
     }
-    save(&app, &w.a.user, w.b.team.id, "https://a.test").await.assert_unprocessable();
+    save(&app, &w.a.user, w.b.team.id, "https://a.test")
+        .await
+        .assert_unprocessable();
     assert_eq!(SupportWidget::query().count().await?, 0);
 
-    save(&app, &w.a.user, w.a.team.id, "http://localhost:5173").await.assert_redirect();
+    save(&app, &w.a.user, w.a.team.id, "http://localhost:5173")
+        .await
+        .assert_redirect();
     Ok(())
 }
 
@@ -470,7 +546,9 @@ async fn a_verified_reporter_hears_of_answers_and_of_the_end(app: Application) -
     comment(&app, &w, "client").await;
     mail.assert_queued_where::<TicketReplyMail>(|queued| {
         queued.has_to("dra@clinica.test")
-            && queued.html().is_some_and(|html| html.contains("Arreglado en 2.3.2") && !html.contains("href"))
+            && queued
+                .html()
+                .is_some_and(|html| html.contains("Arreglado en 2.3.2") && !html.contains("href"))
     });
     finish(&app, &w).await?;
     mail.assert_queued_times::<TicketReplyMail>(2);
@@ -484,12 +562,21 @@ async fn neither_a_contacts_comment_nor_an_unverified_address_sends_mail(app: Ap
     let w = world(&app).await?;
     let ticket = ticket_from(&w, true).await?;
 
-    app.post(format!("/portal/tareas/{}-{}/comentarios", w.a.team.key, w.issue.number))
-        .acting_as(&w.contact)
-        .json(&json!({ "body": "Sigue igual" }))
-        .await
-        .assert_redirect();
-    assert_eq!(Comment::query().filter(Comment::issue_id.eq(w.issue.id)).count().await?, 1);
+    app.post(format!(
+        "/portal/tareas/{}-{}/comentarios",
+        w.a.team.key, w.issue.number
+    ))
+    .acting_as(&w.contact)
+    .json(&json!({ "body": "Sigue igual" }))
+    .await
+    .assert_redirect();
+    assert_eq!(
+        Comment::query()
+            .filter(Comment::issue_id.eq(w.issue.id))
+            .count()
+            .await?,
+        1
+    );
     update!(SupportTicket::query().filter(SupportTicket::id.eq(ticket.id)) { verified: false }).await?;
     comment(&app, &w, "client").await;
     finish(&app, &w).await?;
@@ -518,10 +605,16 @@ async fn the_issue_and_the_project_show_the_ticket(app: Application) -> laravel:
     assert_eq!(page["support_ticket"]["reporter_email"], "dra@clinica.test");
     assert_eq!(page["support_ticket"]["verified"], false);
     assert_eq!(page["support_ticket"]["app_version"], "2.3.1");
-    assert_eq!(page["support_ticket"]["files"][0]["url"], format!("/support/files/{}", file.id));
+    assert_eq!(
+        page["support_ticket"]["files"][0]["url"],
+        format!("/support/files/{}", file.id)
+    );
 
     let page = props(&app.get(SETTINGS).acting_as(&w.a.user).await);
-    assert_eq!(page["tickets"][0]["identifier"], format!("{}-{}", w.a.team.key, w.issue.number));
+    assert_eq!(
+        page["tickets"][0]["identifier"],
+        format!("{}-{}", w.a.team.key, w.issue.number)
+    );
     assert_eq!(page["tickets"][0]["reporter"], "Dra");
 
     // A project in the trash takes the form with it.

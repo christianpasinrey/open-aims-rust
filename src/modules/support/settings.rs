@@ -97,7 +97,11 @@ pub async fn store(ws: CurrentWorkspace, Params(slug): Params<String>, request: 
     ws.require_editor(NOT_ALLOWED)?;
     let project = project_by_slug(&ws, &slug).await?;
     let form: WidgetForm = request.validate().await?;
-    if !teams_of(&ws, &project).await?.iter().any(|team| team.id == form.team_id) {
+    if !teams_of(&ws, &project)
+        .await?
+        .iter()
+        .any(|team| team.id == form.team_id)
+    {
         let message = laravel::lang::get!("Choose one of the project's teams.");
         return Err(InvalidInput::new().with("team_id", message).into());
     }
@@ -193,15 +197,23 @@ fn origins(typed: &str) -> laravel::Result<Vec<String>> {
 }
 
 fn bad_origins() -> laravel::Error {
-    let message =
-        laravel::lang::get!("Give whole origins, one per line, without a path: :example", example = "https://app.cliente.com");
+    let message = laravel::lang::get!(
+        "Give whole origins, one per line, without a path: :example",
+        example = "https://app.cliente.com"
+    );
     InvalidInput::new().with("allowed_origins", message).into()
 }
 
 async fn tickets_of(ws: &CurrentWorkspace, project: &Project) -> laravel::Result<Vec<Value>> {
     let tickets = ws
         .query::<SupportTicket>()
-        .filter(SupportTicket::issue_id.is_in(ws.query::<Issue>().filter(Issue::project_id.eq(project.id)).select(Issue::id)))
+        .filter(
+            SupportTicket::issue_id.is_in(
+                ws.query::<Issue>()
+                    .filter(Issue::project_id.eq(project.id))
+                    .select(Issue::id),
+            ),
+        )
         .order_by(SupportTicket::created_at.desc())
         .order_by(SupportTicket::id.desc())
         .limit(TICKETS)

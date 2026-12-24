@@ -336,7 +336,11 @@ pub async fn support_file(user: &User, id: u64) -> laravel::Result<Option<Suppor
                 .filter(SupportTicket::id.eq(file.support_ticket_id))
                 .pluck(SupportTicket::issue_id)
                 .await?;
-            let issue = scope.query::<Issue>().filter(Issue::id.is_in(issue_ids)).first().await?;
+            let issue = scope
+                .query::<Issue>()
+                .filter(Issue::id.is_in(issue_ids))
+                .first()
+                .await?;
             match issue {
                 Some(issue) => portal.owns(&issue).await?,
                 None => false,

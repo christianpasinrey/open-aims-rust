@@ -28,12 +28,20 @@ const RUST_ONLY: &[(&str, &str, &str)] = &[
     ("GET", "/projects/{slug}/support", "the support widget (HaTRuM's fork)"),
     ("HEAD", "/projects/{slug}/support", "the support widget (HaTRuM's fork)"),
     ("POST", "/projects/{slug}/support", "the support widget (HaTRuM's fork)"),
-    ("POST", "/projects/{slug}/support/rotate", "the support widget (HaTRuM's fork)"),
+    (
+        "POST",
+        "/projects/{slug}/support/rotate",
+        "the support widget (HaTRuM's fork)",
+    ),
     ("GET", "/support/files/{file}", "the support widget (HaTRuM's fork)"),
     ("HEAD", "/support/files/{file}", "the support widget (HaTRuM's fork)"),
     ("GET", "/widget/v1.js", "the support widget (HaTRuM's fork)"),
     ("HEAD", "/widget/v1.js", "the support widget (HaTRuM's fork)"),
-    ("OPTIONS", "/widget/v1/{key}/tickets", "the support widget (HaTRuM's fork)"),
+    (
+        "OPTIONS",
+        "/widget/v1/{key}/tickets",
+        "the support widget (HaTRuM's fork)",
+    ),
     ("POST", "/widget/v1/{key}/tickets", "the support widget (HaTRuM's fork)"),
     (
         "POST",

@@ -47,10 +47,7 @@ impl WorkspaceOwned for SupportWidget {
         Reference::parent::<Project, _>(SupportWidget::project_id),
         Reference::parent::<Team, _>(SupportWidget::team_id),
     ];
-    const IMMUTABLE: &'static [&'static str] = &[
-        SupportWidget::project_id.name(),
-        SupportWidget::public_key.name(),
-    ];
+    const IMMUTABLE: &'static [&'static str] = &[SupportWidget::project_id.name(), SupportWidget::public_key.name()];
 
     fn in_workspace(workspace_id: u64) -> Condition {
         SupportWidget::workspace_id.eq(workspace_id)
@@ -111,8 +108,9 @@ pub struct SupportTicketFile {
 
 impl WorkspaceOwned for SupportTicketFile {
     const WORKSPACE_ID: Option<Column<Self, u64>> = None;
-    const REFERENCES: &'static [Reference<Self>] =
-        &[Reference::parent::<SupportTicket, _>(SupportTicketFile::support_ticket_id)];
+    const REFERENCES: &'static [Reference<Self>] = &[Reference::parent::<SupportTicket, _>(
+        SupportTicketFile::support_ticket_id,
+    )];
     const IMMUTABLE: &'static [&'static str] = &[SupportTicketFile::support_ticket_id.name()];
 
     fn in_workspace(workspace_id: u64) -> Condition {
