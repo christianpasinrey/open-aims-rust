@@ -95,12 +95,12 @@ async fn saves_versions_and_fills_the_prices_from_the_offer(app: Application) ->
     shown
         .assert_ok()
         .assert_see_html("Para Clínica Ejemplo SL")
-        .assert_see_html("1.200\u{a0}€ en 10 días")
-        .assert_see_html("1.700\u{a0}€");
+        .assert_see_html("1.200&nbsp;€ en 10 días")
+        .assert_see_html("1.700&nbsp;€");
 
     // They follow the offer while it is a draft.
     update!(OfferPackage::query().filter(OfferPackage::id.eq(o.bookings.id)) { price_cents: 99_950_u64 }).await?;
-    page(&app, &o).await?.assert_see_html("999,50\u{a0}€ en 10 días");
+    page(&app, &o).await?.assert_see_html("999,50&nbsp;€ en 10 días");
 
     save_with(&app, &o, &["<h1>Hola</h1>"], json!({ "position": 1 })).await;
     let second = latest(&o).await?;
@@ -373,6 +373,44 @@ async fn quotes_what_was_frozen_on_sending(app: Application) -> laravel::Result<
     save(&app, &o, &["<p>{{paquete:2.precio}} y {{total}}</p>"]).await;
     send(&app, &o).await;
     update!(OfferPackage::query().filter(OfferPackage::id.eq(o.bookings.id)) { price_cents: 1_u64 }).await?;
-    page(&app, &o).await?.assert_see_html("1.200\u{a0}€ y 1.700\u{a0}€");
+    page(&app, &o).await?.assert_see_html("1.200&nbsp;€ y 1.700&nbsp;€");
+    Ok(())
+}
+
+/// A mark is replaced after the slide was checked: the page is checked as the browser gets it.
+#[laravel::test]
+async fn checks_the_slide_again_with_its_marks_filled(app: Application) -> laravel::Result<()> {
+    let o = offers_world(&app).await?;
+    // Inside the SVG that is the `title` of a link. The table closes the SVG, and then it is an image.
+    let payload =
+        r#"<svg><g>{{paquetes}}<style><a title="</style><img src=x onerror=alert(1)>"></a></style></g></svg>"#;
+    let refused = save_with(&app, &o, &[payload], json!({})).await;
+    assert_eq!(refused["isError"], true, "{refused}");
+    save(&app, &o, &["<p>uno</p><!-- {{paquetes}} --><p>dos</p>"]).await;
+    assert_eq!(latest(&o).await?.slide_list()?[0].html, "<p>uno</p><p>dos</p>");
+
+    // Stored before the check existed.
+    let slides = json!([{ "title": "a", "layout": "normal", "html": payload }]).to_string();
+    update!(OfferDeck::query().filter(OfferDeck::offer_id.eq(o.offer.id)) { slides: slides }).await?;
+    page(&app, &o).await?.assert_status(409);
+    Ok(())
+}
+
+#[laravel::test]
+async fn refuses_slides_whose_marks_fill_too_much(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let o = offers_world(&app).await?;
+    let upload = upload_url(&app, &o, &o.w.a.user).await;
+    app.post(upload)
+        .attach("file", Attachment::fake_image("foto.png", 20, 20))
+        .await
+        .assert_created();
+    let image = OfferImage::query().first_or_fail().await?;
+    update!(OfferImage::query().filter(OfferImage::id.eq(image.id)) { size: 2_000_000_u32 }).await?;
+    let one = format!("<img src=\"{{{{imagen:{}}}}}\">", image.id);
+
+    save(&app, &o, &[&one]).await;
+    let refused = save_with(&app, &o, &[&one.repeat(40)], json!({})).await;
+    assert!(mcp::error_text(&refused).contains("too heavy"), "{refused}");
     Ok(())
 }

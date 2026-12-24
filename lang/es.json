@@ -591,5 +591,6 @@
     "There are amounts typed by hand in slide :slides. If they are prices of the offer, use :marks.": "Hay importes escritos a mano en la diapositiva :slides. Si son precios de la oferta, usa :marks.",
     "Slide :number: it needs a `title` and its `html`, both text.": "Diapositiva :number: necesita `title` y su `html`, los dos texto.",
     "Slide :number: the title is longer than 200 characters.": "Diapositiva :number: el título pasa de 200 caracteres.",
-    "Slide :number: `layout` is one of :layouts.": "Diapositiva :number: `layout` es uno de :layouts."
+    "Slide :number: `layout` is one of :layouts.": "Diapositiva :number: `layout` es uno de :layouts.",
+    "The presentation is too heavy with its marks filled: repeat fewer images.": "La presentación pesa demasiado al rellenar sus marcas: repite menos imágenes."
 }

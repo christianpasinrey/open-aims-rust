@@ -105,6 +105,25 @@ impl Facts {
         Ok(embedded)
     }
 
+    /// How many bytes the marks of `html` become: one repeated mark can stand for megabytes. Counting
+    /// stops past `limit`.
+    pub fn weight(&self, html: &str, limit: u64) -> u64 {
+        let mut bytes = 0;
+        for found in MARK.captures_iter(html) {
+            bytes += match image_id(&found[1]) {
+                Some(id) => self
+                    .images
+                    .get(&id)
+                    .map_or(0, |image| u64::from(image.size).div_ceil(3) * 4),
+                None => self.value(&found[1]).map_or(0, |value| value.len() as u64),
+            };
+            if bytes > limit {
+                break;
+            }
+        }
+        bytes
+    }
+
     pub fn fill(&self, html: &str, embedded: &HashMap<u64, String>) -> String {
         MARK.replace_all(html, |found: &Captures<'_>| {
             let value = match image_id(&found[1]) {

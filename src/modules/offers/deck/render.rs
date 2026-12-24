@@ -8,6 +8,7 @@ use laravel::prelude::*;
 use serde_json::{Value, json};
 
 use super::marks::Facts;
+use super::store;
 use crate::core::workspace::Reads;
 use crate::modules::offers::models::{Offer, OfferDeck};
 use crate::theme::Theme;
@@ -21,15 +22,19 @@ pub async fn page(reads: &Reads, offer: &Offer, deck: &OfferDeck) -> laravel::Re
     let theme = laravel::resolve::<Theme>().await?;
     let slides = deck.slide_list()?;
     let facts = Facts::load(reads, offer).await?;
-    let sources: Vec<&str> = slides.iter().map(|slide| slide.html.as_str()).collect();
-    let images = facts.embedded(&sources).await?;
+    // Saved before this check, or the offer changed since: nothing unchecked is shown.
+    let filled = match store::filled(&facts, &slides).await? {
+        Ok(filled) => filled,
+        Err(refusal) => return Err(laravel::abort_with(409, refusal)),
+    };
     let slides: Vec<Value> = slides
         .iter()
-        .map(|slide| {
+        .zip(filled)
+        .map(|(slide, html)| {
             json!({
                 "title": slide.title,
                 "layout": slide.layout,
-                "html": facts.fill(&slide.html, &images),
+                "html": html,
             })
         })
         .collect();

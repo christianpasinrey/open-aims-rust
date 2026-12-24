@@ -10,7 +10,7 @@ use regex::Regex;
 use scraper::node::Element;
 use scraper::{Html, Node, Selector};
 
-const FORBIDDEN: [&str; 24] = [
+const FORBIDDEN: [&str; 28] = [
     "script",
     "iframe",
     "frame",
@@ -34,6 +34,10 @@ const FORBIDDEN: [&str; 24] = [
     "animate",
     "set",
     "plaintext",
+    "xmp",
+    "noembed",
+    "noframes",
+    "title",
     // Reads differently once serialised and parsed again: the way around this kind of check.
     "math",
 ];
@@ -56,8 +60,12 @@ fn parsed(html: &str, slide: usize) -> Result<String, String> {
     let mut page = Html::parse_document(&format!("<!doctype html><html><body>{html}</body></html>"));
     let of_slide = lang::get!("Slide :number", number = slide);
     let mut links = Vec::new();
+    let mut comments = Vec::new();
     for node in page.tree.nodes() {
         let Node::Element(element) = node.value() else {
+            if node.value().is_comment() {
+                comments.push(node.id());
+            }
             continue;
         };
         check(element, &of_slide)?;
@@ -71,6 +79,11 @@ fn parsed(html: &str, slide: usize) -> Result<String, String> {
         }
         if tag == "a" {
             links.push(node.id());
+        }
+    }
+    for id in comments {
+        if let Some(mut comment) = page.tree.get_mut(id) {
+            comment.detach();
         }
     }
     for id in links {

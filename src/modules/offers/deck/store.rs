@@ -25,6 +25,8 @@ const MAX_IMAGES: u64 = 20;
 /// More than this does not fit on a slide at a readable size.
 const MAX_WORDS: usize = 150;
 const MAX_BYTES: usize = 1_500_000;
+/// With its marks filled: every image an offer takes, once each, and some room.
+const MAX_FILLED_BYTES: u64 = 64 * 1024 * 1024;
 /// Versions kept besides the one the client sees.
 const KEEP: u32 = 15;
 /// Told from the file's bytes, never from its name: no SVG, no HTML.
@@ -276,7 +278,8 @@ fn checked(slides: Vec<Slide>, css: Option<&str>) -> Result<(Vec<Slide>, Option<
 
 async fn ensure_marks(reads: &Reads, offer: &Offer, slides: &[Slide]) -> laravel::Result<()> {
     let html: String = slides.iter().map(|slide| format!("{}\n", slide.html)).collect();
-    let unknown = Facts::load(reads, offer).await?.unknown(&html);
+    let facts = Facts::load(reads, offer).await?;
+    let unknown = facts.unknown(&html);
     if !unknown.is_empty() {
         let marks: Vec<String> = unknown.iter().map(|mark| format!("{{{{{mark}}}}}")).collect();
         invalid!(slides => lang::get!(
@@ -285,5 +288,24 @@ async fn ensure_marks(reads: &Reads, offer: &Offer, slides: &[Slide]) -> laravel
             marks = marks.join(", ")
         ));
     }
+    if let Err(refusal) = filled(&facts, slides).await? {
+        invalid!(slides => refusal);
+    }
     Ok(())
+}
+
+/// The slides with their marks filled, checked again: a table put inside an SVG changes how a browser
+/// reads what comes after it.
+pub(super) async fn filled(facts: &Facts, slides: &[Slide]) -> laravel::Result<Result<Vec<String>, String>> {
+    let sources: Vec<&str> = slides.iter().map(|slide| slide.html.as_str()).collect();
+    if facts.weight(&sources.concat(), MAX_FILLED_BYTES) > MAX_FILLED_BYTES {
+        return Ok(Err(lang::get!(
+            "The presentation is too heavy with its marks filled: repeat fewer images."
+        )));
+    }
+    let images = facts.embedded(&sources).await?;
+    Ok((1..)
+        .zip(sources)
+        .map(|(number, source)| html::clean(&facts.fill(source, &images), number))
+        .collect())
 }
