@@ -1088,7 +1088,7 @@ struct Grant {
 
 /// An OAuth client and an access + refresh token pair issued to `user`.
 async fn issue_grant(app: &Application, user: &User) -> laravel::Result<Grant> {
-    use app::oauth::models::Client;
+    use app::oauth::models::OAuthClient;
     use app::oauth::tokens::{self, Approval};
     use base64::Engine as _;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -1100,7 +1100,7 @@ async fn issue_grant(app: &Application, user: &User) -> laravel::Result<Grant> {
         .await;
     registered.assert_ok();
     let client_id = registered.json()["client_id"].as_str().unwrap().to_owned();
-    let client = Client::find(client_id.clone()).await?.expect("the client");
+    let client = OAuthClient::find(client_id.clone()).await?.expect("the client");
     let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(GRANT_VERIFIER.as_bytes()));
     let code = tokens::create_code(Approval {
         client: &client,

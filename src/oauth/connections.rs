@@ -11,11 +11,11 @@ use std::collections::{HashMap, HashSet};
 use laravel::db;
 use laravel::time::Timestamp;
 
-use super::models::{AccessToken, AuthCode, Client, RefreshToken};
+use super::models::{AccessToken, AuthCode, OAuthClient, RefreshToken};
 use super::tokens;
 
 pub struct ConnectedClient {
-    pub client: Client,
+    pub client: OAuthClient,
     /// How many live grants the client holds.
     pub grants: usize,
     pub scope: String,
@@ -53,8 +53,8 @@ pub async fn connected_clients(user_id: u64) -> laravel::Result<Vec<ConnectedCli
     }
 
     let mut clients = by_id(
-        Client::query()
-            .filter(Client::id.is_in(latest.iter().map(|grant| grant.client_id.clone()).collect::<Vec<_>>()))
+        OAuthClient::query()
+            .filter(OAuthClient::id.is_in(latest.iter().map(|grant| grant.client_id.clone()).collect::<Vec<_>>()))
             .get()
             .await?,
         |client| client.id.clone(),

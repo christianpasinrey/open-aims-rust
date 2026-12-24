@@ -48,7 +48,7 @@ use app::modules::projects::lifecycle::trash_project;
 use app::modules::projects::models::{Project, ProjectLabel, ProjectMilestone};
 use app::modules::teams::models::{Label, Team, WorkflowState};
 use app::modules::workspaces::models::{Workspace, WorkspaceMember};
-use app::oauth::models::Client as OAuthClient;
+use app::oauth::models::OAuthClient;
 use app::oauth::tokens::{self, Approval};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};

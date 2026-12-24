@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use subtle::ConstantTimeEq;
 use url::Url;
 
-use super::models::Client;
+use super::models::OAuthClient;
 use super::tokens::{self, Approval, CodeExchange, Issued, Requester};
 use super::{ADVERTISED_SCOPE, ErrorKind, OAuthError, issuer, no_store, normalise_scope, pkce, redirect_uri};
 use crate::models::User;
@@ -93,7 +93,7 @@ pub async fn register(request: Request) -> laravel::Result<Response> {
         ));
     };
 
-    let client = create!(Client {
+    let client = create!(OAuthClient {
         id: laravel::str::uuid().to_string(),
         name: name,
         redirect_uris: laravel::db::Json(redirect_uris),
@@ -121,7 +121,7 @@ pub async fn show(Authenticated(user): Authenticated<User>, request: Request) ->
         ));
     };
     let client = match params.get("client_id") {
-        Some(id) => Client::find(id.clone()).await?.filter(Client::is_active),
+        Some(id) => OAuthClient::find(id.clone()).await?.filter(OAuthClient::is_active),
         None => None,
     };
     let Some(client) = client else {
@@ -204,7 +204,7 @@ pub async fn store(
             laravel::lang::get!("This authorization request has expired. Start again from the application."),
         ));
     };
-    let Some(client) = Client::find(pending.client_id.clone()).await?.filter(Client::is_active) else {
+    let Some(client) = OAuthClient::find(pending.client_id.clone()).await?.filter(OAuthClient::is_active) else {
         return Err(laravel::abort_with(
             400,
             laravel::lang::get!("The client is not registered."),
@@ -365,7 +365,7 @@ fn error_params(error: &OAuthError) -> [(&'static str, &'static str); 2] {
 
 /// The framework's `Error` page (status 400, no link onwards) for a malformed authorization
 /// request from a known client. It names the client and where it would have sent the user.
-fn request_error_page(client: &Client, redirect_uri: &str, error: &OAuthError) -> Response {
+fn request_error_page(client: &OAuthClient, redirect_uri: &str, error: &OAuthError) -> Response {
     let origin = redirect_origin(redirect_uri);
     let message = format!(
         "“{}” sent an invalid authorization request ({}: {}). It would have returned you to {origin}. \
@@ -482,7 +482,7 @@ async fn known_client(client_id: Option<&String>) -> laravel::Result<Result<(), 
     let Some(client_id) = client_id.filter(|id| !id.is_empty()) else {
         return Ok(Err(ErrorKind::InvalidRequest.with("The client_id field is required.")));
     };
-    let known = Client::find(client_id.clone())
+    let known = OAuthClient::find(client_id.clone())
         .await?
         .is_some_and(|client| client.is_active());
 

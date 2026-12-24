@@ -9,7 +9,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use sha2::{Digest, Sha256};
 
-use super::models::{AccessToken, AuthCode, Client, RefreshToken};
+use super::models::{AccessToken, AuthCode, OAuthClient, RefreshToken};
 use super::{ErrorKind, OAuthError, SCOPE, personal_tokens, pkce};
 use crate::models::User;
 
@@ -47,7 +47,7 @@ pub struct Requester {
 
 /// What the consent screen approved: the code is bound to all of it.
 pub struct Approval<'a> {
-    pub client: &'a Client,
+    pub client: &'a OAuthClient,
     pub user_id: u64,
     pub redirect_uri: &'a str,
     pub code_challenge: &'a str,
@@ -350,7 +350,7 @@ async fn revoke_grants(refresh: Condition, access: Condition) -> laravel::Result
 }
 
 async fn is_active_client(client_id: &str) -> laravel::Result<bool> {
-    Ok(Client::find(client_id.to_owned())
+    Ok(OAuthClient::find(client_id.to_owned())
         .await?
         .is_some_and(|client| client.is_active()))
 }

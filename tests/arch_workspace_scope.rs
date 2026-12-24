@@ -38,7 +38,7 @@ use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowS
 use app::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
 use app::modules::views::models::IssueView;
 use app::modules::workspaces::models::{Workspace, WorkspaceInvitation, WorkspaceJoinRequest, WorkspaceMember};
-use app::oauth::models::{AccessToken, AuthCode, Client, PersonalToken, RefreshToken};
+use app::oauth::models::{AccessToken, AuthCode, OAuthClient, PersonalToken, RefreshToken};
 use laravel::model::Model;
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
 use syn::spanned::Spanned;
@@ -345,7 +345,7 @@ fn classification() -> (Classified, Classified, Classified) {
         ]),
         BTreeMap::from([
             unowned::<User>("an account, which belongs to workspaces through workspace_members"),
-            unowned::<Client>(oauth),
+            unowned::<OAuthClient>(oauth),
             unowned::<AuthCode>(oauth),
             unowned::<AccessToken>(oauth),
             unowned::<RefreshToken>(oauth),
@@ -691,7 +691,7 @@ fn raw_sql_on_an_owned_table_the_schema_cannot_tie_to_a_workspace_is_flagged() {
 #[test]
 fn creating_unowned_models_is_allowed() {
     assert_quiet(
-        "let client = create!(Client { name: input.name, redirect_uris: uris }).await?;
+        "let client = create!(OAuthClient { name: input.name, redirect_uris: uris }).await?;
 let code = create!(crate::oauth::models::AuthCode {
     client_id: client.id,
 })
@@ -712,16 +712,16 @@ fn creating_owned_unknown_or_expression_targets_is_denied() {
         ("let widget = create!(Widget { name: \"x\" }).await?;", "create!(Widget"),
         ("let row = create!(draft { name: \"x\" }).await?;", "create!(draft"),
         (
-            "let row = create!(Client::factory() { name: \"x\" }).await?;",
-            "create!(Client::factory()",
+            "let row = create!(OAuthClient::factory() { name: \"x\" }).await?;",
+            "create!(OAuthClient::factory()",
         ),
         (
-            "let row = create!(Client::<Hidden> { name: \"x\" }).await?;",
-            "create!(Client::<Hidden>",
+            "let row = create!(OAuthClient::<Hidden> { name: \"x\" }).await?;",
+            "create!(OAuthClient::<Hidden>",
         ),
         (
-            "let rows = create!([Client { name: \"a\" }, Issue { title: \"b\" }]).await?;",
-            "create!([Client",
+            "let rows = create!([OAuthClient { name: \"a\" }, Issue { title: \"b\" }]).await?;",
+            "create!([OAuthClient",
         ),
         (
             "let rows = User::insert(row!([Team { name: \"a\" }])).await?;",
@@ -1182,8 +1182,8 @@ fn an_unowned_create_must_not_create_owned_rows_through_its_body() {
         assert_flags(source, &[("create-literal", line)]);
     }
     assert_quiet(
-        "let token = create!(AccessToken { client: Client { name: \"x\" }, scopes: (Scopes { all: true }) }).await?;
-let codes = create!(Client { codes: [AuthCode { code: \"a\" }, AuthCode { code: \"b\" }] }).await?;",
+        "let token = create!(AccessToken { client: OAuthClient { name: \"x\" }, scopes: (Scopes { all: true }) }).await?;
+let codes = create!(OAuthClient { codes: [AuthCode { code: \"a\" }, AuthCode { code: \"b\" }] }).await?;",
     );
 }
 
@@ -1193,7 +1193,7 @@ fn an_unowned_model_must_not_relate_to_owned_models() {
     let mut sources = sources(root);
     sources.insert(
         "src/oauth/extra.rs".into(),
-        "#[model(table = \"oauth_clients\")]\npub struct Client {\n    pub id: u64,\n    #[has_many]\n    pub issues: HasMany<Issue>,\n    #[has_many]\n    pub tokens: HasMany<AccessToken>,\n}\n"
+        "#[model(table = \"oauth_clients\")]\npub struct OAuthClient {\n    pub id: u64,\n    #[has_many]\n    pub issues: HasMany<Issue>,\n    #[has_many]\n    pub tokens: HasMany<AccessToken>,\n}\n"
             .into(),
     );
 
@@ -1203,7 +1203,7 @@ fn an_unowned_model_must_not_relate_to_owned_models() {
         .map(|v| v.subject)
         .collect::<Vec<_>>();
 
-    assert_eq!(flagged, vec!["Client::issues".to_owned()]);
+    assert_eq!(flagged, vec!["OAuthClient::issues".to_owned()]);
     assert!(
         unowned_models(&self::sources(root), &schema(root))
             .iter()
