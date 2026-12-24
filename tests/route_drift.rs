@@ -183,6 +183,8 @@ const RUST_ONLY: &[(&str, &str, &str)] = &[
     ("POST", "/agents/{agent}/revoke", "agents (HaTRuM's fork)"),
     ("DELETE", "/agents/{agent}", "agents (HaTRuM's fork)"),
     ("PUT", "/agents-instructions", "agents (HaTRuM's fork)"),
+    ("GET", "/changes", "the change map (HaTRuM's fork)"),
+    ("HEAD", "/changes", "the change map (HaTRuM's fork)"),
     ("GET", "/decide", "the review of the work (HaTRuM's fork)"),
     ("HEAD", "/decide", "the review of the work (HaTRuM's fork)"),
     (

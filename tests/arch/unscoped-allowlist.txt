@@ -14,3 +14,4 @@ src/modules/offers/deck/mod.rs :: hidden-source :: include_str!("../../../../res
 src/modules/offers/deck/render.rs :: hidden-source :: include_bytes!("../../../../resources/decks/geist.woff2") :: the font of the slides, no Rust
 src/modules/offers/deck/html.rs :: pivot-write :: comment.detach() :: takes a comment out of a parsed slide; no database
 src/modules/support/widget.rs :: hidden-source :: include_str!("../../../resources/widget/aims-widget-v1.js") :: the script a client's page loads, no Rust
+src/modules/changes/sync.rs :: query-entry :: GithubInstallation::query() :: the backfill command goes through the installations of every workspace, each through its own door

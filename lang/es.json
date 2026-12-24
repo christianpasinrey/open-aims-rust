@@ -898,6 +898,19 @@
     "Variant :letter of :identifier. Make your own version, different from the others; one will be chosen by seeing them work.": "Variante :letter de :identifier. Haz tu propia versión, distinta de las demás; se elegirá una viéndolas funcionar.",
     "Chosen as the winning variant: :why": "Elegida como variante ganadora: :why",
     "You are an agent: ask for work with issues-next, ask with issues-ask and follow the instructions they give you.": "Eres un agente: pide trabajo con issues-next, pregunta con issues-ask y sigue las instrucciones que te devuelve.",
-    "Work on the branch `branch`, so the pull request links itself. Leave with issues-resources the URL to try it (kind \"probar\") and the designs (kind \"diseno\") as soon as you have them. Hand it in with issues-submit (summary, link to try it and evidence per criterion); do not mark it as done yourself.": "Trabaja en la rama `branch`, para que el pull request se vincule solo. Deja con issues-resources la URL para probarlo (kind \"probar\") y los diseños (kind \"diseno\") en cuanto los tengas. Entrégala con issues-submit (resumen, enlace para probarlo y evidencia por criterio); no la des tú por hecha.",
-    "Multipart POST with the field `file` (png, jpg, webp, gif, mp4, webm, mov; up to 200 MB) and an optional `caption`, with your same token.": "POST multipart, campo `file` (png, jpg, webp, gif, mp4, webm, mov; hasta 200 MB) y `caption` opcional, con tu mismo token."
+    "Work on the branch `branch`: the pull request links itself and issues-changes tells what it touched. Leave with issues-resources the URL to try it (kind \"probar\") and the designs (kind \"diseno\") as soon as you have them. Hand it in with issues-submit (summary, link to try it and evidence per criterion); do not mark it as done yourself.": "Trabaja en la rama `branch`: el pull request se vincula solo e issues-changes dice qué tocó. Deja con issues-resources la URL para probarlo (kind \"probar\") y los diseños (kind \"diseno\") en cuanto los tengas. Entrégala con issues-submit (resumen, enlace para probarlo y evidencia por criterio); no la des tú por hecha.",
+    "Multipart POST with the field `file` (png, jpg, webp, gif, mp4, webm, mov; up to 200 MB) and an optional `caption`, with your same token.": "POST multipart, campo `file` (png, jpg, webp, gif, mp4, webm, mov; hasta 200 MB) y `caption` opcional, con tu mismo token.",
+    "GitHub is not connected to this workspace, so the change map has no data. Connect it in the workspace settings, under GitHub.": "GitHub no está conectado a este espacio de trabajo, así que el mapa de cambios no tiene datos. Se conecta en los ajustes del espacio, en GitHub.",
+    "No pull requests in the last :days days. Repositories connected: :repos.": "No hay pull requests en los últimos :days días. Repositorios conectados: :repos.",
+    "Last :days days: pull requests: :total, open: :open.": "Últimos :days días: pull requests: :total, abiertos: :open.",
+    "No open branches collide.": "Ninguna rama abierta choca con otra.",
+    "Collisions between open branches: :count.": "Choques entre ramas abiertas: :count.",
+    "Most movement: :modules.": "Más movimiento: :modules.",
+    ":identifier has no linked pull request, so what it touched is not known.": ":identifier no tiene ningún pull request vinculado, así que no se sabe qué tocó.",
+    ":identifier: pull requests: :pulls, files: :files (:modules).": ":identifier: pull requests: :pulls, ficheros: :files (:modules).",
+    "It changes code without touching any test.": "Cambia código sin tocar ningún test.",
+    "Test files touched: :count.": "Ficheros de test tocados: :count.",
+    "It does not collide with other open branches.": "No choca con otras ramas abiertas.",
+    "Open pull requests it collides with: :count.": "Pull requests abiertos con los que choca: :count.",
+    "The files of some pull request are still being read.": "Aún se están leyendo los ficheros de algún pull request."
 }

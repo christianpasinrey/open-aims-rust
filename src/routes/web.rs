@@ -10,6 +10,7 @@ use crate::http::handlers::{
 };
 use crate::http::middleware::{require_password, resolve_workspace};
 use crate::modules::agents::routes as agents;
+use crate::modules::changes::routes as changes;
 use crate::modules::clients::routes as clients;
 use crate::modules::cycles::routes as cycles;
 use crate::modules::favourites::routes as favourites;
@@ -82,6 +83,7 @@ pub fn routes(route: &mut Router) {
         support::routes(route);
         agents::routes(route);
         review::routes(route);
+        changes::routes(route);
         cycles::routes(route);
         favourites::routes(route);
         views::routes(route);

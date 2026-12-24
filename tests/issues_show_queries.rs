@@ -125,8 +125,9 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
     // task 5.10: the GitHub panel reads the legacy rows, the links, their branches, pull requests
     // and repositories, and the picker's branches, pull requests and repositories. 40 with the fork's
     // epic picker.
-    // One of them asks whether the issue came from a support form; seven more, for its review.
-    assert_eq!(one, 48, "the page runs {one} queries");
+    // One of them asks whether the issue came from a support form; seven more, for its review; one, what its
+    // pull requests touched.
+    assert_eq!(one, 49, "the page runs {one} queries");
     eprintln!("GET /issues/AAA-1 with every section filled: {one} queries");
     Ok(())
 }

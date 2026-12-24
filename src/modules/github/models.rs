@@ -221,6 +221,15 @@ pub struct GithubPullRequest {
     pub closed_at: Option<Timestamp>,
     #[serde(serialize_with = "crate::models::php_date::serialize")]
     pub merged_at: Option<Timestamp>,
+    /// The commit its files were read at (`modules/changes`).
+    pub files_synced_sha: Option<String>,
+    #[default]
+    pub files_synced_merged: bool,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub files_synced_at: Option<Timestamp>,
+    /// GitHub lists 3000 files at most.
+    #[default]
+    pub files_truncated: bool,
     #[serde(serialize_with = "crate::models::php_date::serialize")]
     pub created_at: Option<Timestamp>,
     #[serde(serialize_with = "crate::models::php_date::serialize")]

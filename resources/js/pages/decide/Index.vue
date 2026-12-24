@@ -7,7 +7,7 @@ import {
     Scale,
     Trophy,
 } from 'lucide-vue-next';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import DeliveryCard from '@/components/review/DeliveryCard.vue';
 import IdeasPanel from '@/components/review/IdeasPanel.vue';
 import type { Idea } from '@/components/review/IdeasPanel.vue';
@@ -29,7 +29,7 @@ type Question = {
 type Review = Delivery & {
     links: WorkLink[];
     issue: { identifier: string; title: string; appetite: string | null };
-    changes?: {
+    changes: {
         files: number;
         modules: string[];
         untested: boolean;
@@ -109,11 +109,14 @@ function hours(h: number | null): string {
     return h < 48 ? `${h} h` : `${Math.round(h / 24)} d`;
 }
 
-const total =
-    props.questions.reduce((n, q) => n + Math.max(1, q.items.length), 0) +
-    props.reviews.length +
-    props.comparisons.length +
-    props.ideas.length;
+// Computed: the page stays while what waits is decided one by one.
+const total = computed(
+    () =>
+        props.questions.reduce((n, q) => n + Math.max(1, q.items.length), 0) +
+        props.reviews.length +
+        props.comparisons.length +
+        props.ideas.length,
+);
 </script>
 
 <template>
@@ -355,7 +358,13 @@ const total =
                                 data-test="review-changes"
                             >
                                 <span
-                                    >Tocó {{ r.changes.files }} ficheros ·
+                                    >Tocó {{ r.changes.files }}
+                                    {{
+                                        r.changes.files === 1
+                                            ? 'fichero'
+                                            : 'ficheros'
+                                    }}
+                                    ·
                                     <span class="font-mono">{{
                                         r.changes.modules.join(', ')
                                     }}</span></span
@@ -366,7 +375,10 @@ const total =
                                     >sin tests</span
                                 >
                                 <span v-else-if="r.changes.tests"
-                                    >{{ r.changes.tests }} tests</span
+                                    >{{ r.changes.tests }}
+                                    {{
+                                        r.changes.tests === 1 ? 'test' : 'tests'
+                                    }}</span
                                 >
                                 <span
                                     v-if="r.changes.collisions"

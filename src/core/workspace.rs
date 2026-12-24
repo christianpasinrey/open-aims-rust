@@ -29,6 +29,7 @@ use laravel::time::{SignedDuration, Timestamp};
 use crate::core::text::slug;
 use crate::models::User;
 use crate::modules::agents::models::AgentProfile;
+use crate::modules::changes::models::PullRequestFile;
 use crate::modules::clients::models::{Client, ClientInvitation, ClientTeam};
 use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::favourites::models::UserFavourite;
@@ -3487,6 +3488,7 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<Delivery>(),
     owned_table::<Decision>(),
     owned_table::<IssueQuestion>(),
+    owned_table::<PullRequestFile>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.

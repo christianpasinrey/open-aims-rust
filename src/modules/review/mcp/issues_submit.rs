@@ -9,7 +9,9 @@ use crate::modules::issues::mcp::lookup::{Guess, named_by_text, not_found_since_
 use crate::modules::issues::resources::{TRY, links_of};
 use crate::modules::review::criteria;
 use crate::modules::review::deliveries::{Claim, Submission, submit};
-use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
+use crate::modules::workspaces::mcp::resolve::{
+    WORKSPACE_SLUG_DESCRIPTION, require_editor, resolve_workspace, workspace_slug,
+};
 
 const DESCRIPTION: &str = "Hand in your work on an issue for human review — instead of marking it done yourself. Give a `summary` of what you did, a `preview_url` where it can be tried, and `evidence`: for each acceptance criterion (by id or exact text, see issues-next) whether it is met and the proof (test output, what to click…). The issue goes \"in review\" and leaves your queue; a human approves it (it is completed) or returns it with feedback (issues-next gives it back). Screenshots, mockups and videos: upload them afterwards with the `upload` command it returns. Spanish `summary` in the reply.";
 
@@ -68,6 +70,10 @@ const HOW: &str = "Multipart POST with the field `file` (png, jpg, webp, gif, mp
 async fn issues_submit(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
     let args = validate(&IssuesSubmit, arguments)?;
+    let share_with_client = args.get("share_with_client").is_some_and(php_bool);
+    if share_with_client {
+        require_editor(&ws)?;
+    }
     let text = |field: &str| args.get(field).map(php_string).unwrap_or_default();
     let evidence = args
         .items("evidence")
@@ -88,7 +94,7 @@ async fn issues_submit(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         summary: text("summary"),
         preview_url: args.filled("preview_url").map(php_string),
         evidence,
-        share_with_client: args.get("share_with_client").is_some_and(php_bool),
+        share_with_client,
     };
     let delivery = submit(&ws, &named.issue, &submission)
         .await

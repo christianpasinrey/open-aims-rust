@@ -27,12 +27,25 @@ fn assert_same(actual: &Value, expected: &Value, what: &str) {
     );
 }
 
+const DOCUMENTATION: &str = "aims://guides/documentation";
+
+/// The guides that send to the change map of HaTRuM's fork (D160).
+const FROM_THE_FORK: [&str; 2] = [DOCUMENTATION, "aims://guides/graphs"];
+
 #[laravel::test]
 async fn the_lists_match_php(app: Application) -> laravel::Result<()> {
     let user = user_in_workspace().await?;
 
-    let resources = rpc(&app, &user, "resources/list", json!({})).await;
-    assert_same(&resources, &fixture("mcp-resources-list.json"), "resources/list");
+    let mut resources = rpc(&app, &user, "resources/list", json!({})).await;
+    let mut expected = fixture("mcp-resources-list.json");
+    for list in [&mut resources, &mut expected] {
+        for resource in list["resources"].as_array_mut().unwrap() {
+            if FROM_THE_FORK.contains(&resource["uri"].as_str().unwrap()) {
+                resource.as_object_mut().unwrap().shift_remove("description");
+            }
+        }
+    }
+    assert_same(&resources, &expected, "resources/list");
     let prompts = rpc(&app, &user, "prompts/list", json!({})).await;
     assert_same(&prompts, &fixture("mcp-prompts-list.json"), "prompts/list");
 
@@ -48,6 +61,11 @@ async fn every_guide_reads_as_in_php(app: Application) -> laravel::Result<()> {
 
     for guide in guides {
         let actual = rpc(&app, &user, "resources/read", json!({ "uri": guide["uri"] })).await;
+        if guide["uri"] == DOCUMENTATION {
+            let text = actual["contents"][0]["text"].as_str().unwrap();
+            assert!(text.contains("the change map draws itself"), "{text}");
+            continue;
+        }
         assert_same(&actual, &guide["result"], guide["uri"].as_str().unwrap());
     }
 

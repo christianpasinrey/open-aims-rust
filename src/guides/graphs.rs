@@ -5,7 +5,7 @@ use super::Guide;
 pub(super) const GUIDE: Guide = Guide {
     name: "graphs-guide",
     title: "AIMS code graphs",
-    description: "What code graphs are, how they merge into the workspace map, the workflow to follow (graphs-schema → graphs-attach planned → graphs-impact → graphs-attach implemented) and how canonical keys are built. The full field and vocabulary reference is the graphs-schema tool.",
+    description: "Optional: which files work touches is already read from GitHub (issues-changes, changes-map). What code graphs are, how they merge into the workspace map, the workflow to follow (graphs-schema → graphs-attach planned → graphs-impact → graphs-attach implemented) and how canonical keys are built. The full field and vocabulary reference is the graphs-schema tool.",
     uri: "aims://guides/graphs",
     text: TEXT,
 };

@@ -2847,7 +2847,6 @@ From `HaTRuM/project-manager` at `5a676da`: 23 new MCP tools and nine that take 
 - **D141, who may.** Teams, labels, workspace, invitations and requests: owners and admins. Trash and restore: everyone but guests. Delete for good: owners and admins. The rest as on the web, guests included.
 - **Stricter than the fork:** `cycles-update` refuses an end before the start and a day the column cannot hold; `initiatives-update` refuses a parent that hangs from the initiative (read before the write, as D135); `initiatives-projects` and `backlog-reorder` change all or nothing.
 - **The last day of a sprint.** For `cycles-get`, `cycles-list` and the tools that take `current`, a sprint is current during its whole last day. The pages still say it is past (see phase 3, "Known and kept").
-- **Waiting for their phase:** `briefing`, `plan-get`, `stories-save` and the client texts (5); the acceptance-criteria table, `appetite`, variants and the agents' part of `current` (7); `issues-changes` and the guides that name it (8).
 
 ## HaTRuM's fork, phase 5: clients and offers
 
@@ -2863,7 +2862,6 @@ From `HaTRuM/project-manager` at `5a676da`: the clients of a workspace, their pr
 - **D149, the assistant's tools.** 18 more: `clients-*`, `offers-*`, `plan-*`, `briefing` and `stories-save`. `offers-send` needs the exact number as well as `confirm: true`; `clients-invite`, `clients-revoke-contact` and `offers-packages-remove` need `confirm: true`. Tools that change several things resolve them all before writing.
 - **Thread stack (revises m8 of B10).** `src/main.rs` sets `RUST_MIN_STACK` to 8 MiB before any thread starts, unless the environment sets it. In a debug build `stories-save` overflowed the default 2 MiB and the overflow ended the whole server; the suites did not see it because they run with 4 MiB.
 - **Known and kept:** comments shared with a client stay visible to the next one if the project changes hands, or if the issue moves to another client's project.
-- **Waiting for their phase:** the deliveries and verdicts of the portal's task page (7).
 
 ## HaTRuM's fork, phase 6: support widget
 
@@ -2883,4 +2881,13 @@ From `HaTRuM/project-manager` at `5a676da`: agents as members of the workspace, 
 - **D155, an agent's webhook.** Signed with the agent's secret and sent from the queue. The address is resolved once, checked to be public, and that same address is the one called, so a name cannot answer something else the second time.
 - **D156, one answer to each delivery, question and round of variants.** Each is decided with its row or its issue locked. The second person gets a refusal, not a second decision. Only people decide: the tools that do it refuse an agent. The letters of variants are picked under the intent's lock.
 - **D157, what stays inside.** Ideas and variants are never in the client's portal, and a contact cannot comment on them. The address of a delivery's file includes the delivery, so a file is only served through the one it belongs to. A variant leaves only its "created" activity.
-- **D158, guests do not review.** They cannot decide nor add files to a delivery, on the web or over MCP. The fork let them add files.
+- **D158, guests do not review.** They cannot decide nor add files to a delivery, on the web or over MCP. A guest may hand in work, but not show it to the client while doing so. The fork let them do both.
+
+## HaTRuM's fork, phase 8: change map
+
+From `HaTRuM/project-manager` at `5a676da`: what each pull request touches, read from GitHub instead of drawn by whoever does the work.
+
+- **D159, when GitHub is asked.** A webhook delivery only marks the pull request as due: with a head commit not read yet, or once when it is merged. The reading is a job, so a slow answer does not hold the webhook. It opens the workspace of the row it reads (`CurrentWorkspace::for_system`), which makes `changes/sync.rs` the fifth module with that door. A refused reading keeps the files there were. More than 3000 files, GitHub's limit, or a page that fails leaves the list marked as incomplete.
+- **D160, our guides say more than PHP's.** The guides on documenting and on graphs, and the server's instructions, send agents to `issues-changes` and `changes-map`, and call the graph optional. The fixtures from PHP still hold everything else.
+- **D161, one rule for collisions.** Two open pull requests collide when they touch the same file of the same repository and are not work of one issue, its variants included. The issue page, "To decide", the map and the tools share it. Lockfiles and generated files do not count.
+- **D162, guests do not see it.** The map names issues and branches of every project, so the page sends a guest to `/map` and the tools refuse them.

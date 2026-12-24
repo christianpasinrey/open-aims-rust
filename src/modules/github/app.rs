@@ -36,6 +36,8 @@ pub const INSTALLATION_PAGES: usize = 5;
 pub const PULL_PAGES: usize = 5;
 pub const BRANCH_PAGES: usize = 10;
 pub const REPO_PAGES: usize = 50;
+/// GitHub lists the first 3000 files of a pull request.
+const FILE_PAGES: usize = 30;
 
 fn config() -> GithubApp {
     laravel::config().section::<GithubApp>().clone()
@@ -273,6 +275,35 @@ pub async fn get_pull(installation_id: u64, owner: &str, repo: &str, number: u64
     answer("get pull request", request(url, &token))
         .await
         .filter(|pull| pull.is_object() || pull.is_array())
+}
+
+pub struct PullFiles {
+    pub files: Vec<Value>,
+    /// Some are missing: there are more than GitHub lists, or a later page failed.
+    pub truncated: bool,
+}
+
+/// The files a pull request touches; `None` when GitHub answers nothing.
+pub async fn list_pull_files(installation_id: u64, owner: &str, repo: &str, number: u32) -> Option<PullFiles> {
+    let url = format!("{}/pulls/{number}/files", repo_url(owner, repo)?);
+    let token = installation_token(installation_id).await?;
+    let mut files = Vec::new();
+    for page in 1..=FILE_PAGES {
+        let paged = format!("{url}?per_page={PER_PAGE}&page={page}");
+        let Some(body) = answer("list pull request files", request(paged, &token)).await else {
+            return (page > 1).then_some(PullFiles { files, truncated: true });
+        };
+        let batch = array(body);
+        let last = batch.len() < PER_PAGE;
+        files.extend(batch);
+        if last {
+            return Some(PullFiles {
+                files,
+                truncated: false,
+            });
+        }
+    }
+    Some(PullFiles { files, truncated: true })
 }
 
 /// What GitHub says of an installation (PHP's `fetchInstallationMeta`).

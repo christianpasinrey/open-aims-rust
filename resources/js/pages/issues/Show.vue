@@ -55,6 +55,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { useFavourites } from '@/composables/useFavourites';
+import type { IssueChanges } from '@/components/review/ChangesPanel.vue';
+import ChangesPanel from '@/components/review/ChangesPanel.vue';
 import type { IssueReview } from '@/components/review/IntentPanel.vue';
 import IntentPanel from '@/components/review/IntentPanel.vue';
 import QuestionsPanel from '@/components/review/QuestionsPanel.vue';
@@ -255,6 +257,7 @@ const props = defineProps<{
     relations?: Relations;
     support_ticket?: SupportTicketInfo | null;
     review?: IssueReview;
+    changes?: IssueChanges | null;
 }>();
 
 type FeedItem =
@@ -750,6 +753,8 @@ function fmtBytes(bytes: number | null): string {
                         :identifier="issue.identifier"
                         :review="review"
                     />
+
+                    <ChangesPanel v-if="changes" :changes="changes" />
 
                     <!-- Plan (uploaded by Claude via MCP) -->
                     <section class="mt-10">
