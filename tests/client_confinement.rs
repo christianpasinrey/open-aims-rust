@@ -15,7 +15,7 @@ use support::clients_world::clients_world;
 use support::join;
 
 /// The portal and the person's own account.
-const OPEN: [&str; 13] = [
+const OPEN: [&str; 14] = [
     "/portal",
     "/logout",
     "/settings/profile",
@@ -29,11 +29,15 @@ const OPEN: [&str; 13] = [
     "/user/two-factor-qr-code",
     "/user/two-factor-secret-key",
     "/user/two-factor-recovery-codes",
+    // Its handler tells which contact may see it (`tests/support_widget.rs`).
+    "/support/files/{file}",
 ];
 const OPEN_PREFIXES: [&str; 2] = ["/portal/", "/email/"];
 
 /// No session is read there, so a contact is a stranger like any other.
-const SESSIONLESS: [&str; 8] = [
+const SESSIONLESS: [&str; 10] = [
+    "/widget/v1.js",
+    "/widget/v1/{key}/tickets",
     "/api/offers/{offer}/images",
     "/up",
     "/mcp",
