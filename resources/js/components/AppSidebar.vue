@@ -32,6 +32,8 @@ import {
     Target,
     Trash2,
     Layers,
+    Bot,
+    Scale,
     Star,
 } from 'lucide-vue-next';
 import { favouriteLink } from '@/lib/safeHref';
@@ -257,6 +259,8 @@ type SearchItem = {
 };
 const staticPages: SearchItem[] = [
     { label: 'Bandeja', href: '/inbox', kind: 'Page' },
+    { label: 'Para decidir', href: '/decide', kind: 'Page' },
+    { label: 'Equipo y agentes', href: '/agents', kind: 'Page' },
     { label: 'Mis tareas', href: '/issues?assignee=me', kind: 'Page' },
     { label: 'Proyectos', href: '/projects', kind: 'Page' },
     { label: 'Clientes', href: '/clients', kind: 'Page' },
@@ -657,6 +661,18 @@ const appVersionDate = import.meta.env.VITE_APP_VERSION_DATE || '';
                     <SidebarMenuItem>
                         <SidebarMenuButton
                             as-child
+                            :is-active="currentPath === '/decide'"
+                            tooltip="Para decidir"
+                        >
+                            <Link :href="'/decide'">
+                                <Scale />
+                                <span>Para decidir</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            as-child
                             :is-active="currentPath === '/plan'"
                             tooltip="Plan de desarrollo"
                         >
@@ -687,6 +703,18 @@ const appVersionDate = import.meta.env.VITE_APP_VERSION_DATE || '';
                             <Link :href="'/views'">
                                 <Layers />
                                 <span>Vistas</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            as-child
+                            :is-active="currentPath === '/agents'"
+                            tooltip="Equipo y agentes"
+                        >
+                            <Link :href="'/agents'">
+                                <Bot />
+                                <span>Equipo y agentes</span>
                             </Link>
                         </SidebarMenuButton>
                     </SidebarMenuItem>

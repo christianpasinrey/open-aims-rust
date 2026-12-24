@@ -6,7 +6,7 @@ pub mod identity;
 mod manage;
 mod mcp;
 pub mod models;
-mod notify;
+pub mod notify;
 mod page;
 pub mod queue;
 pub mod routes;
