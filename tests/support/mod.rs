@@ -113,6 +113,7 @@ pub mod fork;
 pub mod graphs_web;
 pub mod graphs_world;
 pub mod mcp;
+pub mod offers_world;
 pub mod php_dataset;
 pub mod php_dump;
 pub mod planning_world;

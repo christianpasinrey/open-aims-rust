@@ -42,6 +42,7 @@ use crate::modules::issues::models::{
     Attachment, Comment, InboxRead, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
 use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, ISSUE_RESOURCE_MEDIA, Media, PROJECT_RESOURCE_MEDIA};
+use crate::modules::offers::models::{Offer, OfferPackage, OfferPackageDependency, OfferPackageIssue};
 use crate::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use crate::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
@@ -740,6 +741,12 @@ impl CurrentWorkspace {
     /// Further `filter` calls are added with `and`, so they can only narrow it.
     pub fn query<M: WorkspaceOwned>(&self) -> Builder<M> {
         scoped(__query::<M>(), self.workspace.id)
+    }
+
+    pub fn reads(&self) -> Reads {
+        Reads {
+            workspace_id: self.workspace.id,
+        }
     }
 
     /// A query of `M`'s rows in this workspace, soft-deleted rows included, and rows owned through
@@ -1854,11 +1861,30 @@ impl EventScope {
 
     /// `M`'s rows in this workspace, as [`CurrentWorkspace::query`] sees them.
     pub fn query<M: WorkspaceOwned>(&self) -> ReadQuery<M> {
-        ReadQuery(scoped(__query::<M>(), self.workspace.id))
+        self.reads().query()
+    }
+
+    pub fn reads(&self) -> Reads {
+        Reads {
+            workspace_id: self.workspace.id,
+        }
     }
 }
 
-/// A query of an [`EventScope`]: filters narrow it (`and`), and it can only be read.
+/// Only the reads of a workspace, for what the team and a client's portal compute alike: it comes
+/// from either door and opens neither.
+#[derive(Clone, Copy, Debug)]
+pub struct Reads {
+    workspace_id: u64,
+}
+
+impl Reads {
+    pub fn query<M: WorkspaceOwned>(&self) -> ReadQuery<M> {
+        ReadQuery(scoped(__query::<M>(), self.workspace_id))
+    }
+}
+
+/// A query of an [`EventScope`] or of [`Reads`]: filters narrow it (`and`), and it can only be read.
 pub struct ReadQuery<M>(Builder<M>);
 
 impl<M: WorkspaceOwned> ReadQuery<M> {
@@ -3413,6 +3439,10 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<Client>(),
     owned_table::<ClientTeam>(),
     owned_table::<ClientInvitation>(),
+    owned_table::<Offer>(),
+    owned_table::<OfferPackage>(),
+    owned_table::<OfferPackageIssue>(),
+    owned_table::<OfferPackageDependency>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.

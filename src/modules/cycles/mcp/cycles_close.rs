@@ -9,12 +9,12 @@ use crate::core::workspace::CurrentWorkspace;
 use crate::mcp::validation::{Rules, confirmed, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
-use crate::modules::cycles::planner::{CarryTo, CloseError, close, next_open, unfinished_issues};
+use crate::modules::cycles::planner::{CarryTo, CloseError, close, next_open, unblocked, unfinished_issues};
 use crate::modules::cycles::write::closed_text;
 use crate::modules::teams::models::Team;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
-const DESCRIPTION: &str = "Close a cycle (a sprint), exactly like the \"Cerrar sprint\" button. Unfinished issues (not completed or canceled) must go somewhere, so `carry_to` is required: \"next\" moves them to the following open sprint (one is created from the team cadence if none exists), \"backlog\" takes them out of any sprint. Two steps: a call without `confirm: true` changes NOTHING and returns exactly what would happen — read it to the user, then repeat with `confirm: true`. Undo with `cycles-update` and `reopen: true` (moved issues stay where they went).";
+const DESCRIPTION: &str = "Close a cycle (a sprint), exactly like the \"Cerrar sprint\" button. Unfinished issues (not completed or canceled) must go somewhere, so `carry_to` is required: \"next\" moves them to the following open sprint (one is created from the team cadence if none exists), \"backlog\" takes them out of any sprint. Issues blocked by an unfinished offer-package dependency always go to the backlog. Two steps: a call without `confirm: true` changes NOTHING and returns exactly what would happen — read it to the user, then repeat with `confirm: true`. Undo with `cycles-update` and `reopen: true` (moved issues stay where they went).";
 
 const RULES: Rules = &[
     ("team_key", "nullable|string|max:16"),
@@ -129,8 +129,13 @@ async fn what_would_happen(
         team = team.key,
         number = cycle.number
     );
-    let unfinished = unfinished_issues(ws, cycle).await?.len();
-    let then = if unfinished == 0 {
+    let unfinished = unfinished_issues(ws, cycle).await?;
+    let blocked = match carry_to {
+        CarryTo::Next => unfinished.len() - unblocked(ws, &unfinished).await?.len(),
+        CarryTo::Backlog => 0,
+    };
+    let unfinished = unfinished.len() - blocked;
+    let mut then = if unfinished + blocked == 0 {
         laravel::lang::get!("It has no unfinished issues.")
     } else if carry_to == CarryTo::Backlog {
         laravel::lang::get!(
@@ -149,5 +154,16 @@ async fn what_would_happen(
             count = unfinished
         )
     };
+    if blocked > 0 {
+        let stay = laravel::lang::get!(
+            "Blocked by a dependency of their offer: :count. They would go back to the backlog.",
+            count = blocked
+        );
+        then = if unfinished == 0 {
+            stay
+        } else {
+            format!("{then} {stay}")
+        };
+    }
     Ok(format!("{what} {then}"))
 }

@@ -17,6 +17,7 @@ use crate::modules::issues::family::{ParentRefusal, parent_refusal};
 use crate::modules::issues::identifier::IssueCall;
 use crate::modules::issues::models::Issue;
 use crate::modules::issues::{activity, identifier, milestone, transitions};
+use crate::modules::offers::gate;
 use crate::modules::plans::attach::{PlanDraft, attach_issue_plan};
 use crate::modules::plans::models::Plan;
 use crate::modules::projects::models::Project;
@@ -245,6 +246,12 @@ pub async fn update(
         parent_issue_id: form.parent_issue_id,
         ..IssueEdit::default()
     };
+    if let Some(reason) = gate::refusal(&ws, &issue, &edit.cycle_id, new_state.as_ref()).await? {
+        if edit.cycle_id.is_missing() {
+            laravel::validation::invalid!(workflow_state_id => reason);
+        }
+        laravel::validation::invalid!(cycle_id => reason);
+    }
     save_update(&ws, &issue, edit, new_state.as_ref(), labels.as_deref())
         .await
         .map_err(|error| match error.downcast_ref::<ParentGone>() {

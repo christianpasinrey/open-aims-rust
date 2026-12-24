@@ -1,6 +1,8 @@
 //! Sprint planning (HaTRuM's `SprintPlanner`): the dates of a team's next sprint, from its cadence,
 //! and closing a sprint with what is left in it.
 
+use std::collections::HashSet;
+
 use laravel::db;
 use laravel::model::Fill;
 use laravel::time::civil::Date;
@@ -11,6 +13,7 @@ use crate::core::workspace::CurrentWorkspace;
 use crate::modules::cycles::models::Cycle;
 use crate::modules::cycles::write::{NewCycleError, NewCycleInput, create_cycle, in_range};
 use crate::modules::issues::models::Issue;
+use crate::modules::offers::plan::DevelopmentPlan;
 use crate::modules::teams::models::{Team, WorkflowState};
 
 /// The first and last day of the sprint after the one that ended on `last_end`, or of the first
@@ -96,7 +99,15 @@ pub async fn close(
 
             let unfinished = unfinished_issues(ws, &cycle).await?;
 
-            let next = if carry_to == CarryTo::Next && !unfinished.is_empty() {
+            // Work of a blocked package cannot enter a sprint, the next one either.
+            let movable = if carry_to == CarryTo::Next {
+                unblocked(ws, &unfinished).await?
+            } else {
+                HashSet::new()
+            };
+            let next = if movable.is_empty() {
+                None
+            } else {
                 match next_open(ws, &cycle).await? {
                     Some(next) => Some(next),
                     None => match create_cycle(ws, team, NewCycleInput::default()).await? {
@@ -104,18 +115,14 @@ pub async fn close(
                         Err(error) => return Ok(Err(CloseError::NoNextSprint(error))),
                     },
                 }
-            } else {
-                None
             };
 
             for issue in &unfinished {
-                ws.update(
-                    issue,
-                    MovedIssue {
-                        cycle_id: next.as_ref().map(|next| next.id),
-                    },
-                )
-                .await?;
+                let cycle_id = next
+                    .as_ref()
+                    .filter(|_| movable.contains(&issue.id))
+                    .map(|next| next.id);
+                ws.update(issue, MovedIssue { cycle_id }).await?;
             }
             ws.update(
                 &cycle,
@@ -125,13 +132,9 @@ pub async fn close(
             )
             .await?;
 
-            let (moved, to_backlog) = match next {
-                Some(_) => (unfinished.len(), 0),
-                None => (0, unfinished.len()),
-            };
             Ok(Ok(Closed {
-                moved,
-                to_backlog,
+                moved: movable.len(),
+                to_backlog: unfinished.len() - movable.len(),
                 next,
             }))
         })
@@ -152,6 +155,16 @@ pub(crate) async fn unfinished_issues(ws: &CurrentWorkspace, cycle: &Cycle) -> l
         .order_by(Issue::id)
         .get()
         .await
+}
+
+/// The issues of `unfinished` that may go to another sprint: no offer's dependency blocks them.
+pub(crate) async fn unblocked(ws: &CurrentWorkspace, unfinished: &[Issue]) -> laravel::Result<HashSet<u64>> {
+    let plan = DevelopmentPlan::load(ws, unfinished).await?;
+    Ok(unfinished
+        .iter()
+        .filter(|issue| plan.as_ref().is_none_or(|plan| plan.blocker_of(issue).is_none()))
+        .map(|issue| issue.id)
+        .collect())
 }
 
 /// The team's first open sprint that starts after `cycle` does.

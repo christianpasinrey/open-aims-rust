@@ -24,7 +24,7 @@ pub async fn index(portal: ClientPortal) -> laravel::Result<Page> {
                 "color": project.color,
                 "icon": project.icon,
                 "target_date": project.target_date.map(|day| day.to_string()),
-                "progress": presenter.progress(&own),
+                "progress": presenter.work.progress(&own),
             })
         })
         .collect();

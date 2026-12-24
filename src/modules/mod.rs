@@ -6,6 +6,7 @@ pub mod graphs;
 pub mod initiatives;
 pub mod issues;
 pub mod media;
+pub mod offers;
 pub mod plans;
 pub mod projects;
 pub mod teams;

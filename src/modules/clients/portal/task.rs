@@ -60,7 +60,7 @@ pub async fn show(portal: ClientPortal, Params(identifier): Params<String>) -> l
                 row["progress"] = if tree.is_task(child) {
                     Value::Null
                 } else {
-                    json!(presenter.progress(&tree.leaves(child)))
+                    json!(presenter.work.progress(&tree.leaves(child)))
                 };
                 row
             })
@@ -72,13 +72,13 @@ pub async fn show(portal: ClientPortal, Params(identifier): Params<String>) -> l
         "portal/Task",
         props! {
             task => json!({
-                "identifier": presenter.identifier(issue),
+                "identifier": presenter.work.identifier(issue),
                 "title": issue.title,
                 // What was written for the client; the description is internal.
                 "description": issue.client_summary,
-                "state": presenter.state(issue),
+                "state": presenter.work.state_json(issue),
                 "epic": tree.parent(issue).map(|epic| json!({
-                    "identifier": presenter.identifier(epic), "title": epic.title,
+                    "identifier": presenter.work.identifier(epic), "title": epic.title,
                 })),
                 "project": json!({ "slug": project.slug, "name": project.name }),
                 "updated_at": issue.updated_at.as_ref().map(iso8601),

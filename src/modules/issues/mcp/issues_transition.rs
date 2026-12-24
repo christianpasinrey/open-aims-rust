@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::issues::write::{IssueEdit, save_update};
+use crate::modules::offers::gate;
 use crate::modules::teams::models::WorkflowState;
 use crate::modules::workspaces::mcp::resolve::{resolve_workspace, workspace_slug};
 
@@ -92,6 +93,9 @@ async fn issues_transition(ctx: &McpContext, arguments: &Value) -> Result<Value,
         workflow_state_id: Sometimes::Present(state.id),
         ..IssueEdit::default()
     };
+    if let Some(reason) = gate::refusal(&ws, issue, &edit.cycle_id, Some(&state)).await? {
+        return Err(ToolError::Message(reason));
+    }
     // Trashed since the lookup above (a project trash takes its issues): the lookup's answer.
     save_update(&ws, issue, edit, Some(&state), None)
         .await

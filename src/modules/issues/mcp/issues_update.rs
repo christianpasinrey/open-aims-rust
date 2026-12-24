@@ -17,6 +17,7 @@ use crate::modules::issues::refs::{
     find_issue_by_identifier, issue_not_found_text, milestone_not_found, project_milestone, team_labels,
 };
 use crate::modules::issues::write::{IssueEdit, MilestoneNotInProject, ParentGone, save_edit};
+use crate::modules::offers::gate;
 use crate::modules::plans::attach::PlanDraft;
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::projects::models::Project;
@@ -370,6 +371,9 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
             created_by_user_id: Some(ctx.user.id),
         });
 
+    if let Some(reason) = gate::refusal(&ws, &issue, &edit.cycle_id, new_state.as_ref()).await? {
+        return Err(ToolError::Message(reason));
+    }
     let label_ids = labels.as_ref().map(|labels| labels.ids.as_slice());
     let plan = match save_edit(&ws, &issue, edit, new_state.as_ref(), label_ids, plan).await {
         Ok(plan) => plan,

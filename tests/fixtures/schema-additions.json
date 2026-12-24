@@ -1682,5 +1682,524 @@
     "on_delete": "CASCADE"
    }
   ]
+ },
+ "offers": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "workspace_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "client_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "project_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "number",
+    "type": "varchar(16)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "title",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "intro",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "status",
+    "type": "varchar(16)",
+    "nullable": false,
+    "default": "draft",
+    "extra": ""
+   },
+   {
+    "name": "vat_rate",
+    "type": "tinyint unsigned",
+    "nullable": false,
+    "default": "21",
+    "extra": ""
+   },
+   {
+    "name": "valid_until",
+    "type": "date",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "sent_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "offers_client_id_foreign",
+    "unique": false,
+    "columns": [
+     "client_id"
+    ]
+   },
+   {
+    "name": "offers_created_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "created_by_user_id"
+    ]
+   },
+   {
+    "name": "offers_project_id_foreign",
+    "unique": false,
+    "columns": [
+     "project_id"
+    ]
+   },
+   {
+    "name": "offers_workspace_id_number_unique",
+    "unique": true,
+    "columns": [
+     "workspace_id",
+     "number"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "offers_client_id_foreign",
+    "columns": [
+     "client_id"
+    ],
+    "references_table": "clients",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "offers_created_by_user_id_foreign",
+    "columns": [
+     "created_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "offers_project_id_foreign",
+    "columns": [
+     "project_id"
+    ],
+    "references_table": "projects",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "offers_workspace_id_foreign",
+    "columns": [
+     "workspace_id"
+    ],
+    "references_table": "workspaces",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "offer_packages": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "offer_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "title",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "description",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "price_cents",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "lead_time_days",
+    "type": "smallint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "position",
+    "type": "int unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "dev_priority",
+    "type": "int unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "status",
+    "type": "varchar(16)",
+    "nullable": false,
+    "default": "pending",
+    "extra": ""
+   },
+   {
+    "name": "decided_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "decided_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "snapshot",
+    "type": "json",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "offer_packages_decided_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "decided_by_user_id"
+    ]
+   },
+   {
+    "name": "offer_packages_offer_id_foreign",
+    "unique": false,
+    "columns": [
+     "offer_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "offer_packages_decided_by_user_id_foreign",
+    "columns": [
+     "decided_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "offer_packages_offer_id_foreign",
+    "columns": [
+     "offer_id"
+    ],
+    "references_table": "offers",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "offer_package_issue": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "offer_package_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "issue_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "offer_package_issue_issue_id_foreign",
+    "unique": false,
+    "columns": [
+     "issue_id"
+    ]
+   },
+   {
+    "name": "offer_package_issue_offer_package_id_issue_id_unique",
+    "unique": true,
+    "columns": [
+     "offer_package_id",
+     "issue_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "offer_package_issue_issue_id_foreign",
+    "columns": [
+     "issue_id"
+    ],
+    "references_table": "issues",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "offer_package_issue_offer_package_id_foreign",
+    "columns": [
+     "offer_package_id"
+    ],
+    "references_table": "offer_packages",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "offer_package_dependencies": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "offer_package_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "depends_on_package_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "offer_package_deps_depends_on_foreign",
+    "unique": false,
+    "columns": [
+     "depends_on_package_id"
+    ]
+   },
+   {
+    "name": "offer_package_deps_unique",
+    "unique": true,
+    "columns": [
+     "offer_package_id",
+     "depends_on_package_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "offer_package_deps_depends_on_foreign",
+    "columns": [
+     "depends_on_package_id"
+    ],
+    "references_table": "offer_packages",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "offer_package_deps_package_foreign",
+    "columns": [
+     "offer_package_id"
+    ],
+    "references_table": "offer_packages",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
  }
 }

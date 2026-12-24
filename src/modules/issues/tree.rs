@@ -14,6 +14,7 @@ pub const STORY_LABEL: &str = "Historia";
 /// The issues of a page, in its order. A child counts only inside its parent's project.
 pub struct WorkTree<'a> {
     issues: &'a [Issue],
+    by_id: HashMap<u64, &'a Issue>,
     parents: HashMap<u64, &'a Issue>,
     children: HashMap<u64, Vec<&'a Issue>>,
     labelled_stories: HashSet<u64>,
@@ -21,7 +22,7 @@ pub struct WorkTree<'a> {
 
 impl<'a> WorkTree<'a> {
     pub fn new(issues: &'a [Issue], labelled_stories: HashSet<u64>) -> Self {
-        let by_id: HashMap<u64, &Issue> = issues.iter().map(|issue| (issue.id, issue)).collect();
+        let by_id: HashMap<u64, &'a Issue> = issues.iter().map(|issue| (issue.id, issue)).collect();
         let mut parents: HashMap<u64, &Issue> = issues
             .iter()
             .filter_map(|issue| {
@@ -39,6 +40,7 @@ impl<'a> WorkTree<'a> {
 
         Self {
             issues,
+            by_id,
             parents,
             children,
             labelled_stories,
@@ -51,6 +53,33 @@ impl<'a> WorkTree<'a> {
 
     pub fn children(&self, issue: &Issue) -> &[&'a Issue] {
         self.children.get(&issue.id).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn find(&self, id: u64) -> Option<&'a Issue> {
+        self.by_id.get(&id).copied()
+    }
+
+    /// What `id` hangs from, the closest first.
+    pub fn above(&self, id: u64) -> Vec<u64> {
+        std::iter::successors(self.parents.get(&id), |issue| self.parents.get(&issue.id))
+            .map(|issue| issue.id)
+            .collect()
+    }
+
+    /// Everything below `ids`, each with its parent; not the branches that start at `stop_at`.
+    pub fn below(&self, ids: &[u64], stop_at: &HashSet<u64>) -> Vec<(u64, u64)> {
+        let mut seen: HashSet<u64> = ids.iter().copied().collect();
+        let mut left: Vec<u64> = seen.iter().copied().collect();
+        let mut below = Vec::new();
+        while let Some(parent) = left.pop() {
+            for child in self.children.get(&parent).into_iter().flatten() {
+                if !stop_at.contains(&child.id) && seen.insert(child.id) {
+                    below.push((child.id, parent));
+                    left.push(child.id);
+                }
+            }
+        }
+        below
     }
 
     /// The issues that hang from nothing here.

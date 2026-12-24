@@ -15,6 +15,7 @@ use crate::modules::favourites::routes as favourites;
 use crate::modules::graphs::routes as graphs;
 use crate::modules::initiatives::routes as initiatives;
 use crate::modules::issues::routes as issues;
+use crate::modules::offers::routes as offers;
 use crate::modules::plans::routes as plans;
 use crate::modules::projects::read_routes::read_routes as project_read_routes;
 use crate::modules::projects::routes as projects;
@@ -74,6 +75,7 @@ pub fn routes(route: &mut Router) {
         route.any("/dashboard", dashboard::show);
         issues::routes(route);
         clients::routes(route);
+        offers::routes(route);
         cycles::routes(route);
         favourites::routes(route);
         views::routes(route);

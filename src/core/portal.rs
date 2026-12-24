@@ -3,7 +3,6 @@
 //! read here starts from an [`EventScope`] of the client's own row (its workspace, no trashed rows)
 //! and is narrowed to the client. The portal's handlers get nothing else.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use laravel::auth::Auth;
@@ -21,9 +20,9 @@ use crate::models::User;
 use crate::modules::clients::models::{Client, ClientInvitation};
 use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, FOR_CLIENT, Issue};
-use crate::modules::issues::tree::STORY_LABEL;
+use crate::modules::issues::work::Work;
 use crate::modules::projects::models::Project;
-use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
+use crate::modules::teams::models::Team;
 use crate::oauth::tokens;
 
 /// The client a member of the team is looking at the portal as.
@@ -104,40 +103,12 @@ impl ClientPortal {
     }
 
     /// The work of the client's projects, or of one of them, in the team's order.
-    pub async fn work(&self, project: Option<&Project>) -> laravel::Result<PortalWork> {
+    pub async fn work(&self, project: Option<&Project>) -> laravel::Result<Work> {
         let mut projects = self.projects();
         if let Some(project) = project {
             projects = projects.filter(Project::id.eq(project.id));
         }
-        let issues = self
-            .scope
-            .query::<Issue>()
-            .filter(Issue::project_id.is_in(projects.pluck(Project::id).await?) & Issue::archived_at.is_null())
-            .order_by(Issue::sort_order)
-            .order_by(Issue::number)
-            .order_by(Issue::id)
-            .get()
-            .await?;
-        let states = self.scope.query::<WorkflowState>().get().await?;
-        let teams = self.scope.query::<Team>().get().await?;
-        let story_labels = self
-            .scope
-            .query::<Label>()
-            .filter(Label::name.eq(STORY_LABEL))
-            .pluck(Label::id)
-            .await?;
-        let labelled_stories = self
-            .scope
-            .query::<IssueLabel>()
-            .filter(IssueLabel::label_id.is_in(story_labels))
-            .pluck(IssueLabel::issue_id)
-            .await?;
-        Ok(PortalWork {
-            issues,
-            states: states.into_iter().map(|state| (state.id, state)).collect(),
-            team_keys: teams.into_iter().map(|team| (team.id, team.key)).collect(),
-            labelled_stories,
-        })
+        Work::of_projects(&self.scope.reads(), projects.pluck(Project::id).await?).await
     }
 
     /// The issue `identifier` names among the client's; `None` for any other, as for one that does
@@ -193,14 +164,6 @@ impl ClientPortal {
             None => Ok(false),
         }
     }
-}
-
-/// What [`ClientPortal::work`] reads.
-pub struct PortalWork {
-    pub issues: Vec<Issue>,
-    pub states: HashMap<u64, WorkflowState>,
-    pub team_keys: HashMap<u64, String>,
-    pub labelled_stories: Vec<u64>,
 }
 
 /// Opens the portal: to a contact of an active client, and to a member who is looking at it as one

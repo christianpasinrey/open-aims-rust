@@ -338,3 +338,31 @@ async fn takes_the_access_of_a_contact_and_keeps_their_comments(app: Application
     assert!(User::find(other.id).await?.unwrap().disabled_at.is_none());
     Ok(())
 }
+
+#[laravel::test]
+async fn a_new_invitation_replaces_the_one_before(app: Application) -> laravel::Result<()> {
+    let w = clients_world(&app).await?;
+    let _mail = mail::fake();
+    for _ in 0..2 {
+        app.post(format!("/clients/{}/invitations", w.client.id))
+            .acting_as(&w.a.user)
+            .json(json!({ "email": "nueva@clinica.test" }))
+            .await
+            .assert_redirect();
+    }
+    assert_eq!(ClientInvitation::query().count().await?, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_project_of_another_client_is_not_taken(app: Application) -> laravel::Result<()> {
+    let w = clients_world(&app).await?;
+    let uri = format!("/clients/{}/projects/{}", w.client.id, w.other_project.id);
+
+    let answer = app.put(uri).acting_as(&w.a.user).await;
+
+    assert_eq!(answer.status().as_u16(), 409);
+    let project = app::modules::projects::models::Project::find_or_fail(w.other_project.id).await?;
+    assert_eq!(project.client_id, Some(w.other_client.id));
+    Ok(())
+}

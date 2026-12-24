@@ -41,7 +41,7 @@ pub async fn show(portal: ClientPortal, Params(slug): Params<String>) -> laravel
                 "icon": project.icon,
                 "description": project.description,
                 "target_date": project.target_date.map(|day| day.to_string()),
-                "progress": presenter.progress(&tree.all_leaves()),
+                "progress": presenter.work.progress(&tree.all_leaves()),
             }),
             areas => areas,
             stories => presenter.stories(roots.iter().copied()),

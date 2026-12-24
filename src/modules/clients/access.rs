@@ -80,6 +80,16 @@ pub(crate) async fn invite(ws: &CurrentWorkspace, client: &Client, email: &str) 
             "There is already an account with that email; use another address for the portal."
         ));
     }
+    // One link per address: an older one would let a contact back in after their access is removed.
+    for older in ws
+        .query::<ClientInvitation>()
+        .filter(ClientInvitation::client_id.eq(client.id) & ClientInvitation::email.eq(email))
+        .filter(ClientInvitation::accepted_at.is_null())
+        .get()
+        .await?
+    {
+        ws.force_delete(&older).await?;
+    }
     let token = laravel::str::random(48);
     let expires_at = laravel::now().timestamp() + SignedDuration::from_hours(24 * INVITATION_DAYS);
     let invitation = ws

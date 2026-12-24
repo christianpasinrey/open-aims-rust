@@ -21,6 +21,13 @@ pub async fn attach(
     Params((client, project)): Params<(String, String)>,
 ) -> laravel::Result<Redirect> {
     let (client, project) = named(&ws, &client, &project).await?;
+    // Its shared comments would be read by the new client: taking it from the other one is a step apart.
+    if project.client_id.is_some_and(|other| other != client.id) {
+        return Err(laravel::abort_with(
+            409,
+            laravel::lang::get!("That project is another client's. Unlink it there first."),
+        ));
+    }
     ws.update(
         &project,
         ForClient {

@@ -31,6 +31,7 @@ use app::modules::issues::models::{
     Attachment, Comment, InboxRead, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
 use app::modules::media::models::Media;
+use app::modules::offers::models::{Offer, OfferPackage, OfferPackageDependency, OfferPackageIssue};
 use app::modules::plans::models::Plan;
 use app::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
@@ -135,7 +136,7 @@ const OPERATOR_FUNCTIONS: &[&str] = &["list_workspaces_for_operator", "add_membe
 const EVENT_SCOPE_NAMES: &[&str] = &["EventScope", "ReadQuery"];
 
 /// What an `EventScope` may do: open from an event's row, name its workspace, read.
-const EVENT_SCOPE_METHODS: &[&str] = &["for_key", "for_row", "for_unique", "workspace", "query"];
+const EVENT_SCOPE_METHODS: &[&str] = &["for_key", "for_row", "for_unique", "workspace", "query", "reads"];
 
 /// The door with no member behind it (D106): `CurrentWorkspace::for_system`. Only the modules that
 /// do the app's own work after a commit or on the queue may name it.
@@ -317,6 +318,11 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<Client>(),
             owned::<ClientTeam>(),
             owned::<ClientInvitation>(),
+            // An offer has the workspace column; the rest, through it.
+            owned::<Offer>(),
+            owned::<OfferPackage>(),
+            owned::<OfferPackageIssue>(),
+            owned::<OfferPackageDependency>(),
             owned::<Attachment>(),
             owned::<Reaction>(),
             owned::<Plan>(),
