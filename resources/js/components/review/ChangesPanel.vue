@@ -54,7 +54,10 @@ const stateLabel: Record<string, string> = {
                 Qué tocó
             </h3>
             <span class="text-[12px] text-muted-foreground"
-                >{{ changes.files }} ficheros · {{ changes.lines }} líneas</span
+                >{{ changes.files }}
+                {{ changes.files === 1 ? 'fichero' : 'ficheros' }} ·
+                {{ changes.lines }}
+                {{ changes.lines === 1 ? 'línea' : 'líneas' }}</span
             >
             <Link
                 href="/changes"
@@ -118,7 +121,11 @@ const stateLabel: Record<string, string> = {
             </template>
             <template v-else-if="changes.tests.length">
                 <FlaskConical class="size-4" />
-                {{ changes.tests.length }} ficheros de test tocados
+                {{
+                    changes.tests.length === 1
+                        ? '1 fichero de test tocado'
+                        : `${changes.tests.length} ficheros de test tocados`
+                }}
             </template>
         </div>
 
@@ -130,7 +137,8 @@ const stateLabel: Record<string, string> = {
             >
                 <span class="font-mono">{{ m.module }}</span>
                 <span class="text-muted-foreground">
-                    · {{ m.files }} · {{ m.lines }} líneas</span
+                    · {{ m.files }} · {{ m.lines }}
+                    {{ m.lines === 1 ? 'línea' : 'líneas' }}</span
                 >
             </li>
         </ul>

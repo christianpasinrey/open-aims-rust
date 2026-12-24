@@ -82,7 +82,8 @@ function ago(iso: string | null): string {
             <span
                 v-if="map.status.connected"
                 class="text-[12px] text-muted-foreground"
-                >{{ map.prs.total }} PR · {{ map.prs.open }} abiertas</span
+                >{{ map.prs.total }} PR · {{ map.prs.open }}
+                {{ map.prs.open === 1 ? 'abierta' : 'abiertas' }}</span
             >
             <div class="ml-auto flex items-center gap-2">
                 <Link
@@ -215,7 +216,7 @@ function ago(iso: string | null): string {
                             <TriangleAlert class="size-4" />
                             {{
                                 map.collisions.length
-                                    ? `${map.collisions.length} choques entre ramas abiertas`
+                                    ? `${map.collisions.length} ${map.collisions.length === 1 ? 'choque' : 'choques'} entre ramas abiertas`
                                     : 'Sin choques entre ramas abiertas'
                             }}
                         </h2>
@@ -306,8 +307,10 @@ function ago(iso: string | null): string {
                                     <div
                                         class="mt-0.5 text-[12px] text-muted-foreground"
                                     >
-                                        {{ m.prs }} PR · {{ m.files }} ficheros
-                                        · {{ m.lines }} líneas ·
+                                        {{ m.prs }} PR · {{ m.files }}
+                                        {{ m.files === 1 ? 'fichero' : 'ficheros' }}
+                                        · {{ m.lines }}
+                                        {{ m.lines === 1 ? 'línea' : 'líneas' }} ·
                                         {{ m.test_share }}% tests ·
                                         {{ ago(m.last) }}
                                     </div>
