@@ -148,7 +148,8 @@ async fn the_files_are_read_again_only_when_there_is_something_new(app: Applicat
     app.job(SyncPullRequestFiles {
         pull_request_id: pull.id,
     })
-    .await;
+    .await
+    .assert_succeeded();
 
     let files = PullRequestFile::query().order_by(PullRequestFile::id).get().await?;
     assert_eq!(files.len(), 4);
@@ -168,7 +169,8 @@ async fn the_files_are_read_again_only_when_there_is_something_new(app: Applicat
     app.job(SyncPullRequestFiles {
         pull_request_id: pull.id,
     })
-    .await;
+    .await
+    .assert_succeeded();
     assert_eq!(PullRequestFile::query().count().await?, 4, "the rows are replaced");
 
     // The merge is news too.

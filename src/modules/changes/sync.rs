@@ -68,7 +68,7 @@ impl SyncPullRequestFiles {
         let rows: Vec<File> = listed.files.iter().filter_map(File::from_api).collect();
         db::transaction(async |_| {
             ws.lock(&pull).await?;
-            ws.force_delete_all::<PullRequestFile>(PullRequestFile::pull_request_id.eq(pull.id))
+            ws.force_delete_owned_by(&pull, PullRequestFile::pull_request_id)
                 .await?;
             for chunk in rows.chunks(INSERTED_AT_ONCE) {
                 ws.insert_all(chunk.iter().map(|file| file.row(&pull)).collect::<Vec<_>>())
