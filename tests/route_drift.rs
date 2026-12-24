@@ -26,6 +26,70 @@ const ANY: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTION
 /// Routes the port serves that PHP's Wayfinder files do not declare (parity.md section 1.15).
 const RUST_ONLY: &[(&str, &str, &str)] = &[
     (
+        "POST",
+        "/issues/{identifier}/comments",
+        "the client portal (HaTRuM's fork)",
+    ),
+    ("POST", "/clients/{client}/preview", "the client portal (HaTRuM's fork)"),
+    (
+        "DELETE",
+        "/clients/{client}/preview",
+        "the client portal (HaTRuM's fork)",
+    ),
+    ("GET", "/portal/invitacion/{token}", "the client portal (HaTRuM's fork)"),
+    (
+        "HEAD",
+        "/portal/invitacion/{token}",
+        "the client portal (HaTRuM's fork)",
+    ),
+    (
+        "POST",
+        "/portal/invitacion/{token}",
+        "the client portal (HaTRuM's fork)",
+    ),
+    ("GET", "/portal", "the client portal (HaTRuM's fork)"),
+    ("HEAD", "/portal", "the client portal (HaTRuM's fork)"),
+    ("GET", "/portal/proyectos/{slug}", "the client portal (HaTRuM's fork)"),
+    ("HEAD", "/portal/proyectos/{slug}", "the client portal (HaTRuM's fork)"),
+    (
+        "GET",
+        "/portal/tareas/{identifier}",
+        "the client portal (HaTRuM's fork)",
+    ),
+    (
+        "HEAD",
+        "/portal/tareas/{identifier}",
+        "the client portal (HaTRuM's fork)",
+    ),
+    (
+        "POST",
+        "/portal/tareas/{identifier}/comentarios",
+        "the client portal (HaTRuM's fork)",
+    ),
+    ("GET", "/clients", "the clients (HaTRuM's fork)"),
+    ("HEAD", "/clients", "the clients (HaTRuM's fork)"),
+    ("POST", "/clients", "the clients (HaTRuM's fork)"),
+    ("GET", "/clients/{client}", "the clients (HaTRuM's fork)"),
+    ("HEAD", "/clients/{client}", "the clients (HaTRuM's fork)"),
+    ("PATCH", "/clients/{client}", "the clients (HaTRuM's fork)"),
+    ("POST", "/clients/{client}/archive", "the clients (HaTRuM's fork)"),
+    (
+        "PUT",
+        "/clients/{client}/projects/{project}",
+        "the clients (HaTRuM's fork)",
+    ),
+    (
+        "DELETE",
+        "/clients/{client}/projects/{project}",
+        "the clients (HaTRuM's fork)",
+    ),
+    ("POST", "/clients/{client}/invitations", "the clients (HaTRuM's fork)"),
+    (
+        "DELETE",
+        "/clients/{client}/contacts/{user}",
+        "the clients (HaTRuM's fork)",
+    ),
+    (
         "HEAD",
         "/projects/{slug}/backlog",
         "the product backlog (HaTRuM's fork)",

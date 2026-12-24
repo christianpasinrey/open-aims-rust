@@ -2,6 +2,7 @@ import { createInertiaApp } from '@inertiajs/vue3';
 import { initializeTheme } from '@/composables/useAppearance';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
+import PortalLayout from '@/layouts/PortalLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeCronitorRum } from '@/lib/cronitorRum';
 import { initializeFlashToast } from '@/lib/flashToast';
@@ -15,12 +16,15 @@ createInertiaApp({
             case name === 'Welcome':
                 return null;
             case name.startsWith('auth/'):
+            case name === 'portal/AcceptInvitation':
             // Onboarding passes title/description layout props, which only
             // AuthLayout renders; inside AppLayout the form ran edge to edge.
             case name === 'workspace/Onboarding':
                 return AuthLayout;
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];
+            case name.startsWith('portal/'):
+                return PortalLayout;
             default:
                 return AppLayout;
         }

@@ -164,6 +164,9 @@ async fn sign_in(auth: &Auth<User>, request: &Request, profile: &Profile) -> lar
     };
 
     let user = &account.user;
+    if user.disabled_at.is_some() {
+        return Ok(no_account(profile));
+    }
     let challenged = two_factor::requires_challenge(user);
 
     // `sign_in` refuses the same case, but with an error meant for the password form; a callback has

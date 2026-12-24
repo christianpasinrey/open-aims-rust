@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 use app::core::workspace::WorkspaceOwned;
 use app::models::User;
+use app::modules::clients::models::{Client, ClientInvitation, ClientTeam};
 use app::modules::cycles::models::{Cycle, CycleResource};
 use app::modules::favourites::models::UserFavourite;
 use app::modules::github::models::{
@@ -143,7 +144,8 @@ const SYSTEM_DOOR_MODULES: &[&str] = &["src/modules/telegram/notify.rs", "src/mo
 
 /// Modules that open an `EventScope` without being a listener (D108): GitHub's webhook has no
 /// member behind it and takes its workspace from the installation row its payload names.
-const SCOPE_MODULES: &[&str] = &["src/modules/github/ingest.rs"];
+/// The portal opens it for a client's contact, who is no member (D143).
+const SCOPE_MODULES: &[&str] = &["src/core/portal.rs", "src/modules/github/ingest.rs"];
 const READ_QUERY_METHODS: &[&str] = &[
     "filter", "order_by", "limit", "get", "first", "exists", "count", "pluck", "value",
 ];
@@ -311,6 +313,10 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<IssueSubscription>(),
             // Phase 2 of the fork: by `workspace_id`.
             owned::<InboxRead>(),
+            // Phase 5 of the fork: by `workspace_id`, and through their client.
+            owned::<Client>(),
+            owned::<ClientTeam>(),
+            owned::<ClientInvitation>(),
             owned::<Attachment>(),
             owned::<Reaction>(),
             owned::<Plan>(),
@@ -1514,7 +1520,7 @@ async fn enqueue(scope: EventScope) -> laravel::Result<()> {
     }
     assert_eq!(
         SCOPE_MODULES,
-        ["src/modules/github/ingest.rs"],
+        ["src/core/portal.rs", "src/modules/github/ingest.rs"],
         "a new entry is a ruling"
     );
     assert_eq!(SYSTEM_DOOR_MODULES.len(), 2, "a new entry is a ruling");
@@ -4540,13 +4546,14 @@ fn unowned_models(sources: &BTreeMap<String, String>, schema: &serde_json::Value
                 });
             }
         }
-        let points_at_owned = model
-            .columns
+        let points_at_owned = model.columns.iter().any(|column| {
+            // In OAuth's own tables `client_id` names an `OAuthClient`.
+            let oauth = column == "client_id" && model.table.starts_with("oauth_");
+            column == "workspace_id" || (owned_keys.contains(column) && !oauth)
+        }) || model
+            .relations
             .iter()
-            .any(|column| column == "workspace_id" || owned_keys.contains(column))
-            || model.relations.iter().any(|relation| {
-                owned.contains_key(&relation.target) || relation.writes_join_rows() || relation.is_morph()
-            });
+            .any(|relation| owned.contains_key(&relation.target) || relation.writes_join_rows() || relation.is_morph());
         let rule = match schema.get(&model.table) {
             None if excluded_by_schema_tooling(&model.table) => {
                 if !KNOWN_NON_WORKSPACE_TABLES.contains(&model.table.as_str()) {
@@ -4781,6 +4788,11 @@ fn schema(root: &Path) -> serde_json::Value {
     let mut schema = read("php/schema.json");
     let ours = read("schema-additions.json").as_object().unwrap().clone();
     schema.as_object_mut().unwrap().extend(ours);
+    // `users.client_id` says whose portal a contact enters; it does not make accounts workspace data
+    // (D142). No client is ever deleted (`REMOVABLE`), so no delete reaches an account through it.
+    const { assert!(!<Client as WorkspaceOwned>::REMOVABLE) };
+    let keys = schema["users"]["foreign_keys"].as_array_mut().unwrap();
+    keys.retain(|key| key["references_table"] != "clients");
     schema
 }
 

@@ -10,12 +10,21 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 
-const props = defineProps<{
-    identifier: string;
-    current: string | null;
-    /** Used to apply red tint for past dates on incomplete issues. */
-    overdue?: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        identifier: string;
+        current: string | null;
+        /** Used to apply red tint for past dates on incomplete issues. */
+        overdue?: boolean;
+        /** An épica of a client: they see this date in their portal. */
+        clientSees?: boolean;
+    }>(),
+    { overdue: false, clientSees: false },
+);
+
+const label = computed(() =>
+    props.clientSees ? 'Fecha de entrega' : 'Fecha límite',
+);
 
 const localValue = ref<string>(props.current ?? '');
 const open = ref(false);
@@ -100,7 +109,7 @@ function onDateInput(e: Event): void {
                           ? 'text-foreground hover:bg-accent/60'
                           : 'text-muted-foreground hover:bg-accent/60'
                 "
-                aria-label="Fecha límite"
+                :aria-label="current ? `${label}: ${display}` : label"
             >
                 <Calendar
                     class="size-3.5 shrink-0"
@@ -111,15 +120,15 @@ function onDateInput(e: Event): void {
                 <span v-if="current">{{ display }}</span>
                 <span v-else class="inline-flex items-center gap-1">
                     <Plus class="size-3" />
-                    <span>Fijar fecha límite</span>
+                    <span>{{
+                        clientSees ? 'Fijar entrega' : 'Fijar fecha límite'
+                    }}</span>
                 </span>
             </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" class="w-56 p-2">
-            <label
-                class="mb-1 block text-[11px] tracking-wide text-muted-foreground uppercase"
-            >
-                Fecha límite
+            <label class="mb-1 block text-[12px] text-muted-foreground">
+                {{ label }}
             </label>
             <input
                 v-model="localValue"
@@ -127,6 +136,12 @@ function onDateInput(e: Event): void {
                 class="w-full rounded border border-border bg-background px-2 py-1 text-[13px] text-foreground focus:ring-1 focus:ring-ring focus:outline-none"
                 @change="onDateInput"
             />
+            <p
+                v-if="clientSees"
+                class="mt-1.5 text-[12px] text-muted-foreground"
+            >
+                El cliente la ve en su portal.
+            </p>
             <DropdownMenuSeparator class="my-2" />
             <DropdownMenuItem :disabled="!current" @select="commit(null)">
                 <X class="size-3.5" />

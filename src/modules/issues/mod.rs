@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod comments;
 pub mod detail;
 pub mod family;
 pub mod handlers;

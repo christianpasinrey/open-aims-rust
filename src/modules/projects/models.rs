@@ -4,6 +4,7 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 
 use crate::core::workspace::{JoinRow, Reference, WorkspaceOwned, owned_through};
+use crate::modules::clients::models::Client;
 use crate::modules::teams::models::{Label, Team};
 use crate::modules::workspaces::models::Workspace;
 
@@ -11,6 +12,9 @@ use crate::modules::workspaces::models::Workspace;
 pub struct Project {
     pub id: u64,
     pub workspace_id: u64,
+    /// The client it is for, who sees it in their portal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<u64>,
     pub name: String,
     pub slug: String,
     pub description: Option<String>,
@@ -48,6 +52,7 @@ impl WorkspaceOwned for Project {
     const REFERENCES: &'static [Reference<Self>] = &[
         Reference::member(Project::lead_user_id),
         Reference::member(Project::creator_user_id),
+        Reference::parent::<Client, _>(Project::client_id),
     ];
     // PHP's edit paths (`ProjectWriteController::update`, `projects-update`) never change them.
     const IMMUTABLE: &'static [&'static str] = &[Project::slug.name(), Project::creator_user_id.name()];

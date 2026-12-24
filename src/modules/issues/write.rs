@@ -121,6 +121,8 @@ struct EditIssue {
     #[validate(required, max_length(255))]
     title: Sometimes<String>,
     description: Sometimes<Option<String>>,
+    #[validate(max_length(20000))]
+    client_summary: Sometimes<Option<String>>,
     workflow_state_id: Sometimes<u64>,
     #[validate(min_value(0), max_value(4))]
     priority: Sometimes<i64>,
@@ -143,6 +145,7 @@ struct EditIssue {
 struct IssueChanges {
     title: Sometimes<String>,
     description: Sometimes<Option<String>>,
+    client_summary: Sometimes<Option<String>>,
     workflow_state_id: Sometimes<u64>,
     priority: Sometimes<u8>,
     assignee_user_id: Sometimes<Option<u64>>,
@@ -228,6 +231,7 @@ pub async fn update(
     let edit = IssueEdit {
         title: form.title,
         description: form.description,
+        client_summary: form.client_summary,
         workflow_state_id: form.workflow_state_id,
         priority: match form.priority {
             Sometimes::Present(priority) => Sometimes::Present(u8::try_from(priority).unwrap_or(0)),
@@ -263,7 +267,7 @@ fn refused_parent(refusal: ParentRefusal) -> laravel::Error {
 }
 
 /// What `PATCH /issues/{identifier}` may set (PHP's validated keys but `labels`, which is no column,
-/// plus the fork's `parent_issue_id`), and what only the MCP tools set (`project_milestone_id`).
+/// plus the fork's `parent_issue_id` and `client_summary`), and what only the MCP tools set (`project_milestone_id`).
 #[derive(Clone, Default)]
 pub struct IssueEdit {
     /// MCP only. Set the milestone the caller asks for; the milestone rule still decides what is stored.
@@ -271,6 +275,7 @@ pub struct IssueEdit {
     pub parent_issue_id: Sometimes<Option<u64>>,
     pub title: Sometimes<String>,
     pub description: Sometimes<Option<String>>,
+    pub client_summary: Sometimes<Option<String>>,
     pub workflow_state_id: Sometimes<u64>,
     pub priority: Sometimes<u8>,
     pub assignee_user_id: Sometimes<Option<u64>>,
@@ -359,6 +364,7 @@ pub async fn save_edit(
                 IssueChanges {
                     title: edit.title,
                     description: edit.description,
+                    client_summary: edit.client_summary,
                     workflow_state_id: edit.workflow_state_id,
                     priority: edit.priority,
                     assignee_user_id: edit.assignee_user_id,

@@ -4,6 +4,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde::Serialize;
+
 use crate::modules::issues::models::Issue;
 
 /// The label that makes a story of an issue with nothing below it yet.
@@ -60,8 +62,63 @@ impl<'a> WorkTree<'a> {
         self.children(issue).is_empty() && !self.labelled_stories.contains(&issue.id)
     }
 
+    pub fn is_story(&self, issue: &Issue) -> bool {
+        !self.is_task(issue) && !self.is_area(issue)
+    }
+
+    /// Every epic with stories, those inside another one too.
+    pub fn areas(&self) -> impl Iterator<Item = &'a Issue> {
+        self.issues.iter().filter(|issue| self.is_area(issue))
+    }
+
+    /// The work that measures progress: what has nothing below. A story without tasks measures itself.
+    pub fn all_leaves(&self) -> Vec<&'a Issue> {
+        self.issues
+            .iter()
+            .filter(|issue| self.children(issue).is_empty())
+            .collect()
+    }
+
+    /// [`all_leaves`](Self::all_leaves) of `issue`: itself when nothing hangs from it.
+    pub fn leaves(&self, issue: &'a Issue) -> Vec<&'a Issue> {
+        let mut leaves = Vec::new();
+        let mut left = vec![issue];
+        while let Some(issue) = left.pop() {
+            let children = self.children(issue);
+            if children.is_empty() {
+                leaves.push(issue);
+            }
+            left.extend(children.iter().rev().copied());
+        }
+        leaves
+    }
+
     pub fn is_area(&self, issue: &Issue) -> bool {
         self.children(issue).iter().any(|child| !self.is_task(child))
+    }
+}
+
+/// Finished over not cancelled. Rounded down: 100 % means all of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct Progress {
+    pub total: usize,
+    pub completed: usize,
+    pub percent: usize,
+}
+
+impl Progress {
+    /// Of issues with these types of state.
+    pub fn of<'s>(kinds: impl Iterator<Item = &'s str>) -> Self {
+        let (mut total, mut completed) = (0, 0);
+        for kind in kinds.filter(|kind| *kind != "canceled") {
+            total += 1;
+            completed += usize::from(kind == "completed");
+        }
+        Self {
+            total,
+            completed,
+            percent: (completed * 100).checked_div(total).unwrap_or(0),
+        }
     }
 }
 

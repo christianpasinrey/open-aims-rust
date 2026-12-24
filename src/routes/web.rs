@@ -9,6 +9,7 @@ use crate::http::handlers::{
     two_factor_authentication, two_factor_challenge, two_factor_qr_code, two_factor_secret_key, welcome,
 };
 use crate::http::middleware::{require_password, resolve_workspace};
+use crate::modules::clients::routes as clients;
 use crate::modules::cycles::routes as cycles;
 use crate::modules::favourites::routes as favourites;
 use crate::modules::graphs::routes as graphs;
@@ -58,6 +59,8 @@ pub fn routes(route: &mut Router) {
     // PHP's `['web', 'throttle:10,1']` invitation links: open to guests and to signed-in users alike.
     workspaces::guest_routes(route, per_address());
 
+    clients::portal_routes(route);
+
     // PHP also applies `verified` here; it never blocks, because PHP's `User` is not `MustVerifyEmail`.
     route.middleware(Authenticate).group(|route| {
         // PHP's `ResolveWorkspace` also answers 403 here; a user whose workspace was taken away
@@ -70,6 +73,7 @@ pub fn routes(route: &mut Router) {
         // PHP's `Route::redirect` answers every verb.
         route.any("/dashboard", dashboard::show);
         issues::routes(route);
+        clients::routes(route);
         cycles::routes(route);
         favourites::routes(route);
         views::routes(route);

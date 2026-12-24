@@ -9,6 +9,9 @@ use laravel::time::Timestamp;
 #[derive(Authenticatable, MustVerifyEmail)]
 pub struct User {
     pub id: u64,
+    /// Set for a contact of a client, who only enters the portal and is never a member of a workspace.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<u64>,
     pub name: String,
     pub email: String,
     #[serde(serialize_with = "super::telegram_username::serialize")]
@@ -32,6 +35,9 @@ pub struct User {
     pub created_at: Option<Timestamp>,
     #[serde(serialize_with = "super::php_date::serialize")]
     pub updated_at: Option<Timestamp>,
+    /// When the account lost its access. The row stays: comments hang from it.
+    #[serde(skip)]
+    pub disabled_at: Option<Timestamp>,
 }
 
 #[factory(User)]

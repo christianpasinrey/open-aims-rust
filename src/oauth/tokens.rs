@@ -209,7 +209,10 @@ pub async fn user_for(bearer: &str) -> laravel::Result<Option<User>> {
     };
 
     match user_id {
-        Some(user_id) => User::find(user_id).await,
+        // Neither a disabled account nor a client's contact, who gets no token in the first place.
+        Some(user_id) => Ok(User::find(user_id)
+            .await?
+            .filter(|user| user.disabled_at.is_none() && user.client_id.is_none())),
         None => Ok(None),
     }
 }

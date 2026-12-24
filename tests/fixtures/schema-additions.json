@@ -1,405 +1,1686 @@
 {
-    "inbox_reads": {
-        "columns": [
-            {
-                "name": "id",
-                "type": "bigint unsigned",
-                "nullable": false,
-                "default": null,
-                "extra": "auto_increment"
-            },
-            {
-                "name": "user_id",
-                "type": "bigint unsigned",
-                "nullable": false,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "workspace_id",
-                "type": "bigint unsigned",
-                "nullable": false,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "issue_id",
-                "type": "bigint unsigned",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "read_at",
-                "type": "timestamp",
-                "nullable": false,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "created_at",
-                "type": "timestamp",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "updated_at",
-                "type": "timestamp",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            }
-        ],
-        "indexes": [
-            {
-                "name": "inbox_reads_issue_id_foreign",
-                "unique": false,
-                "columns": [
-                    "issue_id"
-                ]
-            },
-            {
-                "name": "inbox_reads_user_id_workspace_id_issue_id_unique",
-                "unique": true,
-                "columns": [
-                    "user_id",
-                    "workspace_id",
-                    "issue_id"
-                ]
-            },
-            {
-                "name": "inbox_reads_workspace_id_foreign",
-                "unique": false,
-                "columns": [
-                    "workspace_id"
-                ]
-            },
-            {
-                "name": "PRIMARY",
-                "unique": true,
-                "columns": [
-                    "id"
-                ]
-            }
-        ],
-        "foreign_keys": [
-            {
-                "name": "inbox_reads_issue_id_foreign",
-                "columns": [
-                    "issue_id"
-                ],
-                "references_table": "issues",
-                "references_columns": [
-                    "id"
-                ],
-                "on_update": "NO ACTION",
-                "on_delete": "CASCADE"
-            },
-            {
-                "name": "inbox_reads_user_id_foreign",
-                "columns": [
-                    "user_id"
-                ],
-                "references_table": "users",
-                "references_columns": [
-                    "id"
-                ],
-                "on_update": "NO ACTION",
-                "on_delete": "CASCADE"
-            },
-            {
-                "name": "inbox_reads_workspace_id_foreign",
-                "columns": [
-                    "workspace_id"
-                ],
-                "references_table": "workspaces",
-                "references_columns": [
-                    "id"
-                ],
-                "on_update": "NO ACTION",
-                "on_delete": "CASCADE"
-            }
-        ]
-    },
-    "teams": {
-        "columns": [
-            {
-                "name": "id",
-                "type": "bigint unsigned",
-                "nullable": false,
-                "default": null,
-                "extra": "auto_increment"
-            },
-            {
-                "name": "workspace_id",
-                "type": "bigint unsigned",
-                "nullable": false,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "name",
-                "type": "varchar(255)",
-                "nullable": false,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "key",
-                "type": "varchar(8)",
-                "nullable": false,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "description",
-                "type": "varchar(255)",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "icon",
-                "type": "varchar(255)",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "color",
-                "type": "varchar(9)",
-                "nullable": false,
-                "default": "#6366f1",
-                "extra": ""
-            },
-            {
-                "name": "issue_counter",
-                "type": "bigint unsigned",
-                "nullable": false,
-                "default": "0",
-                "extra": ""
-            },
-            {
-                "name": "private",
-                "type": "tinyint(1)",
-                "nullable": false,
-                "default": "0",
-                "extra": ""
-            },
-            {
-                "name": "github_repo_full_name",
-                "type": "varchar(200)",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "created_at",
-                "type": "timestamp",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "updated_at",
-                "type": "timestamp",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "deleted_at",
-                "type": "timestamp",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "sprint_length_weeks",
-                "type": "tinyint unsigned",
-                "nullable": false,
-                "default": "2",
-                "extra": ""
-            },
-            {
-                "name": "sprint_start_weekday",
-                "type": "tinyint unsigned",
-                "nullable": false,
-                "default": "1",
-                "extra": ""
-            }
-        ],
-        "indexes": [
-            {
-                "name": "PRIMARY",
-                "unique": true,
-                "columns": [
-                    "id"
-                ]
-            },
-            {
-                "name": "teams_workspace_id_key_unique",
-                "unique": true,
-                "columns": [
-                    "workspace_id",
-                    "key"
-                ]
-            },
-            {
-                "name": "teams_workspace_id_name_index",
-                "unique": false,
-                "columns": [
-                    "workspace_id",
-                    "name"
-                ]
-            }
-        ],
-        "foreign_keys": [
-            {
-                "name": "teams_workspace_id_foreign",
-                "columns": [
-                    "workspace_id"
-                ],
-                "references_table": "workspaces",
-                "references_columns": [
-                    "id"
-                ],
-                "on_update": "NO ACTION",
-                "on_delete": "CASCADE"
-            }
-        ]
-    },
-    "issue_resources": {
-        "columns": [
-            {
-                "name": "id",
-                "type": "bigint unsigned",
-                "nullable": false,
-                "default": null,
-                "extra": "auto_increment"
-            },
-            {
-                "name": "issue_id",
-                "type": "bigint unsigned",
-                "nullable": false,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "type",
-                "type": "enum('file','link')",
-                "nullable": false,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "kind",
-                "type": "varchar(16)",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "is_plan",
-                "type": "tinyint(1)",
-                "nullable": false,
-                "default": "0",
-                "extra": ""
-            },
-            {
-                "name": "name",
-                "type": "varchar(200)",
-                "nullable": false,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "url",
-                "type": "varchar(1024)",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "created_by_user_id",
-                "type": "bigint unsigned",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "created_at",
-                "type": "timestamp",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            },
-            {
-                "name": "updated_at",
-                "type": "timestamp",
-                "nullable": true,
-                "default": null,
-                "extra": ""
-            }
-        ],
-        "indexes": [
-            {
-                "name": "issue_resources_created_by_user_id_foreign",
-                "unique": false,
-                "columns": [
-                    "created_by_user_id"
-                ]
-            },
-            {
-                "name": "issue_resources_issue_id_created_at_index",
-                "unique": false,
-                "columns": [
-                    "issue_id",
-                    "created_at"
-                ]
-            },
-            {
-                "name": "issue_resources_issue_id_is_plan_index",
-                "unique": false,
-                "columns": [
-                    "issue_id",
-                    "is_plan"
-                ]
-            },
-            {
-                "name": "PRIMARY",
-                "unique": true,
-                "columns": [
-                    "id"
-                ]
-            }
-        ],
-        "foreign_keys": [
-            {
-                "name": "issue_resources_created_by_user_id_foreign",
-                "columns": [
-                    "created_by_user_id"
-                ],
-                "references_table": "users",
-                "references_columns": [
-                    "id"
-                ],
-                "on_update": "NO ACTION",
-                "on_delete": "SET NULL"
-            },
-            {
-                "name": "issue_resources_issue_id_foreign",
-                "columns": [
-                    "issue_id"
-                ],
-                "references_table": "issues",
-                "references_columns": [
-                    "id"
-                ],
-                "on_update": "NO ACTION",
-                "on_delete": "CASCADE"
-            }
-        ]
-    }
+ "inbox_reads": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "user_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "workspace_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "issue_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "read_at",
+    "type": "timestamp",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "inbox_reads_issue_id_foreign",
+    "unique": false,
+    "columns": [
+     "issue_id"
+    ]
+   },
+   {
+    "name": "inbox_reads_user_id_workspace_id_issue_id_unique",
+    "unique": true,
+    "columns": [
+     "user_id",
+     "workspace_id",
+     "issue_id"
+    ]
+   },
+   {
+    "name": "inbox_reads_workspace_id_foreign",
+    "unique": false,
+    "columns": [
+     "workspace_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "inbox_reads_issue_id_foreign",
+    "columns": [
+     "issue_id"
+    ],
+    "references_table": "issues",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "inbox_reads_user_id_foreign",
+    "columns": [
+     "user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "inbox_reads_workspace_id_foreign",
+    "columns": [
+     "workspace_id"
+    ],
+    "references_table": "workspaces",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "teams": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "workspace_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "name",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "key",
+    "type": "varchar(8)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "description",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "icon",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "color",
+    "type": "varchar(9)",
+    "nullable": false,
+    "default": "#6366f1",
+    "extra": ""
+   },
+   {
+    "name": "issue_counter",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "private",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "github_repo_full_name",
+    "type": "varchar(200)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "deleted_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "sprint_length_weeks",
+    "type": "tinyint unsigned",
+    "nullable": false,
+    "default": "2",
+    "extra": ""
+   },
+   {
+    "name": "sprint_start_weekday",
+    "type": "tinyint unsigned",
+    "nullable": false,
+    "default": "1",
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   },
+   {
+    "name": "teams_workspace_id_key_unique",
+    "unique": true,
+    "columns": [
+     "workspace_id",
+     "key"
+    ]
+   },
+   {
+    "name": "teams_workspace_id_name_index",
+    "unique": false,
+    "columns": [
+     "workspace_id",
+     "name"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "teams_workspace_id_foreign",
+    "columns": [
+     "workspace_id"
+    ],
+    "references_table": "workspaces",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "issue_resources": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "issue_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "type",
+    "type": "enum('file','link')",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "kind",
+    "type": "varchar(16)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "is_plan",
+    "type": "tinyint(1)",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "name",
+    "type": "varchar(200)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "url",
+    "type": "varchar(1024)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "issue_resources_created_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "created_by_user_id"
+    ]
+   },
+   {
+    "name": "issue_resources_issue_id_created_at_index",
+    "unique": false,
+    "columns": [
+     "issue_id",
+     "created_at"
+    ]
+   },
+   {
+    "name": "issue_resources_issue_id_is_plan_index",
+    "unique": false,
+    "columns": [
+     "issue_id",
+     "is_plan"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "issue_resources_created_by_user_id_foreign",
+    "columns": [
+     "created_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "issue_resources_issue_id_foreign",
+    "columns": [
+     "issue_id"
+    ],
+    "references_table": "issues",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "clients": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "workspace_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "type",
+    "type": "enum('persona','empresa')",
+    "nullable": false,
+    "default": "persona",
+    "extra": ""
+   },
+   {
+    "name": "status",
+    "type": "varchar(16)",
+    "nullable": false,
+    "default": "cliente",
+    "extra": ""
+   },
+   {
+    "name": "first_name",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "last_name",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "company_name",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "contact_name",
+    "type": "varchar(200)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "tax_id",
+    "type": "varchar(32)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "email",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "phone",
+    "type": "varchar(32)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "notes",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "archived_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "clients_workspace_id_email_unique",
+    "unique": true,
+    "columns": [
+     "workspace_id",
+     "email"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "clients_workspace_id_foreign",
+    "columns": [
+     "workspace_id"
+    ],
+    "references_table": "workspaces",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "client_team": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "client_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "team_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "client_team_client_id_team_id_unique",
+    "unique": true,
+    "columns": [
+     "client_id",
+     "team_id"
+    ]
+   },
+   {
+    "name": "client_team_team_id_foreign",
+    "unique": false,
+    "columns": [
+     "team_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "client_team_client_id_foreign",
+    "columns": [
+     "client_id"
+    ],
+    "references_table": "clients",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "client_team_team_id_foreign",
+    "columns": [
+     "team_id"
+    ],
+    "references_table": "teams",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "client_invitations": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "client_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "email",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "token_hash",
+    "type": "varchar(64)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "invited_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "expires_at",
+    "type": "timestamp",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "accepted_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "client_invitations_client_id_foreign",
+    "unique": false,
+    "columns": [
+     "client_id"
+    ]
+   },
+   {
+    "name": "client_invitations_invited_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "invited_by_user_id"
+    ]
+   },
+   {
+    "name": "client_invitations_token_hash_unique",
+    "unique": true,
+    "columns": [
+     "token_hash"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "client_invitations_client_id_foreign",
+    "columns": [
+     "client_id"
+    ],
+    "references_table": "clients",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "client_invitations_invited_by_user_id_foreign",
+    "columns": [
+     "invited_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   }
+  ]
+ },
+ "users": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "client_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "name",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "email",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "telegram_username",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "email_verified_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "github_id",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "github_login",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "github_avatar_url",
+    "type": "varchar(500)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "password",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "two_factor_secret",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "two_factor_recovery_codes",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "two_factor_confirmed_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "remember_token",
+    "type": "varchar(100)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "disabled_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   },
+   {
+    "name": "users_client_id_foreign",
+    "unique": false,
+    "columns": [
+     "client_id"
+    ]
+   },
+   {
+    "name": "users_email_unique",
+    "unique": true,
+    "columns": [
+     "email"
+    ]
+   },
+   {
+    "name": "users_github_id_index",
+    "unique": false,
+    "columns": [
+     "github_id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "users_client_id_foreign",
+    "columns": [
+     "client_id"
+    ],
+    "references_table": "clients",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "RESTRICT"
+   }
+  ]
+ },
+ "projects": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "workspace_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "client_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "name",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "slug",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "description",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "state",
+    "type": "enum('backlog','planned','started','paused','completed','canceled')",
+    "nullable": false,
+    "default": "backlog",
+    "extra": ""
+   },
+   {
+    "name": "priority",
+    "type": "tinyint unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "lead_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "creator_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "start_date",
+    "type": "date",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "target_date",
+    "type": "date",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "color",
+    "type": "varchar(9)",
+    "nullable": false,
+    "default": "#6366f1",
+    "extra": ""
+   },
+   {
+    "name": "icon",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "sort_order",
+    "type": "int unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "completed_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "deleted_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   },
+   {
+    "name": "projects_client_id_foreign",
+    "unique": false,
+    "columns": [
+     "client_id"
+    ]
+   },
+   {
+    "name": "projects_creator_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "creator_user_id"
+    ]
+   },
+   {
+    "name": "projects_lead_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "lead_user_id"
+    ]
+   },
+   {
+    "name": "projects_workspace_id_slug_unique",
+    "unique": true,
+    "columns": [
+     "workspace_id",
+     "slug"
+    ]
+   },
+   {
+    "name": "projects_workspace_id_state_index",
+    "unique": false,
+    "columns": [
+     "workspace_id",
+     "state"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "projects_client_id_foreign",
+    "columns": [
+     "client_id"
+    ],
+    "references_table": "clients",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "projects_creator_user_id_foreign",
+    "columns": [
+     "creator_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "projects_lead_user_id_foreign",
+    "columns": [
+     "lead_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "projects_workspace_id_foreign",
+    "columns": [
+     "workspace_id"
+    ],
+    "references_table": "workspaces",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "comments": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "issue_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "user_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "parent_comment_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "body",
+    "type": "longtext",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "visibility",
+    "type": "varchar(16)",
+    "nullable": false,
+    "default": "internal",
+    "extra": ""
+   },
+   {
+    "name": "edited_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "deleted_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "comments_issue_id_created_at_index",
+    "unique": false,
+    "columns": [
+     "issue_id",
+     "created_at"
+    ]
+   },
+   {
+    "name": "comments_parent_comment_id_foreign",
+    "unique": false,
+    "columns": [
+     "parent_comment_id"
+    ]
+   },
+   {
+    "name": "comments_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "user_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "comments_issue_id_foreign",
+    "columns": [
+     "issue_id"
+    ],
+    "references_table": "issues",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "comments_parent_comment_id_foreign",
+    "columns": [
+     "parent_comment_id"
+    ],
+    "references_table": "comments",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "comments_user_id_foreign",
+    "columns": [
+     "user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ },
+ "issues": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "workspace_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "team_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "project_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "project_milestone_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "cycle_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "parent_issue_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "number",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "title",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "description",
+    "type": "longtext",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "client_summary",
+    "type": "text",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "git_branch_name",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "workflow_state_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "priority",
+    "type": "tinyint unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "assignee_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "creator_user_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "estimate",
+    "type": "double",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "due_date",
+    "type": "date",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "started_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "completed_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "canceled_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "archived_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "sort_order",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": "0",
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "deleted_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "issues_assignee_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "assignee_user_id"
+    ]
+   },
+   {
+    "name": "issues_creator_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "creator_user_id"
+    ]
+   },
+   {
+    "name": "issues_cycle_id_index",
+    "unique": false,
+    "columns": [
+     "cycle_id"
+    ]
+   },
+   {
+    "name": "issues_git_branch_name_index",
+    "unique": false,
+    "columns": [
+     "git_branch_name"
+    ]
+   },
+   {
+    "name": "issues_parent_issue_id_foreign",
+    "unique": false,
+    "columns": [
+     "parent_issue_id"
+    ]
+   },
+   {
+    "name": "issues_project_id_index",
+    "unique": false,
+    "columns": [
+     "project_id"
+    ]
+   },
+   {
+    "name": "issues_project_milestone_id_index",
+    "unique": false,
+    "columns": [
+     "project_milestone_id"
+    ]
+   },
+   {
+    "name": "issues_team_id_number_unique",
+    "unique": true,
+    "columns": [
+     "team_id",
+     "number"
+    ]
+   },
+   {
+    "name": "issues_workflow_state_id_foreign",
+    "unique": false,
+    "columns": [
+     "workflow_state_id"
+    ]
+   },
+   {
+    "name": "issues_workspace_id_assignee_user_id_index",
+    "unique": false,
+    "columns": [
+     "workspace_id",
+     "assignee_user_id"
+    ]
+   },
+   {
+    "name": "issues_workspace_id_team_id_workflow_state_id_index",
+    "unique": false,
+    "columns": [
+     "workspace_id",
+     "team_id",
+     "workflow_state_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "issues_assignee_user_id_foreign",
+    "columns": [
+     "assignee_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "issues_creator_user_id_foreign",
+    "columns": [
+     "creator_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "issues_cycle_id_foreign",
+    "columns": [
+     "cycle_id"
+    ],
+    "references_table": "cycles",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "issues_parent_issue_id_foreign",
+    "columns": [
+     "parent_issue_id"
+    ],
+    "references_table": "issues",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "issues_project_id_foreign",
+    "columns": [
+     "project_id"
+    ],
+    "references_table": "projects",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "issues_project_milestone_id_foreign",
+    "columns": [
+     "project_milestone_id"
+    ],
+    "references_table": "project_milestones",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "issues_team_id_foreign",
+    "columns": [
+     "team_id"
+    ],
+    "references_table": "teams",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "issues_workflow_state_id_foreign",
+    "columns": [
+     "workflow_state_id"
+    ],
+    "references_table": "workflow_states",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "RESTRICT"
+   },
+   {
+    "name": "issues_workspace_id_foreign",
+    "columns": [
+     "workspace_id"
+    ],
+    "references_table": "workspaces",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
+ }
 }

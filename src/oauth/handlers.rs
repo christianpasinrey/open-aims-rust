@@ -204,7 +204,10 @@ pub async fn store(
             laravel::lang::get!("This authorization request has expired. Start again from the application."),
         ));
     };
-    let Some(client) = OAuthClient::find(pending.client_id.clone()).await?.filter(OAuthClient::is_active) else {
+    let Some(client) = OAuthClient::find(pending.client_id.clone())
+        .await?
+        .filter(OAuthClient::is_active)
+    else {
         return Err(laravel::abort_with(
             400,
             laravel::lang::get!("The client is not registered."),

@@ -2848,3 +2848,13 @@ From `HaTRuM/project-manager` at `5a676da`: 23 new MCP tools and nine that take 
 - **Stricter than the fork:** `cycles-update` refuses an end before the start and a day the column cannot hold; `initiatives-update` refuses a parent that hangs from the initiative (read before the write, as D135); `initiatives-projects` and `backlog-reorder` change all or nothing.
 - **The last day of a sprint.** For `cycles-get`, `cycles-list` and the tools that take `current`, a sprint is current during its whole last day. The pages still say it is past (see phase 3, "Known and kept").
 - **Waiting for their phase:** `briefing`, `plan-get`, `stories-save` and the client texts (5); the acceptance-criteria table, `appetite`, variants and the agents' part of `current` (7); `issues-changes` and the guides that name it (8).
+
+## HaTRuM's fork, phase 5: clients and offers
+
+From `HaTRuM/project-manager` at `5a676da`: the clients of a workspace, their projects, and the portal where their contacts follow them.
+
+- **D142, who a contact is.** A `users` row with `client_id`, never a member. `confine_clients` runs before the workspace is resolved and fails closed: it knows the route patterns a contact may use and refuses every other one, so a new route is closed to them until someone opens it (`tests/client_confinement.rs` walks the whole route table). MCP tokens and OAuth refuse them. Withdrawing access sets `disabled_at`: no sign-in of any kind, and the open session ends on its next request. A contact cannot delete their own account.
+- **D143, the portal's door.** `ClientPortal` (`src/core/portal.rs`) is the only way from a portal handler to the data. It reads through an `EventScope` of the client's row, so it cannot leave the workspace, and narrows to the client's projects. What is not theirs answers `404`, like what does not exist. `clients/portal/present.rs` is a list of what is shown; a new column stays hidden until it is added there.
+- **D144, looking as the client.** The session of a member keeps only the client's id. Role, workspace and client are checked on every request, and nothing can be written.
+- **D145, comments.** `visibility` is `internal` unless the author says otherwise, and `client` is refused where the project has no client. What a contact writes is always `client`. It is mailed to the assignee and the project's lead, or to the workspace's owner when neither is a member, and reaches the Telegram group like any other comment.
+- **Waiting for their phase:** the deliveries and verdicts of the portal's task page (7).

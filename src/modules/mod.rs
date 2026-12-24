@@ -1,3 +1,4 @@
+pub mod clients;
 pub mod cycles;
 pub mod favourites;
 pub mod github;

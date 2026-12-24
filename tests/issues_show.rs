@@ -573,6 +573,18 @@ fn page_document(response: &TestResponse) -> Value {
     if let Some(parent) = props["issue"]["parent"].as_object_mut() {
         assert!(parent.shift_remove("id").is_some());
     }
+    // What the client reads and sees (`tests/portal.rs`).
+    let issue = props["issue"].as_object_mut().unwrap();
+    assert!(issue.shift_remove("client_summary").is_some());
+    assert_eq!(issue.shift_remove("client_sees_due_date"), Some(json!(false)));
+    if let Some(project) = issue["project"].as_object_mut() {
+        assert_eq!(project.shift_remove("has_client"), Some(json!(false)));
+    }
+    for comment in props["comments"].as_array_mut().unwrap() {
+        let comment = comment.as_object_mut().unwrap();
+        assert_eq!(comment.shift_remove("visibility"), Some(json!("internal")));
+        assert_eq!(comment.shift_remove("from_client"), Some(json!(false)));
+    }
     json!({ "component": page.component, "props": props, "url": page.url })
 }
 

@@ -98,6 +98,7 @@ pub async fn show(ws: CurrentWorkspace, Params(slug): Params<String>) -> laravel
             let mut epic_row = row(epic);
             epic_row["area"] = json!(tree.parent(epic).map(|parent| &parent.title));
             epic_row["is_area"] = json!(tree.is_area(epic));
+            epic_row["client_sees_due_date"] = json!(project.client_id.is_some() && !tree.children(epic).is_empty());
             // The stories of an epic are listed after it, each with its own tasks.
             epic_row["children"] = tasks_of(&tree, tree.children(epic)).map(row).collect();
             epic_row

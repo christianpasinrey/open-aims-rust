@@ -53,3 +53,14 @@ export function relativeTime(iso: string | null | undefined): string {
 
     return rtf.format(-Math.floor(months / 12), 'year');
 }
+
+/** "15 de enero de 2027" from YYYY-MM-DD, with no time-zone shift. */
+export function longDate(date: string): string {
+    const [y, m, d] = date.slice(0, 10).split('-').map(Number);
+
+    return new Date(y!, (m ?? 1) - 1, d ?? 1).toLocaleDateString('es-ES', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+}

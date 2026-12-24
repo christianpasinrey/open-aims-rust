@@ -2,3 +2,7 @@
 src/app.rs :: builder-create :: configure().create() :: the application builder, not a model
 src/testing.rs :: builder-create :: configure().create() :: the test application builder, not a model
 src/lib.rs :: hidden-source :: #[path = "../database/seeders/mod.rs"] :: seeders live in database/seeders by framework convention; that directory is outside the scan, a listed hole
+src/core/portal.rs :: create-literal :: create!(Comment { :: the comment of a client's contact, who is no member; written after `owns` finds the issue in the client's projects
+src/core/portal.rs :: owned-literal :: create!(Comment { :: the same comment
+src/core/portal.rs :: owned-update :: update!(ClientInvitation::query() :: accepting an invitation read by its token; whoever accepts has no account yet
+src/core/portal.rs :: query-entry :: update!(ClientInvitation::query() :: the same acceptance, by primary key
