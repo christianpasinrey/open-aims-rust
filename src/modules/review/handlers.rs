@@ -17,6 +17,7 @@ use crate::modules::issues::identifier;
 use crate::modules::issues::models::Issue;
 use crate::modules::workspaces::models::WorkspaceMember;
 
+const GUESTS_DO_NOT_REVIEW: &str = "Guests cannot review deliveries.";
 const GUESTS_DECIDE_NOTHING: &str = "Guests cannot decide this.";
 
 #[laravel::input]
@@ -103,7 +104,7 @@ pub async fn add_media(
     Params(delivery): Params<String>,
     request: Request,
 ) -> laravel::Result<Redirect> {
-    let delivery = delivery_by_id(&ws, &delivery).await?;
+    let delivery = to_review(&ws, &delivery).await?;
     let form: EvidenceForm = request.validate().await?;
     evidence::attach(&ws, &delivery, &form).await?;
     toast::success(laravel::lang::get!("Added to the delivery."))?;
@@ -119,6 +120,7 @@ pub async fn upload(
     let not_found = || laravel::abort(404);
     let id = route_id_or_404(&delivery)?.ok_or_else(not_found)?;
     let (ws, delivery) = delivery_of_member(&user, id).await?.ok_or_else(not_found)?;
+    ws.require_editor(GUESTS_DO_NOT_REVIEW)?;
     let form: EvidenceForm = request.validate().await?;
     let media = evidence::attach(&ws, &delivery, &form).await?;
     let answer = json!({
@@ -326,7 +328,7 @@ pub async fn client_verdict(
 }
 
 async fn to_review(ws: &CurrentWorkspace, id: &str) -> laravel::Result<Delivery> {
-    ws.require_editor("Guests cannot review deliveries.")?;
+    ws.require_editor(GUESTS_DO_NOT_REVIEW)?;
     delivery_by_id(ws, id).await
 }
 

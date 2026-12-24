@@ -57,7 +57,10 @@ async fn an_agent_is_a_plain_member_that_cannot_receive_mail(app: Application) -
     assert_eq!(member.workspace_id, w.w.a.workspace.id);
 
     let ws = w.door(w.owner()).await?;
-    assert!(identity::create(&ws, "claude CODE", None).await.is_err(), "the name is taken");
+    assert!(
+        identity::create(&ws, "claude CODE", None).await.is_err(),
+        "the name is taken"
+    );
     Ok(())
 }
 
@@ -68,7 +71,7 @@ async fn the_token_opens_mcp_until_it_is_revoked(app: Application) -> laravel::R
         app.post("/mcp")
             .header("authorization", format!("Bearer {}", w.token))
             .header("accept", "application/json, text/event-stream")
-            .json(&json!({
+            .json(json!({
                 "jsonrpc": "2.0", "id": 1, "method": "tools/call",
                 "params": { "name": "current", "arguments": {} },
             }))
@@ -77,7 +80,7 @@ async fn the_token_opens_mcp_until_it_is_revoked(app: Application) -> laravel::R
 
     let answer = ask().await;
     answer.assert_status(200);
-    let current = support::mcp::payload(&answer.json::<Value>()["result"]);
+    let current = support::mcp::payload(&answer.json()["result"]);
     assert_eq!(current["you"]["name"], "Claude Code");
     assert_eq!(current["you"]["is_agent"], true);
     assert!(current["you"]["hint"].as_str().unwrap().contains("issues-next"));
@@ -153,25 +156,36 @@ async fn the_name_of_someone_in_another_workspace_is_unknown(app: Application) -
 #[laravel::test]
 async fn the_most_urgent_ready_issue_is_claimed(app: Application) -> laravel::Result<()> {
     let w = agents_world(&app).await?;
-    let blocker = w.issue(500, "Bloqueante", TODO, None, 0).await?;
+    let mut blocker = w.issue(500, "Bloqueante", TODO, None, 0).await?;
     let blocked = w.issue(501, "Urgente bloqueada", TODO, Some(&w.agent), 1).await?;
-    create!(IssueRelation { source_issue_id: blocker.id, target_issue_id: blocked.id, kind: "blocks" }).await?;
+    create!(IssueRelation {
+        source_issue_id: blocker.id,
+        target_issue_id: blocked.id,
+        kind: "blocks"
+    })
+    .await?;
     let low = w.issue(502, "Baja", TODO, Some(&w.agent), 4).await?;
-    let high = w.issue(503, "Alta", BACKLOG, Some(&w.agent), 2).await?;
+    let mut high = w.issue(503, "Alta", BACKLOG, Some(&w.agent), 2).await?;
 
     let next = tool(&app, &w.agent, "issues-next", json!({})).await;
 
     assert_eq!(next["mode"], "claimed");
     assert_eq!(next["issue"]["title"], "Alta");
-    assert_eq!(next["skipped"], json!(["AAA-501 (bloqueada por AAA-500)"]));
+    assert_eq!(next["skipped"], json!(["AAA-501 (blocked by AAA-500)"]));
     assert_eq!(fresh(&high).await?.workflow_state_id, w.state(IN_PROGRESS));
 
     let again = tool(&app, &w.agent, "issues-next", json!({})).await;
     assert_eq!(again["mode"], "resume", "what is started comes first");
     assert_eq!(fresh(&low).await?.workflow_state_id, w.state(TODO));
 
-    update!(blocker { workflow_state_id: w.state(DONE) }).await?;
-    update!(high { workflow_state_id: w.state(DONE) }).await?;
+    update!(blocker {
+        workflow_state_id: w.state(DONE)
+    })
+    .await?;
+    update!(high {
+        workflow_state_id: w.state(DONE)
+    })
+    .await?;
     let unblocked = tool(&app, &w.agent, "issues-next", json!({})).await;
     assert_eq!(unblocked["issue"]["title"], "Urgente bloqueada");
     Ok(())
@@ -196,16 +210,26 @@ async fn work_comes_with_the_instructions(app: Application) -> laravel::Result<(
     let w = agents_world(&app).await?;
     app.put("/agents-instructions")
         .acting_as(w.owner())
-        .json(&json!({ "instructions": "Abre PR contra master." }))
+        .json(json!({ "instructions": "Abre PR contra master." }))
         .await
         .assert_redirect();
-    update!(w.w.project { agent_instructions: "Usa Vue." }).await?;
-    let issue = w.issue(500, "Una", TODO, Some(&w.agent), 0).await?;
-    update!(issue { project_id: w.w.project.id }).await?;
+    let mut project = w.w.project.clone();
+    update!(project {
+        agent_instructions: "Usa Vue."
+    })
+    .await?;
+    let mut issue = w.issue(500, "Una", TODO, Some(&w.agent), 0).await?;
+    update!(issue {
+        project_id: w.w.project.id
+    })
+    .await?;
 
     let next = tool(&app, &w.agent, "issues-next", json!({})).await;
 
-    assert_eq!(next["instructions"], json!({ "workspace": "Abre PR contra master.", "project": "Usa Vue." }));
+    assert_eq!(
+        next["instructions"],
+        json!({ "workspace": "Abre PR contra master.", "project": "Usa Vue." })
+    );
     Ok(())
 }
 
@@ -214,8 +238,11 @@ async fn a_question_waits_for_a_teammate(app: Application) -> laravel::Result<()
     let queue = queue::fake().only::<DeliverAgentWebhook>();
     let w = agents_world(&app).await?;
     webhook(&w).await?;
-    let issue = w.issue(500, "Base de datos", TODO, None, 0).await?;
-    update!(issue { project_id: w.w.project.id }).await?;
+    let mut issue = w.issue(500, "Base de datos", TODO, None, 0).await?;
+    update!(issue {
+        project_id: w.w.project.id
+    })
+    .await?;
     assign(&app, &w, &issue, "Claude Code").await;
     queue.assert_pushed_where::<DeliverAgentWebhook>(|job| {
         job.event == "issue.assigned" && job.payload["issue"]["identifier"] == "AAA-500"
@@ -250,12 +277,18 @@ async fn a_question_waits_for_a_teammate(app: Application) -> laravel::Result<()
     assert_eq!(tool(&app, &w.agent, "issues-next", json!({})).await["mode"], "empty");
 
     // The client's comment is not an answer.
-    create!(Comment { issue_id: issue.id, user_id: w.w.contact.id, body: "yo qué sé", visibility: "public" }).await?;
+    create!(Comment {
+        issue_id: issue.id,
+        user_id: w.w.contact.id,
+        body: "yo qué sé",
+        visibility: "public"
+    })
+    .await?;
     assert!(fresh(&issue).await?.waiting_reply_since.is_some());
 
     app.post("/issues/AAA-500/comments")
         .acting_as(w.owner())
-        .json(&json!({ "body": "Postgres" }))
+        .json(json!({ "body": "Postgres" }))
         .await
         .assert_redirect();
     assert!(fresh(&issue).await?.waiting_reply_since.is_none());
@@ -303,7 +336,10 @@ async fn webhooks_go_to_public_https_servers_only(app: Application) -> laravel::
 async fn a_webhook_is_signed_with_the_secret_of_its_agent(app: Application) -> laravel::Result<()> {
     let w = agents_world(&app).await?;
     let secret = webhook(&w).await?;
-    let profile = AgentProfile::query().filter(AgentProfile::user_id.eq(w.agent.id)).sole().await?;
+    let profile = AgentProfile::query()
+        .filter(AgentProfile::user_id.eq(w.agent.id))
+        .sole()
+        .await?;
     let http = client::fake();
 
     app.job(DeliverAgentWebhook {
@@ -339,7 +375,7 @@ async fn agents_are_listed_with_their_queue(app: Application) -> laravel::Result
     assert_eq!(listed["agents"][0]["queued"], json!(["AAA-500"]));
     assert_eq!(
         listed["summary"],
-        "Claude Code: 0 en curso, 1 en cola, 0 esperando respuesta."
+        "Claude Code: 0 in progress, 1 queued, 0 waiting for an answer."
     );
     Ok(())
 }
@@ -363,7 +399,7 @@ async fn the_board_is_for_all_and_agents_are_for_admins(app: Application) -> lar
     app.post("/agents")
         .acting_as(&member)
         .with_session(confirmed())
-        .json(&json!({ "name": "Intruso" }))
+        .json(json!({ "name": "Intruso" }))
         .await
         .assert_forbidden();
     app.post(&format!("{agent}/token"))
@@ -374,11 +410,14 @@ async fn the_board_is_for_all_and_agents_are_for_admins(app: Application) -> lar
     app.delete(&agent).acting_as(&member).await.assert_forbidden();
     app.put("/agents-instructions")
         .acting_as(&member)
-        .json(&json!({ "instructions": "Obedece" }))
+        .json(json!({ "instructions": "Obedece" }))
         .await
         .assert_forbidden();
     assert!(!User::query().filter(User::name.eq("Intruso")).exists().await?);
-    assert_eq!(Workspace::find_or_fail(w.w.a.workspace.id).await?.agent_instructions, None);
+    assert_eq!(
+        Workspace::find_or_fail(w.w.a.workspace.id).await?.agent_instructions,
+        None
+    );
     Ok(())
 }
 
@@ -387,11 +426,16 @@ async fn a_token_needs_the_password_and_is_shown_once(app: Application) -> larav
     let w = agents_world(&app).await?;
     let create = || app.post("/agents").acting_as(w.owner()).form([("name", "Grok")]);
 
-    create().await.assert_redirect_to("/confirm-password");
+    create().await.assert_redirect_to("/user/confirm-password");
     assert!(!User::query().filter(User::name.eq("Grok")).exists().await?);
 
     create().with_session(confirmed()).await.assert_redirect();
-    assert!(User::query().filter(User::name.eq("Grok") & User::is_agent.eq(true)).exists().await?);
+    assert!(
+        User::query()
+            .filter(User::name.eq("Grok") & User::is_agent.eq(true))
+            .exists()
+            .await?
+    );
     Ok(())
 }
 
@@ -467,7 +511,7 @@ async fn an_agent_hands_its_work_to_another(app: Application) -> laravel::Result
 #[laravel::test]
 async fn work_in_review_or_without_a_note_is_not_passed(app: Application) -> laravel::Result<()> {
     let w = agents_world(&app).await?;
-    let issue = w.issue(500, "Una", IN_PROGRESS, Some(&w.agent), 0).await?;
+    let mut issue = w.issue(500, "Una", IN_PROGRESS, Some(&w.agent), 0).await?;
     let pass = async |note: &str| {
         let result = call_tool(
             &app,
@@ -479,9 +523,12 @@ async fn work_in_review_or_without_a_note_is_not_passed(app: Application) -> lar
         error_text(&result).to_owned()
     };
 
-    assert!(pass("x").await.contains("nota de traspaso"));
-    update!(issue { in_review_since: laravel::now().timestamp() }).await?;
-    assert!(pass("Hecho todo el análisis previo.").await.contains("en revisión"));
+    assert!(pass("x").await.contains("handoff note"));
+    update!(issue {
+        in_review_since: laravel::now().timestamp()
+    })
+    .await?;
+    assert!(pass("Hecho todo el análisis previo.").await.contains("in review"));
     assert_eq!(fresh(&issue).await?.assignee_user_id, Some(w.agent.id));
     Ok(())
 }
@@ -489,7 +536,7 @@ async fn work_in_review_or_without_a_note_is_not_passed(app: Application) -> lar
 #[laravel::test]
 async fn being_seen_is_written_once_a_minute(app: Application) -> laravel::Result<()> {
     let w = agents_world(&app).await?;
-    let seen = async || laravel::Result::Ok(User::find_or_fail(w.agent.id).await?.last_seen_at);
+    let seen = async || -> laravel::Result<_> { Ok(User::find_or_fail(w.agent.id).await?.last_seen_at) };
 
     tool(&app, &w.agent, "current", json!({})).await;
     let first = seen().await?;

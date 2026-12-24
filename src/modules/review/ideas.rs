@@ -164,7 +164,7 @@ pub async fn propose(
         },
     };
     db::transaction_with_attempts(3, async |_| {
-        let label = ensure_label(ws, team, IDEA_LABEL, palette::STORY).await?;
+        let label = Box::pin(ensure_label(ws, team, IDEA_LABEL, palette::STORY)).await?;
         let number = ws.increment(team, Team::issue_counter).await?;
         let issue = ws
             .create(NewIdea {
@@ -180,7 +180,7 @@ pub async fn propose(
         ws.pivot(IssueLabel::issue_id, issue.id, IssueLabel::label_id)
             .attach(&[label.id])
             .await?;
-        activity::created(ws, &issue, Some(ws.user_id())).await?;
+        Box::pin(activity::created(ws, &issue, Some(ws.user_id()))).await?;
         Ok(issue)
     })
     .await
@@ -228,7 +228,7 @@ async fn decide(
         .await?;
     db::transaction_with_attempts(3, async |_| {
         let label = match label {
-            Some(name) => Some(ensure_label(ws, &team, name, palette::STORY).await?.id),
+            Some(name) => Some(Box::pin(ensure_label(ws, &team, name, palette::STORY)).await?.id),
             None => None,
         };
         let issue = ws
@@ -257,7 +257,7 @@ async fn decide(
                 .map_or(Sometimes::Missing, |state| Sometimes::Present(state.id)),
             ..IssueEdit::default()
         };
-        save_update(ws, &issue, edit, state.as_ref(), labels.as_deref()).await?;
+        Box::pin(save_update(ws, &issue, edit, state.as_ref(), labels.as_deref())).await?;
         Ok(true)
     })
     .await

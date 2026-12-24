@@ -10,10 +10,10 @@ use app::modules::review::deliveries::{self, Submission};
 use app::modules::review::models::{Decision, Delivery, IssueQuestion};
 use app::modules::review::{criteria, ideas, variants};
 use app::modules::teams::models::{IssueLabel, Label};
+use laravel::http::client::Attachment;
 use laravel::model::{create, update};
 use laravel::queue;
 use laravel::storage;
-use laravel::testing::Attachment;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
@@ -105,13 +105,13 @@ async fn criteria_are_kept_one_by_one(app: Application) -> laravel::Result<()> {
 
     app.post("/issues/AAA-500/criteria")
         .acting_as(w.owner())
-        .json(&json!({ "criteria": ["Solo uno"] }))
+        .json(json!({ "criteria": ["Solo uno"] }))
         .await
         .assert_redirect();
     assert_eq!(criteria::of(&ws, &issue).await?[0].text, "Solo uno");
     app.patch("/issues/AAA-500")
         .acting_as(w.owner())
-        .json(&json!({ "appetite": "un mes" }))
+        .json(json!({ "appetite": "un mes" }))
         .await
         .assert_invalid(&["appetite"]);
     Ok(())
@@ -132,8 +132,13 @@ async fn work_goes_from_the_queue_to_done_through_review(app: Application) -> la
     let submit = "issues-submit";
 
     let without = json!({ "identifier": "AAA-500", "summary": "Hecho" });
-    assert!(refused(&app, &w.agent, submit, without).await.contains("Funciona en iPad"));
-    let unknown = json!({ "identifier": "AAA-500", "summary": "Hecho", "evidence": [{ "criterion_id": 999_999, "met": true }] });
+    assert!(
+        refused(&app, &w.agent, submit, without)
+            .await
+            .contains("Funciona en iPad")
+    );
+    let unknown =
+        json!({ "identifier": "AAA-500", "summary": "Hecho", "evidence": [{ "criterion_id": 999_999, "met": true }] });
     refused(&app, &w.agent, submit, unknown).await;
     assert_eq!(Delivery::query().count().await?, 0);
 
@@ -150,7 +155,10 @@ async fn work_goes_from_the_queue_to_done_through_review(app: Application) -> la
         }),
     )
     .await;
-    assert!(sent["summary"].as_str().unwrap().contains("1 criterio sin cumplir"), "{sent}");
+    assert!(
+        sent["summary"].as_str().unwrap().contains("1 criterion is not met"),
+        "{sent}"
+    );
     assert!(sent["upload"].to_string().contains("/api/deliveries/"), "{sent}");
     assert!(fresh(&issue).await?.in_review_since.is_some());
     assert_eq!(tool(&app, &w.agent, "issues-next", json!({})).await["mode"], "empty");
@@ -158,7 +166,11 @@ async fn work_goes_from_the_queue_to_done_through_review(app: Application) -> la
     assert!(inbox["feed"].to_string().contains("Reservar"));
 
     let approve = json!({ "identifier": "AAA-500", "decision": "approve" });
-    assert!(refused(&app, &w.agent, "reviews-decide", approve.clone()).await.contains("una persona"));
+    assert!(
+        refused(&app, &w.agent, "reviews-decide", approve.clone())
+            .await
+            .contains("A person")
+    );
     let back = json!({ "identifier": "AAA-500", "decision": "return", "feedback": "Falla en iPad" });
     tool(&app, w.owner(), "reviews-decide", back).await;
     queue.assert_pushed_where::<DeliverAgentWebhook>(|job| job.event == "delivery.returned");
@@ -229,7 +241,11 @@ async fn guests_and_other_workspaces_decide_nothing(app: Application) -> laravel
         let url = format!("/deliveries/{}/{action}", delivery.id);
         let body = json!({ "feedback": "No", "shared": true });
         app.post(&url).acting_as(&guest).json(&body).await.assert_forbidden();
-        app.post(&url).acting_as(&w.w.b.user).json(&body).await.assert_not_found();
+        app.post(&url)
+            .acting_as(&w.w.b.user)
+            .json(&body)
+            .await
+            .assert_not_found();
     }
     app.post(&format!("/deliveries/{}/media", delivery.id))
         .acting_as(&guest)
@@ -264,7 +280,7 @@ async fn an_agent_uploads_a_screenshot_with_its_token(app: Application) -> larav
     upload(&app, &w.token, &delivery, fake).await.assert_unprocessable();
     upload(&app, "otro", &delivery, png()).await.assert_status(401);
 
-    let id = sent.json::<Value>()["id"].clone();
+    let id = sent.json()["id"].clone();
     let url = format!("/review/media/{}/{id}", delivery.id);
     app.get(&url)
         .acting_as(w.owner())
@@ -291,23 +307,29 @@ async fn an_agent_uploads_a_screenshot_with_its_token(app: Application) -> larav
 #[laravel::test]
 async fn a_client_sees_the_media_of_what_was_shared_with_them(app: Application) -> laravel::Result<()> {
     storage::fake("local")?;
-    let (w, issue) = world(&app).await?;
-    update!(issue { project_id: w.w.project.id }).await?;
+    let (w, mut issue) = world(&app).await?;
+    update!(issue {
+        project_id: w.w.project.id
+    })
+    .await?;
     let delivery = hand_in(&w, &w.agent, &issue, "Hecho").await?;
-    let id = upload(&app, &w.token, &delivery, png()).await.json::<Value>()["id"].clone();
+    let id = upload(&app, &w.token, &delivery, png()).await.json()["id"].clone();
     let url = format!("/review/media/{}/{id}", delivery.id);
     let stranger = create!(User::factory() { client_id: w.w.other_client.id }).await?;
 
     app.get(&url).acting_as(&w.w.contact).await.assert_not_found();
     app.post(&format!("/deliveries/{}/share", delivery.id))
         .acting_as(w.owner())
-        .json(&json!({ "shared": true }))
+        .json(json!({ "shared": true }))
         .await
         .assert_redirect();
     app.get(&url).acting_as(&w.w.contact).await.assert_ok();
     app.get(&url).acting_as(&stranger).await.assert_not_found();
 
-    update!(issue { project_id: w.w.internal_project.id }).await?;
+    update!(issue {
+        project_id: w.w.internal_project.id
+    })
+    .await?;
     app.get(&url).acting_as(&w.w.contact).await.assert_not_found();
     Ok(())
 }
@@ -319,8 +341,11 @@ async fn a_client_gives_an_opinion_and_the_team_decides(app: Application) -> lar
     let page = async || props(&app.get("/portal/tareas/AAA-100").acting_as(&w.w.contact).await);
     let hidden = hand_in(&w, w.owner(), &issue, "Borrador interno").await?;
     assert_eq!(page().await["deliveries"], json!([]));
-    let shown = hand_in(&w, w.owner(), &issue, "Así queda").await?;
-    update!(shown { shared_with_client: true }).await?;
+    let mut shown = hand_in(&w, w.owner(), &issue, "Así queda").await?;
+    update!(shown {
+        shared_with_client: true
+    })
+    .await?;
 
     let seen = page().await;
     assert_eq!(len(&seen["deliveries"]), 1);
@@ -352,7 +377,13 @@ async fn links_follow_the_work_but_never_reach_the_client(app: Application) -> l
     let w = agents_world(&app).await?;
     w.issue(500, "Agenda", IN_PROGRESS, Some(&w.agent), 0).await?;
     let id = "AAA-500";
-    let without = tool(&app, &w.agent, "issues-submit", json!({ "identifier": id, "summary": "Sin enlace" })).await;
+    let without = tool(
+        &app,
+        &w.agent,
+        "issues-submit",
+        json!({ "identifier": id, "summary": "Sin enlace" }),
+    )
+    .await;
     assert!(without["tip"].as_str().unwrap().contains("probar"));
 
     let design = json!({ "action": "add", "identifier": id, "name": "Maqueta", "url": "https://figma.test/z", "kind": "diseno" });
@@ -409,7 +440,7 @@ async fn variants_are_compared_and_one_wins(app: Application) -> laravel::Result
     assert_eq!(criteria::of(&ws, b).await?.len(), 2);
     let next = tool(&app, &w.agent, "issues-next", json!({})).await;
     assert!(
-        next["issue"]["title"].as_str().unwrap().ends_with("· variante A"),
+        next["issue"]["title"].as_str().unwrap().ends_with("· variant A"),
         "the intent left the queue: {next}"
     );
 
@@ -443,14 +474,16 @@ async fn variants_are_not_work_of_the_client(app: Application) -> laravel::Resul
 
     let intent = props(&see("/portal/tareas/AAA-100".to_owned()).await);
     assert_eq!(intent["group"], Value::Null, "still a task: {intent}");
-    see(format!("/portal/tareas/{}", w.id(&made[0]))).await.assert_not_found();
+    see(format!("/portal/tareas/{}", w.id(&made[0])))
+        .await
+        .assert_not_found();
     app.post(&format!("/portal/tareas/{}/comentarios", w.id(&made[0])))
         .acting_as(&w.w.contact)
-        .json(&json!({ "body": "hola" }))
+        .json(json!({ "body": "hola" }))
         .await
         .assert_not_found();
     let project = props(&see("/portal/proyectos/web-de-reservas".to_owned()).await);
-    assert!(!project.to_string().contains("variante A"));
+    assert!(!project.to_string().contains("variant A"));
     let home = props(&see("/portal".to_owned()).await);
     assert_eq!(home["projects"][0]["progress"]["total"], 1);
 
@@ -512,16 +545,24 @@ async fn a_story_goes_to_the_backlog_and_a_task_to_do(app: Application) -> larav
     let story = propose(&app, &w, "Exportar facturas", "tarea").await?;
     let task = propose(&app, &w, "Arreglar el pie de página", "tarea").await?;
 
-    settle(&app, &w, &story, json!({ "decision": "historia" })).await.assert_redirect();
-    settle(&app, &w, &task, json!({ "decision": "tarea" })).await.assert_redirect();
+    settle(&app, &w, &story, json!({ "decision": "historia" }))
+        .await
+        .assert_redirect();
+    settle(&app, &w, &task, json!({ "decision": "tarea" }))
+        .await
+        .assert_redirect();
 
     assert_eq!(fresh(&story).await?.workflow_state_id, w.state(BACKLOG));
     assert_eq!(labels_of(&story).await?, ["Historia", "Idea"]);
     assert_eq!(fresh(&task).await?.workflow_state_id, w.state(TODO));
     assert_eq!(decide_page(&app, &w).await["ideas"], json!([]));
-    settle(&app, &w, &task, json!({ "decision": "descartar" })).await.assert_not_found();
+    settle(&app, &w, &task, json!({ "decision": "descartar" }))
+        .await
+        .assert_not_found();
     let plain = w.issue(500, "Triaje", TRIAGE, None, 0).await?;
-    settle(&app, &w, &plain, json!({ "decision": "tarea" })).await.assert_not_found();
+    settle(&app, &w, &plain, json!({ "decision": "tarea" }))
+        .await
+        .assert_not_found();
     Ok(())
 }
 
@@ -530,7 +571,9 @@ async fn a_discarded_idea_is_not_proposed_again(app: Application) -> laravel::Re
     let w = agents_world(&app).await?;
     let idea = propose(&app, &w, "Modo oscuro para el portal", "tarea").await?;
     let reason = "Los clientes no lo usan";
-    settle(&app, &w, &idea, json!({ "decision": "descartar", "reason": reason })).await.assert_redirect();
+    settle(&app, &w, &idea, json!({ "decision": "descartar", "reason": reason }))
+        .await
+        .assert_redirect();
     assert_eq!(fresh(&idea).await?.workflow_state_id, w.state(CANCELED));
 
     let listed = tool(&app, &w.agent, "ideas-list", json!({ "status": "descartada" })).await;
@@ -539,7 +582,7 @@ async fn a_discarded_idea_is_not_proposed_again(app: Application) -> laravel::Re
 
     let again = json!({ "project_slug": "web-de-reservas", "title": "Modo  oscuro para el portal!", "why": WHY });
     let answer = call_tool(&app, &w.agent, "ideas-propose", again).await;
-    assert!(answer.to_string().contains("Ya hay una idea igual"), "{answer}");
+    assert!(answer.to_string().contains("already an idea like it"), "{answer}");
     Ok(())
 }
 
@@ -552,12 +595,12 @@ async fn few_ideas_wait_at_once_and_people_decide(app: Application) -> laravel::
     }
     let more = json!({ "project_slug": "web-de-reservas", "title": "Una más", "why": WHY });
     let answer = call_tool(&app, &w.agent, "ideas-propose", more).await;
-    assert!(answer.to_string().contains("pendientes de decidir"), "{answer}");
+    assert!(answer.to_string().contains("already has 5 ideas"), "{answer}");
     assert!(!Issue::query().filter(Issue::title.eq("Una más")).exists().await?);
 
     let decision = json!({ "identifier": w.id(&waiting[0]), "decision": "tarea" });
     let answer = refused(&app, &w.agent, "ideas-decide", decision.clone()).await;
-    assert!(answer.contains("las decide una persona"));
+    assert!(answer.contains("A person decides"));
     tool(&app, w.owner(), "ideas-decide", decision).await;
     assert_eq!(fresh(&waiting[0]).await?.workflow_state_id, w.state(TODO));
     Ok(())
@@ -569,14 +612,25 @@ async fn a_client_sees_an_idea_once_it_is_accepted(app: Application) -> laravel:
     let pending = propose(&app, &w, "Idea pendiente", "tarea").await?;
     let discarded = propose(&app, &w, "Idea descartada", "tarea").await?;
     let accepted = propose(&app, &w, "Idea aceptada", "tarea").await?;
-    settle(&app, &w, &discarded, json!({ "decision": "descartar" })).await.assert_redirect();
-    settle(&app, &w, &accepted, json!({ "decision": "tarea" })).await.assert_redirect();
+    settle(&app, &w, &discarded, json!({ "decision": "descartar" }))
+        .await
+        .assert_redirect();
+    settle(&app, &w, &accepted, json!({ "decision": "tarea" }))
+        .await
+        .assert_redirect();
 
-    let project = app.get("/portal/proyectos/web-de-reservas").acting_as(&w.w.contact).await;
+    let project = app
+        .get("/portal/proyectos/web-de-reservas")
+        .acting_as(&w.w.contact)
+        .await;
     let project = props(&project).to_string();
     assert!(!project.contains("Idea pendiente") && !project.contains("Idea descartada"));
     assert!(project.contains("Idea aceptada"));
-    let see = async |issue: &Issue| app.get(&format!("/portal/tareas/{}", w.id(issue))).acting_as(&w.w.contact).await;
+    let see = async |issue: &Issue| {
+        app.get(&format!("/portal/tareas/{}", w.id(issue)))
+            .acting_as(&w.w.contact)
+            .await
+    };
     see(&pending).await.assert_not_found();
     see(&discarded).await.assert_not_found();
     see(&accepted).await.assert_ok();
@@ -586,7 +640,10 @@ async fn a_client_sees_an_idea_once_it_is_accepted(app: Application) -> laravel:
 // ---- Questions ----
 
 async fn ask(app: &Application, w: &AgentsWorld, texts: &[&str]) -> laravel::Result<Vec<IssueQuestion>> {
-    let questions: Vec<Value> = texts.iter().map(|text| json!({ "text": text, "options": ["Sí", "No"] })).collect();
+    let questions: Vec<Value> = texts
+        .iter()
+        .map(|text| json!({ "text": text, "options": ["Sí", "No"] }))
+        .collect();
     let arguments = json!({ "identifier": "AAA-500", "questions": questions });
     let sent = tool(app, &w.agent, "issues-ask", arguments).await;
     assert_eq!(sent["questions"], texts.len());
@@ -596,13 +653,13 @@ async fn ask(app: &Application, w: &AgentsWorld, texts: &[&str]) -> laravel::Res
 async fn reply(app: &Application, by: &User, question: &IssueQuestion, answer: &str) -> TestResponse {
     app.post(&format!("/questions/{}/answer", question.id))
         .acting_as(by)
-        .json(&json!({ "answer": answer }))
+        .json(json!({ "answer": answer }))
         .await
 }
 
 async fn answers(issue: &Issue) -> laravel::Result<Vec<String>> {
     Comment::query()
-        .filter(Comment::issue_id.eq(issue.id) & Comment::body.like("Respuestas:%"))
+        .filter(Comment::issue_id.eq(issue.id) & Comment::body.like("Answers:%"))
         .order_by(Comment::id)
         .pluck(Comment::body)
         .await
@@ -630,8 +687,13 @@ async fn questions_are_answered_one_by_one(app: Application) -> laravel::Result<
     let next = tool(&app, &w.agent, "issues-next", json!({})).await;
     assert_eq!(next["questions"][1]["answer"], "Solo Admin");
 
-    reply(&app, w.owner(), &asked[1], "También Marco").await.assert_redirect();
-    assert!(answers(&issue).await?[1].contains("→ También Marco"), "a changed answer is told again");
+    reply(&app, w.owner(), &asked[1], "También Marco")
+        .await
+        .assert_redirect();
+    assert!(
+        answers(&issue).await?[1].contains("→ También Marco"),
+        "a changed answer is told again"
+    );
     Ok(())
 }
 
@@ -640,7 +702,7 @@ async fn questions_are_answered_over_mcp_by_people(app: Application) -> laravel:
     let (w, _) = world(&app).await?;
     let asked = ask(&app, &w, &["A", "B"]).await?;
     let listed = tool(&app, w.owner(), "questions-list", json!({})).await;
-    assert_eq!(listed["summary"], "Preguntas pendientes: 2, en AAA-500.");
+    assert_eq!(listed["summary"], "Questions waiting: 2, in AAA-500.");
     assert_eq!(listed["issues"][0]["questions"][0]["id"], asked[0].id);
 
     let answer = json!({ "id": asked[0].id, "answer": "Sí" });

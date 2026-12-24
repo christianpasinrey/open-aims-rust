@@ -76,15 +76,15 @@ async fn ideas_propose(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
             count = SHORTEST_WHY
         )));
     }
-    let project = named_project(&ws, &text("project_slug")).await?.project;
-    let team = ideas::team_for(&ws, &project, Some(&text("team_key")))
+    let project = Box::pin(named_project(&ws, &text("project_slug"))).await?.project;
+    let team = Box::pin(ideas::team_for(&ws, &project, Some(&text("team_key"))))
         .await?
         .map_err(ToolError::Message)?;
-    if let Some(refusal) = ideas::refusal(&ws, &project, &title).await? {
+    if let Some(refusal) = Box::pin(ideas::refusal(&ws, &project, &title)).await? {
         return Err(ToolError::Message(refusal));
     }
     let kind = Kind::parse(&text("kind")).unwrap_or(Kind::Task);
-    let issue = ideas::propose(&ws, &project, &team, &title, &why, kind).await?;
+    let issue = Box::pin(ideas::propose(&ws, &project, &team, &title, &why, kind)).await?;
 
     let identifier = format!("{}-{}", team.key, issue.number);
     Ok(json!({

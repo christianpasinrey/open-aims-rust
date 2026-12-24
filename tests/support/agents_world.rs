@@ -31,7 +31,11 @@ pub struct AgentsWorld {
 
 pub async fn agents_world(app: &Application) -> laravel::Result<AgentsWorld> {
     let w = clients_world(app).await?;
-    create!(ProjectTeam { project_id: w.project.id, team_id: w.a.team.id }).await?;
+    create!(ProjectTeam {
+        project_id: w.project.id,
+        team_id: w.a.team.id
+    })
+    .await?;
     // The fixtures number their issues by hand.
     update!(Team::query().filter(Team::id.eq(w.a.team.id)) { issue_counter: 1000_u64 }).await?;
     let ws = w.a.door().await?;
