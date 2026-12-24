@@ -206,8 +206,7 @@ async fn stories_save(ctx: &McpContext, arguments: &Value) -> Result<Value, Tool
                 ((**story).clone(), team)
             }
             Target::New { team, state } => {
-                let team = &**team;
-                let number = ws.increment(team, Team::issue_counter).await?;
+                let number = ws.increment(&**team, Team::issue_counter).await?;
                 let story = ws
                     .create(NewStory {
                         team_id: team.id,
@@ -222,7 +221,7 @@ async fn stories_save(ctx: &McpContext, arguments: &Value) -> Result<Value, Tool
                     })
                     .await?;
                 activity::created(&ws, &story, Some(ws.user_id())).await?;
-                (story, team)
+                (story, &**team)
             }
         };
         ensure_labels(&ws, team, &[STORY_LABEL.to_owned()], palette::STORY).await?;

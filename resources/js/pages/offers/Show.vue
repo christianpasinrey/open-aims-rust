@@ -279,7 +279,7 @@ function pick(e: Event): number {
 
     <div class="flex h-full flex-1 flex-col overflow-hidden">
         <header
-            class="flex shrink-0 items-center gap-3 border-b border-border px-5 py-3"
+            class="flex shrink-0 flex-wrap items-center gap-3 border-b border-border px-5 py-3"
         >
             <Link
                 href="/offers"
