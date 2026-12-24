@@ -49,7 +49,7 @@ const EXTENDED: [&str; 9] = [
 ];
 
 /// Tools PHP does not have.
-const FROM_THE_FORK: [&str; 23] = [
+const FROM_THE_FORK: [&str; 25] = [
     "backlog-reorder",
     "cycles-close",
     "cycles-resources",
@@ -60,6 +60,8 @@ const FROM_THE_FORK: [&str; 23] = [
     "labels-delete",
     "labels-update",
     "milestones-update",
+    "offers-deck-get",
+    "offers-deck-save",
     "projects-delete",
     "projects-labels",
     "projects-members",

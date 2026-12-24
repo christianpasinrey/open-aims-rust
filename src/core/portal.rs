@@ -22,6 +22,7 @@ use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, FOR_CLIENT, Issue};
 use crate::modules::issues::work::Work;
 use crate::modules::offers::contents::OfferWork;
+use crate::modules::offers::deck::{render, store};
 use crate::modules::offers::models::{Offer, OfferPackage, PENDING, SENT};
 use crate::modules::offers::notify::PackageDecided;
 use crate::modules::projects::models::Project;
@@ -193,6 +194,18 @@ impl ClientPortal {
     /// The work in `packages`, to tell how it goes.
     pub async fn offer_work(&self, offer: &Offer, packages: &[OfferPackage]) -> laravel::Result<OfferWork> {
         OfferWork::load(&self.scope.reads(), offer, packages).await
+    }
+
+    /// Whether the team shows the client a presentation of the offer.
+    pub async fn has_deck(&self, offer: &Offer) -> laravel::Result<bool> {
+        Ok(store::shared(&self.scope.reads(), offer).await?.is_some())
+    }
+
+    /// The version of the presentation the team chose to show.
+    pub async fn deck_page(&self, offer: &Offer) -> laravel::Result<Response> {
+        let reads = self.scope.reads();
+        let deck = store::shared(&reads, offer).await?.ok_or_else(|| laravel::abort(404))?;
+        render::page(&reads, offer, &deck).await
     }
 
     /// The contact accepts or rejects a package, once.

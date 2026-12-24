@@ -42,7 +42,9 @@ use crate::modules::issues::models::{
     Attachment, Comment, InboxRead, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
 use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, ISSUE_RESOURCE_MEDIA, Media, PROJECT_RESOURCE_MEDIA};
-use crate::modules::offers::models::{Offer, OfferPackage, OfferPackageDependency, OfferPackageIssue};
+use crate::modules::offers::models::{
+    Offer, OfferDeck, OfferImage, OfferPackage, OfferPackageDependency, OfferPackageIssue,
+};
 use crate::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use crate::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
@@ -3443,6 +3445,8 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<OfferPackage>(),
     owned_table::<OfferPackageIssue>(),
     owned_table::<OfferPackageDependency>(),
+    owned_table::<OfferDeck>(),
+    owned_table::<OfferImage>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.

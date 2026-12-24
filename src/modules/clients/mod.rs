@@ -5,6 +5,7 @@ mod access;
 mod list;
 mod lookup;
 pub mod mails;
+pub(crate) mod mcp;
 pub mod models;
 pub mod notify;
 mod portal;

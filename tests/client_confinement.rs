@@ -33,7 +33,8 @@ const OPEN: [&str; 13] = [
 const OPEN_PREFIXES: [&str; 2] = ["/portal/", "/email/"];
 
 /// No session is read there, so a contact is a stranger like any other.
-const SESSIONLESS: [&str; 7] = [
+const SESSIONLESS: [&str; 8] = [
+    "/api/offers/{offer}/images",
     "/up",
     "/mcp",
     "/oauth/token",

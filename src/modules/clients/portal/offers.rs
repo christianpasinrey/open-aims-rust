@@ -77,10 +77,15 @@ pub async fn show(portal: ClientPortal, Params(number): Params<String>) -> larav
         })
         .collect();
 
+    let deck_url = portal
+        .has_deck(&offer)
+        .await?
+        .then(|| format!("/portal/ofertas/{}/presentacion", offer.number));
+
     Ok(inertia::render(
         "portal/Offer",
         props! {
-            deck_url => Value::Null,
+            deck_url => deck_url,
             offer => json!({
                 "number": offer.number,
                 "title": offer.title,
@@ -93,6 +98,11 @@ pub async fn show(portal: ClientPortal, Params(number): Params<String>) -> larav
             portal_preview => portal.preview(),
         },
     ))
+}
+
+pub async fn deck(portal: ClientPortal, Params(number): Params<String>) -> laravel::Result<Response> {
+    let offer = offer_or_404(&portal, &number).await?;
+    portal.deck_page(&offer).await
 }
 
 pub async fn accept(

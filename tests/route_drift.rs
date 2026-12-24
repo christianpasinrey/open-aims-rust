@@ -80,6 +80,41 @@ const RUST_ONLY: &[(&str, &str, &str)] = &[
         "/portal/ofertas/{number}/paquetes/{package}/rechazar",
         "the client portal (HaTRuM's fork)",
     ),
+    (
+        "GET",
+        "/portal/ofertas/{number}/presentacion",
+        "an offer's presentation (HaTRuM's fork)",
+    ),
+    (
+        "HEAD",
+        "/portal/ofertas/{number}/presentacion",
+        "an offer's presentation (HaTRuM's fork)",
+    ),
+    (
+        "GET",
+        "/offers/{offer}/presentation/{deck}",
+        "an offer's presentation (HaTRuM's fork)",
+    ),
+    (
+        "HEAD",
+        "/offers/{offer}/presentation/{deck}",
+        "an offer's presentation (HaTRuM's fork)",
+    ),
+    (
+        "POST",
+        "/offers/{offer}/presentation/{deck}/share",
+        "an offer's presentation (HaTRuM's fork)",
+    ),
+    (
+        "DELETE",
+        "/offers/{offer}/presentation/share",
+        "an offer's presentation (HaTRuM's fork)",
+    ),
+    (
+        "POST",
+        "/api/offers/{offer}/images",
+        "an offer's presentation (HaTRuM's fork)",
+    ),
     ("GET", "/offers", "the offers (HaTRuM's fork)"),
     ("HEAD", "/offers", "the offers (HaTRuM's fork)"),
     ("POST", "/offers", "the offers (HaTRuM's fork)"),

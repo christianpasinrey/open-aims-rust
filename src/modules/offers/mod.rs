@@ -3,11 +3,13 @@
 
 pub mod contents;
 pub mod coverage;
+pub mod deck;
 pub mod editor;
 pub mod gate;
 mod list;
 mod lookup;
 pub mod mails;
+mod mcp;
 pub mod models;
 pub mod money;
 pub mod notify;
@@ -17,3 +19,5 @@ pub mod routes;
 pub mod send;
 mod show;
 mod write;
+
+pub use mcp::tools;

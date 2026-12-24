@@ -42,6 +42,11 @@ pub fn format_euros(cents: u64) -> String {
     format!("{grouped},{:02} €", cents % 100)
 }
 
+/// `1.200 €`, `1.200,50 €`: as said aloud, without cents when there are none.
+pub fn spoken_euros(cents: u64) -> String {
+    format_euros(cents).replace(",00", "")
+}
+
 #[cfg(test)]
 mod tests {
     use super::{format_euros, parse_euros};

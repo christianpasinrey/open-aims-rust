@@ -1,5 +1,8 @@
 use laravel::prelude::*;
 
+use laravel::http::middleware::{Throttle, ValidateSignature};
+
+use super::deck::handlers as deck;
 use super::{list, packages, plan, show, write};
 
 pub fn routes(route: &mut Router) {
@@ -18,6 +21,18 @@ pub fn routes(route: &mut Router) {
         packages::dependencies,
     );
 
+    route.get("/offers/{offer}/presentation/{deck}", deck::show);
+    route.post("/offers/{offer}/presentation/{deck}/share", deck::share);
+    route.delete("/offers/{offer}/presentation/share", deck::hide);
+
     route.get("/plan", plan::index);
     route.put("/plan/order", plan::update);
+}
+
+/// Outside the `web` group, with neither session nor CSRF: the signature is the credential.
+pub fn signed(route: &mut Router) {
+    route
+        .post("/api/offers/{offer}/images", deck::upload)
+        .middleware(ValidateSignature)
+        .middleware(Throttle::per_minute(60).bucket("offer-images"));
 }

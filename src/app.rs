@@ -32,6 +32,7 @@ pub fn configure() -> ApplicationBuilder {
                 .channels(routes::channels::routes)
                 .routes(routes::mcp::routes)
                 .routes(routes::oauth::routes)
+                .routes(modules::offers::routes::signed)
                 .health("/up");
         })
         .with_services(|app| {
@@ -97,6 +98,7 @@ pub fn mcp_registry() -> Registry {
         modules::graphs::tools(),
         modules::initiatives::tools(),
         modules::issues::tools(),
+        modules::offers::tools(),
         modules::projects::tools(),
         modules::teams::tools(),
         modules::views::tools(),

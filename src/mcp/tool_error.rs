@@ -1,3 +1,4 @@
+use laravel::validation::InvalidInput;
 use serde_json::Value;
 
 use super::ToolOutput;
@@ -21,6 +22,18 @@ impl ToolError {
     /// A failure PHP would have thrown, described for the log only.
     pub fn failed(reason: impl Into<String>) -> Self {
         Self::Failed(laravel::Error::msg(reason.into()))
+    }
+
+    /// A rule the shared write functions refuse (a validation error or a `409`), as the text the
+    /// client reads; anything else is a failure.
+    pub fn refusal(error: laravel::Error) -> Self {
+        if let Some(invalid) = error.downcast_ref::<InvalidInput>() {
+            return Self::Message(invalid.errors().values().flatten().next().cloned().unwrap_or_default());
+        }
+        if error.status() == 409 {
+            return Self::Message(error.to_string());
+        }
+        Self::Failed(error)
     }
 
     /// The tool's result: its JSON, the error as `isError: true`, or the JSON-RPC failure.

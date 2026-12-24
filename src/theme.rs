@@ -14,6 +14,7 @@ const KEYS: [&str; 8] = [
 const FIRST_FILL: usize = 2;
 const PAPER: usize = 0;
 const TEXT: usize = 1;
+const ACCENT: usize = 2;
 const WHITE: Colour = Colour([255, 255, 255]);
 const DEFAULT_PRESET: &str = "terracota";
 
@@ -122,6 +123,15 @@ impl Colour {
 /// The theme as the page uses it: CSS custom properties for the `<html>` style attribute.
 pub struct Theme {
     pub style: String,
+    pub slides: SlideColours,
+}
+
+/// The light colours an offer's presentation is drawn with.
+pub struct SlideColours {
+    pub paper: String,
+    pub text: String,
+    pub accent: String,
+    pub on_accent: String,
 }
 
 impl Theme {
@@ -135,6 +145,12 @@ impl Theme {
 
         Self {
             style: [style("light", &light), style("dark", &dark)].join(";"),
+            slides: SlideColours {
+                paper: light[PAPER].css(),
+                text: light[TEXT].css(),
+                accent: light[ACCENT].css(),
+                on_accent: readable_on(light[ACCENT], &light).css(),
+            },
         }
     }
 }

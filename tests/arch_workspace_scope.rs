@@ -31,7 +31,9 @@ use app::modules::issues::models::{
     Attachment, Comment, InboxRead, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
 use app::modules::media::models::Media;
-use app::modules::offers::models::{Offer, OfferPackage, OfferPackageDependency, OfferPackageIssue};
+use app::modules::offers::models::{
+    Offer, OfferDeck, OfferImage, OfferPackage, OfferPackageDependency, OfferPackageIssue,
+};
 use app::modules::plans::models::Plan;
 use app::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
@@ -323,6 +325,8 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<OfferPackage>(),
             owned::<OfferPackageIssue>(),
             owned::<OfferPackageDependency>(),
+            owned::<OfferDeck>(),
+            owned::<OfferImage>(),
             owned::<Attachment>(),
             owned::<Reaction>(),
             owned::<Plan>(),

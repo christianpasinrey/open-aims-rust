@@ -214,3 +214,81 @@ impl JoinRow for OfferPackageDependency {
         OfferPackageDependency::depends_on_package_id.name(),
     ];
 }
+
+/// A slide of a presentation: `html` is content only, checked on saving.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Slide {
+    pub title: String,
+    pub layout: String,
+    pub html: String,
+}
+
+/// One version of an offer's presentation, owned through the offer.
+#[model]
+pub struct OfferDeck {
+    pub id: u64,
+    pub offer_id: u64,
+    pub version: u32,
+    pub title: String,
+    /// A JSON list of [`Slide`].
+    pub slides: String,
+    pub css: Option<String>,
+    pub created_by_user_id: Option<u64>,
+    /// Set on the one version the client sees.
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub shared_at: Option<Timestamp>,
+    pub shared_by_user_id: Option<u64>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl OfferDeck {
+    pub fn slide_list(&self) -> laravel::Result<Vec<Slide>> {
+        Ok(serde_json::from_str(&self.slides)?)
+    }
+}
+
+impl WorkspaceOwned for OfferDeck {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Offer, _>(OfferDeck::offer_id),
+        Reference::member(OfferDeck::created_by_user_id),
+        Reference::member(OfferDeck::shared_by_user_id),
+    ];
+    const IMMUTABLE: &'static [&'static str] = &[OfferDeck::offer_id.name(), OfferDeck::version.name()];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Offer>(OfferDeck::offer_id, workspace_id)
+    }
+}
+
+/// An image uploaded for an offer's presentation, owned through the offer.
+#[model]
+pub struct OfferImage {
+    pub id: u64,
+    pub offer_id: u64,
+    pub path: String,
+    pub mime: String,
+    pub name: String,
+    pub size: u32,
+    pub created_by_user_id: Option<u64>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub created_at: Option<Timestamp>,
+    #[serde(serialize_with = "crate::models::php_date::serialize")]
+    pub updated_at: Option<Timestamp>,
+}
+
+impl WorkspaceOwned for OfferImage {
+    const WORKSPACE_ID: Option<Column<Self, u64>> = None;
+    const REFERENCES: &'static [Reference<Self>] = &[
+        Reference::parent::<Offer, _>(OfferImage::offer_id),
+        Reference::member(OfferImage::created_by_user_id),
+    ];
+    const IMMUTABLE: &'static [&'static str] = &[OfferImage::offer_id.name()];
+
+    fn in_workspace(workspace_id: u64) -> Condition {
+        owned_through::<Self, Offer>(OfferImage::offer_id, workspace_id)
+    }
+}

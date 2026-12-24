@@ -44,6 +44,7 @@ pub fn portal_routes(route: &mut Router) {
             .middleware(Throttle::per_minute(30).bucket("portal-comments"));
         route.get("/portal/ofertas", offers::index);
         route.get("/portal/ofertas/{number}", offers::show);
+        route.get("/portal/ofertas/{number}/presentacion", offers::deck);
         route
             .middleware(Throttle::per_minute(30).bucket("portal-decisions"))
             .group(|route| {

@@ -134,6 +134,7 @@ pub async fn show(ws: CurrentWorkspace, Params(offer): Params<String>) -> larave
             cycles => cycles.iter().map(|cycle| json!({
                 "id": cycle.id, "name": cycle.name, "number": cycle.number,
             })).collect::<Vec<_>>(),
+            deck => super::deck::store::present(&ws, &offer).await?,
             can_manage => ws.is_editor(),
         },
     ))

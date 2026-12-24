@@ -2201,5 +2201,271 @@
     "on_delete": "CASCADE"
    }
   ]
+ },
+ "offer_decks": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "offer_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "version",
+    "type": "int unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "title",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "slides",
+    "type": "longtext",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "css",
+    "type": "mediumtext",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "shared_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "shared_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "offer_decks_created_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "created_by_user_id"
+    ]
+   },
+   {
+    "name": "offer_decks_offer_id_version_unique",
+    "unique": true,
+    "columns": [
+     "offer_id",
+     "version"
+    ]
+   },
+   {
+    "name": "offer_decks_shared_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "shared_by_user_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "offer_decks_created_by_user_id_foreign",
+    "columns": [
+     "created_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "offer_decks_offer_id_foreign",
+    "columns": [
+     "offer_id"
+    ],
+    "references_table": "offers",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   },
+   {
+    "name": "offer_decks_shared_by_user_id_foreign",
+    "columns": [
+     "shared_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   }
+  ]
+ },
+ "offer_images": {
+  "columns": [
+   {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "offer_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "path",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "mime",
+    "type": "varchar(32)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "name",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "size",
+    "type": "int unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_by_user_id",
+    "type": "bigint unsigned",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   }
+  ],
+  "indexes": [
+   {
+    "name": "offer_images_created_by_user_id_foreign",
+    "unique": false,
+    "columns": [
+     "created_by_user_id"
+    ]
+   },
+   {
+    "name": "offer_images_offer_id_foreign",
+    "unique": false,
+    "columns": [
+     "offer_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "offer_images_created_by_user_id_foreign",
+    "columns": [
+     "created_by_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "SET NULL"
+   },
+   {
+    "name": "offer_images_offer_id_foreign",
+    "columns": [
+     "offer_id"
+    ],
+    "references_table": "offers",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
  }
 }
