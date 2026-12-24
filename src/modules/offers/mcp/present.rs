@@ -2,16 +2,19 @@
 
 use std::collections::HashMap;
 
+use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
+use crate::mcp::validation::{Validated, php_string};
 use crate::modules::clients::models::Client;
 use crate::modules::offers::contents::OfferWork;
 use crate::modules::offers::lookup::packages_of;
-use crate::modules::offers::models::{Offer, OfferPackage, OfferPackageDependency};
+use crate::modules::offers::models::{ACCEPTED, Offer, OfferPackage, OfferPackageDependency, REJECTED};
 use crate::modules::offers::money::spoken_euros;
+use crate::modules::offers::plan::PlanStatus;
 use crate::modules::projects::models::Project;
 
 #[derive(Serialize)]
@@ -62,6 +65,16 @@ impl Totals {
             vat_cents: vat,
             total_cents: subtotal + vat,
         }
+    }
+}
+
+impl ToldOffer {
+    /// `2 «Citas online» (…)`, or nothing once the package is gone.
+    pub fn package_text(&self, id: u64) -> String {
+        let package = self.packages.iter().find(|package| package.id == id);
+        package.map_or_else(String::new, |package| {
+            format!("{} {}", package.position, package.text())
+        })
     }
 }
 
@@ -215,6 +228,58 @@ pub(super) async fn numbers_of(
     let offers: Vec<u64> = packages.iter().map(|package| package.offer_id).collect();
     let offers = ws.query::<Offer>().filter(Offer::id.is_in(offers)).get().await?;
     Ok(offers.into_iter().map(|offer| (offer.id, offer.number)).collect())
+}
+
+pub(super) fn status_label(status: &str) -> String {
+    match status {
+        "draft" => laravel::lang::get!("draft"),
+        "sent" => laravel::lang::get!("sent"),
+        _ => laravel::lang::get!("expired"),
+    }
+}
+
+pub(super) fn decision_label(status: &str) -> String {
+    match status {
+        ACCEPTED => laravel::lang::get!("accepted"),
+        REJECTED => laravel::lang::get!("rejected"),
+        _ => laravel::lang::get!("pending"),
+    }
+}
+
+pub(super) fn plan_label(status: PlanStatus) -> String {
+    match status {
+        PlanStatus::Ready => laravel::lang::get!("ready to start"),
+        PlanStatus::InProgress => laravel::lang::get!("in progress"),
+        PlanStatus::Blocked => laravel::lang::get!("blocked"),
+        PlanStatus::Done => laravel::lang::get!("finished"),
+    }
+}
+
+/// Why a package of the plan cannot be started.
+pub(super) fn blocked_reason(blockers: &[&OfferPackage]) -> Option<String> {
+    let reasons: Vec<String> = blockers
+        .iter()
+        .map(|blocker| {
+            if blocker.status == ACCEPTED {
+                laravel::lang::get!("depends on “:title”, which is not finished yet", title = blocker.title)
+            } else {
+                laravel::lang::get!(
+                    "depends on “:title”, which the client has not accepted yet",
+                    title = blocker.title
+                )
+            }
+        })
+        .collect();
+    (!reasons.is_empty()).then(|| reasons.join("; "))
+}
+
+pub(super) fn day_of(at: &Timestamp) -> String {
+    at.strftime("%Y-%m-%d").to_string()
+}
+
+/// The arguments of a list, as text.
+pub(super) fn texts(args: &Validated<'_>, name: &str) -> Vec<String> {
+    args.items(name).into_iter().map(php_string).collect()
 }
 
 /// `draft`, `sent` while it takes decisions, or `expired`.

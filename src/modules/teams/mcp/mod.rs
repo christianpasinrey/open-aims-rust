@@ -1,6 +1,6 @@
 mod labels_delete;
 mod labels_update;
-mod named;
+pub(crate) mod named;
 mod teams_create;
 mod teams_list;
 mod teams_members;

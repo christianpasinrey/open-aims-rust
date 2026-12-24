@@ -16,7 +16,7 @@ use crate::http::toast;
 use crate::models::User;
 use crate::oauth::tokens;
 
-const INVITATION_DAYS: i64 = 7;
+pub(super) const INVITATION_DAYS: i64 = 7;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -72,14 +72,20 @@ pub async fn destroy(
     Ok(Redirect::back())
 }
 
-/// Mails an invitation to the client's portal. An address with an account is refused: an account of
-/// the team, or of another client, never becomes this client's contact.
-pub(crate) async fn invite(ws: &CurrentWorkspace, client: &Client, email: &str) -> laravel::Result<()> {
+/// An address with an account is refused: an account of the team, or of another client, never becomes
+/// this client's contact.
+pub(super) async fn ensure_invitable(email: &str) -> laravel::Result<()> {
     if User::query().filter(User::email.eq(email)).exists().await? {
         invalid!(email => laravel::lang::get!(
             "There is already an account with that email; use another address for the portal."
         ));
     }
+    Ok(())
+}
+
+/// Mails an invitation to the client's portal.
+pub(crate) async fn invite(ws: &CurrentWorkspace, client: &Client, email: &str) -> laravel::Result<()> {
+    ensure_invitable(email).await?;
     // One link per address: an older one would let a contact back in after their access is removed.
     for older in ws
         .query::<ClientInvitation>()

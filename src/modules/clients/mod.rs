@@ -14,3 +14,5 @@ mod projects;
 pub mod routes;
 mod show;
 mod write;
+
+pub use mcp::tools;

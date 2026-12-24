@@ -1,5 +1,6 @@
 //! Which client a project is for.
 
+use laravel::db;
 use laravel::model::Fill;
 use laravel::prelude::*;
 
@@ -21,20 +22,7 @@ pub async fn attach(
     Params((client, project)): Params<(String, String)>,
 ) -> laravel::Result<Redirect> {
     let (client, project) = named(&ws, &client, &project).await?;
-    // Its shared comments would be read by the new client: taking it from the other one is a step apart.
-    if project.client_id.is_some_and(|other| other != client.id) {
-        return Err(laravel::abort_with(
-            409,
-            laravel::lang::get!("That project is another client's. Unlink it there first."),
-        ));
-    }
-    ws.update(
-        &project,
-        ForClient {
-            client_id: Some(client.id),
-        },
-    )
-    .await?;
+    assign(&ws, &project, &client).await?;
     toast::success(laravel::lang::get!("Project assigned to the client."))?;
 
     Ok(Redirect::back())
@@ -48,10 +36,39 @@ pub async fn detach(
     if project.client_id != Some(client.id) {
         return Err(project_not_found());
     }
-    ws.update(&project, ForClient { client_id: None }).await?;
+    unassign(&ws, &project, &client).await?;
     toast::success(laravel::lang::get!("Project unlinked from the client."))?;
 
     Ok(Redirect::back())
+}
+
+/// Its shared comments would be read by the new client: taking it from the other one is a step apart.
+pub(super) async fn assign(ws: &CurrentWorkspace, project: &Project, client: &Client) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let project = ws.lock(project).await?;
+        if project.client_id.is_some_and(|other| other != client.id) {
+            return Err(laravel::abort_with(
+                409,
+                laravel::lang::get!("That project is another client's. Unlink it there first."),
+            ));
+        }
+        let client_id = Some(client.id);
+        ws.update(&project, ForClient { client_id }).await?;
+        Ok(())
+    })
+    .await
+}
+
+/// Only from this client: another one it was given to meanwhile keeps it.
+pub(super) async fn unassign(ws: &CurrentWorkspace, project: &Project, client: &Client) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let project = ws.lock(project).await?;
+        if project.client_id == Some(client.id) {
+            ws.update(&project, ForClient { client_id: None }).await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 async fn named(ws: &CurrentWorkspace, client: &str, project: &str) -> laravel::Result<(Client, Project)> {

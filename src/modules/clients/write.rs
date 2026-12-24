@@ -107,7 +107,7 @@ pub async fn archive(ws: CurrentWorkspace, Params(client): Params<String>) -> la
 }
 
 /// The unique key on the workspace and the email decides, so two saves at once cannot both pass.
-fn unless_email_taken(saved: laravel::Result<Client>) -> laravel::Result<Client> {
+pub(super) fn unless_email_taken(saved: laravel::Result<Client>) -> laravel::Result<Client> {
     match saved {
         Err(error) if db::is_unique_violation(&error) => {
             invalid!(email => laravel::lang::get!("The email has already been taken."))

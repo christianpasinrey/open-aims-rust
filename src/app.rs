@@ -98,6 +98,7 @@ pub fn mcp_registry() -> Registry {
         modules::graphs::tools(),
         modules::initiatives::tools(),
         modules::issues::tools(),
+        modules::clients::tools(),
         modules::offers::tools(),
         modules::projects::tools(),
         modules::teams::tools(),

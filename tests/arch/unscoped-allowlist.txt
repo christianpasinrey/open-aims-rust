@@ -10,3 +10,4 @@ src/core/portal.rs :: owned-update :: update!(OfferPackage::query() :: a contact
 src/core/portal.rs :: query-entry :: update!(OfferPackage::query() :: the same decision, by primary key
 src/modules/offers/deck/mod.rs :: hidden-source :: include_str!("../../../../resources/decks/guide.md") :: the text agents read before writing slides, no Rust
 src/modules/offers/deck/render.rs :: hidden-source :: include_bytes!("../../../../resources/decks/geist.woff2") :: the font of the slides, no Rust
+src/modules/offers/deck/html.rs :: pivot-write :: comment.detach() :: takes a comment out of a parsed slide; no database

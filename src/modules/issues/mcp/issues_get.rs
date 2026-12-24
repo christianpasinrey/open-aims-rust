@@ -170,6 +170,7 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         "title": issue.title,
         "description": description,
         "description_truncated": truncated,
+        "client_summary": issue.client_summary,
         "state": state.as_ref().map(|state| &state.name),
         "state_type": state.as_ref().map(|state| &state.kind),
         "priority": priority_name(issue.priority),
@@ -207,6 +208,7 @@ async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolEr
         "comments": comments.iter().map(|comment| json!({
             "user": people.get(&comment.user_id).map(|user| &user.name),
             "body": comment.body,
+            "visibility": comment.visibility,
             "created_at": iso(&comment.created_at),
         })).collect::<Vec<_>>(),
         "created_at": iso(&issue.created_at),

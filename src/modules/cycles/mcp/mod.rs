@@ -12,7 +12,7 @@ mod cycles_get;
 mod cycles_list;
 mod cycles_resources;
 mod cycles_update;
-mod named;
+pub(crate) mod named;
 
 use laravel::time::Timestamp;
 use laravel::time::tz::TimeZone;
@@ -58,7 +58,7 @@ fn spans(cycle: &Cycle, now: Timestamp) -> bool {
 
 /// A sprint ends at the midnight that starts its last day, and that day belongs to it: its end is
 /// compared with the start of today, not with this instant (PHP's compares the instant).
-fn start_of_day(now: Timestamp) -> Timestamp {
+pub(crate) fn start_of_day(now: Timestamp) -> Timestamp {
     midnight(now.to_zoned_datetime(TimeZone::UTC).date())
 }
 
