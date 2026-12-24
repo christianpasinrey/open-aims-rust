@@ -226,10 +226,10 @@ async fn the_planning_tools_run_a_fixed_number_of_queries_lock_the_team_first_an
     for (tool, one, many) in &counts {
         assert_eq!(one, many, "{tool}: the queries depend on the rows");
     }
-    // The documented numbers (shared middleware included): a change that adds a fixed query shows here.
+    // The documented numbers (shared middleware and the note of when the user was seen included): a change that adds a fixed query shows here.
     assert_eq!(
         counts.iter().map(|(_, one, _)| *one).collect::<Vec<_>>(),
-        [12, 14, 5, 7, 5],
+        [13, 15, 6, 8, 6],
         "the documented query counts: board-overview, cycles-get, cycles-list, initiatives-list, views-list"
     );
 

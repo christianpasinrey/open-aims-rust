@@ -2996,13 +2996,6 @@
   ],
   "indexes": [
    {
-    "name": "PRIMARY",
-    "unique": true,
-    "columns": [
-     "id"
-    ]
-   },
-   {
     "name": "agent_profiles_created_by_user_id_foreign",
     "unique": false,
     "columns": [
@@ -3021,6 +3014,13 @@
     "unique": false,
     "columns": [
      "workspace_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
     ]
    }
   ],
@@ -3066,6 +3066,76 @@
  "workspaces": {
   "columns": [
    {
+    "name": "id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": "auto_increment"
+   },
+   {
+    "name": "name",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "slug",
+    "type": "varchar(255)",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "logo_url",
+    "type": "varchar(255)",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "owner_user_id",
+    "type": "bigint unsigned",
+    "nullable": false,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "join_policy",
+    "type": "enum('open','request','private')",
+    "nullable": false,
+    "default": "request",
+    "extra": ""
+   },
+   {
+    "name": "settings",
+    "type": "json",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "created_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "updated_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
+    "name": "deleted_at",
+    "type": "timestamp",
+    "nullable": true,
+    "default": null,
+    "extra": ""
+   },
+   {
     "name": "agent_instructions",
     "type": "text",
     "nullable": true,
@@ -3073,8 +3143,43 @@
     "extra": ""
    }
   ],
-  "indexes": [],
-  "foreign_keys": []
+  "indexes": [
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
+    ]
+   },
+   {
+    "name": "workspaces_owner_user_id_index",
+    "unique": false,
+    "columns": [
+     "owner_user_id"
+    ]
+   },
+   {
+    "name": "workspaces_slug_unique",
+    "unique": true,
+    "columns": [
+     "slug"
+    ]
+   }
+  ],
+  "foreign_keys": [
+   {
+    "name": "workspaces_owner_user_id_foreign",
+    "columns": [
+     "owner_user_id"
+    ],
+    "references_table": "users",
+    "references_columns": [
+     "id"
+    ],
+    "on_update": "NO ACTION",
+    "on_delete": "CASCADE"
+   }
+  ]
  },
  "issue_criteria": {
   "columns": [
@@ -3123,18 +3228,18 @@
   ],
   "indexes": [
    {
-    "name": "PRIMARY",
-    "unique": true,
-    "columns": [
-     "id"
-    ]
-   },
-   {
     "name": "issue_criteria_issue_id_position_index",
     "unique": false,
     "columns": [
      "issue_id",
      "position"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
     ]
    }
   ],
@@ -3270,13 +3375,6 @@
   ],
   "indexes": [
    {
-    "name": "PRIMARY",
-    "unique": true,
-    "columns": [
-     "id"
-    ]
-   },
-   {
     "name": "deliveries_decided_by_user_id_foreign",
     "unique": false,
     "columns": [
@@ -3296,6 +3394,13 @@
     "unique": false,
     "columns": [
      "submitted_by_user_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
     ]
    }
   ],
@@ -3399,13 +3504,6 @@
   ],
   "indexes": [
    {
-    "name": "PRIMARY",
-    "unique": true,
-    "columns": [
-     "id"
-    ]
-   },
-   {
     "name": "decisions_chosen_delivery_id_foreign",
     "unique": false,
     "columns": [
@@ -3431,6 +3529,13 @@
     "unique": false,
     "columns": [
      "issue_id"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
     ]
    }
   ],
@@ -3574,13 +3679,6 @@
   ],
   "indexes": [
    {
-    "name": "PRIMARY",
-    "unique": true,
-    "columns": [
-     "id"
-    ]
-   },
-   {
     "name": "issue_questions_answered_by_user_id_foreign",
     "unique": false,
     "columns": [
@@ -3600,6 +3698,13 @@
     "columns": [
      "issue_id",
      "answered_at"
+    ]
+   },
+   {
+    "name": "PRIMARY",
+    "unique": true,
+    "columns": [
+     "id"
     ]
    }
   ],

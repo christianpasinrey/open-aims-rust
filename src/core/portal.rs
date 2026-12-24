@@ -270,12 +270,12 @@ impl ClientPortal {
     }
 
     /// The contact accepts or rejects a package, once.
-    pub async fn decide(&self, offer: &Offer, package_id: u64, status: &str) -> laravel::Result<Decision> {
+    pub async fn decide(&self, offer: &Offer, package_id: u64, status: &str) -> laravel::Result<PackageAnswer> {
         let Some(contact) = self.contact.as_ref().filter(|_| !self.previewing) else {
             return Err(laravel::abort(403));
         };
         if !offer.is_open() {
-            return Ok(Decision::Closed);
+            return Ok(PackageAnswer::Closed);
         }
         if !self
             .packages(offer)
@@ -283,7 +283,7 @@ impl ClientPortal {
             .iter()
             .any(|package| package.id == package_id)
         {
-            return Ok(Decision::NoPackage);
+            return Ok(PackageAnswer::NoPackage);
         }
         // The condition on `status` is what makes the first decision the only one.
         let taken = update!(OfferPackage::query().filter(
@@ -295,7 +295,7 @@ impl ClientPortal {
         })
         .await?;
         if taken == 0 {
-            return Ok(Decision::Already);
+            return Ok(PackageAnswer::Already);
         }
         let package = self
             .packages_by_id(vec![package_id])
@@ -307,7 +307,7 @@ impl ClientPortal {
         }
         .dispatch()
         .await?;
-        Ok(Decision::Taken(Box::new(package)))
+        Ok(PackageAnswer::Taken(Box::new(package)))
     }
 
     async fn owns(&self, issue: &Issue) -> laravel::Result<bool> {
@@ -319,7 +319,7 @@ impl ClientPortal {
 }
 
 /// What came of [`ClientPortal::decide`].
-pub enum Decision {
+pub enum PackageAnswer {
     Taken(Box<OfferPackage>),
     NoPackage,
     /// The offer is past its last day.

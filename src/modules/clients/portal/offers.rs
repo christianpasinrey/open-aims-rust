@@ -5,7 +5,7 @@ use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use crate::core::portal::{ClientPortal, Decision};
+use crate::core::portal::{ClientPortal, PackageAnswer};
 use crate::http::route_id::route_id_or_404;
 use crate::http::toast;
 use crate::models::php_date::iso8601;
@@ -150,10 +150,10 @@ async fn decide(portal: &ClientPortal, number: &str, package: &str, status: &str
     let offer = offer_or_404(portal, number).await?;
     let id = route_id_or_404(package)?.ok_or_else(|| laravel::abort(404))?;
     let refusal = match portal.decide(&offer, id, status).await? {
-        Decision::Taken(package) => return Ok(*package),
-        Decision::NoPackage => return Err(laravel::abort(404)),
-        Decision::Closed => laravel::lang::get!("This offer no longer takes changes."),
-        Decision::Already => laravel::lang::get!("This package already has a decision."),
+        PackageAnswer::Taken(package) => return Ok(*package),
+        PackageAnswer::NoPackage => return Err(laravel::abort(404)),
+        PackageAnswer::Closed => laravel::lang::get!("This offer no longer takes changes."),
+        PackageAnswer::Already => laravel::lang::get!("This package already has a decision."),
     };
     Err(laravel::abort_with(409, refusal))
 }

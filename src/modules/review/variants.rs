@@ -105,7 +105,7 @@ pub async fn create(
         }
         let mut made = Vec::new();
         for (index, letter) in letters.into_iter().enumerate() {
-            let number = ws.increment(team, Team::issue_counter).await?;
+            let number = ws.increment(&*team, Team::issue_counter).await?;
             let variant = ws
                 .create(NewVariant {
                     team_id: team.id,

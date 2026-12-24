@@ -165,7 +165,7 @@ pub async fn propose(
     };
     db::transaction_with_attempts(3, async |_| {
         let label = Box::pin(ensure_label(ws, team, IDEA_LABEL, palette::STORY)).await?;
-        let number = ws.increment(team, Team::issue_counter).await?;
+        let number = ws.increment(&*team, Team::issue_counter).await?;
         let issue = ws
             .create(NewIdea {
                 team_id: team.id,

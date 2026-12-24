@@ -3101,6 +3101,7 @@ async fn resources_and_their_media_stay_in_the_workspace(app: Application) -> la
 async fn the_dead_models_are_judged_but_never_written(app: Application) -> laravel::Result<()> {
     let (a, b) = two_workspaces(&app).await?;
     let ws_a = a.door().await?;
+    let a_comment = create!(Comment::factory() { issue_id: a.issues[0].id, user_id: a.user.id }).await?;
     let b_comment = create!(Comment::factory() { issue_id: b.issues[0].id, user_id: b.user.id }).await?;
     create!(IssueSubscription::factory() { issue_id: b.issues[0].id, user_id: b.user.id }).await?;
     create!(Attachment::factory() { issue_id: b.issues[0].id, uploaded_by_user_id: b.user.id }).await?;
@@ -3110,14 +3111,17 @@ async fn the_dead_models_are_judged_but_never_written(app: Application) -> larav
     assert_eq!(ws_a.query::<Attachment>().count().await?, 0);
     assert_eq!(ws_a.query::<Reaction>().count().await?, 0);
     let error = ws_a
-        .create(IssueSubscription::create().issue_id(a.issues[0].id).user_id(a.user.id))
+        .create(
+            Reaction::create()
+                .comment_id(a_comment.id)
+                .user_id(a.user.id)
+                .emoji("👍"),
+        )
         .await
         .unwrap_err();
     assert_eq!(
         violation(&error),
-        &WorkspaceViolation::NamedPathsOnly {
-            model: "IssueSubscription"
-        }
+        &WorkspaceViolation::NamedPathsOnly { model: "Reaction" }
     );
 
     Ok(())

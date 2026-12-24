@@ -139,8 +139,8 @@ async fn the_number_of_queries_does_not_grow_with_the_rows(app: Application) -> 
     assert_eq!(got_big["milestones"].as_array().unwrap().len(), 22);
     assert_eq!(got_big["members"].as_array().unwrap().len(), 21);
 
-    // The documented numbers (shared middleware included): a change that adds a fixed query shows here.
-    assert_eq!((list_one, get_one), (10, 18), "the documented query counts");
+    // The documented numbers (shared middleware and the note of when the user was seen included): a change that adds a fixed query shows here.
+    assert_eq!((list_one, get_one), (11, 19), "the documented query counts");
     assert_eq!(list_one, list_many, "projects-list: the queries depend on the rows");
     assert_eq!(get_one, get_many, "projects-get: the queries depend on the projects");
     assert_eq!(
