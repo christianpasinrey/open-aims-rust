@@ -255,6 +255,13 @@ async fn guests_and_other_workspaces_decide_nothing(app: Application) -> laravel
     let kept = Delivery::find_or_fail(delivery.id).await?;
     assert_eq!(kept.status, "submitted");
     assert!(!kept.shared_with_client);
+
+    let evidence = CRITERIA.map(|text| json!({ "criterion": text, "met": true }));
+    let mut own = json!({ "identifier": "AAA-500", "summary": "Mío", "evidence": evidence, "share_with_client": true });
+    refused(&app, &guest, "issues-submit", own.clone()).await;
+    assert_eq!(Delivery::query().count().await?, 1);
+    own["share_with_client"] = json!(false);
+    tool(&app, &guest, "issues-submit", own).await;
     Ok(())
 }
 

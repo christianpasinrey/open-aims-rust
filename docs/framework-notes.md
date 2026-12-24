@@ -2881,7 +2881,7 @@ From `HaTRuM/project-manager` at `5a676da`: agents as members of the workspace, 
 - **D155, an agent's webhook.** Signed with the agent's secret and sent from the queue. The address is resolved once, checked to be public, and that same address is the one called, so a name cannot answer something else the second time.
 - **D156, one answer to each delivery, question and round of variants.** Each is decided with its row or its issue locked. The second person gets a refusal, not a second decision. Only people decide: the tools that do it refuse an agent. The letters of variants are picked under the intent's lock.
 - **D157, what stays inside.** Ideas and variants are never in the client's portal, and a contact cannot comment on them. The address of a delivery's file includes the delivery, so a file is only served through the one it belongs to. A variant leaves only its "created" activity.
-- **D158, guests do not review.** They cannot decide nor add files to a delivery, on the web or over MCP. The fork let them add files.
+- **D158, guests do not review.** They cannot decide nor add files to a delivery, on the web or over MCP. A guest may hand in work, but not show it to the client while doing so. The fork let them do both.
 
 ## HaTRuM's fork, phase 8: change map
 
