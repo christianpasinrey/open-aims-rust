@@ -154,21 +154,21 @@ impl ValidationRule for PhpBoolean {
 #[laravel::input]
 pub struct EditWorkspace {
     #[validate(required, max_length(60), invalid = "The name field must be a string.")]
-    name: Sometimes<String>,
+    pub(crate) name: Sometimes<String>,
     #[validate(
         max_length(9),
         regex(r"\A#?[0-9A-Fa-f]{3,8}\z"),
         invalid = "The color field must be a string."
     )]
-    color: Sometimes<Option<String>>,
+    pub(crate) color: Sometimes<Option<String>>,
     #[validate(
         required.message("The telegram enabled field must be true or false."),
         PhpBoolean,
         invalid = "The telegram enabled field must be true or false.",
     )]
-    telegram_enabled: Sometimes<bool>,
+    pub(crate) telegram_enabled: Sometimes<bool>,
     #[validate(max_length(64), invalid = "The telegram chat id field must be a string.")]
-    telegram_chat_id: Sometimes<Option<String>>,
+    pub(crate) telegram_chat_id: Sometimes<Option<String>>,
 }
 
 /// Who may edit is checked before the input is, as PHP's controller does: an unknown slug or a
@@ -217,7 +217,7 @@ pub async fn update(request: ValidRequest<EditWorkspace>) -> laravel::Result<Res
 
 #[derive(Fill)]
 #[fills(Workspace)]
-struct WorkspaceEdit {
+pub(crate) struct WorkspaceEdit {
     name: String,
     settings: Option<Value>,
 }
@@ -225,7 +225,7 @@ struct WorkspaceEdit {
 impl EditWorkspace {
     /// The workspace as PHP's `update` leaves it: only the keys the request sent change, and the
     /// rest of `settings` stays.
-    fn apply(self, locked: &Workspace) -> WorkspaceEdit {
+    pub(crate) fn apply(self, locked: &Workspace) -> WorkspaceEdit {
         let name = match self.name {
             Sometimes::Present(name) => name,
             Sometimes::Missing => locked.name.clone(),

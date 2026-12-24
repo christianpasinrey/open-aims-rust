@@ -32,10 +32,67 @@ async fn listed_tools(app: &Application) -> laravel::Result<Vec<Value>> {
 }
 
 /// The tools whose description is not PHP's any more, and a sentence only the new one has.
-const REDESCRIBED: [(&str, &str); 2] = [
-    ("inbox-list", "The caller's own changes never appear."),
-    ("issues-transition", "or by a common word for it in English or Spanish"),
+const REDESCRIBED: [(&str, &str); 1] = [("inbox-list", "The caller's own changes never appear.")];
+
+/// Tools whose arguments the fork extends (ruling D138). What PHP's callers send still works: every
+/// argument keeps its name and type, and nothing new is required.
+const EXTENDED: [&str; 9] = [
+    "cycles-get",
+    "issues-archive",
+    "issues-comment",
+    "issues-create",
+    "issues-delete",
+    "issues-get",
+    "issues-start",
+    "issues-transition",
+    "issues-update",
 ];
+
+/// Tools PHP does not have.
+const FROM_THE_FORK: [&str; 23] = [
+    "backlog-reorder",
+    "cycles-close",
+    "cycles-resources",
+    "cycles-update",
+    "initiatives-projects",
+    "initiatives-update",
+    "issues-resources",
+    "labels-delete",
+    "labels-update",
+    "milestones-update",
+    "projects-delete",
+    "projects-labels",
+    "projects-members",
+    "projects-resources",
+    "projects-restore",
+    "projects-trash",
+    "teams-members",
+    "teams-update",
+    "views-delete",
+    "views-save",
+    "workspace-invite",
+    "workspace-requests",
+    "workspace-update",
+];
+
+fn assert_still_takes_what_php_takes(tool: &Value, php: &Value) {
+    let (schema, php_schema) = (&tool["inputSchema"], &php["inputSchema"]);
+    for (property, php_property) in php_schema["properties"].as_object().unwrap() {
+        assert_eq!(
+            schema["properties"][property]["type"],
+            php_property["type"],
+            "`{}`: `{property}`",
+            name(tool)
+        );
+    }
+    for required in schema["required"].as_array().into_iter().flatten() {
+        assert!(
+            php_schema["required"].as_array().unwrap().contains(required),
+            "`{}` requires {required}",
+            name(tool)
+        );
+    }
+}
 
 fn php_tools() -> Vec<Value> {
     fixture("mcp-tools-list.json")["tools"]
@@ -54,12 +111,24 @@ async fn ported_tools_match_the_php_contract(app: Application) -> laravel::Resul
     let ported = listed_tools(&app).await?;
 
     for tool in &ported {
+        if FROM_THE_FORK.contains(&name(tool)) {
+            assert!(
+                !php.iter().any(|entry| name(entry) == name(tool)),
+                "`{}` is PHP's",
+                name(tool)
+            );
+            continue;
+        }
         let Some(expected) = php.iter().find(|entry| name(entry) == name(tool)) else {
             panic!(
                 "`{}` is not a PHP tool: the registry may only publish the PHP contract",
                 name(tool)
             );
         };
+        if EXTENDED.contains(&name(tool)) {
+            assert_still_takes_what_php_takes(tool, expected);
+            continue;
+        }
         let mut expected = expected.clone();
         if let Some((_, sentence)) = REDESCRIBED.iter().find(|(redescribed, _)| *redescribed == name(tool)) {
             assert!(
@@ -147,6 +216,7 @@ async fn tools_list_order_matches_php_for_ported_tools(app: Application) -> lara
         .await?
         .iter()
         .map(|tool| name(tool).to_owned())
+        .filter(|tool| !FROM_THE_FORK.contains(&tool.as_str()))
         .collect();
     let php_order: Vec<String> = php_tools()
         .iter()
@@ -247,6 +317,7 @@ fn production_tools_declare_exactly_their_schema_properties() {
 /// with why. "Accepted" means no JSON-RPC error and no Laravel validation refusal: an answer the
 /// tool gives itself (`isError: true` from its own checks) counts.
 const LENIENT: &[(&str, &str)] = &[
+    ("issues_delete_confirm_zero", "Laravel's `boolean` takes 0"),
     (
         "workspaces_create_without_a_name",
         "no validator: the tool itself answers `name is required.`",
@@ -464,6 +535,13 @@ const LENIENT: &[(&str, &str)] = &[
 /// Cases Laravel's validation refused for a value rule (`regex`, `in`, `min`, `max`, a blank
 /// `required`) that fits the schema's types: the published schema cannot say it. Append your own.
 const REFUSED_FOR_ITS_VALUE: &[&str] = &[
+    // `identifier` or `query`: clients refuse a schema with a top-level `anyOf`, so the description says it.
+    "issues_archive_missing_identifier",
+    "issues_comment_missing_identifier",
+    "issues_delete_missing_identifier",
+    "issues_get_missing_identifier",
+    "issues_start_missing_identifier",
+    "issues_update_missing_identifier",
     // ---- Phase 3 task 9 ----
     "projects_list_team_too_long",
     "projects_list_status_invalid",

@@ -286,7 +286,7 @@ pub async fn close(
     Ok(Redirect::back())
 }
 
-fn closed_text(cycle: &Cycle, closed: &Closed) -> String {
+pub(crate) fn closed_text(cycle: &Cycle, closed: &Closed) -> String {
     let mut text = laravel::lang::get!(":name closed.", name = cycle.name);
     if let Some(next) = &closed.next {
         text.push(' ');
@@ -320,14 +320,14 @@ struct EditCycle {
 
 /// The validated keys of PHP's `update`. `team_id` and `number` are not in a fill: a request body
 /// cannot move or renumber a cycle. There is no order check between the dates (decision D36).
-#[derive(Fill)]
+#[derive(Default, Fill)]
 #[fills(Cycle)]
-struct CycleChanges {
-    name: Sometimes<String>,
-    description: Sometimes<Option<String>>,
-    starts_at: Sometimes<Timestamp>,
-    ends_at: Sometimes<Timestamp>,
-    completed_at: Sometimes<Option<Timestamp>>,
+pub(crate) struct CycleChanges {
+    pub name: Sometimes<String>,
+    pub description: Sometimes<Option<String>>,
+    pub starts_at: Sometimes<Timestamp>,
+    pub ends_at: Sometimes<Timestamp>,
+    pub completed_at: Sometimes<Option<Timestamp>>,
 }
 
 /// `PATCH /cycles/{number}?team=KEY`: the team and the cycle first (`404` before any validation).

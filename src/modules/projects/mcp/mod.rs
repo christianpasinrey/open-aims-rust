@@ -1,13 +1,22 @@
-//! The five project tools of the AIMS MCP server (PHP: `App\Modules\Projects\Mcp\Tools\Projects*`).
+//! The project tools of the AIMS MCP server (PHP: `App\Modules\Projects\Mcp\Tools\Projects*`, and the fork's).
 //!
 //! The writes call the same functions as the web routes (`create_project`, `save_project_edit`,
 //! `add_milestone`), with the parameters that express where PHP's tool differs from PHP's page
 //! (`SlugStyle::Mcp`, `CompletionRule::Mcp`, `MilestoneOrder::Zero`).
 
+mod backlog_reorder;
+mod milestones_update;
+pub(crate) mod named;
 mod projects_add_milestone;
 mod projects_create;
+mod projects_delete;
 mod projects_get;
+mod projects_labels;
 mod projects_list;
+mod projects_members;
+mod projects_resources;
+mod projects_restore;
+mod projects_trash;
 mod projects_update;
 
 pub(crate) use projects_list::teams_by_project;
@@ -27,6 +36,14 @@ pub fn tools() -> Vec<Box<dyn Tool>> {
         Box::new(projects_create::ProjectsCreate),
         Box::new(projects_update::ProjectsUpdate),
         Box::new(projects_add_milestone::ProjectsAddMilestone),
+        Box::new(milestones_update::MilestonesUpdate),
+        Box::new(backlog_reorder::BacklogReorder),
+        Box::new(projects_labels::ProjectsLabels),
+        Box::new(projects_members::ProjectsMembers),
+        Box::new(projects_resources::ProjectsResources),
+        Box::new(projects_trash::ProjectsTrash),
+        Box::new(projects_restore::ProjectsRestore),
+        Box::new(projects_delete::ProjectsDelete),
     ]
 }
 

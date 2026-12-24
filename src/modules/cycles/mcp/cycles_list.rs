@@ -8,7 +8,7 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::{MAX_CYCLES, cycle_url, spans, team_by_key};
+use super::{MAX_CYCLES, cycle_url, spans, start_of_day, team_by_key};
 use crate::mcp::validation::{Rules, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::models::php_date::iso8601;
@@ -72,11 +72,11 @@ async fn cycles_list(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolE
     let matching = || {
         let cycles = ws.query::<Cycle>().filter(Cycle::team_id.eq(team.id));
         match view.as_str() {
-            "current" => {
-                cycles.filter(Cycle::completed_at.is_null() & Cycle::starts_at.le(now) & Cycle::ends_at.ge(now))
-            }
+            "current" => cycles.filter(
+                Cycle::completed_at.is_null() & Cycle::starts_at.le(now) & Cycle::ends_at.ge(start_of_day(now)),
+            ),
             "upcoming" => cycles.filter(Cycle::starts_at.gt(now)),
-            "completed" => cycles.filter(Cycle::completed_at.is_not_null() | Cycle::ends_at.lt(now)),
+            "completed" => cycles.filter(Cycle::completed_at.is_not_null() | Cycle::ends_at.lt(start_of_day(now))),
             _ => cycles,
         }
     };

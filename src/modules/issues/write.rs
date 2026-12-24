@@ -460,12 +460,17 @@ pub async fn unarchive(ws: CurrentWorkspace, Params(identifier): Params<String>)
 }
 
 /// Archives or unarchives and records it, whether or not the column changes (as PHP).
-async fn set_archived(ws: &CurrentWorkspace, issue: &Issue, at: Option<Timestamp>) -> laravel::Result<()> {
+pub(crate) async fn set_archived(
+    ws: &CurrentWorkspace,
+    issue: &Issue,
+    at: Option<Timestamp>,
+) -> laravel::Result<Issue> {
     let archived = at.is_some();
     let user_id = ws.user_id();
     db::transaction(async |_| {
         let issue = write_archived(ws, issue, at).await?;
-        activity::archived(ws, &issue, Some(user_id), archived).await
+        activity::archived(ws, &issue, Some(user_id), archived).await?;
+        Ok(issue)
     })
     .await
 }

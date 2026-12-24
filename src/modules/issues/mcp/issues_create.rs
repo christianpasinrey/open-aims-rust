@@ -8,11 +8,12 @@ use super::lookup;
 use async_trait::async_trait;
 use laravel::db;
 use laravel::model::Fill;
+use laravel::time::civil::Date;
 use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
-use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
+use crate::mcp::validation::{Rules, date_of, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::activity;
@@ -62,6 +63,7 @@ const RULES: Rules = &[
     ("milestone", "nullable|string|max:255"),
     ("cycle_number", "nullable|integer|min:1"),
     ("estimate", "nullable|numeric|min:0"),
+    ("due_date", "nullable|date"),
     ("parent", r"nullable|string|regex:/^[A-Za-z]+-\d+$/"),
     ("labels", "nullable|array|max:100"),
     ("labels.*", "string|max:64"),
@@ -117,6 +119,7 @@ impl Tool for IssuesCreate {
                     "description": "Story points for Scrum planning (e.g. 1, 2, 3, 5, 8).",
                     "type": "number",
                 },
+                "due_date": { "description": "YYYY-MM-DD.", "type": "string" },
                 "parent": {
                     "description": "Parent issue identifier (e.g. \"LAM-275\") to create this issue as a \
                                     sub-issue / story of an epic. Must live in the same workspace.",
@@ -164,7 +167,8 @@ impl Tool for IssuesCreate {
                     "type": "array",
                 },
                 "skip_plan": {
-                    "description": "Set true to bypass the plan requirement (default false).",
+                    "description": "Set true to bypass the plan requirement (default false). Not needed when \
+                                    acceptance_criteria are given.",
                     "type": "boolean",
                 },
                 "workspace_slug": { "description": WORKSPACE_SLUG_DESCRIPTION, "type": "string" },
@@ -203,6 +207,7 @@ struct NewIssue {
     cycle_id: Option<u64>,
     parent_issue_id: Option<u64>,
     estimate: Option<f64>,
+    due_date: Option<Date>,
 }
 
 /// The tool. Its write runs under `db::transaction_with_attempts(3, ..)`, which re-runs it after a
@@ -225,12 +230,6 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         }
         unique
     });
-    if !skip_plan && plan_content.is_none_or(str::is_empty) {
-        return Err(ToolError::message(
-            "Plan is required. Pass plan_content (markdown or HTML) or skip_plan=true.",
-        ));
-    }
-
     let skip_scrum = args.get("skip_scrum").is_some_and(php_bool);
     let criteria: Vec<String> = args
         .items("acceptance_criteria")
@@ -238,6 +237,12 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         .map(|line| php_trim(&php_string(line)).to_owned())
         .filter(|line| !line.is_empty())
         .collect();
+    // The criteria say what "done" means: with them a plan is optional.
+    if !skip_plan && plan_content.is_none_or(str::is_empty) && criteria.is_empty() {
+        return Err(ToolError::message(
+            "Plan is required. Pass plan_content (markdown or HTML), acceptance_criteria, or skip_plan=true.",
+        ));
+    }
     if !skip_scrum && criteria.is_empty() {
         return Err(ToolError::message(format!(
             "acceptance_criteria is required. Every issue must state how it will be verified, as one or more \
@@ -349,7 +354,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     // `double` column: a blank string passes validation (blank values skip the rules) and then
     // throws in both.
     let blank = |field: &str| matches!(args.get(field), Some(Value::String(text)) if php_trim(text).is_empty());
-    for field in ["priority", "estimate"] {
+    for field in ["priority", "estimate", "due_date"] {
         if blank(field) {
             return Err(ToolError::failed(format!("blank {field}")));
         }
@@ -371,6 +376,7 @@ async fn issues_create(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         cycle_id,
         parent_issue_id: parent_id,
         estimate: args.get("estimate").map(php_float),
+        due_date: args.get("due_date").and_then(date_of),
     };
     let plan = plan_content
         .filter(|content| !content.is_empty())

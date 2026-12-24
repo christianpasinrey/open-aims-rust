@@ -4,18 +4,22 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::lookup::{IDENTIFIER_RULE, not_found_since_lookup, resolve_or_no_active_workspace, team_and_issue};
-use crate::mcp::validation::{Rules, php_string, validate};
+use super::lookup::{Guess, IDENTIFIER_RULE, QUERY_RULE, named_issue, not_found_since_lookup};
+use crate::mcp::validation::{Rules, confirmed, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::issues::write::trash_issue;
-use crate::modules::workspaces::mcp::resolve::require_editor;
+use crate::modules::workspaces::mcp::resolve::{require_editor, resolve_workspace, workspace_slug};
 
-const DESCRIPTION: &str = "Permanently delete an issue. Requires `confirm: true` to prevent accidents \
-     — without it the call returns an error.";
+const DESCRIPTION: &str = "Move an issue to the trash (soft delete; it can be restored from the web trash). \
+     Two steps on purpose, so a misheard voice command never deletes anything: a call without `confirm: true` \
+     deletes NOTHING and returns which issue would go — read it back to the user and ask. Only then call again \
+     with the exact `identifier` and `confirm: true`. An issue found by `query` (title words) is never deleted in \
+     that same call. Prefer `issues-archive` when the user just wants it out of the way.";
 
 const RULES: Rules = &[
     ("identifier", IDENTIFIER_RULE),
-    ("confirm", "required|boolean|in:1,true"),
+    ("query", QUERY_RULE),
+    ("confirm", "sometimes|boolean"),
 ];
 
 pub struct IssuesDelete;
@@ -33,12 +37,21 @@ impl Tool for IssuesDelete {
     fn input_schema(&self) -> Value {
         json!({
             "properties": {
-                "identifier": { "type": "string" },
-                "confirm": { "description": "Must be true to actually delete.", "type": "boolean" },
+                "identifier": {
+                    "description": "Exact issue id (e.g. \"LAM-275\"). Required to actually delete.",
+                    "type": "string",
+                },
+                "query": {
+                    "description": "Words from the issue title — only previews which issue would be deleted.",
+                    "type": "string",
+                },
+                "confirm": {
+                    "description": "true only after the user confirmed the issue read back by a first call without it.",
+                    "type": "boolean",
+                },
                 "workspace_slug": { "type": "string" },
             },
             "type": "object",
-            "required": ["identifier", "confirm"],
         })
     }
 
@@ -56,25 +69,30 @@ impl Tool for IssuesDelete {
 }
 
 async fn issues_delete(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
-    let ws = resolve_or_no_active_workspace(ctx, arguments).await?;
+    let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
     require_editor(&ws)?;
     let args = validate(&IssuesDelete, arguments)?;
 
-    // PHP's strict `!== true && !== 1`: the validator accepts `"1"` and `1.0` as booleans too.
-    let confirmed = match args.get("confirm") {
-        Some(Value::Bool(flag)) => *flag,
-        Some(Value::Number(number)) => number.as_i64() == Some(1),
-        _ => false,
-    };
-    if !confirmed {
-        return Err(ToolError::message("confirm must be true to delete."));
+    let named = named_issue(&ws, &args, Guess::Never).await?;
+    let identifier = named.identifier();
+    if named.by_title || !confirmed(&args) {
+        return Err(ToolError::message(laravel::lang::get!(
+            "Nothing has been deleted. :issue would go to the trash. Confirm it with the user and repeat with identifier: “:identifier” and confirm: true.",
+            issue = named.label(),
+            identifier = identifier
+        )));
     }
 
-    let typed = args.get("identifier").map(php_string).unwrap_or_default();
-    let (_, issue) = team_and_issue(&ws, &typed).await?;
-    trash_issue(&ws, &issue)
+    trash_issue(&ws, &named.issue)
         .await
-        .map_err(|error| not_found_since_lookup(error, || format!("Issue {typed} not found.")))?;
+        .map_err(|error| not_found_since_lookup(error, || format!("Issue {identifier} not found.")))?;
 
-    Ok(json!({ "identifier": typed, "deleted": true }))
+    Ok(json!({
+        "summary": laravel::lang::get!(
+            ":issue is in the trash. It can be restored from the web.",
+            issue = named.label()
+        ),
+        "identifier": identifier,
+        "deleted": true,
+    }))
 }

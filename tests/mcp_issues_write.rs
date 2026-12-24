@@ -420,7 +420,7 @@ async fn the_write_tools_by_role_follow_php(app: Application) -> laravel::Result
         (
             "issues-transition",
             json!({ "identifier": "ENG-2", "to": "Done", "workspace_slug": slug }),
-            "No active workspace.".to_owned(),
+            format!("Workspace '{slug}' not found or you are not a member. Available: beta-works."),
         ),
     ] {
         let reply = call_tool(&app, stranger, tool, arguments).await;

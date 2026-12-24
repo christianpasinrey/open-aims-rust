@@ -80,7 +80,9 @@ pub async fn store(
 
     let kind: Kind = request.parse()?;
     match kind.kind.as_ref().and_then(Value::as_str) {
-        Some("link") => add_link(&ws, &cycle, request.validate().await?).await?,
+        Some("link") => {
+            add_link(&ws, &cycle, request.validate().await?).await?;
+        }
         Some("file") => add_file(&ws, &cycle, request.validate().await?).await?,
         _ => {
             return Err(laravel::abort_with(
@@ -93,7 +95,7 @@ pub async fn store(
     Ok(Redirect::back())
 }
 
-async fn add_link(ws: &CurrentWorkspace, cycle: &Cycle, form: LinkForm) -> laravel::Result<()> {
+pub(crate) async fn add_link(ws: &CurrentWorkspace, cycle: &Cycle, form: LinkForm) -> laravel::Result<CycleResource> {
     let user_id = ws.user_id();
     db::transaction(async |_| {
         let locked = ws.lock(cycle).await?;
@@ -105,7 +107,6 @@ async fn add_link(ws: &CurrentWorkspace, cycle: &Cycle, form: LinkForm) -> larav
             created_by_user_id: user_id,
         })
         .await
-        .map(|_| ())
     })
     .await
 }
@@ -141,9 +142,15 @@ pub async fn destroy(
     // it again is a no-op that keeps this handler independent of that.
     request.load_input().await?;
     let cycle = cycle_of(&ws, &request, &number).await?;
+    remove(&ws, &cycle, id.unwrap_or(0)).await?;
 
+    Ok(Redirect::back())
+}
+
+/// Removes the resource `id` of `cycle`, and its file: a `404` when it is not this cycle's.
+pub(crate) async fn remove(ws: &CurrentWorkspace, cycle: &Cycle, id: u64) -> laravel::Result<()> {
     let removed = db::transaction(async |_| {
-        let locked = ws.lock(&cycle).await?;
+        let locked = ws.lock(cycle).await?;
         // The id comes from the URL: it is looked up with a plain read under the locked cycle, so an id
         // that names no resource of the cycle (another workspace's, or none) never reaches a locking
         // read (no record or gap lock on rows it does not own; task 4.1, 3.13 m7). Then the row found
@@ -155,7 +162,7 @@ pub async fn destroy(
         let not_found = || laravel::abort_with(404, laravel::lang::get!("Resource not found."));
         let found = ws
             .query::<CycleResource>()
-            .filter(CycleResource::cycle_id.eq(locked.id) & CycleResource::id.eq(id.unwrap_or(0)))
+            .filter(CycleResource::cycle_id.eq(locked.id) & CycleResource::id.eq(id))
             .first()
             .await?
             .ok_or_else(not_found)?;
@@ -166,12 +173,11 @@ pub async fn destroy(
             .first()
             .await?
             .ok_or_else(not_found)?;
-        let media = files::delete_media_of(&ws, &resource).await?;
+        let media = files::delete_media_of(ws, &resource).await?;
         ws.force_delete(&resource).await?;
         Ok(media)
     })
     .await?;
     files::remove_files(&removed).await;
-
-    Ok(Redirect::back())
+    Ok(())
 }

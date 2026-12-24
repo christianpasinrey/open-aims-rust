@@ -46,6 +46,13 @@ pub fn require_editor(ws: &CurrentWorkspace) -> Result<(), ToolError> {
     }
 }
 
+/// The web's rule for settings, as a tool error: owners and admins.
+pub fn require_admin(ws: &CurrentWorkspace) -> Result<(), ToolError> {
+    const REFUSAL: &str = "Only owners or admins can do this.";
+    ws.require_admin(REFUSAL)
+        .map_err(|_| ToolError::message(laravel::lang::get!(REFUSAL)))
+}
+
 /// `workspace_slug` as PHP's tools read it. PHP declares the parameter `?string` under strict
 /// types, so any other JSON type is a type error there: it fails the call here too.
 pub fn workspace_slug(arguments: &Value) -> Result<Option<&str>, ToolError> {

@@ -373,7 +373,7 @@ pub async fn assert_write_case(app: &Application, cases: &[Value], name: &str) -
     }
     let case = &cases[position];
     let reply = Box::pin(send(app, &data, case)).await;
-    let expected = &case["response"];
+    let expected = &super::fork::expected_response(case);
 
     if let Some(answer) = deviation(name) {
         assert!(
@@ -392,7 +392,8 @@ pub async fn assert_write_case(app: &Application, cases: &[Value], name: &str) -
         let expected_text = text(expected);
         match serde_json::from_str::<Value>(expected_text) {
             Ok(expected_payload) if expected_payload.is_object() || expected_payload.is_array() => {
-                let actual_payload = normalize(&payload(actual), "root");
+                let actual_payload =
+                    super::fork::without_additions(case, normalize(&payload(actual), "root"), &expected_payload);
                 if let Some(found) = first_difference(&actual_payload, &expected_payload, "") {
                     panic!("{name}: {found}");
                 }

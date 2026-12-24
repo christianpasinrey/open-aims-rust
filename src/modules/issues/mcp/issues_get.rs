@@ -5,8 +5,10 @@ use serde_json::{Value, json};
 
 use super::board::by_id;
 use super::graph::issue_graph;
-use super::lookup;
-use crate::mcp::validation::{Rules, php_string, validate};
+use super::lookup::{
+    Guess, IDENTIFIER_DESCRIPTION, IDENTIFIER_RULE, Named, QUERY_DESCRIPTION, QUERY_RULE, named_issue,
+};
+use crate::mcp::validation::{Rules, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::models::php_date;
 use crate::modules::cycles::models::Cycle;
@@ -21,7 +23,7 @@ use crate::modules::workspaces::members::member_users;
 
 const DESCRIPTION: &str = "Fetch the full detail for a single issue: description (markdown), \
      state, priority, assignee, creator, project, milestone (the project milestone it belongs \
-     to, or null), cycle, labels, comments, parent and sub-issues. Use the LAM-N identifier. \
+     to, or null), cycle, labels, comments, parent and sub-issues. Use the LAM-N identifier, or `query` with words of the title. \
      Also returns the issue RELATION GRAPH as four separate lists — `blocks` (issues this one \
      blocks), `blocked_by` (issues blocking this one), `related`, and `duplicate_of` — each \
      entry being {identifier, title, state}. Use those to reason about dependency order before \
@@ -30,7 +32,7 @@ const DESCRIPTION: &str = "Fetch the full detail for a single issue: description
      `plan_full_content` (full markdown/HTML body) so future Claude sessions can read the plan \
      without scanning the codebase.";
 
-const RULES: Rules = &[("identifier", r"required|string|regex:/^[A-Za-z]+-\d+$/")];
+const RULES: Rules = &[("identifier", IDENTIFIER_RULE), ("query", QUERY_RULE)];
 
 /// Descriptions longer than this many characters are cut and marked.
 const DESCRIPTION_MAX_CHARS: usize = 4000;
@@ -53,11 +55,11 @@ impl Tool for IssuesGet {
     fn input_schema(&self) -> Value {
         json!({
             "properties": {
-                "identifier": { "description": "Issue identifier (e.g. \"LAM-275\").", "type": "string" },
+                "identifier": { "description": IDENTIFIER_DESCRIPTION, "type": "string" },
+                "query": { "description": QUERY_DESCRIPTION, "type": "string" },
                 "workspace_slug": { "description": WORKSPACE_SLUG_DESCRIPTION, "type": "string" },
             },
             "type": "object",
-            "required": ["identifier"],
         })
     }
 
@@ -77,8 +79,7 @@ impl Tool for IssuesGet {
 async fn issues_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
     let args = validate(&IssuesGet, arguments)?;
-    let typed = args.get("identifier").map(php_string).unwrap_or_default();
-    let (team, issue) = lookup::team_and_issue(&ws, &typed).await?;
+    let Named { team, issue, .. } = named_issue(&ws, &args, Guess::OnlyOpen).await?;
 
     let state = ws
         .query::<WorkflowState>()

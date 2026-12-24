@@ -70,11 +70,21 @@ async fn decide(ws: &CurrentWorkspace, id: &str, approve: bool) -> laravel::Resu
         .find(route_id(id)?)
         .await?
         .ok_or_else(|| laravel::abort_with(404, laravel::lang::get!("Request not found.")))?;
+    decide_request(ws, &request, approve).await?;
 
+    Ok(Redirect::back())
+}
+
+/// Decides `request` and queues the mail that tells the requester.
+pub(crate) async fn decide_request(
+    ws: &CurrentWorkspace,
+    request: &WorkspaceJoinRequest,
+    approve: bool,
+) -> laravel::Result<()> {
     if let Some(JoinDecision {
         requester: Some(requester),
         approved,
-    }) = ws.decide_join_request(&request, approve).await?
+    }) = ws.decide_join_request(request, approve).await?
     {
         mail::to(requester.email.as_str())
             .queue(WorkspaceJoinDecisionMail {
@@ -83,6 +93,5 @@ async fn decide(ws: &CurrentWorkspace, id: &str, approve: bool) -> laravel::Resu
             })
             .await?;
     }
-
-    Ok(Redirect::back())
+    Ok(())
 }

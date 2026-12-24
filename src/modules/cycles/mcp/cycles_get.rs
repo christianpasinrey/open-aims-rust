@@ -12,7 +12,8 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::{MAX_ISSUES, cycle_url, spans, team_by_key};
+use super::named::{current_cycle, named_team};
+use super::{MAX_ISSUES, cycle_url, spans};
 use crate::core::text::php_number;
 use crate::mcp::validation::{Rules, php_int, php_string, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
@@ -29,12 +30,13 @@ use crate::modules::workspaces::members::member_users;
 const DESCRIPTION: &str = "Fetch a cycle (a sprint) with everything needed for sprint review and planning in one \
      call: progress totals (total/started/completed), a per-assignee breakdown, and `issues` — the issues \
      committed to the cycle as {identifier, title, state, estimate, assignee}. Cycles are addressed as \
-     (team_key, number); list them with `cycles-list`. Move issues in or out with `issues-update` and its \
+     (team_key, number); omit number for the CURRENT sprint (\"how is the sprint going\"), and team_key too when \
+     the workspace has one team. List them with `cycles-list`. Move issues in or out with `issues-update` and its \
      `cycle_number` parameter.";
 
 const RULES: Rules = &[
-    ("team_key", "required|string|max:16"),
-    ("number", "required|integer|min:1"),
+    ("team_key", "nullable|string|max:16"),
+    ("number", "nullable|integer|min:1"),
 ];
 
 pub struct CyclesGet;
@@ -52,12 +54,11 @@ impl Tool for CyclesGet {
     fn input_schema(&self) -> Value {
         json!({
             "properties": {
-                "team_key": { "type": "string" },
-                "number": { "description": "Cycle (sprint) number within the team.", "type": "integer" },
+                "team_key": { "description": "Team key (e.g. \"ENG\"). Optional when the workspace has a single team.", "type": "string" },
+                "number": { "description": "Cycle (sprint) number within the team. Omit for the current sprint.", "type": "integer" },
                 "workspace_slug": { "description": WORKSPACE_SLUG_DESCRIPTION, "type": "string" },
             },
             "type": "object",
-            "required": ["team_key", "number"],
         })
     }
 
@@ -77,21 +78,19 @@ impl Tool for CyclesGet {
 async fn cycles_get(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError> {
     let ws = resolve_workspace(ctx, workspace_slug(arguments)?).await?;
     let args = validate(&CyclesGet, arguments)?;
-    let team = team_by_key(&ws, &args.get("team_key").map(php_string).unwrap_or_default()).await?;
+    let team = named_team(&ws, &args).await?;
 
     // `(int) $data['number']`: no cycle has a number past the column's.
-    let typed = args.get("number");
-    let number = typed.map(php_int).and_then(|number| u32::try_from(number).ok());
-    let cycle = match number {
-        Some(number) => cycle_by_number(&ws, &team, number).await?,
-        None => None,
-    };
-    let Some(cycle) = cycle else {
-        return Err(ToolError::message(format!(
-            "Cycle {} not found in {}.",
-            typed.map(php_string).unwrap_or_default(),
-            team.key
-        )));
+    let cycle = match args.get("number") {
+        None => current_cycle(&ws, &team).await?,
+        Some(typed) => {
+            let found = match u32::try_from(php_int(typed)) {
+                Ok(number) => cycle_by_number(&ws, &team, number).await?,
+                Err(_) => None,
+            };
+            found
+                .ok_or_else(|| ToolError::message(format!("Cycle {} not found in {}.", php_string(typed), team.key)))?
+        }
     };
 
     // The totals are those of every issue of the cycle (counted by the database), the list is cut at

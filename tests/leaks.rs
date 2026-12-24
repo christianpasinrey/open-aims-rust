@@ -3079,7 +3079,7 @@ async fn leak_mcp_issues_update_milestones_of_a_trashed_project_answer_like_miss
 
 #[laravel::test]
 async fn leak_mcp_issues_transition(app: Application) -> laravel::Result<()> {
-    use support::mcp::{call_tool, error_text, text};
+    use support::mcp::{call_tool, error_text};
 
     let data = support::php_dataset::php_dataset(&app).await?;
     assert_b_exists(&data).await?;
@@ -3120,8 +3120,10 @@ async fn leak_mcp_issues_transition(app: Application) -> laravel::Result<()> {
         json!({ "identifier": "OPS-1", "to": "Done", "workspace_slug": "nowhere" }),
     )
     .await;
-    assert_eq!(error_text(&workspace_error), error_text(&nowhere));
-    assert_nothing_of_b(&data, text(&workspace_error));
+    // The text repeats the slug the caller typed, and that is the only difference.
+    let workspace_error = error_text(&workspace_error).replace("beta-works", "nowhere");
+    assert_eq!(workspace_error, error_text(&nowhere));
+    assert_nothing_of_b(&data, &workspace_error);
 
     // A trashed issue answers like a number that was never used.
     ws_a.trash(&a.issues[2]).await?;

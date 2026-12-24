@@ -156,8 +156,17 @@ async fn initialize_matches_the_php_fixture(app: Application) -> laravel::Result
     response
         .assert_status(200)
         .assert_header("content-type", "application/json");
-    assert_eq!(response.json(), case["response"]["body"]);
-    assert_eq!(response.json()["result"], fixture("mcp-initialize.json"));
+    // The instructions name the fork's tools (phase 4): they have their own test.
+    let without_instructions = |mut result: Value| {
+        assert!(result["instructions"].take().is_string());
+        result
+    };
+    assert_eq!(response.json()["jsonrpc"], case["response"]["body"]["jsonrpc"]);
+    assert_eq!(response.json()["id"], case["response"]["body"]["id"]);
+    assert_eq!(
+        without_instructions(response.json()["result"].clone()),
+        without_instructions(fixture("mcp-initialize.json"))
+    );
     assert!(
         response.text().contains(r"aims:\/\/guides\/documentation"),
         "slashes are escaped like PHP's json_encode"
@@ -227,6 +236,39 @@ async fn ping_returns_empty_result(app: Application) -> laravel::Result<()> {
         "an empty result is an object, not a list"
     );
 
+    Ok(())
+}
+
+/// An assistant tries what the instructions name, so each name must be a tool.
+#[laravel::test]
+async fn the_instructions_name_only_tools_that_exist(app: Application) -> laravel::Result<()> {
+    let user = User::factory().create().await?;
+    let started = mcp(&app, &user, transport_body(&transport_case("initialize"))).await;
+    let instructions = started.json()["result"]["instructions"].as_str().unwrap().to_owned();
+    let list = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" });
+    let listed = rpc(&app, &user, list).await.json();
+    let tools: Vec<&str> = listed["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+
+    let families: Vec<&str> = tools.iter().filter_map(|tool| tool.split('-').next()).collect();
+    let mut named = 0;
+    for word in instructions.split(|c: char| !(c.is_ascii_lowercase() || matches!(c, '-' | '*'))) {
+        if let Some(family) = word.strip_suffix('*') {
+            assert!(tools.iter().any(|tool| tool.starts_with(family)), "{word}");
+            named += 1;
+        } else if word
+            .split_once('-')
+            .is_some_and(|(family, _)| families.contains(&family))
+        {
+            assert!(tools.contains(&word), "{word}");
+            named += 1;
+        }
+    }
+    assert!(named > 15, "{named}");
     Ok(())
 }
 

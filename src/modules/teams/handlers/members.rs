@@ -99,7 +99,7 @@ pub async fn store(ws: CurrentWorkspace, Params(key): Params<String>, request: R
     Ok(Redirect::back())
 }
 
-async fn add_member(ws: &CurrentWorkspace, team: &Team, user_id: u64, role: String) -> laravel::Result<()> {
+pub(crate) async fn add_member(ws: &CurrentWorkspace, team: &Team, user_id: u64, role: String) -> laravel::Result<()> {
     let joined = |ws: &CurrentWorkspace| {
         ws.query::<TeamMember>()
             .filter(TeamMember::team_id.eq(team.id) & TeamMember::user_id.eq(user_id))

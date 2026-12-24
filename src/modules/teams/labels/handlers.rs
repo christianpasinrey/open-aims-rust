@@ -33,11 +33,11 @@ pub struct StoreLabel {
 #[validate(authenticated)]
 pub struct EditLabel {
     #[validate(required, max_length(80))]
-    name: Sometimes<String>,
+    pub(crate) name: Sometimes<String>,
     #[validate(required.message("The color field must be a string."), max_length(9), invalid = "The color field must be a string.")]
-    color: Sometimes<String>,
+    pub(crate) color: Sometimes<String>,
     #[validate(max_length(255))]
-    description: Sometimes<Option<String>>,
+    pub(crate) description: Sometimes<Option<String>>,
 }
 
 #[derive(Fill)]
@@ -134,8 +134,12 @@ async fn first_or_create(ws: &CurrentWorkspace, team: &Team, form: &StoreLabel) 
 pub async fn update(ws: CurrentWorkspace, Params(id): Params<u64>, request: Request) -> laravel::Result<Redirect> {
     ws.require_admin("Solo los administradores pueden editar etiquetas.")?;
     let label = resolve_label(&ws, id).await?;
-    let input: EditLabel = request.validate().await?;
+    save_label(&ws, &label, request.validate().await?).await?;
 
+    Ok(Redirect::back())
+}
+
+pub(crate) async fn save_label(ws: &CurrentWorkspace, label: &Label, input: EditLabel) -> laravel::Result<Label> {
     if let Some(name) = input.name.present() {
         let taken = ws
             .query::<Label>()
@@ -146,12 +150,10 @@ pub async fn update(ws: CurrentWorkspace, Params(id): Params<u64>, request: Requ
             invalid!(name => laravel::lang::get!(NAME_TAKEN));
         }
     }
-    match ws.update(&label, input).await {
+    match ws.update(label, input).await {
         Err(error) if db::is_unique_violation(&error) => invalid!(name => laravel::lang::get!(NAME_TAKEN)),
-        result => result?,
-    };
-
-    Ok(Redirect::back())
+        result => result,
+    }
 }
 
 pub async fn destroy(ws: CurrentWorkspace, Params(id): Params<u64>) -> laravel::Result<Redirect> {
@@ -189,7 +191,7 @@ async fn resolve_label(ws: &CurrentWorkspace, id: u64) -> laravel::Result<Label>
 }
 
 /// PHP's `withCount('issues')`: per label, the issues of this workspace that are not soft-deleted.
-async fn issue_counts(ws: &CurrentWorkspace, label_ids: Vec<u64>) -> laravel::Result<HashMap<u64, u64>> {
+pub(crate) async fn issue_counts(ws: &CurrentWorkspace, label_ids: Vec<u64>) -> laravel::Result<HashMap<u64, u64>> {
     let live = ws.query::<Issue>().select_column(Issue::id);
     let rows = ws
         .query::<IssueLabel>()

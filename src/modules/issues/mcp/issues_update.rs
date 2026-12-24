@@ -4,13 +4,12 @@
 //! The write, the labels, the activity and the plan are one `write::save_edit` (one transaction,
 //! decision D17): the same function the web route's `save_update` is, so the two cannot drift.
 
-use super::lookup;
+use super::lookup::{self, Guess, IDENTIFIER_DESCRIPTION, IDENTIFIER_RULE, QUERY_DESCRIPTION, QUERY_RULE, named_issue};
 use async_trait::async_trait;
-use laravel::time::civil::Date;
 use laravel::validation::Sometimes;
 use serde_json::{Value, json};
 
-use crate::mcp::validation::{Rules, php_bool, php_float, php_int, php_string, php_trim, validate};
+use crate::mcp::validation::{Rules, date_of, php_bool, php_float, php_int, php_string, php_trim, validate};
 use crate::mcp::{McpContext, Tool, ToolError, ToolOutput};
 use crate::modules::cycles::models::Cycle;
 use crate::modules::issues::family::{ParentRefusal, parent_refusal};
@@ -41,7 +40,8 @@ const DESCRIPTION: &str = "Partial update of an issue. Send only the fields you 
 /// PHP's rules, but `title` is `max:255` (decision D4): PHP's `max:500` let 256 to 500 characters
 /// reach the `varchar(255)` column and answer `-32603`.
 const RULES: Rules = &[
-    ("identifier", r"required|string|regex:/^[A-Za-z]+-\d+$/"),
+    ("identifier", IDENTIFIER_RULE),
+    ("query", QUERY_RULE),
     ("title", "sometimes|required|string|max:255"),
     ("description", "sometimes|nullable|string"),
     ("state", "sometimes|nullable|string|max:64"),
@@ -81,7 +81,8 @@ impl Tool for IssuesUpdate {
         let strings = json!({ "type": "string" });
         json!({
             "properties": {
-                "identifier": { "description": "Issue id (e.g. \"LAM-275\").", "type": "string" },
+                "identifier": { "description": IDENTIFIER_DESCRIPTION, "type": "string" },
+                "query": { "description": QUERY_DESCRIPTION, "type": "string" },
                 "title": { "type": "string" },
                 "description": { "type": "string" },
                 "state": { "description": "State name to transition to.", "type": "string" },
@@ -146,7 +147,6 @@ impl Tool for IssuesUpdate {
                 "workspace_slug": { "description": WORKSPACE_SLUG_DESCRIPTION, "type": "string" },
             },
             "type": "object",
-            "required": ["identifier"],
         })
     }
 
@@ -191,11 +191,9 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         ));
     }
 
-    let raw_identifier = args.get("identifier").map(php_string).unwrap_or_default();
-    // The typed key, not the team's own, names the team in a later message, as in PHP.
-    let (key, number) = lookup::parse(&raw_identifier)?;
-    let team = lookup::team(&ws, &key).await?;
-    let issue = lookup::issue(&ws, &team, number, &raw_identifier).await?;
+    let named = named_issue(&ws, &args, Guess::Never).await?;
+    let identifier = named.identifier();
+    let (team, issue) = (named.team, named.issue);
 
     // PHP's `$changes`, in the order PHP fills it: this is also the order of `updated_fields`.
     let mut edit = IssueEdit::default();
@@ -222,7 +220,7 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     }
     if let Some(due_date) = args.present("due_date") {
         blank_due_date = is_blank(due_date);
-        edit.due_date = Sometimes::Present(due_date.as_str().and_then(|text| text.get(..10)?.parse::<Date>().ok()));
+        edit.due_date = Sometimes::Present(date_of(due_date));
         updated.push("due_date");
     }
 
@@ -232,7 +230,10 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     {
         let name = php_string(state);
         let Some(found) = lookup::state(&ws, team.id, &name).await? else {
-            return Err(ToolError::message(format!("State '{name}' not found in team {key}.")));
+            return Err(ToolError::message(format!(
+                "State '{name}' not found in team {}.",
+                team.key
+            )));
         };
         edit.workflow_state_id = Sometimes::Present(found.id);
         updated.push("workflow_state_id");
@@ -392,18 +393,18 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
             // Trashed since the lookup above (a project trash takes its issues): the lookup's answer.
             _ => {
                 return Err(lookup::not_found_since_lookup(error, || {
-                    format!("Issue {raw_identifier} not found.")
+                    format!("Issue {identifier} not found.")
                 }));
             }
         },
     };
 
     Ok(json!({
-        "identifier": format!("{}-{}", team.key, issue.number),
+        "identifier": identifier,
         "updated_fields": updated,
         "labels_applied": labels.as_ref().map_or_else(Vec::new, |labels| labels.applied.clone()),
         "labels_unknown": labels.as_ref().map_or_else(Vec::new, |labels| labels.unknown.clone()),
-        "url": format!("/issues/{}-{}", team.key, issue.number),
+        "url": format!("/issues/{identifier}"),
         "plan": plan_summary(plan.as_ref()),
     }))
 }

@@ -16,6 +16,7 @@ use crate::modules::cycles::write::midnight;
 use crate::modules::issues::models::Issue;
 use crate::modules::issues::tree::{STORY_LABEL, WorkTree};
 use crate::modules::projects::lookup::{project_by_slug, teams_by_ids};
+use crate::modules::projects::models::Project;
 use crate::modules::teams::models::{IssueLabel, Label, WorkflowState};
 use crate::modules::workspaces::members::member_users;
 
@@ -182,12 +183,17 @@ pub async fn reorder(
 ) -> laravel::Result<Redirect> {
     let project = project_by_slug(&ws, &slug).await?;
     let form: Order = request.validate().await?;
+    save_order(&ws, &project, &form.issue_ids).await?;
 
+    Ok(Redirect::back())
+}
+
+pub(crate) async fn save_order(ws: &CurrentWorkspace, project: &Project, issue_ids: &[u64]) -> laravel::Result<()> {
     db::transaction(async |_| {
         // All the rows first and by id, so two people dragging at once wait instead of deadlocking.
         let mut issues: HashMap<u64, Issue> = ws
             .query::<Issue>()
-            .filter(Issue::project_id.eq(project.id) & Issue::id.is_in(form.issue_ids.clone()))
+            .filter(Issue::project_id.eq(project.id) & Issue::id.is_in(issue_ids.to_vec()))
             .order_by(Issue::id)
             .lock_for_update()
             .get()
@@ -196,7 +202,7 @@ pub async fn reorder(
             .map(|issue| (issue.id, issue))
             .collect();
         let mut sort_order = 0;
-        for id in &form.issue_ids {
+        for id in issue_ids {
             // Taken out, so an id sent twice counts once.
             let Some(issue) = issues.remove(id) else { continue };
             sort_order += 1000;
@@ -206,7 +212,5 @@ pub async fn reorder(
         }
         Ok(())
     })
-    .await?;
-
-    Ok(Redirect::back())
+    .await
 }
