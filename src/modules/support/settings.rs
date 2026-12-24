@@ -211,7 +211,7 @@ async fn tickets_of(ws: &CurrentWorkspace, project: &Project) -> laravel::Result
             SupportTicket::issue_id.is_in(
                 ws.query::<Issue>()
                     .filter(Issue::project_id.eq(project.id))
-                    .select(Issue::id),
+                    .select_column(Issue::id),
             ),
         )
         .order_by(SupportTicket::created_at.desc())
