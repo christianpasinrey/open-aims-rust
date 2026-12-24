@@ -16,7 +16,7 @@ use app::modules::issues::models::Issue;
 use app::modules::review::deliveries::{self, Submission};
 use app::modules::review::variants;
 use laravel::http::client;
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 use laravel::{cache, crypt, queue};
 use serde_json::{Value, json};
@@ -180,6 +180,44 @@ async fn the_files_are_read_again_only_when_there_is_something_new(app: Applicat
     let queue = queue::fake().only::<SyncPullRequestFiles>();
     upsert_pull_request(&ws, &w.repo, &merged).await?;
     queue.assert_pushed::<SyncPullRequestFiles>();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_list_cut_short_says_so_and_is_not_asked_for_again(app: Application) -> laravel::Result<()> {
+    let w = world(&app).await?;
+    let ws = w.w.door(w.w.owner()).await?;
+    signed_in_to_github().await?;
+    let page: Vec<Value> = (0..100)
+        .map(|n| json!({ "filename": format!("src/f{n}.rs"), "status": "added" }))
+        .collect();
+    let http = client::fake()
+        .with(&format!("{FILES_URL}page=1"), json!(page))
+        .with(&format!("{FILES_URL}page=2"), client::response().status(502))
+        .prevent_stray_requests();
+    let _queue = queue::fake().only::<SyncPullRequestFiles>();
+    let pull = upsert_pull_request(&ws, &w.repo, &payload("aaa")).await?.unwrap();
+    let job = || SyncPullRequestFiles {
+        pull_request_id: pull.id,
+    };
+
+    // GitHub took the App away from the account: there is nothing to ask with.
+    let mut connected = GithubInstallation::find_or_fail(w.repo.installation_id).await?;
+    update!(connected {
+        suspended_at: Some(laravel::now().timestamp())
+    })
+    .await?;
+    app.job(job()).await.assert_succeeded();
+    http.assert_nothing_sent();
+    update!(connected { suspended_at: None }).await?;
+
+    app.job(job()).await.assert_succeeded();
+    assert_eq!(PullRequestFile::query().count().await?, 100);
+    assert!(GithubPullRequest::find_or_fail(pull.id).await?.files_truncated);
+    http.assert_sent_count(2);
+
+    app.job(job()).await.assert_succeeded();
+    http.assert_sent_count(2);
     Ok(())
 }
 
