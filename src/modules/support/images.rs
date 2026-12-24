@@ -91,3 +91,40 @@ fn written_again(bytes: &[u8]) -> Result<(Vec<u8>, ImageFormat), Refused> {
     .map_err(unreadable)?;
     Ok((out.into_inner(), format))
 }
+
+#[cfg(test)]
+mod tests {
+    use image::{ExtendedColorType, ImageEncoder};
+
+    use super::*;
+
+    /// One with the turn a phone writes: "rotate a quarter to the right to see it".
+    #[test]
+    fn a_photo_keeps_its_turn_without_the_metadata() {
+        let turned: [u8; 26] = [
+            b'I', b'I', 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        let mut photo = Vec::new();
+        let mut encoder = JpegEncoder::new_with_quality(&mut photo, 80);
+        encoder.set_exif_metadata(turned.to_vec()).unwrap();
+        encoder
+            .write_image(&[200; 8 * 4 * 3], 8, 4, ExtendedColorType::Rgb8)
+            .unwrap();
+
+        let (clean, _) = written_again(&photo).ok().unwrap();
+
+        let image = image::load_from_memory(&clean).unwrap();
+        assert_eq!((image.width(), image.height()), (4, 8));
+        assert!(!clean.windows(4).any(|bytes| bytes == b"Exif"));
+    }
+
+    #[test]
+    fn an_image_of_too_many_pixels_is_not_decoded() {
+        let mut huge = Cursor::new(Vec::new());
+        DynamicImage::new_luma8(8001, 5000)
+            .write_to(&mut huge, ImageFormat::Png)
+            .unwrap();
+
+        assert!(matches!(written_again(huge.get_ref()), Err(Refused::TooLarge)));
+    }
+}

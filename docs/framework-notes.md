@@ -2864,3 +2864,13 @@ From `HaTRuM/project-manager` at `5a676da`: the clients of a workspace, their pr
 - **Thread stack (revises m8 of B10).** `src/main.rs` sets `RUST_MIN_STACK` to 8 MiB before any thread starts, unless the environment sets it. In a debug build `stories-save` overflowed the default 2 MiB and the overflow ended the whole server; the suites did not see it because they run with 4 MiB.
 - **Known and kept:** comments shared with a client stay visible to the next one if the project changes hands, or if the issue moves to another client's project.
 - **Waiting for their phase:** the deliveries and verdicts of the portal's task page (7).
+
+## HaTRuM's fork, phase 6: support widget
+
+From `HaTRuM/project-manager` at `5a676da`: a form a client puts in their own app. What it sends becomes an issue. How to install it is in `docs/widget-soporte.md`.
+
+- **D150, the door of a ticket.** Whoever sends one is no member. The public key names an enabled form, the form names the workspace, and `CurrentWorkspace::for_system` writes through the door with no member behind it. `support/intake.rs` is one of the few modules allowed to open it that way. The issue belongs to the project's lead while a member, or to the workspace's owner. A form whose project or team is in the trash answers `404`.
+- **D151, what is held back, and in what order.** Key, origin, limits (10 per network in 10 minutes, 300 per form in an hour), then the fields, then the hidden field only a bot fills. A bot gets the same `201` as a person and nothing is written. Origins are compared in lower case.
+- **D152, signed identity.** The client's server signs `{email, name, external_id, exp}` with the form's secret; it lasts an hour at most. A bad signature is refused, never taken as an unsigned form. Only a verified reporter receives mail, because anybody can type any address. The secret is shown once and can be replaced.
+- **D153, screenshots.** Decoded and written again, so nothing but pixels is stored: no metadata, no file that is also something else. What cannot be read is refused; the fork stored it as it came. The turn of a phone's photo is applied before its metadata goes. At most 40 megapixels, two at a time.
+- **One message.** A ticket leaves no "created" activity, so the Telegram group reads the ticket's own message only.
