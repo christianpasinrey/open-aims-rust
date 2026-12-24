@@ -308,10 +308,16 @@ function ago(iso: string | null): string {
                                         class="mt-0.5 text-[12px] text-muted-foreground"
                                     >
                                         {{ m.prs }} PR · {{ m.files }}
-                                        {{ m.files === 1 ? 'fichero' : 'ficheros' }}
+                                        {{
+                                            m.files === 1
+                                                ? 'fichero'
+                                                : 'ficheros'
+                                        }}
                                         · {{ m.lines }}
-                                        {{ m.lines === 1 ? 'línea' : 'líneas' }} ·
-                                        {{ m.test_share }}% tests ·
+                                        {{
+                                            m.lines === 1 ? 'línea' : 'líneas'
+                                        }}
+                                        · {{ m.test_share }}% tests ·
                                         {{ ago(m.last) }}
                                     </div>
                                     <div

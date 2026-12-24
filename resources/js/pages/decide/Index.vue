@@ -359,7 +359,12 @@ const total = computed(
                             >
                                 <span
                                     >Tocó {{ r.changes.files }}
-                                    {{ r.changes.files === 1 ? 'fichero' : 'ficheros' }} ·
+                                    {{
+                                        r.changes.files === 1
+                                            ? 'fichero'
+                                            : 'ficheros'
+                                    }}
+                                    ·
                                     <span class="font-mono">{{
                                         r.changes.modules.join(', ')
                                     }}</span></span
@@ -371,7 +376,9 @@ const total = computed(
                                 >
                                 <span v-else-if="r.changes.tests"
                                     >{{ r.changes.tests }}
-                                    {{ r.changes.tests === 1 ? 'test' : 'tests' }}</span
+                                    {{
+                                        r.changes.tests === 1 ? 'test' : 'tests'
+                                    }}</span
                                 >
                                 <span
                                     v-if="r.changes.collisions"
