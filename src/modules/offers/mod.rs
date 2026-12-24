@@ -10,6 +10,7 @@ mod lookup;
 pub mod mails;
 pub mod models;
 pub mod money;
+pub mod notify;
 mod packages;
 pub mod plan;
 pub mod routes;

@@ -125,7 +125,7 @@ pub async fn show(ws: CurrentWorkspace, Params(offer): Params<String>) -> larave
                 "vat_rate": offer.vat_rate,
                 "valid_until": offer.valid_until.map(|day| day.to_string()),
                 "sent_at": offer.sent_at.as_ref().map(iso8601),
-                "client": { "id": offer.client_id, "name": client.as_ref().map(Client::display_name) },
+                "client": { "id": offer.client_id, "name": client.as_ref().map(|client| client.display_name()) },
                 "packages": rows,
                 "totals": { "subtotal_cents": subtotal, "vat_cents": vat, "total_cents": subtotal + vat },
             }),

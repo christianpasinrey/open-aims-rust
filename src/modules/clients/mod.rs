@@ -6,7 +6,7 @@ mod list;
 mod lookup;
 pub mod mails;
 pub mod models;
-mod notify;
+pub mod notify;
 mod portal;
 mod preview;
 mod projects;

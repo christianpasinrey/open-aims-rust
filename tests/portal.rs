@@ -559,7 +559,7 @@ async fn a_member_looks_as_the_client_and_writes_nothing(app: Application) -> la
     app.delete(&start)
         .acting_as(user)
         .await
-        .assert_redirect_to(&format!("/clients/{}", p.w.client.id));
+        .assert_redirect_to(format!("/clients/{}", p.w.client.id));
     Ok(())
 }
 

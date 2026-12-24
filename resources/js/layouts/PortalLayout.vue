@@ -74,6 +74,11 @@ function logout(): void {
                         class="rounded-md px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground"
                         >Proyectos</Link
                     >
+                    <Link
+                        href="/portal/ofertas"
+                        class="rounded-md px-2 py-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                        >Ofertas</Link
+                    >
                 </nav>
                 <span
                     v-if="preview"

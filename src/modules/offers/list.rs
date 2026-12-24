@@ -31,7 +31,7 @@ pub async fn index(ws: CurrentWorkspace) -> laravel::Result<Page> {
                 "id": offer.id,
                 "number": offer.number,
                 "title": offer.title,
-                "client": clients.iter().find(|client| client.id == offer.client_id).map(Client::display_name),
+                "client": clients.iter().find(|client| client.id == offer.client_id).map(|client| client.display_name()),
                 "status": offer.status,
                 "sent_at": offer.sent_at.as_ref().map(iso8601),
                 "subtotal_cents": own.iter().map(cents).sum::<u64>(),

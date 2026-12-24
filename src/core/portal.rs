@@ -21,6 +21,9 @@ use crate::modules::clients::models::{Client, ClientInvitation};
 use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, FOR_CLIENT, Issue};
 use crate::modules::issues::work::Work;
+use crate::modules::offers::contents::OfferWork;
+use crate::modules::offers::models::{Offer, OfferPackage, PENDING, SENT};
+use crate::modules::offers::notify::PackageDecided;
 use crate::modules::projects::models::Project;
 use crate::modules::teams::models::Team;
 use crate::oauth::tokens;
@@ -158,12 +161,96 @@ impl ClientPortal {
         Ok(())
     }
 
+    /// The offers sent to the client.
+    pub fn offers(&self) -> ReadQuery<Offer> {
+        self.scope
+            .query::<Offer>()
+            .filter(Offer::client_id.eq(self.client.id) & Offer::status.eq(SENT))
+    }
+
+    /// The packages of one of those offers, in its order.
+    pub async fn packages(&self, offer: &Offer) -> laravel::Result<Vec<OfferPackage>> {
+        self.scope
+            .query::<OfferPackage>()
+            .filter(OfferPackage::offer_id.is_in(self.offers().filter(Offer::id.eq(offer.id)).pluck(Offer::id).await?))
+            .order_by(OfferPackage::position)
+            .order_by(OfferPackage::id)
+            .get()
+            .await
+    }
+
+    /// Those of `ids` that are in an offer sent to the client.
+    pub async fn packages_by_id(&self, ids: Vec<u64>) -> laravel::Result<Vec<OfferPackage>> {
+        self.scope
+            .query::<OfferPackage>()
+            .filter(OfferPackage::id.is_in(ids))
+            .filter(OfferPackage::offer_id.is_in(self.offers().pluck(Offer::id).await?))
+            .order_by(OfferPackage::id)
+            .get()
+            .await
+    }
+
+    /// The work in `packages`, to tell how it goes.
+    pub async fn offer_work(&self, offer: &Offer, packages: &[OfferPackage]) -> laravel::Result<OfferWork> {
+        OfferWork::load(&self.scope.reads(), offer, packages).await
+    }
+
+    /// The contact accepts or rejects a package, once.
+    pub async fn decide(&self, offer: &Offer, package_id: u64, status: &str) -> laravel::Result<Decision> {
+        let Some(contact) = self.contact.as_ref().filter(|_| !self.previewing) else {
+            return Err(laravel::abort(403));
+        };
+        if !offer.is_open() {
+            return Ok(Decision::Closed);
+        }
+        if !self
+            .packages(offer)
+            .await?
+            .iter()
+            .any(|package| package.id == package_id)
+        {
+            return Ok(Decision::NoPackage);
+        }
+        // The condition on `status` is what makes the first decision the only one.
+        let taken = update!(OfferPackage::query().filter(
+            OfferPackage::id.eq(package_id) & OfferPackage::status.eq(PENDING)
+        ) {
+            status: status,
+            decided_at: laravel::now(),
+            decided_by_user_id: contact.id,
+        })
+        .await?;
+        if taken == 0 {
+            return Ok(Decision::Already);
+        }
+        let package = self
+            .packages_by_id(vec![package_id])
+            .await?
+            .pop()
+            .ok_or_else(|| laravel::abort(404))?;
+        PackageDecided {
+            package: package.clone(),
+        }
+        .dispatch()
+        .await?;
+        Ok(Decision::Taken(Box::new(package)))
+    }
+
     async fn owns(&self, issue: &Issue) -> laravel::Result<bool> {
         match issue.project_id {
             Some(project_id) => self.projects().filter(Project::id.eq(project_id)).exists().await,
             None => Ok(false),
         }
     }
+}
+
+/// What came of [`ClientPortal::decide`].
+pub enum Decision {
+    Taken(Box<OfferPackage>),
+    NoPackage,
+    /// The offer is past its last day.
+    Closed,
+    Already,
 }
 
 /// Opens the portal: to a contact of an active client, and to a member who is looking at it as one

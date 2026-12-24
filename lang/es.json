@@ -553,5 +553,10 @@
     ":count tasks added from :sprint.": ":count tareas añadidas de :sprint.",
     "Write the price in euros, for example 1.250,00.": "Escribe el precio en euros, por ejemplo 1.250,00.",
     "Blocked by a dependency of their offer: :count. They would go back to the backlog.": "Bloqueadas por una dependencia de su oferta: :count. Volverían al backlog.",
-    "That project is another client's. Unlink it there first.": "Ese proyecto es de otro cliente. Desvincúlalo antes desde su ficha."
+    "That project is another client's. Unlink it there first.": "Ese proyecto es de otro cliente. Desvincúlalo antes desde su ficha.",
+    "You have accepted “:package”.": "Has aceptado «:package».",
+    "You have accepted “:package”. It needs first: :missing; we cannot start it until that is accepted and finished.": "Has aceptado «:package». Necesita antes: :missing; no podremos empezarlo hasta tenerlo aceptado y terminado.",
+    "You have rejected “:package”.": "Has rechazado «:package».",
+    "This offer no longer takes changes.": "Esta oferta ya no admite cambios.",
+    "This package already has a decision.": "Este paquete ya tiene una decisión."
 }

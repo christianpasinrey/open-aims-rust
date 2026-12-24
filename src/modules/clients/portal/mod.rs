@@ -3,6 +3,7 @@
 
 pub mod home;
 pub mod invitation;
+pub mod offers;
 mod present;
 pub mod project;
 pub mod task;

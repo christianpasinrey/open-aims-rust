@@ -286,7 +286,7 @@ pub async fn index(ws: CurrentWorkspace) -> laravel::Result<Page> {
                 "dev_priority": row.package.dev_priority,
                 "position": row.package.position,
                 "offer": { "id": row.offer.id, "number": row.offer.number, "title": row.offer.title },
-                "client": clients.get(&row.offer.client_id).map(Client::display_name),
+                "client": clients.get(&row.offer.client_id).map(|client| client.display_name()),
                 "status": row.status,
                 "blocked_by": row.blocked_by.iter().map(|package| json!({
                     "id": package.id, "title": package.title, "status": package.status,

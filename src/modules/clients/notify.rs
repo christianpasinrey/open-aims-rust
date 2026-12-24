@@ -66,7 +66,7 @@ async fn mail_the_team(comment: &Comment) -> laravel::Result<()> {
 }
 
 /// Those of `ids` who are members now, or the workspace's owner when none is.
-async fn responsible(scope: &EventScope, ids: [Option<u64>; 2]) -> laravel::Result<Vec<User>> {
+pub async fn responsible(scope: &EventScope, ids: [Option<u64>; 2]) -> laravel::Result<Vec<User>> {
     let members: Vec<User> = members(scope, ids).await?.into_values().collect();
     if !members.is_empty() {
         return Ok(members);

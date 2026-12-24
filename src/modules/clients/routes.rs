@@ -2,7 +2,7 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use super::portal::{home, invitation, project, task};
+use super::portal::{home, invitation, offers, project, task};
 use super::{access, list, preview, projects, show, write};
 use crate::core::portal::enter_portal;
 
@@ -42,5 +42,13 @@ pub fn portal_routes(route: &mut Router) {
         route
             .post("/portal/tareas/{identifier}/comentarios", task::comment)
             .middleware(Throttle::per_minute(30).bucket("portal-comments"));
+        route.get("/portal/ofertas", offers::index);
+        route.get("/portal/ofertas/{number}", offers::show);
+        route
+            .middleware(Throttle::per_minute(30).bucket("portal-decisions"))
+            .group(|route| {
+                route.post("/portal/ofertas/{number}/paquetes/{package}/aceptar", offers::accept);
+                route.post("/portal/ofertas/{number}/paquetes/{package}/rechazar", offers::reject);
+            });
     });
 }
