@@ -38,6 +38,7 @@ use app::modules::plans::models::Plan;
 use app::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
 };
+use app::modules::support::models::{SupportTicket, SupportTicketFile, SupportWidget};
 use app::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
 use app::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
 use app::modules::views::models::IssueView;
@@ -336,6 +337,10 @@ fn classification() -> (Classified, Classified, Classified) {
             owned::<OfferPackageDependency>(),
             owned::<OfferDeck>(),
             owned::<OfferImage>(),
+            // The widget and its tickets have the workspace column; a file, through its ticket.
+            owned::<SupportWidget>(),
+            owned::<SupportTicket>(),
+            owned::<SupportTicketFile>(),
             owned::<Attachment>(),
             owned::<Reaction>(),
             owned::<Plan>(),

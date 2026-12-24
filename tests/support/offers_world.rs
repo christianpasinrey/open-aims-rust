@@ -13,6 +13,7 @@ use super::clients_world::{ClientsWorld, clients_world};
 pub const TODO: usize = 2;
 pub const IN_PROGRESS: usize = 3;
 pub const DONE: usize = 4;
+pub const CANCELED: usize = 5;
 
 pub struct OffersWorld {
     pub w: ClientsWorld,

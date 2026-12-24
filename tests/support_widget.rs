@@ -14,11 +14,13 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::db::Json;
+use laravel::http::Method;
+use laravel::http::client::Attachment;
 use laravel::mail;
 use laravel::model::{create, update};
 use laravel::storage;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-use laravel::testing::{Attachment, TestResponse};
 use laravel::time::ToSpan;
 use serde_json::{Value, json};
 use sha2::Sha256;
@@ -95,7 +97,8 @@ async fn send_files(app: &Application, files: Vec<Attachment>) -> TestResponse {
     let mut request = app.post(URL).header("origin", ORIGIN).form(
         fields
             .iter()
-            .map(|(name, value)| (name.as_str(), value.as_str().unwrap())),
+            .map(|(name, value)| (name.as_str(), value.as_str().unwrap()))
+            .collect::<Vec<_>>(),
     );
     for file in files {
         request = request.attach("screenshots[]", file);
@@ -130,7 +133,7 @@ async fn a_ticket_lands_in_triage_with_its_label_and_details(app: Application) -
     let sent = SupportTicket::query().sole().await?;
     let issue = Issue::find(sent.issue_id).await?.unwrap();
     assert_eq!(
-        answer.json::<Value>()["identifier"],
+        answer.json()["identifier"],
         format!("{}-{}", w.a.team.key, issue.number)
     );
     assert_eq!(issue.title, "No carga la agenda");
@@ -163,7 +166,7 @@ async fn a_ticket_lands_in_triage_with_its_label_and_details(app: Application) -
     assert_eq!(sent.app_version.as_deref(), Some("2.3.1"));
 
     // The team hears of it; the address somebody typed in a public form does not.
-    mail.assert_queued_to::<TicketReceivedMail>(&w.a.user);
+    mail.assert_queued_to::<TicketReceivedMail>(&w.a.user.email);
     mail.assert_not_sent::<TicketReplyMail>();
     Ok(())
 }
@@ -173,14 +176,17 @@ async fn only_the_allowed_origins_use_the_form(app: Application) -> laravel::Res
     let _mail = mail::fake();
     let (_, widget) = with_widget(&app).await?;
 
-    app.options(URL)
+    app.request(Method::OPTIONS, URL)
         .header("origin", ORIGIN)
         .header("access-control-request-method", "POST")
         .await
         .assert_status(204)
         .assert_header("access-control-allow-origin", ORIGIN)
         .assert_header("vary", "Origin");
-    let other = app.options(URL).header("origin", "https://evil.test").await;
+    let other = app
+        .request(Method::OPTIONS, URL)
+        .header("origin", "https://evil.test")
+        .await;
     assert!(other.headers().get("access-control-allow-origin").is_none());
 
     app.post(URL)
@@ -210,7 +216,7 @@ async fn bots_and_floods_are_held_back(app: Application) -> laravel::Result<()> 
     spam["website"] = json!("http://spam.test");
     let answer = send(&app, &spam).await;
     answer.assert_created();
-    assert_eq!(answer.json::<Value>()["identifier"], Value::Null);
+    assert_eq!(answer.json()["identifier"], Value::Null);
     assert_eq!(SupportTicket::query().count().await?, 0);
 
     for _ in 0..9 {
@@ -263,7 +269,7 @@ async fn a_signed_identity_is_taken_and_a_bad_one_refused(app: Application) -> l
         body["identity"] = json!(bad);
         let answer = send(&app, &body).await;
         answer.assert_unprocessable();
-        assert!(answer.json::<Value>()["errors"]["identity"][0].is_string());
+        assert!(answer.json()["errors"]["identity"][0].is_string());
     }
     assert_eq!(SupportTicket::query().count().await?, 0);
 
@@ -346,7 +352,7 @@ async fn screenshots_are_stored_without_their_metadata(app: Application) -> lara
         ["image/png", "image/png"]
     );
     assert_eq!(files[0].original_name, "a.png");
-    let stored = disk.bytes(&files[0].path).await?;
+    let stored = disk.get(&files[0].path).await?;
     assert!(stored.starts_with(b"\x89PNG"));
     for hidden in [&b"Calle Secreta"[..], b"<script>"] {
         assert!(!stored.windows(hidden.len()).any(|part| part == hidden));
@@ -368,7 +374,7 @@ async fn files_that_are_no_screenshot_are_refused(app: Application) -> laravel::
     for files in refusals {
         let answer = send_files(&app, files).await;
         answer.assert_unprocessable();
-        let errors = answer.json::<Value>()["errors"].clone();
+        let errors = answer.json()["errors"].clone();
         assert!(
             errors
                 .as_object()

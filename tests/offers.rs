@@ -15,7 +15,9 @@ use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
 use serde_json::{Value, json};
-use support::offers_world::{DONE, IN_PROGRESS, OffersWorld, TODO, needs, offer_for, offers_world, package, put_in};
+use support::offers_world::{
+    CANCELED, DONE, IN_PROGRESS, OffersWorld, TODO, needs, offer_for, offers_world, package, put_in,
+};
 use support::{join, mcp};
 
 const BLOCKED: &str = "Blocked task: its package depends on “Exportaciones”, which is not finished yet.";
@@ -426,6 +428,9 @@ async fn the_plan_puts_what_a_package_needs_before_the_teams_order(app: Applicat
     assert_eq!(rows, [("Exportaciones", "ready"), ("Citas online", "blocked")]);
     assert_eq!(page["packages"][1]["dev_priority"], 1);
 
+    // A cancelled task no longer holds anything back.
+    move_to(&o, o.loose(), CANCELED).await?;
+    assert_eq!(plan().await["packages"][0]["status"], "done");
     move_to(&o, o.loose(), DONE).await?;
     let page = plan().await;
     assert_eq!(page["packages"][0]["status"], "done");
