@@ -457,7 +457,7 @@ async fn the_issue_tools_name_an_unknown_team_and_issue_the_same_way(app: Applic
     }
     let _ = b;
 
-    // `issues-transition` looks the state up between the team and the issue, as PHP does.
+    // `issues-transition` finds the issue before the state (ruling D138); PHP did the opposite.
     let result = call_tool(
         &app,
         &a.user,
@@ -465,10 +465,7 @@ async fn the_issue_tools_name_an_unknown_team_and_issue_the_same_way(app: Applic
         json!({ "identifier": "AAA-99", "to": "Nope" }),
     )
     .await;
-    assert!(
-        error_text(&result).starts_with("State 'Nope' not found. Available: "),
-        "{result}"
-    );
+    assert_eq!(error_text(&result), "Issue AAA-99 not found.");
     Ok(())
 }
 
