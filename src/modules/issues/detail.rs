@@ -28,6 +28,7 @@ use crate::modules::issues::priority::{priority_names, priority_or_none};
 use crate::modules::media::models::{ISSUE_RESOURCE_MEDIA, Media, url as media_url};
 use crate::modules::plans::attach::{Planable, current_plan};
 use crate::modules::projects::models::{Project, ProjectMilestone};
+use crate::modules::review::panel::of as panel_of_review;
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 use crate::modules::workspaces::members::member_users;
 
@@ -202,7 +203,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
         "estimate": issue.estimate.map(text::php_number),
         "due_date": issue.due_date.map(|day| day.to_string()),
         // The date of an epic or a story is the one their portal shows.
-        "client_sees_due_date": has_client && !children.is_empty(),
+        "client_sees_due_date": has_client && children.iter().any(|child| child.variant_label.is_none()),
         "started_at": issue.started_at.as_ref().map(iso8601),
         "completed_at": issue.completed_at.as_ref().map(iso8601),
         "canceled_at": issue.canceled_at.as_ref().map(iso8601),
@@ -280,6 +281,7 @@ pub async fn show(ws: CurrentWorkspace, Params(identifier): Params<String>) -> l
                 "actor": user(activity.actor_user_id),
             })).collect::<Vec<_>>(),
             relations => relations.render(&states),
+            review => panel_of_review(&ws, &issue, &team, parent.as_ref()).await?,
             support_ticket => crate::modules::support::present(&ws, &issue).await?,
         },
     ))

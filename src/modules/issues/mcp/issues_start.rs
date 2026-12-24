@@ -27,7 +27,7 @@ const DESCRIPTION: &str = "Pick up an issue in one call. If it is not started ye
      (`changed: false`).";
 
 /// State types an issue can still be started from.
-const STARTABLE: [&str; 3] = ["triage", "backlog", "unstarted"];
+pub(crate) const STARTABLE: [&str; 3] = ["triage", "backlog", "unstarted"];
 
 const RULES: Rules = &[("identifier", IDENTIFIER_RULE), ("query", QUERY_RULE)];
 

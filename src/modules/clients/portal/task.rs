@@ -85,6 +85,7 @@ pub async fn show(portal: ClientPortal, Params(identifier): Params<String>) -> l
             }),
             group => group,
             comments => comments,
+            deliveries => portal.deliveries(issue).await?,
             portal_preview => portal.preview(),
         },
     ))

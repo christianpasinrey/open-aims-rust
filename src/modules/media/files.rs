@@ -280,6 +280,32 @@ pub async fn attach<R: Mediable>(
     file: &UploadedFile,
     written: &Written,
 ) -> laravel::Result<Media> {
+    let attached = Attached {
+        collection: ATTACHMENT,
+        name: file.client_name().to_owned(),
+        properties: json!([]),
+        // A resource holds one file (`singleFile()`), so it is always the first of its owner.
+        order: 1,
+    };
+    attach_as(ws, resource, file, attached, written).await
+}
+
+/// How the row of a file is written, for an owner that holds several.
+pub struct Attached {
+    pub collection: &'static str,
+    pub name: String,
+    pub properties: Value,
+    pub order: u32,
+}
+
+/// [`attach`] with the row told apart.
+pub async fn attach_as<R: Mediable>(
+    ws: &CurrentWorkspace,
+    resource: &R,
+    file: &UploadedFile,
+    attached: Attached,
+    written: &Written,
+) -> laravel::Result<Media> {
     ensure_scoped::<R>()?;
     let classified = classify_file(file).await?;
     let mut file_name = laravel::str::random(40);
@@ -292,19 +318,18 @@ pub async fn attach<R: Mediable>(
             model_type: R::MORPH_CLASS.to_owned(),
             model_id: resource.media_owner_id(),
             uuid: Some(laravel::str::uuid().to_string()),
-            collection_name: ATTACHMENT.to_owned(),
-            name: file.client_name().to_owned(),
+            collection_name: attached.collection.to_owned(),
+            name: attached.name,
             file_name: file_name.clone(),
             mime_type: Some(classified.mime_type),
             disk: DISK.to_owned(),
             conversions_disk: Some(DISK.to_owned()),
             size: file.size(),
             manipulations: json!([]),
-            custom_properties: json!([]),
+            custom_properties: attached.properties,
             generated_conversions: json!([]),
             responsive_images: json!([]),
-            // A resource holds one file (`singleFile()`), so it is always the first of its owner.
-            order_column: Some(1),
+            order_column: Some(attached.order),
         })
         .await?;
     // Recorded first: a write that fails or is cut short still leaves its directory to remove.

@@ -42,6 +42,7 @@ pub fn portal_routes(route: &mut Router) {
         route
             .post("/portal/tareas/{identifier}/comentarios", task::comment)
             .middleware(Throttle::per_minute(30).bucket("portal-comments"));
+        crate::modules::review::routes::portal_routes(route);
         route.get("/portal/ofertas", offers::index);
         route.get("/portal/ofertas/{number}", offers::show);
         route.get("/portal/ofertas/{number}/presentacion", offers::deck);

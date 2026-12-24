@@ -1,3 +1,4 @@
+pub mod agents;
 pub mod clients;
 pub mod cycles;
 pub mod favourites;
@@ -9,6 +10,7 @@ pub mod media;
 pub mod offers;
 pub mod plans;
 pub mod projects;
+pub mod review;
 pub mod support;
 pub mod teams;
 pub mod telegram;

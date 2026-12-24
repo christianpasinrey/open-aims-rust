@@ -24,6 +24,9 @@ pub struct Workspace {
     pub updated_at: Option<Timestamp>,
     #[serde(serialize_with = "crate::models::php_date::serialize")]
     pub deleted_at: Option<Timestamp>,
+    /// What every agent of the workspace reads with each task.
+    #[serde(skip)]
+    pub agent_instructions: Option<String>,
 
     #[belongs_to(foreign_key = "owner_user_id")]
     pub owner: BelongsTo<User>,

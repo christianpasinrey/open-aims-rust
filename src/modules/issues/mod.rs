@@ -16,6 +16,7 @@ pub mod priority;
 pub mod refs;
 pub mod resources;
 pub mod routes;
+pub mod states;
 pub mod transitions;
 pub mod tree;
 pub mod work;

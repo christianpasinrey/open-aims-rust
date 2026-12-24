@@ -23,6 +23,7 @@ use crate::modules::offers::gate;
 use crate::modules::plans::attach::PlanDraft;
 use crate::modules::plans::mcp::plan_summary;
 use crate::modules::projects::models::Project;
+use crate::modules::review::criteria;
 use crate::modules::workspaces::mcp::members::workspace_member;
 use crate::modules::workspaces::mcp::resolve::{WORKSPACE_SLUG_DESCRIPTION, resolve_workspace, workspace_slug};
 
@@ -67,6 +68,9 @@ const RULES: Rules = &[
     ),
     ("plan_libs.*", "string|in:mermaid,chart"),
     ("skip_plan", "sometimes|nullable|boolean"),
+    ("appetite", "sometimes|nullable|string|in:tarde,dia,semana"),
+    ("acceptance_criteria", "sometimes|array|max:30"),
+    ("acceptance_criteria.*", "string|max:1000"),
 ];
 
 pub struct IssuesUpdate;
@@ -149,8 +153,21 @@ impl Tool for IssuesUpdate {
                     "type": "array",
                 },
                 "skip_plan": {
-                    "description": "Set true to bypass the plan requirement (default false).",
+                    "description": "Set true to bypass the plan requirement (default false). Not needed when \
+                                    acceptance_criteria are given.",
                     "type": "boolean",
+                },
+                "acceptance_criteria": {
+                    "description": "Replaces the acceptance criteria: one line each, saying how we will know \
+                                    it is right. Deliveries (issues-submit) give evidence per criterion.",
+                    "items": strings,
+                    "type": "array",
+                },
+                "appetite": {
+                    "description": "How much it is worth spending, instead of estimating: \"tarde\", \"dia\" or \
+                                    \"semana\"; null clears it.",
+                    "enum": ["tarde", "dia", "semana"],
+                    "type": "string",
                 },
                 "workspace_slug": { "description": WORKSPACE_SLUG_DESCRIPTION, "type": "string" },
             },
@@ -193,9 +210,12 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
         }
         unique
     };
-    if !skip_plan && plan_content.is_none_or(str::is_empty) {
+    let criteria: Option<Vec<String>> = args
+        .present("acceptance_criteria")
+        .map(|_| args.items("acceptance_criteria").into_iter().map(php_string).collect());
+    if !skip_plan && criteria.is_none() && plan_content.is_none_or(str::is_empty) {
         return Err(ToolError::message(
-            "Plan is required. Pass plan_content (markdown or HTML) or skip_plan=true.",
+            "Plan is required. Pass plan_content (markdown or HTML), acceptance_criteria, or skip_plan=true.",
         ));
     }
 
@@ -220,6 +240,10 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     if let Some(summary) = args.present("client_summary") {
         edit.client_summary = Sometimes::Present(text_or_null(summary));
         updated.push("client_summary");
+    }
+    if let Some(appetite) = args.present("appetite") {
+        edit.appetite = Sometimes::Present(text_or_null(appetite));
+        updated.push("appetite");
     }
     if let Some(priority) = args.present("priority") {
         edit.priority = Sometimes::Present(u8::try_from(php_int(priority)).unwrap_or(0));
@@ -372,6 +396,9 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
     if labels.is_some() {
         updated.push("labels");
     }
+    if criteria.is_some() {
+        updated.push("acceptance_criteria");
+    }
 
     let plan = plan_content
         .filter(|content| !content.is_empty())
@@ -413,10 +440,15 @@ async fn issues_update(ctx: &McpContext, arguments: &Value) -> Result<Value, Too
             }
         },
     };
+    let criteria = match criteria {
+        Some(lines) => Some(criteria::json(&criteria::replace(&ws, &issue, &lines).await?)),
+        None => None,
+    };
 
     Ok(json!({
         "identifier": identifier,
         "updated_fields": updated,
+        "acceptance_criteria": criteria,
         "labels_applied": labels.as_ref().map_or_else(Vec::new, |labels| labels.applied.clone()),
         "labels_unknown": labels.as_ref().map_or_else(Vec::new, |labels| labels.unknown.clone()),
         "url": format!("/issues/{identifier}"),

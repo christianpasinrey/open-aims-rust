@@ -70,5 +70,13 @@ async fn current(ctx: &McpContext, arguments: &Value) -> Result<Value, ToolError
             "name": other.name,
             "is_active": other.id == workspace.id,
         })).collect::<Vec<_>>(),
+        "you": {
+            "name": ctx.user.name,
+            "is_agent": ctx.user.is_agent,
+            "hint": ctx.user.is_agent.then(|| laravel::lang::get!(
+                "You are an agent: ask for work with issues-next, ask with issues-ask and follow the instructions they give you."
+            )),
+        },
+        "agent_instructions": workspace.agent_instructions,
     }))
 }

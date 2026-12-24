@@ -213,7 +213,7 @@ pub async fn present(ws: &CurrentWorkspace, offer: &Offer) -> laravel::Result<Op
     };
     let shared = shared(&reads, offer).await?;
     let by = match deck.created_by_user_id {
-        Some(id) => User::find(id).await?.map(|user| user.name),
+        Some(id) => User::find(id).await?,
         None => None,
     };
     Ok(Some(json!({
@@ -221,8 +221,8 @@ pub async fn present(ws: &CurrentWorkspace, offer: &Offer) -> laravel::Result<Op
         "version": deck.version,
         "title": deck.title,
         "slides": deck.slide_list()?.len(),
-        "by": by,
-        "by_agent": false,
+        "by": by.as_ref().map(|user| &user.name),
+        "by_agent": by.as_ref().is_some_and(|user| user.is_agent),
         "created_at": deck.created_at.as_ref().map(iso8601),
         "url": url(offer, &deck),
         "shared_version": shared.as_ref().map(|shared| shared.version),

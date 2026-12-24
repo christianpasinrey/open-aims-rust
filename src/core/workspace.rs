@@ -18,6 +18,7 @@ use laravel::axum::http::request::Parts;
 use laravel::console::Console;
 use laravel::db::{self, AssertSqlSafe, Builder, Condition, Value, col};
 use laravel::errors::Status;
+use laravel::hash::Password;
 use laravel::http::{Next, middleware};
 use laravel::model::{
     __delete, __query, Column, CreateBuilder, Eager, Fill, IntoCreate, Model, Relation, UpdateBuilder, create,
@@ -27,6 +28,7 @@ use laravel::time::{SignedDuration, Timestamp};
 
 use crate::core::text::slug;
 use crate::models::User;
+use crate::modules::agents::models::AgentProfile;
 use crate::modules::clients::models::{Client, ClientInvitation, ClientTeam};
 use crate::modules::cycles::models::{Cycle, CycleResource};
 use crate::modules::favourites::models::UserFavourite;
@@ -41,7 +43,9 @@ use crate::modules::initiatives::models::{Initiative, InitiativeMember, Initiati
 use crate::modules::issues::models::{
     Attachment, Comment, InboxRead, Issue, IssueActivity, IssueRelation, IssueResource, IssueSubscription, Reaction,
 };
-use crate::modules::media::models::{CYCLE_RESOURCE_MEDIA, ISSUE_RESOURCE_MEDIA, Media, PROJECT_RESOURCE_MEDIA};
+use crate::modules::media::models::{
+    CYCLE_RESOURCE_MEDIA, DELIVERY_MEDIA, ISSUE_RESOURCE_MEDIA, Media, PROJECT_RESOURCE_MEDIA,
+};
 use crate::modules::offers::models::{
     Offer, OfferDeck, OfferImage, OfferPackage, OfferPackageDependency, OfferPackageIssue,
 };
@@ -49,6 +53,7 @@ use crate::modules::plans::models::{ISSUE_PLANABLE, PROJECT_PLANABLE, Plan};
 use crate::modules::projects::models::{
     Project, ProjectActivity, ProjectLabel, ProjectMember, ProjectMilestone, ProjectResource, ProjectTeam,
 };
+use crate::modules::review::models::{Decision, Delivery, IssueCriterion, IssueQuestion};
 use crate::modules::support::models::{SupportTicket, SupportTicketFile, SupportWidget};
 use crate::modules::teams::models::{IssueLabel, Label, Team, TeamMember, WorkflowState};
 use crate::modules::telegram::models::{TelegramBatch, TelegramPendingEvent};
@@ -1543,9 +1548,34 @@ impl CurrentWorkspace {
         .await
     }
 
+    /// Creates the account of an AI agent and makes it a `member`. Nobody signs in as it: its password
+    /// is random and told to no one, and the login refuses agents; it works through its tokens.
+    pub async fn enrol_agent(&self, name: &str, email: &str) -> laravel::Result<User> {
+        self.require_admin("Only administrators can create agents.")?;
+        db::transaction(async |_| {
+            let agent = create!(User {
+                name,
+                email,
+                password: Password::from(laravel::str::random(64)),
+                email_verified_at: laravel::now(),
+                is_agent: true,
+            })
+            .await?;
+            create!(WorkspaceMember {
+                workspace_id: self.workspace.id,
+                user_id: agent.id,
+                role: "member",
+                joined_at: laravel::now(),
+            })
+            .await?;
+            Ok(agent)
+        })
+        .await
+    }
+
     /// Applies `changes` to this door's own workspace row and returns it as stored. Only the
     /// columns in [`WORKSPACE_EDITABLE`] may change (PHP's settings form edits `name` and the
-    /// `settings` JSON); any other changed column is `Immutable` and rolls the update back. Who may
+    /// `settings` JSON; the agents' page, their instructions); any other changed column is `Immutable` and rolls the update back. Who may
     /// edit (PHP: `owner` or `admin`) is the handler's policy.
     ///
     /// `settings` is replaced whole: to change some of its keys, use
@@ -2289,7 +2319,7 @@ fn removable<P: JoinRow>() -> laravel::Result<()> {
 pub const JOIN_POLICIES: &[&str] = &["open", "request", "private"];
 
 /// The workspace columns [`CurrentWorkspace::update_workspace`] may change.
-pub const WORKSPACE_EDITABLE: &[&str] = &["name", "settings"];
+pub const WORKSPACE_EDITABLE: &[&str] = &["name", "settings", "agent_instructions"];
 
 /// Inserts the workspace under PHP's `WorkspaceProvisioner::uniqueSlug`: five suffixed slugs, then
 /// a timestamped one. Each insert runs in its own savepoint, so a slug the unique index refuses
@@ -3177,6 +3207,7 @@ async fn refuse_polymorphic_dependants(table: &str, keys: &[u64]) -> laravel::Re
         (IssueResource::META.table, ISSUE_RESOURCE_MEDIA),
         (ProjectResource::META.table, PROJECT_RESOURCE_MEDIA),
         (CycleResource::META.table, CYCLE_RESOURCE_MEDIA),
+        (Delivery::META.table, DELIVERY_MEDIA),
     ];
     if let Some((_, model_type)) = mediable.into_iter().find(|(mediable, _)| *mediable == table) {
         let media = __query::<Media>()
@@ -3451,6 +3482,11 @@ const OWNED_TABLES: &[OwnedTable] = &[
     owned_table::<SupportWidget>(),
     owned_table::<SupportTicket>(),
     owned_table::<SupportTicketFile>(),
+    owned_table::<AgentProfile>(),
+    owned_table::<IssueCriterion>(),
+    owned_table::<Delivery>(),
+    owned_table::<Decision>(),
+    owned_table::<IssueQuestion>(),
 ];
 
 /// The tables of [`OWNED_TABLES`], for the architecture test.

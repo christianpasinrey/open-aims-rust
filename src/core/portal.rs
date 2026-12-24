@@ -17,15 +17,19 @@ use serde_json::{Value, json};
 use crate::core::workspace::{CurrentWorkspace, EventScope, ReadQuery};
 use crate::http::toast;
 use crate::models::User;
+use crate::models::php_date::iso8601;
 use crate::modules::clients::models::{Client, ClientInvitation};
 use crate::modules::issues::identifier;
 use crate::modules::issues::models::{Comment, FOR_CLIENT, Issue};
-use crate::modules::issues::work::Work;
+use crate::modules::issues::work::{Work, ideas_not_taken};
+use crate::modules::media::models::{DELIVERY_MEDIA, Media};
 use crate::modules::offers::contents::OfferWork;
 use crate::modules::offers::deck::{render, store};
 use crate::modules::offers::models::{Offer, OfferPackage, PENDING, SENT};
 use crate::modules::offers::notify::PackageDecided;
 use crate::modules::projects::models::Project;
+use crate::modules::review::evidence::media_of;
+use crate::modules::review::models::{Delivery, SUPERSEDED};
 use crate::modules::support::models::{SupportTicket, SupportTicketFile};
 use crate::modules::teams::models::Team;
 use crate::oauth::tokens;
@@ -131,6 +135,7 @@ impl ClientPortal {
         self.scope
             .query::<Issue>()
             .filter(Issue::team_id.is_in(teams) & Issue::number.eq(number) & Issue::archived_at.is_null())
+            .filter(Issue::variant_label.is_null() & Issue::id.is_not_in(ideas_not_taken(&self.scope.reads()).await?))
             .filter(Issue::project_id.is_in(self.projects().pluck(Project::id).await?))
             .first()
             .await
@@ -161,6 +166,61 @@ impl ClientPortal {
         })
         .await?;
         Ok(())
+    }
+
+    /// The deliveries of `issue` the team shows the client, newest first.
+    pub async fn deliveries(&self, issue: &Issue) -> laravel::Result<Vec<Value>> {
+        let rows = self.shared(issue).order_by(Delivery::id.desc()).get().await?;
+        let media = media_of(&self.scope.reads(), rows.iter().map(|row| row.id).collect()).await?;
+        Ok(rows
+            .iter()
+            .map(|row| {
+                json!({
+                    "id": row.id,
+                    "summary": row.summary,
+                    "preview_url": row.preview_url,
+                    "submitted_at": row.created_at.as_ref().map(iso8601),
+                    "media": media.get(&row.id).map_or(&[][..], Vec::as_slice),
+                    "client_verdict": row.client_verdict,
+                    "client_note": row.client_note,
+                })
+            })
+            .collect())
+    }
+
+    fn shared(&self, issue: &Issue) -> ReadQuery<Delivery> {
+        self.scope.query::<Delivery>().filter(
+            Delivery::issue_id.eq(issue.id) & Delivery::shared_with_client.eq(true) & Delivery::status.ne(SUPERSEDED),
+        )
+    }
+
+    /// What the contact thinks of a delivery the client sees: kept on it, and told to the team as a
+    /// comment. `false` when the client sees no such delivery.
+    pub async fn judge(&self, issue: &Issue, id: u64, verdict: &str, note: Option<&str>) -> laravel::Result<bool> {
+        if !self.shared(issue).filter(Delivery::id.eq(id)).exists().await? {
+            return Ok(false);
+        }
+        let said = if verdict == "approved" {
+            laravel::lang::get!("👍 It looks good to me.")
+        } else {
+            laravel::lang::get!("✏️ I would like changes.")
+        };
+        let body = match note {
+            Some(note) => format!("{said}\n\n{note}"),
+            None => said,
+        };
+        db::transaction(async |_| {
+            // First, for it refuses whoever may not write here.
+            self.comment(issue, &body).await?;
+            update!(Delivery::query().filter(Delivery::id.eq(id)) {
+                client_verdict: verdict,
+                client_note: note,
+                client_verdict_at: laravel::now(),
+            })
+            .await?;
+            Ok(true)
+        })
+        .await
     }
 
     /// The offers sent to the client.
@@ -346,14 +406,67 @@ pub async fn support_file(user: &User, id: u64) -> laravel::Result<Option<Suppor
                 None => false,
             }
         }
-        None => {
-            user.client_id.is_none()
-                && CurrentWorkspace::for_member(scope.workspace().clone(), user.id)
-                    .await?
-                    .is_some()
-        }
+        None => is_member(user, &scope).await?,
     };
     Ok(allowed.then_some(file))
+}
+
+/// A file of a delivery, for a member of its workspace or, once the team shared the delivery, a
+/// contact of its project's client.
+pub async fn delivery_file(user: &User, delivery_id: u64, media_id: u64) -> laravel::Result<Option<Media>> {
+    let Some(scope) = EventScope::for_key::<Delivery>(delivery_id).await? else {
+        return Ok(None);
+    };
+    let allowed = match ClientPortal::of(user).await? {
+        Some(portal) => {
+            let issue_ids = scope
+                .query::<Delivery>()
+                .filter(Delivery::id.eq(delivery_id) & Delivery::shared_with_client.eq(true))
+                .pluck(Delivery::issue_id)
+                .await?;
+            let issue = scope
+                .query::<Issue>()
+                .filter(Issue::id.is_in(issue_ids))
+                .first()
+                .await?;
+            match issue {
+                Some(issue) => portal.owns(&issue).await?,
+                None => false,
+            }
+        }
+        None => is_member(user, &scope).await?,
+    };
+    if !allowed {
+        return Ok(None);
+    }
+    scope
+        .query::<Media>()
+        .filter(Media::id.eq(media_id) & Media::model_type.eq(DELIVERY_MEDIA) & Media::model_id.eq(delivery_id))
+        .first()
+        .await
+}
+
+/// A delivery and its workspace, for a member of it who holds a token and names no workspace.
+pub async fn delivery_of_member(user: &User, id: u64) -> laravel::Result<Option<(CurrentWorkspace, Delivery)>> {
+    if user.client_id.is_some() || user.disabled_at.is_some() {
+        return Ok(None);
+    }
+    let Some(scope) = EventScope::for_key::<Delivery>(id).await? else {
+        return Ok(None);
+    };
+    let Some(ws) = CurrentWorkspace::for_member(scope.workspace().clone(), user.id).await? else {
+        return Ok(None);
+    };
+    let delivery = ws.query::<Delivery>().filter(Delivery::id.eq(id)).first().await?;
+    Ok(delivery.map(|delivery| (ws, delivery)))
+}
+
+/// Whether the user is of the team of that workspace, not a client's contact.
+async fn is_member(user: &User, scope: &EventScope) -> laravel::Result<bool> {
+    Ok(user.client_id.is_none()
+        && CurrentWorkspace::for_member(scope.workspace().clone(), user.id)
+            .await?
+            .is_some())
 }
 
 /// An invitation that still works, and the client it is to.

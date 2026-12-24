@@ -124,6 +124,8 @@ struct EditIssue {
     description: Sometimes<Option<String>>,
     #[validate(max_length(20000))]
     client_summary: Sometimes<Option<String>>,
+    #[validate(one_of(["tarde", "dia", "semana"]))]
+    appetite: Sometimes<Option<String>>,
     workflow_state_id: Sometimes<u64>,
     #[validate(min_value(0), max_value(4))]
     priority: Sometimes<i64>,
@@ -147,6 +149,7 @@ struct IssueChanges {
     title: Sometimes<String>,
     description: Sometimes<Option<String>>,
     client_summary: Sometimes<Option<String>>,
+    appetite: Sometimes<Option<String>>,
     workflow_state_id: Sometimes<u64>,
     priority: Sometimes<u8>,
     assignee_user_id: Sometimes<Option<u64>>,
@@ -233,6 +236,7 @@ pub async fn update(
         title: form.title,
         description: form.description,
         client_summary: form.client_summary,
+        appetite: form.appetite,
         workflow_state_id: form.workflow_state_id,
         priority: match form.priority {
             Sometimes::Present(priority) => Sometimes::Present(u8::try_from(priority).unwrap_or(0)),
@@ -283,6 +287,7 @@ pub struct IssueEdit {
     pub title: Sometimes<String>,
     pub description: Sometimes<Option<String>>,
     pub client_summary: Sometimes<Option<String>>,
+    pub appetite: Sometimes<Option<String>>,
     pub workflow_state_id: Sometimes<u64>,
     pub priority: Sometimes<u8>,
     pub assignee_user_id: Sometimes<Option<u64>>,
@@ -372,6 +377,7 @@ pub async fn save_edit(
                     title: edit.title,
                     description: edit.description,
                     client_summary: edit.client_summary,
+                    appetite: edit.appetite,
                     workflow_state_id: edit.workflow_state_id,
                     priority: edit.priority,
                     assignee_user_id: edit.assignee_user_id,

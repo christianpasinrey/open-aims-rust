@@ -38,6 +38,19 @@ pub struct User {
     /// When the account lost its access. The row stays: comments hang from it.
     #[serde(skip)]
     pub disabled_at: Option<Timestamp>,
+    /// Works over MCP with its own tokens and never signs in to the web.
+    #[default]
+    #[serde(skip)]
+    pub is_agent: bool,
+    #[serde(skip)]
+    pub last_seen_at: Option<Timestamp>,
+}
+
+impl User {
+    /// An agent works through its tokens only.
+    pub fn may_sign_in(&self) -> bool {
+        self.disabled_at.is_none() && !self.is_agent
+    }
 }
 
 #[factory(User)]

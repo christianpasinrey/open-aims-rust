@@ -7,7 +7,7 @@ use laravel::db;
 use laravel::model::Fill;
 use laravel::prelude::*;
 use laravel::validation::Sometimes;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::core::workspace::CurrentWorkspace;
 use crate::http::route_id::route_id_or_404;
@@ -26,6 +26,23 @@ struct NewResource {
     name: String,
     url: Option<String>,
     created_by_user_id: u64,
+}
+
+/// The purpose of a link where the work can be tried.
+pub(crate) const TRY: &str = "probar";
+
+/// The links of the issue, newest first.
+pub(crate) async fn links_of(ws: &CurrentWorkspace, issue: &Issue) -> laravel::Result<Vec<Value>> {
+    let links = ws
+        .query::<IssueResource>()
+        .filter(IssueResource::issue_id.eq(issue.id) & IssueResource::kind.eq("link"))
+        .order_by(IssueResource::id.desc())
+        .get()
+        .await?;
+    Ok(links
+        .iter()
+        .map(|link| json!({ "id": link.id, "kind": link.purpose, "name": link.name, "url": link.url }))
+        .collect())
 }
 
 /// What an issue's link takes beyond the name and URL every link has.

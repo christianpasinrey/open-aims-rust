@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 
 use super::models::Issue;
-use super::tree::{Progress, STORY_LABEL, WorkTree};
+use super::tree::{IDEA_LABEL, Progress, STORY_LABEL, WorkTree};
 use crate::core::workspace::Reads;
 use crate::modules::teams::models::{IssueLabel, Label, Team, WorkflowState};
 
@@ -18,11 +18,13 @@ pub struct Work {
 }
 
 impl Work {
-    /// Of these projects, without what is archived, in the team's order.
+    /// Of these projects as a client sees them, in the team's order: without what is archived, the
+    /// variants, which are trials of an issue, and the ideas nobody accepted.
     pub async fn of_projects(reads: &Reads, projects: Vec<u64>) -> laravel::Result<Self> {
         let issues = reads
             .query::<Issue>()
-            .filter(Issue::project_id.is_in(projects) & Issue::archived_at.is_null())
+            .filter(Issue::project_id.is_in(projects) & Issue::archived_at.is_null() & Issue::variant_label.is_null())
+            .filter(Issue::id.is_not_in(ideas_not_taken(reads).await?))
             .order_by(Issue::sort_order)
             .order_by(Issue::number)
             .order_by(Issue::id)
@@ -104,4 +106,31 @@ impl Work {
             .filter_map(|issue| self.state(issue))
             .map(|state| state.kind.as_str())
     }
+}
+
+/// The ideas still waiting for a decision or turned down.
+pub async fn ideas_not_taken(reads: &Reads) -> laravel::Result<Vec<u64>> {
+    let labels = reads
+        .query::<Label>()
+        .filter(Label::name.eq(IDEA_LABEL))
+        .pluck(Label::id)
+        .await?;
+    if labels.is_empty() {
+        return Ok(Vec::new());
+    }
+    let labelled = reads
+        .query::<IssueLabel>()
+        .filter(IssueLabel::label_id.is_in(labels))
+        .pluck(IssueLabel::issue_id)
+        .await?;
+    let states = reads
+        .query::<WorkflowState>()
+        .filter(WorkflowState::kind.is_in(["triage", "canceled"]))
+        .pluck(WorkflowState::id)
+        .await?;
+    reads
+        .query::<Issue>()
+        .filter(Issue::id.is_in(labelled) & Issue::workflow_state_id.is_in(states))
+        .pluck(Issue::id)
+        .await
 }
