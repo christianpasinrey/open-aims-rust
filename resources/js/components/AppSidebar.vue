@@ -28,6 +28,7 @@ import {
     Check,
     Plus,
     MoreHorizontal,
+    Network,
     Tag as TagIcon,
     Target,
     Trash2,
@@ -266,6 +267,8 @@ const staticPages: SearchItem[] = [
     { label: 'Clientes', href: '/clients', kind: 'Page' },
     { label: 'Ofertas', href: '/offers', kind: 'Page' },
     { label: 'Plan de desarrollo', href: '/plan', kind: 'Page' },
+    { label: 'Grafo global', href: '/map', kind: 'Page' },
+    { label: 'Mapa de cambios', href: '/changes', kind: 'Page' },
     { label: 'Sprints', href: '/cycles', kind: 'Page' },
     {
         label: 'Ajustes del espacio de trabajo',
@@ -685,10 +688,19 @@ const appVersionDate = import.meta.env.VITE_APP_VERSION_DATE || '';
                     <SidebarMenuItem>
                         <SidebarMenuButton
                             as-child
-                            :is-active="
-                                currentPath === '/changes' ||
-                                currentPath === '/map'
-                            "
+                            :is-active="currentPath === '/map'"
+                            tooltip="Grafo global"
+                        >
+                            <Link :href="'/map'">
+                                <Network />
+                                <span>Grafo global</span>
+                            </Link>
+                        </SidebarMenuButton>
+                    </SidebarMenuItem>
+                    <SidebarMenuItem>
+                        <SidebarMenuButton
+                            as-child
+                            :is-active="currentPath === '/changes'"
                             tooltip="Mapa de cambios"
                         >
                             <Link :href="'/changes'">

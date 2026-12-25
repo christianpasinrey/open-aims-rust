@@ -18,7 +18,7 @@ The interface of AIMS is in Spanish. This glossary sets which word is used for e
 | Workspace | Espacio de trabajo | Where there is little room: Espacio |
 | View | Vista | Vistas |
 | Label | Etiqueta | Etiquetas |
-| Graph | Grafo | Grafos. "Map" → Mapa |
+| Graph | Grafo | Grafos. "Map" (the merged graph of the workspace) → Grafo global |
 | Resource | Recurso | Recursos |
 | Plan | Plan | |
 | Member | Miembro | Miembros |

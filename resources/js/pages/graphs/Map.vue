@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, router } from '@inertiajs/vue3';
-import { Waypoints } from 'lucide-vue-next';
+import { Network } from 'lucide-vue-next';
 import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
 import GraphPrompt from '@/components/repo/graphs/GraphPrompt.vue';
 import { CONTEXT_LABELS, getJson } from '@/lib/graphs';
@@ -102,7 +102,7 @@ watch(query, load);
 </script>
 
 <template>
-    <Head title="Mapa" />
+    <Head title="Grafo global" />
 
     <div class="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
         <header
@@ -111,8 +111,8 @@ watch(query, load);
             <h1
                 class="inline-flex items-center gap-2 text-[13px] text-foreground"
             >
-                <Waypoints class="size-4 text-muted-foreground" />
-                Mapa
+                <Network class="size-4 text-muted-foreground" />
+                Grafo global
                 <span
                     v-if="map"
                     class="text-[12px] text-muted-foreground tabular-nums"
