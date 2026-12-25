@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import mermaidUrl from 'mermaid/dist/mermaid.min.js?url';
 import { computed, defineAsyncComponent, ref } from 'vue';
+// By path: the package does not export its browser build.
+import chartUrl from '../../../../node_modules/chart.js/dist/chart.umd.min.js?url';
 
 const MarkdownContent = defineAsyncComponent(
     () => import('@/components/repo/MarkdownContent.vue'),
@@ -16,14 +19,15 @@ const props = defineProps<{
 const fullscreen = ref(false);
 
 const LIB_SRC: Record<string, string> = {
-    mermaid: '/plan-libs/mermaid.min.js',
-    chart: '/plan-libs/chart.umd.min.js',
+    mermaid: mermaidUrl,
+    chart: chartUrl,
 };
-// Per-lib init that runs after the lib script loads (Chart.js needs none —
-// author scripts call `new Chart(...)` directly against the global).
+// Runs right after its lib, before the author's scripts. Both libs draw dark lines and text by
+// default, which cannot be seen on the dark page.
+const DARK = "matchMedia('(prefers-color-scheme: dark)').matches";
 const LIB_INIT: Record<string, string> = {
-    mermaid: 'mermaid.initialize({startOnLoad:true});',
-    chart: '',
+    mermaid: `mermaid.initialize({startOnLoad:true,theme:${DARK}?'dark':'default'});`,
+    chart: `if(${DARK}){Chart.defaults.color='#c9c9c9';Chart.defaults.borderColor='rgba(255,255,255,.15)'}`,
 };
 
 function appOrigin(): string {
@@ -37,17 +41,12 @@ const srcdoc = computed<string>(() => {
 
     const libs = (props.libs ?? []).filter((l) => l in LIB_SRC);
     const base = appOrigin();
-    const libTags = libs
-        .map((l) => `<script src="${base}${LIB_SRC[l]}"><\/script>`)
+    const head = libs
+        .map(
+            (l) =>
+                `<script src="${base}${LIB_SRC[l]}"><\/script><script>${LIB_INIT[l]}<\/script>`,
+        )
         .join('');
-    const initJs = libs
-        .map((l) => LIB_INIT[l])
-        .filter(Boolean)
-        .join('');
-    const initTag = initJs
-        ? `<script>document.addEventListener('DOMContentLoaded',function(){${initJs}});<\/script>`
-        : '';
-    const head = libTags + initTag;
 
     const body = props.content;
     const isFullDoc = /^\s*<(!doctype|html)/i.test(body);
