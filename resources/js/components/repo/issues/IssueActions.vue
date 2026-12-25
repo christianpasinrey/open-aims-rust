@@ -52,7 +52,7 @@ const branchName = computed(() => {
         .replace(/\s+/g, '-')
         .slice(0, 60);
 
-    return `christianpasinrey/${props.identifier.toLowerCase()}-${slug}`;
+    return `${props.identifier.toLowerCase()}-${slug}`;
 });
 
 function copy(text: string, message: string): void {

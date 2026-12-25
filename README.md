@@ -119,6 +119,10 @@ The tests use MySQL. Copy `.env.testing.example` to `.env.testing`, with an `APP
 
 Issues and pull requests are welcome. Read [AGENTS.md](AGENTS.md) for the conventions, and make sure the checks above pass.
 
+## Acknowledgements
+
+AIMS began as [open-aims](https://github.com/christianpasinrey/open-aims), written in Laravel (PHP). Much of what came later was first built in [HaTRuM's fork](https://github.com/HaTRuM/project-manager): the client portal, offers, the review flow, the support widget and the change map, among others. Both are MIT.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
