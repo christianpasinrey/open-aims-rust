@@ -167,6 +167,8 @@ fn environment(database_url: &str, app_url: &str, app_key: &str) -> Vec<(&'stati
         ("APP_ENV", "testing".into()),
         ("APP_DEBUG", "true".into()),
         ("APP_KEY", app_key.into()),
+        // As `src/testing.rs` does for the in-process tests: `.env.example` sets `es`.
+        ("APP_LOCALE", "en".into()),
         ("APP_URL", app_url.into()),
         // As in `.env.example`: without it the default connection is not the `mysql` one that
         // `src/config/database.rs` configures (whole-second timestamps, the lock wait bound).
