@@ -80,12 +80,6 @@ jobs:
             - name: Install frontend dependencies
               run: npm install
 
-            - name: Build frontend assets
-              run: npm run build
-
-            - name: Test frontend
-              run: npm test
-
             - name: Prepare environment files and databases
               run: |
                   APP_KEY="base64:$(openssl rand -base64 32)"
@@ -129,6 +123,14 @@ jobs:
             # Serial, so they never share a port or the database.
             - name: Real-server concurrency tests
               run: cargo test --test real_server -- --ignored --test-threads=1
+
+            # After the Rust tests: a built frontend gives the pages an asset version the test client does
+            # not send, and they answer `409` instead of the page.
+            - name: Build frontend assets
+              run: npm run build
+
+            - name: Test frontend
+              run: npm test
 
             - name: Typecheck frontend (known red, inherited debt)
               continue-on-error: true

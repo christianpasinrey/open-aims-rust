@@ -1241,7 +1241,7 @@ One ordered checklist for everything Phases 0 to 4 added (groups E, F and G are 
 **G. Development and CI (added by the Phase 2 close-out)**
 
 - **A hard-killed real-server run leaves its database behind** (2.9 N3). `tests/real_server.rs` creates `open_aims_rust_test_p2t9_real_<process id>` per run and drops it from a drop guard; SIGKILL or a cancelled run skips the guard. On a shared MySQL list them with `SHOW DATABASES LIKE 'open_aims_rust_test_p2t9_real_%'` and drop the ones whose process is gone. CI is unaffected (its container is thrown away).
-- **A local `npm run build` makes `graphs_web_queries` answer `409`** (Task 4.7, review concern). `public/build` (git-ignored) changes the Inertia asset version the test client sends, so that binary's requests are answered `409 Conflict` instead of the page. Remove `public/build` (and `public/hot`) before `cargo test` locally, or run the suites before the build, as the close-outs do; CI builds the assets in its own step.
+- **A local `npm run build` makes `graphs_web_queries` answer `409`** (Task 4.7, review concern). `public/build` (git-ignored) changes the Inertia asset version the test client sends, so that binary's requests are answered `409 Conflict` instead of the page. Remove `public/build` (and `public/hot`) before `cargo test` locally, or run the suites before the build, as the close-outs do; CI builds the assets after the Rust tests.
 - **CI margin.** The job used about 22 of its 30 minutes at task 2.9 (the main `Test` step 11 to 18 minutes); the close-out adds a test binary and three real-server tests. Raise `timeout-minutes` or split the job before Phase 3 adds its suites.
 
 **H. Phase 3 (added by the Phase 3 close-out)**
