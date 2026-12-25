@@ -1,21 +1,21 @@
-# Glosario de la interfaz
+# Interface glossary
 
-La interfaz de AIMS está en español. Este glosario fija qué palabra se usa para cada concepto, para que la misma idea se llame igual en todas las pantallas, correos y mensajes.
+The interface of AIMS is in Spanish. This glossary sets which word is used for each concept, so that the same idea has the same name on every page, mail and message.
 
-Los **identificadores internos no cambian**: nombres de modelos, tablas, rutas, props, claves de API y nombres de herramientas MCP siguen en inglés (`Issue`, `cycles.index`, `issues-create`…). Solo se traduce lo que lee una persona.
+**Internal identifiers do not change**: names of models, tables, routes, props, API keys and MCP tools stay in English (`Issue`, `cycles.index`, `issues-create`…). Only what a person reads is translated.
 
-## Entidades
+## Entities
 
-| Inglés (código) | Interfaz | Plural / notas |
+| Code | Interface | Plural and notes |
 |---|---|---|
 | Issue | Tarea | Tareas. "Sub-issue" → Subtarea |
-| Parent issue (con subtareas) | Épica | Cuando agrupa tareas en el backlog |
+| Parent issue (with sub-issues) | Épica | When it groups issues in the backlog |
 | Project | Proyecto | Proyectos |
 | Milestone | Hito | Hitos |
 | Cycle | Sprint | Sprints. "Current cycle" → Sprint actual |
 | Initiative | Objetivo | Objetivos |
 | Team | Equipo | Equipos |
-| Workspace | Espacio de trabajo | En sitios estrechos: Espacio |
+| Workspace | Espacio de trabajo | Where there is little room: Espacio |
 | View | Vista | Vistas |
 | Label | Etiqueta | Etiquetas |
 | Graph | Grafo | Grafos. "Map" → Mapa |
@@ -37,9 +37,9 @@ Los **identificadores internos no cambian**: nombres de modelos, tablas, rutas, 
 | Estimate / points | Estimación / puntos | "2 points" → 2 puntos |
 | Branch / Pull request | Rama / PR | |
 
-## Estados
+## States
 
-| Tipo interno | Nombre por defecto |
+| Internal type | Default name |
 |---|---|
 | triage | Por revisar |
 | backlog | Backlog |
@@ -49,9 +49,9 @@ Los **identificadores internos no cambian**: nombres de modelos, tablas, rutas, 
 | completed (Done) | Hecho |
 | canceled | Cancelada |
 
-## Prioridad
+## Priority
 
-| Valor | Interfaz |
+| Value | Interface |
 |---|---|
 | 0 | Sin prioridad |
 | 1 | Urgente |
@@ -59,9 +59,9 @@ Los **identificadores internos no cambian**: nombres de modelos, tablas, rutas, 
 | 3 | Media |
 | 4 | Baja |
 
-## Navegación y acciones
+## Navigation and actions
 
-| Inglés | Interfaz |
+| English | Interface |
 |---|---|
 | My issues | Mis tareas |
 | All issues | Todas |
@@ -74,8 +74,8 @@ Los **identificadores internos no cambian**: nombres de modelos, tablas, rutas, 
 | Copy link | Copiar enlace |
 | Log out | Cerrar sesión |
 
-## Estilo
+## Style
 
-- Tuteo ("Crea tu primera tarea"), frases cortas, sin mayúsculas innecesarias: "Nueva tarea", no "Nueva Tarea".
-- Fechas y números con la configuración regional `es-ES` ("30 nov", "1.234").
-- Los atajos de teclado no cambian.
+- Informal address ("Crea tu primera tarea"), short sentences and no needless capitals: "Nueva tarea", not "Nueva Tarea".
+- Dates and numbers in the `es-ES` locale ("30 nov", "1.234").
+- Keyboard shortcuts do not change.

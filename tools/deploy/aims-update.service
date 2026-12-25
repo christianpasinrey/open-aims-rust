@@ -1,0 +1,10 @@
+[Unit]
+Description=AIMS: publishes the last commit
+
+[Service]
+Type=oneshot
+Environment=HOME=/root
+ExecStart=/usr/bin/bash /opt/aims/update.sh
+StandardOutput=append:/var/log/aims-deploy.log
+StandardError=inherit
+TimeoutStartSec=2h

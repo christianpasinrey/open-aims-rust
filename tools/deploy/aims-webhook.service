@@ -1,0 +1,16 @@
+[Unit]
+Description=AIMS: receives GitHub's webhook
+After=network.target
+
+[Service]
+# Unprivileged: it can only leave a request, which aims-update.path picks up.
+User=aims-webhook
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+RuntimeDirectory=aims-webhook
+ExecStart=/usr/bin/webhook -ip 127.0.0.1 -port 9811 -http-methods POST -hooks /opt/aims/hooks.json
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

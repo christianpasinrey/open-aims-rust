@@ -107,7 +107,7 @@ Three permanent processes, or four with a separate web server:
 
 `tools/copy-data.sh` works only between two databases of the local server, and the target name must begin with
 `open_aims_rust`. Restore a production backup beside the target, then (with Docker, the commands are in
-[despliegue-docker.md](despliegue-docker.md)):
+[docker.md](docker.md)):
 
 ```sh
 ./open-aims-rust migrate --force                              # into the empty target
@@ -172,7 +172,7 @@ On 2026-12-23, on a Windows development machine, with laravel-rust 0.5.0:
 | Leaked passwords, against the real service | A leaked password refused, a random one accepted |
 | Release build on Ubuntu 24.04 | Built in 8 minutes with two jobs; starts, answers `/up` and stops cleanly. It needs glibc 2.39 or later |
 
-On 2026-12-24, in Docker on the same machine: the image and every command of `despliegue-docker.md`, except those of
+On 2026-12-24, in Docker on the same machine: the image and every command of `docker.md`, except those of
 GitHub, Resend and Telegram. The copy of the same old data, dumped with `--skip-tz-utc` from a server in another time
 zone, kept its 279 issues and their dates, with the audit at 0.
 

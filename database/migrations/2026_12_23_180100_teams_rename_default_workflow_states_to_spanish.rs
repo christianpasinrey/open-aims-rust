@@ -1,6 +1,6 @@
 use laravel::db::Transaction;
 
-/// Type, English default and Spanish name (`docs/glosario.md`).
+/// Type, English default and Spanish name (`docs/ui-glossary.md`).
 const RENAMES: [(&str, &str, &str); 6] = [
     ("triage", "Triage", "Por revisar"),
     ("unstarted", "Todo", "Pendiente"),

@@ -2865,7 +2865,7 @@ From `HaTRuM/project-manager` at `5a676da`: the clients of a workspace, their pr
 
 ## HaTRuM's fork, phase 6: support widget
 
-From `HaTRuM/project-manager` at `5a676da`: a form a client puts in their own app. What it sends becomes an issue. How to install it is in `docs/widget-soporte.md`.
+From `HaTRuM/project-manager` at `5a676da`: a form a client puts in their own app. What it sends becomes an issue. How to install it is in `docs/support-widget.md`.
 
 - **D150, the door of a ticket.** Whoever sends one is no member. The public key names an enabled form, the form names the workspace, and `CurrentWorkspace::for_system` writes through the door with no member behind it. `support/intake.rs` is one of the few modules allowed to open it that way. The issue belongs to the project's lead while a member, or to the workspace's owner. A form whose project or team is in the trash answers `404`.
 - **D151, what is held back, and in what order.** Key, origin, limits (10 per network in 10 minutes, 300 per form in an hour), then the fields, then the hidden field only a bot fills. A bot gets the same `201` as a person and nothing is written. Origins are compared in lower case.

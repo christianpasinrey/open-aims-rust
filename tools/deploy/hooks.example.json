@@ -1,0 +1,14 @@
+[
+  {
+    "id": "aims",
+    "execute-command": "/usr/bin/touch",
+    "pass-arguments-to-command": [{ "source": "string", "name": "/run/aims-webhook/requested" }],
+    "response-message": "Deploy requested",
+    "trigger-rule": {
+      "and": [
+        { "match": { "type": "payload-hmac-sha256", "secret": "SECRET", "parameter": { "source": "header", "name": "X-Hub-Signature-256" } } },
+        { "match": { "type": "value", "value": "refs/heads/BRANCH", "parameter": { "source": "payload", "name": "ref" } } }
+      ]
+    }
+  }
+]

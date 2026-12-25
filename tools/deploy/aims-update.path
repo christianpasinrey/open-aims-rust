@@ -1,0 +1,8 @@
+[Unit]
+Description=AIMS: waits for deploy requests
+
+[Path]
+PathModified=/run/aims-webhook/requested
+
+[Install]
+WantedBy=multi-user.target

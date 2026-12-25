@@ -1,4 +1,4 @@
-# AIMS on one server: MySQL, the web, the queue and the scheduler. See docs/despliegue-docker.md.
+# AIMS on one server: MySQL, the web, the queue and the scheduler. See docs/docker.md.
 name: aims
 
 x-app: &app

@@ -17,7 +17,7 @@ const p = computed<number>(() => {
 });
 
 // Valores: 1=Urgente, 2=Alta, 3=Media, 4=Baja, 0=Sin prioridad.
-// Alta/media/baja: fila de tres puntos, encendidos según la prioridad.
+// High, medium and low: a row of three dots, lit according to the priority.
 const litCount = computed<number>(() => {
     switch (p.value) {
         case 2:
